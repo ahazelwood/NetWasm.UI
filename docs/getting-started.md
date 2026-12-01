@@ -29,6 +29,7 @@ The template contains:
 | `App.cs` | The root component: navigation and routes, written in C#. |
 | `Pages/*.nwui` | Two pages written as templates. |
 | `wwwroot/` | `index.html`, `app.mjs` and `app.css`. Published to the site root. |
+| `AGENTS.md` | Instructions for AI coding agents, with links to the full docs. See [AI coding assistants](../README.md#ai-coding-assistants). |
 
 ## The pieces, by hand
 

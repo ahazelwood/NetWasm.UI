@@ -10,6 +10,9 @@ on:
     paths:
       - site/**
       - src/**
+      - docs/**
+      - README.md
+      - llms.txt
       - global.json
       - Directory.Build.props
       - .github/workflows/pages.yml
@@ -71,6 +74,21 @@ jobs:
           test -f _site/tsp/browser/workers/Tsp.Solver/Tsp.Solver.worker-client.mjs
           touch _site/.nojekyll
           ls -lR _site
+
+      - name: Add llms.txt and llms-full.txt (docs for AI coding agents)
+        # llms-full.txt is the README and every guide, in the order of docs/README.md, in one file.
+        run: |
+          cp llms.txt _site/llms.txt
+          {
+            sed '/^## Docs/,$d' llms.txt
+            for f in README.md $(grep -o '](\([a-z0-9-]*\)\.md)' docs/README.md | sed 's|](\(.*\))|docs/\1|'); do
+              test -f "$f"
+              printf '\n---\n\n<!-- Source: https://github.com/%s/blob/main/%s -->\n\n' "$GITHUB_REPOSITORY" "$f"
+              cat "$f"
+            done
+          } > _site/llms-full.txt
+          grep -q '^# Reactivity' _site/llms-full.txt
+          ls -l _site/llms.txt _site/llms-full.txt
 
       - uses: actions/upload-pages-artifact@v3
         with:
