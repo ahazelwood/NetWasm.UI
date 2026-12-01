@@ -15,6 +15,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Docs for AI coding assistants: an agent skill (`skills/netwasm-ui/SKILL.md`), `llms.txt` and
+  `llms-full.txt` on the website (built from `docs/` by the Pages workflow), a `context7.json` for
+  Context7, and an `AGENTS.md` in each `dotnet new` template.
 - `Html.SvgEl` for SVG elements in builder code, `Template.Svg` for markup cloned into an `<svg>`,
   and `TestElement.NamespaceUri` in `NwUi.Testing`. They use two new render ops,
   `CreateSvgElement` and `DefineSvgTemplate`, which `dom.mjs`, the prerenderer and `FakeDomHost`

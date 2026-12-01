@@ -1,0 +1,18 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "NetWasm.UI",
+  "description": "Reflection-free, signal-driven C# UI framework for the browser, compiled ahead-of-time to WebAssembly with NetWasm. Components are .nwui templates (HTML with Razor-style @) or C#; fine-grained signals update the DOM without a virtual DOM.",
+  "folders": ["docs", "samples", "site/Demos", "skills"],
+  "excludeFolders": ["**/bin", "**/obj", "**/node_modules"],
+  "excludeFiles": ["benchmarks.md", "CHANGELOG.md", "LICENSE"],
+  "includeExtensions": [".nwui"],
+  "rules": [
+    "NuGet package IDs start with NwUi (an app references NwUi.Browser); namespaces are NetWasm.UI.*.",
+    "Build() and .nwui markup run once; only reads inside lambdas or @expr update, so never read signal.Value directly in Build or OnInit for display.",
+    "In .nwui templates only @if and @foreach exist, and each template, branch and loop body has exactly one root node.",
+    "Create Computed, Resource and effects in partial void OnInit(), not in field initializers.",
+    "Use @prop or Prop<T> for component inputs that change; plain properties are read once.",
+    "NetWasm has no reflection: use source-generated System.Text.Json and avoid reflection-based libraries.",
+    "Run apps with dotnet nwui-dev, which has the SPA fallback that dotnet run lacks."
+  ]
+}
