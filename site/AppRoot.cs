@@ -45,6 +45,8 @@ public sealed class AppRoot : Component
                         External(Repo, "GitHub"),
                         External("https://www.nuget.org/packages/NwUi.Browser", "NuGet"),
                         External(Repo + "/blob/main/CHANGELOG.md", "Changelog"),
+                        External(Docs + "ai-assistants.md", "AI assistants"),
+                        External("https://matengo.github.io/NetWasm.UI/llms.txt", "llms.txt"),
                         External("https://www.netwasm.com", "NetWasm"),
                         Span("MIT licensed")))));
 

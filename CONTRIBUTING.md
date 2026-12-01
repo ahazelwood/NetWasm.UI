@@ -47,7 +47,9 @@ npm test
   template against them.
 
 `.github/workflows/pages.yml` publishes the website in `site/` to GitHub Pages on every push to
-`main` that touches `site/` or `src/`. It needs Settings → Pages → Source = "GitHub Actions".
+`main` that touches `site/`, `src/`, `docs/`, `README.md` or `llms.txt`. It also publishes
+`llms.txt` and builds `llms-full.txt` from `README.md` and the guides in the order of
+`docs/README.md`. It needs Settings → Pages → Source = "GitHub Actions".
 
 ### Size budget
 
@@ -116,6 +118,18 @@ gives figures that repeat within about 1 %.
 own source. The benchmark table in `site/Pages/BenchmarksPage.nwui` is copied from
 `docs/benchmarks.md`; update both together.
 
+### Docs for AI assistants
+
+[docs/ai-assistants.md](docs/ai-assistants.md) describes these files for users. They repeat the
+same rules, so keep them in sync:
+
+- `skills/netwasm-ui/SKILL.md`: update it when a public API, the `.nwui` syntax or a rule changes.
+- `templates/NetWasm.UI.Templates/templates/*/AGENTS.md`: one per template, with the rules and the
+  template's commands. `dotnet new` replaces `NetWasmApp` and `NetWasmLib` in them.
+- `context7.json`: the folders Context7 indexes, and rules it returns with every answer.
+- `llms.txt`: its links are written by hand. Add a new guide here as well as in `docs/README.md`.
+  `llms-full.txt` follows `docs/README.md` by itself.
+
 ## Code guidelines
 
 - NetWasm has no reflection. Do not use `System.Linq` in the libraries; write plain loops.
@@ -132,7 +146,8 @@ own source. The benchmark table in `site/Pages/BenchmarksPage.nwui` is copied fr
   `catch (Exception ex) { if (x) throw; Report(ex); }`). In Release, Roslyn keeps `ex` on the
   IL stack and the NetWasm compiler fails with `NW1002: evaluation stack is not empty at control
   transfer`. Pick the path before the `try` instead (see `Effect.Run`).
-- Update the docs in `docs/` and the [CHANGELOG](CHANGELOG.md) with user-visible changes.
+- Update the docs in `docs/` and the [CHANGELOG](CHANGELOG.md) with user-visible changes, and the
+  [docs for AI assistants](#docs-for-ai-assistants) when the API or the rules change.
 
 ## The dev server
 

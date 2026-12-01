@@ -44,6 +44,9 @@ dotnet watch --project MyApp.Server --no-hot-reload
 Building a component library? `dotnet new netwasm-ui-lib -o MyUi` creates a headless library and its
 tests; see the [component library tutorial](docs/component-library-tutorial.md).
 
+Every template includes an `AGENTS.md` for AI coding agents; see
+[AI coding assistants](docs/ai-assistants.md).
+
 Read [Getting started](docs/getting-started.md) next.
 
 ## Packages
@@ -207,22 +210,21 @@ dotnet run --project samples/Hosted/Hosted.Server         # hosted in ASP.NET Co
 - [Architecture](docs/architecture.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Troubleshooting and known limitations](docs/troubleshooting.md)
+- [AI coding assistants](docs/ai-assistants.md): `AGENTS.md`, the agent skill, Context7, `llms.txt`
 
 ## AI coding assistants
 
 NetWasm.UI is new, so AI models have not seen it in training. Give your assistant the docs:
 
-- **Agent skill:** [`skills/netwasm-ui/SKILL.md`](skills/netwasm-ui/SKILL.md) has the essentials:
-  the core model, `.nwui` syntax and its rules, state, forms, routing and NetWasm constraints. Copy
-  the `skills/netwasm-ui` folder to your project's `.github/skills/` (GitHub Copilot) or
-  `.claude/skills/` (Claude Code).
-- **`llms.txt`:** [llms.txt](https://matengo.github.io/NetWasm.UI/llms.txt) indexes the guides, and
-  [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt) is the README and every guide
-  in one file.
-- **Context7:** the repository has a [`context7.json`](context7.json), so assistants with the
-  Context7 MCP server can look up the current docs and samples.
 - **`AGENTS.md`:** projects created with `dotnet new netwasm-ui`, `netwasm-ui-hosted` and
   `netwasm-ui-lib` include an `AGENTS.md` with the rules agents most often get wrong.
+- **Agent skill:** copy [`skills/netwasm-ui`](skills/netwasm-ui/SKILL.md) to your project's
+  `.github/skills/` (GitHub Copilot) or `.claude/skills/` (Claude Code).
+- **Context7:** assistants with the Context7 MCP server can look up the current docs and samples.
+- **`llms.txt`:** [llms.txt](https://matengo.github.io/NetWasm.UI/llms.txt) indexes the guides, and
+  [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt) is all of them in one file.
+
+[AI coding assistants](docs/ai-assistants.md) shows how to set each one up.
 
 ## Repository layout
 

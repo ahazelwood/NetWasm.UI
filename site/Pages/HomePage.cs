@@ -235,7 +235,12 @@ public sealed class HomePage : Component
                 Div(
                     Class("cta cta-center"),
                     AppRoot.External(AppRoot.Docs + "getting-started.md", Class("btn btn-primary btn-lg"), "Read the guide"),
-                    AppRoot.External(AppRoot.Repo, Class("btn btn-lg"), "Star on GitHub"))));
+                    AppRoot.External(AppRoot.Repo, Class("btn btn-lg"), "Star on GitHub")),
+                P(
+                    Class("ai-note"),
+                    "Using an AI coding agent? Every template includes an AGENTS.md, and ",
+                    AppRoot.External(AppRoot.Docs + "ai-assistants.md", "AI coding assistants"),
+                    " shows how to add the agent skill, Context7 and llms.txt.")));
 
     public static Node SectionHead(string eyebrow, string title, string text) =>
         Div(Class("section-head"), P(Class("eyebrow"), eyebrow), H2(title), P(Class("lead"), text));

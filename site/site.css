@@ -191,6 +191,7 @@ html[data-ready] .boot, body:has(#app > *) .boot { display: none; }
 .get-started { text-align: center; }
 .get-started .lead { margin-inline: auto; }
 .get-started .code { text-align: left; margin-top: 1.5rem; }
+.get-started .ai-note { margin: 1.5rem auto 0; color: var(--muted); font-size: .95rem; }
 
 /* Examples */
 .examples { display: grid; grid-template-columns: 210px 1fr; gap: 2.5rem; align-items: start; }

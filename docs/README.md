@@ -24,5 +24,6 @@
 | [Architecture](architecture.md) | How rendering works: the binary op batch, `dom.mjs`, events |
 | [Benchmarks](benchmarks.md) | Comparison with SolidJS, React and Blazor WebAssembly |
 | [Troubleshooting](troubleshooting.md) | Common problems and known limitations |
+| [AI coding assistants](ai-assistants.md) | `AGENTS.md`, the agent skill, Context7, `llms.txt` and `llms-full.txt` |
 
 Working on the framework itself? See [CONTRIBUTING.md](../CONTRIBUTING.md).

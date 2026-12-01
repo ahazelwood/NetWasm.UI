@@ -34,6 +34,7 @@ MyUi/
   MyUi/Disclosure.cs             a headless component
   MyUi.Tests/MyUi.Tests.csproj   xUnit + NwUi.Testing
   MyUi.Tests/DisclosureTests.cs
+  AGENTS.md                      instructions for AI coding agents
 ```
 
 The library is a plain .NET project, not a NetWasm one:

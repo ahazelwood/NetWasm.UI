@@ -29,7 +29,7 @@ The template contains:
 | `App.cs` | The root component: navigation and routes, written in C#. |
 | `Pages/*.nwui` | Two pages written as templates. |
 | `wwwroot/` | `index.html`, `app.mjs` and `app.css`. Published to the site root. |
-| `AGENTS.md` | Instructions for AI coding agents, with links to the full docs. See [AI coding assistants](../README.md#ai-coding-assistants). |
+| `AGENTS.md` | Instructions for AI coding agents, with links to the full docs. See [AI coding assistants](ai-assistants.md). |
 
 ## The pieces, by hand
 
@@ -177,3 +177,4 @@ connects to the dev server. `--release` and production builds do not include it.
 - [Reactivity](reactivity.md) for state.
 - [Libraries and packages](libraries.md) to use NuGet packages or your own component libraries.
 - [Publishing and size](deployment.md) when you are ready to ship.
+- [AI coding assistants](ai-assistants.md) to give your coding agent the current docs.

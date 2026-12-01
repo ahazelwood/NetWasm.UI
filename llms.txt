@@ -34,6 +34,7 @@ Key facts for code generation:
 - [Embedding](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/embedding.md): several apps on one page
 - [Publishing and size](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/deployment.md): release builds, hosting, ASP.NET Core, prerendering, keeping the Wasm small
 - [Security](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/security.md): Content Security Policy, Trusted Types, XSS
+- [AI coding assistants](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/ai-assistants.md): `AGENTS.md`, the agent skill, Context7, `llms.txt`
 
 ## Optional
 
