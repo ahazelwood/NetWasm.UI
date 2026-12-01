@@ -35,8 +35,8 @@ A typical stack has three packages:
 namespace. A design system can wrap these instead of writing its own, in its own repository:
 
 ```xml
-<PackageReference Include="NwUi" Version="[0.17.0, 0.18.0)" />
-<PackageReference Include="NwUi.Primitives" Version="[0.17.0, 0.18.0)" />
+<PackageReference Include="NwUi" Version="[0.18.0, 0.19.0)" />
+<PackageReference Include="NwUi.Primitives" Version="[0.18.0, 0.19.0)" />
 ```
 
 `samples/Primitives.Theme` is a design system built this way, and the E2E and unit tests run it
@@ -56,8 +56,8 @@ with the change listed in the [CHANGELOG](../CHANGELOG.md). Cap the range as abo
 ### Preview packages
 
 Every push to `main` that changes the libraries publishes the `NwUi*` packages (not the
-templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.16.0
-release they are `0.17.0-ci.<run>`. Use them to build a design system against changes before
+templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.18.0
+release they are `0.19.0-ci.<run>`. Use them to build a design system against changes before
 they are released. Add the feed in `nuget.config`:
 
 ```xml
@@ -81,7 +81,7 @@ so CI can build once against the range and once against the newest preview:
 
 ```xml
 <PropertyGroup>
-  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.17.0, 0.18.0)</NwUiVersion>
+  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.18.0, 0.19.0)</NwUiVersion>
 </PropertyGroup>
 <ItemGroup>
   <PackageReference Include="NwUi" Version="$(NwUiVersion)" />

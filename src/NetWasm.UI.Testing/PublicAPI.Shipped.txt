@@ -9,6 +9,7 @@ NetWasm.UI.Testing.TestElement.GetProperty(string! name) -> object?
 NetWasm.UI.Testing.TestElement.HasAttribute(string! name) -> bool
 NetWasm.UI.Testing.TestElement.Html.get -> string!
 NetWasm.UI.Testing.TestElement.IsConnected.get -> bool
+NetWasm.UI.Testing.TestElement.NamespaceUri.get -> string!
 NetWasm.UI.Testing.TestElement.Parent.get -> NetWasm.UI.Testing.TestElement?
 NetWasm.UI.Testing.TestElement.Tag.get -> string!
 NetWasm.UI.Testing.TestElement.Text.get -> string!
