@@ -85,6 +85,10 @@ when a submit finds the field invalid.
 
 In C#: `Input(Type("number"), Value(() => age.Value.ToString()), OnInput(…), Spread(FieldAttributes(age)))`.
 
+`FieldAttributes` marks the field touched when the control loses focus. `@bind` on a checkbox also
+marks it on change, so its error shows at once; do the same for a control that changes without
+moving focus, such as a `<select>`, by calling `field.MarkTouched()` in its change handler.
+
 ## Validators
 
 `Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,

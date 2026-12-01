@@ -137,29 +137,21 @@ public static class Html
     /// Two-way binds a text input to a form field: sets <c>id</c>, marks the field touched on blur, and sets
     /// <c>aria-invalid</c> and <c>aria-describedby</c> (pointing at <see cref="FieldError"/>) while an error shows.
     /// </summary>
-    public static Content[] Bind(Field<string> field) => new Content[]
-    {
-        Id(field.Id),
+    public static Content[] Bind(Field<string> field) => FieldBinding(
+        field,
         Value(() => field.Value ?? string.Empty),
-        OnInput(e => field.Value = e.Value),
-        OnBlur(_ => field.MarkTouched()),
-        FieldAria(field),
-    };
+        OnInput(e => field.Value = e.Value));
 
     /// <summary>Two-way binds a checkbox to a form field, with the same accessibility attributes as the text overload.</summary>
-    public static Content[] Bind(Field<bool> field) => new Content[]
-    {
+    public static Content[] Bind(Field<bool> field) => FieldBinding(
+        field,
         Type("checkbox"),
-        Id(field.Id),
         Checked(() => field.Value),
         OnChange(e =>
         {
             field.Value = e.Checked;
             field.MarkTouched();
-        }),
-        OnBlur(_ => field.MarkTouched()),
-        FieldAria(field),
-    };
+        }));
 
     /// <summary>
     /// The error message element for <paramref name="field"/>: <c>&lt;span id="{ErrorId}" class="field-error"&gt;</c>,
@@ -182,14 +174,22 @@ public static class Html
     /// Input(Type("number"), Value(() => age.Value.ToString()),
     ///       OnInput(e => age.Value = int.TryParse(e.Value, out var n) ? n : 0), Spread(FieldAttributes(age)))
     /// </code>
-    /// In a .nwui template: <c>@attributes="FieldAttributes(age)"</c>.
+    /// In a .nwui template: <c>@attributes="FieldAttributes(age)"</c>. Unlike <c>@bind</c> on a checkbox, this marks the
+    /// field touched on blur only; call <see cref="FormField.MarkTouched"/> in the change handler of a control that
+    /// changes without moving focus to show its error right away.
     /// </summary>
-    public static Content[] FieldAttributes(FormField field) => new Content[]
+    public static Content[] FieldAttributes(FormField field) => FieldBinding(field);
+
+    // The id first, then the value binding, then touched on blur and the aria attributes.
+    private static Content[] FieldBinding(FormField field, params Content[] binding)
     {
-        Id(field.Id),
-        OnBlur(_ => field.MarkTouched()),
-        FieldAria(field),
-    };
+        var content = new Content[binding.Length + 3];
+        content[0] = Id(field.Id);
+        binding.CopyTo(content, 1);
+        content[binding.Length + 1] = OnBlur(_ => field.MarkTouched());
+        content[binding.Length + 2] = FieldAria(field);
+        return content;
+    }
 
     private static Attr FieldAria(FormField field) => UI.Attr.Custom(e =>
     {
