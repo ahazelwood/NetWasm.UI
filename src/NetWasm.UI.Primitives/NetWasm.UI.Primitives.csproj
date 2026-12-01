@@ -11,7 +11,7 @@
          baseline after each release. An intended break in a 0.x minor: pack with
          -p:GenerateCompatibilitySuppressionFile=true and commit CompatibilitySuppressions.xml. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.17.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.18.0</PackageValidationBaselineVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
