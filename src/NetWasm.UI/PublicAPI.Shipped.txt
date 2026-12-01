@@ -41,7 +41,9 @@ NetWasm.UI.Dom.Op.Call = 21 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.CloneTemplate = 18 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.CreateAnchor = 3 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.CreateElement = 1 -> NetWasm.UI.Dom.Op
+NetWasm.UI.Dom.Op.CreateSvgElement = 30 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.CreateText = 2 -> NetWasm.UI.Dom.Op
+NetWasm.UI.Dom.Op.DefineSvgTemplate = 31 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.DefineTemplate = 17 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.Focus = 16 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.FocusEdge = 29 -> NetWasm.UI.Dom.Op
@@ -428,6 +430,7 @@ static NetWasm.UI.Html.Each<T, TKey>(System.Func<System.Collections.Generic.IRea
 static NetWasm.UI.Html.El(string! tag, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Em(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.ErrorBoundary(System.Func<NetWasm.UI.Node!>! content, System.Func<NetWasm.UI.BoundaryError!, NetWasm.UI.Node!>! fallback) -> NetWasm.UI.ErrorBoundary!
+static NetWasm.UI.Html.FieldAttributes(NetWasm.UI.Forms.FormField! field) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Html.FieldError(NetWasm.UI.Forms.FormField! field) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Focus(int elementId) -> void
 static NetWasm.UI.Html.Footer(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
@@ -489,6 +492,7 @@ static NetWasm.UI.Html.Strong(params NetWasm.UI.Content[]! content) -> NetWasm.U
 static NetWasm.UI.Html.Style(System.Func<string?>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Style(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Suspense(System.Func<NetWasm.UI.Node!>! content, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Suspense!
+static NetWasm.UI.Html.SvgEl(string! tag, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Table(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Tbody(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Td(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
@@ -528,6 +532,7 @@ static NetWasm.UI.Routing.Router.Reset() -> void
 static NetWasm.UI.Routing.Url.Decode(string! value) -> string!
 static NetWasm.UI.Routing.Url.Encode(string! value) -> string!
 static NetWasm.UI.Template.CanListen(string! eventName) -> bool
+static NetWasm.UI.Template.Svg(string! html) -> NetWasm.UI.Template!
 static NetWasm.UI.TemplateRuntime.AnimatedChain(System.Func<int>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.AttrStr<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.Chain(System.Func<int>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content

@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-01
+
 ### Changed
 
 - The benchmark runner lets the apps take turns run by run, in alternating order, and reports the
