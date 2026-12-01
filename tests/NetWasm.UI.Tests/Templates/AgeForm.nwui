@@ -1,4 +1,3 @@
-@using NetWasm.UI.Forms
 @* A control that @bind does not cover (a number input bound to a Field<int>), wired with FieldAttributes. *@
 <form novalidate>
     <label for="@Age.Id">Age</label>
