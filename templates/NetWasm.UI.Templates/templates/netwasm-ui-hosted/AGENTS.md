@@ -22,6 +22,6 @@ habits do not apply.
 
 ## Commands
 
-- `dotnet watch --project <Name>.Server --no-hot-reload`: run the server and client with live
+- `dotnet watch --project NetWasmApp.Server --no-hot-reload`: run the server and client with live
   reload.
-- `dotnet publish <Name>.Server -c Release`: publish the server with the prerendered client.
+- `dotnet publish NetWasmApp.Server -c Release`: publish the server with the prerendered client.
