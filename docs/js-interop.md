@@ -207,7 +207,7 @@ await app.start();
 | `NWJS001` | A `static partial` import without an access modifier. Use `static extern`. |
 | `NWSDK093` | The `NetWasmJavaScriptModule` file does not exist. |
 | `NWSDK078` | No `Main` method next to the `[JSExport]` start method. |
-| `JSException` | The JS function threw. The message is the JS error's message. |
+| `JSException` | The JS function threw. The message is the JS value's `toString()`, such as `TypeError: x is undefined`. |
 | `querySelector` returns `null` | Called while building. Move the call to `OnMount`. |
 | The library keeps running after navigation | Missing `OnCleanup`, or `JSObject`/`JSSubscription` not disposed. |
 | The UI updates several times per callback | Signal writes outside `Scheduler.Batch`. |

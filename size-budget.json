@@ -1,6 +1,6 @@
 {
   "Counter": {
-    "wasmBrotli": 98304,
-    "totalBrotli": 151552
+    "wasmBrotli": 102400,
+    "totalBrotli": 155648
   }
 }
