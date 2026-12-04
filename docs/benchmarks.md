@@ -19,9 +19,13 @@ dotnet run --project benchmarks/Runner -c Release -- --runs 10
 #          --cases create,diamond    only cases/workloads whose name contains one of these
 #          --gc NetWasm,Compact      also run the Oz app built with each of these NetWasm collectors
 #          --browser firefox         measure in Firefox instead of Chromium
+#          --channel chrome          measure in an installed Chrome (or msedge) instead of Playwright's Chromium
 ```
 
-js-framework-benchmark measures in Chrome, so Chromium is the default. Firefox gives a second
+js-framework-benchmark measures in Chrome, so Chromium is the default. On Windows ARM64,
+Playwright only ships an x64 Chromium, which runs emulated, so the runner uses an installed Chrome
+there (`--channel chrome`, the native ARM64 build), or Edge when Chrome is missing. Pass
+`--channel chromium` to force Playwright's own Chromium. Firefox gives a second
 opinion: it runs the same cases with its own collector and layout engine, and the runner turns off
 its 1 ms rounding of `performance.now()`. A page cannot force a collection in Firefox, so its runs
 start without the GC that each Chromium run is given. Playwright installs Firefox with

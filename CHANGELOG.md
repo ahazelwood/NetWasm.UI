@@ -20,6 +20,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   `toString()`, `Task.Yield()` returns to the browser's event loop, and `Array.CreateInstance` of
   a value type works only for types the program names. See the
   [NetWasm 0.16.0 release notes](https://github.com/zion-sati/NetWasm/releases/tag/v0.16.0).
+- On Windows ARM64 the benchmark runner and the E2E tests use an installed Chrome (or Edge), since
+  Playwright's Chromium there is an x64 build that runs emulated. Choose
+  another with the runner's `--channel` or the tests' `E2E_CHANNEL`.
 
 ## [0.18.0] - 2026-12-01
 

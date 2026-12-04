@@ -8,8 +8,11 @@ using Microsoft.Playwright;
 // Builds the NetWasm.UI, SolidJS, React and Blazor benchmark apps, serves them with Kestrel and measures them in Chromium
 // or Firefox.
 // Usage: dotnet run --project benchmarks/Runner -c Release -- [--runs N] [--skip-build] [--no-o3] [--no-aot] [--headed]
-//        [--browser chromium|firefox] [--gc NetWasm,Compact] [--apps netwasm-oz,solid] [--cases create,diamond,startup]
+//        [--browser chromium|firefox] [--channel chrome|msedge|chromium] [--gc NetWasm,Compact] [--apps netwasm-oz,solid]
+//        [--cases create,diamond,startup]
 // --browser picks the browser: Chromium, the one js-framework-benchmark uses, by default.
+// --channel runs an installed Chrome or Edge instead of Playwright's Chromium (chromium). On Windows ARM64 it defaults to
+// chrome when installed, else msedge: Playwright only ships an x64 Chromium there, which runs emulated.
 // --gc adds an Oz app built with each named NetWasm collector (NetWasmGarbageCollector), to compare collectors.
 // --no-aot skips Blazor AOT, which needs the wasm-tools workload and takes minutes to build.
 // --apps and --cases narrow a run for quick iteration: apps by path, cases by any part of their name.
@@ -20,6 +23,7 @@ var headed = false;
 var withO3 = true;
 var withAot = true;
 var browserName = "chromium";
+string? channel = null;
 string[] collectors = [];
 string[]? onlyApps = null;
 string[]? onlyCases = null;
@@ -33,6 +37,7 @@ for (var i = 0; i < args.Length; i++)
         case "--no-o3": withO3 = false; break;
         case "--no-aot": withAot = false; break;
         case "--browser": browserName = args[++i]; break;
+        case "--channel": channel = args[++i]; break;
         case "--gc": collectors = args[++i].Split(','); break;
         case "--apps": onlyApps = args[++i].Split(','); break;
         case "--cases": onlyCases = args[++i].Split(','); break;
@@ -44,6 +49,20 @@ if (browserName is not ("chromium" or "firefox"))
 {
     Console.Error.WriteLine("Unknown browser: " + browserName + " (chromium or firefox)");
     return 1;
+}
+
+if (channel is not (null or "chrome" or "msedge" or "chromium") || (channel is not null && browserName != "chromium"))
+{
+    Console.Error.WriteLine("--channel is chrome, msedge or chromium, and only with --browser chromium");
+    return 1;
+}
+
+if (channel is null && browserName == "chromium" && OperatingSystem.IsWindows()
+    && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+{
+    var chromeInstalled = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }
+        .Any(f => File.Exists(Path.Combine(Environment.GetFolderPath(f), "Google", "Chrome", "Application", "chrome.exe")));
+    channel = chromeInstalled ? "chrome" : "msedge";
 }
 
 var root = FindRepoRoot();
@@ -169,6 +188,7 @@ await using var browser = browserName == "chromium"
     ? await playwright.Chromium.LaunchAsync(new()
     {
         Headless = !headed,
+        Channel = channel == "chromium" ? null : channel,
         Args = ["--js-flags=--expose-gc"],
     })
     // Firefox rounds performance.now() to 1 ms unless this is off. A page cannot force a collection there, so its
@@ -179,7 +199,9 @@ await using var browser = browserName == "chromium"
         FirefoxUserPrefs = new Dictionary<string, object> { ["privacy.reduceTimerPrecision"] = false },
     });
 
-Console.WriteLine($"{(browserName == "chromium" ? "Chromium" : "Firefox")} {browser.Version}, {runs} runs per case, median shown.\n");
+var browserLabel = browserName == "firefox" ? "Firefox"
+    : channel switch { "chrome" => "Chrome", "msedge" => "Edge", _ => "Chromium" };
+Console.WriteLine($"{browserLabel} {browser.Version}, {runs} runs per case, median shown.\n");
 
 // Each DOM case: setup clicks, the measured click, and a check that the DOM ended up as expected.
 // The setup is the warm-up js-framework-benchmark gives the same case, so every case is measured warmed up.
