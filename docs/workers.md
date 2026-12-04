@@ -109,8 +109,9 @@ Overloads, generic methods, `ref`, `out` and `params` are not supported. The gen
 
 Cancelling the token cancels the token the worker method received. The worker sees it the next time
 it calls `await Worker.YieldAsync(cancellationToken)`, which also lets the worker's event loop run
-about every 8 ms (otherwise the cancel message cannot arrive). `await Task.Yield()` does not do
-this. The worker keeps running and keeps its state.
+about every 8 ms (otherwise the cancel message cannot arrive). `await Task.Yield()` does not check
+the token, and returns to the event loop only once queued work has run for about 30 ms. The worker
+keeps running and keeps its state.
 
 For code that cannot check a token, register with `terminateOnCancel: true`: a cancel terminates the
 worker. Its state is lost and the next call starts a new one.

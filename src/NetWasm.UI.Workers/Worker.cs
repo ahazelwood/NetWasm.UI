@@ -26,7 +26,8 @@ public static class Worker
     /// <summary>
     /// Call this in long computations in a worker. About every 8 ms it lets the worker's event loop run, so a cancel
     /// from the app reaches <paramref name="cancellationToken"/>, and then throws if it was cancelled; in between it
-    /// returns at once. <c>await Task.Yield()</c> does not do this: it continues without returning to JavaScript.
+    /// returns at once. <c>await Task.Yield()</c> does not check the token, and returns to JavaScript only once the queued
+    /// work has run for about 30 ms.
     /// Worker side only.
     /// </summary>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
