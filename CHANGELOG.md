@@ -10,7 +10,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - The repository builds with NetWasm.Sdk 0.16.0 (was 0.15.2). Async methods compile with .NET 11's
   runtime async, and the keyed benchmark's C# side runs 6–17 % faster with a 4 % (Oz) to 17 % (O3)
-  smaller module under Wasmtime. The templates, samples/Hosted and the docs move to 0.16.0 with
+  smaller module under Wasmtime. Counter's module shrinks raw (366 → 359 KB) but compresses worse,
+  4 KB more Brotli (95.4 → 99.3 KB), so its size budget rises to 100 KiB Wasm and 152 KiB in
+  total. The templates, samples/Hosted and the docs move to 0.16.0 with
   this release: NwUi 0.18.0 packages do not work with NetWasm.Sdk 0.16 (`KeyedList` calls an
   `Array.Clear` overload that 0.16 does not have, NW1016), so upgrade the SDK and the NwUi packages
   together. Note NetWasm's own breaking changes: `JSException` is now
