@@ -49,7 +49,7 @@ public class AppServerFixture : IAsyncLifetime
         var browserName = BrowserName;
         try
         {
-            var options = new BrowserTypeLaunchOptions { Headless = Environment.GetEnvironmentVariable("HEADED") != "1" };
+            var options = new BrowserTypeLaunchOptions { Headless = Environment.GetEnvironmentVariable("HEADED") != "1", Channel = Channel };
             Browser = await playwright[browserName].LaunchAsync(options);
         }
         catch (PlaywrightException ex)
@@ -63,6 +63,28 @@ public class AppServerFixture : IAsyncLifetime
     /// <summary>The Playwright browser to run in: <c>E2E_BROWSER</c> = chromium (default), firefox or webkit.</summary>
     public static string BrowserName =>
         Environment.GetEnvironmentVariable("E2E_BROWSER") is { Length: > 0 } name ? name : "chromium";
+
+    /// <summary>
+    /// The browser channel: <c>E2E_CHANNEL</c> = chrome, msedge or chromium (Playwright's own). For Chromium on Windows
+    /// ARM64 it defaults to an installed Chrome, else Edge: Playwright's Chromium there is an x64 build that runs
+    /// emulated and is too slow for Debug Wasm.
+    /// </summary>
+    static string? Channel
+    {
+        get
+        {
+            var channel = Environment.GetEnvironmentVariable("E2E_CHANNEL") is { Length: > 0 } c ? c : null;
+            if (channel is null && BrowserName == "chromium" && OperatingSystem.IsWindows()
+                && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+            {
+                var chromeInstalled = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }
+                    .Any(f => File.Exists(Path.Combine(Environment.GetFolderPath(f), "Google", "Chrome", "Application", "chrome.exe")));
+                channel = chromeInstalled ? "chrome" : "msedge";
+            }
+
+            return channel == "chromium" ? null : channel;
+        }
+    }
 
     public async Task DisposeAsync()
     {
@@ -244,9 +266,11 @@ public abstract class PageTest : IAsyncLifetime
         Page = await context.NewPageAsync();
         Page.Console += (_, m) =>
         {
-            if (m.Type == "error" && !allowed.Exists(a => m.Text.Contains(a, StringComparison.Ordinal)))
+            // Chrome and Edge (the defaults on Windows ARM64) request /favicon.ico, which the samples don't ship.
+            if (m.Type == "error" && !m.Location.Contains("/favicon.ico", StringComparison.Ordinal)
+                && !allowed.Exists(a => m.Text.Contains(a, StringComparison.Ordinal)))
             {
-                errors.Add("console: " + m.Text);
+                errors.Add("console: " + m.Text + " (" + m.Location + ")");
             }
         };
         Page.PageError += (_, e) => errors.Add("pageerror: " + e);

@@ -26,6 +26,10 @@ each test in a fresh Chromium context. Any console error or uncaught page error 
 - `HEADED=1` shows the browser.
 - `E2E_BROWSER=firefox` or `E2E_BROWSER=webkit` runs the tests in another engine. The default
   is `chromium`. Install the engine first with `playwright.ps1 install firefox`.
+- `E2E_CHANNEL=chrome` or `E2E_CHANNEL=msedge` uses an installed Chrome or Edge instead of
+  Playwright's Chromium (`E2E_CHANNEL=chromium`). On Windows ARM64 the default is an installed
+  Chrome, else Edge: Playwright only ships an x64 Chromium there, and under emulation the Debug
+  Wasm in the Workers and Tsp samples is too slow.
 
 ### Template grammar tests
 
