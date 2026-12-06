@@ -8,6 +8,44 @@ public class ReactivityTests : IDisposable
     public void Dispose() => Scheduler.Reset();
 
     [Fact]
+    public void Peek_inside_an_effect_reads_without_subscribing()
+    {
+        var count = new Signal<int>(0);
+        var step = new Signal<int>(1);
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add(count.Value.ToString() + "/" + step.Peek().ToString()));
+
+        step.Value = 5;
+        Assert.Equal(new[] { "0/1" }, seen);
+
+        count.Value = 1;
+        Assert.Equal(new[] { "0/1", "1/5" }, seen);
+    }
+
+    [Fact]
+    public void EventChannel_handlers_read_signals_without_subscribing_the_publishing_effect()
+    {
+        var trigger = new Signal<int>(0);
+        var other = new Signal<int>(0);
+        var channel = new EventChannel<int>();
+        var runs = 0;
+        var seen = new List<int>();
+        channel.Subscribe(n => seen.Add(n + other.Value));
+        _ = new Effect(() =>
+        {
+            runs++;
+            channel.Publish(trigger.Value);
+        });
+
+        other.Value = 10;
+        Assert.Equal(1, runs);
+
+        trigger.Value = 1;
+        Assert.Equal(2, runs);
+        Assert.Equal(new[] { 0, 11 }, seen);
+    }
+
+    [Fact]
     public void Effect_runs_immediately_and_on_change()
     {
         var count = new Signal<int>(0);
