@@ -60,7 +60,7 @@ using static NetWasm.UI.Html;
 | `class="a @b"`, `title="@x"` | static `Attr`, or reactive `Attr(name, () => …)` when it contains `@`; a `bool` value is written `"true"`/`"false"` (for `aria-*` and `data-*`) |
 | `disabled="@cond"` (also `checked`, `hidden`, `readonly`, `required`, `selected`, `multiple`, `autofocus`, `open`, `inert`, `novalidate`, `formnovalidate`, `default`, `playsinline`, `nomodule`) | toggled attribute / `checked` property |
 | `value="…"` | the `value` property (`Value(...)`) |
-| `@onclick="() => …"`, `@onsubmit="Save"` | `On("click", handler)`; the handler is an `Action` or `Action<DomEvent>` |
+| `@onclick="() => …"`, `@onsubmit="Save"` | `On("click", handler)`; the handler is an `Action` or `Action<DomEvent>`. A standard DOM event matches in any case: `@onClick` and `@onclick` both listen for `click`. Any other name is a custom event, kept as written (`@onMyEvent` listens for `MyEvent`) |
 | `@onclick:preventDefault`, `@onclick:stopPropagation`, `@onsubmit:preventDefault="false"` | listener flags (`submit` prevents default unless turned off) |
 | `@onfocus:capture`, `@onwheel:passive` | `ListenerFlags.Capture` / `Passive`: the listener goes on the element itself instead of being delegated |
 | `@bind="signal"` | `Spread(Bind(signal))` for `Signal<string>` / `Signal<bool>`, and for `Field<string>` / `Field<bool>` (with `id`, touched and ARIA state; see [Forms](forms.md)) |

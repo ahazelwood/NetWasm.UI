@@ -101,7 +101,8 @@ Rules that cause most mistakes:
   object under the same key rebuilds rows that contain components or `@bind`; keep the same
   object to keep the row.
 - Other directives: `@using`, `@namespace`, `@inject IApi Api`, `@ref="field"`,
-  `@onclick:preventDefault`, `@* comment *@`, `@@` for a literal `@`.
+  `@onclick:preventDefault`, `@* comment *@`, `@@` for a literal `@`. DOM event names match in any
+  case (`@onClick` listens for `click`); other names are custom events, kept as written.
 - An uppercase tag is a component, never a void element: write `<input>`, `<br>`, `<img>` in
   lower case.
 - Generator errors are `NWUI001` (syntax), `NWUI002` (structure, such as several root nodes) and
