@@ -194,7 +194,8 @@ resource inside the suspended content. Use a source-generated `JsonSerializerCon
 }
 ```
 
-`@bind` covers `Field<string>`, `Field<bool>`, `Signal<string>` and `Signal<bool>`. For other
+`@bind` covers `Field<string>`, `Field<bool>`, `Signal<string>` and `Signal<bool>`, and radio
+buttons bound to a `Signal<string>` (each `<input type="radio">` needs its `value`). For other
 controls, bind the value yourself and add `@attributes="FieldAttributes(field)"`.
 
 ## Routing

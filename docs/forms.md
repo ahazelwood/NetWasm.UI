@@ -69,7 +69,9 @@ instances do not collide.
 
 ### Other field types
 
-`@bind` covers text (`Field<string>`) and checkboxes (`Field<bool>`). For any other control, such as
+`@bind` covers text (`Field<string>`) and checkboxes (`Field<bool>`). A radio group binds to a
+`Signal<string>` with `@bind` on each button (each needs its `value`), without the field's `id` and
+ARIA state, since those belong to one element. For any other control, such as
 a number input bound to a `Field<int>`, a `<select>` of enum values or the input of a custom
 component, bind the value yourself and add `FieldAttributes(field)`. It gives the control
 everything else `@bind` does: the `id`, touched on blur, the `aria-*` attributes, and the focus

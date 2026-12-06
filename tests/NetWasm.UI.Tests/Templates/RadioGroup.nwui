@@ -1,0 +1,21 @@
+@* @bind on radio buttons: a literal value, an expression value and one inside @foreach. *@
+<fieldset>
+    <input type="radio" name="size" value="S" @bind="size" />
+    <input type="radio" name="size" value="M" @bind="size" />
+    <input type="radio" name="size" value="@large" @bind="size" />
+    @foreach (var c in colors)
+    {
+        <input type="RADIO" name="color" value="@c" @bind="color" @key="c" />
+    }
+    <p class="picked">@size.Value / @color.Value</p>
+</fieldset>
+
+@code {
+    private readonly Signal<string> size = new("M");
+    private readonly Signal<string> color = new("");
+    private readonly string large = "L";
+    private readonly string[] colors = { "red", "blue" };
+
+    public Signal<string> Size => size;
+    public Signal<string> Color => color;
+}

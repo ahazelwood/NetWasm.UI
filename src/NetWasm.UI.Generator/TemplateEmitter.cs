@@ -436,7 +436,7 @@ internal sealed class TemplateEmitter
         var childSvg = (svg || string.Equals(el.Tag, "svg", System.StringComparison.OrdinalIgnoreCase))
             && !string.Equals(el.Tag, "foreignObject", System.StringComparison.OrdinalIgnoreCase);
         var refName = RefOf(el, "global::NetWasm.UI.Element");
-        var dynamic = new TElement(el.Tag);
+        var dynamic = new TElement(el.Tag) { Origin = el.Origin ?? el };
         var statics = new List<TAttribute>();
         var splat = HasSplat(el, skip);
         var afterSplat = false;
@@ -563,7 +563,7 @@ internal sealed class TemplateEmitter
                 });
             }
 
-            var rest = new TElement(el.Tag);
+            var rest = new TElement(el.Tag) { Origin = el.Origin ?? el };
             foreach (var a in dynamic.Attributes)
             {
                 if (IsRowAttribute(a))
@@ -769,8 +769,16 @@ internal sealed class TemplateEmitter
                 else if (a.Name == "@bind")
                 {
                     Sep();
-                    sb.Append(H).Append("Spread(").Append(H).Append("Bind(");
+                    var radioValue = RadioValue(el, a);
+                    sb.Append(H).Append("Spread(").Append(H).Append(radioValue is null ? "Bind(" : "BindRadio(");
                     User(a.Code!);
+                    if (radioValue is not null)
+                    {
+                        // Selecting the button writes its own value attribute, so read it from the same source.
+                        sb.Append(", () => ");
+                        EmitStringValue(radioValue);
+                    }
+
                     sb.Append("))");
                 }
                 else if (a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3)
@@ -842,6 +850,80 @@ internal sealed class TemplateEmitter
     /// </summary>
     private static bool IsHtmlAttribute(string name) =>
         (name.Length > 0 && name[0] >= 'a' && name[0] <= 'z') || name.IndexOf('-') >= 0;
+
+    /// <summary>
+    /// For <c>@bind</c> on <c>&lt;input type="radio"&gt;</c>, the button's <c>value</c> attribute; otherwise <c>null</c>.
+    /// A radio button's <c>value</c> is fixed: binding it to the signal would give every button of the group the
+    /// signal's value, so <c>@bind</c> there compares the signal with the button's value instead.
+    /// </summary>
+    private static TAttribute? RadioValue(TElement el, TAttribute bind)
+    {
+        if (el.Tag != "input")
+        {
+            return null;
+        }
+
+        TAttribute? type = null;
+        TAttribute? value = null;
+        foreach (var a in (el.Origin ?? el).Attributes)
+        {
+            if (a.Name == "type")
+            {
+                type = a;
+            }
+            else if (a.Name == "value")
+            {
+                value = a;
+            }
+        }
+
+        if (type is null || !type.HasValue || !IsLiteral(type) || !IsRadio(type))
+        {
+            return null;
+        }
+
+        if (value is null || !value.HasValue)
+        {
+            throw Structure(
+                "'@bind' on a radio button needs a 'value' attribute: the value the bound signal takes when this button is selected.",
+                bind.Start,
+                bind.Name.Length);
+        }
+
+        return value;
+    }
+
+    private static bool IsRadio(TAttribute type)
+    {
+        var text = new StringBuilder();
+        foreach (var seg in type.Segments)
+        {
+            text.Append(Decode(seg.Text, seg.Start));
+        }
+
+        // HTML attribute values for type are matched without regard to ASCII case.
+        return string.Equals(text.ToString().Trim(), "radio", System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Emits an attribute's value as a non-null <c>string</c> expression.</summary>
+    private void EmitStringValue(TAttribute a)
+    {
+        if (IsLiteral(a))
+        {
+            var text = new StringBuilder();
+            foreach (var seg in a.Segments)
+            {
+                text.Append(Decode(seg.Text, seg.Start));
+            }
+
+            sb.Append(Literal(text.ToString()));
+            return;
+        }
+
+        sb.Append('(');
+        EmitInterpolated(a.Segments, "AttrStr");
+        sb.Append(" ?? \"\")");
+    }
 
     private void EmitAttribute(TAttribute a)
     {

@@ -105,6 +105,12 @@ internal sealed class TElement : TNode
     public bool IsComponent => Tag.Length > 0 && char.IsUpper(Tag[0]);
     public List<TAttribute> Attributes { get; } = new();
     public List<TNode> Children { get; } = new();
+
+    /// <summary>
+    /// For a copy holding only some of an element's attributes (the ones left after static attributes go into the
+    /// template markup): the element as written, with all of them.
+    /// </summary>
+    public TElement? Origin { get; set; }
 }
 
 internal sealed class TAttribute

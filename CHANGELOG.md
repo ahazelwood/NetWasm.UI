@@ -6,6 +6,17 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- `Html.BindRadio(Signal<string>, string)` and `BindRadio(Signal<string>, Func<string>)` bind a radio
+  button: it is checked while the signal equals its value, and selecting it sets the signal.
+
+### Fixed
+
+- `@bind` on `<input type="radio">` set every button's `value` to the signal's value, so the group
+  could not be read. It now calls `BindRadio` with the button's `value` attribute, which is required
+  (`NWUI002` without it).
+
 ## [0.19.0] - 2026-12-04
 
 ### Changed
