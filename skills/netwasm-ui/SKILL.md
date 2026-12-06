@@ -102,6 +102,8 @@ Rules that cause most mistakes:
   object to keep the row.
 - Other directives: `@using`, `@namespace`, `@inject IApi Api`, `@ref="field"`,
   `@onclick:preventDefault`, `@* comment *@`, `@@` for a literal `@`.
+- An uppercase tag is a component, never a void element: write `<input>`, `<br>`, `<img>` in
+  lower case.
 - Generator errors are `NWUI001` (syntax), `NWUI002` (structure, such as several root nodes) and
   `NWUI003` (unsupported). C# errors point at the `.nwui` line.
 

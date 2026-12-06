@@ -142,9 +142,19 @@ internal sealed class TemplateParser
 
         if (closingTag is not null)
         {
-            throw Error($"Element <{closingTag.Tag}> is never closed.", closingTag.Start, closingTag.Tag.Length + 1);
+            throw Error($"Element <{closingTag.Tag}> is never closed.{VoidComponentHint(closingTag)}", closingTag.Start, closingTag.Tag.Length + 1);
         }
     }
+
+    /// <summary>
+    /// For a capitalized tag that is also the name of a void HTML element (<c>&lt;Input&gt;</c>, <c>&lt;Br&gt;</c>):
+    /// why it needs a closing tag. A capital letter makes it a component, which is not void, so the HTML element has to be
+    /// written in lower case. Empty for any other tag.
+    /// </summary>
+    private static string VoidComponentHint(TElement element) =>
+        element.IsComponent && VoidElements.Contains(element.Tag)
+            ? $" A tag starting with a capital letter is a component, so <{element.Tag}> needs '/>' or '</{element.Tag}>'. For the HTML element, write <{element.Tag.ToLowerInvariant()}>."
+            : string.Empty;
 
     private void ParseTransition(List<TNode> nodes, TemplateFile? file)
     {
@@ -542,6 +552,13 @@ internal sealed class TemplateParser
         var closeName = s.Substring(pos, closeEnd - pos);
         if (closeName != element.Tag)
         {
+            var hint = VoidComponentHint(element);
+            if (hint.Length > 0)
+            {
+                // The cause is the start tag, not the parent's closing tag where the parser noticed.
+                throw Error($"Element <{element.Tag}> is never closed.{hint}", start, element.Tag.Length + 1);
+            }
+
             throw Error($"Expected '</{element.Tag}>' but found '</{closeName}>'.", closeStart, closeEnd - closeStart + 1);
         }
 
