@@ -440,6 +440,21 @@ public class KitTests
     }
 
     [Fact]
+    public void Content_open_at_mount_does_not_animate_in_until_it_is_measured()
+    {
+        using var r = TestRenderer.Render(NewAccordion(a => a.DefaultValue = "a"));
+        var regions = r.FindAll("[role=region]");
+        var inner = regions[0].Children[0];
+
+        Assert.Equal("transition-duration: 0s; animation-name: none", regions[0].GetAttribute("style"));
+        Assert.Null(regions[2].GetAttribute("style"));
+
+        r.SetRect(inner, new Rect(0, 0, 200, 30));
+
+        Assert.Equal("--nwui-accordion-content-height: 30px", regions[0].GetAttribute("style"));
+    }
+
+    [Fact]
     public void Themed_wrapper_adds_its_class_to_the_headless_root_and_keeps_the_callers()
     {
         var open = new Signal<bool>(false);

@@ -54,7 +54,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   (`Multiple`, `Values`, `DefaultValues`, `OnValuesChange`); disabled items and a disabled root;
   each trigger is a `button` in a heading (`HeadingLevel`) linked to its `role=region` content;
   arrow keys, Home and End move focus and skip disabled items (`Vertical`, `Dir`). The content
-  measures its children and sets `--nwui-accordion-content-height` so CSS can animate the height.
+  measures its children and sets `--nwui-accordion-content-height` so CSS can animate the height;
+  an item open on load does not animate in.
   The Primitives sample and theme show both modes.
 
 ### Changed

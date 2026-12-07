@@ -403,7 +403,8 @@ trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab sto
 skip disabled items, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
-ways (pad the inner `div`, not the region):
+ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
+its first measurement, the region has inline `transition-duration: 0s; animation-name: none`:
 
 ```css
 .faq [role=region] { overflow: hidden; height: var(--nwui-accordion-content-height);

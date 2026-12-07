@@ -186,7 +186,9 @@ public sealed class AccordionTrigger : Component
 /// The content is wrapped in an inner <c>div</c> whose height is published on the region as
 /// <c>--nwui-accordion-content-height</c> (in px) whenever it changes, so CSS can animate the region's height
 /// between 0 and the content's. The last height is kept while the region is hidden, for a closing animation.
-/// Give the inner <c>div</c> the padding (not the region), so the measured height includes it.
+/// Give the inner <c>div</c> the padding (not the region), so the measured height includes it. A region that is
+/// open when it mounts has inline <c>transition-duration: 0s; animation-name: none</c> until it is first
+/// measured, so it does not animate in on page load.
 /// </remarks>
 public sealed class AccordionContent : Component
 {
@@ -202,6 +204,10 @@ public sealed class AccordionContent : Component
         var value = item.Value;
         var height = new Signal<int>(0);
 
+        // An item that is open when it mounts must not animate in (that would shift the page on load), so
+        // transitions and animations are off until its first measurement, as Radix does.
+        var mounting = new Signal<bool>(item.IsOpen());
+
         var inner = Div(ChildContent is null ? Spread() : ChildContent);
         OnResize(inner, rect =>
         {
@@ -209,11 +215,14 @@ public sealed class AccordionContent : Component
             if (h > 0)
             {
                 height.Value = h;   // a hidden region measures 0: keep the last height for a closing animation
+                mounting.Value = false;
             }
         });
 
         var attributes = new Content[(Attributes?.Length ?? 0) + 1];
-        attributes[0] = Style(() => height.Value > 0 ? HeightProperty + ": " + height.Value.ToString(CultureInfo.InvariantCulture) + "px" : null);
+        attributes[0] = Style(() => height.Value > 0
+            ? HeightProperty + ": " + height.Value.ToString(CultureInfo.InvariantCulture) + "px"
+            : mounting.Value ? "transition-duration: 0s; animation-name: none" : null);
         Attributes?.CopyTo(attributes, 1);
 
         return Div(
