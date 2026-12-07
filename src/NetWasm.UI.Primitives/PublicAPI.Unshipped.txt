@@ -1,1 +1,14 @@
 #nullable enable
+NetWasm.UI.Primitives.Tab.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.Tab.Disabled.set -> void
+NetWasm.UI.Primitives.Tabs.Dir.get -> NetWasm.UI.Prop<string?>
+NetWasm.UI.Primitives.Tabs.Dir.set -> void
+NetWasm.UI.Primitives.Typeahead
+NetWasm.UI.Primitives.Typeahead.Next(string? key, int from, int count, System.Func<int, string?>! textAt, System.Func<int, bool>? isDisabled) -> int
+NetWasm.UI.Primitives.Typeahead.Next(string? key, int from, int count, System.Func<int, string?>! textAt, System.Func<int, bool>? isDisabled, double now) -> int
+NetWasm.UI.Primitives.Typeahead.Reset() -> void
+NetWasm.UI.Primitives.Typeahead.Search.get -> string!
+NetWasm.UI.Primitives.Typeahead.Timeout.get -> double
+NetWasm.UI.Primitives.Typeahead.Timeout.set -> void
+NetWasm.UI.Primitives.Typeahead.Typeahead() -> void
+static NetWasm.UI.Primitives.RovingFocus.Move(string? key, int from, int count, bool vertical, bool rtl = false, System.Func<int, bool>? isDisabled = null, bool loop = true) -> int

@@ -2,11 +2,163 @@ using NetWasm.UI.Dom;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
+using RovingFocus = NetWasm.UI.Primitives.RovingFocus;
+using Typeahead = NetWasm.UI.Primitives.Typeahead;
 
 namespace NetWasm.UI.Tests;
 
 public class PrimitivesTests : RendererTest
 {
+    [Fact]
+    public void RovingFocus_shipped_overload_wraps_and_ignores_the_other_axis()
+    {
+        Assert.Equal(0, RovingFocus.Move("ArrowRight", 2, 3));
+        Assert.Equal(2, RovingFocus.Move("ArrowLeft", 0, 3));
+        Assert.Equal(-1, RovingFocus.Move("ArrowDown", 0, 3));
+        Assert.Equal(1, RovingFocus.Move("ArrowDown", 0, 3, vertical: true));
+        Assert.Equal(-1, RovingFocus.Move("ArrowRight", 0, 3, vertical: true));
+        Assert.Equal(0, RovingFocus.Move("Home", 2, 3));
+        Assert.Equal(2, RovingFocus.Move("End", 0, 3));
+        Assert.Equal(-1, RovingFocus.Move("Enter", 0, 3));
+        Assert.Equal(-1, RovingFocus.Move("ArrowRight", 0, 0));
+    }
+
+    [Fact]
+    public void RovingFocus_skips_disabled_items_and_wraps()
+    {
+        Func<int, bool> disabled = i => i == 0 || i == 3;   // of 0..4, 1, 2 and 4 are enabled
+
+        Assert.Equal(2, RovingFocus.Move("ArrowRight", 1, 5, false, isDisabled: disabled));
+        Assert.Equal(4, RovingFocus.Move("ArrowRight", 2, 5, false, isDisabled: disabled));
+        Assert.Equal(1, RovingFocus.Move("ArrowRight", 4, 5, false, isDisabled: disabled));   // wraps past 0
+        Assert.Equal(4, RovingFocus.Move("ArrowLeft", 1, 5, false, isDisabled: disabled));    // wraps past 0
+        Assert.Equal(2, RovingFocus.Move("ArrowUp", 4, 5, true, isDisabled: disabled));
+        Assert.Equal(1, RovingFocus.Move("Home", 4, 5, false, isDisabled: disabled));
+        Assert.Equal(4, RovingFocus.Move("End", 1, 5, false, isDisabled: disabled));
+        Assert.Equal(2, RovingFocus.Move("End", 1, 4, false, isDisabled: disabled));         // the last one, 3, is disabled
+        Assert.Equal(1, RovingFocus.Move("ArrowRight", 1, 2, false, isDisabled: disabled));  // the only enabled item stays
+    }
+
+    [Fact]
+    public void RovingFocus_with_every_item_disabled_finds_nothing()
+    {
+        foreach (var key in new[] { "ArrowRight", "ArrowLeft", "Home", "End" })
+        {
+            Assert.Equal(-1, RovingFocus.Move(key, 1, 3, false, isDisabled: _ => true));
+        }
+    }
+
+    [Fact]
+    public void RovingFocus_without_loop_stops_at_the_ends()
+    {
+        Func<int, bool> disabled = i => i == 3;
+
+        Assert.Equal(-1, RovingFocus.Move("ArrowDown", 2, 4, true, isDisabled: disabled, loop: false));   // 3 is disabled, then the end
+        Assert.Equal(-1, RovingFocus.Move("ArrowUp", 0, 4, true, loop: false));
+        Assert.Equal(1, RovingFocus.Move("ArrowDown", 0, 4, true, loop: false));
+        Assert.Equal(0, RovingFocus.Move("Home", 2, 4, true, loop: false));
+        Assert.Equal(2, RovingFocus.Move("End", 0, 4, true, isDisabled: disabled, loop: false));
+    }
+
+    [Fact]
+    public void RovingFocus_from_no_item_goes_to_the_first_or_last_enabled()
+    {
+        Func<int, bool> disabled = i => i == 0 || i == 3;
+
+        Assert.Equal(1, RovingFocus.Move("ArrowDown", -1, 4, true, isDisabled: disabled, loop: false));
+        Assert.Equal(2, RovingFocus.Move("ArrowUp", -1, 4, true, isDisabled: disabled, loop: false));
+    }
+
+    [Fact]
+    public void RovingFocus_swaps_left_and_right_in_rtl_only_when_horizontal()
+    {
+        Assert.Equal(1, RovingFocus.Move("ArrowLeft", 0, 3, false, rtl: true));
+        Assert.Equal(2, RovingFocus.Move("ArrowRight", 0, 3, false, rtl: true));
+        Assert.Equal(-1, RovingFocus.Move("ArrowLeft", 1, 3, false, rtl: true, isDisabled: i => i == 2, loop: false));
+        Assert.Equal(0, RovingFocus.Move("Home", 2, 3, false, rtl: true));
+
+        Assert.Equal(1, RovingFocus.Move("ArrowDown", 0, 3, true, rtl: true));
+        Assert.Equal(-1, RovingFocus.Move("ArrowLeft", 0, 3, true, rtl: true));
+        Assert.Equal(-1, RovingFocus.Move("ArrowRight", 0, 3, true, rtl: true));
+    }
+
+    private static readonly string[] Fruit = ["Apple", "  banana", "Blueberry", "cherry", "Bob", "éclair"];
+
+    private static string FruitAt(int i) => Fruit[i];
+
+    [Fact]
+    public void Typeahead_matches_the_typed_prefix_ignoring_ascii_case()
+    {
+        var typeahead = new Typeahead();
+
+        Assert.Equal(1, typeahead.Next("B", 0, Fruit.Length, FruitAt, null, 0));      // leading space is ignored
+        Assert.Equal(2, typeahead.Next("l", 1, Fruit.Length, FruitAt, null, 100));    // "bl"
+        Assert.Equal(2, typeahead.Next("u", 2, Fruit.Length, FruitAt, null, 200));    // "blu" still matches: stay
+        Assert.Equal("Blu", typeahead.Search);
+        Assert.Equal(-1, typeahead.Next("x", 2, Fruit.Length, FruitAt, null, 300));
+
+        typeahead.Reset();
+        Assert.Equal("", typeahead.Search);
+        Assert.Equal(0, typeahead.Next("a", -1, Fruit.Length, FruitAt, null, 400));   // no current item: from the top
+    }
+
+    [Fact]
+    public void Typeahead_repeated_letter_cycles_through_matches_skipping_disabled()
+    {
+        var typeahead = new Typeahead();
+        Func<int, bool> disabled = i => i == 2;
+
+        Assert.Equal(1, typeahead.Next("b", 0, Fruit.Length, FruitAt, disabled, 0));
+        Assert.Equal(4, typeahead.Next("b", 1, Fruit.Length, FruitAt, disabled, 50));
+        Assert.Equal(1, typeahead.Next("b", 4, Fruit.Length, FruitAt, disabled, 100));   // wraps
+        Assert.Equal(4, typeahead.Next("B", 1, Fruit.Length, FruitAt, disabled, 150));
+        Assert.Equal("bbbB", typeahead.Search);
+        Assert.Equal(-1, typeahead.Next("a", 0, Fruit.Length, FruitAt, _ => true, 1000));
+    }
+
+    [Fact]
+    public void Typeahead_starts_over_after_the_timeout()
+    {
+        var typeahead = new Typeahead();
+        Assert.Equal(1, typeahead.Next("b", 0, Fruit.Length, FruitAt, null, 0));
+        Assert.Equal(-1, typeahead.Next("c", 1, Fruit.Length, FruitAt, null, 500));   // "bc": still within 500 ms
+        Assert.Equal(3, typeahead.Next("c", 1, Fruit.Length, FruitAt, null, 1001));   // "c"
+        Assert.Equal("c", typeahead.Search);
+
+        var slow = new Typeahead { Timeout = 1000 };
+        Assert.Equal(1, slow.Next("b", 0, Fruit.Length, FruitAt, null, 0));
+        Assert.Equal(-1, slow.Next("c", 1, Fruit.Length, FruitAt, null, 900));
+    }
+
+    [Fact]
+    public void Typeahead_takes_space_only_while_typing_and_ignores_named_keys()
+    {
+        string[] names = ["Jo Smith", "Jo Ann", "Joe"];
+        string At(int i) => names[i];
+        var typeahead = new Typeahead();
+
+        Assert.Equal(-1, typeahead.Next(" ", 0, 3, At, null, 0));
+        Assert.Equal("", typeahead.Search);
+        Assert.Equal(-1, typeahead.Next("Enter", 0, 3, At, null, 0));
+        Assert.Equal(-1, typeahead.Next("ArrowDown", 0, 3, At, null, 0));
+        Assert.Equal("", typeahead.Search);
+
+        Assert.Equal(0, typeahead.Next("j", -1, 3, At, null, 10));
+        Assert.Equal(0, typeahead.Next("o", 0, 3, At, null, 20));
+        Assert.Equal(0, typeahead.Next(" ", 0, 3, At, null, 30));
+        Assert.Equal(1, typeahead.Next("a", 0, 3, At, null, 40));
+        Assert.Equal("jo a", typeahead.Search);
+    }
+
+    [Fact]
+    public void Typeahead_matches_non_ascii_exactly()
+    {
+        var typeahead = new Typeahead();
+        Assert.Equal(-1, typeahead.Next("É", 0, Fruit.Length, FruitAt, null, 0));
+        typeahead.Reset();
+        Assert.Equal(5, typeahead.Next("é", 0, Fruit.Length, FruitAt, null, 0));
+    }
+
     [Fact]
     public void Element_methods_are_emitted_in_order_with_their_arguments()
     {

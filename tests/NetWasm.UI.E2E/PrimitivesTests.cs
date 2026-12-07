@@ -125,19 +125,50 @@ public sealed class PrimitivesTests : PageTest
     public async Task Tabs_move_selection_and_focus_with_the_keyboard()
     {
         await OpenPrimitivesAsync();
-        var tabs = Page.Locator("[role=tab]");
+        var tabs = Page.Locator("#tabs-demo [role=tab]");
+        var panel = Page.Locator("#tabs-demo [role=tabpanel]:visible");
         await tabs.Nth(0).ClickAsync();
         await Page.Keyboard.PressAsync("ArrowRight");
         await Expect(tabs.Nth(1)).ToBeFocusedAsync();
         await Expect(tabs.Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
         await Expect(tabs.Nth(1)).ToHaveAttributeAsync("tabindex", "0");
         await Expect(tabs.Nth(0)).ToHaveAttributeAsync("tabindex", "-1");
-        await Expect(Page.Locator("[role=tabpanel]:visible")).ToHaveTextAsync("Panel 2");
+        await Expect(panel).ToHaveTextAsync("Panel 2");
 
         await Page.Keyboard.PressAsync("ArrowLeft");
         await Page.Keyboard.PressAsync("ArrowLeft");
         await Expect(tabs.Nth(2)).ToBeFocusedAsync();
-        await Expect(Page.Locator("[role=tabpanel]:visible")).ToHaveTextAsync("Panel 3");
+        await Expect(panel).ToHaveTextAsync("Panel 3");
+    }
+
+    [Fact]
+    public async Task Rtl_tabs_swap_the_arrow_keys_and_skip_the_disabled_tab()
+    {
+        await OpenPrimitivesAsync();
+        var demo = Page.Locator("#rtl-tabs-demo");
+        var tabs = demo.Locator("[role=tab]");
+        var panel = demo.Locator("[role=tabpanel]:visible");
+        await Expect(demo.Locator("[data-orientation]")).ToHaveAttributeAsync("dir", "rtl");
+        await Expect(tabs.Nth(1)).ToBeDisabledAsync();
+        await Expect(tabs.Nth(1)).ToHaveAttributeAsync("data-disabled", "");
+
+        // Right to left, Alpha is the rightmost tab and Gamma sits to the left of the disabled Beta.
+        var alpha = await tabs.Nth(0).BoundingBoxAsync();
+        var gamma = await tabs.Nth(2).BoundingBoxAsync();
+        Assert.True(gamma!.X < alpha!.X);
+
+        await tabs.Nth(0).ClickAsync();
+        await Page.Keyboard.PressAsync("ArrowLeft");   // next in reading order, over Beta
+        await Expect(tabs.Nth(2)).ToBeFocusedAsync();
+        await Expect(tabs.Nth(2)).ToHaveAttributeAsync("aria-selected", "true");
+        await Expect(panel).ToHaveTextAsync("Gamma panel");
+
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(tabs.Nth(0)).ToBeFocusedAsync();
+        await Expect(panel).ToHaveTextAsync("Alpha panel");
+
+        await tabs.Nth(1).ClickAsync(new() { Force = true });
+        await Expect(tabs.Nth(0)).ToHaveAttributeAsync("aria-selected", "true");
     }
 
     [Fact]

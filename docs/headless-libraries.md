@@ -31,7 +31,7 @@ A typical stack has three packages:
 ## Building on NwUi.Primitives
 
 `NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Tabs`
-(`TabList`, `Tab`, `TabPanel`), `FocusScope` and `RovingFocus`, in the `NetWasm.UI.Primitives`
+(`TabList`, `Tab`, `TabPanel`), `FocusScope`, `RovingFocus` and `Typeahead`, in the `NetWasm.UI.Primitives`
 namespace. A design system can wrap these instead of writing its own, in its own repository:
 
 ```xml
@@ -166,6 +166,10 @@ publish it through `data-state` so CSS can reach it from the root.
 - Content goes in `Slot`s: `ChildContent` for the main content, named slots (`Trigger`, `Title`)
   for the rest. Use `Slot<T>` when the content depends on an item (`Select<TItem>`).
 - Props that callers pass rarely, such as `Vertical`, are plain values; read them once in `Build`.
+- `Dir` is a `Prop<string?>` (`"ltr"` or `"rtl"`) on the root of a widget with horizontal arrow
+  keys. Render it as `dir` on the root and pass `rtl` to `RovingFocus.Move`, so ArrowLeft moves to
+  the next item when the text runs right to left. It is a `Prop` so an app can switch direction
+  at run time; null renders no `dir`.
 - Name events `On<Something>` and give them the value, not the DOM event:
   `Action<string> OnValueChange`, not `Action<DomEvent>`.
 - Keep the state type, the context and helpers `internal`; callers talk to the components only.
@@ -199,12 +203,16 @@ internal sealed class TabsState
 }
 
 // Tabs.Build
-var state = new TabsState(UseId("tabs"), Value ?? new Signal<string>(DefaultValue), Vertical, OnValueChange);
+var dir = Dir;
+var state = new TabsState(UseId("tabs"), Value ?? new Signal<string>(DefaultValue), Vertical,
+    () => dir.Value == "rtl", OnValueChange);
 Provide(TabsState.Context, state);
+// …and Attr("dir", () => dir.Value) on the root
 
 // Tab.Build
 var state = Use(TabsState.Context);
 var value = Value;
+var disabled = Disabled;
 bool Selected() => state.Selected.Value == value;
 Element button = null!;
 button = Button(
@@ -212,20 +220,25 @@ button = Button(
     Attr("role", "tab"),
     Attr("aria-controls", state.PanelId(value)),
     Attr("aria-selected", () => Selected() ? "true" : "false"),
-    Attr("tabindex", () => Selected() ? "0" : "-1"),     // roving tabindex
+    Attr("tabindex", () => state.IsTabStop(value) ? "0" : "-1"),     // roving tabindex
     Attr("data-state", () => Selected() ? "active" : "inactive"),
+    Attr("disabled", () => disabled.Value ? "" : null),
+    Attr("data-disabled", () => disabled.Value ? "" : null),
     Splat(Attributes),
-    OnClick(() => state.Select(value)),
+    OnClick(() => { if (!disabled.Value) state.Select(value); }),
     OnKeyDown(e =>
     {
-        var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical);
+        var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical,
+            state.Rtl, state.IsDisabled);
         if (to >= 0) { state.Select(state.ValueAt(to)); state.ElementAt(to).Focus(); }
     }),
     ChildContent is null ? Spread() : ChildContent);
-state.Register(value, button);
+state.Register(value, button, disabled);
 OnCleanup(() => state.Unregister(value));
 ```
 
+- **The tab stop is the selected tab**, or the first enabled tab while the selected one is
+  disabled, so Tab can always reach the list.
 - **Ids come from the root.** One `UseId` in the root gives every part a stable prefix, and the
   parts derive `aria-controls` and `aria-labelledby` from the root's id and their `Value`. So
   `Value` ends up in element ids and must be id-safe.
@@ -258,8 +271,39 @@ var root = Div(Style("display:contents"),
 OnDocument("focusin", e => { if (!e.Inside) content.FocusFirst(); }, within: root);
 ```
 
-`RovingFocus.Move(key, from, count, vertical)` in the same folder is the arrow-key logic that tabs,
-menus and toolbars share; `src/NetWasm.UI.Primitives/Tabs.cs` uses it to move the selection and `Focus()`.
+`RovingFocus.Move(key, from, count, vertical, rtl, isDisabled, loop)` in the same folder is the
+arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
+`src/NetWasm.UI.Primitives/Tabs.cs` uses it to move the selection and `Focus()`. It skips items
+for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
+ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
+the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
+not navigate or no enabled item is left, so the caller leaves the event alone. With `from` = -1
+(nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
+and the previous key to the last.
+
+`Typeahead` is the matching helper for menus, listboxes, selects and comboboxes: keep one per
+group and give it the keys `RovingFocus` does not handle:
+
+```csharp
+var typeahead = new Typeahead();
+OnKeyDown(e =>
+{
+    var to = RovingFocus.Move(e.Key, current, count, vertical: true, isDisabled: IsDisabled);
+    if (to < 0 && !e.Ctrl && !e.Alt && !e.Meta)
+    {
+        to = typeahead.Next(e.Key, current, count, i => items[i].Text, IsDisabled);
+    }
+    if (to >= 0) { /* focus item `to` */ }
+});
+```
+
+It collects typed characters and finds the next enabled item whose text starts with them,
+ignoring ASCII case and leading white space (no culture tables, which keeps the Wasm small).
+Typing one letter again (`b`, `b`, `b`) cycles through the items that start with it. The text
+starts over when `Timeout` (500 ms) has passed since the last key; the time comes from
+`Stopwatch`, or pass your own as the last argument (tests do). `Search` is not empty while the
+user is typing, so a menu can treat Space as part of the text then and as "select" otherwise.
+Call `Reset()` when the popup closes.
 
 ## State for styling
 
@@ -319,7 +363,8 @@ new Effect(() =>
   effect runs again or the component goes away.
 
 The items of a menu or listbox use roving focus like `Tab`: one item has `tabindex="0"`, the
-others `-1`, and `RovingFocus.Move` picks the next one. A menu item has `role="menuitem"`, the
+others `-1`, and `RovingFocus.Move` picks the next one, skipping disabled items; `Typeahead` moves
+to an item by its first letters. A menu item has `role="menuitem"`, the
 trigger `aria-haspopup="menu"` and `aria-expanded`. Position the panel with CSS anchor
 positioning where it is supported, or read `trigger.GetRect()` when it opens, as `Popover` does.
 

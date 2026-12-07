@@ -65,7 +65,7 @@ public class KitTests
         Assert.False(trigger.HasAttribute("disabled"));
     }
 
-    private static Tabs NewTabs(Action<string>? onChange = null) => new()
+    private static Tabs NewTabs(Action<string>? onChange = null, Prop<bool> bDisabled = default, Prop<bool> cDisabled = default) => new()
     {
         OnValueChange = onChange,
         ChildContent = new Slot(() => new Content[]
@@ -73,8 +73,8 @@ public class KitTests
             new TabList { ChildContent = new Slot(() => new Content[]
             {
                 new Tab { Value = "a", ChildContent = new Slot(() => Text("A")) },
-                new Tab { Value = "b", ChildContent = new Slot(() => Text("B")) },
-                new Tab { Value = "c", ChildContent = new Slot(() => Text("C")) },
+                new Tab { Value = "b", Disabled = bDisabled, ChildContent = new Slot(() => Text("B")) },
+                new Tab { Value = "c", Disabled = cDisabled, ChildContent = new Slot(() => Text("C")) },
             }) },
             new TabPanel { Value = "a", ChildContent = new Slot(() => Text("Panel A")) },
             new TabPanel { Value = "b", ChildContent = new Slot(() => Text("Panel B")) },
@@ -113,6 +113,96 @@ public class KitTests
         r.Click(tabs[1]);
 
         Assert.Equal(["c", "a", "b"], changes);
+    }
+
+    [Fact]
+    public void Disabled_tabs_are_skipped_by_the_keys_and_ignore_clicks()
+    {
+        var changes = new List<string>();
+        using var r = TestRenderer.Render(NewTabs(changes.Add, bDisabled: true));
+        var tabs = r.FindAll("[role=tab]");
+        Assert.True(tabs[1].HasAttribute("disabled"));
+        Assert.True(tabs[1].HasAttribute("data-disabled"));
+        Assert.False(tabs[0].HasAttribute("data-disabled"));
+
+        r.KeyDown(tabs[0], "ArrowRight");   // over b to c
+
+        Assert.Equal(tabs[2], r.Focused);
+        r.KeyDown(tabs[2], "ArrowLeft");
+        Assert.Equal(tabs[0], r.Focused);
+        r.Click(tabs[1]);
+
+        Assert.Equal("true", tabs[0].GetAttribute("aria-selected"));
+        Assert.Equal(["c", "a"], changes);
+    }
+
+    [Fact]
+    public void A_disabled_selected_tab_leaves_the_first_enabled_tab_in_the_tab_order()
+    {
+        var disabled = new Signal<bool>(false);
+        using var r = TestRenderer.Render(NewTabs(cDisabled: new Prop<bool>(() => disabled.Value)));
+        var tabs = r.FindAll("[role=tab]");
+        r.Click(tabs[2]);
+        Assert.Equal(["-1", "-1", "0"], tabs.Select(t => t.GetAttribute("tabindex")));
+
+        disabled.Value = true;
+
+        Assert.Equal("true", tabs[2].GetAttribute("aria-selected"));
+        Assert.Equal(["0", "-1", "-1"], tabs.Select(t => t.GetAttribute("tabindex")));
+    }
+
+    [Fact]
+    public void Without_a_default_the_first_enabled_tab_starts_selected()
+    {
+        var tabs = new Tabs
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new TabList { ChildContent = new Slot(() => new Content[]
+                {
+                    new Tab { Value = "a", Disabled = true, ChildContent = new Slot(() => Text("A")) },
+                    new Tab { Value = "b", ChildContent = new Slot(() => Text("B")) },
+                }) },
+            }),
+        };
+        using var r = TestRenderer.Render(tabs);
+
+        Assert.Equal(["false", "true"], r.FindAll("[role=tab]").Select(t => t.GetAttribute("aria-selected")));
+        Assert.Equal(["-1", "0"], r.FindAll("[role=tab]").Select(t => t.GetAttribute("tabindex")));
+    }
+
+    [Fact]
+    public void Rtl_tabs_render_dir_and_swap_the_left_and_right_keys()
+    {
+        var dir = new Signal<string?>("rtl");
+        var tabs = NewTabs();
+        tabs.Dir = dir;
+        tabs.Attributes = [Attr("data-testid", "root")];
+        using var r = TestRenderer.Render(tabs);
+        var root = r.Find("[data-testid=root]");
+        var buttons = r.FindAll("[role=tab]");
+        Assert.Equal("rtl", root.GetAttribute("dir"));
+
+        r.KeyDown(buttons[0], "ArrowLeft");
+        Assert.Equal(buttons[1], r.Focused);
+        r.KeyDown(buttons[1], "ArrowRight");
+        Assert.Equal(buttons[0], r.Focused);
+
+        dir.Value = "ltr";
+
+        Assert.Equal("ltr", root.GetAttribute("dir"));
+        r.KeyDown(buttons[0], "ArrowRight");
+        Assert.Equal(buttons[1], r.Focused);
+    }
+
+    [Fact]
+    public void Tabs_without_dir_render_no_dir_attribute()
+    {
+        var tabs = NewTabs();
+        tabs.Attributes = [Attr("data-testid", "root")];
+        using var r = TestRenderer.Render(tabs);
+
+        Assert.False(r.Find("[data-testid=root]").HasAttribute("dir"));
     }
 
     [Fact]

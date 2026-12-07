@@ -6,7 +6,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <RootNamespace>NetWasm.UI.Primitives</RootNamespace>
     <PackageId>NwUi.Primitives</PackageId>
-    <Description>Headless components for NetWasm.UI: disclosure, tabs, focus scope and roving focus. Behaviour, keyboard and ARIA without styles, for design systems to build on.</Description>
+    <Description>Headless components for NetWasm.UI: disclosure, tabs, focus scope, roving focus and typeahead. Behaviour, keyboard and ARIA without styles, for design systems to build on.</Description>
     <!-- Compares the package with the last release and fails the pack on a breaking change. Bump the
          baseline after each release. An intended break in a 0.x minor: pack with
          -p:GenerateCompatibilitySuppressionFile=true and commit CompatibilitySuppressions.xml. -->

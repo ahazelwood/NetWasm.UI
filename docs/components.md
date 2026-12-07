@@ -388,7 +388,7 @@ from `OnMount` to focus a panel that was just rendered. `Html.Focus(id)` focuses
 the id `ActiveElementId()` returned, to give focus back when a panel closes. For a modal, use
 `<dialog>.showModal()`, which traps and restores focus natively. A focus scope with a trap and
 roving tabindex are library components built on these; see `NwUi.Primitives`
-(`FocusScope`, `RovingFocus`) and [Building a headless library](headless-libraries.md).
+(`FocusScope`, `RovingFocus`, `Typeahead`) and [Building a headless library](headless-libraries.md).
 
 **Portal.** `Portal(target, content…)` (or `<Portal Target="body">…</Portal>` in a template)
 renders content at the end of the element matching the CSS selector `target`, inside a
