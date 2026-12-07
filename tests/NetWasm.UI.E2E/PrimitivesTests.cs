@@ -68,22 +68,80 @@ public sealed class PrimitivesTests : PageTest
     public async Task Dialog_opens_modally_and_closes_on_escape()
     {
         await OpenPrimitivesAsync();
-        var dialog = Page.Locator("dialog#demo-dialog");
+        var trigger = Page.Locator("#open-dialog");
+        var dialog = Page.Locator("#profile-dialog dialog");
         await Expect(dialog).Not.ToBeVisibleAsync();
 
-        await Page.ClickAsync("#open-dialog");
+        await trigger.ClickAsync();
         await Expect(dialog).ToBeVisibleAsync();
         Assert.True(await dialog.EvaluateAsync<bool>("d => d.open && d.matches(':modal')"));
         await Expect(Page.Locator("#dialog-state")).ToHaveTextAsync("open");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(dialog).ToHaveAccessibleNameAsync("Edit profile");
+        await Expect(Page.Locator("#dialog-name")).ToBeFocusedAsync();
+        Assert.Equal("hidden", await Page.EvaluateAsync<string>("() => getComputedStyle(document.documentElement).overflow"));
 
         await Page.Keyboard.PressAsync("Escape");
         await Expect(dialog).Not.ToBeVisibleAsync();
         await Expect(Page.Locator("#dialog-state")).ToHaveTextAsync("closed");
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
 
-        await Page.ClickAsync("#open-dialog");
+        await trigger.ClickAsync();
         await dialog.Locator(".dialog-close").ClickAsync();
         await Expect(dialog).Not.ToBeVisibleAsync();
         await Expect(Page.Locator("#dialog-state")).ToHaveTextAsync("closed");
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(Page.Locator("#dialog-log")).ToHaveTextAsync("open close open close");
+    }
+
+    [Fact]
+    public async Task Dialog_closes_on_a_backdrop_click_but_not_a_click_inside()
+    {
+        await OpenPrimitivesAsync();
+        var dialog = Page.Locator("#profile-dialog dialog");
+        await Page.ClickAsync("#open-dialog");
+        await Expect(dialog).ToBeVisibleAsync();
+
+        await dialog.ClickAsync(new() { Position = new() { X = 4, Y = 4 } });
+        await Expect(dialog).ToBeVisibleAsync();
+
+        await Page.Mouse.ClickAsync(5, 5);
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(Page.Locator("#dialog-state")).ToHaveTextAsync("closed");
+
+        // Opening from code shows it modally, and doesn't report a user change.
+        await Page.ClickAsync("#open-dialog-from-code");
+        await Expect(dialog).ToBeVisibleAsync();
+        Assert.True(await dialog.EvaluateAsync<bool>("d => d.matches(':modal')"));
+        await Expect(Page.Locator("#dialog-log")).ToHaveTextAsync("open close");
+    }
+
+    [Fact]
+    public async Task AlertDialog_focuses_cancel_ignores_the_backdrop_and_closes_on_action()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#open-alert");
+        var dialog = Page.Locator("dialog[role=alertdialog]");
+
+        await trigger.ClickAsync();
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(dialog).ToHaveAccessibleNameAsync("Delete the file?");
+        await Expect(dialog).ToHaveAccessibleDescriptionAsync("This cannot be undone.");
+        await Expect(Page.Locator("#alert-cancel")).ToBeFocusedAsync();
+
+        await Page.Mouse.ClickAsync(5, 5);
+        await Expect(dialog).ToBeVisibleAsync();
+
+        await Page.ClickAsync("#alert-cancel");
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(Page.Locator("#alert-log")).ToHaveTextAsync("");
+        await Expect(trigger).ToBeFocusedAsync();
+
+        await trigger.ClickAsync();
+        await Page.ClickAsync("#alert-action");
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(Page.Locator("#alert-log")).ToHaveTextAsync("deleted");
     }
 
     [Fact]

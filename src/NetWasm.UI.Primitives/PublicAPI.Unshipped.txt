@@ -1,4 +1,72 @@
 #nullable enable
+NetWasm.UI.Primitives.AlertDialog
+NetWasm.UI.Primitives.AlertDialog.AlertDialog() -> void
+NetWasm.UI.Primitives.AlertDialog.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialog.ChildContent.set -> void
+NetWasm.UI.Primitives.AlertDialog.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.AlertDialog.DefaultOpen.set -> void
+NetWasm.UI.Primitives.AlertDialog.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.AlertDialog.OnOpenChange.set -> void
+NetWasm.UI.Primitives.AlertDialog.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.AlertDialog.Open.set -> void
+NetWasm.UI.Primitives.AlertDialogAction
+NetWasm.UI.Primitives.AlertDialogAction.AlertDialogAction() -> void
+NetWasm.UI.Primitives.AlertDialogAction.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialogAction.ChildContent.set -> void
+NetWasm.UI.Primitives.AlertDialogCancel
+NetWasm.UI.Primitives.AlertDialogCancel.AlertDialogCancel() -> void
+NetWasm.UI.Primitives.AlertDialogCancel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialogCancel.ChildContent.set -> void
+NetWasm.UI.Primitives.AlertDialogContent
+NetWasm.UI.Primitives.AlertDialogContent.AlertDialogContent() -> void
+NetWasm.UI.Primitives.AlertDialogContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialogContent.ChildContent.set -> void
+NetWasm.UI.Primitives.AlertDialogDescription
+NetWasm.UI.Primitives.AlertDialogDescription.AlertDialogDescription() -> void
+NetWasm.UI.Primitives.AlertDialogDescription.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialogDescription.ChildContent.set -> void
+NetWasm.UI.Primitives.AlertDialogTitle
+NetWasm.UI.Primitives.AlertDialogTitle.AlertDialogTitle() -> void
+NetWasm.UI.Primitives.AlertDialogTitle.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialogTitle.ChildContent.set -> void
+NetWasm.UI.Primitives.AlertDialogTrigger
+NetWasm.UI.Primitives.AlertDialogTrigger.AlertDialogTrigger() -> void
+NetWasm.UI.Primitives.AlertDialogTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AlertDialogTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.Dialog
+NetWasm.UI.Primitives.Dialog.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Dialog.ChildContent.set -> void
+NetWasm.UI.Primitives.Dialog.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.Dialog.DefaultOpen.set -> void
+NetWasm.UI.Primitives.Dialog.Dialog() -> void
+NetWasm.UI.Primitives.Dialog.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.Dialog.OnOpenChange.set -> void
+NetWasm.UI.Primitives.Dialog.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.Dialog.Open.set -> void
+NetWasm.UI.Primitives.DialogClose
+NetWasm.UI.Primitives.DialogClose.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DialogClose.ChildContent.set -> void
+NetWasm.UI.Primitives.DialogClose.DialogClose() -> void
+NetWasm.UI.Primitives.DialogContent
+NetWasm.UI.Primitives.DialogContent.AutoFocus.get -> bool
+NetWasm.UI.Primitives.DialogContent.AutoFocus.set -> void
+NetWasm.UI.Primitives.DialogContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DialogContent.ChildContent.set -> void
+NetWasm.UI.Primitives.DialogContent.CloseOnBackdrop.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.DialogContent.CloseOnBackdrop.set -> void
+NetWasm.UI.Primitives.DialogContent.DialogContent() -> void
+NetWasm.UI.Primitives.DialogDescription
+NetWasm.UI.Primitives.DialogDescription.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DialogDescription.ChildContent.set -> void
+NetWasm.UI.Primitives.DialogDescription.DialogDescription() -> void
+NetWasm.UI.Primitives.DialogTitle
+NetWasm.UI.Primitives.DialogTitle.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DialogTitle.ChildContent.set -> void
+NetWasm.UI.Primitives.DialogTitle.DialogTitle() -> void
+NetWasm.UI.Primitives.DialogTrigger
+NetWasm.UI.Primitives.DialogTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DialogTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.DialogTrigger.DialogTrigger() -> void
 NetWasm.UI.Primitives.Popover
 NetWasm.UI.Primitives.Popover.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.Popover.ChildContent.set -> void

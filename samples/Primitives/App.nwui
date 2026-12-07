@@ -7,11 +7,33 @@
 
     <section id="dialog-demo">
         <h2>Dialog</h2>
-        <button id="open-dialog" type="button" @onclick="() => DialogOpen.Value = true">Open dialog</button>
-        <span id="dialog-state">@(DialogOpen.Value ? "open" : "closed")</span>
-        <Dialog Title="Hello" @bind-Open="DialogOpen" id="demo-dialog">
-            <p>A native modal dialog. Escape or the button closes it.</p>
+        @* The headless Dialog on a native <dialog>; Primitives.Theme styles it, its exit transition and the scroll lock. *@
+        <Dialog id="profile-dialog" @bind-Open="DialogOpen" OnOpenChange="@(open => DialogLog.Value += open ? "open " : "close ")">
+            <DialogTrigger id="open-dialog">Edit profile</DialogTrigger>
+            <DialogContent>
+                <DialogTitle>Edit profile</DialogTitle>
+                <DialogDescription>A native modal dialog. Escape, a click on the backdrop or Done closes it.</DialogDescription>
+                <label>Name <input id="dialog-name" value="Ada" /></label>
+                <DialogClose class="dialog-close">Done</DialogClose>
+            </DialogContent>
         </Dialog>
+        <button id="open-dialog-from-code" type="button" @onclick="() => DialogOpen.Value = true">Open from code</button>
+        <span id="dialog-state">@(DialogOpen.Value ? "open" : "closed")</span>
+        <span id="dialog-log">@DialogLog.Value</span>
+    </section>
+
+    <section id="alert-dialog-demo">
+        <h2>Alert dialog</h2>
+        <AlertDialog>
+            <AlertDialogTrigger id="open-alert">Delete file</AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogTitle>Delete the file?</AlertDialogTitle>
+                <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
+                <AlertDialogCancel id="alert-cancel">Keep it</AlertDialogCancel>
+                <AlertDialogAction id="alert-action" @onclick='() => AlertLog.Value = "deleted"'>Delete</AlertDialogAction>
+            </AlertDialogContent>
+        </AlertDialog>
+        <span id="alert-log">@AlertLog.Value</span>
     </section>
 
     <section id="popover-demo">
@@ -178,6 +200,8 @@
 
 @code {
     public Signal<bool> DialogOpen { get; } = new(false);
+    public Signal<string> DialogLog { get; } = new("");
+    public Signal<string> AlertLog { get; } = new("");
     public Signal<bool> PopoverOpen { get; } = new(false);
     public Signal<string> DisclosureLog { get; } = new("");
     public Signal<bool> ExpanderOpen { get; } = new(false);

@@ -28,6 +28,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   `data-disabled`, ignores clicks, and the arrow keys, Home and End skip it. Without a
   `DefaultValue` the first enabled tab starts selected.
 - NwUi.Primitives: `Tabs.Dir` (`Prop<string?>`, `"ltr"` or `"rtl"`) renders `dir` on the root, and
+  with `"rtl"` ArrowLeft moves to the next tab and ArrowRight to the previous one.
 - NwUi.Primitives: `Popover`, `PopoverTrigger`, `PopoverContent` and `PopoverClose`, a compound
   non-modal popover. The content is a native `popover="auto"` element in the top layer (light
   dismiss, Escape and nesting come from the browser), placed next to the trigger by C#: `Side`,
@@ -38,7 +39,21 @@ See [Compatibility and versioning](docs/compatibility.md).
   `--nwui-available-width` and `--nwui-available-height`. Focus moves in when it opens (unless
   `AutoFocus` is false) and back to the trigger when it closes. A modal mode and right-to-left
   logical alignment are not in this version.
+- NwUi.Primitives: compound `Dialog` (`DialogTrigger`, `DialogContent`, `DialogTitle`,
+  `DialogDescription`, `DialogClose`) and `AlertDialog` (`AlertDialogTrigger`,
+  `AlertDialogContent`, `AlertDialogTitle`, `AlertDialogDescription`, `AlertDialogAction`,
+  `AlertDialogCancel`) on a native `<dialog>` shown with `showModal()` (#62). `Open` or
+  `DefaultOpen` holds the state, and `OnOpenChange` fires for the trigger, a close button, Escape
+  and a backdrop click, not when the caller sets the signal. The content links the title and
+  description with `aria-labelledby` and `aria-describedby`, closes on a backdrop click
+  (`CloseOnBackdrop`), and returns focus to the trigger. An alert dialog has `role="alertdialog"`,
+  ignores the backdrop and focuses its cancel button. Every part sets `data-state`; exit animations
+  and scroll lock are CSS (see Primitives.Theme). Dialogs are modal only for now.
 
+### Changed
+
+- samples/Primitives uses the `Dialog` and `AlertDialog` primitives instead of its own `Dialog`
+  component, and Primitives.Theme fades dialogs in and out and locks page scroll while one is open.
 ### Fixed
 
 - `docs/reactivity.md` pointed at `Tracker.Untracked`, which is internal. It now shows `Peek()`.
