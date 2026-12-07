@@ -26,6 +26,9 @@ internal sealed class TemplateFile
     public List<PropDecl> Props { get; } = new();
     public List<InjectDecl> Injects { get; } = new();
 
+    /// <summary><c>@event Action&lt;Item&gt; Select;</c>: declared component events, each emitted as an <c>On…</c> property.</summary>
+    public List<EventDecl> Events { get; } = new();
+
     /// <summary><c>@typeparam TItem [where TItem : …]</c>: the name and the optional constraint clause.</summary>
     public List<(Directive Name, Directive? Constraint)> TypeParams { get; } = new();
     public List<TNode> Nodes { get; } = new();
@@ -44,19 +47,42 @@ internal sealed class InjectDecl
     public Directive Name { get; }
 }
 
-/// <summary><c>@prop Type Name = default;</c></summary>
+/// <summary><c>@prop Type Name = default;</c>, or <c>@prop required Type Name;</c></summary>
 internal sealed class PropDecl
 {
-    public PropDecl(Directive type, Directive name, Directive? defaultValue)
+    public PropDecl(Directive type, Directive name, Directive? defaultValue, bool required = false)
     {
         Type = type;
         Name = name;
         Default = defaultValue;
+        Required = required;
     }
 
     public Directive Type { get; }
     public Directive Name { get; }
     public Directive? Default { get; }
+
+    /// <summary>Declared with C#'s <c>required</c>: a parent tag that leaves it out doesn't compile.</summary>
+    public bool Required { get; }
+}
+
+/// <summary>
+/// <c>@event Action&lt;Item&gt; Select;</c>: the component raises <c>Select</c> through the property <c>OnSelect</c>, and a
+/// parent's <c>@onselect="…"</c> sets that property instead of listening for a DOM event.
+/// </summary>
+internal sealed class EventDecl
+{
+    public EventDecl(Directive type, Directive name)
+    {
+        Type = type;
+        Name = name;
+    }
+
+    /// <summary>The delegate type, such as <c>Action&lt;Item&gt;</c>.</summary>
+    public Directive Type { get; }
+
+    /// <summary>The event name without <c>On</c>, such as <c>Select</c>.</summary>
+    public Directive Name { get; }
 }
 
 /// <summary>A piece of user C# with its offset in the template (for #line mapping).</summary>

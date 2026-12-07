@@ -35,6 +35,8 @@ internal sealed class TemplateEmitter
     private readonly ISet<string> reactiveProps;
     private readonly IReadOnlyDictionary<string, string[]>? injectedConstructors;
     private readonly IReadOnlyDictionary<string, string[]>? genericComponents;
+    private readonly ISet<string> componentEvents;
+    private readonly List<TemplateException> warnings;
     private readonly StringBuilder sb = new();
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
@@ -101,9 +103,11 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
-    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, string[]>? genericComponents)
+    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, string[]>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings)
     {
         this.genericComponents = genericComponents;
+        this.componentEvents = componentEvents ?? new HashSet<string>();
+        this.warnings = warnings ?? new List<TemplateException>();
         lines = new LineMap(text);
         this.path = path.Replace("\"", string.Empty);
         this.reactiveProps = reactiveProps;
@@ -113,9 +117,11 @@ internal sealed class TemplateEmitter
     /// <param name="reactiveProps"><c>Component.Prop</c> names whose type is <c>Prop&lt;T&gt;</c>; the parent passes those as getters.</param>
     /// <param name="injectedConstructors">Component simple name to constructor parameter types; a tag fills them with <c>Inject&lt;T&gt;()</c>.</param>
     /// <param name="genericComponents">Generic component simple name to its type parameter names; a tag gives them as <c>TItem="Type"</c>.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, string[]>? genericComponents = null)
+    /// <param name="componentEvents"><c>Class.Event</c> for the events components declare, and <c>Class.</c> for every known component.</param>
+    /// <param name="warnings">Receives warnings (<c>NWUI004</c>); errors are thrown.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, string[]>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null)
     {
-        var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents);
+        var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings);
         return e.EmitFile(file, ns, className);
     }
 
@@ -205,7 +211,7 @@ internal sealed class TemplateEmitter
 
         foreach (var p in file.Props)
         {
-            header.Append("\n    public global::NetWasm.UI.Prop<");
+            header.Append(p.Required ? "\n    public required global::NetWasm.UI.Prop<" : "\n    public global::NetWasm.UI.Prop<");
             User(p.Type, string.Empty, string.Empty, header);
             HiddenIn(header);
             header.Append("    >");
@@ -217,9 +223,24 @@ internal sealed class TemplateEmitter
                 header.Append(" =");
                 User(p.Default, string.Empty, string.Empty, header);
                 HiddenIn(header);
+                header.Append(';');
             }
 
-            header.Append(";\n");
+            // Without a default the auto-property ends at '}': a ';' there is error CS1597.
+            header.Append('\n');
+        }
+
+        foreach (var ev in file.Events)
+        {
+            // '@event Action<Item> Select;' → 'public Action<Item>? OnSelect { get; set; }'. Raise it with OnSelect?.Invoke(item).
+            header.Append("\n    /// <summary>The '").Append(ev.Name.Code).Append("' event: a parent sets it with @on")
+                .Append(ev.Name.Code.ToLowerInvariant()).Append("=\"…\" or On").Append(ev.Name.Code).Append("=\"@…\".</summary>\n    public ");
+            User(ev.Type, string.Empty, ev.Type.Code.EndsWith("?", System.StringComparison.Ordinal) ? string.Empty : "?", header);
+            HiddenIn(header);
+            header.Append("    ");
+            User(ev.Name, "On", string.Empty, header);
+            HiddenIn(header);
+            header.Append("    { get; set; }\n");
         }
 
         foreach (var inj in file.Injects)
@@ -1318,9 +1339,36 @@ internal sealed class TemplateEmitter
 
             if (a.IsDirective)
             {
-                if (a.Name != "@attributes" && !(a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3))
+                var isHandler = a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3;
+                if (a.Name != "@attributes" && !isHandler)
                 {
                     throw Unsupported($"'{a.Name}' is not supported on components (supported: @attributes, @bind-<Prop>, @ref, @on<event>).", a.Start, a.Name.Length);
+                }
+
+                if (isHandler && DeclaredEvent(el.Tag, EventOf(a)) is { } declared)
+                {
+                    // '@onselect="Pick"' on a component that declares the event Select sets its OnSelect property.
+                    if (a.Name.IndexOf(':') >= 0)
+                    {
+                        throw Unsupported($"'{a.Name}': event modifiers apply to DOM events, and '{EventOf(a)}' is an event of <{el.Tag}>.", a.Start, a.Name.Length);
+                    }
+
+                    if (a.Code is null)
+                    {
+                        throw Parse($"'{a.Name}' needs a handler, e.g. {a.Name}=\"Pick\".", a.Start, a.Name.Length);
+                    }
+
+                    sb.Append(any ? "," : string.Empty);
+                    any = true;
+                    User(new Directive("On" + declared, a.Start));
+                    sb.Append(" = ");
+                    User(a.Code);
+                    continue;
+                }
+
+                if (isHandler && a.Name.IndexOf(':') < 0)
+                {
+                    WarnIfUndeclared(el, a);
                 }
 
                 html.Add(a);
@@ -1422,6 +1470,103 @@ internal sealed class TemplateEmitter
             sb.Append(".Render()");
         }
     }
+
+    // ---- component events ----
+
+    // Component simple name → the events it declares (names without "On"); built on first use.
+    private Dictionary<string, List<string>>? eventsByComponent;
+
+    private Dictionary<string, List<string>> EventsByComponent()
+    {
+        if (eventsByComponent is null)
+        {
+            eventsByComponent = new Dictionary<string, List<string>>(System.StringComparer.Ordinal);
+            foreach (var entry in componentEvents)
+            {
+                var dot = entry.IndexOf('.');
+                if (dot <= 0)
+                {
+                    continue;
+                }
+
+                var component = entry.Substring(0, dot);
+                if (!eventsByComponent.TryGetValue(component, out var list))
+                {
+                    eventsByComponent[component] = list = new List<string>();
+                }
+
+                if (dot + 1 < entry.Length)
+                {
+                    list.Add(entry.Substring(dot + 1));
+                }
+            }
+        }
+
+        return eventsByComponent;
+    }
+
+    /// <summary>
+    /// The event <paramref name="tag"/> declares under the name <paramref name="evt"/> (compared without case, as
+    /// <c>@onselect</c> is written in lower case), or null.
+    /// </summary>
+    private string? DeclaredEvent(string tag, string evt)
+    {
+        var dot = tag.LastIndexOf('.');
+        if (EventsByComponent().TryGetValue(dot < 0 ? tag : tag.Substring(dot + 1), out var declared))
+        {
+            foreach (var d in declared)
+            {
+                if (string.Equals(d, evt, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return d;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// <c>NWUI004</c> for <c>@onfoo</c> on a component of this project that declares no event <c>foo</c>, when
+    /// <c>foo</c> isn't a DOM event either: the handler would listen for a DOM event that never fires, which usually
+    /// means the component was meant to declare it. Components from other assemblies aren't known, so they're not checked.
+    /// </summary>
+    private void WarnIfUndeclared(TElement el, TAttribute a)
+    {
+        var evt = EventOf(a);
+        var dot = el.Tag.LastIndexOf('.');
+        var simple = dot < 0 ? el.Tag : el.Tag.Substring(dot + 1);
+        if (!EventsByComponent().ContainsKey(simple) || DomEvents.Contains(evt))
+        {
+            return;
+        }
+
+        var pascal = char.ToUpperInvariant(evt[0]) + evt.Substring(1);
+        warnings.Add(new TemplateException(
+            "NWUI004",
+            $"<{el.Tag}> declares no event '{evt}', and '{evt}' is not a DOM event, so '{a.Name}' listens for a DOM event that won't fire. " +
+            $"Declare it in {simple} with '@event Action {pascal};', or set a property with On{pascal}=\"@…\".",
+            a.Start,
+            a.Name.Length));
+    }
+
+    // DOM event names (lower case), for WarnIfUndeclared. A custom DOM event dispatched from JavaScript is also
+    // fine on a component tag; NWUI004 can be turned off with <NoWarn>.
+    private static readonly HashSet<string> DomEvents = new(System.StringComparer.OrdinalIgnoreCase)
+    {
+        "abort", "animationcancel", "animationend", "animationiteration", "animationstart", "auxclick", "beforeinput",
+        "beforematch", "beforetoggle", "blur", "cancel", "canplay", "canplaythrough", "change", "click", "close",
+        "compositionend", "compositionstart", "compositionupdate", "contextmenu", "copy", "cuechange", "cut", "dblclick",
+        "drag", "dragend", "dragenter", "dragleave", "dragover", "dragstart", "drop", "durationchange", "emptied", "ended",
+        "error", "focus", "focusin", "focusout", "formdata", "fullscreenchange", "fullscreenerror", "gotpointercapture",
+        "input", "invalid", "keydown", "keypress", "keyup", "load", "loadeddata", "loadedmetadata", "loadstart",
+        "lostpointercapture", "mousedown", "mouseenter", "mouseleave", "mousemove", "mouseout", "mouseover", "mouseup",
+        "paste", "pause", "play", "playing", "pointercancel", "pointerdown", "pointerenter", "pointerleave", "pointermove",
+        "pointerout", "pointerover", "pointerup", "progress", "ratechange", "reset", "resize", "scroll", "scrollend",
+        "securitypolicyviolation", "seeked", "seeking", "select", "selectionchange", "selectstart", "slotchange",
+        "stalled", "submit", "suspend", "timeupdate", "toggle", "touchcancel", "touchend", "touchmove", "touchstart",
+        "transitioncancel", "transitionend", "transitionrun", "transitionstart", "volumechange", "waiting", "wheel",
+    };
 
     /// <summary>
     /// <c>&lt;Name&lt;Type&gt;&gt;</c> for a generic component: its type parameters come from attributes with their names
