@@ -64,6 +64,13 @@ internal sealed class TemplateParser
 
         void FlushText()
         {
+            // In a block ('@if (x) { <p/> }' on one line), spaces right after the '{' only separate; they aren't
+            // content. (On several lines they collapse anyway, because they contain a newline.)
+            if (inBlock && nodes.Count == 0 && text.ToString().Trim().Length == 0)
+            {
+                text.Clear();
+            }
+
             if (text.Length > 0)
             {
                 nodes.Add(new TText(text.ToString()) { Start = textStart });
@@ -120,6 +127,12 @@ internal sealed class TemplateParser
 
             if (c == '}' && inBlock)
             {
+                if (text.ToString().Trim().Length == 0)
+                {
+                    // Likewise the spaces right before a block's '}'.
+                    text.Clear();
+                }
+
                 FlushText();
                 return;
             }
@@ -265,8 +278,24 @@ internal sealed class TemplateParser
                         throw Error("Unbalanced parentheses in '@render( … )'.", at, 7);
                     }
 
-                    nodes.Add(new TRender(new Directive(s.Substring(pos + 1, end - pos - 2), pos + 1)) { Start = at });
+                    var render = new TRender(new Directive(s.Substring(pos + 1, end - pos - 2), pos + 1)) { Start = at };
                     pos = end;
+
+                    // '@render(Header) { … }': fallback content for when the slot renders nothing. Only spaces and tabs
+                    // may separate the ')' from the '{', so text that starts with '{' on the next line stays text.
+                    var save = pos;
+                    SkipSpaces();
+                    if (pos < s.Length && s[pos] == '{')
+                    {
+                        render.Fallback = new List<TNode>();
+                        ParseBlock(render.Fallback, "@render( … )");
+                    }
+                    else
+                    {
+                        pos = save;
+                    }
+
+                    nodes.Add(render);
                     return;
                 }
 

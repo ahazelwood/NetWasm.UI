@@ -932,6 +932,16 @@ export function createDomHost(options = {}) {
       const p = node(parentId), c = node(childId);
       return !!(p && c && p.contains(c));
     },
+    // Slot fallback content: does anything render between two sibling anchors? Comments (empty @if, @foreach and
+    // components leave only their anchors) and whitespace text don't count; elements and other text do.
+    hasContent(startId, endId) {
+      const s = node(startId), e = node(endId);
+      if (!s || !e) return true;
+      for (let n = s.nextSibling; n && n !== e; n = n.nextSibling) {
+        if (n.nodeType === 1 || (n.nodeType === 3 && n.data.trim())) return true;
+      }
+      return false;
+    },
     viewport() {
       const w = doc.defaultView;
       return Float64Array.of(0, 0, w?.innerWidth ?? 0, w?.innerHeight ?? 0);
@@ -979,4 +989,5 @@ export function nodeById(id) { return host().nodeById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
+export function hasContent(startId, endId) { return host().hasContent(startId, endId); }
 export function viewport() { return host().viewport(); }

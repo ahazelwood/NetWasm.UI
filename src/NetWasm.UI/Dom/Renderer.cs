@@ -337,6 +337,21 @@ public static class Renderer
         return queries;
     }
 
+    /// <summary>
+    /// Whether anything renders between two sibling anchors (see <see cref="IDomContentQueries"/>), after flushing the
+    /// pending ops. True for a host that can't tell, so callers fall back to showing what they have.
+    /// </summary>
+    internal static bool HasContent(int startId, int endId)
+    {
+        if (host is not IDomContentQueries queries)
+        {
+            return true;
+        }
+
+        Flush();
+        return queries.HasContent(startId, endId);
+    }
+
     // ---- events ----
 
     internal static int AddListener(int id, string eventName, Action<DomEvent> handler, ListenerFlags flags)

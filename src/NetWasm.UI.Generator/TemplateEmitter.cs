@@ -297,6 +297,19 @@ internal sealed class TemplateEmitter
                 User(x.Code);
                 sb.Append(')');
                 break;
+            case TRender { Fallback: { } fallback } r:
+            {
+                // @render(Header) { … }: the block shows whenever the slot renders nothing. Like an @if block it has one
+                // root, which the runtime inserts and removes as the slot's content empties and fills.
+                var root = SingleRoot(fallback, "A '@render' fallback block", r.Start)
+                    ?? throw Structure("A '@render' fallback block must contain exactly one element.", r.Start, 7);
+                sb.Append(R).Append("RenderOr(");
+                User(r.Code);
+                sb.Append(", () => ");
+                EmitNode(root, nodePosition: true);
+                sb.Append(')');
+                break;
+            }
             case TRender r:
                 // @render(Cell, row) renders a Slot<T> with an argument; without the call it would be a tuple.
                 sb.Append(CSharpScanner.ScanUntil(r.Code.Code, 0, ',') >= 0 ? R + "Render(" : "(");

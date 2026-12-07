@@ -34,6 +34,13 @@ public class Effect : Computation
 
     internal Scope? Owner => owner;
 
+    /// <summary>
+    /// Called with the owner of every effect that runs again (not on its first run). Null until something needs it:
+    /// slot fallback content sets it to learn which slots' content may have changed. A delegate, so apps without it
+    /// don't compile that code.
+    /// </summary>
+    internal static Action<Scope?>? Reran;
+
     internal void AddCleanup(Action cleanup) => (cleanups ??= new List<Action>()).Add(cleanup);
 
     private void RunCleanups()
@@ -92,6 +99,11 @@ public class Effect : Computation
         Tracker.CurrentOwner = null;
         var first = !started;
         started = true;
+        if (!first)
+        {
+            Reran?.Invoke(owner);
+        }
+
         try
         {
             if (first)

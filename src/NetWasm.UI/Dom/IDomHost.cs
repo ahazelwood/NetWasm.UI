@@ -32,6 +32,20 @@ public interface IDomQueries
     Rect Viewport();
 }
 
+/// <summary>
+/// Optional read for slot fallback content (<c>@render(Header) { … }</c>), implemented by hosts that can answer it (the
+/// browser host does). Without it, fallback content shows only when the slot isn't passed.
+/// </summary>
+public interface IDomContentQueries
+{
+    /// <summary>
+    /// True when an element, or text that isn't only whitespace, lies between the sibling nodes
+    /// <paramref name="startId"/> and <paramref name="endId"/>. Comments (the anchors of empty conditionals, lists and
+    /// components) don't count. True when either node doesn't exist.
+    /// </summary>
+    bool HasContent(int startId, int endId);
+}
+
 /// <summary>A rectangle in CSS pixels, relative to the viewport.</summary>
 public readonly struct Rect : IEquatable<Rect>
 {

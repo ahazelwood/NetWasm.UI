@@ -7,3 +7,7 @@ static NetWasm.UI.TemplateRuntime.Splat(NetWasm.UI.Content[]? attributes, string
 static NetWasm.UI.Html.DynamicComponent(System.Func<System.Func<NetWasm.UI.Component!>?>! component, params NetWasm.UI.Content[]! attributes) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
 static NetWasm.UI.Html.TryUse<T>(NetWasm.UI.Reactive.Context<T>! context, out T value) -> bool
+static NetWasm.UI.TemplateRuntime.RenderOr(NetWasm.UI.Fragment? slot, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.RenderOr<T>(NetWasm.UI.Slot<T>? slot, T arg, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Content
+NetWasm.UI.Dom.IDomContentQueries
+NetWasm.UI.Dom.IDomContentQueries.HasContent(int startId, int endId) -> bool

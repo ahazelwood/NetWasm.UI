@@ -57,6 +57,7 @@ using static NetWasm.UI.Html;
 | `@name`, `@a.b(c)[0]`, `@(x + 1)` | reactive text `Text(() => expr)`; a `Signal`/`Computed` prints (and tracks) its value |
 | `@render(expr)` | any `Content` (node, component, fragment) inserted as-is |
 | `@render(Row, item)` | a `Slot<T>` rendered with an argument (`Row.With(item)`); an unset slot renders nothing. See [Generic components](#generic-components-and-slots-with-parameters) |
+| `@render(Header) { <h3>Untitled</h3> }`, `@render(Row, item) { … }` | the slot, or the block whenever the slot renders nothing (not passed, or passed but empty). See [Fallback content](#fallback-content) |
 | `class="a @b"`, `title="@x"` | static `Attr`, or reactive `Attr(name, () => …)` when it contains `@`; a `bool` value is written `"true"`/`"false"` (for `aria-*` and `data-*`) |
 | `disabled="@cond"` (also `checked`, `hidden`, `readonly`, `required`, `selected`, `multiple`, `autofocus`, `open`, `inert`, `novalidate`, `formnovalidate`, `default`, `playsinline`, `nomodule`) | toggled attribute / `checked` property |
 | `value="…"` | the `value` property (`Value(...)`) |
@@ -98,6 +99,8 @@ using static NetWasm.UI.Html;
   with single spaces, and whitespace-only lines disappear.
 - Each template, `@if`/`else` block and `@foreach` body must have exactly one root node. `@if` and
   `@foreach` must sit inside an element.
+- Spaces right inside a block's braces aren't content, so `@if (open) { <span>Open</span> }` and
+  `@render(Header) { <h3>Untitled</h3> }` work on one line.
 - Literal attribute values are strings, so pass other types as code: `Step="@(2)"`, `Max="@max"`.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
@@ -312,6 +315,28 @@ place it with `@render(ChildContent)`. An unset slot renders nothing.
 
 The content is built where the component renders it, so it belongs to the component's scope (and
 is torn down with it) while still reading the parent's signals.
+
+### Fallback content
+
+A block after `@render(…)` is shown whenever the slot renders nothing, Vue's default slot content:
+
+```razor
+<header>@render(Header) { <h3>Untitled</h3> }</header>
+<td>@render(Cell, row) { <span>@row</span> }</td>
+```
+
+- "Renders nothing" means the parent didn't pass the slot, or passed content that currently shows
+  no element and no text other than whitespace: an `@if` that's false, an `@foreach` over an empty
+  list, or just spaces. When the content fills in, the fallback goes; when it empties, it comes
+  back. The passed content stays built meanwhile, so its state is kept.
+- A child component counts as content even when it looks empty, because it always renders its
+  root element.
+- Like an `@if` block, the block has one root (an element, or text). It's built only while shown,
+  in a scope of its own.
+- The check runs after updates that touched the slot's content, one DOM read per such slot, so a
+  page with many slots doesn't pay for the ones that didn't change. A prerendered page shows the
+  fallback of a passed-but-empty slot once the app starts.
+- The `{` must be on the same line as `@render(…)`; on the next line it is text.
 
 `samples/Counter/Components` shows nesting: `Panel.nwui` (slots) and `Stepper.nwui` (`@prop`,
 two-way `Signal<int>`) are templates, `ProgressBar.cs` is a C# component, and `RoomRazor.nwui` /

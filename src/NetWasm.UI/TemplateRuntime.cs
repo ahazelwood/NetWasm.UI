@@ -54,6 +54,17 @@ public static class TemplateRuntime
     public static Content Splat(Content[]? attributes, string? baseClass, string? baseStyle) =>
         Content.Of(new UI.Splat(attributes, baseClass, baseStyle, baseInMarkup: true));
 
+    /// <summary>
+    /// <c>@render(Header) { … }</c>: the slot, or <paramref name="fallback"/> whenever the slot renders nothing (it
+    /// isn't set, or nothing inside it renders an element or text). See <see cref="FallbackSlot"/>.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content RenderOr(Fragment? slot, Func<Node> fallback) => slot is null ? fallback() : new FallbackSlot(slot, fallback);
+
+    /// <summary><c>@render(Cell, row) { … }</c>: <see cref="RenderOr(Fragment, Func{Node})"/> for a slot with an argument.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content RenderOr<T>(Slot<T>? slot, T arg, Func<Node> fallback) => slot is null ? fallback() : new FallbackSlot(slot.With(arg), fallback);
+
     /// <summary><c>@if / else if / else</c>: <paramref name="selector"/> returns the index of the branch to show (or -1 for none).</summary>
     public static Content Chain(Func<int> selector, params Func<Node>[] branches) => Chain(selector, branches, false);
 

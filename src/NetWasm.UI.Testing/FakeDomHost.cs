@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
 {
     public sealed class FakeNode
     {
@@ -133,6 +133,27 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries
         for (var n = Nodes.GetValueOrDefault(childId); n is not null; n = n.Parent)
         {
             if (n.Id == parentId && Nodes.ContainsKey(parentId) && ReferenceEquals(n, Nodes[parentId]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Like dom.mjs: an element or non-whitespace text between the two siblings.</summary>
+    public bool HasContent(int startId, int endId)
+    {
+        Reads++;
+        if (!Nodes.TryGetValue(startId, out var s) || !Nodes.TryGetValue(endId, out var e) || s.Parent is null || s.Parent != e.Parent)
+        {
+            return true;
+        }
+
+        var siblings = s.Parent.Children;
+        for (var i = siblings.IndexOf(s) + 1; i < siblings.Count && siblings[i] != e; i++)
+        {
+            if (siblings[i].Kind == "element" || (siblings[i].Kind == "text" && siblings[i].Text.Trim().Length > 0))
             {
                 return true;
             }
