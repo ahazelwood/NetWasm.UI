@@ -1,0 +1,11 @@
+@* NavLink keeps the caller's class (static, reactive, several, splatted) and adds the active class. *@
+<nav>
+    <NavLink href="/todos" activeClass="on" class="nav-item">Todos</NavLink>
+    <NavLink href="/about" class="nav-item @Tone.Value">About</NavLink>
+    <NavLink href="/todos" class="a b" @attributes="Extra">More</NavLink>
+</nav>
+
+@code {
+    public Signal<string> Tone { get; } = new("primary");
+    public Content[]? Extra { get; set; }
+}

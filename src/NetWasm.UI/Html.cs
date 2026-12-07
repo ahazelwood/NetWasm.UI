@@ -384,9 +384,18 @@ public static class Html
         return a.Add(content);
     }
 
-    /// <summary>A <see cref="Link"/> that carries <paramref name="activeClass"/> while its route is active.</summary>
+    /// <summary>
+    /// A <see cref="Link"/> that adds <paramref name="activeClass"/> while its route is active. <c>class</c> values in
+    /// <paramref name="content"/> (static, reactive or from a <see cref="Splat"/>) are kept: the active class is joined
+    /// after them, as in <c>class="nav-item active"</c>.
+    /// </summary>
     public static Element NavLink(string href, string activeClass, params Content[] content) =>
-        Link(href, Class(() => Routing.Router.Current is { } r && r.IsActive(href) ? activeClass : null)).Add(content);
+        Link(href, Content.Of(new UI.Splat(
+            content,
+            baseClass: null,
+            baseStyle: null,
+            lastClass: Class(() => Routing.Router.Current is { } r && r.IsActive(href) ? activeClass : null),
+            copyListeners: false)));
 
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());

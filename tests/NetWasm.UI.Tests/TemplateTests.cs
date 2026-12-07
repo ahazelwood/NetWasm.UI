@@ -284,6 +284,27 @@ public partial class TemplateTests : RendererTest
     }
 
     [Fact]
+    public void NavLink_joins_the_active_class_with_the_callers_classes()
+    {
+        var router = Router.Install(new MemoryHistory("/todos"));
+        var links = new NavLinks { Extra = new Content[] { Class("x") } };
+        App.Mount(links, "#app");
+        string ClassOf(int i) => Dom.QueryAll("a")[i].Attributes.GetValueOrDefault("class") ?? "";
+
+        Assert.Equal("nav-item on", ClassOf(0));
+        Assert.Equal("nav-item primary", ClassOf(1));
+        Assert.Equal("a b x active", ClassOf(2));
+
+        router.Navigate("/about");
+        Assert.Equal("nav-item", ClassOf(0));
+        Assert.Equal("nav-item primary active", ClassOf(1));
+        Assert.Equal("a b x", ClassOf(2));
+
+        links.Tone.Value = "secondary";
+        Assert.Equal("nav-item secondary active", ClassOf(1));
+    }
+
+    [Fact]
     public void Dashboard_events_use_handlers_and_modifier_flags()
     {
         var d = new Dashboard();

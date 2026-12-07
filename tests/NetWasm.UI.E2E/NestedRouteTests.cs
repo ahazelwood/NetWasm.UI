@@ -22,9 +22,13 @@ public sealed class NestedRouteTests : PageTest
         await Expect(Page.Locator("#settings-page")).ToHaveTextAsync("Profile settings.");
         await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/settings/profile");
         await Expect(Page.Locator(".subnav a.active")).ToHaveTextAsync("Profile");
+        await Expect(Page.Locator(".subnav").GetByText("Profile")).ToHaveAttributeAsync("class", "subnav-link active");
+        await Expect(Page.Locator(".subnav").GetByText("Security")).ToHaveAttributeAsync("class", "subnav-link");
 
         await Page.Locator(".subnav").GetByText("Security").ClickAsync();
         await Expect(Page.Locator("#settings-page")).ToHaveTextAsync("Security settings.");
+        await Expect(Page.Locator(".subnav").GetByText("Security")).ToHaveAttributeAsync("class", "subnav-link active");
+        await Expect(Page.Locator(".subnav").GetByText("Profile")).ToHaveAttributeAsync("class", "subnav-link");
 
         await Page.GoBackAsync();
         await Expect(Page.Locator("#settings-page")).ToHaveTextAsync("Profile settings.");

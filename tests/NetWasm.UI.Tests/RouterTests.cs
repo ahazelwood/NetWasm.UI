@@ -110,6 +110,32 @@ public class RouterTests : RendererTest
     }
 
     [Fact]
+    public void NavLink_keeps_caller_classes_and_appends_the_active_class()
+    {
+        var tone = new Signal<string?>("primary");
+        var clicks = 0;
+        App.Mount(new Lambda(() => Nav(
+            NavLink("/", "active", Class("nav-item"), OnDblClick(_ => clicks++), "Home"),
+            NavLink("/todos", "active", Class("nav-item"), Class(() => tone.Value), "Todos"))), "#app");
+        string ClassOf(string href) => Dom.Query("a", a => a.Attributes["href"] == href)!.Attributes.GetValueOrDefault("class") ?? "";
+
+        Assert.Equal("nav-item active", ClassOf("/"));
+        Assert.Equal("nav-item primary", ClassOf("/todos"));
+
+        router.Navigate("/todos");
+        Assert.Equal("nav-item", ClassOf("/"));
+        Assert.Equal("nav-item primary active", ClassOf("/todos"));
+
+        tone.Value = null;
+        Assert.Equal("nav-item active", ClassOf("/todos"));
+
+        Fire(Dom.Query("a", a => a.Attributes["href"] == "/")!, new DomEvent("click"));
+        Fire(Dom.Query("a", a => a.Attributes["href"] == "/")!, new DomEvent("dblclick"));
+        Assert.Equal(1, clicks);
+        Assert.Equal("nav-item active", ClassOf("/"));
+    }
+
+    [Fact]
     public void Plain_click_on_link_navigates_and_pushes_history()
     {
         App.Mount(new Lambda(Shell), "#app");

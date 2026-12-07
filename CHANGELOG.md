@@ -23,6 +23,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `Html.Splat(attributes, baseClass, baseStyle)` dropped `baseClass` and `baseStyle` when the
   attributes had no `class` or `style`, so `Button(Splat(Attributes, baseClass: "btn"))` rendered
   no class unless the caller passed one. The base values are now always applied (#68).
+- `NavLink` and a `class` set by the caller overwrote each other: `NavLink("/todos", "active",
+  Class("nav-item"), …)` had no `active` class on the active route, and after navigating it lost
+  `nav-item`. The active class is now joined after the caller's classes (`class="nav-item active"`),
+  for static and reactive classes, several classes, `@attributes`, and `<NavLink class="…">` in
+  templates (#69). A splat whose reactive `class` or `style` parts are all empty now removes the
+  attribute instead of setting it to `""`.
 
 ## [0.19.0] - 2026-12-04
 
