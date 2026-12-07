@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using NetWasm.UI;
+using NetWasm.UI.Primitives;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Binding;
 using static NetWasm.UI.Html;
 
 namespace Primitives;
 
-/// <summary>Binders that take a <see cref="Model{T}"/>, built in C#: a select, a multiple select, text with Trim and contenteditable.</summary>
+/// <summary>Binders that take a <see cref="Model{T}"/>, built in C#: a select, a multiple select, text with Trim and contenteditable; and drop zones for files.</summary>
 public sealed class ModelBindingDemo : Component
 {
     private static readonly IReadOnlyList<Fruit> Fruits =
@@ -27,6 +28,8 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<string> dropped = new("");
     private readonly Signal<bool> over = new(false);
     private readonly Signal<string> droppedSmall = new("");
+    private readonly Signal<string> zoned = new("");
+    private int batches;
 
     protected override Node Build()
     {
@@ -74,7 +77,19 @@ public sealed class ModelBindingDemo : Component
             // A drop zone that reads at most two files from dropped folders, and says when there were more.
             Div(Id("drop-zone-small"), Spread(OnDropFiles(files => droppedSmall.Value = Describe(files), null,
                 tooMany: () => droppedSmall.Value += " (too many)", maxFiles: 2)), "Drop a folder of up to two files"),
-            Span(Id("drop-zone-small-files"), Text(() => droppedSmall.Value)));
+            Span(Id("drop-zone-small-files"), Text(() => droppedSmall.Value)),
+            // The DropZone primitive: a drop area with a button that opens the file picker. Each batch is counted, so
+            // picking the same file twice shows that the picker takes it again.
+            new DropZone
+            {
+                Attributes = new Content[] { Id("dropzone") },
+                Accept = ".txt",
+                MaxFiles = 2,
+                OnFiles = files => zoned.Value = ++batches + " " + Describe(files),
+                OnTooMany = () => zoned.Value += " (too many)",
+                ChildContent = new Slot(() => Text("Drop up to two text files, or ")),
+            },
+            Span(Id("dropzone-files"), Text(() => zoned.Value)));
     }
 
     // Line breaks as \n, so a test can read them from the page.

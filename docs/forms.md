@@ -329,16 +329,31 @@ had more (it runs after `onFiles`, which gets the first ones):
 ```csharp
 Spread(OnDropFiles(files => Add(files), over, tooMany: () => Warn("Only the first 50,000 files"), maxFiles: 50_000))
 ```
- `<input type="file" webkitdirectory>` lets the user pick a folder, and its
+
+`<input type="file" webkitdirectory>` lets the user pick a folder, and its
 files carry the same paths. Like names, paths come from the user's machine: check them on the
 server.
 
-A drop zone can't be used from the keyboard or a screen reader, so put a file input (or a button
-that opens one) inside it: dropping is a shortcut, not the only way in.
+A drop zone can't be used from the keyboard or a screen reader, and most phones can't drag files,
+so dropping is a shortcut, not the only way in. The `DropZone` primitive (`NwUi.Primitives`) is a
+drop area with a Browse button that opens the file picker. Dropped, picked and pasted files all
+reach `OnFiles`. Its root has `data-state="over"` while files are dragged over it (`idle`
+otherwise), for styling. `Accept` steers the picker, `Multiple = false` takes one file, and
+`MaxFiles` with `OnTooMany` caps a batch of any kind:
+
+```html
+<DropZone Accept="image/*" MaxFiles="@(20)" Paste="@true" OnFiles="@Add" OnTooMany="@Warn" class="drop">
+    Drop images here, or
+    <template slot="Browse">choose them</template>
+</DropZone>
+```
+
+Built by hand, the same pieces are `OnDropFiles` and `OnPasteFiles` on an element, with a file input
+next to it:
 
 ```csharp
 Div(Class("drop"), Spread(OnDropFiles(files => Add(files), over)), Spread(OnPasteFiles(files => Add(files))),
-    "Drop files here")
+    "Drop files here", Input(Type("file"), Attr("multiple", ""), OnChange(e => Add(e.Files))))
 ```
 
 In a template, add them with `@attributes`:

@@ -1,1 +1,21 @@
 #nullable enable
+NetWasm.UI.Primitives.DropZone
+NetWasm.UI.Primitives.DropZone.Accept.get -> string?
+NetWasm.UI.Primitives.DropZone.Accept.set -> void
+NetWasm.UI.Primitives.DropZone.Browse.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DropZone.Browse.set -> void
+NetWasm.UI.Primitives.DropZone.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DropZone.ChildContent.set -> void
+NetWasm.UI.Primitives.DropZone.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.DropZone.Disabled.set -> void
+NetWasm.UI.Primitives.DropZone.DropZone() -> void
+NetWasm.UI.Primitives.DropZone.MaxFiles.get -> int
+NetWasm.UI.Primitives.DropZone.MaxFiles.set -> void
+NetWasm.UI.Primitives.DropZone.Multiple.get -> bool
+NetWasm.UI.Primitives.DropZone.Multiple.set -> void
+NetWasm.UI.Primitives.DropZone.OnFiles.get -> System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>?
+NetWasm.UI.Primitives.DropZone.OnFiles.set -> void
+NetWasm.UI.Primitives.DropZone.OnTooMany.get -> System.Action?
+NetWasm.UI.Primitives.DropZone.OnTooMany.set -> void
+NetWasm.UI.Primitives.DropZone.Paste.get -> bool
+NetWasm.UI.Primitives.DropZone.Paste.set -> void

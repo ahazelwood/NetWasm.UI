@@ -1,7 +1,9 @@
 using NetWasm.UI.Dom;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Generator;
+using NetWasm.UI.Primitives;
 using NetWasm.UI.Reactive;
+using NetWasm.UI.Tests.Templates;
 using static NetWasm.UI.Binding;
 using static NetWasm.UI.Html;
 
@@ -401,5 +403,141 @@ public class FileBindingTests : RendererTest
 
         Assert.Null(r.Diagnostic);
         Assert.Contains("BindFile(", r.Source);
+    }
+
+    // ---- the DropZone primitive ----
+
+    private (FakeDomHost.FakeNode Zone, FakeDomHost.FakeNode Button, FakeDomHost.FakeNode Input) MountZone(DropZone zone)
+    {
+        zone.Attributes = [Attr("data-testid", "zone")];
+        App.Mount(zone, "#app");
+        return (Dom.Query("div", n => n.Attributes.TryGetValue("data-testid", out var id) && id == "zone")!,
+            Dom.Query("button")!, Dom.Query("input")!);
+    }
+
+    [Fact]
+    public void A_DropZone_takes_dropped_and_picked_files_and_its_button_opens_the_picker()
+    {
+        var taken = new List<string>();
+        var (zone, button, input) = MountZone(new DropZone
+        {
+            Accept = "image/*",
+            OnFiles = files => taken.AddRange(files.Select(f => f.Name)),
+            ChildContent = new Slot(() => Text("Drop images here")),
+        });
+
+        Assert.Equal("idle", zone.Attributes["data-state"]);
+        Assert.Equal("file", input.Attributes["type"]);
+        Assert.Equal("image/*", input.Attributes["accept"]);
+        Assert.True(input.Attributes.ContainsKey("multiple"));
+        Assert.True(input.Attributes.ContainsKey("hidden"));
+        Assert.Equal(input.Attributes["id"], button.Attributes["aria-controls"]);
+        Assert.Contains("Browse files", Dom.Html);
+
+        Fire(zone, new DomEvent("dragenter") { Files = Array.Empty<BrowserFile>() });
+        Assert.Equal("over", zone.Attributes["data-state"]);
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(1, "a.png", 1), File(2, "b.png", 1) } });
+        Assert.Equal("idle", zone.Attributes["data-state"]);
+
+        Fire(button, "click");
+        Assert.Contains(("Call", $"{input.Id} click()"), Dom.Log);
+
+        // After a pick the input is cleared, so picking the same file again fires change again.
+        var clears = Dom.Log.Count(l => l == ("SetProperty", $"{input.Id} value=''"));
+        Pick(input, File(3, "c.png", 1));
+        Assert.Equal(clears + 1, Dom.Log.Count(l => l == ("SetProperty", $"{input.Id} value=''")));
+
+        Assert.Equal(new[] { "a.png", "b.png", "c.png" }, taken);
+    }
+
+    [Fact]
+    public void A_DropZone_takes_at_most_MaxFiles_and_tells_the_user_once()
+    {
+        var taken = new List<int>();
+        var tooMany = 0;
+        var (zone, _, input) = MountZone(new DropZone
+        {
+            MaxFiles = 2,
+            OnFiles = files => taken.Add(files.Count),
+            OnTooMany = () => tooMany++,
+        });
+        Assert.Equal("2", zone.Properties["nwuiMaxFiles"]);
+
+        // Loose files over the limit are cut here.
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(1, "a", 1), File(2, "b", 1), File(3, "c", 1) } });
+        Assert.Equal(new[] { 2 }, taken);
+        Assert.Equal(1, tooMany);
+
+        // A folder walk the bridge cut is reported after the files.
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(4, "d", 1), File(5, "e", 1) }, FilesCut = true });
+        Assert.Equal(new[] { 2, 2 }, taken);
+        Assert.Equal(2, tooMany);
+
+        // A pick over the limit too.
+        Pick(input, File(6, "f", 1), File(7, "g", 1), File(8, "h", 1));
+        Assert.Equal(new[] { 2, 2, 2 }, taken);
+        Assert.Equal(3, tooMany);
+    }
+
+    [Fact]
+    public void A_single_file_DropZone_takes_the_first_file()
+    {
+        var taken = new List<string>();
+        var tooMany = 0;
+        var (zone, _, input) = MountZone(new DropZone
+        {
+            Multiple = false,
+            OnFiles = files => taken.AddRange(files.Select(f => f.Name)),
+            OnTooMany = () => tooMany++,
+        });
+
+        Assert.False(input.Attributes.ContainsKey("multiple"));
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(1, "a", 1), File(2, "b", 1) } });
+
+        Assert.Equal(new[] { "a" }, taken);
+        Assert.Equal(1, tooMany);
+    }
+
+    [Fact]
+    public void A_disabled_DropZone_ignores_files_and_a_pasting_one_takes_pasted_files()
+    {
+        var disabled = new Signal<bool>(true);
+        var taken = new List<string>();
+        var (zone, button, _) = MountZone(new DropZone
+        {
+            Paste = true,
+            Disabled = new Prop<bool>(() => disabled.Value),
+            OnFiles = files => taken.AddRange(files.Select(f => f.Name)),
+        });
+
+        Assert.True(button.Attributes.ContainsKey("disabled"));
+        Assert.Equal("true", zone.Attributes["aria-disabled"]);
+        Fire(zone, new DomEvent("dragenter") { Files = Array.Empty<BrowserFile>() });
+        Assert.Equal("idle", zone.Attributes["data-state"]);
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(1, "a", 1) } });
+        Fire(zone, new DomEvent("paste") { Files = new[] { File(2, "b", 1) } });
+        Assert.Empty(taken);
+
+        disabled.Value = false;
+
+        Assert.False(button.Attributes.ContainsKey("disabled"));
+        Fire(zone, new DomEvent("paste") { Files = new[] { File(3, "shot.png", 1) } });
+        Assert.Equal(new[] { "shot.png" }, taken);
+    }
+
+    [Fact]
+    public void A_DropZone_in_a_template_takes_its_props_and_slots()
+    {
+        var view = new FileDrop();
+        App.Mount(view, "#app");
+        var zone = Dom.Query("div", n => n.Attributes.TryGetValue("class", out var c) && c == "drop")!;
+        Assert.Equal("image/*", Dom.Query("input")!.Attributes["accept"]);
+        Assert.Contains("Drop images here, or", Dom.Html);
+        Assert.Contains("choose them</button>", Dom.Html);
+
+        Fire(zone, new DomEvent("paste") { Files = new[] { File(1, "a.png", 1), File(2, "b.png", 1), File(3, "c.png", 1) } });
+
+        Assert.Equal(new[] { "a.png", "b.png" }, view.Taken);
+        Assert.Equal(1, view.Warnings);
     }
 }

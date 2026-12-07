@@ -591,4 +591,38 @@ public sealed class ModelBindingTests : PageTest
         Assert.True(prevented);
         await Expect(Page.Locator("#drop-zone-files")).ToHaveTextAsync("pasted shot.png:4");
     }
+
+    [Fact]
+    public async Task A_DropZone_button_opens_the_picker_and_a_drop_is_cut_to_its_limit()
+    {
+        await OpenPrimitivesAsync();
+        var zone = Page.Locator("#dropzone");
+        var button = zone.Locator("button");
+        await Expect(button).ToHaveTextAsync("Browse files");
+        await Expect(zone).ToHaveAttributeAsync("data-state", "idle");
+
+        // The button opens the browser's picker; picking the same file again is taken again, since the zone clears
+        // its input after each pick.
+        var note = new FilePayload { Name = "note.txt", MimeType = "text/plain", Buffer = "hello"u8.ToArray() };
+        var chooser = await Page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
+        Assert.True(chooser.IsMultiple);
+        await chooser.SetFilesAsync(note);
+        await Expect(Page.Locator("#dropzone-files")).ToHaveTextAsync("1 note.txt:5");
+        chooser = await Page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
+        await chooser.SetFilesAsync(note);
+        await Expect(Page.Locator("#dropzone-files")).ToHaveTextAsync("2 note.txt:5");
+
+        // Three files dropped on a zone that takes two: the first two, and the user is told.
+        var prevented = await zone.EvaluateAsync<bool>(@"el => {
+            const dt = new DataTransfer();
+            for (const name of ['a.txt', 'b.txt', 'c.txt']) dt.items.add(new File(['x'], name, { type: 'text/plain' }));
+            el.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+            el.dispatchEvent(drop);
+            return drop.defaultPrevented;
+        }");
+        Assert.True(prevented);
+        await Expect(Page.Locator("#dropzone-files")).ToHaveTextAsync("3 a.txt:1,b.txt:1 (too many)");
+        await Expect(zone).ToHaveAttributeAsync("data-state", "idle");
+    }
 }
