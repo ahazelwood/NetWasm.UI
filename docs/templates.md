@@ -101,7 +101,8 @@ using static NetWasm.UI.Html;
 - Each template, `@if`/`else` block, `@switch` case and `@foreach` body must have exactly one root
   node. `@if`, `@switch` and `@foreach` must sit inside an element.
 - Spaces right inside a block's braces aren't content, so `@if (open) { <span>Open</span> }` and
-  `@render(Header) { <h3>Untitled</h3> }` work on one line.
+  `@render(Header) { <h3>Untitled</h3> }` work on one line. An empty `@if`/`else` block
+  (`@if (busy) { } else { <b>ready</b> }`) or `@foreach` body renders nothing.
 - Literal attribute values are strings, so pass other types as code: `Step="@(2)"`, `Max="@max"`.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
@@ -409,9 +410,42 @@ Together they let a list, table or select leave the item markup to the parent:
 ```
 
 - Labels are C#: constants, `or`/`and`/`not`, relational and type patterns, `when` clauses.
-  Labels in a row share the body after them.
-- Each case has exactly one root node. There is no fall-through, so `break;` is optional
-  (accepted for Razor habits).
+  Labels in a row share the body after them. Spaces or tabs may come before the colon
+  (`case 1    :`, `default :`), so labels can be lined up in a column.
+- Each case has one root node, or none: an empty case (`case 0: break;`, or a label right
+  before the `}`) renders nothing. There is no fall-through, so `break;` is optional (accepted
+  for Razor habits), and labels in a row share the next body rather than an empty one.
+- Comments (`@* … *@`, `<!-- … -->`) can go anywhere between labels and cases.
+
+### Text bodies
+
+A case body can be plain text: `<p>@switch (n) { case 1: One case 2: Two default: Many }</p>`, on
+one line or several. Prose may contain the words of a label, so where a label stands decides
+whether it is one:
+
+- At the start of a body, right after markup, or first on a new line after text, a complete
+  label starts the next case: `case`, a C# pattern and `:`, or `default:`.
+- In the middle of a line of text (or after an `@expression`), `case …:` starts the next case only
+  when its pattern looks like code: a literal (`2`, `"a"`, `'c'`, `true`, `null`), a dotted or
+  generic name (`Color.Red`, `global::X`), a relational, parenthesised, property or list pattern
+  (`> 5`, `(A)`, `{ Length: 2 }`, `[1, ..]`), `var`, or a `when` clause. `not`, `and` and `or`
+  count only with such a part (`not null`, `> 0 and < 10`, `1 or 2`). Plain words, also joined by
+  `not`/`and`/`or`, are prose, so "In case of doubt: call us.", "That case closed: done.", "just
+  in case you or I: …" and "showcase:" stay text.
+- A `default:` in the middle of a line is the default label when the switch has no `default` in
+  one of the positions above, and of several such, only the last one is: `case 1: A default: B
+  default: C` shows "A default: B" for 1 and "C" otherwise. With a `default:` on a line of its
+  own, "the default: blue" in a body is text.
+- `break;` after text ends the case only when the switch's `}` or a label follows it, so "take a
+  break; then go" is text.
+- `@case` and `@default` are always labels. For text that would be read as a label ("see case 2:
+  details" in the middle of a line is one), put the text in an element
+  (`<span>see case 2: details</span>`) or write the whole body as code
+  (`@("see case 2: details")`). Text mixed with `@(…)` doesn't work here, because a case has one
+  root node.
+
+### Behaviour
+
 - It compiles to the selector an `@if … else if` chain uses: the switch runs once per change of
   what it reads, and the shown case is only rebuilt when another case is selected. A value that
   changes within the same case keeps the case, so read changing data inside it reactively.

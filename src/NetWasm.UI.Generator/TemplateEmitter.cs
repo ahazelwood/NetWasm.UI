@@ -1802,8 +1802,9 @@ internal sealed class TemplateEmitter
         var hasElse = false;
         foreach (var b in node.Branches)
         {
+            // An empty block ('@if (busy) { } else { … }') renders nothing: an empty text node stands in for it.
             bodies.Add(SingleRoot(b.Body, b.Condition is null ? "An 'else' block" : "An '@if' block", b.Start)
-                ?? throw Structure((b.Condition is null ? "An 'else' block" : "An '@if' block") + " must contain exactly one element.", b.Start, 2));
+                ?? new TText(string.Empty) { Start = b.Start });
             hasElse |= b.Condition is null;
         }
 
@@ -1864,8 +1865,9 @@ internal sealed class TemplateEmitter
         var bodies = new List<TNode>();
         foreach (var c in node.Cases)
         {
-            bodies.Add(SingleRoot(c.Body, "A 'case' of '@switch'", c.Start)
-                ?? throw Structure("A 'case' of '@switch' must contain exactly one element.", c.Start, 4));
+            // An empty case ('case 1: break;', or a label right before the '}') renders nothing, as an empty '@if' block
+            // does: an empty text node stands in for it. Labels in a row still share the next body (the parser stacks them).
+            bodies.Add(SingleRoot(c.Body, "A 'case' of '@switch'", c.Start) ?? new TText(string.Empty) { Start = c.Start });
         }
 
         sb.Append(R).Append(node.AnimateExit ? "AnimatedChain(() => { switch (" : "Chain(() => { switch (");
@@ -1877,7 +1879,9 @@ internal sealed class TemplateEmitter
             var c = node.Cases[i];
             foreach (var label in c.Labels)
             {
-                User(label, "case ", ":", sb);
+                // A pattern that ends in a line comment ('case 1 // one' with the ':' on the next line) would comment
+                // out the ':', so the colon goes on a line of its own then.
+                User(label, "case ", label.Code.Contains("//") ? "\n:" : ":", sb);
             }
 
             if (c.IsDefault)
@@ -1934,7 +1938,7 @@ internal sealed class TemplateEmitter
     private static (Directive Pattern, Directive? When)? DeclaresVariables(Directive label)
     {
         const string Prefix = "switch (x) { case ";
-        if (SyntaxFactory.ParseStatement(Prefix + label.Code + ": break; }") is not SwitchStatementSyntax { Sections.Count: 1 } statement
+        if (SyntaxFactory.ParseStatement(Prefix + label.Code + "\n: break; }") is not SwitchStatementSyntax { Sections.Count: 1 } statement
             || statement.Sections[0].Labels.Count != 1
             || statement.Sections[0].Labels[0] is not CasePatternSwitchLabelSyntax l
             || !l.Pattern.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Any())
@@ -1948,8 +1952,9 @@ internal sealed class TemplateEmitter
 
     private void EmitForeach(TForeach node)
     {
-        var body = SingleRoot(node.Body, "An '@foreach' block", node.Start)
-            ?? throw Structure("An '@foreach' block must contain exactly one element.", node.Start, 8);
+        // An empty body ('@foreach (var x in xs) { }') renders nothing per item, as an empty '@if' block does. Before
+        // spaces inside braces stopped being content, '{ }' compiled to a space per item; it must keep compiling.
+        var body = SingleRoot(node.Body, "An '@foreach' block", node.Start) ?? new TText(string.Empty) { Start = node.Start };
 
         TAttribute? key = null;
         if (body is TElement el)
