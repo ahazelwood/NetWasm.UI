@@ -280,6 +280,87 @@ public class ModelBindingTests : RendererTest
     }
 
     [Fact]
+    public void A_commit_after_the_timer_wrote_does_not_write_or_run_after_again()
+    {
+        var name = new Signal<string>("");
+        var writes = 0;
+        var saves = 0;
+        var model = new Model<string>(() => name.Value, v => { writes++; name.Value = v; });
+        var input = Mount(Spread(Bind(model, new BindOptions { Debounce = 300, After = () => saves++ })));
+
+        Type(input, "Ada");
+        clock.Advance(300);
+
+        Assert.Equal((1, 1), (writes, saves));
+
+        Commit(input, "Ada");
+
+        Assert.Equal((1, 1), (writes, saves));
+        Assert.Equal("Ada", Shown(input));
+    }
+
+    [Fact]
+    public void A_commit_with_other_text_than_the_timer_wrote_writes_it()
+    {
+        // A change can carry text the user never typed, such as an autofilled value.
+        var name = new Signal<string>("");
+        var saves = 0;
+        var input = Mount(Spread(Bind(name, new BindOptions { Debounce = 300, After = () => saves++ })));
+
+        Type(input, "Ada");
+        clock.Advance(300);
+        Commit(input, "Ada Lovelace");
+
+        Assert.Equal("Ada Lovelace", name.Value);
+        Assert.Equal(2, saves);
+    }
+
+    [Fact]
+    public void A_commit_after_the_timer_wrote_shows_what_a_modifier_made_of_the_text()
+    {
+        var name = new Signal<string>("");
+        var input = Mount(Spread(Bind(((Model<string>)name).Modify(Mods.Trim()), new BindOptions { Debounce = 300 })));
+
+        Type(input, "Ada ");
+        clock.Advance(300);
+
+        Assert.Equal("Ada", name.Value);
+        Assert.Equal("Ada ", Shown(input));
+
+        Commit(input, "Ada ");
+
+        Assert.Equal("Ada", Shown(input));
+    }
+
+    [Fact]
+    public void A_commit_after_the_timer_wrote_keeps_an_error_set_since()
+    {
+        var name = new Field<string>("");
+        var input = Mount(Spread(Bind(name, new BindOptions { Debounce = 300 })));
+
+        Type(input, "Ada");
+        clock.Advance(300);
+        name.SetError("Taken.");
+        Commit(input, "Ada");
+
+        Assert.Equal("Taken.", name.Error);
+    }
+
+    [Fact]
+    public void An_outside_change_during_the_debounce_window_cancels_the_pending_write()
+    {
+        var query = new Signal<string>("a");
+        var input = Mount(Spread(Bind(query, new BindOptions { Debounce = 300 })));
+
+        Type(input, "ab");
+        query.Value = "";
+        clock.Advance(300);
+
+        Assert.Equal("", query.Value);
+        Assert.Equal("", Shown(input));
+    }
+
+    [Fact]
     public void Debounce_writes_at_once_on_commit_and_cancels_the_timer()
     {
         var name = new Signal<string>("");
@@ -444,6 +525,25 @@ public class ModelBindingTests : RendererTest
 
         Assert.Equal(Plan.Team, plan.Value);
         Assert.Equal(new[] { false, false, true }, radios.Select(IsChecked));
+    }
+
+    [Fact]
+    public void A_radio_value_given_as_a_getter_is_followed()
+    {
+        var plan = new Signal<Plan>(Plan.Pro);
+        var offered = new Signal<Plan>(Plan.Free);
+        var input = Mount(Spread(BindRadio<Plan>(plan, () => offered.Value)));
+
+        Assert.False(IsChecked(input));
+
+        offered.Value = Plan.Pro;
+
+        Assert.True(IsChecked(input));
+
+        offered.Value = Plan.Team;
+        Fire(input, new DomEvent("change", isChecked: true));
+
+        Assert.Equal(Plan.Team, plan.Value);
     }
 
     [Fact]

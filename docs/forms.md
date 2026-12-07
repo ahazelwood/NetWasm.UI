@@ -142,7 +142,7 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `Bind(model)` | checkbox | `Model<bool>` |
 | `Bind(model)` | number or range input | `Model<int>`, `long`, `double`, `decimal` (invariant culture) |
 | `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
-| `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value` |
+| `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value`; pass `() => value` for a value that can change |
 | `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
 
 Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as

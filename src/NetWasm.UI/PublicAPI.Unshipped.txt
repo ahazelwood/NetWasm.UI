@@ -50,5 +50,6 @@ static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<long> model, NetWasm.UI.BindOpti
 static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Binding.BindIn<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, T item, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Binding.BindRadio<T>(NetWasm.UI.Model<T> model, T value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindRadio<T>(NetWasm.UI.Model<T> model, System.Func<T>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
 static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>

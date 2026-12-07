@@ -82,20 +82,32 @@ public static class Binding
     /// <c>value</c> as usual. A form field behind the model is marked touched on change; its <c>id</c> and ARIA
     /// attributes aren't added, since they belong to one element and a group has several.
     /// </summary>
-    public static Content[] BindRadio<T>(Model<T> model, T value, BindOptions? options = null)
+    public static Content[] BindRadio<T>(Model<T> model, T value, BindOptions? options = null) =>
+        BindRadio(model, () => value, options);
+
+    /// <summary>
+    /// Like <see cref="BindRadio{T}(Model{T}, T, BindOptions?)"/>, for a button whose value can change: the getter is
+    /// read when the checked state is computed, so the button follows it, and again when the button is selected.
+    /// </summary>
+    public static Content[] BindRadio<T>(Model<T> model, Func<T> value, BindOptions? options = null)
     {
+        if (value is null)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
         var after = options?.After;
         var field = model.Field;
         return new Content[]
         {
-            Checked(() => EqualityComparer<T>.Default.Equals(model.Value, value)),
+            Checked(() => EqualityComparer<T>.Default.Equals(model.Value, value())),
             OnChange(e =>
             {
                 if (e.Checked)
                 {
                     Write(() =>
                     {
-                        model.Value = value;
+                        model.Value = value();
                         field?.MarkTouched();
                     }, after);
                 }
@@ -106,7 +118,7 @@ public static class Binding
     /// <summary>
     /// Binds one checkbox of a list to whether <paramref name="item"/> is in the model's list: checked while it is,
     /// and checking or unchecking it writes a new list with the item added at the end or removed. A form field behind
-    /// the model is marked touched on change; as with <see cref="BindRadio{T}"/>, its <c>id</c> and ARIA attributes
+    /// the model is marked touched on change; as with <see cref="BindRadio{T}(Model{T}, T, BindOptions?)"/>, its <c>id</c> and ARIA attributes
     /// aren't added to each checkbox.
     /// </summary>
     public static Content[] BindIn<T>(Model<IReadOnlyList<T>> list, T item, BindOptions? options = null)
@@ -246,8 +258,12 @@ public static class Binding
                     return typed;
                 }
 
-                // The model changed from elsewhere: show its value.
+                // The model changed from elsewhere: show its value, and drop a debounced write still waiting, which
+                // would put the text typed before the change back.
                 typed = null;
+                pending?.Dispose();
+                pending = null;
+                pendingText = null;
             }
 
             return shown;
@@ -276,14 +292,17 @@ public static class Binding
 
         public void Commit(DomEvent e) => Scheduler.Batch(() =>
         {
-            if (pending is not null)
+            // A debounced write still waiting is written now. One the timer already made isn't made again, so After
+            // doesn't run twice and a field's error set since then stays.
+            var waiting = pending is not null;
+            if (waiting)
             {
-                pending.Dispose();
+                pending!.Dispose();
                 pending = null;
                 pendingText = null;
             }
 
-            if (OnChangeOnly || debounce > 0 || typed is null || typed != e.Value)
+            if (OnChangeOnly || waiting || typed is null || typed != e.Value)
             {
                 WriteText(e.Value);
             }
