@@ -45,8 +45,8 @@ A typical stack has three packages:
 its own repository:
 
 ```xml
-<PackageReference Include="NwUi" Version="[0.19.0, 0.20.0)" />
-<PackageReference Include="NwUi.Primitives" Version="[0.19.0, 0.20.0)" />
+<PackageReference Include="NwUi" Version="[0.20.0, 0.21.0)" />
+<PackageReference Include="NwUi.Primitives" Version="[0.20.0, 0.21.0)" />
 ```
 
 `samples/Primitives.Theme` is a design system built this way, and the E2E and unit tests run it
@@ -368,8 +368,8 @@ value back after a native form reset ([#90](https://github.com/matengo/NetWasm.U
 ### Preview packages
 
 Every push to `main` that changes the libraries publishes the `NwUi*` packages (not the
-templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.19.0
-release they are `0.20.0-ci.<run>`. Use them to build a design system against changes before
+templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.20.0
+release they are `0.21.0-ci.<run>`. Use them to build a design system against changes before
 they are released. Add the feed in `nuget.config`:
 
 ```xml
@@ -393,7 +393,7 @@ so CI can build once against the range and once against the newest preview:
 
 ```xml
 <PropertyGroup>
-  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.19.0, 0.20.0)</NwUiVersion>
+  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.20.0, 0.21.0)</NwUiVersion>
 </PropertyGroup>
 <ItemGroup>
   <PackageReference Include="NwUi" Version="$(NwUiVersion)" />
