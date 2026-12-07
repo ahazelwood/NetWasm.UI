@@ -12,8 +12,28 @@
 }
 @media (prefers-reduced-motion: reduce) { :root { --ui-duration: 0s; } }
 
-dialog { border: 1px solid var(--ui-border); border-radius: .5rem; padding: 1rem 1.25rem; min-width: 18rem; }
-dialog::backdrop { background: rgb(0 0 0 / .3); }
+/* Dialog and AlertDialog: the headless content is a native <dialog> shown with showModal(). It fades and scales in
+   from @starting-style; on close, display and overlay transition discretely, so it stays in the top layer while it
+   fades out. The primitive sets data-state="closed" before close(), for styles keyed on it. */
+dialog {
+  border: 1px solid var(--ui-border); border-radius: .5rem; padding: 1rem 1.25rem; min-width: 18rem;
+  background: var(--ui-surface); box-shadow: var(--ui-shadow);
+  opacity: 0; scale: .96;
+  transition: opacity var(--ui-duration), scale var(--ui-duration),
+    display var(--ui-duration) allow-discrete, overlay var(--ui-duration) allow-discrete;
+}
+dialog[open] { opacity: 1; scale: 1; }
+dialog::backdrop {
+  background: rgb(0 0 0 / 0);
+  transition: background-color var(--ui-duration), display var(--ui-duration) allow-discrete, overlay var(--ui-duration) allow-discrete;
+}
+dialog[open]::backdrop { background: rgb(0 0 0 / .3); }
+@starting-style {
+  dialog[open] { opacity: 0; scale: .96; }
+  dialog[open]::backdrop { background: rgb(0 0 0 / 0); }
+}
+/* Scroll lock: the page behind a modal dialog does not scroll. */
+html:has(dialog:modal) { overflow: hidden; }
 /* Popover: the headless PopoverContent is a native [popover] that the primitive positions; data-side tells which
    side of the trigger it is on. --nwui-available-height is the room left on that side. */
 [popover][data-side] { box-sizing: border-box; max-height: var(--nwui-available-height); overflow: auto; color: inherit; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: .5rem .75rem; box-shadow: var(--ui-shadow); transition: opacity var(--ui-duration); }

@@ -1,3 +1,4 @@
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Primitives;
 using Primitives.Theme;
@@ -225,5 +226,248 @@ public class KitTests
 
         Assert.True(open.Value);
         Assert.Equal("open", root.GetAttribute("data-state"));
+    }
+
+    private static Dialog NewDialog(List<bool> changes, Signal<bool>? open = null, bool parts = true, bool closeOnBackdrop = true, bool autoFocus = true) => new()
+    {
+        Open = open,
+        OnOpenChange = changes.Add,
+        Attributes = [Attr("data-testid", "root")],
+        ChildContent = new Slot(() => new Content[]
+        {
+            new DialogTrigger { ChildContent = new Slot(() => Text("Edit")) },
+            new DialogContent
+            {
+                CloseOnBackdrop = closeOnBackdrop,
+                AutoFocus = autoFocus,
+                ChildContent = new Slot(() => parts
+                    ? new Content[]
+                    {
+                        new DialogTitle { ChildContent = new Slot(() => Text("Edit profile")) },
+                        new DialogDescription { ChildContent = new Slot(() => Text("Change your name.")) },
+                        new DialogClose { Attributes = [Class("close")], ChildContent = new Slot(() => Text("Done")) },
+                    }
+                    : new Content[] { new DialogClose { Attributes = [Class("close")], ChildContent = new Slot(() => Text("Done")) } }),
+            },
+        }),
+    };
+
+    [Fact]
+    public void Dialog_links_the_trigger_content_title_and_description()
+    {
+        using var r = TestRenderer.Render(NewDialog([]));
+        var trigger = r.Find("button[aria-haspopup=dialog]");
+        var dialog = r.Find("dialog");
+
+        Assert.Equal("false", trigger.GetAttribute("aria-expanded"));
+        Assert.Equal(dialog.GetAttribute("id"), trigger.GetAttribute("aria-controls"));
+        Assert.Equal(r.Find("h2").GetAttribute("id"), dialog.GetAttribute("aria-labelledby"));
+        Assert.Equal(r.Find("p").GetAttribute("id"), dialog.GetAttribute("aria-describedby"));
+        Assert.False(dialog.HasAttribute("role"));
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Equal("closed", r.Find("[data-testid=root]").GetAttribute("data-state"));
+    }
+
+    [Fact]
+    public void Dialog_without_a_title_or_description_does_not_refer_to_them()
+    {
+        using var r = TestRenderer.Render(NewDialog([], parts: false));
+        var dialog = r.Find("dialog");
+
+        Assert.False(dialog.HasAttribute("aria-labelledby"));
+        Assert.False(dialog.HasAttribute("aria-describedby"));
+    }
+
+    [Fact]
+    public void Dialog_trigger_opens_and_close_button_closes_reporting_each_change_and_refocusing_the_trigger()
+    {
+        var changes = new List<bool>();
+        using var r = TestRenderer.Render(NewDialog(changes));
+        var trigger = r.Find("button[aria-haspopup=dialog]");
+
+        r.Click(trigger);
+
+        Assert.Equal("true", trigger.GetAttribute("aria-expanded"));
+        Assert.Equal("open", r.Find("dialog").GetAttribute("data-state"));
+        Assert.Equal("open", trigger.GetAttribute("data-state"));
+        Assert.Equal([true], changes);
+
+        r.Click(r.Find(".close"));
+
+        Assert.Equal("closed", r.Find("dialog").GetAttribute("data-state"));
+        Assert.Equal([true, false], changes);
+        Assert.Equal(trigger, r.Focused);
+    }
+
+    [Fact]
+    public void Dialog_closes_on_escape_and_on_a_native_close_reporting_once()
+    {
+        var changes = new List<bool>();
+        using var r = TestRenderer.Render(NewDialog(changes));
+        var dialog = r.Find("dialog");
+        r.Click(r.Find("button[aria-haspopup=dialog]"));
+
+        // Escape: cancel, and then the close event of the close() it causes.
+        r.Dispatch(dialog, new DomEvent("cancel"));
+        r.Dispatch(dialog, new DomEvent("close"));
+
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Equal([true, false], changes);
+
+        // A close the component did not ask for (form method="dialog", a cancel Chrome won't let us stop).
+        r.Click(r.Find("button[aria-haspopup=dialog]"));
+        r.Dispatch(dialog, new DomEvent("close"));
+
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Equal([true, false, true, false], changes);
+    }
+
+    [Fact]
+    public void Controlled_dialog_follows_the_callers_signal_without_reporting_it()
+    {
+        var changes = new List<bool>();
+        var open = new Signal<bool>(false);
+        using var r = TestRenderer.Render(NewDialog(changes, open));
+        var dialog = r.Find("dialog");
+
+        open.Value = true;
+        Assert.Equal("open", dialog.GetAttribute("data-state"));
+
+        open.Value = false;
+        r.Dispatch(dialog, new DomEvent("close"));
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Empty(changes);
+
+        r.Click(r.Find("button[aria-haspopup=dialog]"));
+        Assert.True(open.Value);
+        Assert.Equal([true], changes);
+    }
+
+    [Fact]
+    public void Uncontrolled_dialog_starts_from_DefaultOpen_and_keeps_its_own_state()
+    {
+        var changes = new List<bool>();
+        using var r = TestRenderer.Render(new Dialog
+        {
+            DefaultOpen = true,
+            OnOpenChange = changes.Add,
+            ChildContent = new Slot(() => new DialogContent { ChildContent = new Slot(() => new DialogClose()) }),
+        });
+        var dialog = r.Find("dialog");
+        Assert.Equal("open", dialog.GetAttribute("data-state"));
+
+        r.Click(r.Find("dialog button"));
+
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Equal([false], changes);
+    }
+
+    [Fact]
+    public void Dialog_closes_on_a_press_and_click_on_the_backdrop_only()
+    {
+        var changes = new List<bool>();
+        var open = new Signal<bool>(true);
+        using var r = TestRenderer.Render(NewDialog(changes, open));
+        var dialog = r.Find("dialog");
+        r.SetRect(dialog, new Rect(100, 100, 400, 300));
+
+        // The dialog's own padding: the target is the dialog, but the point is inside its box.
+        r.Dispatch(dialog, new DomEvent("pointerdown", clientX: 120, clientY: 120));
+        r.Dispatch(dialog, new DomEvent("click", clientX: 120, clientY: 120));
+        Assert.True(open.Value);
+
+        // A drag that starts in the dialog and ends on the backdrop.
+        r.Dispatch(dialog, new DomEvent("pointerdown", clientX: 300, clientY: 200));
+        r.Dispatch(dialog, new DomEvent("click", clientX: 10, clientY: 10));
+        Assert.True(open.Value);
+
+        r.Dispatch(dialog, new DomEvent("pointerdown", clientX: 10, clientY: 10));
+        r.Dispatch(dialog, new DomEvent("click", clientX: 10, clientY: 10));
+        Assert.False(open.Value);
+        Assert.Equal([false], changes);
+    }
+
+    [Fact]
+    public void Dialog_with_close_on_backdrop_off_stays_open()
+    {
+        var open = new Signal<bool>(true);
+        using var r = TestRenderer.Render(NewDialog([], open, closeOnBackdrop: false));
+        var dialog = r.Find("dialog");
+        r.SetRect(dialog, new Rect(100, 100, 400, 300));
+
+        r.Dispatch(dialog, new DomEvent("pointerdown", clientX: 10, clientY: 10));
+        r.Dispatch(dialog, new DomEvent("click", clientX: 10, clientY: 10));
+
+        Assert.True(open.Value);
+    }
+
+    [Fact]
+    public void Dialog_without_auto_focus_focuses_itself_on_open()
+    {
+        using var r = TestRenderer.Render(NewDialog([], autoFocus: false));
+        var dialog = r.Find("dialog");
+        Assert.Equal("-1", dialog.GetAttribute("tabindex"));
+
+        r.Click(r.Find("button[aria-haspopup=dialog]"));
+
+        Assert.Equal(dialog, r.Focused);
+    }
+
+    private static AlertDialog NewAlertDialog(List<bool> changes, Action onAction) => new()
+    {
+        OnOpenChange = changes.Add,
+        ChildContent = new Slot(() => new Content[]
+        {
+            new AlertDialogTrigger { ChildContent = new Slot(() => Text("Delete")) },
+            new AlertDialogContent
+            {
+                ChildContent = new Slot(() => new Content[]
+                {
+                    new AlertDialogTitle { ChildContent = new Slot(() => Text("Delete the file?")) },
+                    new AlertDialogDescription { ChildContent = new Slot(() => Text("This cannot be undone.")) },
+                    new AlertDialogAction { Attributes = [Class("action"), OnClick(onAction)], ChildContent = new Slot(() => Text("Delete")) },
+                    new AlertDialogCancel { Attributes = [Class("cancel")], ChildContent = new Slot(() => Text("Keep")) },
+                }),
+            },
+        }),
+    };
+
+    [Fact]
+    public void Alert_dialog_focuses_cancel_and_ignores_the_backdrop()
+    {
+        var changes = new List<bool>();
+        using var r = TestRenderer.Render(NewAlertDialog(changes, () => { }));
+        var dialog = r.Find("dialog");
+        r.SetRect(dialog, new Rect(100, 100, 400, 300));
+
+        Assert.Equal("alertdialog", dialog.GetAttribute("role"));
+        Assert.Equal(r.Find("h2").GetAttribute("id"), dialog.GetAttribute("aria-labelledby"));
+        Assert.Equal(r.Find("p").GetAttribute("id"), dialog.GetAttribute("aria-describedby"));
+
+        r.Click(r.Find("button[aria-haspopup=dialog]"));
+        Assert.Equal(r.Find(".cancel"), r.Focused);
+
+        r.Dispatch(dialog, new DomEvent("pointerdown", clientX: 10, clientY: 10));
+        r.Dispatch(dialog, new DomEvent("click", clientX: 10, clientY: 10));
+        Assert.Equal("open", dialog.GetAttribute("data-state"));
+
+        r.Dispatch(dialog, new DomEvent("cancel"));
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Equal([true, false], changes);
+    }
+
+    [Fact]
+    public void Alert_dialog_action_runs_the_callers_handler_and_closes()
+    {
+        var changes = new List<bool>();
+        var actions = 0;
+        using var r = TestRenderer.Render(NewAlertDialog(changes, () => actions++));
+        r.Click(r.Find("button[aria-haspopup=dialog]"));
+
+        r.Click(r.Find(".action"));
+
+        Assert.Equal(1, actions);
+        Assert.Equal("closed", r.Find("dialog").GetAttribute("data-state"));
+        Assert.Equal([true, false], changes);
     }
 }

@@ -355,7 +355,7 @@ new Effect(() => { if (open.Value) dialog.ShowModal(); else dialog.Close(); });
 ```
 
 `showModal()` needs the element in the document, so if the dialog can start open, wait for
-`OnMount` first (see `samples/Primitives/Dialog.cs`). For anything else, such as a JS library,
+`OnMount` first (see `src/NetWasm.UI.Primitives/Dialog.cs`). For anything else, such as a JS library,
 `BrowserDom.GetHandle(element)` (in `NetWasm.UI.Browser`) returns the element as a `JSObject`.
 
 **Document and window listeners.** `OnDocument(event, handler, flags, within)` and

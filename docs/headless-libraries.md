@@ -32,8 +32,9 @@ A typical stack has three packages:
 
 `NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Tabs`
 (`TabList`, `Tab`, `TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`),
-`FocusScope`, `RovingFocus` and `Typeahead`, in the `NetWasm.UI.Primitives`
-namespace. A design system can wrap these instead of writing its own, in its own repository:
+compound `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
+`NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
+its own repository:
 
 ```xml
 <PackageReference Include="NwUi" Version="[0.19.0, 0.20.0)" />
@@ -386,21 +387,42 @@ disclosures; with "one open at a time", make it a compound component whose root 
 value, as `Tabs` does.
 
 **Modal dialog.** Build on `<dialog>` and `showModal()`: the browser traps focus, closes on
-Escape, makes the rest of the page inert and gives focus back on close.
-`samples/Primitives/Dialog.cs` drives it from a signal and writes the signal back from the
-dialog's `close` event:
+Escape, makes the rest of the page inert and gives focus back on close. Use `Dialog` from
+`NwUi.Primitives` (`src/NetWasm.UI.Primitives/Dialog.cs`):
 
-```csharp
-var dialog = El("dialog", Attr("aria-labelledby", titleId), Splat(Attributes),
-    On("close", () => Open.Value = false), /* title, content */);
-var mounted = new Signal<bool>(false);
-OnMount(() => mounted.Value = true);   // showModal() needs the dialog in the document
-new Effect(() =>
-{
-    if (!mounted.Value) return;
-    if (Open.Value) dialog.ShowModal(); else dialog.Close();
-});
+```razor
+<Dialog @bind-Open="EditOpen" OnOpenChange="@(open => Log(open))">
+    <DialogTrigger>Edit profile</DialogTrigger>
+    <DialogContent>
+        <DialogTitle>Edit profile</DialogTitle>
+        <DialogDescription>Change your name.</DialogDescription>
+        <input @bind="Name" />
+        <DialogClose>Done</DialogClose>
+    </DialogContent>
+</Dialog>
 ```
+
+- `Dialog` keeps the open state: `Open` (a `Signal<bool>` for controlled use) or `DefaultOpen`.
+  `OnOpenChange` fires for user actions only: the trigger, a `DialogClose`, Escape and a backdrop
+  click. Writing the signal yourself doesn't fire it.
+- `DialogContent` is the `<dialog>`, with `aria-modal`, `aria-labelledby` and `aria-describedby`
+  pointing at the `DialogTitle` (`h2`) and `DialogDescription` (`p`) when they exist. It closes on a
+  click on the backdrop, when the press started there too (`CloseOnBackdrop`, default true).
+  The browser focuses its first focusable element; `AutoFocus="false"` focuses the dialog itself.
+  When the trigger opened it, focus goes back to the trigger on close, also in Safari, which
+  doesn't focus a clicked button.
+- `AlertDialog` (`AlertDialogTrigger`, `AlertDialogContent`, `AlertDialogTitle`,
+  `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel`) is for a confirmation that
+  needs an answer: `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the
+  cancel button. Escape still closes it, as a cancel. Put the action's work in its `@onclick`.
+- Every part sets `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
+  style keyed on it applies while the dialog leaves.
+- Exit animations and scroll lock are CSS only, in the design system. The dialog stays in the
+  DOM, so it needs no `AnimateExit`: transition `display` and `overlay` with `allow-discrete` and
+  start from `@starting-style`. Lock the page with `html:has(dialog:modal) { overflow: hidden; }`.
+  `samples/Primitives.Theme/theme.css` does both.
+- The dialog is always modal for now. A sheet or drawer is a `Dialog` styled to slide in from an
+  edge, so there is no separate primitive for it.
 
 **Popover, menu, listbox.** Start from `Popover` [above](#popover). To build one yourself:
 
@@ -472,7 +494,8 @@ cover:
 - the keyboard: every key of the pattern, and wrapping at both ends,
 - that `class`, `id` and an `@on…` handler from the tag land on the root.
 
-`tests/NetWasm.UI.Tests/KitTests.cs` does this for the primitives' `Disclosure`, `Tabs` and the theme's
+`tests/NetWasm.UI.Tests/KitTests.cs` does this for the primitives' `Disclosure`, `Tabs`, `Dialog`,
+`AlertDialog` and the theme's
 `Expander`, and `dotnet new netwasm-ui-lib` creates a test project with the same setup. Test CSS,
 layout, focus trapping by the browser and animations in a browser, as `tests/NetWasm.UI.E2E` does
 with Playwright.

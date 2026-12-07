@@ -2,6 +2,8 @@ using NetWasm.UI.Dom;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
+using Dialog = NetWasm.UI.Primitives.Dialog;
+using DialogContent = NetWasm.UI.Primitives.DialogContent;
 using RovingFocus = NetWasm.UI.Primitives.RovingFocus;
 using Typeahead = NetWasm.UI.Primitives.Typeahead;
 
@@ -9,6 +11,23 @@ namespace NetWasm.UI.Tests;
 
 public class PrimitivesTests : RendererTest
 {
+    [Fact]
+    public void Dialog_shows_modally_once_mounted_and_is_marked_closed_before_it_closes()
+    {
+        var open = new Signal<bool>(true);
+        App.Mount(new Dialog { Open = open, ChildContent = new Slot(() => new DialogContent()) }, "#app");
+        var dialog = Dom.Query("dialog")!;
+        Assert.Single(Dom.Log, l => l == ("Call", $"{dialog.Id} showModal()"));
+        Dom.Log.Clear();
+
+        open.Value = false;
+
+        // data-state="closed" lands before close(), so a CSS exit transition starts from the closed styles.
+        var closedState = Dom.Log.IndexOf(("SetAttribute", $"{dialog.Id} data-state='closed'"));
+        var close = Dom.Log.IndexOf(("Call", $"{dialog.Id} close()"));
+        Assert.InRange(closedState, 0, close - 1);
+    }
+
     [Fact]
     public void RovingFocus_shipped_overload_wraps_and_ignores_the_other_axis()
     {
