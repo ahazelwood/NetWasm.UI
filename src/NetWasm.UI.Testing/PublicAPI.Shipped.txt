@@ -15,6 +15,7 @@ NetWasm.UI.Testing.TestElement.Tag.get -> string!
 NetWasm.UI.Testing.TestElement.Text.get -> string!
 NetWasm.UI.Testing.TestElement.Value.get -> string?
 NetWasm.UI.Testing.TestRenderer
+NetWasm.UI.Testing.TestRenderer.AdvanceTime(int milliseconds) -> void
 NetWasm.UI.Testing.TestRenderer.Change(NetWasm.UI.Testing.TestElement! element, string! value) -> void
 NetWasm.UI.Testing.TestRenderer.Click(NetWasm.UI.Testing.TestElement! element) -> void
 NetWasm.UI.Testing.TestRenderer.Dispatch(NetWasm.UI.Testing.TestElement! element, NetWasm.UI.DomEvent e) -> void

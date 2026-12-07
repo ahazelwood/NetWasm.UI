@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
 ### Added
 
 - `Html.BindRadio(Signal<string>, string)` and `BindRadio(Signal<string>, Func<string>)` bind a radio
@@ -66,8 +68,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   each trigger is a `button` in a heading (`HeadingLevel`) linked to its `role=region` content;
   arrow keys, Home and End move focus and skip disabled items (`Vertical`, `Dir`). The content
   measures its children and sets `--nwui-accordion-content-height` so CSS can animate the height;
-  an item open on load does not animate in.
-  The Primitives sample and theme show both modes.
+  an item open on load does not animate in. The Primitives sample and theme show both modes.
 - NwUi.Primitives: compound `Tooltip` (`TooltipProvider`, `TooltipTrigger`, `TooltipContent`) (#61).
   It opens after `DelayMs` (700 ms) when a mouse or pen rests on the trigger, never on touch, and at
   once on keyboard focus (not on the focus that follows a click). It closes when the pointer leaves
@@ -116,6 +117,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   Primitives.Theme styles the select.
 - samples/Primitives shows the `Combobox` primitive (a filtered language list and a framework
   search with delayed results and custom values in a form). Primitives.Theme styles it.
+
 ### Fixed
 
 - `@foreach` and `Html.Each` built new rows from the last to the first, so components that register

@@ -1,2 +1,1 @@
 #nullable enable
-NetWasm.UI.Testing.TestRenderer.AdvanceTime(int milliseconds) -> void

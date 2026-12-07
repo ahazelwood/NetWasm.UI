@@ -97,6 +97,8 @@ NetWasm.UI.DomEvent.Meta.get -> bool
 NetWasm.UI.DomEvent.Modifiers.get -> NetWasm.UI.EventModifiers
 NetWasm.UI.DomEvent.NewState.get -> string!
 NetWasm.UI.DomEvent.NewState.init -> void
+NetWasm.UI.DomEvent.PointerType.get -> string!
+NetWasm.UI.DomEvent.PointerType.init -> void
 NetWasm.UI.DomEvent.RelatedInside.get -> bool
 NetWasm.UI.DomEvent.RelatedInside.init -> void
 NetWasm.UI.DomEvent.RelatedTargetId.get -> int
@@ -408,6 +410,7 @@ static NetWasm.UI.Forms.Validators.MustBeChecked(string! message = "This box mus
 static NetWasm.UI.Forms.Validators.Required(string! message = "This field is required.") -> NetWasm.UI.Forms.Validator<string!>!
 static NetWasm.UI.Html.A(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.ActiveElementId() -> int
+static NetWasm.UI.Html.After(int milliseconds, System.Action! action) -> System.IDisposable!
 static NetWasm.UI.Html.Alt(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Attr(string! name, System.Func<string?>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Attr(string! name, string! value) -> NetWasm.UI.Attr!
@@ -416,6 +419,8 @@ static NetWasm.UI.Html.Bind(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.C
 static NetWasm.UI.Html.Bind(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Html.Bind(NetWasm.UI.Reactive.Signal<bool>! signal) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Html.Bind(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, System.Func<string!>! value) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, string! value) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Html.Br() -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Button(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Checked(System.Func<bool>! value) -> NetWasm.UI.Attr!

@@ -4,6 +4,7 @@
 
 | NetWasm.UI | NetWasm.Sdk | Target framework | .NET SDK |
 |---|---|---|---|
+| 0.20.x | 0.16.0 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
 | 0.19.x | 0.16.0 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
 | 0.18.x | 0.15.2 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
 | 0.17.x | 0.15.2 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
