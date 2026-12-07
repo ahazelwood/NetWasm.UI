@@ -805,6 +805,125 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Combobox_filters_as_you_type_moves_with_the_keyboard_and_picks()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Language", Exact = true });
+        var list = Page.Locator("#" + await input.GetAttributeAsync("aria-controls"));
+        var options = list.Locator("[role=option]");
+        var highlighted = list.Locator("[role=option][data-highlighted]");
+        await Expect(input).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(list).ToHaveAttributeAsync("aria-labelledby", new Regex("."));
+
+        // Typing opens the list with what matches and points the input at the first enabled match; focus stays put.
+        await input.FocusAsync();
+        await Page.Keyboard.TypeAsync("s");
+        await Expect(input).ToHaveAttributeAsync("aria-expanded", "true");
+        Assert.True(await list.EvaluateAsync<bool>("l => l.matches(':popover-open')"));
+        await Expect(options).ToHaveTextAsync(["Haskell", "Rust", "Swift", "TypeScript"]);
+        await Expect(highlighted).ToHaveTextAsync("Rust");
+        await Expect(input).ToHaveAttributeAsync("aria-activedescendant", (await highlighted.GetAttributeAsync("id"))!);
+        await Expect(input).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(highlighted).ToHaveTextAsync("Swift");
+        await Page.Keyboard.PressAsync("ArrowUp");
+        await Page.Keyboard.PressAsync("ArrowUp");   // Haskell is disabled and the list does not wrap
+        await Expect(highlighted).ToHaveTextAsync("Rust");
+
+        // ArrowUp also moved the caret to the start in some browsers (issue #78), so set the text as a whole.
+        await input.FillAsync("sw");
+        await Expect(options).ToHaveTextAsync(["Swift"]);
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("Swift");
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(Page.Locator("#combobox-state")).ToHaveTextAsync("swift");
+
+        // Escape on the closed list clears the text and the value.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(Page.Locator("#combobox-state")).ToHaveTextAsync("none");
+        await Expect(Page.Locator("#combobox-log")).ToHaveTextAsync("[swift][]");
+
+        // Options that come back after a filter keep their place in the keyboard order.
+        await Page.Keyboard.TypeAsync("t");
+        await Expect(highlighted).ToHaveTextAsync("Kotlin");
+        await Page.Keyboard.PressAsync("Backspace");
+        await Expect(options).ToHaveCountAsync(8);
+        await Expect(highlighted).ToHaveTextAsync("C#");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(highlighted).ToHaveTextAsync("Elixir");
+        await Page.Keyboard.PressAsync("End");
+        await Expect(highlighted).ToHaveTextAsync("TypeScript");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(list).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task Combobox_picks_with_the_pointer_keeps_the_focus_and_restores_the_text_on_blur()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Language", Exact = true });
+        var list = Page.Locator("#" + await input.GetAttributeAsync("aria-controls"));
+
+        await input.ClickAsync();
+        await Expect(list).ToBeVisibleAsync();
+        var box = await list.BoundingBoxAsync();
+        var anchor = await input.BoundingBoxAsync();
+        Assert.True(box!.Width >= anchor!.Width - 1);   // min-width: the input's width
+        Assert.True(box.Y >= anchor.Y + anchor.Height);
+
+        var kotlin = list.GetByRole(AriaRole.Option, new() { Name = "Kotlin", Exact = true });
+        await kotlin.HoverAsync();
+        await Expect(kotlin).ToHaveAttributeAsync("data-highlighted", "");
+        await kotlin.ClickAsync();
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("Kotlin");
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(Page.Locator("#combobox-state")).ToHaveTextAsync("kotlin");
+
+        // No match: the empty state shows; leaving puts the selected option's text back.
+        await input.FillAsync("zz");
+        await Expect(list.Locator(".ui-combobox-empty")).ToHaveTextAsync("No language matches");
+        await Expect(list.Locator(".ui-combobox-empty")).ToBeVisibleAsync();
+        await Page.Mouse.ClickAsync(5, 5);
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("Kotlin");
+        await Expect(Page.Locator("#combobox-state")).ToHaveTextAsync("kotlin");
+
+        // A value set from outside shows its option's text.
+        await Page.ClickAsync("#combobox-set");
+        await Expect(input).ToHaveValueAsync("Rust");
+        await Expect(Page.Locator("#combobox-state")).ToHaveTextAsync("rs");
+    }
+
+    [Fact]
+    public async Task Combobox_with_async_options_takes_a_custom_value_into_the_form()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Framework", Exact = true });
+        var list = Page.Locator("#" + await input.GetAttributeAsync("aria-controls"));
+        var form = Page.Locator("#combobox-form");
+
+        // The options arrive after a delay; the first one is highlighted when they do.
+        await input.FocusAsync();
+        await Page.Keyboard.TypeAsync("re");
+        await Expect(list.Locator("[role=option]")).ToHaveTextAsync(["Preact", "React"]);
+        await Expect(list.Locator("[role=option][data-highlighted]")).ToHaveTextAsync("Preact");
+        await list.GetByRole(AriaRole.Option, new() { Name = "React", Exact = true }).ClickAsync();
+        await Expect(input).ToHaveValueAsync("React");
+        Assert.Equal("React", await form.EvaluateAsync<string>("f => new FormData(f).get('framework')"));
+
+        // Text that matches no option is taken as it is when the input is left.
+        await input.FillAsync("Qwik");
+        await Page.ClickAsync("#combobox-submit");
+        await Expect(Page.Locator("#combobox-submitted")).ToHaveTextAsync("[Qwik]");
+        await Expect(input).ToHaveValueAsync("Qwik");
+        Assert.Equal("Qwik", await form.EvaluateAsync<string>("f => new FormData(f).get('framework')"));
+    }
+
+    [Fact]
     public async Task Focus_scope_moves_traps_and_restores_focus()
     {
         await OpenPrimitivesAsync();

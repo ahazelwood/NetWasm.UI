@@ -28,6 +28,34 @@ public class ForTests : RendererTest
     }
 
     [Fact]
+    public void New_items_are_built_in_list_order()
+    {
+        // What a row registers as it is built (a listbox option, say) has to come in the order the rows are shown.
+        var built = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
+        App.Mount(new Host(() => Ul(Each(items, i => i, i =>
+        {
+            built.Add(i);
+            return Li(i.ToString());
+        }))), "#app");
+        Assert.Equal([1, 2, 3], built);
+
+        built.Clear();
+        items.Value = new[] { 4, 5, 6 };
+        Assert.Equal([4, 5, 6], built);
+
+        built.Clear();
+        items.Value = new[] { 7, 4, 8, 9, 6 };
+        Assert.Equal([7, 8, 9], built);
+        Assert.Equal("7,4,8,9,6", Items(Dom.Html));
+    }
+
+    private sealed class Host(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    [Fact]
     public void Appends_without_touching_existing_nodes()
     {
         var v = new ListView(1, 2);

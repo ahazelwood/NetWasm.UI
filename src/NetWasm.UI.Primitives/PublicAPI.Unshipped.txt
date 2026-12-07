@@ -77,6 +77,68 @@ NetWasm.UI.Primitives.AlertDialogTrigger
 NetWasm.UI.Primitives.AlertDialogTrigger.AlertDialogTrigger() -> void
 NetWasm.UI.Primitives.AlertDialogTrigger.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.AlertDialogTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.Combobox
+NetWasm.UI.Primitives.Combobox.AllowCustomValue.get -> bool
+NetWasm.UI.Primitives.Combobox.AllowCustomValue.set -> void
+NetWasm.UI.Primitives.Combobox.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Combobox.ChildContent.set -> void
+NetWasm.UI.Primitives.Combobox.Combobox() -> void
+NetWasm.UI.Primitives.Combobox.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.Combobox.DefaultOpen.set -> void
+NetWasm.UI.Primitives.Combobox.DefaultValue.get -> string?
+NetWasm.UI.Primitives.Combobox.DefaultValue.set -> void
+NetWasm.UI.Primitives.Combobox.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.Combobox.Disabled.set -> void
+NetWasm.UI.Primitives.Combobox.Name.get -> string?
+NetWasm.UI.Primitives.Combobox.Name.set -> void
+NetWasm.UI.Primitives.Combobox.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.Combobox.OnOpenChange.set -> void
+NetWasm.UI.Primitives.Combobox.OnValueChange.get -> System.Action<string!>?
+NetWasm.UI.Primitives.Combobox.OnValueChange.set -> void
+NetWasm.UI.Primitives.Combobox.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.Combobox.Open.set -> void
+NetWasm.UI.Primitives.Combobox.Query.get -> NetWasm.UI.Reactive.Signal<string!>?
+NetWasm.UI.Primitives.Combobox.Query.set -> void
+NetWasm.UI.Primitives.Combobox.Required.get -> bool
+NetWasm.UI.Primitives.Combobox.Required.set -> void
+NetWasm.UI.Primitives.Combobox.Value.get -> NetWasm.UI.Reactive.Signal<string?>?
+NetWasm.UI.Primitives.Combobox.Value.set -> void
+NetWasm.UI.Primitives.ComboboxContent
+NetWasm.UI.Primitives.ComboboxContent.Align.get -> string!
+NetWasm.UI.Primitives.ComboboxContent.Align.set -> void
+NetWasm.UI.Primitives.ComboboxContent.AlignOffset.get -> double
+NetWasm.UI.Primitives.ComboboxContent.AlignOffset.set -> void
+NetWasm.UI.Primitives.ComboboxContent.AvoidCollisions.get -> bool
+NetWasm.UI.Primitives.ComboboxContent.AvoidCollisions.set -> void
+NetWasm.UI.Primitives.ComboboxContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.ComboboxContent.ChildContent.set -> void
+NetWasm.UI.Primitives.ComboboxContent.CollisionPadding.get -> double
+NetWasm.UI.Primitives.ComboboxContent.CollisionPadding.set -> void
+NetWasm.UI.Primitives.ComboboxContent.ComboboxContent() -> void
+NetWasm.UI.Primitives.ComboboxContent.Side.get -> string!
+NetWasm.UI.Primitives.ComboboxContent.Side.set -> void
+NetWasm.UI.Primitives.ComboboxContent.SideOffset.get -> double
+NetWasm.UI.Primitives.ComboboxContent.SideOffset.set -> void
+NetWasm.UI.Primitives.ComboboxEmpty
+NetWasm.UI.Primitives.ComboboxEmpty.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.ComboboxEmpty.ChildContent.set -> void
+NetWasm.UI.Primitives.ComboboxEmpty.ComboboxEmpty() -> void
+NetWasm.UI.Primitives.ComboboxInput
+NetWasm.UI.Primitives.ComboboxInput.ComboboxInput() -> void
+NetWasm.UI.Primitives.ComboboxItem
+NetWasm.UI.Primitives.ComboboxItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.ComboboxItem.ChildContent.set -> void
+NetWasm.UI.Primitives.ComboboxItem.ComboboxItem() -> void
+NetWasm.UI.Primitives.ComboboxItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.ComboboxItem.Disabled.set -> void
+NetWasm.UI.Primitives.ComboboxItem.TextValue.get -> string?
+NetWasm.UI.Primitives.ComboboxItem.TextValue.set -> void
+NetWasm.UI.Primitives.ComboboxItem.Value.get -> string!
+NetWasm.UI.Primitives.ComboboxItem.Value.set -> void
+NetWasm.UI.Primitives.ComboboxLabel
+NetWasm.UI.Primitives.ComboboxLabel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.ComboboxLabel.ChildContent.set -> void
+NetWasm.UI.Primitives.ComboboxLabel.ComboboxLabel() -> void
 NetWasm.UI.Primitives.Dialog
 NetWasm.UI.Primitives.Dialog.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.Dialog.ChildContent.set -> void
