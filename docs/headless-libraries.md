@@ -38,6 +38,8 @@ A typical stack has three packages:
 `MenuRadioItem` and more), compound
 `Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectGroup`,
 `SelectLabel`, `SelectSeparator`), compound
+`Combobox` (`ComboboxLabel`, `ComboboxInput`, `ComboboxContent`, `ComboboxItem`,
+`ComboboxEmpty`), compound
 `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
@@ -281,7 +283,86 @@ Space do not scroll the page (per-key `preventDefault` is
 [#78](https://github.com/matengo/NetWasm.UI/issues/78)). That is why Tab picks and returns focus to
 the trigger instead of moving on, and why browser shortcuts do not work inside the open list.
 
-Not in this version: multiple selection, a searchable list (that is a combobox), and syncing the
+Not in this version: multiple selection, a searchable list (use [Combobox](#combobox)), and syncing the
+value back after a native form reset ([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
+
+### Combobox
+
+A text input that opens a list of suggestions: the WAI-ARIA
+[editable combobox with list autocomplete](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/).
+The caller does the filtering: `Query` is the text in the input, and you render the options that
+match it, right away or after fetching them.
+
+```razor
+<Combobox Query="@LanguageQuery" @bind-Value="Language" Name="language">
+    <ComboboxLabel>Language</ComboboxLabel>
+    <ComboboxInput placeholder="Search languages" />
+    <ComboboxContent SideOffset="@(4.0)">
+        @foreach (var lang in MatchingLanguages.Value) {
+            <ComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
+        }
+        <ComboboxEmpty>No language matches</ComboboxEmpty>
+    </ComboboxContent>
+</Combobox>
+```
+
+| Part | Renders | Props |
+|---|---|---|
+| `Combobox` | a `display:contents` root | `Value` (`Signal<string?>`), `DefaultValue`, `OnValueChange`, `Query` (`Signal<string>`), `Open`, `DefaultOpen`, `OnOpenChange`, `Disabled`, `AllowCustomValue`, `Required`, `Name` |
+| `ComboboxLabel` | `<label for>` the input; it also labels the list | |
+| `ComboboxInput` | `<input role="combobox" aria-autocomplete="list">` | any attribute, such as `placeholder` |
+| `ComboboxContent` | `role="listbox"` in the top layer | `Side`, `Align`, `SideOffset`, `AlignOffset`, `CollisionPadding`, `AvoidCollisions` |
+| `ComboboxItem` | `role="option"` | `Value`, `TextValue`, `Disabled` |
+| `ComboboxEmpty` | a `<div>` shown while there are no options | |
+
+`OnValueChange` and `OnOpenChange` report what the user does, not changes made by the caller.
+
+- **Filtering.** Compute the matches from `Query`, for example in a `Computed`. For a
+  case-insensitive match, fold ASCII letters yourself (`c is >= 'A' and <= 'Z' ? (char)(c + 32) : c`)
+  rather than calling `ToLowerInvariant` or `StringComparison.OrdinalIgnoreCase`: those pull the
+  Unicode tables into the Wasm (see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)).
+  For results from a server, debounce with `Html.After` and render the options when they arrive;
+  `ComboboxEmpty` can say "Searching…" meanwhile. `samples/Primitives` does both.
+- **Key the rows by the query too**, as above. Keyboard order is the order the options were
+  built in, and options that a keyed `@foreach` keeps while others come back after a filter
+  change would stay ahead of them ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Keying
+  by `(query, value)` builds every row again, in order, for each new query.
+- **Focus.** The focus stays in the input. The highlighted option is the input's
+  `aria-activedescendant`, has `data-highlighted` and is scrolled into view when the list opens.
+  A press on the list does not take the focus from the input.
+- **Keyboard.** Typing opens the list and highlights the first option. ArrowDown and ArrowUp open
+  the list on the selected option (ArrowUp on the last one when nothing is selected) and move
+  without wrapping, skipping disabled options; Home, End, PageUp and PageDown move while it is
+  open. Alt+ArrowDown opens it without a highlight and Alt+ArrowUp closes it. Enter picks the
+  highlighted option. Escape closes the list, and a second Escape clears the input and the value.
+  Clicking the input opens the list, and clicking an option picks it. Inside another overlay, one
+  Escape can close both ([#89](https://github.com/matengo/NetWasm.UI/issues/89)).
+- **Committing.** When the input loses the focus (or on Enter with nothing highlighted), an option
+  whose text is exactly the input's text is picked. Otherwise, with `AllowCustomValue` the text
+  becomes the value, and without it the input goes back to the selected option's text. An empty
+  input clears the value. Picking sets `Query` to the option's text; a `Value` set from outside
+  does the same once its option is built.
+- **Text.** The text put in the input is the option's `TextValue`, or its `Value` when that is not
+  set: a primitive cannot read the text of its content yet
+  ([#83](https://github.com/matengo/NetWasm.UI/issues/83)).
+- **Labelling.** `ComboboxLabel` names the input and the list. Without it, give `ComboboxInput`
+  and `ComboboxContent` an `aria-label`. The ids of the input, list and options are generated, as
+  the ARIA references need them.
+- **Forms.** With `Name`, a visually hidden `<input>` carries the value (not the text) in a native
+  form submit. With `Required`, the input has `aria-required` and an empty value blocks the submit.
+
+For styling: the root, the input and the list have `data-state` (`open` or `closed`), and the
+input and root have `data-disabled`; each option has `aria-selected`, `data-state` (`checked` or
+`unchecked`), `data-highlighted` and `data-disabled`. The list is placed like
+[`SelectContent`](#select), with the same props, data attributes and CSS variables, and defaults to
+`min-width: var(--nwui-anchor-width)` and `max-height: var(--nwui-available-height)`.
+
+The default action of the keys in the input is not cancelled, so typing and editing work as
+usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/issues/78)). The
+cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
+also submits it, and PageUp and PageDown can scroll the page.
+
+Not in this version: multiple selection (chips), option groups, a command palette, and syncing the
 value back after a native form reset ([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
 
 ### Preview packages

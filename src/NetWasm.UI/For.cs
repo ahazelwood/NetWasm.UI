@@ -443,16 +443,27 @@ internal sealed class KeyedList : IDisposable
                 LongestIncreasingSubsequence(size);
             }
 
+            // Build the new items first, in list order: what they register as they are built (the options of a
+            // listbox, say) then comes in the order the items are shown.
+            for (var i = start; i < newEnd; i++)
+            {
+                if (sequence[i - start] < 0)
+                {
+                    var entry = Build(i, render, item);
+                    entries[newOrder[i]] = entry;
+                    middle[i - start] = entry;
+                }
+            }
+
             // Walk the middle backwards so the reference node is always already in position.
             var referenceId = oldEnd < oldCount ? rendered[oldEnd].Node.Id : anchor.Id;
             for (var i = newEnd - 1; i >= start; i--)
             {
-                var k = newOrder[i];
                 int nodeId;
 
                 if (sequence[i - start] >= 0)
                 {
-                    middle[i - start] = entries[k];
+                    middle[i - start] = entries[newOrder[i]];
                     nodeId = middle[i - start].Node.Id;
                     if (!stable[i - start])
                     {
@@ -461,10 +472,7 @@ internal sealed class KeyedList : IDisposable
                 }
                 else
                 {
-                    var entry = Build(i, render, item);
-                    entries[k] = entry;
-                    middle[i - start] = entry;
-                    nodeId = entry.Node.Id;
+                    nodeId = middle[i - start].Node.Id;
                     Renderer.InsertBefore(referenceId, nodeId);
                 }
 

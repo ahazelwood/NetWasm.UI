@@ -68,6 +68,14 @@ html:has(dialog:modal) { overflow: hidden; }
 [role=listbox] [role=group] > [id] { padding: .3rem .6rem; font-size: .8em; font-weight: bold; color: #666; }
 [role=listbox] > [aria-hidden=true] { height: 1px; margin: .25rem; background: var(--ui-border); }
 
+/* Combobox: the headless input has role=combobox and keeps the focus; the list is the same [popover] listbox, and
+   data-highlighted is on the option the input's aria-activedescendant points at. The caller puts .ui-combobox-empty
+   on ComboboxEmpty, which is [hidden] while there are options. */
+input[role=combobox] { min-width: 12rem; padding: .35rem .6rem; font: inherit; color: inherit; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+input[role=combobox]:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+input[role=combobox][data-disabled] { cursor: not-allowed; opacity: .5; }
+.ui-combobox-empty { padding: .3rem .6rem; color: #777; }
+
 /* Tabs: selected by role and aria-selected, which the headless Tab sets. */
 [role=tablist] { display: flex; gap: .25rem; border-bottom: 1px solid var(--ui-border); }
 [role=tablist][aria-orientation=vertical] { flex-direction: column; border-bottom: 0; border-right: 1px solid var(--ui-border); }

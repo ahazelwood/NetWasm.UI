@@ -68,6 +68,9 @@ internal sealed class AnchoredPanel
     /// <summary>Called when the browser closed the panel while <see cref="Open"/> was still true (light dismiss, Escape).</summary>
     public Action? OnDismiss { get; set; }
 
+    /// <summary>Called after the panel opened and was positioned, where layout can be read (scroll an option into view).</summary>
+    public Action? OnShown { get; set; }
+
     /// <summary>The side the panel is on after collision handling; also rendered as <c>data-side</c>.</summary>
     public Signal<string> ActualSide { get; } = new("bottom");
 
@@ -143,6 +146,8 @@ internal sealed class AnchoredPanel
                 {
                     panel.FocusFirst();
                 }
+
+                OnShown?.Invoke();
             });
 
             // Owned by this effect run, so they exist only while the panel is open.

@@ -245,6 +245,42 @@
         <p id="select-state">Selected: @(Fruit.Value?.Name ?? "none")</p>
     </section>
 
+    <section id="combobox-demo">
+        <h2>Combobox</h2>
+        @* An editable combobox: the caller filters the options by the query. The rows are keyed by the query too, so
+           every query builds them again in order (the keyboard follows the order options are built). *@
+        <Combobox Query="@LanguageQuery" @bind-Value="Language" OnValueChange="@(v => ComboboxLog.Value += "[" + v + "]")">
+            <ComboboxLabel>Language</ComboboxLabel>
+            <ComboboxInput placeholder="Search languages" />
+            <ComboboxContent SideOffset="@(4.0)">
+                @foreach (var lang in MatchingLanguages.Value) {
+                    <ComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
+                }
+                <ComboboxEmpty class="ui-combobox-empty">No language matches</ComboboxEmpty>
+            </ComboboxContent>
+        </Combobox>
+        <span id="combobox-state">@(string.IsNullOrEmpty(Language.Value) ? "none" : Language.Value)</span>
+        <span id="combobox-log">@ComboboxLog.Value</span>
+        <button id="combobox-set" type="button" @onclick='() => Language.Value = "rs"'>Pick Rust</button>
+
+        @* The options arrive a moment after typing, as from a server; any text is accepted, and Name puts the value in
+           the form. *@
+        <form id="combobox-form" @onsubmit="SubmitFramework">
+            <Combobox Query="@FrameworkQuery" Value="@Framework" AllowCustomValue="@true" Name="framework">
+                <ComboboxLabel>Framework</ComboboxLabel>
+                <ComboboxInput />
+                <ComboboxContent SideOffset="@(4.0)">
+                    @foreach (var framework in FrameworkResults.Value) {
+                        <ComboboxItem @key="(FrameworkResultsFor, framework)" Value="@framework">@framework</ComboboxItem>
+                    }
+                    <ComboboxEmpty class="ui-combobox-empty">@(FrameworkSearching.Value ? "Searching…" : "No framework found")</ComboboxEmpty>
+                </ComboboxContent>
+            </Combobox>
+            <button id="combobox-submit" type="submit">Use</button>
+            <span id="combobox-submitted">@FrameworkSubmitted.Value</span>
+        </form>
+    </section>
+
     <section id="table-demo">
         <h2>DataTable</h2>
         <DataTable TItem="Fruit" Items="@Fruits" @bind-Selected="Fruit">
@@ -362,6 +398,80 @@
     public Signal<int> SizeSubmits { get; } = new(0);
 
     private void SubmitSize() => SizeSubmits.Value++;
+
+    public sealed record Lang(string Value, string Text, bool Disabled = false);
+
+    private static readonly Lang[] Languages =
+    [
+        new("cs", "C#"),
+        new("elixir", "Elixir"),
+        new("fs", "F#"),
+        new("haskell", "Haskell", Disabled: true),
+        new("kotlin", "Kotlin"),
+        new("rs", "Rust"),
+        new("swift", "Swift"),
+        new("ts", "TypeScript"),
+    ];
+
+    private static readonly string[] Frameworks = ["Angular", "Blazor", "Ember", "Preact", "React", "Solid", "Svelte", "Vue"];
+
+    public Signal<string> LanguageQuery { get; } = new("");
+    public Signal<string?> Language { get; } = new(null);
+    public Signal<string> ComboboxLog { get; } = new("");
+    public Computed<IReadOnlyList<Lang>> MatchingLanguages { get; private set; } = null!;
+
+    public Signal<string> FrameworkQuery { get; } = new("");
+    public Signal<IReadOnlyList<string>> FrameworkResults { get; } = new(Frameworks);
+    public Signal<bool> FrameworkSearching { get; } = new(false);
+    public Signal<string?> Framework { get; } = new(null);
+    public Signal<string> FrameworkSubmitted { get; } = new("");
+    // Bumped with every new result list: the rows are keyed by it, so they are built again in order.
+    private int FrameworkResultsFor;
+    private System.IDisposable? frameworkSearch;
+
+    partial void OnInit()
+    {
+        MatchingLanguages = new Computed<IReadOnlyList<Lang>>(() =>
+            Languages.Where(l => ContainsIgnoringCase(l.Text, LanguageQuery.Value)).ToArray());
+
+        // A pretend server search: the results for the query arrive 300 ms after the last keystroke.
+        _ = new Effect(() =>
+        {
+            var query = FrameworkQuery.Value;
+            frameworkSearch?.Dispose();
+            FrameworkSearching.Value = true;
+            frameworkSearch = After(300, () =>
+            {
+                FrameworkResultsFor++;
+                FrameworkResults.Value = Frameworks.Where(f => ContainsIgnoringCase(f, query)).ToArray();
+                FrameworkSearching.Value = false;
+            });
+        });
+    }
+
+    private void SubmitFramework(DomEvent e) => FrameworkSubmitted.Value = "[" + Framework.Value + "]";
+
+    // ASCII case folding: char.ToLowerInvariant and OrdinalIgnoreCase would pull the Unicode tables into the Wasm.
+    private static bool ContainsIgnoringCase(string text, string query)
+    {
+        for (var start = 0; start + query.Length <= text.Length; start++)
+        {
+            var i = 0;
+            while (i < query.Length && Fold(text[start + i]) == Fold(query[i]))
+            {
+                i++;
+            }
+
+            if (i == query.Length)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static char Fold(char c) => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
     public Signal<string> CaptureLog { get; } = new("");
 
     public Signal<bool> PanelOpen { get; } = new(false);

@@ -93,6 +93,19 @@ See [Compatibility and versioning](docs/compatibility.md).
   and focuses the trigger. Every part sets `data-state`; options also `data-highlighted` and
   `data-disabled`, and the trigger `data-placeholder`. Arrow keys cannot be cancelled per key yet
   (#78), so every key is cancelled while the list is open and Tab picks instead of moving on.
+- NwUi.Primitives: compound `Combobox` (`ComboboxLabel`, `ComboboxInput`, `ComboboxContent`,
+  `ComboboxItem`, `ComboboxEmpty`), the WAI-ARIA editable combobox with list autocomplete (#66).
+  The caller filters: `Query` is the input's text, and the caller renders the matching items, right
+  away or after fetching them. The focus stays in the input, which points at the highlighted option
+  with `aria-activedescendant`; the list is a manual popover placed like `SelectContent`. Typing
+  opens the list and highlights the first option; arrow keys, Home, End, PageUp and PageDown move,
+  Enter picks, Escape closes and then clears. On blur an exactly matching text picks its option;
+  otherwise `AllowCustomValue` keeps the text as the value, or the input goes back to the selected
+  option's text. `ComboboxEmpty` shows while there are no options. With `Name`, a hidden input
+  carries the value. The keys in the input are not cancelled (#78), so arrow keys can also move the
+  caret and Enter in a form also submits it. Key the rows by the query too (`@key="(query, value)"`)
+  to keep the keyboard order with the DOM order after filtering (#91). Select and Combobox share
+  their listbox code.
 
 ### Changed
 
@@ -101,8 +114,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Primitives shows the `Select` primitive (a grouped country list and a required select in
   a form), and its generic `Select<TItem>` is now `ItemSelect<TItem>`, a wrapper on the primitive.
   Primitives.Theme styles the select.
+- samples/Primitives shows the `Combobox` primitive (a filtered language list and a framework
+  search with delayed results and custom values in a form). Primitives.Theme styles it.
 ### Fixed
 
+- `@foreach` and `Html.Each` built new rows from the last to the first, so components that register
+  themselves in a list (the options of a `Select`, `Combobox` or `Menu`, `Tabs`) did so in reverse
+  and the keyboard moved through them backwards. New rows are now built in list order; inserts and
+  moves among existing rows can still differ from the DOM order (#91).
 - `docs/reactivity.md` pointed at `Tracker.Untracked`, which is internal. It now shows `Peek()`.
 - An unclosed `<Input>`, `<Br>` or other capitalized void element name, which is a component, was
   reported at the next closing tag. The error now points at the tag and says to write the HTML
