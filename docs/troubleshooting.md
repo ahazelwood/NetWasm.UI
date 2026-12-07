@@ -89,4 +89,4 @@ new generic instantiations, and `Uri.EscapeDataString`. See
   [Getting started](getting-started.md#developing).
 - `.nwui` editor support is syntax highlighting only (VS Code). Control flow is only
   `@if`/`@foreach`, and generic components need explicit type arguments
-  (`<Select TItem="Fruit">`); they are not inferred.
+  (`<ItemSelect TItem="Fruit">`); they are not inferred.

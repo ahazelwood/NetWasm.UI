@@ -179,9 +179,69 @@
 
     <section id="select-demo">
         <h2>Select</h2>
-        <Select TItem="Fruit" Items="@Fruits" @bind-Selected="Fruit" Placeholder="Pick a fruit">
-            <template slot="Option" context="fruit"><span>@fruit.Emoji @fruit.Name</span></template>
+        @* The headless Select: a button that opens a listbox in the top layer. Typing on the closed button picks too. *@
+        <label id="country-label" for="country-trigger">Country</label>
+        <Select @bind-Value="Country" OnValueChange="@(v => SelectLog.Value += v + " ")">
+            <SelectTrigger id="country-trigger">
+                <SelectValue Placeholder="Pick a country" />
+            </SelectTrigger>
+            @* The trigger's own id replaces the generated one, so the list is labelled by the label instead. An inline
+               style wins over the primitive's max-height, so this list scrolls. *@
+            <SelectContent aria-labelledby="country-label" SideOffset="@(4.0)" style="max-height:min(var(--nwui-available-height), 12rem)">
+                <SelectGroup>
+                    <SelectLabel>Europe</SelectLabel>
+                    <SelectItem Value="dk" TextValue="Denmark">🇩🇰 Denmark</SelectItem>
+                    <SelectItem Value="fi" TextValue="Finland">🇫🇮 Finland</SelectItem>
+                    <SelectItem Value="fr" TextValue="France">🇫🇷 France</SelectItem>
+                    <SelectItem Value="de" TextValue="Germany">🇩🇪 Germany</SelectItem>
+                    <SelectItem Value="is" TextValue="Iceland" Disabled="@true">🇮🇸 Iceland</SelectItem>
+                    <SelectItem Value="no" TextValue="Norway">🇳🇴 Norway</SelectItem>
+                    <SelectItem Value="se" TextValue="Sweden">🇸🇪 Sweden</SelectItem>
+                </SelectGroup>
+                <SelectSeparator />
+                <SelectGroup>
+                    <SelectLabel>Asia</SelectLabel>
+                    <SelectItem Value="cn" TextValue="China">🇨🇳 China</SelectItem>
+                    <SelectItem Value="in" TextValue="India">🇮🇳 India</SelectItem>
+                    <SelectItem Value="jp" TextValue="Japan">🇯🇵 Japan</SelectItem>
+                    <SelectItem Value="kr" TextValue="Korea">🇰🇷 Korea</SelectItem>
+                </SelectGroup>
+                <SelectSeparator />
+                <SelectGroup>
+                    <SelectLabel>Americas</SelectLabel>
+                    <SelectItem Value="br" TextValue="Brazil">🇧🇷 Brazil</SelectItem>
+                    <SelectItem Value="ca" TextValue="Canada">🇨🇦 Canada</SelectItem>
+                    <SelectItem Value="cl" TextValue="Chile">🇨🇱 Chile</SelectItem>
+                    <SelectItem Value="mx" TextValue="Mexico">🇲🇽 Mexico</SelectItem>
+                    <SelectItem Value="pe" TextValue="Peru">🇵🇪 Peru</SelectItem>
+                    <SelectItem Value="us" TextValue="United States">🇺🇸 United States</SelectItem>
+                </SelectGroup>
+            </SelectContent>
         </Select>
+        <span id="country-state">@(Country.Value ?? "none")</span>
+        <span id="select-log">@SelectLog.Value</span>
+        <button id="country-reset" type="button" @onclick="() => Country.Value = null">Clear</button>
+
+        @* With Name, a visually hidden input carries the value into the form; Required blocks an empty submit. *@
+        <form id="select-form" @onsubmit="SubmitSize">
+            <Select Name="size" Required="@true">
+                <SelectTrigger id="size-trigger" aria-label="Size">
+                    <SelectValue Placeholder="Pick a size" />
+                </SelectTrigger>
+                <SelectContent SideOffset="@(4.0)">
+                    <SelectItem Value="S" TextValue="Small">Small</SelectItem>
+                    <SelectItem Value="M" TextValue="Medium">Medium</SelectItem>
+                    <SelectItem Value="L" TextValue="Large">Large</SelectItem>
+                </SelectContent>
+            </Select>
+            <button id="select-submit" type="submit">Order</button>
+            <span id="select-submits">@SizeSubmits.Value</span>
+        </form>
+
+        @* A generic wrapper (ItemSelect.nwui) on the same primitive; it shares its selection with the DataTable below. *@
+        <ItemSelect TItem="Fruit" Items="@Fruits" @bind-Selected="Fruit" Label="Fruit" Placeholder="Pick a fruit" KeyOf="@(f => f.Name)" TextOf="@(f => f.Name)">
+            <template slot="Option" context="fruit"><span>@fruit.Emoji @fruit.Name</span></template>
+        </ItemSelect>
         <p id="select-state">Selected: @(Fruit.Value?.Name ?? "none")</p>
     </section>
 
@@ -297,6 +357,11 @@
         new Fruit("Cherry", "🍒"),
     });
     public Signal<Fruit?> Fruit { get; } = new(null);
+    public Signal<string?> Country { get; } = new(null);
+    public Signal<string> SelectLog { get; } = new("");
+    public Signal<int> SizeSubmits { get; } = new(0);
+
+    private void SubmitSize() => SizeSubmits.Value++;
     public Signal<string> CaptureLog { get; } = new("");
 
     public Signal<bool> PanelOpen { get; } = new(false);

@@ -431,6 +431,6 @@ NetWasm.UI is 0.x, and a library should say which `NwUi` versions it supports.
 - [Building a headless library](headless-libraries.md): API conventions, compound components
   such as tabs, patterns for dialogs and menus, and an accessibility checklist.
 - `src/NetWasm.UI.Primitives/Tabs.cs`: a compound component whose parts share state through a context.
-- [Templates](templates.md#events-on-components): events and generic components (`Select<TItem>`).
+- [Templates](templates.md#events-on-components): events and generic components (`ItemSelect<TItem>`).
 - [Libraries and packages](libraries.md#your-own-libraries): target frameworks, assets and
   JavaScript modules.

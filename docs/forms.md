@@ -91,6 +91,34 @@ In C#: `Input(Type("number"), Value(() => age.Value.ToString()), OnInput(…), S
 marks it on change, so its error shows at once; do the same for a control that changes without
 moving focus, such as a `<select>`, by calling `field.MarkTouched()` in its change handler.
 
+### A Select primitive
+
+The `Select` from NwUi.Primitives (see [Building a headless library](headless-libraries.md#select))
+takes part in a native form when it has a `Name`. It renders a visually hidden `<input>` with that
+name next to the trigger and keeps the selected value in it, so a plain `<form>` submit or
+`new FormData(form)` carries it. With `Required`, an empty select blocks a native submit: the
+browser points its "select an item" message at the trigger, and the focus it gives the hidden
+input goes on to the trigger.
+
+```razor
+<form @onsubmit="Order">
+    <Select Name="size" Required="@true" @bind-Value="Size">
+        <SelectTrigger aria-label="Size"><SelectValue Placeholder="Pick a size" /></SelectTrigger>
+        <SelectContent>
+            <SelectItem Value="S" TextValue="Small">Small</SelectItem>
+            <SelectItem Value="M" TextValue="Medium">Medium</SelectItem>
+        </SelectContent>
+    </Select>
+    <button type="submit">Order</button>
+</form>
+```
+
+To validate it with a `Form` instead, bind `Value` to a `Signal<string?>`, copy it into a field
+in `OnValueChange` (and call `field.MarkTouched()` there, since picking does not blur anything),
+and put `FieldAttributes(field)` on the `SelectTrigger`. If that gives the trigger its own `id`,
+label the `SelectContent` with `aria-labelledby` as well. A native form reset clears the hidden
+input but not the select's value; reset the signal yourself.
+
 ## Validators
 
 `Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,

@@ -79,11 +79,28 @@ See [Compatibility and versioning](docs/compatibility.md).
   it is open. Both render `data-state` (`delayed-open`, `instant-open` or `closed`); the content
   also renders `data-side` and `data-align`. `Open`, `DefaultOpen` and `OnOpenChange` work as on
   `Popover`, and `Tooltip.DelayMs` overrides the provider's delay. Primitives.Theme styles it.
+- NwUi.Primitives: compound `Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`,
+  `SelectGroup`, `SelectLabel`, `SelectSeparator`), the WAI-ARIA select-only combobox (#63). The
+  trigger is a `button` with `role="combobox"`; the list is a `role="listbox"` in the top layer,
+  placed like `PopoverContent`, at least as wide as the trigger and no taller than the room on its
+  side. `Value` or `DefaultValue` holds the value and `OnValueChange` fires for user picks; `Open`,
+  `DefaultOpen` and `OnOpenChange` likewise. The options get real focus with a roving `tabindex`
+  and scroll into view; arrow keys, Home, End, PageUp and PageDown skip disabled options and do not
+  wrap; Enter, Space and Tab pick, Escape closes; typing moves in the open list and picks on the
+  closed trigger. Typeahead and `SelectValue` use `SelectItem.TextValue`, or `Value` without it
+  (reading the option's text is #83). Groups are labelled by their `SelectLabel`. With `Name`, a
+  hidden input carries the value in a native form submit, and `Required` blocks an empty submit
+  and focuses the trigger. Every part sets `data-state`; options also `data-highlighted` and
+  `data-disabled`, and the trigger `data-placeholder`. Arrow keys cannot be cancelled per key yet
+  (#78), so every key is cancelled while the list is open and Tab picks instead of moving on.
 
 ### Changed
 
 - samples/Primitives uses the `Dialog` and `AlertDialog` primitives instead of its own `Dialog`
   component, and Primitives.Theme fades dialogs in and out and locks page scroll while one is open.
+- samples/Primitives shows the `Select` primitive (a grouped country list and a required select in
+  a form), and its generic `Select<TItem>` is now `ItemSelect<TItem>`, a wrapper on the primitive.
+  Primitives.Theme styles the select.
 ### Fixed
 
 - `docs/reactivity.md` pointed at `Tracker.Untracked`, which is internal. It now shows `Peek()`.
