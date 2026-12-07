@@ -88,6 +88,12 @@ public sealed class Router
     /// <summary>Set by <see cref="Match"/>; called when a level shows another route.</summary>
     internal Action? LevelChanged;
 
+    /// <summary>Set by the first kept route; records the scroll position before the URL changes, for the page being left.</summary>
+    internal static Action<Router>? CaptureScroll;
+
+    /// <summary>The scroll position before the current navigation, kept with a page that is put aside.</summary>
+    internal double ScrollBefore;
+
     /// <summary>Set by the first <see cref="Route"/> with <see cref="SameLink.Reload"/>; called for a navigation to the current path.</summary>
     internal static Action<Router>? SameLinkNavigated;
 
@@ -111,6 +117,7 @@ public sealed class Router
             return;
         }
 
+        CaptureScroll?.Invoke(this);
         history.Navigate(Href(to), replace);
         path.Value = to;
     }
@@ -451,6 +458,7 @@ public sealed class Router
 
         if (request.Kind != NavigationKind.Traverse)
         {
+            CaptureScroll?.Invoke(this);
             history.Navigate(Href(request.To), request.Kind == NavigationKind.Replace);
         }
 
@@ -619,6 +627,8 @@ public sealed class Router
 
     private void OnHistoryChanged(string newPath)
     {
+        // The browser keeps the scroll position until the page changes, so the page being left can keep it.
+        CaptureScroll?.Invoke(this);
         if (start is not null)
         {
             _ = start(ToApp(newPath), NavigationKind.Traverse, RouteLevel.Page);

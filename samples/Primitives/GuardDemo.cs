@@ -10,6 +10,7 @@ namespace Primitives;
 /// Router guards and friends: with "Unsaved changes" ticked, leaving the page (by a link, a reload or the back and
 /// forward buttons) asks first and waits for Stay or Leave, and closing the tab makes the browser ask. The query
 /// button changes the query without rebuilding the page; the reload link rebuilds it. Each page sets the title.
+/// The kept page (<c>keep: 1</c>) keeps what was typed and its scroll position when you leave and come back.
 /// </summary>
 public sealed class GuardDemo : Component
 {
@@ -24,8 +25,27 @@ public sealed class GuardDemo : Component
                 Link("/", true, Id("guard-reload"), "Reload"),
                 " ",
                 Button(Id("guard-query"), Type("button"), OnClick(NextQuery), "Next query"),
-                Span(Id("guard-n"), Text(() => Router.Current!.Query.Value["n"].ToString()))), title: "Primitives"),
-            Route("/guard-next", () => GuardedPage("Next page"), title: "Next page")));
+                Span(Id("guard-n"), Text(() => Router.Current!.Query.Value["n"].ToString())),
+                " ",
+                Link("/guard-kept", Id("guard-kept-link"), "Kept page")), title: "Primitives"),
+            Route("/guard-next", () => GuardedPage("Next page"), title: "Next page"),
+            Route("/guard-kept", KeptPage, title: "Kept page", keep: 1)));
+
+    private static Node KeptPage()
+    {
+        var text = new Signal<string>("");
+        var shown = new Signal<int>(0);
+        OnActivated(() => shown.Value++);
+        return Div(
+            P(Id("guard-page"), "Kept page"),
+            Input(Type("text"), Id("guard-kept-input")).Add(Bind(text)),
+            " Shown ",
+            Span(Id("guard-kept-shown"), Text(() => shown.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            " times. ",
+            Link("/", Id("guard-kept-back"), "First page"),
+            Div(Id("guard-kept-tall"), Style("height: 3000px")),
+            Link("/", Id("guard-kept-bottom"), "First page, from the bottom"));
+    }
 
     private static void NextQuery()
     {

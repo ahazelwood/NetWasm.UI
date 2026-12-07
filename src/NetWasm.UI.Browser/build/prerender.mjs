@@ -420,6 +420,8 @@ function createPrerenderHost({ path, base }) {
     historyGo() {},
     setTitle(title) { globalThis.document.title = title; },
     scrollToTop() {},
+    scrollY: () => 0,
+    scrollTo() {},
     setUnloadWarning() {},
     basePath: () => base,
     devState: () => "",

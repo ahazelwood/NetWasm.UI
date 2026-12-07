@@ -29,8 +29,14 @@ public sealed class Route
     /// <c>Routes()</c>. Declared here, they are known before the page is built: names, <see cref="Router.PathFor"/> and
     /// <see cref="NavigationRequest.ToMatch"/> work for them at any time.
     /// </param>
-    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, SameLink sameLink = SameLink.Ignore, IReadOnlyList<Route>? children = null)
-        : this(pattern, render, name, title, meta, sameLink, children is null ? null : () => children, children)
+    /// <param name="keep">
+    /// How many pages of this route to keep alive when another page is shown, one per set of parameters
+    /// (<c>/users/1</c> and <c>/users/2</c> are two). A kept page is taken out of the DOM with its state, effects and
+    /// scroll position, and put back when its path is shown again; past the limit the oldest is disposed. 0, the
+    /// default, disposes the page when it is left. See <see cref="Html.OnActivated"/> and <see cref="Html.OnDeactivated"/>.
+    /// </param>
+    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, SameLink sameLink = SameLink.Ignore, IReadOnlyList<Route>? children = null, int keep = 0)
+        : this(pattern, render, name, title, meta, sameLink, children is null ? null : () => children, children, keep)
     {
     }
 
@@ -45,14 +51,21 @@ public sealed class Route
     /// Read like any reactive value: when it returns another list, the shown pages are matched again. Return the same
     /// <see cref="Route"/> objects each time (create them once), so pages that stay in the list are kept.
     /// </param>
-    public Route(string pattern, Func<RouteParams, Node> render, Func<IReadOnlyList<Route>> children, string? name = null, string? title = null, object? meta = null, SameLink sameLink = SameLink.Ignore)
-        : this(pattern, render, name, title, meta, sameLink, children, null)
+    /// <param name="keep">How many pages of this route to keep alive when another page is shown; see the other constructor.</param>
+    public Route(string pattern, Func<RouteParams, Node> render, Func<IReadOnlyList<Route>> children, string? name = null, string? title = null, object? meta = null, SameLink sameLink = SameLink.Ignore, int keep = 0)
+        : this(pattern, render, name, title, meta, sameLink, children, null, keep)
     {
     }
 
-    private Route(string pattern, Func<RouteParams, Node> render, string? name, string? title, object? meta, SameLink sameLink, Func<IReadOnlyList<Route>>? children, IReadOnlyList<Route>? fixedChildren)
+    private Route(string pattern, Func<RouteParams, Node> render, string? name, string? title, object? meta, SameLink sameLink, Func<IReadOnlyList<Route>>? children, IReadOnlyList<Route>? fixedChildren, int keep)
         : this(children is null ? pattern : AsPrefix(pattern), render)
     {
+        if (keep < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keep), "keep can't be negative.");
+        }
+
+        Keep = keep;
         Name = name;
         Title = title;
         Meta = meta;
@@ -63,6 +76,11 @@ public sealed class Route
         if (title is not null)
         {
             Routes.TitleChanged ??= Router.UpdateTitle;
+        }
+
+        if (keep > 0)
+        {
+            KeptPages.Enable();
         }
 
         if (sameLink == SameLink.Reload)
@@ -102,6 +120,9 @@ public sealed class Route
 
     /// <summary>What a navigation to the current path does while this route is the deepest one shown.</summary>
     public SameLink SameLink { get; }
+
+    /// <summary>How many pages of this route are kept alive when another page is shown; 0 when none are.</summary>
+    public int Keep { get; }
 
     /// <summary>The name given to the constructor, or null.</summary>
     public string? Name { get; }
@@ -214,18 +235,39 @@ public sealed class Routes : Fragment
     /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
     internal static Action<Routes>? TitleChanged;
 
+    // Set by the first Route with keep > 0 (KeptPages.Enable), so apps without kept pages don't include that code.
+    internal static Func<Routes, bool>? KeepPage;
+    internal static Func<Routes, bool>? RestorePage;
+    internal static Func<Routes, bool>? IsHidden;
+    internal static Action<Routes, IReadOnlyList<Route>>? DropKept;
+    internal static Action<Routes, Route>? PageBuilding;
+
     private readonly IReadOnlyList<Route>? fixedRoutes;
     private Func<IReadOnlyList<Route>>? dynamicRoutes;
     private readonly bool childrenOfOuter;
     private readonly Func<Node>? notFound;
     private IReadOnlySignal<string>? outer;
-    private Signal<string>? remainder;
-    private Router? router;
-    private Scope? owner;
-    private Scope? pageScope;
-    private Node? page;
-    private Anchor? anchor;
-    private string shownRest = string.Empty;
+    private bool discard;
+
+    // The shown page and what it was built from; kept pages move these into a KeptPage and back.
+    internal Signal<string>? remainder;
+    internal Router? router;
+    internal Scope? owner;
+    internal Scope? pageScope;
+    internal Node? page;
+    internal Route? pageRoute;
+    internal RouteParams? pageParams;
+    internal Anchor? anchor;
+    internal string shownRest = string.Empty;
+
+    /// <summary>The outer level's page this Routes was built in; it's hidden while another page is shown there.</summary>
+    internal Scope? OuterPage;
+
+    /// <summary>Kept pages not shown now, newest first, or null.</summary>
+    internal List<KeptPage>? Kept;
+
+    /// <summary>The activation hooks of the shown page, when it's kept.</summary>
+    internal PageHooks? Hooks;
 
     public Routes(IReadOnlyList<Route> routes, Func<Node>? notFound = null)
     {
@@ -314,6 +356,7 @@ public sealed class Routes : Fragment
             // Nested Routes read the rest of a prefix route, or the same path as the Routes around them.
             Outer = (Routes)found!;
             outer = Outer.remainder ?? Outer.outer;
+            OuterPage = Outer.pageScope;
         }
 
         if (childrenOfOuter)
@@ -335,34 +378,46 @@ public sealed class Routes : Fragment
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);
 
-        _ = new Effect(() =>
+        _ = new Effect(Sync);
+    }
+
+    /// <summary>Matches the path again outside an effect, for a kept page shown again.</summary>
+    internal void Resync() => Tracker.Untracked(Sync);
+
+    private void Sync()
+    {
+        var path = outer is null ? router!.Path.Value : outer.Value;
+        var table = Table();
+        if (IsHidden is not null && IsHidden(this))
         {
-            var path = outer is null ? router.Path.Value : outer.Value;
-            var table = Table();
-            if (LearnParents is not null && Outer?.ShownRoute is { } parentRoute)
+            // In a kept page that isn't shown: wait; the page matches again when it comes back.
+            return;
+        }
+
+        DropKept?.Invoke(this, table);
+        if (LearnParents is not null && Outer?.ShownRoute is { } parentRoute)
+        {
+            // Routes shown under a layout learn their parent, so PathFor can build their full path.
+            LearnParents(parentRoute, table);
+        }
+
+        var route = Match(table, path, out var parameters, out var rest);
+        shownRest = rest;
+
+        if (HasShown && route == ShownRoute && (route is null || parameters.SameAs(ShownParams!)))
+        {
+            if (remainder is not null)
             {
-                // Routes shown under a layout learn their parent, so PathFor can build their full path.
-                LearnParents(parentRoute, table);
+                remainder.Value = rest;
             }
 
-            var route = Match(table, path, out var parameters, out var rest);
-            shownRest = rest;
+            return;
+        }
 
-            if (HasShown && route == ShownRoute && (route is null || parameters.SameAs(ShownParams!)))
-            {
-                if (remainder is not null)
-                {
-                    remainder.Value = rest;
-                }
-
-                return;
-            }
-
-            HasShown = true;
-            ShownRoute = route;
-            ShownParams = parameters;
-            Tracker.Untracked(Show);
-        });
+        HasShown = true;
+        ShownRoute = route;
+        ShownParams = parameters;
+        Tracker.Untracked(Show);
     }
 
     /// <summary>
@@ -429,24 +484,43 @@ public sealed class Routes : Fragment
         return false;
     }
 
-    /// <summary>Disposes the shown page and builds the shown route's page again.</summary>
-    internal void Rebuild() => Tracker.Untracked(Show);
+    /// <summary>Disposes the shown page, even a kept one, and builds the shown route's page again.</summary>
+    internal void Rebuild()
+    {
+        discard = true;
+        Tracker.Untracked(Show);
+    }
 
     private void Show()
     {
-        if (page is not null)
+        var keep = !discard;
+        discard = false;
+        if (page is not null && !(keep && KeepPage is not null && KeepPage(this)))
         {
             page.Remove();
             pageScope!.Dispose();
-            page = null;
-            pageScope = null;
+        }
+
+        page = null;
+        pageScope = null;
+        Hooks = null;
+        if (RestorePage is not null && RestorePage(this))
+        {
+            return;
         }
 
         var route = ShownRoute;
         var parameters = ShownParams!;
         pageScope = new Scope(owner);
+        pageRoute = route;
+        pageParams = parameters;
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
+        if (route is { Keep: > 0 })
+        {
+            PageBuilding?.Invoke(this, route);
+        }
+
         FirstInner = null;
         TitleChanged?.Invoke(this);
         router!.LevelChanged?.Invoke();

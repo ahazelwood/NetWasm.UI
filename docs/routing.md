@@ -24,7 +24,8 @@ private static Node NotFound() => P("Not found");
 - `Routes` rebuilds a page in a fresh `Scope` only when the matched route or its parameters
   change. A query or hash change alone keeps the page: read [`Router.Query`](#query) to react to
   the query. To rebuild a page on purpose, see [Reloading the current page](#reloading-the-current-page).
-- Pages are disposed when you navigate away. Keep state that should survive in a store provided
+- Pages are disposed when you navigate away, unless their route [keeps them](#kept-pages). Keep
+  state that should survive in a store provided
   via [context](reactivity.md#context-and-stores).
 
 ## Nested routes and layouts
@@ -257,6 +258,38 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
       return new(true);
   });
   ```
+
+## Kept pages
+
+A page is disposed when you navigate away. To keep a few pages alive instead (a list with its
+filters and scroll position, a half-filled form), give the route `keep:`:
+
+```csharp
+Route("/inbox", () => new Inbox().Render(), keep: 1)
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), keep: 3)
+```
+
+- **`keep: n`** keeps up to `n` pages of that route, one per set of parameters (`/users/1` and
+  `/users/2` are two). Past the limit, the oldest kept page of that route is disposed.
+- **A kept page is taken out of the DOM**, with its scope, state, effects and the window's scroll
+  position, and put back when its path is shown again, by a link, `Navigate` or the back button.
+  Its effects keep running while it's put aside; `Routes` inside it wait and match the path again
+  when it comes back.
+- **`OnActivated(…)` and `OnDeactivated(…)`**, called while building, run when the page is shown
+  (also the first time, once it's in the DOM) and when it's put aside. Use them to stop and restart
+  timers or polling. They run in the page's scope, so a timer started in `OnActivated` is also
+  disposed with the page. Disposal runs `OnCleanup` as usual. Outside a kept page they never run.
+
+  ```csharp
+  IDisposable? polling = null;
+  OnActivated(() => polling = SetInterval(Refresh, 5000));
+  OnDeactivated(() => polling?.Dispose());
+  ```
+
+- **Guards:** a kept page's `BeforeLeave` runs when you leave it, as for any page, but not while it's
+  put aside. Its `BeforeUnload` stays on: closing the tab would lose its unsaved changes too.
+- **Reload** disposes the shown page, kept or not, and builds it again. Kept pages whose route
+  leaves a [reactive table](#routes-that-change-permissions-and-modules) are disposed.
 
 ## Warning before the tab closes
 

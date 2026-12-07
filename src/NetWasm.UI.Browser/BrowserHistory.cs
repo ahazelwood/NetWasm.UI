@@ -30,6 +30,12 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     [JSImport("scrollToTop", Module)]
     private static extern void ScrollToTopJs();
 
+    [JSImport("scrollY", Module)]
+    private static extern double ScrollYJs();
+
+    [JSImport("scrollTo", Module)]
+    private static extern void ScrollToJs(double y);
+
     [JSImport("setUnloadWarning", Module)]
     private static extern void SetUnloadWarningJs(bool on);
 
@@ -76,6 +82,10 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     void IBrowserHistory.SetTitle(string title) => SetTitleJs(title);
 
     void IBrowserHistory.ScrollToTop() => ScrollToTopJs();
+
+    double IBrowserHistory.ScrollY => ScrollYJs();
+
+    void IBrowserHistory.ScrollTo(double y) => ScrollToJs(y);
 
     void IBrowserHistory.SetUnloadWarning(bool on) => SetUnloadWarningJs(on);
 

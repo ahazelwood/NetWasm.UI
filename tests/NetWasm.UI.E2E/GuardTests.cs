@@ -116,6 +116,35 @@ public sealed class GuardTests : PageTest
     }
 
     [Fact]
+    public async Task A_kept_page_comes_back_with_what_was_typed_and_its_scroll_position()
+    {
+        await OpenPrimitivesAsync();
+        await Page.Locator("#guard-kept-link").ClickAsync();
+        await Expect(Page.Locator("#guard-kept-shown")).ToHaveTextAsync("1");
+        await Page.Locator("#guard-kept-input").FillAsync("draft");
+
+        // Leave from the bottom of the page: the next page starts at the top.
+        await Page.Locator("#guard-kept-bottom").ScrollIntoViewIfNeededAsync();
+        var y = await Page.EvaluateAsync<double>("window.scrollY");
+        Assert.True(y > 1000, $"scrolled to {y}");
+        await Page.Locator("#guard-kept-bottom").ClickAsync();
+        await Expect(Page.Locator("#guard-page")).ToHaveTextAsync("First page");
+
+        // Back by a link: the same page, as it was.
+        await Page.Locator("#guard-kept-link").ClickAsync();
+        await Expect(Page.Locator("#guard-kept-shown")).ToHaveTextAsync("2");
+        await Expect(Page.Locator("#guard-kept-input")).ToHaveValueAsync("draft");
+        await Expect(Page).ToHaveTitleAsync("Kept page");
+        await Page.WaitForFunctionAsync($"Math.abs(window.scrollY - {y.ToString(System.Globalization.CultureInfo.InvariantCulture)}) < 2");
+
+        // And by the back button.
+        await Page.Locator("#guard-kept-back").ClickAsync();
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#guard-kept-shown")).ToHaveTextAsync("3");
+        await Expect(Page.Locator("#guard-kept-input")).ToHaveValueAsync("draft");
+    }
+
+    [Fact]
     public async Task Prerendered_pages_have_their_route_titles()
     {
         await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });

@@ -353,6 +353,20 @@ public static class Html
     public static void OnCleanup(Action cleanup) => Lifecycle.OnCleanup(cleanup);
 
     /// <summary>
+    /// In a kept page (<c>Route(…, keep: n)</c>): runs when the page is shown, after it is first built and each
+    /// time it comes back, once it is in the DOM. Use it to restart timers or polling stopped in
+    /// <see cref="OnDeactivated"/>. Outside a kept page it never runs. Call it while building.
+    /// </summary>
+    public static void OnActivated(Action callback) => Routing.KeptPages.OnActivated(callback);
+
+    /// <summary>
+    /// In a kept page (<c>Route(…, keep: n)</c>): runs when the page is put aside, still alive, because another
+    /// page is shown. It doesn't run when the page is disposed; use <see cref="OnCleanup"/> for that. Outside a
+    /// kept page it never runs. Call it while building.
+    /// </summary>
+    public static void OnDeactivated(Action callback) => Routing.KeptPages.OnDeactivated(callback);
+
+    /// <summary>
     /// Runs <paramref name="tick"/> every <paramref name="milliseconds"/> until the current component/branch
     /// (or effect run) is torn down, or until the returned handle is disposed. Each tick is one batched update;
     /// an exception goes to the nearest <c>ErrorBoundary</c>. Call it while building a component or inside an Effect.
@@ -496,21 +510,21 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());
 
-    /// <summary>A route with a name, title, metadata, same-link behaviour or children; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null) =>
-        new(pattern, render, name, title, meta, sameLink, children);
+    /// <summary>A route with a name, title, metadata, same-link behaviour, children or kept pages; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null, int keep = 0) =>
+        new(pattern, render, name, title, meta, sameLink, children, keep);
 
-    /// <summary>A route with a name, title, metadata, same-link behaviour or children; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null) =>
-        new(pattern, _ => render(), name, title, meta, sameLink, children);
-
-    /// <summary>A route whose nested routes can change, for example with the user's permissions; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
-        new(pattern, render, children, name, title, meta, sameLink);
+    /// <summary>A route with a name, title, metadata, same-link behaviour, children or kept pages; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null, int keep = 0) =>
+        new(pattern, _ => render(), name, title, meta, sameLink, children, keep);
 
     /// <summary>A route whose nested routes can change, for example with the user's permissions; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
-        new(pattern, _ => render(), children, name, title, meta, sameLink);
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, int keep = 0) =>
+        new(pattern, render, children, name, title, meta, sameLink, keep);
+
+    /// <summary>A route whose nested routes can change, for example with the user's permissions; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, int keep = 0) =>
+        new(pattern, _ => render(), children, name, title, meta, sameLink, keep);
 
     /// <summary>
     /// Renders the first matching route; <paramref name="notFound"/> when none matches. With no routes, renders the

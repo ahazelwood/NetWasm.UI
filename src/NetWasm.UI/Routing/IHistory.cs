@@ -96,6 +96,13 @@ public sealed class MemoryHistory : IHistory, IBrowserHistory
 
     void IBrowserHistory.ScrollToTop() => ScrollsToTop++;
 
+    /// <summary>The scroll position the router reads and sets for kept pages; tests set it to stand for the user scrolling.</summary>
+    internal double ScrollY { get; set; }
+
+    double IBrowserHistory.ScrollY => ScrollY;
+
+    void IBrowserHistory.ScrollTo(double y) => ScrollY = y;
+
     void IBrowserHistory.SetUnloadWarning(bool on) => UnloadWarning = on;
 
     void IBrowserHistory.Go(int delta)

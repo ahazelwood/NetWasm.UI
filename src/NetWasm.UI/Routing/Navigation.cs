@@ -132,6 +132,12 @@ internal interface IBrowserHistory
 
     void ScrollToTop();
 
+    /// <summary>The page's vertical scroll position, for kept pages.</summary>
+    double ScrollY { get; }
+
+    /// <summary>Scrolls the page to <paramref name="y"/>, when a kept page is shown again.</summary>
+    void ScrollTo(double y);
+
     /// <summary>Turns the browser's "leave site?" prompt on or off.</summary>
     void SetUnloadWarning(bool on);
 }
@@ -192,7 +198,7 @@ internal sealed class NavigationPipeline
         // Leave guards of the pages this navigation disposes, newest (innermost) first, then the app-wide guards.
         for (var i = entries.Count - 1; i >= 0; i--)
         {
-            if (entries[i].Page is { } page && Leaves(page, run))
+            if (entries[i].Page is { } page && entries[i].Shown && Leaves(page, run))
             {
                 run.Guards.Add(entries[i].Guard);
             }
@@ -441,7 +447,13 @@ internal sealed class NavigationPipeline
             this.owner = owner;
             Guard = guard;
             Page = page;
+            PageScope = page?.pageScope;
         }
+
+        /// <summary>The page the guard was added in; a kept page put aside doesn't ask.</summary>
+        public Scope? PageScope { get; }
+
+        public bool Shown => Page!.pageScope == PageScope && !(Routes.IsHidden?.Invoke(Page) ?? false);
 
         public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
 

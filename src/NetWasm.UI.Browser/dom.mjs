@@ -234,6 +234,8 @@ function windowHistory() {
     go: delta => history.go(delta),
     setTitle(title) { document.title = title; },
     scrollToTop() { window.scrollTo(0, 0); },
+    scrollY: () => window.scrollY,
+    scrollTo(y) { window.scrollTo(0, y); },
     setUnloadWarning(on) {
       if (on) window.addEventListener("beforeunload", warnOnUnload);
       else window.removeEventListener("beforeunload", warnOnUnload);
@@ -279,7 +281,7 @@ function trustedTemplateHtml(html) {
 
 /**
  * Creates an independent DOM host: the import module "nwui.dom" for one Wasm instance.
- * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, position?(): number, go?(delta: number): void, setTitle?(title: string): void, scrollToTop?(): void, setUnloadWarning?(on: boolean): void } }} [options]
+ * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, position?(): number, go?(delta: number): void, setTitle?(title: string): void, scrollToTop?(): void, scrollY?(): number, scrollTo?(y: number): void, setUnloadWarning?(on: boolean): void } }} [options]
  *   `root`: where events are delegated from and mount selectors are resolved (default: `document`).
  *   An empty mount selector mounts directly into `root`.
  *   `history`: replaces the browser History API, e.g. when a shell owns the URL.
@@ -961,11 +963,14 @@ export function createDomHost(options = {}) {
     navigate: (path, replace) => hist.navigate(path, replace),
     onPopState: fn => hist.onPopState(fn),
     // Optional on a custom history: without position() and go(), a refused back or forward step replaces the URL;
-    // without setTitle(), scrollToTop() or setUnloadWarning(), route titles, reload scrolling and the unload warning are skipped.
+    // without setTitle(), scrollToTop(), scrollY() and scrollTo() or setUnloadWarning(), route titles, reload scrolling, the
+    // scroll position of kept pages and the unload warning are skipped.
     historyPosition: () => hist.position?.() ?? -1,
     historyGo: delta => hist.go?.(delta),
     setTitle: title => hist.setTitle?.(title),
     scrollToTop: () => hist.scrollToTop?.(),
+    scrollY: () => hist.scrollY?.() ?? 0,
+    scrollTo: y => hist.scrollTo?.(y),
     setUnloadWarning: on => hist.setUnloadWarning?.(on),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
@@ -1068,6 +1073,8 @@ export function historyPosition() { return host().historyPosition?.() ?? -1; }
 export function historyGo(delta) { host().historyGo?.(delta); }
 export function setTitle(title) { host().setTitle?.(title); }
 export function scrollToTop() { host().scrollToTop?.(); }
+export function scrollY() { return host().scrollY?.() ?? 0; }
+export function scrollTo(y) { host().scrollTo?.(y); }
 export function setUnloadWarning(on) { host().setUnloadWarning?.(on); }
 export function basePath() { return host().basePath(); }
 export function devState() { return host().devState(); }

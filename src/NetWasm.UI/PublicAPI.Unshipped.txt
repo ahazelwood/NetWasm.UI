@@ -23,10 +23,11 @@ NetWasm.UI.Routing.QueryValues.QueryValues(string! value) -> void
 NetWasm.UI.Routing.QueryValues.QueryValues(string![]! values) -> void
 NetWasm.UI.Routing.QueryValues.ToArray() -> string![]!
 NetWasm.UI.Routing.QueryValues.this[int index].get -> string!
+NetWasm.UI.Routing.Route.Keep.get -> int
 NetWasm.UI.Routing.Route.Meta.get -> object?
 NetWasm.UI.Routing.Route.Name.get -> string?
-NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> void
-NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> void
+NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, int keep = 0) -> void
+NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null, int keep = 0) -> void
 NetWasm.UI.Routing.Route.SameLink.get -> NetWasm.UI.Routing.SameLink
 NetWasm.UI.Routing.Route.Title.get -> string?
 NetWasm.UI.Routing.RouteLevel
@@ -64,10 +65,12 @@ NetWasm.UI.Routing.SameLink.Reload = 1 -> NetWasm.UI.Routing.SameLink
 override NetWasm.UI.Routing.QueryValues.ToString() -> string!
 static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
+static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, int keep = 0) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null, int keep = 0) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, int keep = 0) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null, int keep = 0) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!
 static NetWasm.UI.Routing.QueryValues.implicit operator string?(NetWasm.UI.Routing.QueryValues values) -> string?
 static NetWasm.UI.Routing.RouteQuery.Parse(string! query) -> NetWasm.UI.Routing.RouteQuery!
