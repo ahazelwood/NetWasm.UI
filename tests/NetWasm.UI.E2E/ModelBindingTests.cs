@@ -82,6 +82,27 @@ public sealed class ModelBindingTests : PageTest
         await Expect(editable).ToHaveTextAsync("Reset");
     }
 
+    // A list item's value property is its number, so reading it wrote "0"; data and button have one too.
+    [Theory]
+    [InlineData("li", "Milk")]
+    [InlineData("data", "Seven")]
+    [InlineData("button", "Save")]
+    public async Task An_editable_element_with_a_value_property_writes_its_text(string tag, string initial)
+    {
+        await OpenPrimitivesAsync();
+        var editable = Page.Locator("#editable-" + tag);
+
+        await Expect(editable).ToHaveTextAsync(initial);
+
+        await editable.FocusAsync();
+        await Page.Keyboard.PressAsync("End");
+        // No space: a space in a button activates it instead.
+        await Page.Keyboard.TypeAsync("2");
+
+        await Expect(editable).ToHaveTextAsync(initial + "2");
+        await Expect(Page.Locator("#editable-" + tag + "-value")).ToHaveTextAsync(initial + "2");
+    }
+
     // ---- typed @bind in a template (TypedBindDemo.nwui) ----
 
     private async Task OpenTypedAsync()

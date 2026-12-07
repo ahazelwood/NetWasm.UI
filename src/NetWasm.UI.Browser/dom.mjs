@@ -190,8 +190,10 @@ function payloadFor(e, idKey, scope, within) {
   if (t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup"
       || e.type === "compositionend")) {
     if (t.type === "checkbox" || t.type === "radio") { if (t.checked) flags |= EV_CHECKED; }
-    if ("value" in t) value = String(t.value ?? "");
-    else if (t.isContentEditable) value = t.textContent ?? "";
+    // An editable element's value is its text. li, data, button and others have a value property of their own
+    // (a list item's is its number), so isContentEditable is checked first for anything but a form field.
+    if (t.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.nodeName)) value = t.textContent ?? "";
+    else if ("value" in t) value = String(t.value ?? "");
     if (t.nodeName === "SELECT" && (e.type === "input" || e.type === "change")) {
       if (SELECT_VALUE in t) t[SELECT_VALUE] = t.value;
       if (t.multiple) {

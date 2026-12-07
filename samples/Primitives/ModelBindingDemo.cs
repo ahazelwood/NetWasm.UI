@@ -16,6 +16,9 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<IReadOnlyList<Fruit>> basket = new(new[] { Fruits[0], Fruits[2] });
     private readonly Signal<string> name = new("");
     private readonly Signal<string> note = new("Hello");
+    private readonly Signal<string> item = new("Milk");
+    private readonly Signal<string> datum = new("Seven");
+    private readonly Signal<string> caption = new("Save");
 
     protected override Node Build()
     {
@@ -33,7 +36,14 @@ public sealed class ModelBindingDemo : Component
             Span(Id("trimmed-value"), Text(() => "[" + name.Value + "]")),
             Div(Id("editable"), Attr("contenteditable", "plaintext-only"), Spread(BindText(note))),
             Span(Id("editable-value"), Text(() => note.Value)),
-            Button(Id("editable-reset"), Type("button"), "Reset", OnClick(() => note.Value = "Reset")));
+            Button(Id("editable-reset"), Type("button"), "Reset", OnClick(() => note.Value = "Reset")),
+            // Elements with a value property of their own: the binder still reads their text.
+            Ul(Li(Id("editable-li"), Attr("contenteditable", "true"), Spread(BindText(item)))),
+            Span(Id("editable-li-value"), Text(() => item.Value)),
+            El("data", Id("editable-data"), Attr("value", "7"), Attr("contenteditable", "true"), Spread(BindText(datum))),
+            Span(Id("editable-data-value"), Text(() => datum.Value)),
+            Button(Id("editable-button"), Type("button"), Attr("value", "v"), Attr("contenteditable", "true"), Spread(BindText(caption))),
+            Span(Id("editable-button-value"), Text(() => caption.Value)));
     }
 
     // A value modifier is plain C#: a static method returning a ModelModifier<T>.
