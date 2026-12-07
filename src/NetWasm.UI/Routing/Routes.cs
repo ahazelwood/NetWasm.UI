@@ -24,7 +24,8 @@ public sealed class Route
     /// <param name="meta">Any object the app chooses, for example an access rule a guard reads from <see cref="NavigationRequest.ToMatch"/>.</param>
     /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown in its branch.</param>
     /// <param name="children">
-    /// The routes nested under this one, which must be a prefix pattern (<c>/settings/*</c>). The page renders them with
+    /// The routes nested under this one. A route with children is a prefix: <c>/settings</c> matches <c>/settings</c>
+    /// and the paths below it, as <c>/settings/*</c> does. The page renders them with
     /// <c>Routes()</c>. Declared here, they are known before the page is built: names, <see cref="Router.PathFor"/> and
     /// <see cref="NavigationRequest.ToMatch"/> work for them at any time.
     /// </param>
@@ -34,7 +35,7 @@ public sealed class Route
     }
 
     /// <summary>A route whose nested routes can change, for example with the user's permissions.</summary>
-    /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>; a prefix pattern (<c>/admin/*</c>).</param>
+    /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>. With children it is a prefix: <c>/admin</c> is read as <c>/admin/*</c>.</param>
     /// <param name="render">Builds the page, which renders the children with <c>Routes()</c>.</param>
     /// <param name="name">A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>.</param>
     /// <param name="title">The document title while this route's page is shown.</param>
@@ -50,7 +51,7 @@ public sealed class Route
     }
 
     private Route(string pattern, Func<RouteParams, Node> render, string? name, string? title, object? meta, SameLink sameLink, Func<IReadOnlyList<Route>>? children, IReadOnlyList<Route>? fixedChildren)
-        : this(pattern, render)
+        : this(children is null ? pattern : AsPrefix(pattern), render)
     {
         Name = name;
         Title = title;
@@ -71,11 +72,6 @@ public sealed class Route
 
         if (children is not null)
         {
-            if (!Pattern.IsPrefix)
-            {
-                throw new ArgumentException($"A route with children needs a prefix pattern ending in '/*': '{pattern}'.", nameof(pattern));
-            }
-
             Adopt(fixedChildren ?? Tracker.Untracked(children));
             if (fixedChildren is null)
             {
@@ -88,6 +84,12 @@ public sealed class Route
             RouteNames.Add(name, this);
         }
     }
+
+    /// <summary>A route with children is a prefix: <c>/settings</c> is read as <c>/settings/*</c>.</summary>
+    private static string AsPrefix(string pattern) =>
+        pattern.EndsWith("/*", StringComparison.Ordinal) ? pattern
+        : pattern.EndsWith("/", StringComparison.Ordinal) ? pattern + "*"
+        : pattern + "/*";
 
     public RoutePattern Pattern { get; }
     public Func<RouteParams, Node> Render { get; }

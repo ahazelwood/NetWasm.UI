@@ -57,13 +57,14 @@ that both follow the path, say. Each matches the path on its own. Reload, titles
 
 ### Declaring children with their parent
 
-A prefix route can also declare its nested routes itself. The layout renders them with `Routes()`
-(no arguments, or only a not-found function):
+A route can also declare its nested routes itself. A route with children is a prefix, so the `/*`
+is optional: `/settings` matches `/settings` and the paths below it. The layout renders the
+children with `Routes()` (no arguments, or only a not-found function):
 
 ```csharp
 Routes(
     Route("/", Home),
-    Route("/settings/*", SettingsLayout, children: [
+    Route("/settings", SettingsLayout, children: [
         Route("/", () => P("Choose a section")),
         Route("/profile", () => new ProfilePage().Render(), name: "profile"),
         Route("/billing", () => new BillingPage().Render(), name: "billing", meta: new Access("owner")),
@@ -84,7 +85,7 @@ value, so when it returns another list, the path is matched again:
 
 ```csharp
 static readonly Route Home = Route("/", HomePage);
-static readonly Route Admin = Route("/admin/*", AdminLayout, name: "admin", children: [ … ]);
+static readonly Route Admin = Route("/admin", AdminLayout, name: "admin", children: [ … ]);
 
 Routes(() => user.Value.IsAdmin ? [Home, Admin] : [Home], notFound: () => user.Value.Loading ? Spinner() : NotFound());
 ```

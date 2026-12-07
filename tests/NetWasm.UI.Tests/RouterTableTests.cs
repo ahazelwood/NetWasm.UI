@@ -76,9 +76,22 @@ public class RouterTableTests : RendererTest
     }
 
     [Fact]
-    public void Children_need_a_prefix_pattern()
+    public void A_route_with_children_is_a_prefix_without_the_star()
     {
-        Assert.Throws<ArgumentException>(() => Route("/settings", () => P("x"), children: [Route("/a", () => P("a"))]));
+        App.Mount(new Lambda(() => Div(Routes(() => P("404"),
+            Route("/", () => H1("Home")),
+            Route("/account", () => Section(Routes()), name: "t-account", children:
+            [
+                Route("/", () => P("Account")),
+                Route("/keys", () => P("Keys"), name: "t-keys"),
+            ])))), "#app");
+
+        router.Navigate("/account");
+        Assert.Contains("<p>Account</p>", Dom.Html);
+        router.Navigate("/account/keys");
+        Assert.Contains("<p>Keys</p>", Dom.Html);
+        Assert.Equal("/account/keys", router.PathFor("t-keys"));
+        Assert.Equal("/account", router.PathFor("t-account"));
     }
 
     [Fact]
