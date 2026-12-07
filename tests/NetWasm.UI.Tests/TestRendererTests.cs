@@ -80,6 +80,29 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void An_id_written_on_an_input_bound_to_a_field_becomes_the_field_id()
+    {
+        var view = new FieldIds();
+        using var r = TestRenderer.Render(view);
+        var email = r.Find("#email");
+
+        // The field takes the id, so the label above the input points at it.
+        Assert.Equal("email", view.Email.Id);
+        Assert.Equal("email", r.Find("label").GetAttribute("for"));
+
+        // The error message and aria-describedby follow it.
+        view.Form.Submit(() => { });
+        Assert.Equal("email-error", r.Find(".field-error").GetAttribute("id"));
+        Assert.Equal("email-error", email.GetAttribute("aria-describedby"));
+
+        // A signal keeps its id, and a field bound in a row takes the row input's id.
+        Assert.Equal("draft", r.Find("#draft").GetAttribute("id"));
+        Assert.Equal("extra", view.Extra[0].Id);
+        Assert.Equal("extra", r.Find("p label").GetAttribute("for"));
+        Assert.Equal("extra", r.Find("p input").GetAttribute("id"));
+    }
+
+    [Fact]
     public void Finds_and_clicks_through_a_generated_component()
     {
         using var r = TestRenderer.Render(new Clicker());

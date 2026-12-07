@@ -46,7 +46,11 @@ The `/signup` page in `samples/Counter` is the complete example.
 `<input>` does the following:
 
 - binds the value both ways (text for `Field<string>`, `checked` for `Field<bool>`);
-- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works;
+- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works. In a template, an `id`
+  written on the input becomes the field's id: with `<input id="email" @bind="email" />`, `email.Id`
+  is `"email"`, and the label, `FieldError` and `aria-describedby` use it. Inside `@if`, `@foreach`
+  or a component's content, write the label and `FieldError` after the input, as the field takes the
+  id when the input is built. In C#, set `field.Id` before the field is rendered;
 - marks the field touched on blur;
 - sets `aria-invalid` and `aria-describedby` while an error shows.
 

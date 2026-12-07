@@ -1,0 +1,26 @@
+@* An id written on an input bound to a form field becomes the field's id, so the label above the input, the error
+   message and the ARIA attributes all use it, in a row too. An input bound to a signal keeps its id. *@
+<form novalidate>
+    <label for="@Email.Id">E-mail</label>
+    <input id="email" @bind="Email" />
+    @render(FieldError(Email))
+    <input id="draft" @bind="Draft" />
+    <div>
+        @foreach (var field in Extra) {
+            <p><label for="@field.Id">Extra</label><input id="extra" @bind="field" /></p>
+        }
+    </div>
+</form>
+
+@code {
+    public Form Form { get; } = new();
+    public Field<string> Email { get; private set; } = null!;
+    public Signal<string> Draft { get; } = new("");
+    public List<Field<string>> Extra { get; private set; } = null!;
+
+    partial void OnInit()
+    {
+        Email = Form.Field("", Validators.Must<string>(s => s.Length > 0, "Required"));
+        Extra = new List<Field<string>> { Form.Field("") };
+    }
+}

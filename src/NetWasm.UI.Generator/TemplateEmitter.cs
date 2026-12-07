@@ -119,6 +119,8 @@ internal sealed class TemplateEmitter
         public readonly StringBuilder Listeners = new();
         public int Slots;
     }
+    private int boundIds; // numbers the pattern variables of the id an input gives its bound field
+    private readonly HashSet<int> fieldIdsSet = new(); // where the @bind is, for an input whose field id Build sets first
     private bool noSep;
     private bool lineHidden;
 
@@ -166,7 +168,9 @@ internal sealed class TemplateEmitter
             sb.Append("        ").Append(inj.Name.Code).Append(" = global::NetWasm.UI.Html.Inject<").Append(inj.Type.Code).Append(">();\n");
         }
 
-        sb.Append("        OnInit();\n        return ");
+        sb.Append("        OnInit();\n");
+        EmitFieldIds(root);
+        sb.Append("        return ");
         EmitNode(root, nodePosition: true);
         Hidden();
         sb.Append(";\n    }\n");
@@ -814,6 +818,44 @@ internal sealed class TemplateEmitter
         return value.ToString();
     }
 
+    /// <summary>
+    /// For each input with a literal <c>id</c> and <c>@bind</c> that Build itself creates (not inside <c>@if</c>,
+    /// <c>@foreach</c> or a component's content, whose variables don't exist yet), sets the bound form field's id to it
+    /// before anything is built. A label's <c>for="@field.Id"</c> and <c>FieldError(field)</c> read the id as they are
+    /// built, so this way they get it wherever they are written. A value that isn't a field is left alone.
+    /// </summary>
+    private void EmitFieldIds(TNode node)
+    {
+        if (node is not TElement { IsComponent: false } el)
+        {
+            return;
+        }
+
+        var bind = el.Attributes.Find(x => x.Name == "@bind" && x.Code is not null);
+        if (bind is not null && LiteralId(el) is { } id)
+        {
+            var name = "__nwId" + (boundIds++).ToString(CultureInfo.InvariantCulture);
+            User(
+                bind.Code!,
+                "        if ((object)(",
+                ") is global::NetWasm.UI.Forms.FormField " + name + ") " + name + ".Id = " + Literal(id) + ";",
+                sb);
+            fieldIdsSet.Add(bind.Start);
+        }
+
+        foreach (var child in el.Children)
+        {
+            EmitFieldIds(child);
+        }
+    }
+
+    /// <summary>The element's <c>id</c> as written, when it is a literal; <c>null</c> otherwise.</summary>
+    private string? LiteralId(TElement el)
+    {
+        var a = (el.Origin ?? el).Attributes.Find(x => x.Name == "id" && x.HasValue && IsLiteral(x));
+        return a is null ? null : LiteralValue(a);
+    }
+
     private static bool IsLiteral(TAttribute a)
     {
         foreach (var seg in a.Segments)
@@ -874,6 +916,24 @@ internal sealed class TemplateEmitter
             if (a == skip || a.Name == "@ref")
             {
                 continue;
+            }
+
+            if (a.Name == "@bind" && !fieldIdsSet.Contains(a.Start) && LiteralId(el) is { } id)
+            {
+                // @bind on a form field gives the input the field's id, so labels, the error message and the ARIA
+                // attributes agree. An id written on the input becomes the field's id first, so it is the one used.
+                // This is for an input inside @if, @foreach or a component's content; see EmitFieldIds for the rest.
+                // A label or FieldError written after the input gets the id; one before it gets the field's own.
+                // For a value that isn't a field, it adds nothing.
+                var name = "__nwId" + (boundIds++).ToString(CultureInfo.InvariantCulture);
+                var value = Literal(id);
+                Sep();
+                User(
+                    a.Code!,
+                    "((object)(",
+                    ") is global::NetWasm.UI.Forms.FormField " + name + " ? " + H + "Id(" + name + ".Id = " + value
+                    + ") : default(global::NetWasm.UI.Content))",
+                    sb);
             }
 
             if (a.IsDirective)
