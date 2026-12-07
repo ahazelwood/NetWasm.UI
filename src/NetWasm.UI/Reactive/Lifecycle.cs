@@ -35,6 +35,10 @@ public static class Lifecycle
         {
             if (scope is null || !scope.IsDisposed)
             {
+                // Like an event handler, the callback looks up context and services from the scope that registered
+                // it, so Use and Inject work here too.
+                var previous = Tracker.HandlerOwner;
+                Tracker.HandlerOwner = scope;
                 try
                 {
                     Tracker.Untracked(callback);
@@ -42,6 +46,10 @@ public static class Lifecycle
                 catch (Exception ex)
                 {
                     ErrorHandling.Report(ex, scope);
+                }
+                finally
+                {
+                    Tracker.HandlerOwner = previous;
                 }
             }
         });

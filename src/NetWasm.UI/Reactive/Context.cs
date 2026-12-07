@@ -8,7 +8,7 @@ namespace NetWasm.UI.Reactive;
 /// <code>
 /// public static readonly Context&lt;AppState&gt; State = new("AppState");
 /// // ancestor, while building:   Provide(State, appState);
-/// // descendant, while building: var s = Use(State);
+/// // descendant, while building, or later in an effect or event handler: var s = Use(State);
 /// </code>
 /// </summary>
 public sealed class Context<T>
@@ -42,14 +42,35 @@ public sealed class Context<T>
     }
 
     /// <summary>
-    /// Returns the nearest provided value. Call it while building (in <c>Build()</c> or a render
-    /// function), not inside a reactive lambda, where there is no current scope.
+    /// Provides the current value of <paramref name="value"/>: the provider can replace the value itself later, not
+    /// only the signals inside it. <see cref="Use"/> reads the signal, so a <c>Use</c> inside reactive code (an
+    /// effect, reactive text or a <c>When</c> condition) follows it; a <c>Use</c> while building gets the value at
+    /// that moment.
+    /// </summary>
+    public void Provide(IReadOnlySignal<T> value)
+    {
+        if (value is null)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        var scope = Scope.Current ?? throw new InvalidOperationException(
+            $"Provide({Name}) must be called while building a component (there is no current scope).");
+
+        // A delegate rather than the signal itself: Use then calls a delegate, so apps that never provide a signal
+        // don't compile IReadOnlySignal<T>.Value for every context type they use.
+        scope.SetContext(this, new Live(() => value.Value));
+    }
+
+    /// <summary>
+    /// Returns the nearest provided value. Call it while building (in <c>Build()</c> or a render function), inside
+    /// an effect or reactive lambda created there, or in an event handler: each looks from the scope it belongs to.
     /// </summary>
     public T Use()
     {
-        if (Scope.Current is { } scope && scope.TryGetContext(this, out var value))
+        if (Scope.ForLookup is { } scope && scope.TryGetContext(this, out var value))
         {
-            return (T)value!;
+            return Read(value);
         }
 
         if (hasDefault)
@@ -58,7 +79,35 @@ public sealed class Context<T>
         }
 
         throw new InvalidOperationException(
-            $"No value provided for context '{Name}'. Call Provide in an ancestor component, and call Use while building (not inside a reactive lambda).");
+            $"No value provided for context '{Name}'. Call Provide in an ancestor component, and call Use while building, in an effect or in an event handler.");
+    }
+
+    /// <summary>
+    /// Like <see cref="Use"/>, but returns whether an ancestor provided a value instead of throwing, like
+    /// <c>Html.TryInject</c>. When nothing was provided, <paramref name="value"/> is the context's default, or
+    /// <c>default(T)</c> when it has none. Works for value types too: a provided 0 returns true.
+    /// <code>if (TryUse(FormGroup.Context, out var group)) group.Register(this);</code>
+    /// </summary>
+    public bool TryUse(out T value)
+    {
+        if (Scope.ForLookup is { } scope && scope.TryGetContext(this, out var provided))
+        {
+            value = Read(provided);
+            return true;
+        }
+
+        value = defaultValue;
+        return false;
+    }
+
+    private static T Read(object? value) => value is Live live ? live.Get() : (T)value!;
+
+    /// <summary>What <see cref="Provide(IReadOnlySignal{T})"/> stores: reads the signal when the context is used.</summary>
+    private sealed class Live
+    {
+        public Live(Func<T> get) => Get = get;
+
+        public Func<T> Get { get; }
     }
 
     public override string ToString() => $"Context<{Name}>";

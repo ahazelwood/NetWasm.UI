@@ -803,8 +803,9 @@ Before a component ships:
 
 ## Pitfalls
 
-- **`Provide` and `Use` only work while building.** Call `Use` in `Build` and keep the result in a
-  local; an event handler, effect or `OnMount` has no scope to look in, and `Use` throws.
+- **`Provide` only works while building.** `Use` also works in effects, event handlers and
+  `OnMount`, which look from the scope they were created in, but not after an `await`. Calling
+  `Use` once in `Build` and keeping the result in a local is still the simplest.
 - **DOM calls need the DOM.** `ShowModal()`, `Focus()` and `GetRect()` act on the element in the
   page, which exists after the first flush. Call them from `OnMount`, an effect that waits for it,
   or an event handler, never directly in `Build`.

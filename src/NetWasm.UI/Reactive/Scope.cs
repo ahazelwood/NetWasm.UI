@@ -48,6 +48,18 @@ public sealed class Scope : IDisposable
 
     internal static Scope? Current => Tracker.CurrentOwner;
 
+    /// <summary>
+    /// Where context and service lookups (<c>Use</c>, <c>Inject</c>) start: the current owner while building; inside
+    /// an effect (reactive text and attributes, <c>When</c> conditions, an <see cref="Effect"/>), the scope the effect
+    /// was created in; in an event handler or timer callback, the scope that added it. Effects run with no current owner
+    /// (what they create must pick one explicitly), so without this a lookup there would find nothing.
+    /// </summary>
+    /// <remarks>
+    /// Inside a <see cref="Computed{T}"/> being evaluated there is no scope to look in: computeds don't keep their
+    /// creator's scope, to save a field on each of them.
+    /// </remarks>
+    internal static Scope? ForLookup => Tracker.CurrentOwner ?? (Tracker.Current as Effect)?.Owner ?? Tracker.HandlerOwner;
+
     public Scope? Parent { get; }
 
     public bool IsDisposed => disposed;

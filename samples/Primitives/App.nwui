@@ -364,6 +364,10 @@
         <span id="hover-state">@(HoverOpen.Value ? "open" : "closed")</span>
         <span id="pointer-type">@LastPointer.Value</span>
     </section>
+    <section id="template-demo">
+        <h2>Template language</h2>
+        <TemplateDemo />
+    </section>
     <section id="edge-demo">
         <h2>Popover near an edge</h2>
         @* Asks for the bottom; flips to the top when the trigger is at the bottom of the window. *@

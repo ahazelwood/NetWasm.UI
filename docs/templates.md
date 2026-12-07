@@ -78,6 +78,7 @@ using static NetWasm.UI.Html;
 | `<ItemSelect TItem="Fruit" …>` | `new ItemSelect<Fruit> { … }`: a generic component needs each type argument as an attribute |
 | `@typeparam TItem where TItem : notnull` | makes the template's class generic (`ItemSelect<TItem>`); repeat for more type parameters |
 | `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it |
+| `<DynamicComponent Component="@(editing ? Editor : Viewer)" class="pane" />` | `DynamicComponent(() => …, Class("pane"))`: shows the component a `Func<Component>` returns, and a new one when the factory changes; see [Dynamic components](#dynamic-components) |
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
@@ -359,6 +360,29 @@ Together they let a list, table or select leave the item markup to the parent:
 
 `samples/Primitives` builds a dialog, popover, tabs, select and data table this way; see
 [Building component libraries](components.md#building-component-libraries).
+
+## Dynamic components
+
+`<DynamicComponent>` shows a component chosen at run time (Vue's `<component :is>`):
+
+```razor
+<DynamicComponent Component="@(editing.Value ? Editor : Viewer)" class="pane" />
+
+@code {
+    private Component Editor() => new DocEditor { Doc = doc };
+    private Component Viewer() => new DocViewer { Doc = doc };
+}
+```
+
+- `Component` is a `Func<Component>?`: a method group or a lambda. Null shows nothing.
+- The component is built again only when the factory changes. Factories are compared like
+  delegates are (same method, same target), so a method group or a lambda that captures nothing
+  or only `this` keeps the component even when the expression runs again for another reason.
+- The old component is disposed with its state; the new one is built in the place of
+  `<DynamicComponent>`, so it sees the context provided there.
+- Set the component's properties in the factory. The tag takes only HTML attributes, `@on…`
+  handlers and `@attributes`, which go to the component's `Attributes`.
+- In C#: `DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))`.
 
 ## Errors
 

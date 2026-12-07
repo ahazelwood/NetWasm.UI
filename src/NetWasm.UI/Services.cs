@@ -134,7 +134,7 @@ public sealed class Services
     internal static bool TryResolve<T>(out T value)
     {
         // Per level, a registration of T wins over a provider; the nearest level wins overall.
-        for (var s = Scope.Current; s is not null; s = s.Parent)
+        for (var s = Scope.ForLookup; s is not null; s = s.Parent)
         {
             if (s.TryGetLocalContext(Key<T>.Value, out var entry))
             {

@@ -1,0 +1,55 @@
+using static Microsoft.Playwright.Assertions;
+
+namespace NetWasm.UI.E2E;
+
+/// <summary>
+/// Runtime template features in a real browser (the Template language section of samples/Primitives):
+/// &lt;DynamicComponent&gt; with delegate equality compiled by NetWasm, and Use in an event handler.
+/// </summary>
+[Collection(AppCollection.Name)]
+public sealed class TemplateLanguageTests : PageTest
+{
+    public TemplateLanguageTests(PrimitivesServerFixture app) : base(app)
+    {
+    }
+
+    private async Task OpenAsync()
+    {
+        await Page.GotoAsync("/");
+        await Page.Locator("#template-body").WaitForAsync();
+    }
+
+    [Fact]
+    public async Task Dynamic_keeps_its_component_until_the_factory_changes()
+    {
+        await OpenAsync();
+        var pane = Page.Locator("#template-body .tpl-pane");
+        await Expect(pane).ToHaveAttributeAsync("data-label", "even");
+        await Expect(pane).ToHaveClassAsync("tpl-pane-body tpl-pane");
+
+        // The pane's own state: two clicks.
+        await pane.Locator(".tpl-count").ClickAsync();
+        await pane.Locator(".tpl-count").ClickAsync();
+        await Expect(pane.Locator(".tpl-count")).ToHaveTextAsync("2");
+
+        // Re-running the factory expression yields an equal delegate (same method, same target): the pane stays.
+        await Page.ClickAsync("#tpl-unrelated");
+        await Expect(Page.Locator("#tpl-unrelated")).ToHaveTextAsync("Unrelated 1");
+        await Expect(pane.Locator(".tpl-count")).ToHaveTextAsync("2");
+
+        // A different method: a new component, with fresh state.
+        await Page.ClickAsync("#tpl-next");
+        await Expect(pane).ToHaveAttributeAsync("data-label", "odd");
+        await Expect(pane.Locator(".tpl-count")).ToHaveTextAsync("0");
+        await Expect(Page.Locator("#template-body .tpl-pane-body")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task Use_works_in_an_event_handler()
+    {
+        await OpenAsync();
+
+        await Page.ClickAsync("#tpl-theme");
+        await Expect(Page.Locator("#tpl-theme-out")).ToHaveTextAsync("teal");
+    }
+}

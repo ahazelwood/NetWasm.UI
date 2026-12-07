@@ -165,6 +165,21 @@ Ul(Each(items, i => i.Id, item =>
 - To change a list, assign a new list to the signal (`items.Value = newList`) or mutate and call
   `items.Touch()`.
 
+`DynamicComponent` shows a component chosen at run time:
+
+```csharp
+DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))
+
+Component Editor() => new DocEditor { Doc = doc };
+Component Viewer() => new DocViewer { Doc = doc };
+```
+
+- It builds a new component only when the returned `Func<Component>` changes. Delegates compare
+  by method and target, so method groups and lambdas that capture nothing or only `this` keep the
+  component when the outer lambda runs again for another reason.
+- The old component is disposed; null shows nothing. The attributes after the factory go to each
+  component's `Attributes`, as on a tag. In templates: `<DynamicComponent Component="@(…)" class="pane" />`.
+
 ### Exit animations
 
 `When(…).AnimateExit()` and `Each(…).AnimateExit()` (`@if (…) animate-exit` and

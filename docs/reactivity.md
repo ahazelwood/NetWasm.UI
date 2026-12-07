@@ -166,8 +166,14 @@ var count = Use(AppState.Context).Count;
 - Contexts are keyed by the `Context<T>` instance, so there is no reflection.
 - `Provide(ctx, value, () => subtree)` provides a value to one subtree only.
 - `Use` throws if nothing was provided and the context has no default
-  (`new Context<Theme>("Theme", Theme.Light)`).
-- Call `Use` while building, not inside a reactive lambda. In templates, call it in `OnInit`.
+  (`new Context<Theme>("Theme", Theme.Light)`). `TryUse(ctx, out var value)` returns whether a
+  value was provided instead (like `TryInject`): `if (TryUse(FormGroup.Context, out var group)) …`.
+- `Use` works while building, in reactive lambdas and effects created there, in event handlers and
+  in `OnMount`: each looks from the scope it was created in. It doesn't work inside a `Computed`
+  (which belongs to no scope) or after an `await`; read the context first and keep it in a local.
+- `Provide(ctx, signal)` provides a value that can change: `Use` returns its current value, so a
+  reactive lambda that calls `Use` follows it. Only the provider can change it (pass the signal as
+  an `IReadOnlySignal<T>`).
 - Pages are rebuilt on navigation. Keep state that should survive in a store
   (see `samples/Counter/AppState.cs`).
 - For services looked up by type (API clients, stores shared app-wide), `Services` and
