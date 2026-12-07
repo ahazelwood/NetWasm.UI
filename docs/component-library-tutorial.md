@@ -251,8 +251,8 @@ Use the component in a page. Replace `MyApp/Pages/HomePage.nwui` with:
 }
 ```
 
-- PascalCase attributes set props (`DefaultOpen="@true"`; plain text is a string, so other types
-  need `@`), `@bind-Open` binds a signal, and
+- PascalCase attributes set props (`DefaultOpen="true"`; a literal takes the property's type, and
+  `@` passes C#), `@bind-Open` binds a signal, and
   lowercase attributes (`class`, `id`, `aria-*`) land on the root element.
 - `<template slot="Trigger">` fills the named slot. The rest goes to `ChildContent`.
 
@@ -366,7 +366,7 @@ Switch the app to the theme and use it. In `MyApp.csproj`, change the project re
 `@using MyUi.Theme` and, inside the `<section>`:
 
 ```razor
-<Expander Title="Shipping" DefaultOpen="@true">
+<Expander Title="Shipping" DefaultOpen="true">
     <p>Two to three working days.</p>
 </Expander>
 ```

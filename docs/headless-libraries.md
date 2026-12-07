@@ -75,7 +75,7 @@ A non-modal panel anchored to a button, for pickers, filters and small forms:
 ```razor
 <Popover @bind-Open="FiltersOpen">
     <PopoverTrigger>Filters</PopoverTrigger>
-    <PopoverContent aria-label="Filters" Side="bottom" Align="start" SideOffset="@(4.0)">
+    <PopoverContent aria-label="Filters" Side="bottom" Align="start" SideOffset="4">
         …
         <PopoverClose>Done</PopoverClose>
     </PopoverContent>
@@ -107,7 +107,7 @@ dialog or popover closes on its own, and the next Escape closes the dialog or po
 The panel has `role="dialog"`; give it a name with `aria-label` or `aria-labelledby`. The trigger
 has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls`. When the popover opens, focus
 moves to its first focusable element, or to the panel itself when there is none; set
-`AutoFocus="@false"` to leave focus on the trigger. When it closes with focus inside, focus
+`AutoFocus="false"` to leave focus on the trigger. When it closes with focus inside, focus
 returns to the trigger. The panel's `id` is generated so that the trigger can point at it; select
 the panel by a class or a `data-*` attribute.
 
@@ -127,10 +127,10 @@ and logical alignment in right-to-left documents (`"start"` is always the left o
 A short text that describes a button, shown on hover and on keyboard focus:
 
 ```razor
-<TooltipProvider DelayMs="@(700)" SkipDelayMs="@(300)">
+<TooltipProvider DelayMs="700" SkipDelayMs="300">
     <Tooltip>
         <TooltipTrigger class="icon-btn" aria-label="Add">+</TooltipTrigger>
-        <TooltipContent Side="top" SideOffset="@(6.0)">Add to library</TooltipContent>
+        <TooltipContent Side="top" SideOffset="6">Add to library</TooltipContent>
     </Tooltip>
 </TooltipProvider>
 ```
@@ -175,10 +175,10 @@ A dropdown menu of actions, with optional checkbox and radio items:
 ```razor
 <Menu>
     <MenuTrigger>Options</MenuTrigger>
-    <MenuContent SideOffset="@(4.0)">
+    <MenuContent SideOffset="4">
         <MenuLabel>File</MenuLabel>
         <MenuItem TextValue="New" OnSelect="@(e => NewFile())">New</MenuItem>
-        <MenuItem TextValue="Open" Disabled="@true">Open…</MenuItem>
+        <MenuItem TextValue="Open" Disabled="true">Open…</MenuItem>
         <MenuSeparator />
         <MenuCheckboxItem TextValue="Word wrap" @bind-Checked="WordWrap">
             <MenuItemIndicator>✓</MenuItemIndicator> Word wrap
@@ -227,15 +227,15 @@ Use it instead of a native `<select>` when the options need rich content or your
 
 ```razor
 <label id="country-label" for="country">Country</label>
-<Select @bind-Value="Country" Name="country" Required="@true">
+<Select @bind-Value="Country" Name="country" Required="true">
     <SelectTrigger id="country">
         <SelectValue Placeholder="Pick a country" />
     </SelectTrigger>
-    <SelectContent aria-labelledby="country-label" SideOffset="@(4.0)">
+    <SelectContent aria-labelledby="country-label" SideOffset="4">
         <SelectGroup>
             <SelectLabel>Nordic</SelectLabel>
             <SelectItem Value="se" TextValue="Sweden">🇸🇪 Sweden</SelectItem>
-            <SelectItem Value="is" TextValue="Iceland" Disabled="@true">🇮🇸 Iceland</SelectItem>
+            <SelectItem Value="is" TextValue="Iceland" Disabled="true">🇮🇸 Iceland</SelectItem>
         </SelectGroup>
         <SelectSeparator />
         <SelectItem Value="us" TextValue="United States">🇺🇸 United States</SelectItem>
@@ -330,7 +330,7 @@ match it, right away or after fetching them.
 <Combobox Query="@LanguageQuery" @bind-Value="Language" Name="language">
     <ComboboxLabel>Language</ComboboxLabel>
     <ComboboxInput placeholder="Search languages" />
-    <ComboboxContent SideOffset="@(4.0)">
+    <ComboboxContent SideOffset="4">
         @foreach (var lang in MatchingLanguages.Value) {
             <ComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
         }
@@ -846,19 +846,19 @@ that is `hidden` while closed (`src/NetWasm.UI.Primitives/Disclosure.cs`). An ac
 disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Primitives/Accordion.cs`):
 
 ```razor
-<Accordion DefaultValue="a" Collapsible="@true" class="faq">
+<Accordion DefaultValue="a" Collapsible="true" class="faq">
     <AccordionItem Value="a">
         <AccordionTrigger>Question A</AccordionTrigger>
         <AccordionContent>Answer A</AccordionContent>
     </AccordionItem>
-    <AccordionItem Value="b" Disabled="@true">…</AccordionItem>
+    <AccordionItem Value="b" Disabled="true">…</AccordionItem>
 </Accordion>
 ```
 
 `Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets it close too.
-`Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
+`Multiple="true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
 trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
-(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
+(Left and Right with `Vertical="false"`, swapped by `Dir="rtl"`), Home and End move focus and
 skip disabled items, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both

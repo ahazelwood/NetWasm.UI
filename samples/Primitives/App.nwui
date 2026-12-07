@@ -145,7 +145,7 @@
     <section id="accordion-demo">
         <h2>Accordion</h2>
         @* One item open at a time; Collapsible lets the open one close too. The theme animates the height. *@
-        <Accordion id="single-accordion" class="ui-accordion" DefaultValue="what" Collapsible="@true" OnValueChange="@(v => AccordionLog.Value = v ?? "none")">
+        <Accordion id="single-accordion" class="ui-accordion" DefaultValue="what" Collapsible="true" OnValueChange="@(v => AccordionLog.Value = v ?? "none")">
             <AccordionItem Value="what">
                 <AccordionTrigger>What is an accordion?</AccordionTrigger>
                 <AccordionContent><p>A list of headings that each show and hide a section.</p></AccordionContent>
@@ -164,7 +164,7 @@
         </Accordion>
         <p id="accordion-log">@AccordionLog.Value</p>
 
-        <Accordion id="multiple-accordion" class="ui-accordion" Multiple="@true" @bind-Values="OpenSections">
+        <Accordion id="multiple-accordion" class="ui-accordion" Multiple="true" @bind-Values="OpenSections">
             <AccordionItem Value="shipping">
                 <AccordionTrigger>Shipping</AccordionTrigger>
                 <AccordionContent><p>Two days.</p></AccordionContent>

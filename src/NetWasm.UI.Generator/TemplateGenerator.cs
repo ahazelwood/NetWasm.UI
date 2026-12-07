@@ -327,13 +327,20 @@ internal static class TemplateCompiler
     /// and the template is emitted again knowing which expressions to wrap.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Members another source generator adds (a <c>[Reactive]</c> property's <c>NameSignal</c>, for instance) aren't in
     /// the compilation the generator sees. An expression whose type can't be found is passed as it is, as before model
     /// binding, which is right for those signals.
+    /// </para>
+    /// <para>
+    /// The same first pass finds the types of component properties given a literal value (<c>MaxFiles="2"</c>), with
+    /// model binding on or off, so the second pass writes the value as the property's type (see <see cref="LiteralType"/>).
+    /// A property it can't find (an unknown name, or one another generator adds) keeps the text.
+    /// </para>
     /// </remarks>
-    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct)
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true)
     {
-        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(true, true, null));
+        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null));
         if (probe.Source is null)
         {
             // A template error: report it as the final pass would.
@@ -344,8 +351,21 @@ internal static class TemplateCompiler
         var tree = CSharpSyntaxTree.ParseText(probe.Source, options, cancellationToken: ct);
         var model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
         var assigned = new HashSet<int>();
+        var literals = new Dictionary<int, LiteralType>();
         foreach (var call in tree.GetRoot(ct).DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
+            // A literal component property value: the type of the property it is assigned to, in the object initializer.
+            if (call.Expression is IdentifierNameSyntax { Identifier.ValueText: TemplateEmitter.LiteralProbeMethod }
+                && call.ArgumentList.Arguments.Count == 2
+                && call.ArgumentList.Arguments[1].Expression is LiteralExpressionSyntax { Token.Value: int at }
+                && call.Parent is AssignmentExpressionSyntax assignment
+                && model.GetSymbolInfo(assignment.Left, ct).Symbol is IPropertySymbol property
+                && LiteralType.Of(property.Type) is { } literal)
+            {
+                literals[at] = literal;
+                continue;
+            }
+
             if (call.Expression is not IdentifierNameSyntax { Identifier.ValueText: TemplateEmitter.ProbeMethod }
                 || call.ArgumentList.Arguments.Count != 2
                 || call.ArgumentList.Arguments[1].Expression is not LiteralExpressionSyntax { Token.Value: int start })
@@ -360,7 +380,7 @@ internal static class TemplateCompiler
             }
         }
 
-        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(true, false, assigned));
+        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals));
     }
 
     /// <summary>
@@ -523,6 +543,23 @@ internal static class TemplateCompiler
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether a template gives a component property a literal value that may convert to the property's type
+    /// (<c>MaxFiles="2"</c>), so it needs the compilation. False for a template that doesn't parse: its error is reported
+    /// without it.
+    /// </summary>
+    public static bool HasTypedLiterals(string text)
+    {
+        try
+        {
+            return TemplateEmitter.HasTypedLiterals(TemplateParser.Parse(text).Nodes);
+        }
+        catch (TemplateException)
+        {
+            return false;
+        }
     }
 
     /// <summary><c>Class.Prop</c> for every <c>@prop</c> and every <c>Prop&lt;T&gt;</c> property in <c>@code</c> of a template.</summary>
@@ -773,14 +810,15 @@ public sealed class TemplateGenerator : IIncrementalGenerator
                 t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
                 t.ModelBinding ? new BindSettings(true, false, null) : null));
 
-        // With model binding, a template with @bind also needs the compilation to find the bound expressions' types
-        // (see TemplateCompiler.CompileWithTypes), so it compiles again when C# code changes.
+        // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
+        // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
+        // property's type (see TemplateCompiler.CompileWithTypes); these compile again when C# code changes.
         var typedTemplates = inputs
             .Where(static t => t.NeedsTypes)
             .Combine(context.CompilationProvider)
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
                 pair.Left.Path, pair.Left.Text, pair.Left.Namespace, pair.Left.ProjectDir, pair.Left.ReactiveProps, pair.Left.Constructors, pair.Left.Generics, pair.Left.Events,
-                pair.Right, ct));
+                pair.Right, ct, pair.Left.ModelBinding));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -834,7 +872,10 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     /// Whether the bound expressions' types are needed: with model binding on, for a template that may bind (a cheap
     /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else).
     /// </summary>
-    public bool NeedsTypes => ModelBinding && Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0;
+    public bool NeedsTypes => needsTypes ??=
+        (ModelBinding && Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0) || TemplateCompiler.HasTypedLiterals(Text);
+
+    private bool? needsTypes;
 
     public bool Equals(TemplateInput? other) =>
         other is not null && Path == other.Path && Text == other.Text && Namespace == other.Namespace && ProjectDir == other.ProjectDir

@@ -220,6 +220,7 @@ internal sealed class TemplateEmitter
         {
             // First pass only: TemplateCompiler reads the type of each argument, then emits the template again.
             header.Append("    private static T ").Append(ProbeMethod).Append("<T>(T value, int at) => value;\n");
+            header.Append("    private static string ").Append(LiteralProbeMethod).Append("(string value, int at) => value;\n");
         }
 
         foreach (var (type, name) in refs)
@@ -1498,6 +1499,65 @@ internal sealed class TemplateEmitter
     internal const string ProbeMethod = "__NwUiProbe";
 
     /// <summary>
+    /// The method the first pass wraps literal component property values in; <see cref="TemplateCompiler"/> reads the
+    /// type of the property each is assigned to.
+    /// </summary>
+    internal const string LiteralProbeMethod = "__NwUiLiteral";
+
+    /// <summary>
+    /// Whether the template has a component property with a literal value that could convert to the property's type
+    /// (see <see cref="LiteralType.MayConvert"/>): such a template is compiled with the compilation, to find the types.
+    /// </summary>
+    internal static bool HasTypedLiterals(IEnumerable<TNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            switch (node)
+            {
+                case TElement el:
+                    if (el.IsComponent)
+                    {
+                        foreach (var a in el.Attributes)
+                        {
+                            if (!a.IsDirective && a.HasValue && !IsHtmlAttribute(a.Name) && a.Segments.Count > 0
+                                && a.Segments.TrueForAll(s => !s.IsCode)
+                                && LiteralType.MayConvert(string.Concat(a.Segments.ConvertAll(s => s.Text))))
+                            {
+                                return true;
+                            }
+                        }
+                    }
+
+                    if (HasTypedLiterals(el.Children))
+                    {
+                        return true;
+                    }
+
+                    break;
+                case TIf branches:
+                    foreach (var branch in branches.Branches)
+                    {
+                        if (HasTypedLiterals(branch.Body))
+                        {
+                            return true;
+                        }
+                    }
+
+                    break;
+                case TForeach loop:
+                    if (HasTypedLiterals(loop.Body))
+                    {
+                        return true;
+                    }
+
+                    break;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The <c>TemplateRuntime</c> binder for <c>@bind</c> on this element (radio buttons aside): <c>BindMultiple</c>
     /// on a <c>&lt;select multiple&gt;</c>, <c>BindSelect</c> on another <c>&lt;select&gt;</c>, <c>BindCheckbox</c>,
     /// <c>BindDate</c>, <c>BindTime</c>, <c>BindMonth</c> and <c>BindWeek</c> on inputs with that literal <c>type</c>,
@@ -1987,7 +2047,7 @@ internal sealed class TemplateEmitter
                 }
                 else
                 {
-                    EmitPropValue(a);
+                    EmitPropValue(a, typed: true);
                 }
 
                 EndAssign();
@@ -2829,7 +2889,7 @@ internal sealed class TemplateEmitter
 
         if (!a.HasValue || !hasCode)
         {
-            EmitPropValue(a);
+            EmitPropValue(a, typed: true);
             return;
         }
 
@@ -2838,8 +2898,12 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
-    /// <summary>Literal props are strings; <c>Prop="@expr"</c> passes the expression as-is; a bare <c>Prop</c> is <c>true</c>.</summary>
-    private void EmitPropValue(TAttribute a)
+    /// <summary>
+    /// Literal props are strings, or with <paramref name="typed"/> (a component property) the property's type when it
+    /// has a literal form (<c>MaxFiles="2"</c>, <c>Placement="Bottom"</c>; see <see cref="LiteralType"/>);
+    /// <c>Prop="@expr"</c> passes the expression as-is; a bare <c>Prop</c> is <c>true</c>.
+    /// </summary>
+    private void EmitPropValue(TAttribute a, bool typed = false)
     {
         if (!a.HasValue)
         {
@@ -2867,7 +2931,22 @@ internal sealed class TemplateEmitter
                 text.Append(Decode(seg.Text, seg.Start));
             }
 
-            sb.Append(Literal(text.ToString()));
+            var value = text.ToString();
+            if (typed && binding.Probe && LiteralType.MayConvert(value))
+            {
+                // First pass: TemplateCompiler reads the type of the property this is assigned to.
+                sb.Append(LiteralProbeMethod).Append('(').Append(Literal(value)).Append(", ")
+                    .Append(a.Start.ToString(CultureInfo.InvariantCulture)).Append(')');
+                return;
+            }
+
+            if (typed && binding.LiteralAt(a.Start) is { } type)
+            {
+                sb.Append(type.Emit(value, a.Name, a.Start, a.Name.Length));
+                return;
+            }
+
+            sb.Append(Literal(value));
             return;
         }
 
@@ -3664,11 +3743,12 @@ internal sealed class BindSettings
     /// <summary>Model binding off: <c>@bind</c> emits what it did before model binding.</summary>
     public static readonly BindSettings Off = new(false, false, null);
 
-    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned)
+    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned, IReadOnlyDictionary<int, LiteralType>? literals = null)
     {
         ModelBinding = modelBinding;
         Probe = probe;
         Assigned = assigned;
+        Literals = literals;
     }
 
     /// <summary>The <c>NetWasmUIModelBinding</c> property is on: typed binders, <c>@bind:</c> options and assignable values.</summary>
@@ -3679,6 +3759,15 @@ internal sealed class BindSettings
 
     /// <summary>The start offsets of the <c>@bind</c> attributes whose value is assigned through a model.</summary>
     public ICollection<int>? Assigned { get; }
+
+    /// <summary>
+    /// The second pass: the literal component property values (by attribute start) whose property has a literal type,
+    /// found in the first pass whether or not model binding is on.
+    /// </summary>
+    public IReadOnlyDictionary<int, LiteralType>? Literals { get; }
+
+    /// <summary>The type the literal value of the component property starting at <paramref name="start"/> converts to, if any.</summary>
+    public LiteralType? LiteralAt(int start) => Literals is not null && Literals.TryGetValue(start, out var type) ? type : null;
 
     /// <summary>True when the <c>@bind</c> attribute starting at <paramref name="start"/> binds a plain assignable value.</summary>
     public bool Assigns(int start) => Assigned is not null && Assigned.Contains(start);
