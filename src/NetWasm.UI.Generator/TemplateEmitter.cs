@@ -53,6 +53,42 @@ internal sealed class TemplateEmitter
         "keydown", "keyup", "mousedown", "mouseup", "pointerdown", "pointerup", "focusin", "focusout",
     };
 
+    // Standard DOM events, all lower case. An @on name that matches one of these in any case is written in lower case
+    // (@onClick and @onCLICK listen for "click"); any other name is a custom event and keeps its case, since event types
+    // are case-sensitive.
+    private static readonly HashSet<string> DomEvents = new(System.StringComparer.Ordinal)
+    {
+        "click", "dblclick", "auxclick", "contextmenu",
+        "mousedown", "mouseup", "mousemove", "mouseover", "mouseout", "mouseenter", "mouseleave",
+        "pointerdown", "pointerup", "pointermove", "pointerover", "pointerout", "pointerenter", "pointerleave",
+        "pointercancel", "gotpointercapture", "lostpointercapture",
+        "touchstart", "touchend", "touchmove", "touchcancel", "wheel",
+        "keydown", "keyup", "keypress",
+        "focus", "blur", "focusin", "focusout",
+        "input", "beforeinput", "change", "submit", "reset", "invalid", "select", "selectionchange", "search", "formdata",
+        "compositionstart", "compositionupdate", "compositionend",
+        "copy", "cut", "paste",
+        "drag", "dragstart", "dragend", "dragenter", "dragleave", "dragover", "drop",
+        "scroll", "scrollend", "resize", "load", "error", "abort",
+        "toggle", "beforetoggle", "close", "cancel",
+        "animationstart", "animationend", "animationiteration", "animationcancel",
+        "transitionrun", "transitionstart", "transitionend", "transitioncancel",
+        "play", "playing", "pause", "ended", "seeking", "seeked", "waiting", "timeupdate", "volumechange", "ratechange",
+        "durationchange", "loadstart", "loadeddata", "loadedmetadata", "canplay", "canplaythrough", "progress",
+        "emptied", "stalled", "suspend",
+        "fullscreenchange", "fullscreenerror",
+    };
+
+    /// <summary>
+    /// The event type for the name written after <c>@on</c>: a standard DOM event, matched ignoring case, is its
+    /// lower-case type; any other name is a custom event, as written.
+    /// </summary>
+    internal static string EventName(string written)
+    {
+        var lower = written.ToLowerInvariant();
+        return DomEvents.Contains(lower) ? lower : written;
+    }
+
     /// <summary>What an @foreach row's template turns into besides its markup; see <see cref="EmitRows"/>.</summary>
     private sealed class RowParts
     {
@@ -1011,7 +1047,7 @@ internal sealed class TemplateEmitter
     {
         var spec = a.Name.Substring(3);
         var colon = spec.IndexOf(':');
-        return colon < 0 ? spec : spec.Substring(0, colon);
+        return EventName(colon < 0 ? spec : spec.Substring(0, colon));
     }
 
     private void EmitHandlers(List<TAttribute> attrs)
@@ -1036,7 +1072,7 @@ internal sealed class TemplateEmitter
         {
             var spec = a.Name.Substring(3);
             var colon = spec.IndexOf(':');
-            var evt = colon < 0 ? spec : spec.Substring(0, colon);
+            var evt = EventName(colon < 0 ? spec : spec.Substring(0, colon));
             if (evt.Length == 0)
             {
                 throw Parse($"Missing event name in '{a.Name}'.", a.Start, a.Name.Length);

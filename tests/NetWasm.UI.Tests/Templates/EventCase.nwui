@@ -1,0 +1,26 @@
+@* @on names: DOM events are matched in any case; other names are custom events and keep theirs. *@
+<div>
+    <button class="a" @onClick="() => clicks.Value++">a</button>
+    <input class="k" @onKeyDown="e => keys.Value += e.Key" @onKEYDOWN:preventDefault />
+    <ul>
+        @foreach (var item in items)
+        {
+            <li @key="item" @onDblClick="() => picked.Value = item">@item</li>
+        }
+    </ul>
+    <section class="c" @onMyEvent="() => custom.Value++"></section>
+</div>
+
+@code {
+    private readonly string[] items = { "one", "two" };
+
+    public Signal<int> Clicks { get; } = new(0);
+    public Signal<string> Keys { get; } = new("");
+    public Signal<string> Picked { get; } = new("");
+    public Signal<int> Custom { get; } = new(0);
+
+    private Signal<int> clicks => Clicks;
+    private Signal<string> keys => Keys;
+    private Signal<string> picked => Picked;
+    private Signal<int> custom => Custom;
+}

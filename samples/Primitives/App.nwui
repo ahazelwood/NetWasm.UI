@@ -371,6 +371,12 @@
             </PopoverContent>
         </Popover>
     </section>
+    <section id="events-demo">
+        <h2>Event names</h2>
+        @* A DOM event name matches in any case. *@
+        <button id="mixed-case" type="button" @onClick="() => Clicks.Value++">+1</button>
+        <span id="clicks">@Clicks.Value</span>
+    </section>
 </main>
 
 @code {
@@ -484,6 +490,8 @@
     private readonly string LargeSize = "L";
 
     private void ResetSize() => Size.Value = "M";
+
+    public Signal<int> Clicks { get; } = new(0);
 
     private void AddBar() => Bars.Value = Bars.Value.Append(Bars.Value.Count + 1).ToArray();
 
