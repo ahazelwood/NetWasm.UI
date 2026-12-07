@@ -258,7 +258,7 @@ Bind(name, new BindOptions { Event = "change" })
 |---|---|
 | `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
 | `After` | Runs after each write, in the same batch |
-| `AfterAsync` | Starts after each write (after `After`); an exception it throws, then or later, goes to the nearest `ErrorBoundary` or `App.OnError` |
+| `AfterAsync` | Starts after each write (after `After`); an exception it throws, then or later, goes to the nearest `ErrorBoundary` or `App.OnError`, or else to the browser console |
 | `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
 
 In a template, write them as `@bind:event`, `@bind:after` and `@bind:debounce`, and a value

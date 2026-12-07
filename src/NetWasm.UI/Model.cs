@@ -272,7 +272,16 @@ internal static class AsyncAfter
         }
         catch (Exception ex)
         {
-            Scheduler.Batch(() => ErrorHandling.Report(ex, owner));
+            try
+            {
+                Scheduler.Batch(() => ErrorHandling.Report(ex, owner));
+            }
+            catch (Exception unhandled)
+            {
+                // No ErrorBoundary or App.OnError took it, so the batch rethrew it once flushed, as it does for a
+                // handler. A handler's rethrow reaches the browser; this one would only fault a task nobody awaits.
+                ErrorHandling.Unobserved(unhandled);
+            }
         }
     }
 }

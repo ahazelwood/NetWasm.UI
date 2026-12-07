@@ -19,6 +19,7 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<string> item = new("Milk");
     private readonly Signal<string> datum = new("Seven");
     private readonly Signal<string> caption = new("Save");
+    private readonly Signal<string> draft = new("");
 
     protected override Node Build()
     {
@@ -43,7 +44,15 @@ public sealed class ModelBindingDemo : Component
             El("data", Id("editable-data"), Attr("value", "7"), Attr("contenteditable", "true"), Spread(BindText(datum))),
             Span(Id("editable-data-value"), Text(() => datum.Value)),
             Button(Id("editable-button"), Type("button"), Attr("value", "v"), Attr("contenteditable", "true"), Spread(BindText(caption))),
-            Span(Id("editable-button-value"), Text(() => caption.Value)));
+            Span(Id("editable-button-value"), Text(() => caption.Value)),
+            // An async After that fails once the handler has returned; this page has no ErrorBoundary or App.OnError.
+            Input(Id("failing-save"), Spread(Bind(draft, new BindOptions { AfterAsync = FailToSave }))));
+    }
+
+    private static async System.Threading.Tasks.Task FailToSave()
+    {
+        await System.Threading.Tasks.Task.Yield();
+        throw new System.InvalidOperationException("Saving the draft failed");
     }
 
     // A value modifier is plain C#: a static method returning a ModelModifier<T>.

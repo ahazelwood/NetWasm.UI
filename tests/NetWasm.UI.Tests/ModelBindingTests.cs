@@ -63,6 +63,193 @@ public class ModelBindingTests : RendererTest
 
     private void Commit(FakeDomHost.FakeNode node, string text) => Fire(node, "change", text);
 
+    // ---- async After: where a failure goes ----
+
+    // An input bound with an AfterAsync that returns the test's task, so the test decides when and how it ends.
+    private FakeDomHost.FakeNode MountSaving(Signal<string> text, Func<Task> save) =>
+        Mount(Spread(Bind(text, new BindOptions { AfterAsync = save })));
+
+    // Captures what's written to standard error while the test runs.
+    private static (StringWriter Log, IDisposable Restore) CaptureConsole()
+    {
+        var saved = Console.Error;
+        var log = new StringWriter();
+        Console.SetError(log);
+        return (log, new Restore(() => Console.SetError(saved)));
+    }
+
+    private sealed class Restore(Action undo) : IDisposable
+    {
+        public void Dispose() => undo();
+    }
+
+    [Fact]
+    public void A_failing_async_after_with_no_handler_is_written_to_the_console()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+        var saving = new TaskCompletionSource();
+        var input = MountSaving(new Signal<string>(""), () => saving.Task);
+
+        Type(input, "x");
+        saving.SetException(new InvalidOperationException("offline"));
+
+        Assert.Equal("Unhandled exception: System.InvalidOperationException: offline" + Environment.NewLine, log.ToString());
+    }
+
+    [Fact]
+    public void A_failing_async_after_is_written_on_one_line_with_its_inner_exceptions()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+        var saving = new TaskCompletionSource();
+        var input = MountSaving(new Signal<string>(""), () => saving.Task);
+
+        Type(input, "x");
+        saving.SetException(new InvalidOperationException("save failed",
+            new TimeoutException("no answer", new IOException("socket closed"))));
+
+        Assert.Equal("Unhandled exception: System.InvalidOperationException: save failed"
+            + " ---> System.TimeoutException: no answer ---> System.IO.IOException: socket closed" + Environment.NewLine,
+            log.ToString());
+    }
+
+    [Fact]
+    public void Each_failing_async_after_with_no_handler_is_written()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+        var saves = new List<TaskCompletionSource>();
+        var text = new Signal<string>("");
+        var input = MountSaving(text, () =>
+        {
+            var save = new TaskCompletionSource();
+            saves.Add(save);
+            return save.Task;
+        });
+
+        Type(input, "a");
+        Type(input, "ab");
+        saves[0].SetException(new InvalidOperationException("first"));
+        saves[1].SetException(new InvalidOperationException("second"));
+
+        Assert.Contains("first", log.ToString());
+        Assert.Contains("second", log.ToString());
+
+        // Nothing is left pending to be rethrown by the next update.
+        Type(input, "abc");
+        Assert.Equal("abc", text.Value);
+    }
+
+    [Fact]
+    public void A_failing_async_after_goes_to_App_OnError_and_not_the_console()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var saving = new TaskCompletionSource();
+        var input = MountSaving(new Signal<string>(""), () => saving.Task);
+
+        Type(input, "x");
+        saving.SetException(new InvalidOperationException("offline"));
+
+        Assert.Equal("offline", Assert.Single(errors).Message);
+        Assert.Equal("", log.ToString());
+    }
+
+    [Fact]
+    public void A_failing_async_after_goes_to_the_nearest_error_boundary()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+        var saving = new TaskCompletionSource();
+        var text = new Signal<string>("");
+        App.Mount(new Lambda(() => Div(ErrorBoundary(
+            () => Input(Spread(Bind(text, new BindOptions { AfterAsync = () => saving.Task }))),
+            e => P("Error: " + e.Message)))), "#app");
+
+        Type(Dom.Query("input")!, "x");
+        saving.SetException(new InvalidOperationException("offline"));
+
+        Assert.Contains("<p>Error: offline</p>", Dom.Html);
+        Assert.Equal("", log.ToString());
+    }
+
+    [Fact]
+    public void A_failing_async_after_whose_element_is_gone_still_reaches_App_OnError()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var shown = new Signal<bool>(true);
+        var saving = new TaskCompletionSource();
+        var text = new Signal<string>("");
+        App.Mount(new Lambda(() => Div(When(() => shown.Value, () => Section(ErrorBoundary(
+            () => Input(Spread(Bind(text, new BindOptions { AfterAsync = () => saving.Task }))),
+            e => P("Error: " + e.Message)))))), "#app");
+
+        Type(Dom.Query("input")!, "x");
+        shown.Value = false;
+        saving.SetException(new InvalidOperationException("offline"));
+
+        // The boundary was disposed with its content, so the error goes past it.
+        Assert.Equal("offline", Assert.Single(errors).Message);
+        Assert.DoesNotContain("Error:", Dom.Html);
+    }
+
+    [Fact]
+    public void An_async_after_that_throws_before_its_first_await_is_rethrown_like_a_handler_error()
+    {
+        var input = MountSaving(new Signal<string>(""), () => throw new InvalidOperationException("at once"));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => Type(input, "x"));
+
+        Assert.Equal("at once", ex.Message);
+    }
+
+    [Fact]
+    public void A_cancelled_async_after_is_reported_like_a_failure()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var saving = new TaskCompletionSource();
+        var input = MountSaving(new Signal<string>(""), () => saving.Task);
+
+        Type(input, "x");
+        saving.SetCanceled();
+
+        Assert.IsAssignableFrom<OperationCanceledException>(Assert.Single(errors));
+    }
+
+    [Fact]
+    public void An_async_after_that_has_already_succeeded_reports_nothing()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var input = MountSaving(new Signal<string>(""), () => Task.CompletedTask);
+
+        Type(input, "x");
+
+        Assert.Empty(errors);
+        Assert.Equal("", log.ToString());
+    }
+
+    [Fact]
+    public void An_async_after_that_returns_no_task_reports_nothing()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var text = new Signal<string>("");
+        var input = MountSaving(text, () => null!);
+
+        Type(input, "x");
+
+        Assert.Equal("x", text.Value);
+        Assert.Empty(errors);
+    }
+
     // ---- Model<T> ----
 
     [Fact]

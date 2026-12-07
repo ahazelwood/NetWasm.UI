@@ -103,6 +103,37 @@ public sealed class ModelBindingTests : PageTest
         await Expect(Page.Locator("#editable-" + tag + "-value")).ToHaveTextAsync(initial + "2");
     }
 
+    [Fact]
+    public async Task A_failing_async_after_with_no_handler_shows_in_the_console()
+    {
+        AllowConsoleError("Saving the draft failed");
+        var errors = new List<string>();
+        Page.Console += (_, m) =>
+        {
+            if (m.Type == "error")
+            {
+                lock (errors) errors.Add(m.Text);
+            }
+        };
+        await OpenPrimitivesAsync();
+
+        await Page.Locator("#failing-save").FillAsync("x");
+
+        await Expect(Page.Locator("#failing-save")).ToHaveValueAsync("x");
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (errors)
+            {
+                if (errors.Exists(e => e.Contains("Saving the draft failed", StringComparison.Ordinal))) return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        Assert.Fail("No console error. Seen: " + string.Join(" | ", errors));
+    }
+
     // ---- typed @bind in a template (TypedBindDemo.nwui) ----
 
     private async Task OpenTypedAsync()

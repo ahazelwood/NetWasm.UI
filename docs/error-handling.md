@@ -85,7 +85,9 @@ BrowserApp.Start(new AppRoot());
 handler.
 
 Without a hook, the first unhandled error is rethrown after the update has been flushed to the
-DOM. The page stays consistent and the error shows up in the browser console.
+DOM. The page stays consistent and the error shows up in the browser console. An async `@bind:after`
+(`BindOptions.AfterAsync`) that fails once its handler has returned has nothing to rethrow into, so
+its error is written to the console as one line: `Unhandled exception: <type>: <message>`.
 
 ## Size
 
