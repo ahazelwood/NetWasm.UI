@@ -65,6 +65,18 @@ public static class TemplateRuntime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Content RenderOr<T>(Slot<T>? slot, T arg, Func<Node> fallback) => slot is null ? fallback() : new FallbackSlot(slot.With(arg), fallback);
 
+    /// <summary>
+    /// A component tag whose type arguments were inferred: <paramref name="component"/> comes from a generated
+    /// generic method (which is how C# infers them), and <paramref name="init"/> sets the tag's other properties.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static T With<T>(T component, Action<T> init)
+        where T : Component
+    {
+        init(component);
+        return component;
+    }
+
     /// <summary><c>@if / else if / else</c>: <paramref name="selector"/> returns the index of the branch to show (or -1 for none).</summary>
     public static Content Chain(Func<int> selector, params Func<Node>[] branches) => Chain(selector, branches, false);
 

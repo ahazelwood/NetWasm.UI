@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -34,7 +35,9 @@ internal sealed class TemplateEmitter
     private readonly string path;
     private readonly ISet<string> reactiveProps;
     private readonly IReadOnlyDictionary<string, string[]>? injectedConstructors;
-    private readonly IReadOnlyDictionary<string, string[]>? genericComponents;
+    private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
+    // The generic methods that infer type arguments for component tags (see EmitInferred), added to the class.
+    private readonly List<string> factories = new();
     private readonly StringBuilder sb = new();
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
@@ -101,7 +104,7 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
-    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, string[]>? genericComponents)
+    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents)
     {
         this.genericComponents = genericComponents;
         lines = new LineMap(text);
@@ -112,8 +115,8 @@ internal sealed class TemplateEmitter
 
     /// <param name="reactiveProps"><c>Component.Prop</c> names whose type is <c>Prop&lt;T&gt;</c>; the parent passes those as getters.</param>
     /// <param name="injectedConstructors">Component simple name to constructor parameter types; a tag fills them with <c>Inject&lt;T&gt;()</c>.</param>
-    /// <param name="genericComponents">Generic component simple name to its type parameter names; a tag gives them as <c>TItem="Type"</c>.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, string[]>? genericComponents = null)
+    /// <param name="genericComponents">Generic component simple name to its type parameters; a tag gives them as <c>TItem="Type"</c>, or leaves them to be inferred.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents);
         return e.EmitFile(file, ns, className);
@@ -236,6 +239,10 @@ internal sealed class TemplateEmitter
         header.Append("\n    /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>\n");
         header.Append("    partial void OnInit();\n\n");
         header.Append(body);
+        foreach (var factory in factories)
+        {
+            header.Append(factory);
+        }
 
         lineHidden = true;
         foreach (var block in file.CodeBlocks)
@@ -1261,40 +1268,106 @@ internal sealed class TemplateEmitter
 
         var slots = SlotsOf(el);
         var typeArgAttrs = new List<TAttribute>();
-        var typeArgs = TypeArgumentsOf(el, typeArgAttrs);
-        var refName = RefOf(el, el.Tag + typeArgs);
+        var typeArgs = TypeArgumentsOf(el, typeArgAttrs, out var generic);
+
+        // No type arguments on a generic tag: infer them from the attributes (see EmitInferred).
+        List<InferredArg>? inferred = null;
+        if (typeArgs is null)
+        {
+            inferred = PlanInference(el, generic!, skip);
+            foreach (var a in el.Attributes)
+            {
+                if (a.Name == "@ref")
+                {
+                    throw Structure($"'@ref' on <{el.Tag}> needs its type arguments, to type the field: add {TypeArgumentHint(generic!)}.", a.Start, a.Name.Length);
+                }
+            }
+        }
+
+        var refName = inferred is null ? RefOf(el, el.Tag + typeArgs) : null;
         if (refName is not null)
         {
             sb.Append('(').Append(refName).Append(" = ");
         }
 
-        // The type name maps to the tag, so a C# error about it (no such component) points at the template rather than
-        // at the generated file. A span #line maps column 5 of the next line, after "new ", to the tag name.
-        var (tagLine, tagColumn) = lines.Position((el.Origin ?? el).TagStart);
-        sb.Append("\n#line (").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + 1).ToString(CultureInfo.InvariantCulture))
-            .Append(")-(").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + el.Tag.Length).ToString(CultureInfo.InvariantCulture))
-            .Append(") 5 \"").Append(path).Append("\"\n");
-        lineHidden = false;
-        sb.Append("new ").Append(el.Tag).Append(typeArgs);
-        var dot = el.Tag.LastIndexOf('.');
-        if (injectedConstructors is not null && injectedConstructors.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var parameters))
+        var any = false;
+
+        // The tag's other attributes and slots: an object initializer ("Title = …,"), or for an inferred tag the body
+        // of the lambda that TemplateRuntime.With runs on the instance ("__nwC.Title = …;").
+        void Assign(Directive name)
         {
-            sb.Append('(');
-            for (var i = 0; i < parameters.Length; i++)
+            if (inferred is null)
             {
-                sb.Append(i == 0 ? string.Empty : ", ").Append("global::NetWasm.UI.Html.Inject<").Append(parameters[i]).Append(">()");
+                sb.Append(any ? "," : string.Empty);
+                User(name);
+            }
+            else
+            {
+                sb.Append(" __nwC.");
+                User(name);
             }
 
-            sb.Append(')');
+            sb.Append(" = ");
+            any = true;
         }
 
-        sb.Append(" {");
-        Hidden();
-        var any = false;
+        void EndAssign()
+        {
+            if (inferred is not null)
+            {
+                sb.Append(';');
+            }
+        }
+
+        var hasRest = slots.Count > 0;
+        foreach (var a in el.Attributes)
+        {
+            hasRest |= a != skip && a.Name != "@ref" && !typeArgAttrs.Contains(a) && (inferred is null || !inferred.Exists(i => i.Attribute == a));
+        }
+
+        if (inferred is null)
+        {
+            // The type name maps to the tag, so a C# error about it (no such component) points at the template rather than
+            // at the generated file. A span #line maps column 5 of the next line, after "new ", to the tag name.
+            var (tagLine, tagColumn) = lines.Position((el.Origin ?? el).TagStart);
+            sb.Append("\n#line (").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + 1).ToString(CultureInfo.InvariantCulture))
+                .Append(")-(").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + el.Tag.Length).ToString(CultureInfo.InvariantCulture))
+                .Append(") 5 \"").Append(path).Append("\"\n");
+            lineHidden = false;
+            sb.Append("new ").Append(el.Tag).Append(typeArgs);
+            var dot = el.Tag.LastIndexOf('.');
+            if (injectedConstructors is not null && injectedConstructors.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var parameters))
+            {
+                sb.Append('(');
+                for (var i = 0; i < parameters.Length; i++)
+                {
+                    sb.Append(i == 0 ? string.Empty : ", ").Append("global::NetWasm.UI.Html.Inject<").Append(parameters[i]).Append(">()");
+                }
+
+                sb.Append(')');
+            }
+
+            sb.Append(" {");
+            Hidden();
+        }
+        else
+        {
+            if (hasRest)
+            {
+                sb.Append(R).Append("With(");
+            }
+
+            EmitInferred(el, generic!, inferred);
+            if (hasRest)
+            {
+                sb.Append(", __nwC => {");
+            }
+        }
+
         var html = new List<TAttribute>();
         foreach (var a in el.Attributes)
         {
-            if (a == skip || a.Name == "@ref" || typeArgAttrs.Contains(a))
+            if (a == skip || a.Name == "@ref" || typeArgAttrs.Contains(a) || (inferred is not null && inferred.Exists(i => i.Attribute == a)))
             {
                 continue;
             }
@@ -1308,11 +1381,9 @@ internal sealed class TemplateEmitter
                     throw Parse("'@bind-' on a component needs a property name and a value, e.g. @bind-Value=\"name\".", a.Start, a.Name.Length);
                 }
 
-                sb.Append(any ? "," : string.Empty);
-                any = true;
-                User(new Directive(prop, a.Start + 6));
-                sb.Append(" = ");
+                Assign(new Directive(prop, a.Start + 6));
                 User(a.Code);
+                EndAssign();
                 continue;
             }
 
@@ -1333,10 +1404,7 @@ internal sealed class TemplateEmitter
                 continue;
             }
 
-            sb.Append(any ? "," : string.Empty);
-            any = true;
-            User(new Directive(a.Name, a.Start));
-            sb.Append(" = ");
+            Assign(new Directive(a.Name, a.Start));
             if (IsReactiveProp(el.Tag, a.Name))
             {
                 EmitReactivePropValue(a);
@@ -1345,13 +1413,14 @@ internal sealed class TemplateEmitter
             {
                 EmitPropValue(a);
             }
+
+            EndAssign();
         }
 
         if (html.Count > 0)
         {
-            sb.Append(any ? "," : string.Empty);
+            sb.Append(inferred is null ? (any ? ", Attributes = new global::NetWasm.UI.Content[] { " : " Attributes = new global::NetWasm.UI.Content[] { ") : " __nwC.Attributes = new global::NetWasm.UI.Content[] { ");
             any = true;
-            sb.Append(" Attributes = new global::NetWasm.UI.Content[] { ");
             noSep = true;
             var handlers = new List<TAttribute>();
             foreach (var a in html)
@@ -1374,14 +1443,12 @@ internal sealed class TemplateEmitter
 
             EmitHandlers(handlers);
             noSep = false;
-            sb.Append(" }");
+            sb.Append(inferred is null ? " }" : " };");
         }
 
         foreach (var (name, start, context, body) in slots)
         {
-            sb.Append(any ? "," : string.Empty);
-            any = true;
-            User(new Directive(name, start));
+            Assign(new Directive(name, start));
             // Slot and Slot<T> each have a Content[] and a Content constructor. A plain lambda would be bound
             // against both, and since slots nest (a slot's content holds the next component's slot), the
             // compiler would bind the innermost one 2^depth times: about 2x compile time per nesting level.
@@ -1389,14 +1456,14 @@ internal sealed class TemplateEmitter
             if (context is null)
             {
                 // A cast picks the constructor at any language version.
-                sb.Append(" = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {");
+                sb.Append("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {");
             }
             else
             {
                 // Target-typed: the property's Slot<T> gives the lambda parameter its type, which the
                 // emitter doesn't know, so it can't cast. An explicit return type (C# 10, like the
                 // file-scoped namespace above) rules out the Content constructor without binding the body.
-                sb.Append(" = new(global::NetWasm.UI.Content[] (");
+                sb.Append("new(global::NetWasm.UI.Content[] (");
                 User(context);
                 sb.Append(") => new global::NetWasm.UI.Content[] {");
             }
@@ -1409,9 +1476,18 @@ internal sealed class TemplateEmitter
 
             // Closes the array and the lambda; the plain form also closes the cast's parentheses.
             sb.Append(context is null ? " }))" : " })");
+            EndAssign();
         }
 
-        sb.Append(any ? " }" : "}");
+        if (inferred is null)
+        {
+            sb.Append(any ? " }" : "}");
+        }
+        else if (hasRest)
+        {
+            sb.Append(" })");
+        }
+
         if (refName is not null)
         {
             sb.Append(')');
@@ -1423,18 +1499,188 @@ internal sealed class TemplateEmitter
         }
     }
 
+    // ---- generic type inference ----
+
+    /// <summary>An attribute of an inferred tag that is passed to the generated generic method.</summary>
+    private sealed class InferredArg
+    {
+        public InferredArg(TAttribute attribute, string prop, InferableProp info, bool bind)
+        {
+            Attribute = attribute;
+            Prop = prop;
+            Info = info;
+            Bind = bind;
+        }
+
+        public TAttribute Attribute { get; }
+        public string Prop { get; }
+        public InferableProp Info { get; }
+        public bool Bind { get; }
+
+        /// <summary>A <c>Prop&lt;X&gt;</c> given an <c>@expr</c>: passed as a getter, so the method takes <c>Func&lt;X&gt;</c>.</summary>
+        public bool Getter => Info.Reactive && !Bind && Attribute.HasValue && !IsLiteral(Attribute);
+    }
+
+    /// <summary>
+    /// The attributes a generic tag without type arguments infers them from: those whose property type mentions a
+    /// type parameter. Throws when they don't cover every type parameter, or when a required property isn't among them
+    /// (an inferred tag sets the others after construction, which <c>required</c> doesn't allow).
+    /// </summary>
+    private List<InferredArg> PlanInference(TElement el, GenericComponent generic, TAttribute? skip)
+    {
+        var plan = new List<InferredArg>();
+        var covered = new HashSet<string>(System.StringComparer.Ordinal);
+        string? reason = null;
+        if (!generic.CanInfer)
+        {
+            reason = "a constraint of its type parameters names a type this template can't see";
+        }
+        else
+        {
+            foreach (var a in el.Attributes)
+            {
+                if (a == skip)
+                {
+                    continue;
+                }
+
+                var bind = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal);
+                var prop = bind ? a.Name.Substring(6) : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
+                if (prop is null || !generic.Props.TryGetValue(prop, out var info) || (bind && a.Code is null))
+                {
+                    continue;
+                }
+
+                plan.Add(new InferredArg(a, prop, info, bind));
+                foreach (var t in generic.TypeParams)
+                {
+                    if (Regex.IsMatch(info.Type, @"\b" + Regex.Escape(t) + @"\b"))
+                    {
+                        covered.Add(t);
+                    }
+                }
+            }
+
+            foreach (var t in generic.TypeParams)
+            {
+                if (!covered.Contains(t))
+                {
+                    reason = generic.Props.Count == 0
+                        ? "none of its properties is known to use them"
+                        : $"no attribute here sets a property that uses '{t}' ({string.Join(", ", new SortedSet<string>(generic.Props.Keys, System.StringComparer.Ordinal))})";
+                    break;
+                }
+            }
+
+            if (reason is null)
+            {
+                foreach (var r in new SortedSet<string>(generic.Required, System.StringComparer.Ordinal))
+                {
+                    if (!plan.Exists(p => p.Prop == r))
+                    {
+                        reason = $"its required property '{r}' must be set when it's created";
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (reason is not null)
+        {
+            throw Structure($"<{el.Tag}> is generic; give its type arguments: {TypeArgumentHint(generic)}. They can't be inferred here: {reason}.", el.Start, el.Tag.Length + 1);
+        }
+
+        return plan;
+    }
+
+    private static string TypeArgumentHint(GenericComponent generic) =>
+        string.Join(", ", System.Array.ConvertAll(generic.TypeParams, n => n + "=\"…\""));
+
+    /// <summary>
+    /// Emits <c>__nwInferN(args)</c> and adds the generic method it calls to the class:
+    /// <code>
+    /// private static DataList&lt;__nwTItem&gt; __nwInfer0&lt;__nwTItem&gt;(Signal&lt;IReadOnlyList&lt;__nwTItem&gt;&gt; __nwA0) where __nwTItem : notnull
+    ///     =&gt; new DataList&lt;__nwTItem&gt; { Items = __nwA0 };
+    /// </code>
+    /// C# infers the method's type arguments from the arguments, which <c>new DataList&lt;?&gt;</c> can't. The type
+    /// parameters are renamed so that they can't clash with a generic parent's own. A <c>Prop&lt;X&gt;</c> given an
+    /// <c>@expr</c> is passed as <c>() =&gt; expr</c> (C# infers from a lambda's return type) and wrapped in the method.
+    /// </summary>
+    private void EmitInferred(TElement el, GenericComponent generic, List<InferredArg> plan)
+    {
+        string Rename(string text)
+        {
+            foreach (var t in generic.TypeParams)
+            {
+                text = Regex.Replace(text, @"\b" + Regex.Escape(t) + @"\b", "__nw" + t);
+            }
+
+            return text;
+        }
+
+        var name = "__nwInfer" + factories.Count.ToString(CultureInfo.InvariantCulture);
+        var typeArgs = "<" + string.Join(", ", System.Array.ConvertAll(generic.TypeParams, t => "__nw" + t)) + ">";
+        var f = new StringBuilder();
+        f.Append("\n    // Infers the type arguments of <").Append(el.Tag).Append("> at line ")
+            .Append((lines.Position(el.Start).Line + 1).ToString(CultureInfo.InvariantCulture)).Append(".\n");
+        f.Append("    private static ").Append(el.Tag).Append(typeArgs).Append(' ').Append(name).Append(typeArgs).Append('(');
+        for (var i = 0; i < plan.Count; i++)
+        {
+            var type = Rename(plan[i].Info.Type);
+            f.Append(i == 0 ? string.Empty : ", ")
+                .Append(plan[i].Getter ? "global::System.Func<" + type + ">" : type)
+                .Append(" __nwA").Append(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        f.Append(')').Append(Rename(generic.Constraints)).Append("\n        => new ").Append(el.Tag).Append(typeArgs).Append(" {");
+        for (var i = 0; i < plan.Count; i++)
+        {
+            var arg = "__nwA" + i.ToString(CultureInfo.InvariantCulture);
+            f.Append(i == 0 ? " " : ", ").Append(plan[i].Prop).Append(" = ")
+                .Append(plan[i].Getter ? "new global::NetWasm.UI.Prop<" + Rename(plan[i].Info.Type) + ">(" + arg + ")" : arg);
+        }
+
+        f.Append(" };\n");
+        factories.Add(f.ToString());
+
+        sb.Append(name).Append('(');
+        for (var i = 0; i < plan.Count; i++)
+        {
+            sb.Append(i == 0 ? string.Empty : ", ");
+            var a = plan[i].Attribute;
+            if (plan[i].Bind)
+            {
+                User(a.Code!);
+            }
+            else if (plan[i].Getter)
+            {
+                sb.Append("() => ");
+                EmitPropValue(a);
+            }
+            else
+            {
+                EmitPropValue(a);
+            }
+        }
+
+        sb.Append(')');
+    }
+
     /// <summary>
     /// <c>&lt;Name&lt;Type&gt;&gt;</c> for a generic component: its type parameters come from attributes with their names
-    /// (<c>&lt;DataTable TItem="Person"&gt;</c>), which are added to <paramref name="used"/>. Empty for other components.
+    /// (<c>&lt;DataTable TItem="Person"&gt;</c>), which are added to <paramref name="used"/>. Empty for other components,
+    /// and null for a generic one whose tag gives none of them, so that they are inferred.
     /// </summary>
-    private string TypeArgumentsOf(TElement el, List<TAttribute> used)
+    private string? TypeArgumentsOf(TElement el, List<TAttribute> used, out GenericComponent? generic)
     {
         var dot = el.Tag.LastIndexOf('.');
-        if (genericComponents is null || !genericComponents.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var names))
+        generic = null;
+        if (genericComponents is null || !genericComponents.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out generic))
         {
             return string.Empty;
         }
 
+        var names = generic.TypeParams;
         var result = new StringBuilder("<");
         for (var i = 0; i < names.Length; i++)
         {
@@ -1449,8 +1695,12 @@ internal sealed class TemplateEmitter
 
             if (found is null)
             {
-                var all = string.Join(", ", System.Array.ConvertAll(names, n => n + "=\"…\""));
-                throw Structure($"<{el.Tag}> is generic; give its type arguments: {all}.", el.Start, el.Tag.Length + 1);
+                if (used.Count == 0 && i == 0 && !HasAnyTypeArgument(el, names))
+                {
+                    return null;
+                }
+
+                throw Structure($"<{el.Tag}> is generic; give all of its type arguments ({TypeArgumentHint(generic)}), or none to infer them.", el.Start, el.Tag.Length + 1);
             }
 
             if (!found.HasValue || found.Segments.Count != 1 || found.Segments[0].IsCode || found.Segments[0].Text.Trim().Length == 0)
@@ -1463,6 +1713,19 @@ internal sealed class TemplateEmitter
         }
 
         return result.Append('>').ToString();
+    }
+
+    private static bool HasAnyTypeArgument(TElement el, string[] names)
+    {
+        foreach (var a in el.Attributes)
+        {
+            if (System.Array.IndexOf(names, a.Name) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -1,0 +1,14 @@
+@* Generic tags without type arguments: inferred from Items (a template's Signal, a C# component's Prop) and @bind-. *@
+<div>
+    <DataList Items="@Names" @bind-Selected="Picked">
+        <template slot="Row" context="name"><b>@name</b></template>
+    </DataList>
+    <Pills Items="@Numbers.Value" Separator="+" />
+    <Pills Items="@Numbers.Value" />
+</div>
+
+@code {
+    public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "Ada", "Bo" });
+    public Signal<string?> Picked { get; } = new("Bo");
+    public Signal<IReadOnlyList<int>> Numbers { get; } = new(new[] { 1, 2 });
+}
