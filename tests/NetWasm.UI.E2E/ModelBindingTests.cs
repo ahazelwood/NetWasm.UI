@@ -31,6 +31,20 @@ public sealed class ModelBindingTests : PageTest
     }
 
     [Fact]
+    public async Task Select_shows_the_model_when_its_options_arrive_in_a_later_update()
+    {
+        await OpenPrimitivesAsync();
+        var select = Page.Locator("#late");
+
+        await Expect(select.Locator("option")).ToHaveCountAsync(0);
+
+        await Page.ClickAsync("#late-add");
+
+        await Expect(select.Locator("option")).ToHaveCountAsync(3);
+        await Expect(select).ToHaveValueAsync("Kiwi");
+    }
+
+    [Fact]
     public async Task Multiple_select_shows_and_writes_the_list()
     {
         await OpenPrimitivesAsync();

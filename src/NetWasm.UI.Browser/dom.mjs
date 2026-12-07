@@ -667,9 +667,11 @@ export function createDomHost(options = {}) {
   // 1,000 rows). So one reader reads every batch, and each template keeps one node shaped like its clones' root.
   const reader = new Reader(EMPTY);
 
-  // Bound selects whose options changed in this batch; their value or selection is applied again at its end.
+  // Bound selects whose options changed in this batch; their value or selection is applied again at its end. No node
+  // is looked at until a <select> has been given a value or a selection, so a page without one pays nothing per op.
   const touchedSelects = new Set();
-  const touch = (n) => { const select = boundSelect(n); if (select) touchedSelects.add(select); };
+  let selects = false;
+  const touch = (n) => { const select = selects && boundSelect(n); if (select) touchedSelects.add(select); };
 
   function apply(bytes) {
     // A batch applied while another one is (it cannot happen today) gets a reader of its own.
@@ -734,7 +736,7 @@ export function createDomHost(options = {}) {
           const value = r.str();
           n[name] = value;
           if (hydrating) (n[propKey] ??= {})[name] = value;
-          if (name === "value") { if (n.nodeName === "SELECT") n[SELECT_VALUE] = value; else touch(n); }
+          if (name === "value") { if (n.nodeName === "SELECT") { n[SELECT_VALUE] = value; selects = true; } else touch(n); }
           break;
         }
         case OP.SetBoolProperty: {
@@ -869,6 +871,7 @@ export function createDomHost(options = {}) {
           const set = new Set();
           for (let count = r.i32(); count > 0; count--) set.add(r.str());
           n[SELECTED] = set;
+          selects = true;
           touchedSelects.add(n);
           break;
         }

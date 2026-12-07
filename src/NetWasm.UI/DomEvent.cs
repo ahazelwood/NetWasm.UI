@@ -117,15 +117,66 @@ public readonly struct DomEvent
     /// True for an <c>input</c> event that is part of an IME composition (Japanese, Chinese, Korean input), while the
     /// user is still choosing characters. Text binders don't write the model until the composition ends.
     /// </summary>
-    public bool IsComposing { get; init; }
+    public bool IsComposing
+    {
+        get => input is { } data && data.Read().Composing;
+        init => input = new InputData { Composing = value, Values = input?.Read().Values };
+    }
 
     /// <summary>
     /// The values of the selected options of a <c>&lt;select multiple&gt;</c>, in document order, for <c>input</c> and
     /// <c>change</c> events. Empty for other events and elements; <see cref="Value"/> holds the first one.
     /// </summary>
-    public IReadOnlyList<string> Values { get => values ?? Array.Empty<string>(); init => values = value; }
+    public IReadOnlyList<string> Values
+    {
+        get => input?.Read().Values ?? Array.Empty<string>();
+        init => input = new InputData { Composing = input is { } data && data.Read().Composing, Values = value };
+    }
 
-    private readonly IReadOnlyList<string>? values;
+    // IsComposing and Values: null for most events, as the browser sends them only for an IME composition and a
+    // <select multiple>. One reference, so the struct every handler gets grows by that much only. A decoded event keeps
+    // the payload and reads it when IsComposing or Values is first read, so the code that reads it is only in apps that
+    // read them (the binders, or a handler of the app's own).
+    private readonly InputData? input;
+
+    private InputData? Input { init => input = value; }
+
+    private sealed class InputData
+    {
+        // Set by Decode: the payload and where its input data starts. Null once read, or for an event built in code.
+        public byte[]? Payload;
+        public int At;
+        public bool Composing;
+
+        // Null when the event has none, which Encode keeps apart from an empty list.
+        public IReadOnlyList<string>? Values;
+
+        // u8 inputFlags, u32 count, str values[count]. Reads once; an event copied with its InputData reads the same.
+        public InputData Read()
+        {
+            if (Payload is { } bytes)
+            {
+                var pos = At;
+                var flags = bytes[pos++];
+                var count = ReadInt(bytes, ref pos);
+                Composing = (flags & ComposingFlag) != 0;
+                if ((flags & ValuesFlag) != 0)
+                {
+                    var list = new string[count];
+                    for (var i = 0; i < count; i++)
+                    {
+                        list[i] = ReadString(bytes, ref pos);
+                    }
+
+                    Values = list;
+                }
+
+                Payload = null;
+            }
+
+            return this;
+        }
+    }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
@@ -157,8 +208,7 @@ public readonly struct DomEvent
         var value = ReadString(payload, ref pos);
         int targetId = 0, relatedTargetId = 0;
         string newState = string.Empty, pointerType = string.Empty;
-        byte inputFlags = 0;
-        string[]? values = null;
+        InputData? input = null;
         if (pos < payload.Length)
         {
             targetId = ReadInt(payload, ref pos);
@@ -171,16 +221,8 @@ public readonly struct DomEvent
 
             if (pos < payload.Length)
             {
-                inputFlags = payload[pos++];
-                var count = ReadInt(payload, ref pos);
-                if ((inputFlags & ValuesFlag) != 0)
-                {
-                    values = new string[count];
-                    for (var i = 0; i < count; i++)
-                    {
-                        values[i] = ReadString(payload, ref pos);
-                    }
-                }
+                // Input data: read by IsComposing and Values when they are.
+                input = new InputData { Payload = payload, At = pos };
             }
         }
 
@@ -199,8 +241,7 @@ public readonly struct DomEvent
             RelatedTargetId = relatedTargetId,
             NewState = newState,
             PointerType = pointerType,
-            IsComposing = (inputFlags & ComposingFlag) != 0,
-            Values = values!,
+            Input = input,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
         };
@@ -213,6 +254,7 @@ public readonly struct DomEvent
         var valueBytes = Encoding.UTF8.GetBytes(Value);
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
+        var values = input?.Read().Values;
         var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0));
         var valueList = new byte[values?.Count ?? 0][];
         var valuesLength = 0;

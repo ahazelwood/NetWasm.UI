@@ -86,6 +86,97 @@ public class ModelControlsTests : RendererTest
         Assert.True(back.IsComposing);
     }
 
+    [Fact]
+    public void A_handler_of_the_apps_own_sees_the_composition_without_any_binder()
+    {
+        // Input data is read when a handler asks for it, not only when a binder exists.
+        var seen = new List<bool>();
+        var input = MountOne("input", OnInput(e => seen.Add(e.IsComposing)));
+
+        Fire(input, Composing("input", "k"));
+        Fire(input, new DomEvent("input", "k"));
+
+        Assert.Equal(new[] { true, false }, seen);
+    }
+
+    [Fact]
+    public void A_handler_of_the_apps_own_sees_the_selected_values_without_any_binder()
+    {
+        IReadOnlyList<string>? seen = null;
+        var select = MountOne("select", OnChange(e => seen = e.Values));
+
+        Fire(select, new DomEvent("change", "a") { Values = new[] { "a", "c" } });
+
+        Assert.Equal(new[] { "a", "c" }, seen);
+    }
+
+    [Fact]
+    public void Values_read_twice_or_from_a_copy_are_the_same()
+    {
+        var decoded = DomEvent.Decode("change", new DomEvent("change", "a") { Values = new[] { "a", "b" } }.Encode());
+        var copy = decoded;
+
+        Assert.Equal(new[] { "a", "b" }, copy.Values);
+        Assert.Equal(new[] { "a", "b" }, decoded.Values);
+        Assert.Same(decoded.Values, decoded.Values);
+    }
+
+    [Fact]
+    public void A_copy_made_with_with_does_not_change_the_original()
+    {
+        var decoded = DomEvent.Decode("input", new DomEvent("input", "x") { IsComposing = true, Values = new[] { "x" } }.Encode());
+
+        var notComposing = decoded with { IsComposing = false };
+        var otherValues = decoded with { Values = new[] { "y" } };
+
+        Assert.False(notComposing.IsComposing);
+        Assert.Equal(new[] { "x" }, notComposing.Values);
+        Assert.True(otherValues.IsComposing);
+        Assert.Equal(new[] { "y" }, otherValues.Values);
+        Assert.True(decoded.IsComposing);
+        Assert.Equal(new[] { "x" }, decoded.Values);
+    }
+
+    [Fact]
+    public void IsComposing_and_Values_set_in_either_order_are_both_kept()
+    {
+        var first = new DomEvent("input") { IsComposing = true, Values = new[] { "a" } };
+        var second = new DomEvent("input") { Values = new[] { "a" }, IsComposing = true };
+
+        Assert.True(first.IsComposing);
+        Assert.Equal(new[] { "a" }, first.Values);
+        Assert.True(second.IsComposing);
+        Assert.Equal(new[] { "a" }, second.Values);
+    }
+
+    [Fact]
+    public void An_event_without_input_data_has_none()
+    {
+        var plain = new DomEvent("input", "x");
+        var decoded = DomEvent.Decode("click", new DomEvent("click") { TargetId = 4 }.Encode());
+
+        Assert.False(plain.IsComposing);
+        Assert.Empty(plain.Values);
+        Assert.False(decoded.IsComposing);
+        Assert.Empty(decoded.Values);
+        Assert.False(default(DomEvent).IsComposing);
+        Assert.Empty(default(DomEvent).Values);
+    }
+
+    [Fact]
+    public void A_row_events_input_data_is_read_after_its_header()
+    {
+        // A row's events arrive with the row's first node id and the listener's slot (5 bytes) before the payload.
+        var payload = new DomEvent("change", "b") { Values = new[] { "b", "ç" } }.Encode();
+        var withHeader = new byte[5 + payload.Length];
+        payload.CopyTo(withHeader, 5);
+
+        var e = DomEvent.Decode("change", withHeader, 5);
+
+        Assert.Equal("b", e.Value);
+        Assert.Equal(new[] { "b", "ç" }, e.Values);
+    }
+
     // ---- IME composition ----
 
     [Fact]

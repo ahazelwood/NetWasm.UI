@@ -15,6 +15,8 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<Fruit> favourite = new(Fruits[1]);
     private readonly Signal<IReadOnlyList<Fruit>> basket = new(new[] { Fruits[0], Fruits[2] });
     private readonly Signal<string> name = new("");
+    private readonly Signal<string> late = new("Kiwi");
+    private readonly Signal<IReadOnlyList<string>> lateOptions = new(System.Array.Empty<string>());
     private readonly Signal<string> note = new("Hello");
     private readonly Signal<string> item = new("Milk");
     private readonly Signal<string> datum = new("Seven");
@@ -29,6 +31,11 @@ public sealed class ModelBindingDemo : Component
             Html.Select(Id("favourite"), Spread(BindSelect<Fruit>(favourite, () => Fruits, f => f.Name)),
                 Each(() => Fruits, f => f.Name, f => Option(Value(f.Name), f.Emoji + " " + f.Name))),
             Span(Id("favourite-picked"), Text(() => favourite.Value.Name)),
+            // Its options come in a later update than its value, when the button is clicked.
+            Html.Select(Id("late"), Spread(BindSelect<string>(late, () => lateOptions.Value, s => s)),
+                Each(() => lateOptions.Value, s => s, s => Option(Value(s), s))),
+            Button(Id("late-add"), Type("button"), "Add options",
+                OnClick(() => lateOptions.Value = new[] { "Apple", "Kiwi", "Plum" })),
             Html.Select(Id("basket"), Spread(BindMultiple<Fruit>(basket, () => Fruits, f => f.Name)),
                 Each(() => Fruits, f => f.Name, f => Option(Value(f.Name), f.Name))),
             Span(Id("basket-picked"), Text(() => string.Join(",", Names(basket.Value)))),

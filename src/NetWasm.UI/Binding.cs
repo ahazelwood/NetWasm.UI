@@ -525,11 +525,12 @@ public static class Binding
             }),
             OnChange(e => Write(() =>
             {
-                var picked = pick(e.Values);
-                if (remember && picked.Length == e.Values.Count)
+                var values = e.Values;
+                var picked = pick(values);
+                if (remember && picked.Length == values.Count)
                 {
                     lastValues = picked;
-                    lastTexts = e.Values;
+                    lastTexts = values;
                 }
 
                 list.Value = picked;
