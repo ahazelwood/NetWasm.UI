@@ -352,7 +352,7 @@ public class FileBindingTests : RendererTest
     }
 
     [Fact]
-    public void Files_of_an_event_whose_listener_is_gone_are_released()
+    public void Files_of_an_event_whose_listener_is_gone_are_neither_kept_nor_released()
     {
         var show = new Signal<bool>(true);
         App.Mount(new Lambda(() => Div(When(() => show.Value, () => Div(Attr("id", "zone"), Spread(OnDropFiles(_ => { })))))), "#app");
@@ -360,10 +360,32 @@ public class FileBindingTests : RendererTest
         var handler = Dom.HandlerFor(zone, "drop");
 
         // A dropped folder is read while the zone goes away: the drop arrives for a listener that no longer exists.
+        // Nothing reads its files, so the browser drops them once the event is handled; .NET says nothing.
         show.Value = false;
         Renderer.Dispatch(handler, new DomEvent("drop") { Files = new[] { File(31, "a.txt", 1), File(32, "b.txt", 1) } }.Encode());
 
-        Assert.Equal(new[] { 31, 32 }, Dom.ReleasedFiles);
+        Assert.Empty(Dom.KeptFiles);
+        Assert.Empty(Dom.ReleasedFiles);
+    }
+
+    [Fact]
+    public void Only_files_a_handler_reads_are_kept_and_each_once()
+    {
+        var reads = 0;
+        var show = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Div(
+            Input(Attr("id", "ignored"), Type("file"), OnChange(_ => { })),
+            Input(Attr("id", "read"), Type("file"), OnChange(e => reads += e.Files.Count + e.Files.Count)))))), "#app");
+
+        Pick(Dom.Query("input", n => n.Attributes["id"] == "ignored")!, File(41, "a.txt", 1));
+        Assert.Empty(Dom.KeptFiles);
+
+        Pick(Dom.Query("input", n => n.Attributes["id"] == "read")!, File(42, "b.txt", 1), File(43, "c.txt", 1));
+        Assert.Equal(4, reads);
+        Assert.Equal(new[] { 42, 43 }, Dom.KeptFiles);
+
+        show.Value = false;
+        Assert.Equal(new[] { 42, 43 }, Dom.ReleasedFiles.OrderBy(id => id));
     }
 
     [Fact]
@@ -505,7 +527,7 @@ public class FileBindingTests : RendererTest
         var taken = new List<string>();
         var (zone, button, _) = MountZone(new DropZone
         {
-            Paste = true,
+            AllowPaste = true,
             Disabled = new Prop<bool>(() => disabled.Value),
             OnFiles = files => taken.AddRange(files.Select(f => f.Name)),
         });

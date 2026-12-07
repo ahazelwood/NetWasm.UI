@@ -220,9 +220,18 @@ public readonly struct DomEvent
     /// The files of the event: those picked in an <c>&lt;input type="file"&gt;</c> (<c>input</c> and <c>change</c>),
     /// dropped (<c>drop</c>) or pasted (<c>paste</c>). Empty for other events, and when no file came with it.
     /// </summary>
-    public IReadOnlyList<BrowserFile> Files { get => files ?? Array.Empty<BrowserFile>(); init => files = value; }
+    /// <remarks>
+    /// Read it in the handler, before any <c>await</c>: the browser holds an event's files while the event is handled,
+    /// and keeps the ones read then for the scope of the handler (see <see cref="BrowserFile"/>). Files read later
+    /// still have their details, but the browser has let them go.
+    /// </remarks>
+    public IReadOnlyList<BrowserFile> Files { get => files?.Read() ?? Array.Empty<BrowserFile>(); init => files = new EventFiles(value); }
 
-    private readonly IReadOnlyList<BrowserFile>? files;
+    // Decoded on first read, so an app that never reads files carries no file decoding.
+    private readonly EventFiles? files;
+
+    // Decode sets the payload's files through this.
+    private EventFiles? FileSource { init => files = value; }
 
     /// <summary>
     /// True when the event can carry files and does: a file input's <c>input</c> or <c>change</c> (even with its
@@ -268,7 +277,7 @@ public readonly struct DomEvent
         int targetId = 0, relatedTargetId = 0;
         string newState = string.Empty, pointerType = string.Empty;
         InputData? input = null;
-        BrowserFile[]? files = null;
+        EventFiles? files = null;
         var filesCut = false;
         if (pos < payload.Length)
         {
@@ -282,7 +291,7 @@ public readonly struct DomEvent
 
             if (pos < payload.Length)
             {
-                // Input data: IsComposing and Values are read from it when they are. Files come after the values.
+                // Input data: IsComposing and Values are read from it when they are.
                 var inputFlags = payload[pos];
                 if ((inputFlags & (ComposingFlag | ValuesFlag)) != 0)
                 {
@@ -290,23 +299,11 @@ public readonly struct DomEvent
                 }
 
                 filesCut = (inputFlags & FilesCutFlag) != 0;
+
+                // The files come after the values. Both are read from here when the app asks for them.
                 if ((inputFlags & FilesFlag) != 0)
                 {
-                    pos = AfterValues(payload, pos);
-                    files = new BrowserFile[ReadInt(payload, ref pos)];
-                    for (var i = 0; i < files.Length; i++)
-                    {
-                        var id = ReadInt(payload, ref pos);
-                        var size = ReadDouble(payload, ref pos);
-                        var modified = ReadDouble(payload, ref pos);
-                        var name = ReadString(payload, ref pos);
-                        var contentType = ReadString(payload, ref pos);
-                        var path = ReadString(payload, ref pos);
-                        files[i] = new BrowserFile(name, (long)size, contentType, FromUnixMilliseconds(modified), path)
-                        {
-                            Id = id,
-                        };
-                    }
+                    files = new EventFiles(payload, pos);
                 }
             }
         }
@@ -326,7 +323,7 @@ public readonly struct DomEvent
             RelatedTargetId = relatedTargetId,
             State = (object?)input ?? (newState.Length > 0 ? newState : null),
             PointerType = pointerType,
-            Files = files!,
+            FileSource = files,
             FilesCut = filesCut,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
@@ -336,13 +333,15 @@ public readonly struct DomEvent
     /// <summary>Encodes this event in the wire format. Used by tests and fake hosts; the browser encodes in JS.</summary>
     public byte[] Encode()
     {
+        // Encoding an event (tests do, to send it through the payload path) reads its files.
+        var fileList = files is null ? null : Files;
         var keyBytes = Encoding.UTF8.GetBytes(Key);
         var valueBytes = Encoding.UTF8.GetBytes(Value);
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
         var values = Input?.Read().Values;
         var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0)
-            | (files is not null ? FilesFlag : 0) | (FilesCut ? FilesCutFlag : 0));
+            | (fileList is not null ? FilesFlag : 0) | (FilesCut ? FilesCutFlag : 0));
         var valueList = new byte[values?.Count ?? 0][];
         var valuesLength = 0;
         for (var i = 0; i < valueList.Length; i++)
@@ -352,15 +351,15 @@ public readonly struct DomEvent
         }
 
         // Each file: id, size and date (8 bytes each), then its name, type and relative path.
-        var fileNames = new byte[files?.Count ?? 0][];
+        var fileNames = new byte[fileList?.Count ?? 0][];
         var fileTypes = new byte[fileNames.Length][];
         var filePaths = new byte[fileNames.Length][];
         var filesLength = 0;
         for (var i = 0; i < fileNames.Length; i++)
         {
-            fileNames[i] = Encoding.UTF8.GetBytes(files![i].Name);
-            fileTypes[i] = Encoding.UTF8.GetBytes(files[i].ContentType ?? string.Empty);
-            filePaths[i] = Encoding.UTF8.GetBytes(files[i].RelativePath);
+            fileNames[i] = Encoding.UTF8.GetBytes(fileList![i].Name);
+            fileTypes[i] = Encoding.UTF8.GetBytes(fileList[i].ContentType ?? string.Empty);
+            filePaths[i] = Encoding.UTF8.GetBytes(fileList[i].RelativePath);
             filesLength += 4 + 8 + 8 + 4 + fileNames[i].Length + 4 + fileTypes[i].Length + 4 + filePaths[i].Length;
         }
 
@@ -372,7 +371,7 @@ public readonly struct DomEvent
         var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
             + (extended ? 4 * 3 + stateBytes.Length + (pointer ? 4 + pointerBytes.Length : 0) : 0)
             + (inputFlags != 0 ? 1 + 4 + valuesLength : 0)
-            + (files is not null ? 4 + filesLength : 0)];
+            + (fileList is not null ? 4 + filesLength : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -410,14 +409,14 @@ public readonly struct DomEvent
                     pos += valueList[i].Length;
                 }
 
-                if (files is not null)
+                if (fileList is not null)
                 {
-                    WriteInt(bytes, ref pos, files.Count);
-                    for (var i = 0; i < files.Count; i++)
+                    WriteInt(bytes, ref pos, fileList.Count);
+                    for (var i = 0; i < fileList.Count; i++)
                     {
-                        WriteInt(bytes, ref pos, files[i].Id);
-                        WriteDouble(bytes, ref pos, files[i].Size);
-                        WriteDouble(bytes, ref pos, ToUnixMilliseconds(files[i].LastModified));
+                        WriteInt(bytes, ref pos, fileList[i].Id);
+                        WriteDouble(bytes, ref pos, fileList[i].Size);
+                        WriteDouble(bytes, ref pos, ToUnixMilliseconds(fileList[i].LastModified));
                         WriteBytes(bytes, ref pos, fileNames[i]);
                         WriteBytes(bytes, ref pos, fileTypes[i]);
                         WriteBytes(bytes, ref pos, filePaths[i]);
@@ -491,6 +490,53 @@ public readonly struct DomEvent
 
     private static double ToUnixMilliseconds(DateTimeOffset? date) =>
         date is { } d ? d.ToUnixTimeMilliseconds() : double.NaN;
+
+    // The files of an event, read from its payload the first time the app asks (DomEvent.Files), or given in code. Only
+    // Files reaches Read, so the decoding below, BrowserFile and its release are trimmed from an app that never reads
+    // files. Shared by the copies of the DomEvent struct, so the files are decoded and kept once.
+    private sealed class EventFiles
+    {
+        private readonly byte[]? payload;
+        private readonly int start;
+        private IReadOnlyList<BrowserFile>? list;
+
+        public EventFiles(byte[] payload, int start)
+        {
+            this.payload = payload;
+            this.start = start;
+        }
+
+        public EventFiles(IReadOnlyList<BrowserFile>? list) => this.list = list ?? Array.Empty<BrowserFile>();
+
+        public IReadOnlyList<BrowserFile> Read()
+        {
+            if (list is null)
+            {
+                // start is where the input data starts: the files follow its values.
+                var pos = AfterValues(payload!, start);
+                var files = new BrowserFile[ReadInt(payload!, ref pos)];
+                for (var i = 0; i < files.Length; i++)
+                {
+                    var id = ReadInt(payload!, ref pos);
+                    var size = ReadDouble(payload!, ref pos);
+                    var modified = ReadDouble(payload!, ref pos);
+                    var name = ReadString(payload!, ref pos);
+                    var contentType = ReadString(payload!, ref pos);
+                    var path = ReadString(payload!, ref pos);
+                    files[i] = new BrowserFile(name, (long)size, contentType, FromUnixMilliseconds(modified), path)
+                    {
+                        Id = id,
+                    };
+                }
+
+                // The browser holds the event's files only while it is handled: keep them for the handler's scope.
+                BrowserFile.Keep(files, Reactive.Tracker.HandlerOwner);
+                list = files;
+            }
+
+            return list;
+        }
+    }
 
     private static void WriteInt(byte[] b, ref int pos, int value)
     {

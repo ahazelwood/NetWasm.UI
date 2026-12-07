@@ -342,7 +342,7 @@ otherwise), for styling. `Accept` steers the picker, `Multiple = false` takes on
 `MaxFiles` with `OnTooMany` caps a batch of any kind:
 
 ```html
-<DropZone Accept="image/*" MaxFiles="@(20)" Paste="@true" OnFiles="@Add" OnTooMany="@Warn" class="drop">
+<DropZone Accept="image/*" MaxFiles="@(20)" AllowPaste="@true" OnFiles="@Add" OnTooMany="@Warn" class="drop">
     Drop images here, or
     <template slot="Browse">choose them</template>
 </DropZone>
@@ -366,6 +366,13 @@ The file's contents stay in the browser; a `BrowserFile` names it. The browser l
 component (or row) that received it is disposed, so keep a `BrowserFile` no longer than that. A page
 that lives long and takes many files, such as pasted screenshots, can let one go sooner with
 `file.Release()`.
+
+In a handler of your own, read `e.Files` before any `await`. The browser holds an event's files
+while the event is handled and keeps the ones read then; a file first read after an `await` still
+has its name and size, but the browser has already let it go. The binders, `OnDropFiles`,
+`OnPasteFiles` and `DropZone` read the files at once. An app that never reads `Files` doesn't carry
+the file code.
+
 Reading a file's contents, previews and uploads are not part of this yet.
 
 ## Validators

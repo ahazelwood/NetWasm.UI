@@ -46,6 +46,8 @@ public enum Op : byte
                             // now and when options are added or change later in the batch)
     ReleaseFile = 33,     // fileId             (drops one reference to a file an event reported (see BrowserFile);
                           // the host forgets the file when none is left)
+    KeepFile = 34,        // fileId             (adds one: .NET read the file from an event, which holds its files only
+                          // while it is handled; see BrowserFile)
 }
 
 /// <summary>The target of <see cref="Op.AddGlobalListener"/>.</summary>

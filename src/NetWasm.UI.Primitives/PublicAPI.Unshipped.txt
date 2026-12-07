@@ -2,6 +2,8 @@
 NetWasm.UI.Primitives.DropZone
 NetWasm.UI.Primitives.DropZone.Accept.get -> string?
 NetWasm.UI.Primitives.DropZone.Accept.set -> void
+NetWasm.UI.Primitives.DropZone.AllowPaste.get -> bool
+NetWasm.UI.Primitives.DropZone.AllowPaste.set -> void
 NetWasm.UI.Primitives.DropZone.Browse.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.DropZone.Browse.set -> void
 NetWasm.UI.Primitives.DropZone.ChildContent.get -> NetWasm.UI.Slot?
@@ -17,5 +19,3 @@ NetWasm.UI.Primitives.DropZone.OnFiles.get -> System.Action<System.Collections.G
 NetWasm.UI.Primitives.DropZone.OnFiles.set -> void
 NetWasm.UI.Primitives.DropZone.OnTooMany.get -> System.Action?
 NetWasm.UI.Primitives.DropZone.OnTooMany.set -> void
-NetWasm.UI.Primitives.DropZone.Paste.get -> bool
-NetWasm.UI.Primitives.DropZone.Paste.set -> void

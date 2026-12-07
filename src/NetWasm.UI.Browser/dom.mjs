@@ -45,6 +45,7 @@ const OP = {
   DefineSvgTemplate: 31,
   SetSelectedValues: 32,
   ReleaseFile: 33,
+  KeepFile: 34,
 };
 
 const FLAG_PREVENT_DEFAULT = 1;
@@ -452,10 +453,11 @@ export function createDomHost(options = {}) {
   // True until the first mount when the page has server-rendered or prerendered HTML: their hydrate.js is loaded.
   let hydrating = typeof globalThis.__nwuiHydrate === "function";
 
-  // Files events reported to .NET (NetWasm.UI.BrowserFile): .NET names a file by its id here, and the File stays in
-  // this table until .NET releases it (OP.ReleaseFile, when the scope that received it is disposed). The same File
-  // keeps its id while it is held, however many events report it (input then change); each delivery of an event
-  // counts one reference, and .NET releases each one.
+  // Files events reported to .NET (NetWasm.UI.BrowserFile): .NET names a file by its id here. An event holds its
+  // files while .NET handles it; .NET keeps the ones it reads (OP.KeepFile, one reference per BrowserFile) and
+  // releases each later (OP.ReleaseFile, when the scope that read it is disposed). A file no handler read is dropped
+  // once the event is handled, so an app that never reads files holds none. The same File keeps its id while it is
+  // held, however many events report it (input then change).
   /** @type {Map<number, { file: File, refs: number }>} */
   const files = new Map();
   /** @type {WeakMap<File, number>} */
@@ -492,15 +494,25 @@ export function createDomHost(options = {}) {
   const pending = [];
 
   function send(handlerId, payload, e) {
-    // Each delivery of a payload with files decodes into its own BrowserFile objects, each released once.
+    // The event holds its files until it is delivered (see deliver), also while it waits in `pending`.
     if (payload.fileIds) for (const id of payload.fileIds) { const f = files.get(id); if (f) f.refs++; }
     if (applying) { pending.push(handlerId, payload); return; }
     const previous = dispatching;
     dispatching = e ?? previous;
     try {
-      dispatch?.(handlerId, payload);
+      deliver(handlerId, payload);
     } finally {
       dispatching = previous;
+    }
+  }
+
+  // Hands the event to .NET, then lets go of the event's hold on its files: the ones a handler read were kept
+  // (OP.KeepFile arrives in the batch .NET applies while handling the event), and the rest go.
+  function deliver(handlerId, payload) {
+    try {
+      dispatch?.(handlerId, payload);
+    } finally {
+      if (payload.fileIds) for (const id of payload.fileIds) releaseFile(id);
     }
   }
 
@@ -1029,6 +1041,11 @@ export function createDomHost(options = {}) {
           releaseFile(r.i32());
           break;
         }
+        case OP.KeepFile: {
+          const entry = files.get(r.i32());
+          if (entry) entry.refs++;
+          break;
+        }
         case OP.SetSelectedValues: {
           // Only the binders send it, and they bring binding.mjs.
           binding.select(node(r.i32()), r);
@@ -1120,7 +1137,7 @@ export function createDomHost(options = {}) {
         while (pending.length > 0) {
           const handlerId = pending.shift();
           const payload = pending.shift();
-          dispatch?.(handlerId, payload);
+          deliver(handlerId, payload);
         }
         if (!rendered) {
           rendered = true;

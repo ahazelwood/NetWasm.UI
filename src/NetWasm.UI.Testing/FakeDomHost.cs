@@ -133,6 +133,9 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
 
     /// <summary>The ids of the browser files the app released (Op.ReleaseFile), in order; see <see cref="BrowserFile"/>.</summary>
     public List<int> ReleasedFiles { get; } = new();
+
+    /// <summary>The ids of the browser files the app kept (Op.KeepFile: it read them from an event), in order.</summary>
+    public List<int> KeptFiles { get; } = new();
     public int BatchCount { get; private set; }
 
     /// <summary>Document/window listeners by handler id.</summary>
@@ -409,6 +412,13 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
                     var fileId = ReadInt(ops, ref pos);
                     ReleasedFiles.Add(fileId);
                     Log.Add(("ReleaseFile", $"{fileId}"));
+                    break;
+                }
+                case Op.KeepFile:
+                {
+                    var fileId = ReadInt(ops, ref pos);
+                    KeptFiles.Add(fileId);
+                    Log.Add(("KeepFile", $"{fileId}"));
                     break;
                 }
                 case Op.Release:

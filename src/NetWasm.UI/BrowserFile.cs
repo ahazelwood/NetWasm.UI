@@ -12,7 +12,7 @@ namespace NetWasm.UI;
 /// <remarks>
 /// <para>
 /// The browser holds on to a file while a <see cref="Scope"/> that received it is alive: the component, row or
-/// <see cref="Scope"/> whose handler or binding got the event. Once that scope is disposed the browser lets the
+/// <see cref="Scope"/> whose handler or binding read it from the event. Once that scope is disposed the browser lets the
 /// file go, so keep a <see cref="BrowserFile"/> only as long as the component that received it.
 /// </para>
 /// <para>
@@ -71,8 +71,8 @@ public sealed class BrowserFile
     /// </summary>
     internal int Id { get; init; }
 
-    // Adopted: a scope releases the file when it is disposed. Released: the host was told to let the file go.
-    private bool adopted;
+    // Kept: the host holds a reference to the file for this object (see Keep). Released: that reference was dropped.
+    private bool kept;
     private bool released;
 
     /// <summary>
@@ -83,7 +83,7 @@ public sealed class BrowserFile
     /// </summary>
     public void Release()
     {
-        if (Id == 0 || released)
+        if (!kept || released)
         {
             return;
         }
@@ -96,41 +96,15 @@ public sealed class BrowserFile
     }
 
     /// <summary>
-    /// Ties the browser files of an event to <paramref name="owner"/>: when that scope is disposed, the host is told
-    /// to let them go. Called when an event is dispatched, with the scope of the listener or row that handles it.
-    /// A file no scope receives (an app-wide listener) stays until <see cref="Release"/> or the end of the page.
+    /// Keeps the browser files an event reported, which the host otherwise drops once the event is handled, and ties
+    /// them to <paramref name="owner"/>: when that scope is disposed, the host is told to let them go. Called when the
+    /// app first reads <see cref="DomEvent.Files"/>, with the scope of the listener or row handling the event. Files
+    /// read outside a handler (an app-wide listener has no scope) are kept until <see cref="Release"/> or the end of
+    /// the page; files read for a scope already disposed are not kept.
     /// </summary>
-    internal static void Adopt(DomEvent e, Scope? owner)
+    internal static void Keep(BrowserFile[] files, Scope? owner)
     {
-        var files = e.Files;
-        if (files.Count == 0 || owner is null || owner.IsDisposed)
-        {
-            return;
-        }
-
-        foreach (var file in files)
-        {
-            if (file.Id != 0 && !file.adopted)
-            {
-                file.adopted = true;
-                owner.Register(new Releaser(file));
-            }
-        }
-    }
-
-    /// <summary>
-    /// Releases the files of an event that reached no handler (its listener or row was removed while the event was on
-    /// its way, as a dropped folder is read): the host counted a reference for each, and nothing else will release it.
-    /// </summary>
-    internal static void ReleaseUnclaimed(byte[] payload, int start)
-    {
-        if (payload.Length <= start)
-        {
-            return;
-        }
-
-        var files = DomEvent.Decode(string.Empty, payload, start).Files;
-        if (files.Count == 0)
+        if (files.Length == 0 || owner is { IsDisposed: true })
         {
             return;
         }
@@ -139,7 +113,12 @@ public sealed class BrowserFile
         {
             foreach (var file in files)
             {
-                file.Release();
+                if (file.Id != 0)
+                {
+                    file.kept = true;
+                    Renderer.KeepFile(file.Id);
+                    owner?.Register(new Releaser(file));
+                }
             }
         });
     }

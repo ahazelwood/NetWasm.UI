@@ -8,6 +8,7 @@ NetWasm.UI.BrowserFile.RelativePath.get -> string!
 NetWasm.UI.BrowserFile.Release() -> void
 NetWasm.UI.BrowserFile.Size.get -> long
 NetWasm.UI.Dom.ListenerFlags.PreventDefaultFiles = 32 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.Dom.Op.KeepFile = 34 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.ReleaseFile = 33 -> NetWasm.UI.Dom.Op
 NetWasm.UI.DomEvent.Files.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!
 NetWasm.UI.DomEvent.Files.init -> void

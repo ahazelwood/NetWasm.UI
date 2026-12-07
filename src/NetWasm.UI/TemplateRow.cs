@@ -74,8 +74,6 @@ public sealed class TemplateRow : Effect
         Tracker.HandlerOwner = Owner;
         try
         {
-            // Files the event reported stay in the browser while the row's scope lives.
-            BrowserFile.Adopt(e, Owner);
             bindings.Handle(this, slot, e);
         }
         catch (Exception ex)

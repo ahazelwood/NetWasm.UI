@@ -13,7 +13,7 @@ namespace NetWasm.UI.Primitives;
 /// app or a design system.
 /// </summary>
 /// <remarks>
-/// Dropped, picked and (with <see cref="Paste"/>) pasted files all reach <see cref="OnFiles"/>, so the app handles
+/// Dropped, picked and (with <see cref="AllowPaste"/>) pasted files all reach <see cref="OnFiles"/>, so the app handles
 /// them in one place. <see cref="Accept"/> filters the picker but not drops or pastes, which the browser doesn't
 /// filter: check the files, for example with <c>Validators.Accept</c>. A dropped folder is read for the files it
 /// holds (see <see cref="BrowserFile.RelativePath"/>).
@@ -42,7 +42,7 @@ public sealed class DropZone : Component
     public Action? OnTooMany { get; set; }
 
     /// <summary>Whether files pasted while focus is in the zone (on the button, for example) are taken too.</summary>
-    public bool Paste { get; set; }
+    public bool AllowPaste { get; set; }
 
     /// <summary>Disables the zone: drops, pastes and the button do nothing.</summary>
     public Prop<bool> Disabled { get; set; } = false;
@@ -142,7 +142,7 @@ public sealed class DropZone : Component
                 }
             }, max)),
         };
-        if (Paste)
+        if (AllowPaste)
         {
             zone.Add(Spread(OnPasteFiles(files => Take(files))));
         }

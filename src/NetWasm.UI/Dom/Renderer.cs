@@ -285,6 +285,13 @@ public static class Renderer
         batch.Int(fileId);
     }
 
+    /// <summary>Has the host keep a browser file an event reported, past the event (see <see cref="BrowserFile"/>).</summary>
+    internal static void KeepFile(int fileId)
+    {
+        batch.Op(Op.KeepFile);
+        batch.Int(fileId);
+    }
+
     internal static void Release(int id)
     {
         batch.Op(Op.Release);
@@ -473,10 +480,6 @@ public static class Renderer
                 {
                     row.Handle(payload[4], DomEvent.Decode(row.ListenerEvent(payload[4]), payload, 5));
                 }
-                else
-                {
-                    BrowserFile.ReleaseUnclaimed(payload, 5);
-                }
             }
 
             return;
@@ -484,7 +487,6 @@ public static class Renderer
 
         if (!handlers.TryGetValue(handlerId, out var listener))
         {
-            BrowserFile.ReleaseUnclaimed(payload, 0);
             return;
         }
 
@@ -521,8 +523,6 @@ public static class Renderer
         Tracker.HandlerOwner = listener.Owner;
         try
         {
-            // Files the event reported stay in the browser while the listener's scope lives.
-            BrowserFile.Adopt(e, listener.Owner);
             listener.Invoke(e);
         }
         catch (Exception ex)
