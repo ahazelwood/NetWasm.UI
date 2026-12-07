@@ -57,9 +57,9 @@ public sealed class Context<T>
         var scope = Scope.Current ?? throw new InvalidOperationException(
             $"Provide({Name}) must be called while building a component (there is no current scope).");
 
-        // A delegate rather than the signal itself: Use then calls a delegate, so apps that never provide a signal
-        // don't compile IReadOnlySignal<T>.Value for every context type they use.
-        scope.SetContext(this, new Live(() => value.Value));
+        // Wrapped rather than stored as is: Use checks for the non-generic LiveContext and makes one virtual call, so
+        // apps that never provide a signal don't compile a signal read (or a Func<T> call) for every context type.
+        scope.SetContext(this, new Live(value));
     }
 
     /// <summary>
@@ -100,15 +100,26 @@ public sealed class Context<T>
         return false;
     }
 
-    private static T Read(object? value) => value is Live live ? live.Get() : (T)value!;
+    private static T Read(object? value) => value is LiveContext live ? (T)live.Get()! : (T)value!;
 
     /// <summary>What <see cref="Provide(IReadOnlySignal{T})"/> stores: reads the signal when the context is used.</summary>
-    private sealed class Live
+    private sealed class Live : LiveContext
     {
-        public Live(Func<T> get) => Get = get;
+        private readonly IReadOnlySignal<T> signal;
 
-        public Func<T> Get { get; }
+        public Live(IReadOnlySignal<T> signal) => this.signal = signal;
+
+        internal override object? Get() => signal.Value;
     }
 
     public override string ToString() => $"Context<{Name}>";
+}
+
+/// <summary>
+/// A context value provided as a signal (see <see cref="Context{T}.Provide(IReadOnlySignal{T})"/>). Not generic, so the
+/// check in <c>Use</c> costs the same type test for every context type, and only apps that provide a signal compile a read.
+/// </summary>
+internal abstract class LiveContext
+{
+    internal abstract object? Get();
 }

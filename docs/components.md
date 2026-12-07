@@ -375,7 +375,8 @@ new Effect(() => { if (open.Value) dialog.ShowModal(); else dialog.Close(); });
 
 **Document and window listeners.** `OnDocument(event, handler, flags, within)` and
 `OnWindow(…)` listen outside the component and are removed with the current component or effect
-run. Inside an effect, that gives "listen only while open". With `within`, the handler gets
+run. Their handler looks up `Use` and `Inject` from that component, also when added from an effect,
+`OnMount` or an event handler. Inside an effect, that gives "listen only while open". With `within`, the handler gets
 `e.Inside` (the target is inside that element) and `e.RelatedInside`:
 
 ```csharp

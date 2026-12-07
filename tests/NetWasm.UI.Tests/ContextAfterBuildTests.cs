@@ -114,6 +114,102 @@ public class ContextAfterBuildTests : RendererTest
         Assert.Equal("<div><strong>yes</strong><!----></div>", Dom.Html);
     }
 
+    // Two siblings, each with its own Theme and IApi: A subscribes, B publishes. A's handler must resolve from A.
+    private static Component Provider(string name, Func<Node> body) => new Lambda(() =>
+    {
+        Provide(Theme, name);
+        Provide(new Services().Add<IApi>(new Api(name)));
+        return body();
+    });
+
+    [Fact]
+    public void A_channel_handler_resolves_from_the_subscriber_not_the_publisher()
+    {
+        var channel = new EventChannel<int>();
+        var seen = new List<string>();
+        App.Mount(new Lambda(() => Div(
+            Provider("a", () =>
+            {
+                channel.Subscribe(_ => seen.Add(Use(Theme) + "/" + Inject<IApi>().Name));
+                return Span();
+            }),
+            Provider("b", () => Button(OnClick(() => channel.Publish(1)))))), "#app");
+
+        Fire(Dom.Query("button")!, "click");
+
+        Assert.Equal(new[] { "a/a" }, seen);
+    }
+
+    [Fact]
+    public void A_callback_prop_resolves_from_the_component_that_invokes_it()
+    {
+        // As documented: a callback passed down from "a" and invoked from "b"'s click handler sees "b".
+        string? seen = null;
+        Action pick = () => seen = Use(Theme);
+        App.Mount(Provider("a", () => Div(Provider("b", () => Button(OnClick(() => pick()))))), "#app");
+
+        Fire(Dom.Query("button")!, "click");
+
+        Assert.Equal("b", seen);
+    }
+
+    [Fact]
+    public void A_channel_handler_subscribed_in_an_effect_resolves_from_the_effect_scope()
+    {
+        var channel = new EventChannel<int>();
+        var seen = new List<string>();
+        App.Mount(new Lambda(() => Div(
+            Provider("a", () =>
+            {
+                _ = new Effect(() => channel.Subscribe(_ => seen.Add(Use(Theme))));
+                return Span();
+            }),
+            Provider("b", () => Button(OnClick(() => channel.Publish(1)))))), "#app");
+
+        Fire(Dom.Query("button")!, "click");
+
+        Assert.Equal(new[] { "a" }, seen);
+    }
+
+    [Fact]
+    public void A_channel_handler_resolves_from_the_subscriber_when_published_during_a_build()
+    {
+        var channel = new EventChannel<int>();
+        var seen = new List<string>();
+        App.Mount(new Lambda(() => Div(
+            Provider("a", () =>
+            {
+                channel.Subscribe(_ => seen.Add(Use(Theme)));
+                return Span();
+            }),
+            Provider("b", () =>
+            {
+                // Published while B builds: B's build scope must not leak into A's handler.
+                channel.Publish(1);
+                return Span();
+            }))), "#app");
+
+        Assert.Equal(new[] { "a" }, seen);
+    }
+
+    [Fact]
+    public void A_channel_handler_subscribed_outside_any_scope_does_not_see_the_publisher_context()
+    {
+        var channel = new EventChannel<int>();
+        bool? provided = null;
+        string? theme = null;
+
+        // A service-style subscription: made outside any scope, so it has no context of its own.
+        using var subscription = channel.Subscribe(message => provided = TryUse(Theme, out theme));
+        App.Mount(Provider("b", () => Button(OnClick(() => channel.Publish(1)))), "#app");
+
+        Fire(Dom.Query("button")!, "click");
+
+        // Nothing provided where it subscribed: the default, not the publisher's "b".
+        Assert.False(provided);
+        Assert.Equal("light", theme);
+    }
+
     [Fact]
     public void Use_outside_any_scope_still_throws()
     {

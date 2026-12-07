@@ -58,7 +58,22 @@ public sealed class Scope : IDisposable
     /// Inside a <see cref="Computed{T}"/> being evaluated there is no scope to look in: computeds don't keep their
     /// creator's scope, to save a field on each of them.
     /// </remarks>
-    internal static Scope? ForLookup => Tracker.CurrentOwner ?? (Tracker.Current as Effect)?.Owner ?? Tracker.HandlerOwner;
+    internal static Scope? ForLookup
+    {
+        get
+        {
+            // The handler's scope counts only outside any computation, or in an effect that has no owner of its own
+            // (one created in that handler, on its first run: the scheduler clears HandlerOwner for re-runs). A Computed
+            // is cached and shared, so whichever handler reads it first must not decide what every later reader gets.
+            // (current == effect: no computation, or an effect; one type check keeps this small.)
+            var current = Tracker.Current;
+            var effect = current as Effect;
+            var scope = Tracker.CurrentOwner ?? effect?.Owner ?? (current == effect ? Tracker.HandlerOwner : null);
+
+            // A disposed scope has dropped its own values: looking past it would find a value it shadowed.
+            return scope is { IsDisposed: true } ? null : scope;
+        }
+    }
 
     public Scope? Parent { get; }
 

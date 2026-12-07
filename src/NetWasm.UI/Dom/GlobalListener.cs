@@ -27,7 +27,9 @@ internal sealed class GlobalListener : IDisposable
             throw new ArgumentNullException(nameof(handler));
         }
 
-        var listener = new UI.Listener(eventName, handler, flags) { Owner = Tracker.CurrentOwner };
+        // The handler runs in the scope it was added from (for Use, Inject and error boundaries), as for Html.After: the
+        // component being built, the scope that created the running effect, or the running handler's or OnMount's scope.
+        var listener = new UI.Listener(eventName, handler, flags) { Owner = Scope.ForLookup };
         var result = new GlobalListener();
         result.handlerId = Renderer.AddGlobalListener(target, listener, flags, within?.Id ?? 0);
         result.Own();
@@ -46,7 +48,7 @@ internal sealed class GlobalListener : IDisposable
             throw new ArgumentNullException(nameof(handler));
         }
 
-        var listener = new UI.Listener("resize", () => handler(element.GetRect())) { Owner = Tracker.CurrentOwner };
+        var listener = new UI.Listener("resize", () => handler(element.GetRect())) { Owner = Scope.ForLookup };
         var result = new GlobalListener();
         result.handlerId = Renderer.ObserveResize(element.Id, listener);
         result.Own();

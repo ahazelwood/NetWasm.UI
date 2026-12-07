@@ -171,6 +171,11 @@ var count = Use(AppState.Context).Count;
 - `Use` works while building, in reactive lambdas and effects created there, in event handlers and
   in `OnMount`: each looks from the scope it was created in. It doesn't work inside a `Computed`
   (which belongs to no scope) or after an `await`; read the context first and keep it in a local.
+  An `OnCleanup` callback sees no handler's context either (another component may be the one
+  removing it), and nothing resolves from a scope that has been disposed.
+- A callback prop (`OnPick = x => Use(Ctx)`) runs in the scope of the handler that invokes it, so `Use`
+  resolves from the component that raises the event, not from where the lambda was written. To read
+  the writer's context, call `Use` while building and capture the value in a local.
 - `Provide(ctx, signal)` provides a value that can change: `Use` returns its current value, so a
   reactive lambda that calls `Use` follows it. Only the provider can change it (pass the signal as
   an `IReadOnlySignal<T>`).
@@ -218,9 +223,12 @@ Inject<ChatEvents>().Received.Subscribe(m => toast.Value = m.Text);
   handlers read.
 - A handler that throws goes to the error boundary of the component that subscribed (then
   `App.OnError`). The other handlers still run.
+- A handler runs in the scope it subscribed in (the component, or the scope of the effect or event
+  handler that subscribed): `Use` and `Inject` resolve from the subscriber, never from the publisher.
+  A subscription made outside any scope, in a service, sees no context.
 - Called while building, the subscription ends with the component, `When` branch or `Each` row;
-  inside an `Effect`, before its next run. Elsewhere, such as in a service, dispose the
-  `IDisposable` that `Subscribe` returns.
+  inside an `Effect`, before its next run; in an event handler, when that handler's component goes.
+  Elsewhere, such as in a service, dispose the `IDisposable` that `Subscribe` returns.
 - A handler that unsubscribes during a `Publish` is skipped; one that subscribes gets the next
   message. A `Publish` inside a handler runs its handlers right away.
 

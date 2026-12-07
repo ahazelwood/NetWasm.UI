@@ -47,14 +47,9 @@ public class Effect : Computation
         cleanups = null;
         for (var i = list.Count - 1; i >= 0; i--)
         {
-            try
-            {
-                Tracker.Untracked(list[i]);
-            }
-            catch (Exception ex)
-            {
-                ErrorHandling.Report(ex, null);
-            }
+            // Untracked, errors reported, and with no event handler's scope: the effect may be disposed from another
+            // component's handler, and its cleanups must not look context or services up there.
+            Lifecycle.Invoke(list[i], null);
         }
     }
 

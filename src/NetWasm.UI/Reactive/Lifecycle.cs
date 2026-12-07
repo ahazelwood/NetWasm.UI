@@ -35,24 +35,35 @@ public static class Lifecycle
         {
             if (scope is null || !scope.IsDisposed)
             {
-                // Like an event handler, the callback looks up context and services from the scope that registered
-                // it, so Use and Inject work here too.
-                var previous = Tracker.HandlerOwner;
-                Tracker.HandlerOwner = scope;
-                try
-                {
-                    Tracker.Untracked(callback);
-                }
-                catch (Exception ex)
-                {
-                    ErrorHandling.Report(ex, scope);
-                }
-                finally
-                {
-                    Tracker.HandlerOwner = previous;
-                }
+                // With the scope that registered it as the handler owner, so Use and Inject work here as in an event
+                // handler, and errors go to that scope's boundary.
+                Invoke(callback, scope);
             }
         });
+    }
+
+    /// <summary>
+    /// Runs a callback that user code registered (a timer, <c>OnMount</c>, a cleanup) as one batched, untracked update,
+    /// with <paramref name="owner"/> as the handler owner: <c>Use</c>, <c>Inject</c> and timers it starts resolve from
+    /// there (from nowhere when it is null), and an exception goes to the nearest error boundary of <paramref name="owner"/>.
+    /// One shared method rather than a try block at each call site keeps the Wasm small.
+    /// </summary>
+    internal static void Invoke(Action action, Scope? owner)
+    {
+        var previous = Tracker.HandlerOwner;
+        Tracker.HandlerOwner = owner;
+        try
+        {
+            Scheduler.Batch(() => Tracker.Untracked(action));
+        }
+        catch (Exception ex)
+        {
+            ErrorHandling.Report(ex, owner);
+        }
+        finally
+        {
+            Tracker.HandlerOwner = previous;
+        }
     }
 
     private sealed class ActionDisposable : IDisposable
@@ -67,14 +78,9 @@ public static class Lifecycle
             action = null;
             if (a is not null)
             {
-                try
-                {
-                    Tracker.Untracked(a);
-                }
-                catch (Exception ex)
-                {
-                    ErrorHandling.Report(ex, null);
-                }
+                // With no event handler's scope: the scope may be disposed from another component's handler, and the
+                // cleanup must not look context or services up there.
+                Invoke(a, null);
             }
         }
     }
