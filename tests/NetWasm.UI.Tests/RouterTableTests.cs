@@ -126,10 +126,22 @@ public class RouterTableTests : RendererTest
             Route("/", () => H1("Home")),
             Route("/docs/*", () => Section(Routes(Route("/", () => P("Docs")), inner)))))), "#app");
 
-        Assert.Equal("/edit", router.PathFor("t-own-edit"));          // not known yet: taken as top-level
+        var warnings = new List<string>();
+        DevWarnings.Handler = warnings.Add;
+        try
+        {
+            Assert.Equal("/edit", router.PathFor("t-own-edit"));          // not known yet: taken as top-level
+            Assert.Single(warnings);                                     // debug builds say so
+            Assert.Contains("children:", warnings[0]);
 
-        router.Navigate("/docs");
-        Assert.Equal("/docs/edit", router.PathFor("t-own-edit"));
+            router.Navigate("/docs");
+            Assert.Equal("/docs/edit", router.PathFor("t-own-edit"));
+            Assert.Single(warnings);
+        }
+        finally
+        {
+            DevWarnings.Handler = null;
+        }
     }
 
     [Fact]

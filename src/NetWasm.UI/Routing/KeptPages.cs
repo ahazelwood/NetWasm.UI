@@ -239,6 +239,13 @@ internal static class KeptPages
             }
         }
 
+        // And past the Routes' own limit, the page put aside longest ago, whatever its route.
+        while (list.Count > level.MaxKept)
+        {
+            list[list.Count - 1].Scope.Dispose();
+            list.RemoveAt(list.Count - 1);
+        }
+
         return true;
     }
 

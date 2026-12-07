@@ -58,6 +58,7 @@ NetWasm.UI.Routing.Router.NavigateAsync(string! to, bool replace = false) -> Sys
 NetWasm.UI.Routing.Router.PathFor(string! name, params (string! Name, string! Value)[]! values) -> string!
 NetWasm.UI.Routing.Router.Query.get -> NetWasm.UI.Reactive.IReadOnlySignal<NetWasm.UI.Routing.RouteQuery!>!
 NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
+NetWasm.UI.Routing.Routes.KeepAtMost(int count) -> NetWasm.UI.Routing.Routes!
 NetWasm.UI.Routing.Routes.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> void
 NetWasm.UI.Routing.SameLink
 NetWasm.UI.Routing.SameLink.Ignore = 0 -> NetWasm.UI.Routing.SameLink

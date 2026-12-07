@@ -266,6 +266,9 @@ public sealed class Routes : Fragment
     /// <summary>Kept pages not shown now, newest first, or null.</summary>
     internal List<KeptPage>? Kept;
 
+    /// <summary>The most pages kept here, of all routes together; see <see cref="KeepAtMost"/>.</summary>
+    internal int MaxKept = int.MaxValue;
+
     /// <summary>The activation hooks of the shown page, when it's kept.</summary>
     internal PageHooks? Hooks;
 
@@ -291,6 +294,23 @@ public sealed class Routes : Fragment
     {
         childrenOfOuter = true;
         this.notFound = notFound;
+    }
+
+    /// <summary>
+    /// Keeps at most <paramref name="count"/> pages put aside here, of all routes together. Routes still opt in with
+    /// <c>keep:</c> and their own limit; past this one, the page put aside longest ago is disposed first.
+    /// </summary>
+    /// <returns>This <see cref="Routes"/>, so it can be written <c>Routes(…).KeepAtMost(10)</c>.</returns>
+    public Routes KeepAtMost(int count)
+    {
+        if (count < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count), "count can't be negative.");
+        }
+
+        MaxKept = count;
+        KeptPages.Enable();
+        return this;
     }
 
     /// <summary><c>Routes()</c> with no routes: the current route's declared children.</summary>

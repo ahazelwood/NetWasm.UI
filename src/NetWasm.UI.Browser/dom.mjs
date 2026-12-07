@@ -1078,6 +1078,7 @@ export function scrollTo(y) { host().scrollTo?.(y); }
 export function setUnloadWarning(on) { host().setUnloadWarning?.(on); }
 export function basePath() { return host().basePath(); }
 export function devState() { return host().devState(); }
+export function consoleWarn(message) { console.warn(message); }
 export function devConnect(fn) { return host().devConnect(fn); }
 export function devPut(state) { host().devPut(state); }
 export function nodeById(id) { return host().nodeById(id); }

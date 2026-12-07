@@ -195,6 +195,35 @@ public class RouterKeptPagesTests : RendererTest
     }
 
     [Fact]
+    public void KeepAtMost_limits_the_kept_pages_of_all_routes_together()
+    {
+        var builds = new Dictionary<string, int>();
+        Node Page(string name)
+        {
+            builds[name] = builds.GetValueOrDefault(name) + 1;
+            return H1(name);
+        }
+
+        App.Mount(new Lambda(() => Div(Routes(
+            Route("/inbox", () => Page("inbox"), keep: 1),
+            Route("/a", () => Page("a"), keep: 1),
+            Route("/b", () => Page("b"), keep: 1),
+            Route("/c", () => Page("c"))).KeepAtMost(2))), "#app");
+
+        router.Navigate("/a");                    // inbox put aside
+        router.Navigate("/b");                    // a put aside
+        router.Navigate("/c");                    // b put aside: three, so inbox goes
+        router.Navigate("/a");
+        router.Navigate("/b");
+        router.Navigate("/inbox");
+
+        Assert.Equal(1, builds["a"]);
+        Assert.Equal(1, builds["b"]);
+        Assert.Equal(2, builds["inbox"]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Routes(Route("/", () => P("x"))).KeepAtMost(-1));
+    }
+
+    [Fact]
     public void Keep_cannot_be_negative()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Route("/x", () => P("x"), keep: -1));

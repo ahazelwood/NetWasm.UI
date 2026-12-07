@@ -275,6 +275,13 @@ public sealed class Router
             chain.Add(r);
         }
 
+        if (DevWarnings.Handler is { } warn && !InSomeRoot(chain[chain.Count - 1]))
+        {
+            warn($"PathFor(\"{name}\"): the route isn't in any outermost Routes, so its parents aren't known yet and its " +
+                "pattern was taken as a top-level one. It's probably in a layout's own Routes(...) that hasn't been shown. " +
+                "Declare it with children: on its parent route so PathFor knows its full path from the start.");
+        }
+
         var sb = new System.Text.StringBuilder();
         var used = new bool[values.Length];
         for (var i = chain.Count - 1; i >= 0; i--)
@@ -414,6 +421,25 @@ public sealed class Router
                 AddShown(level.FirstInner, list);
             }
         }
+    }
+
+    /// <summary>True when <paramref name="route"/> is in an outermost table, or when none is built yet (nothing to check).</summary>
+    private bool InSomeRoot(Route route)
+    {
+        var any = false;
+        for (var root = FirstRoot; root is not null; root = root.Next)
+        {
+            if (root.IsLive)
+            {
+                any = true;
+                if (Contains(Tracker.Untracked(root.Table), route))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return !any;
     }
 
     private static bool Contains(IReadOnlyList<Route> table, Route route)
