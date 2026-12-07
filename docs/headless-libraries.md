@@ -31,7 +31,8 @@ A typical stack has three packages:
 ## Building on NwUi.Primitives
 
 `NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Tabs`
-(`TabList`, `Tab`, `TabPanel`), `FocusScope`, `RovingFocus` and `Typeahead`, in the `NetWasm.UI.Primitives`
+(`TabList`, `Tab`, `TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`),
+`FocusScope`, `RovingFocus` and `Typeahead`, in the `NetWasm.UI.Primitives`
 namespace. A design system can wrap these instead of writing its own, in its own repository:
 
 ```xml
@@ -52,6 +53,56 @@ with the change listed in the [CHANGELOG](../CHANGELOG.md). Cap the range as abo
 |---|---|
 | 1.1.x | 0.18.x |
 | 1.0.x | 0.17.x |
+
+### Popover
+
+A non-modal panel anchored to a button, for pickers, filters and small forms:
+
+```razor
+<Popover @bind-Open="FiltersOpen">
+    <PopoverTrigger>Filters</PopoverTrigger>
+    <PopoverContent aria-label="Filters" Side="bottom" Align="start" SideOffset="@(4.0)">
+        …
+        <PopoverClose>Done</PopoverClose>
+    </PopoverContent>
+</Popover>
+```
+
+`PopoverContent` is a native `popover="auto"` element. The browser puts it in the top layer, so
+`overflow` and `z-index` cannot clip it and no portal is needed. It also closes it on Escape and
+on a click outside, and keeps nested popovers open together: a `Popover` inside the content of
+another is its child. C# places the panel; the browser's CSS anchor positioning is not used,
+because Firefox and Safari do not have it yet.
+
+- **Placement.** `Side` (`"top"`, `"right"`, `"bottom"`, `"left"`) and `Align` (`"start"`,
+  `"center"`, `"end"`) say where it goes. `SideOffset` is the gap to the trigger and `AlignOffset`
+  moves it along the trigger's edge, in pixels.
+- **Flipping and shifting.** With `AvoidCollisions` (the default), the panel flips to the
+  opposite side when it does not fit and that side has more room. It also shifts along the edge
+  to stay in the viewport, but never so far that it leaves the trigger. `CollisionPadding` keeps
+  it that far from the viewport's edges.
+- **Following.** It moves with the trigger while the page or any scroll container scrolls, and
+  when the window, the trigger or the panel resizes.
+- **No flicker.** It is shown, measured and moved in the same task, so it is never painted in the
+  wrong place.
+
+The panel has `role="dialog"`; give it a name with `aria-label` or `aria-labelledby`. The trigger
+has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls`. When the popover opens, focus
+moves to its first focusable element, or to the panel itself when there is none; set
+`AutoFocus="@false"` to leave focus on the trigger. When it closes with focus inside, focus
+returns to the trigger. The panel's `id` is generated so that the trigger can point at it; select
+the panel by a class or a `data-*` attribute.
+
+For styling, the panel has `data-state` (`"open"` or `"closed"`), and `data-side` and `data-align`
+with the placement it actually got after flipping. It also has these CSS variables:
+
+- `--nwui-anchor-width` and `--nwui-anchor-height`: the trigger's size, for example to make a
+  panel as wide as its trigger;
+- `--nwui-available-width` and `--nwui-available-height`: the room on the chosen side, for
+  example `max-height: var(--nwui-available-height); overflow: auto`.
+
+Not in this version: a modal mode (focus trapped and the page inert behind it; use a dialog),
+and logical alignment in right-to-left documents (`"start"` is always the left or top edge).
 
 ### Preview packages
 
@@ -351,14 +402,14 @@ new Effect(() =>
 });
 ```
 
-**Popover, menu, listbox.** Two ways:
+**Popover, menu, listbox.** Start from `Popover` [above](#popover). To build one yourself:
 
 - The `popover` attribute: the browser puts the panel in the top layer, closes it on Escape and
   an outside click, and a button with `popovertarget` opens it without any C#. Listen to the
-  panel's `toggle` event (`e.NewState` is `"open"` or `"closed"`) to keep a signal in sync and to
-  call `FocusFirst()` when it opens.
-- A panel you show yourself, through `Portal("body", panel)` so `overflow: hidden` cannot clip it
-  (`samples/Primitives/Popover.cs`). Then close it yourself: in an effect that runs while it is
+  panel's `beforetoggle` or `toggle` event (`e.NewState` is `"open"` or `"closed"`) to keep a
+  signal in sync and to call `FocusFirst()` when it opens.
+- A panel you show yourself, through `Portal("body", panel)` so `overflow: hidden` cannot clip it.
+  Then close it yourself: in an effect that runs while it is
   open, `OnDocument("pointerdown", …, within: panel)` with `e.Inside`, and `OnDocument("keydown", …)`
   for Escape, which also gives focus back to the trigger. The listeners are removed when the
   effect runs again or the component goes away.
@@ -366,8 +417,9 @@ new Effect(() =>
 The items of a menu or listbox use roving focus like `Tab`: one item has `tabindex="0"`, the
 others `-1`, and `RovingFocus.Move` picks the next one, skipping disabled items; `Typeahead` moves
 to an item by its first letters. A menu item has `role="menuitem"`, the
-trigger `aria-haspopup="menu"` and `aria-expanded`. Position the panel with CSS anchor
-positioning where it is supported, or read `trigger.GetRect()` when it opens, as `Popover` does.
+trigger `aria-haspopup="menu"` and `aria-expanded`. To place the panel yourself, read
+`trigger.GetRect()` and the panel's size when it opens, and again on `scroll` and `resize`, as
+`Popover` does.
 
 **Non-modal panel that keeps focus.** `FocusScope` above.
 
