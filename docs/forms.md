@@ -313,10 +313,14 @@ input one way only: setting it to null (or an empty list) clears the input.
 
 ```csharp
 public Field<BrowserFile?> Photo => photo ??= form.Field<BrowserFile?>(null,
-    Validators.MaxFileSize(2_000_000), Validators.Accept("image/*"));
+    FileValidators.MaxFileSize(2_000_000), FileValidators.Accept("image/*"));
 ```
 
-`OnDropFiles(files => …, over)` makes an element a drop zone; `over`, a `Signal<bool>`, is true
+The file validators, and the drop and paste events below, are in `NwUi.Primitives`
+(`FileValidators` and `FileEvents`, namespace `NetWasm.UI.Primitives`), next to `DropZone`; the
+core package has only what `@bind` on a file input needs.
+
+`FileEvents.OnDropFiles(files => …, over)` makes an element a drop zone; `over`, a `Signal<bool>`, is true
 while files are dragged over it. `OnPasteFiles(files => …)` takes pasted files, such as a
 screenshot. Both prevent the browser's own handling only for files, so text is dragged and pasted
 as usual. A dropped folder is expanded into the files it holds, each with its
@@ -359,7 +363,7 @@ Div(Class("drop"), Spread(OnDropFiles(files => Add(files), over)), Spread(OnPast
 In a template, add them with `@attributes`:
 
 ```html
-<div class="drop" data-over="@Over.Value" @attributes="Html.OnDropFiles(Add, Over)">Drop files here</div>
+<div class="drop" data-over="@Over.Value" @attributes="FileEvents.OnDropFiles(Add, Over)">Drop files here</div>
 ```
 
 The file's contents stay in the browser; a `BrowserFile` names it. The browser lets it go when the
@@ -378,9 +382,10 @@ Reading a file's contents, previews and uploads are not part of this yet.
 ## Validators
 
 `Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,
-message)`; for files, `MaxFileSize(bytes)`, `Accept("image/*,.pdf")` and `MaxFiles(count)`. All of
-them take an optional message. `Each(validator)` runs a validator on each item of a list, such as
-`Each(MaxFileSize(1_000_000))` for several files.
+message)`; for files, `FileValidators` in `NwUi.Primitives` has `MaxFileSize(bytes)`,
+`Accept("image/*,.pdf")` and `MaxFiles(count)`. All of them take an optional message.
+`Each(validator)` runs a validator on each item of a list, such as
+`Each(FileValidators.MaxFileSize(1_000_000))` for several files.
 
 - The file validators pass when there is no file. To require one, add
   `Must<BrowserFile?>(f => f is not null, "Choose a file.")`. `Accept` is the check that holds: the

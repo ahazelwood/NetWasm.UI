@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NetWasm.UI;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
+using static NetWasm.UI.Primitives.FileEvents;
 
 namespace NetWasm.UI.Primitives;
 
@@ -15,7 +16,7 @@ namespace NetWasm.UI.Primitives;
 /// <remarks>
 /// Dropped, picked and (with <see cref="AllowPaste"/>) pasted files all reach <see cref="OnFiles"/>, so the app handles
 /// them in one place. <see cref="Accept"/> filters the picker but not drops or pastes, which the browser doesn't
-/// filter: check the files, for example with <c>Validators.Accept</c>. A dropped folder is read for the files it
+/// filter: check the files, for example with <c>FileValidators.Accept</c>. A dropped folder is read for the files it
 /// holds (see <see cref="BrowserFile.RelativePath"/>).
 /// </remarks>
 public sealed class DropZone : Component
@@ -53,7 +54,7 @@ public sealed class DropZone : Component
     /// <summary>The content of the zone, before the button, such as "Drop files here".</summary>
     public Slot? ChildContent { get; set; }
 
-    // The default of Html.OnDropFiles, which the zone passes on.
+    // The default of FileEvents.OnDropFiles, which the zone passes on.
     private const int DefaultMaxFiles = 10_000;
 
     protected override Node Build()

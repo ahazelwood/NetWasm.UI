@@ -126,7 +126,7 @@
         {
             if (upload is null)
             {
-                upload = Uploading.Field<BrowserFile?>(null, Validators.MaxFileSize(100));
+                upload = Uploading.Field<BrowserFile?>(null, NetWasm.UI.Primitives.FileValidators.MaxFileSize(100));
                 upload.Id = "mb-file";
             }
 

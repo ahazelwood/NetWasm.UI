@@ -10,15 +10,12 @@ NetWasm.UI.BrowserFile.Size.get -> long
 NetWasm.UI.Dom.ListenerFlags.PreventDefaultFiles = 32 -> NetWasm.UI.Dom.ListenerFlags
 NetWasm.UI.Dom.Op.KeepFile = 34 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.ReleaseFile = 33 -> NetWasm.UI.Dom.Op
+NetWasm.UI.DomEvent.CarriesFiles.get -> bool
 NetWasm.UI.DomEvent.Files.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!
 NetWasm.UI.DomEvent.Files.init -> void
+NetWasm.UI.DomEvent.FilesCut.get -> bool
 static NetWasm.UI.Binding.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFile?> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Binding.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
-static NetWasm.UI.Forms.Validators.Accept(string! accept, string? message = null) -> NetWasm.UI.Forms.Validator<NetWasm.UI.BrowserFile?>!
 static NetWasm.UI.Forms.Validators.Each<T>(NetWasm.UI.Forms.Validator<T>! validator) -> NetWasm.UI.Forms.Validator<System.Collections.Generic.IReadOnlyList<T>!>!
-static NetWasm.UI.Forms.Validators.MaxFileSize(long bytes, string? message = null) -> NetWasm.UI.Forms.Validator<NetWasm.UI.BrowserFile?>!
-static NetWasm.UI.Forms.Validators.MaxFiles(int count, string? message = null) -> NetWasm.UI.Forms.Validator<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>!
-static NetWasm.UI.Html.OnDropFiles(System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>! onFiles, NetWasm.UI.Reactive.Signal<bool>? over = null, System.Action? tooMany = null, int maxFiles = 10000) -> NetWasm.UI.Content[]!
-static NetWasm.UI.Html.OnPasteFiles(System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>! onFiles) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFile?> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!

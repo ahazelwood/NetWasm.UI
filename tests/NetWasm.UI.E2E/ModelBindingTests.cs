@@ -584,6 +584,9 @@ public sealed class ModelBindingTests : PageTest
             const dt = new DataTransfer();
             dt.items.add(new File(['png!'], 'shot.png', { type: 'image/png' }));
             const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+            // Firefox ignores the clipboardData passed to a synthetic paste event and gives it an empty one, so a
+            // test can't paste files there; pinning the property makes the event carry them in every browser.
+            Object.defineProperty(e, 'clipboardData', { value: dt });
             el.dispatchEvent(e);
             return e.defaultPrevented;
         }");

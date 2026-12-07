@@ -19,3 +19,10 @@ NetWasm.UI.Primitives.DropZone.OnFiles.get -> System.Action<System.Collections.G
 NetWasm.UI.Primitives.DropZone.OnFiles.set -> void
 NetWasm.UI.Primitives.DropZone.OnTooMany.get -> System.Action?
 NetWasm.UI.Primitives.DropZone.OnTooMany.set -> void
+NetWasm.UI.Primitives.FileEvents
+NetWasm.UI.Primitives.FileValidators
+static NetWasm.UI.Primitives.FileEvents.OnDropFiles(System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>! onFiles, NetWasm.UI.Reactive.Signal<bool>? over = null, System.Action? tooMany = null, int maxFiles = 10000) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Primitives.FileEvents.OnPasteFiles(System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>! onFiles) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Primitives.FileValidators.Accept(string! accept, string? message = null) -> NetWasm.UI.Forms.Validator<NetWasm.UI.BrowserFile?>!
+static NetWasm.UI.Primitives.FileValidators.MaxFileSize(long bytes, string? message = null) -> NetWasm.UI.Forms.Validator<NetWasm.UI.BrowserFile?>!
+static NetWasm.UI.Primitives.FileValidators.MaxFiles(int count, string? message = null) -> NetWasm.UI.Forms.Validator<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>!

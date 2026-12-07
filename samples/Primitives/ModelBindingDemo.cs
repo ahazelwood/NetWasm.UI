@@ -4,6 +4,7 @@ using NetWasm.UI.Primitives;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Binding;
 using static NetWasm.UI.Html;
+using static NetWasm.UI.Primitives.FileEvents;
 
 namespace Primitives;
 

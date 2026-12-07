@@ -238,13 +238,13 @@ public readonly struct DomEvent
     /// selection cleared), a <c>drop</c> or <c>paste</c> with files, or a <c>dragenter</c>, <c>dragover</c> or
     /// <c>dragleave</c> of files (whose files can't be read before the drop, so <see cref="Files"/> is empty).
     /// </summary>
-    internal bool CarriesFiles => files is not null;
+    public bool CarriesFiles => files is not null;
 
     /// <summary>
     /// True when a dropped folder held more files than the browser reads from one drop (10,000): <see cref="Files"/>
-    /// has the first of them only. See <see cref="Html.OnDropFiles"/>.
+    /// has the first of them only, so a drop zone can tell the user.
     /// </summary>
-    internal bool FilesCut { get; init; }
+    public bool FilesCut { get; internal init; }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;

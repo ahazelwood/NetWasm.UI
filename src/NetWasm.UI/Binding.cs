@@ -559,7 +559,7 @@ public static class Binding
     /// <see cref="BrowserFile"/> with its name, size and type, or null when none is picked. Browsers don't let a page
     /// choose a file for the user, so the model only reaches the element one way: setting it to null clears the
     /// input. A form field behind the model gets its <c>id</c> and ARIA attributes and is marked touched on change;
-    /// check the file with <see cref="Forms.Validators.MaxFileSize"/> and <see cref="Forms.Validators.Accept"/>.
+    /// check the file with <c>FileValidators.MaxFileSize</c> and <c>FileValidators.Accept</c> (NwUi.Primitives).
     /// </summary>
     public static Content[] BindFile(Model<BrowserFile?> model, BindOptions? options = null) =>
         FileBinding(model, multiple: false, static files => files.Count > 0 ? files[0] : null, static file => file is null, options);
@@ -567,7 +567,7 @@ public static class Binding
     /// <summary>
     /// Binds a file input to the files the user picks, in the order the browser gives them; the binder sets
     /// <c>type="file"</c> and <c>multiple</c>. Setting the model to an empty list (or null) clears the input. Check the
-    /// files with <see cref="Forms.Validators.MaxFiles"/> and <c>Each(…)</c> of the single-file validators.
+    /// files with <c>FileValidators.MaxFiles</c> and <c>Each(…)</c> of the single-file validators.
     /// </summary>
     public static Content[] BindFile(Model<IReadOnlyList<BrowserFile>> model, BindOptions? options = null) =>
         FileBinding(model, multiple: true, static files => files, static files => files is null || files.Count == 0, options);

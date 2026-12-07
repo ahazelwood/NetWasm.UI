@@ -6,12 +6,13 @@ using NetWasm.UI.Reactive;
 using NetWasm.UI.Tests.Templates;
 using static NetWasm.UI.Binding;
 using static NetWasm.UI.Html;
+using static NetWasm.UI.Primitives.FileEvents;
 
 namespace NetWasm.UI.Tests;
 
 /// <summary>
 /// Files: <see cref="BrowserFile"/> in event payloads, <see cref="Binding.BindFile(Model{BrowserFile?}, BindOptions?)"/>,
-/// the file validators, <see cref="Html.OnDropFiles"/> and <see cref="Html.OnPasteFiles"/>, and releasing the browser's
+/// the file validators, <see cref="FileEvents.OnDropFiles"/> and <see cref="FileEvents.OnPasteFiles"/>, and releasing the browser's
 /// files with the scope that received them.
 /// </summary>
 public class FileBindingTests : RendererTest
@@ -173,7 +174,7 @@ public class FileBindingTests : RendererTest
     public void A_file_field_is_touched_and_validated()
     {
         var form = new Form();
-        var upload = form.Field<BrowserFile?>(null, Validators.MaxFileSize(1024), Validators.Accept("image/*,.pdf"));
+        var upload = form.Field<BrowserFile?>(null, FileValidators.MaxFileSize(1024), FileValidators.Accept("image/*,.pdf"));
         var after = 0;
         var input = MountInput(BindFile(upload, new BindOptions { After = () => after++ }));
 
@@ -213,13 +214,13 @@ public class FileBindingTests : RendererTest
     [Fact]
     public void File_validators_pass_no_file_and_check_size_type_and_count()
     {
-        Assert.Null(Validators.MaxFileSize(10)(null));
-        Assert.Null(Validators.MaxFileSize(10)(File(1, "a", 10)));
-        Assert.Equal("Choose a file of at most 1.5 MB.", Validators.MaxFileSize(1_572_864)(File(1, "a", 2_000_000)));
-        Assert.Equal("Choose a file of at most 512 bytes.", Validators.MaxFileSize(512)(File(1, "a", 513)));
-        Assert.Equal("too big", Validators.MaxFileSize(1, "too big")(File(1, "a", 2)));
+        Assert.Null(FileValidators.MaxFileSize(10)(null));
+        Assert.Null(FileValidators.MaxFileSize(10)(File(1, "a", 10)));
+        Assert.Equal("Choose a file of at most 1.5 MB.", FileValidators.MaxFileSize(1_572_864)(File(1, "a", 2_000_000)));
+        Assert.Equal("Choose a file of at most 512 bytes.", FileValidators.MaxFileSize(512)(File(1, "a", 513)));
+        Assert.Equal("too big", FileValidators.MaxFileSize(1, "too big")(File(1, "a", 2)));
 
-        var images = Validators.Accept(" image/* , .HEIC,application/pdf");
+        var images = FileValidators.Accept(" image/* , .HEIC,application/pdf");
         Assert.Null(images(File(1, "a.jpg", 1, "image/jpeg")));
         Assert.Null(images(File(1, "IMG_1.heic", 1, "")));
         Assert.Null(images(File(1, "IMG_2.HEIC", 1)));
@@ -228,16 +229,16 @@ public class FileBindingTests : RendererTest
         Assert.NotNull(images(File(1, "a.heic.txt", 1, "text/plain")));
         Assert.NotNull(images(File(1, "image", 1, "")));
 
-        var two = Validators.MaxFiles(2);
+        var two = FileValidators.MaxFiles(2);
         Assert.Null(two(new[] { File(1, "a", 1), File(2, "b", 1) }));
         Assert.Equal("Choose at most 2 files.", two(new[] { File(1, "a", 1), File(2, "b", 1), File(3, "c", 1) }));
-        Assert.Equal("Choose at most 1 file.", Validators.MaxFiles(1)(new[] { File(1, "a", 1), File(2, "b", 1) }));
+        Assert.Equal("Choose at most 1 file.", FileValidators.MaxFiles(1)(new[] { File(1, "a", 1), File(2, "b", 1) }));
     }
 
     [Fact]
     public void Each_checks_every_item_and_reports_the_first_error()
     {
-        var each = Validators.Each(Validators.MaxFileSize(10));
+        var each = Validators.Each(FileValidators.MaxFileSize(10));
 
         Assert.Null(each(new[] { File(1, "a", 1), File(2, "b", 10) }));
         Assert.Equal("Choose a file of at most 10 bytes.", each(new[] { File(1, "a", 1), File(2, "b", 11), File(3, "c", 99) }));
