@@ -303,4 +303,17 @@ public class ModelBindTemplateTests : RendererTest
         Assert.Equal(new DateOnly(2027, 1, 31), view.Day.Value);
         Assert.Equal(new TimeOnly(17, 5, 30), view.At.Value);
     }
+
+    // ---- files ----
+
+    [Fact]
+    public void A_drop_zone_in_a_template_takes_files_through_attributes()
+    {
+        var view = Mount();
+        var drop = Dom.Query("div", n => n.Attributes.TryGetValue("id", out var v) && v == "drop")!;
+
+        Fire(drop, new DomEvent("drop") { Files = new[] { new BrowserFile("a.png", 1), new BrowserFile("b.png", 2) } });
+
+        Assert.Equal(2, view.Dropped);
+    }
 }

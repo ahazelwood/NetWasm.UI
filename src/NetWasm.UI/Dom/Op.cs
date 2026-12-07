@@ -44,6 +44,8 @@ public enum Op : byte
     DefineSvgTemplate = 31, // templateId, html (DefineTemplate for SVG content: parsed as if inside an <svg> element)
     SetSelectedValues = 32, // id, count, value…  (a <select multiple>: the options with these values are selected,
                             // now and when options are added or change later in the batch)
+    ReleaseFile = 33,     // fileId             (drops one reference to a file an event reported (see BrowserFile);
+                          // the host forgets the file when none is left)
 }
 
 /// <summary>The target of <see cref="Op.AddGlobalListener"/>.</summary>
@@ -66,4 +68,10 @@ public enum ListenerFlags : byte
     Capture = 8,
     /// <summary>A passive listener (<c>addEventListener</c>'s <c>passive</c> option), e.g. for touch or wheel. It cannot be combined with <see cref="PreventDefault"/>; the listener is added on the element itself instead of being delegated.</summary>
     Passive = 16,
+    /// <summary>
+    /// Calls preventDefault only when the event carries files: files dragged over or dropped on the element
+    /// (<c>dragenter</c>, <c>dragover</c>, <c>drop</c>) or pasted (<c>paste</c>). A drop zone needs it to receive
+    /// files, and text is still dragged and pasted as usual.
+    /// </summary>
+    PreventDefaultFiles = 32,
 }

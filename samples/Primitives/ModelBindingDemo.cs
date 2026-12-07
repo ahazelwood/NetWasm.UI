@@ -24,6 +24,9 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<string> rich = new("One");
     private readonly Signal<string> quote = new("Said");
     private readonly Signal<string> draft = new("");
+    private readonly Signal<string> dropped = new("");
+    private readonly Signal<bool> over = new(false);
+    private readonly Signal<string> droppedSmall = new("");
 
     protected override Node Build()
     {
@@ -61,7 +64,17 @@ public sealed class ModelBindingDemo : Component
             El("blockquote", Id("editable-quote"), Attr("contenteditable", "true"), Spread(BindText(quote))),
             Span(Id("editable-quote-value"), Text(() => Lines(quote.Value))),
             // An async After that fails once the handler has returned; this page has no ErrorBoundary or App.OnError.
-            Input(Id("failing-save"), Spread(Bind(draft, new BindOptions { AfterAsync = FailToSave }))));
+            Input(Id("failing-save"), Spread(Bind(draft, new BindOptions { AfterAsync = FailToSave }))),
+            // A drop zone for files, also taking pasted files; "over" styles it while files are dragged over it.
+            Div(Id("drop-zone"), Attr("tabindex", "0"), Attr("data-over", () => over.Value ? "true" : "false"),
+                Spread(OnDropFiles(files => dropped.Value = "dropped " + Describe(files), over)),
+                Spread(OnPasteFiles(files => dropped.Value = "pasted " + Describe(files))),
+                "Drop or paste files here"),
+            Span(Id("drop-zone-files"), Text(() => dropped.Value)),
+            // A drop zone that reads at most two files from dropped folders, and says when there were more.
+            Div(Id("drop-zone-small"), Spread(OnDropFiles(files => droppedSmall.Value = Describe(files), null,
+                tooMany: () => droppedSmall.Value += " (too many)", maxFiles: 2)), "Drop a folder of up to two files"),
+            Span(Id("drop-zone-small-files"), Text(() => droppedSmall.Value)));
     }
 
     // Line breaks as \n, so a test can read them from the page.
@@ -71,6 +84,18 @@ public sealed class ModelBindingDemo : Component
     {
         await System.Threading.Tasks.Task.Yield();
         throw new System.InvalidOperationException("Saving the draft failed");
+    }
+
+    private static string Describe(IReadOnlyList<BrowserFile> files)
+    {
+        var parts = new List<string>();
+        foreach (var f in files)
+        {
+            // RelativePath is the name for a file on its own, and "folder/…/name" for a file of a dropped folder.
+            parts.Add(f.RelativePath + ":" + f.Size);
+        }
+
+        return string.Join(",", parts);
     }
 
     // A value modifier is plain C#: a static method returning a ModelModifier<T>.

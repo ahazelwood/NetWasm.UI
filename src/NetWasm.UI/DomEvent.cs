@@ -21,8 +21,10 @@ public enum EventModifiers : byte
 /// <c>u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value</c>, optionally followed by
 /// <c>i32 targetId, i32 relatedTargetId, str newState, str pointerType</c> (omitted when all four are empty and there
 /// is no input data), optionally followed by <c>u8 inputFlags, u32 count, str values[count]</c> (omitted when
-/// inputFlags is 0), where flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) |
-/// relatedInside (128), inputFlags = composing (1) | hasValues (2), and str = u32 length + UTF-8 bytes.
+/// inputFlags is 0), optionally followed by <c>u32 fileCount, file[fileCount]</c> (only when inputFlags has hasFiles),
+/// where flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) | relatedInside (128),
+/// inputFlags = composing (1) | hasValues (2) | hasFiles (4) | filesCut (8), file = <c>i32 id, f64 size, f64 lastModified (ms since
+/// 1970, UTC; NaN when unknown), str name, str type, str relativePath</c>, and str = u32 length + UTF-8 bytes.
 /// </summary>
 public readonly struct DomEvent
 {
@@ -33,6 +35,8 @@ public readonly struct DomEvent
     private const byte ModifierMask = 15;
     private const byte ComposingFlag = 1;
     private const byte ValuesFlag = 2;
+    private const byte FilesFlag = 4;
+    private const byte FilesCutFlag = 8;
 
     public DomEvent(
         string type,
@@ -212,6 +216,27 @@ public readonly struct DomEvent
         }
     }
 
+    /// <summary>
+    /// The files of the event: those picked in an <c>&lt;input type="file"&gt;</c> (<c>input</c> and <c>change</c>),
+    /// dropped (<c>drop</c>) or pasted (<c>paste</c>). Empty for other events, and when no file came with it.
+    /// </summary>
+    public IReadOnlyList<BrowserFile> Files { get => files ?? Array.Empty<BrowserFile>(); init => files = value; }
+
+    private readonly IReadOnlyList<BrowserFile>? files;
+
+    /// <summary>
+    /// True when the event can carry files and does: a file input's <c>input</c> or <c>change</c> (even with its
+    /// selection cleared), a <c>drop</c> or <c>paste</c> with files, or a <c>dragenter</c>, <c>dragover</c> or
+    /// <c>dragleave</c> of files (whose files can't be read before the drop, so <see cref="Files"/> is empty).
+    /// </summary>
+    internal bool CarriesFiles => files is not null;
+
+    /// <summary>
+    /// True when a dropped folder held more files than the browser reads from one drop (10,000): <see cref="Files"/>
+    /// has the first of them only. See <see cref="Html.OnDropFiles"/>.
+    /// </summary>
+    internal bool FilesCut { get; init; }
+
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
 
@@ -243,6 +268,8 @@ public readonly struct DomEvent
         int targetId = 0, relatedTargetId = 0;
         string newState = string.Empty, pointerType = string.Empty;
         InputData? input = null;
+        BrowserFile[]? files = null;
+        var filesCut = false;
         if (pos < payload.Length)
         {
             targetId = ReadInt(payload, ref pos);
@@ -255,8 +282,32 @@ public readonly struct DomEvent
 
             if (pos < payload.Length)
             {
-                // Input data: read by IsComposing and Values when they are.
-                input = new InputData { Payload = payload, At = pos, NewState = newState };
+                // Input data: IsComposing and Values are read from it when they are. Files come after the values.
+                var inputFlags = payload[pos];
+                if ((inputFlags & (ComposingFlag | ValuesFlag)) != 0)
+                {
+                    input = new InputData { Payload = payload, At = pos, NewState = newState };
+                }
+
+                filesCut = (inputFlags & FilesCutFlag) != 0;
+                if ((inputFlags & FilesFlag) != 0)
+                {
+                    pos = AfterValues(payload, pos);
+                    files = new BrowserFile[ReadInt(payload, ref pos)];
+                    for (var i = 0; i < files.Length; i++)
+                    {
+                        var id = ReadInt(payload, ref pos);
+                        var size = ReadDouble(payload, ref pos);
+                        var modified = ReadDouble(payload, ref pos);
+                        var name = ReadString(payload, ref pos);
+                        var contentType = ReadString(payload, ref pos);
+                        var path = ReadString(payload, ref pos);
+                        files[i] = new BrowserFile(name, (long)size, contentType, FromUnixMilliseconds(modified), path)
+                        {
+                            Id = id,
+                        };
+                    }
+                }
             }
         }
 
@@ -275,6 +326,8 @@ public readonly struct DomEvent
             RelatedTargetId = relatedTargetId,
             State = (object?)input ?? (newState.Length > 0 ? newState : null),
             PointerType = pointerType,
+            Files = files!,
+            FilesCut = filesCut,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
         };
@@ -288,13 +341,27 @@ public readonly struct DomEvent
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
         var values = Input?.Read().Values;
-        var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0));
+        var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0)
+            | (files is not null ? FilesFlag : 0) | (FilesCut ? FilesCutFlag : 0));
         var valueList = new byte[values?.Count ?? 0][];
         var valuesLength = 0;
         for (var i = 0; i < valueList.Length; i++)
         {
             valueList[i] = Encoding.UTF8.GetBytes(values![i]);
             valuesLength += 4 + valueList[i].Length;
+        }
+
+        // Each file: id, size and date (8 bytes each), then its name, type and relative path.
+        var fileNames = new byte[files?.Count ?? 0][];
+        var fileTypes = new byte[fileNames.Length][];
+        var filePaths = new byte[fileNames.Length][];
+        var filesLength = 0;
+        for (var i = 0; i < fileNames.Length; i++)
+        {
+            fileNames[i] = Encoding.UTF8.GetBytes(files![i].Name);
+            fileTypes[i] = Encoding.UTF8.GetBytes(files[i].ContentType ?? string.Empty);
+            filePaths[i] = Encoding.UTF8.GetBytes(files[i].RelativePath);
+            filesLength += 4 + 8 + 8 + 4 + fileNames[i].Length + 4 + fileTypes[i].Length + 4 + filePaths[i].Length;
         }
 
         var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0
@@ -304,7 +371,8 @@ public readonly struct DomEvent
         var pointer = pointerBytes.Length != 0 || inputFlags != 0;
         var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
             + (extended ? 4 * 3 + stateBytes.Length + (pointer ? 4 + pointerBytes.Length : 0) : 0)
-            + (inputFlags != 0 ? 1 + 4 + valuesLength : 0)];
+            + (inputFlags != 0 ? 1 + 4 + valuesLength : 0)
+            + (files is not null ? 4 + filesLength : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -341,10 +409,42 @@ public readonly struct DomEvent
                     Array.Copy(valueList[i], 0, bytes, pos, valueList[i].Length);
                     pos += valueList[i].Length;
                 }
+
+                if (files is not null)
+                {
+                    WriteInt(bytes, ref pos, files.Count);
+                    for (var i = 0; i < files.Count; i++)
+                    {
+                        WriteInt(bytes, ref pos, files[i].Id);
+                        WriteDouble(bytes, ref pos, files[i].Size);
+                        WriteDouble(bytes, ref pos, ToUnixMilliseconds(files[i].LastModified));
+                        WriteBytes(bytes, ref pos, fileNames[i]);
+                        WriteBytes(bytes, ref pos, fileTypes[i]);
+                        WriteBytes(bytes, ref pos, filePaths[i]);
+                    }
+                }
             }
         }
 
         return bytes;
+    }
+
+    // Where the files of input data at pos start: after its flags, the count of values and the values.
+    private static int AfterValues(byte[] b, int pos)
+    {
+        var flags = b[pos++];
+        var count = ReadInt(b, ref pos);
+        if ((flags & ValuesFlag) != 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                // Not pos += ReadInt(…): that adds the length to pos as it was before the length was read.
+                var length = ReadInt(b, ref pos);
+                pos += length;
+            }
+        }
+
+        return pos;
     }
 
     private static int ReadInt(byte[] b, ref int pos)
@@ -361,6 +461,36 @@ public readonly struct DomEvent
         pos += len;
         return s;
     }
+
+    // Doubles travel as their IEEE bits, little endian, as JavaScript's DataView.setFloat64(…, true) writes them.
+    private static double ReadDouble(byte[] b, ref int pos)
+    {
+        var low = (uint)ReadInt(b, ref pos);
+        var high = (uint)ReadInt(b, ref pos);
+        return BitConverter.Int64BitsToDouble((long)(((ulong)high << 32) | low));
+    }
+
+    private static void WriteDouble(byte[] b, ref int pos, double value)
+    {
+        var bits = BitConverter.DoubleToInt64Bits(value);
+        WriteInt(b, ref pos, (int)bits);
+        WriteInt(b, ref pos, (int)(bits >> 32));
+    }
+
+    private static void WriteBytes(byte[] b, ref int pos, byte[] value)
+    {
+        WriteInt(b, ref pos, value.Length);
+        Array.Copy(value, 0, b, pos, value.Length);
+        pos += value.Length;
+    }
+
+    // File dates are JavaScript times: milliseconds since 1970 (UTC). A date the browser didn't give travels as NaN, and
+    // so does one outside what DateTimeOffset can hold.
+    private static DateTimeOffset? FromUnixMilliseconds(double ms) =>
+        ms >= -62135596800000d && ms <= 253402300799999d ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms) : null;
+
+    private static double ToUnixMilliseconds(DateTimeOffset? date) =>
+        date is { } d ? d.ToUnixTimeMilliseconds() : double.NaN;
 
     private static void WriteInt(byte[] b, ref int pos, int value)
     {

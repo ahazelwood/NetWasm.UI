@@ -1,0 +1,405 @@
+using NetWasm.UI.Dom;
+using NetWasm.UI.Forms;
+using NetWasm.UI.Generator;
+using NetWasm.UI.Reactive;
+using static NetWasm.UI.Binding;
+using static NetWasm.UI.Html;
+
+namespace NetWasm.UI.Tests;
+
+/// <summary>
+/// Files: <see cref="BrowserFile"/> in event payloads, <see cref="Binding.BindFile(Model{BrowserFile?}, BindOptions?)"/>,
+/// the file validators, <see cref="Html.OnDropFiles"/> and <see cref="Html.OnPasteFiles"/>, and releasing the browser's
+/// files with the scope that received them.
+/// </summary>
+public class FileBindingTests : RendererTest
+{
+    private static readonly DateTimeOffset Noon = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+
+    private sealed class Lambda(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    // Files as the browser reports them: each with its id in the host's file table.
+    private static BrowserFile File(int id, string name, long size, string? type = null) =>
+        new(name, size, type, Noon) { Id = id };
+
+    private FakeDomHost.FakeNode MountInput(params Content[] content)
+    {
+        App.Mount(new Lambda(() => Div(Input(content))), "#app");
+        return Dom.Query("input")!;
+    }
+
+    private void Pick(FakeDomHost.FakeNode input, params BrowserFile[] files) =>
+        Fire(input, new DomEvent("change") { Files = files });
+
+    // ---- the wire format ----
+
+    [Fact]
+    public void Files_survive_encoding_with_their_id_size_type_and_date()
+    {
+        var big = File(3, "movie – ünïcode.mp4", 5_000_000_000L, "video/mp4");
+        var e = new DomEvent("change", "C:\\fakepath\\movie.mp4") { Files = new[] { big, File(4, "a.txt", 0) } };
+
+        var decoded = DomEvent.Decode("change", e.Encode());
+
+        Assert.Equal("C:\\fakepath\\movie.mp4", decoded.Value);
+        Assert.Equal(2, decoded.Files.Count);
+        var file = decoded.Files[0];
+        Assert.Equal(3, file.Id);
+        Assert.Equal("movie – ünïcode.mp4", file.Name);
+        Assert.Equal(5_000_000_000L, file.Size);
+        Assert.Equal("video/mp4", file.ContentType);
+        Assert.Equal(Noon, file.LastModified);
+        // The browser's blank type for an unknown file reads as null.
+        Assert.Null(decoded.Files[1].ContentType);
+    }
+
+    [Fact]
+    public void A_file_keeps_its_path_inside_a_folder_and_a_file_on_its_own_has_its_name()
+    {
+        var e = new DomEvent("drop")
+        {
+            Files = new[]
+            {
+                new BrowserFile("a.jpg", 1, "image/jpeg", null, "photos/2026/a.jpg") { Id = 1 },
+                new BrowserFile("notes.txt", 1) { Id = 2 },
+            },
+        };
+
+        var decoded = DomEvent.Decode("drop", e.Encode());
+
+        Assert.Equal("photos/2026/a.jpg", decoded.Files[0].RelativePath);
+        Assert.Equal("a.jpg", decoded.Files[0].Name);
+        Assert.Equal("notes.txt", decoded.Files[1].RelativePath);
+    }
+
+    [Fact]
+    public void A_file_without_a_date_has_none_and_a_date_of_1970_is_kept()
+    {
+        var e = new DomEvent("drop")
+        {
+            Files = new[] { new BrowserFile("pasted.png", 1) { Id = 1 }, new BrowserFile("old.txt", 1, "", DateTimeOffset.UnixEpoch) { Id = 2 } },
+        };
+
+        var decoded = DomEvent.Decode("drop", e.Encode());
+
+        Assert.Null(decoded.Files[0].LastModified);
+        Assert.Equal(DateTimeOffset.UnixEpoch, decoded.Files[1].LastModified);
+    }
+
+    [Fact]
+    public void An_event_without_files_has_none_and_an_empty_list_still_says_files_came()
+    {
+        Assert.Empty(DomEvent.Decode("click", new DomEvent("click").Encode()).Files);
+        Assert.False(DomEvent.Decode("click", new DomEvent("click").Encode()).CarriesFiles);
+
+        var cleared = DomEvent.Decode("change", new DomEvent("change") { Files = Array.Empty<BrowserFile>() }.Encode());
+
+        Assert.Empty(cleared.Files);
+        Assert.True(cleared.CarriesFiles);
+    }
+
+    [Fact]
+    public void Files_travel_with_select_values_and_composition()
+    {
+        var e = new DomEvent("input") { IsComposing = true, Values = new[] { "a" }, Files = new[] { File(9, "x.png", 1) } };
+
+        var decoded = DomEvent.Decode("input", e.Encode());
+
+        Assert.False(decoded.FilesCut);
+        Assert.True(DomEvent.Decode("drop", new DomEvent("drop") { Files = Array.Empty<BrowserFile>(), FilesCut = true }.Encode()).FilesCut);
+        Assert.True(decoded.IsComposing);
+        Assert.Equal(new[] { "a" }, decoded.Values);
+        Assert.Equal("x.png", Assert.Single(decoded.Files).Name);
+    }
+
+    // ---- BindFile ----
+
+    [Fact]
+    public void A_file_input_binds_the_picked_file()
+    {
+        var file = new Signal<BrowserFile?>(null);
+        var input = MountInput(BindFile(file));
+
+        Assert.Equal("file", input.Attributes["type"]);
+        Assert.False(input.Attributes.ContainsKey("multiple"));
+
+        Pick(input, File(1, "cv.pdf", 2048, "application/pdf"), File(2, "extra.pdf", 1));
+
+        Assert.Equal("cv.pdf", file.Value!.Name);
+        Assert.Equal(2048, file.Value.Size);
+
+        Pick(input);
+
+        Assert.Null(file.Value);
+    }
+
+    [Fact]
+    public void Setting_the_model_to_null_clears_the_input()
+    {
+        var file = new Signal<BrowserFile?>(null);
+        var input = MountInput(BindFile(file));
+        Pick(input, File(1, "a.png", 10));
+        input.Properties["value"] = "C:\\fakepath\\a.png";
+
+        file.Value = null;
+
+        Assert.Equal("", input.Properties["value"]);
+    }
+
+    [Fact]
+    public void A_list_binds_every_picked_file_and_the_input_allows_several()
+    {
+        var files = new Signal<IReadOnlyList<BrowserFile>>(Array.Empty<BrowserFile>());
+        var input = MountInput(BindFile(files));
+
+        Assert.True(input.Attributes.ContainsKey("multiple"));
+
+        Pick(input, File(1, "a.png", 1), File(2, "b.png", 2));
+
+        Assert.Equal(new[] { "a.png", "b.png" }, files.Value.Select(f => f.Name));
+
+        input.Properties["value"] = "C:\\fakepath\\a.png";
+        files.Value = Array.Empty<BrowserFile>();
+
+        Assert.Equal("", input.Properties["value"]);
+    }
+
+    [Fact]
+    public void A_file_field_is_touched_and_validated()
+    {
+        var form = new Form();
+        var upload = form.Field<BrowserFile?>(null, Validators.MaxFileSize(1024), Validators.Accept("image/*,.pdf"));
+        var after = 0;
+        var input = MountInput(BindFile(upload, new BindOptions { After = () => after++ }));
+
+        Assert.True(upload.IsValid);
+
+        Pick(input, File(1, "huge.png", 4096, "image/png"));
+
+        Assert.True(upload.Touched);
+        Assert.Equal(1, after);
+        Assert.Equal("Choose a file of at most 1 KB.", upload.Error);
+        Assert.Equal("true", input.Attributes["aria-invalid"]);
+
+        Pick(input, File(2, "notes.txt", 10, "text/plain"));
+        Assert.Equal("Choose a file of type image/*,.pdf.", upload.Error);
+
+        Pick(input, File(3, "Scan.PDF", 10, ""));
+        Assert.True(upload.IsValid);
+    }
+
+    [Fact]
+    public void Resetting_the_form_clears_the_file_input()
+    {
+        var form = new Form();
+        var upload = form.Field<BrowserFile?>(null);
+        var input = MountInput(BindFile(upload));
+        Pick(input, File(1, "a.png", 1));
+        input.Properties["value"] = "C:\fakepath\a.png";
+
+        form.Reset();
+
+        Assert.Null(upload.Value);
+        Assert.Equal("", input.Properties["value"]);
+    }
+
+    // ---- validators ----
+
+    [Fact]
+    public void File_validators_pass_no_file_and_check_size_type_and_count()
+    {
+        Assert.Null(Validators.MaxFileSize(10)(null));
+        Assert.Null(Validators.MaxFileSize(10)(File(1, "a", 10)));
+        Assert.Equal("Choose a file of at most 1.5 MB.", Validators.MaxFileSize(1_572_864)(File(1, "a", 2_000_000)));
+        Assert.Equal("Choose a file of at most 512 bytes.", Validators.MaxFileSize(512)(File(1, "a", 513)));
+        Assert.Equal("too big", Validators.MaxFileSize(1, "too big")(File(1, "a", 2)));
+
+        var images = Validators.Accept(" image/* , .HEIC,application/pdf");
+        Assert.Null(images(File(1, "a.jpg", 1, "image/jpeg")));
+        Assert.Null(images(File(1, "IMG_1.heic", 1, "")));
+        Assert.Null(images(File(1, "IMG_2.HEIC", 1)));
+        Assert.Null(new BrowserFile("x", 1, "  ").ContentType);
+        Assert.Null(images(File(1, "doc", 1, "Application/PDF")));
+        Assert.NotNull(images(File(1, "a.heic.txt", 1, "text/plain")));
+        Assert.NotNull(images(File(1, "image", 1, "")));
+
+        var two = Validators.MaxFiles(2);
+        Assert.Null(two(new[] { File(1, "a", 1), File(2, "b", 1) }));
+        Assert.Equal("Choose at most 2 files.", two(new[] { File(1, "a", 1), File(2, "b", 1), File(3, "c", 1) }));
+        Assert.Equal("Choose at most 1 file.", Validators.MaxFiles(1)(new[] { File(1, "a", 1), File(2, "b", 1) }));
+    }
+
+    [Fact]
+    public void Each_checks_every_item_and_reports_the_first_error()
+    {
+        var each = Validators.Each(Validators.MaxFileSize(10));
+
+        Assert.Null(each(new[] { File(1, "a", 1), File(2, "b", 10) }));
+        Assert.Equal("Choose a file of at most 10 bytes.", each(new[] { File(1, "a", 1), File(2, "b", 11), File(3, "c", 99) }));
+        Assert.Null(each(null!));
+    }
+
+    // ---- drop and paste ----
+
+    [Fact]
+    public void A_drop_zone_takes_dropped_files_and_shows_when_files_are_over_it()
+    {
+        var dropped = new List<string>();
+        var over = new Signal<bool>(false);
+        App.Mount(new Lambda(() => Div(Attr("id", "zone"), Spread(OnDropFiles(files => dropped.AddRange(files.Select(f => f.Name)), over)),
+            Span("Drop here"))), "#app");
+        var zone = Dom.Query("div", n => n.Attributes.TryGetValue("id", out var id) && id == "zone")!;
+
+        // Only drags of files are prevented: the browser would otherwise open the file.
+        var flags = zone.Listeners.Values.ToDictionary(l => l.Event, l => (ListenerFlags)l.Flags);
+        Assert.Equal(ListenerFlags.PreventDefaultFiles, flags["dragenter"]);
+        Assert.Equal(ListenerFlags.PreventDefaultFiles, flags["dragover"]);
+        Assert.Equal(ListenerFlags.PreventDefaultFiles, flags["drop"]);
+
+        // A drag of text doesn't light the zone up.
+        Fire(zone, new DomEvent("dragenter"));
+        Assert.False(over.Value);
+        Fire(zone, new DomEvent("dragleave"));
+
+        // Entering a child fires dragenter on it before dragleave on the zone: still over.
+        Fire(zone, new DomEvent("dragenter") { Files = Array.Empty<BrowserFile>() });
+        Fire(zone, new DomEvent("dragenter") { Files = Array.Empty<BrowserFile>() });
+        Fire(zone, new DomEvent("dragleave") { Files = Array.Empty<BrowserFile>() });
+        Assert.True(over.Value);
+
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(1, "a.png", 1), File(2, "b.png", 1) } });
+
+        Assert.False(over.Value);
+        Assert.Equal(new[] { "a.png", "b.png" }, dropped);
+
+        // After the drop the count starts again.
+        Fire(zone, new DomEvent("dragenter") { Files = Array.Empty<BrowserFile>() });
+        Assert.True(over.Value);
+        Fire(zone, new DomEvent("dragleave") { Files = Array.Empty<BrowserFile>() });
+        Assert.False(over.Value);
+    }
+
+    [Fact]
+    public void Pasted_files_are_handed_over_and_a_paste_of_text_is_not()
+    {
+        var pasted = new List<string>();
+        App.Mount(new Lambda(() => Div(Attr("id", "box"), Spread(OnPasteFiles(files => pasted.AddRange(files.Select(f => f.Name)))))), "#app");
+        var box = Dom.Query("div", n => n.Attributes.TryGetValue("id", out var id) && id == "box")!;
+
+        Assert.Equal(ListenerFlags.PreventDefaultFiles, (ListenerFlags)Assert.Single(box.Listeners.Values).Flags);
+
+        Fire(box, new DomEvent("paste"));
+        Fire(box, new DomEvent("paste") { Files = new[] { File(5, "image.png", 100, "image/png") } });
+
+        Assert.Equal(new[] { "image.png" }, pasted);
+    }
+
+    // ---- releasing the browser's files ----
+
+    [Fact]
+    public void The_browser_lets_files_go_when_the_scope_that_received_them_is_disposed()
+    {
+        var show = new Signal<bool>(true);
+        var file = new Signal<BrowserFile?>(null);
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Input(BindFile(file))))), "#app");
+
+        Pick(Dom.Query("input")!, File(11, "a.png", 1), File(12, "b.png", 1));
+        Pick(Dom.Query("input")!, File(13, "c.png", 1));
+
+        Assert.Empty(Dom.ReleasedFiles);
+
+        show.Value = false;
+
+        Assert.Equal(new[] { 11, 12, 13 }, Dom.ReleasedFiles.OrderBy(id => id));
+    }
+
+    [Fact]
+    public void A_file_made_in_code_is_not_released()
+    {
+        var show = new Signal<bool>(true);
+        var file = new Signal<BrowserFile?>(null);
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Input(BindFile(file))))), "#app");
+
+        Pick(Dom.Query("input")!, new BrowserFile("test.txt", 4));
+        show.Value = false;
+
+        Assert.Empty(Dom.ReleasedFiles);
+        Assert.Equal("test.txt", file.Value!.Name);
+    }
+
+    [Fact]
+    public void Release_lets_the_file_go_now_and_once_only()
+    {
+        var show = new Signal<bool>(true);
+        var file = new Signal<BrowserFile?>(null);
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Input(BindFile(file))))), "#app");
+        Pick(Dom.Query("input")!, File(21, "a.png", 1));
+
+        file.Value!.Release();
+        file.Value.Release();
+
+        Assert.Equal(new[] { 21 }, Dom.ReleasedFiles);
+        Assert.Equal("a.png", file.Value.Name);
+
+        // The scope's own release doesn't release it again.
+        show.Value = false;
+        Assert.Equal(new[] { 21 }, Dom.ReleasedFiles);
+    }
+
+    [Fact]
+    public void Files_of_an_event_whose_listener_is_gone_are_released()
+    {
+        var show = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Div(Attr("id", "zone"), Spread(OnDropFiles(_ => { })))))), "#app");
+        var zone = Dom.Query("div", n => n.Attributes.TryGetValue("id", out var id) && id == "zone")!;
+        var handler = Dom.HandlerFor(zone, "drop");
+
+        // A dropped folder is read while the zone goes away: the drop arrives for a listener that no longer exists.
+        show.Value = false;
+        Renderer.Dispatch(handler, new DomEvent("drop") { Files = new[] { File(31, "a.txt", 1), File(32, "b.txt", 1) } }.Encode());
+
+        Assert.Equal(new[] { 31, 32 }, Dom.ReleasedFiles);
+    }
+
+    [Fact]
+    public void A_drop_cut_short_by_the_limit_calls_too_many_after_the_files()
+    {
+        var calls = new List<string>();
+        App.Mount(new Lambda(() => Div(Attr("id", "zone"),
+            Spread(OnDropFiles(files => calls.Add("files " + files.Count), tooMany: () => calls.Add("too many"))))), "#app");
+        var zone = Dom.Query("div", n => n.Attributes.TryGetValue("id", out var id) && id == "zone")!;
+
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(1, "a", 1) } });
+        Fire(zone, new DomEvent("drop") { Files = new[] { File(2, "b", 1), File(3, "c", 1) }, FilesCut = true });
+
+        Assert.Equal(new[] { "files 1", "files 2", "too many" }, calls);
+    }
+
+    [Fact]
+    public void A_drop_zone_hands_its_own_limit_to_the_browser()
+    {
+        App.Mount(new Lambda(() => Div(
+            Div(Attr("id", "default"), Spread(OnDropFiles(_ => { }))),
+            Div(Attr("id", "big"), Spread(OnDropFiles(_ => { }, maxFiles: 50_000))))), "#app");
+        FakeDomHost.FakeNode ById(string id) => Dom.Query("div", n => n.Attributes.TryGetValue("id", out var v) && v == id)!;
+
+        Assert.False(ById("default").Properties.ContainsKey("nwuiMaxFiles"));
+        Assert.Equal("50000", ById("big").Properties["nwuiMaxFiles"]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => OnDropFiles(_ => { }, maxFiles: 0));
+    }
+
+    // ---- templates ----
+
+    [Fact]
+    public void Bind_on_a_file_input_in_a_template_uses_BindFile()
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", "<input type=\"file\" @bind=\"Upload\" />", "App", "C:\\p\\",
+            binding: new BindSettings(true, false, null));
+
+        Assert.Null(r.Diagnostic);
+        Assert.Contains("BindFile(", r.Source);
+    }
+}

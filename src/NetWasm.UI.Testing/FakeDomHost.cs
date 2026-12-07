@@ -130,6 +130,9 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
     private readonly Dictionary<int, List<(int Hole, string Event, int Slot, byte Flags)>> templateListeners = new();
     public FakeNode Document { get; } = new() { Id = 0, Kind = "element", Tag = "body" };
     public List<(string Op, string Detail)> Log { get; } = new();
+
+    /// <summary>The ids of the browser files the app released (Op.ReleaseFile), in order; see <see cref="BrowserFile"/>.</summary>
+    public List<int> ReleasedFiles { get; } = new();
     public int BatchCount { get; private set; }
 
     /// <summary>Document/window listeners by handler id.</summary>
@@ -399,6 +402,13 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
 
                     siblings.RemoveRange(from, to - from);
                     Log.Add(("RemoveRange", $"{first.Id}..{end.Id}"));
+                    break;
+                }
+                case Op.ReleaseFile:
+                {
+                    var fileId = ReadInt(ops, ref pos);
+                    ReleasedFiles.Add(fileId);
+                    Log.Add(("ReleaseFile", $"{fileId}"));
                     break;
                 }
                 case Op.Release:

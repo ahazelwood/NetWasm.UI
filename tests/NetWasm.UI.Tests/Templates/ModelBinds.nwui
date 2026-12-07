@@ -39,6 +39,7 @@
     <input id="day" type="date" @bind="Day" />
     <input id="at" type="time" @bind="At" />
     <time id="day-attr" datetime="@Day.Value">@Day.Value.Day</time>
+    <div id="drop" @attributes="NetWasm.UI.Html.OnDropFiles(files => Dropped = files.Count)">Drop</div>
 </section>
 
 @code {
@@ -89,4 +90,7 @@
     // DateOnly and TimeOnly, in the .NET builds of the library.
     public Signal<DateOnly> Day { get; } = new(new DateOnly(2026, 12, 7));
     public Signal<TimeOnly> At { get; } = new(new TimeOnly(9, 30));
+
+    // A drop zone in a template goes through @attributes.
+    public int Dropped { get; set; }
 }

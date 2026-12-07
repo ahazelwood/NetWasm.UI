@@ -35,19 +35,6 @@ function reapply(select) {
   } else if (select.value !== select[SELECT_VALUE]) select.value = select[SELECT_VALUE];
 }
 
-// u8 flags, u32 count, then each value as u32 length + UTF-8 bytes, little endian (DomEvent.Decode reads it).
-function encodeTail(flags, values) {
-  let length = 5;
-  if (values) for (const v of values) length += 4 + v.length;
-  const out = new Uint8Array(length);
-  const view = new DataView(out.buffer);
-  out[0] = flags;
-  view.setUint32(1, values ? values.length : 0, true);
-  let p = 5;
-  if (values) for (const v of values) { view.setUint32(p, v.length, true); p += 4; out.set(v, p); p += v.length; }
-  return out;
-}
-
 function touch(n) {
   const select = selects && boundSelect(n);
   if (select) touched.add(select);
@@ -55,9 +42,9 @@ function touch(n) {
 
 globalThis[Symbol.for("nwui.binding")] = {
   // The binding part of an event's payload, or null when there is none: `value`, the value to send in place of the one
-  // dom.mjs read (undefined to keep it), and `tail`, the input data dom.mjs appends after the extended fields (u8
-  // inputFlags, u32 count, str values[count]: the selection of a <select multiple>), or null. `reads` is whether
-  // dom.mjs read the target's value for this event type.
+  // dom.mjs read (undefined to keep it), `flags`, the input flags (composing, hasValues), and `values`, the selection of
+  // a <select multiple> as UTF-8 bytes, or null. dom.mjs writes them after the extended fields, with the files. `reads`
+  // is whether dom.mjs read the target's value for this event type.
   input(e, t, reads) {
     let flags = e.isComposing === true ? IN_COMPOSING : 0, values = null, value;
     if (t && (reads || e.type === "compositionend")) {
@@ -77,7 +64,7 @@ globalThis[Symbol.for("nwui.binding")] = {
         }
       }
     }
-    return flags !== 0 || value !== undefined ? { value, tail: flags !== 0 ? encodeTail(flags, values) : null } : null;
+    return flags !== 0 || value !== undefined ? { value, flags, values } : null;
   },
 
   // A batch set a node's "value" property: a <select> keeps it to apply again; anything else may be an option.

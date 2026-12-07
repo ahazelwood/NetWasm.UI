@@ -1500,7 +1500,7 @@ internal sealed class TemplateEmitter
     /// <summary>
     /// The <c>TemplateRuntime</c> binder for <c>@bind</c> on this element (radio buttons aside): <c>BindMultiple</c>
     /// on a <c>&lt;select multiple&gt;</c>, <c>BindSelect</c> on another <c>&lt;select&gt;</c>, <c>BindCheckbox</c>,
-    /// <c>BindDate</c>, <c>BindTime</c>, <c>BindMonth</c> and <c>BindWeek</c> on inputs with that literal <c>type</c>,
+    /// <c>BindDate</c>, <c>BindTime</c>, <c>BindMonth</c>, <c>BindWeek</c> and <c>BindFile</c> on inputs with that literal <c>type</c>,
     /// <c>BindText</c> on a <c>contenteditable</c> element, else <c>Bind</c>. Each has overloads for the signal or model the expression gives, and a
     /// <c>Signal&lt;string&gt;</c> keeps binding the element's text as before.
     /// </summary>
@@ -1544,6 +1544,7 @@ internal sealed class TemplateEmitter
         ("time", "BindTime"),
         ("month", "BindMonth"),
         ("week", "BindWeek"),
+        ("file", "BindFile"),
     };
 
     /// <summary>The element's <c>value</c> attribute with a value, if any.</summary>

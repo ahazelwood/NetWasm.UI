@@ -278,6 +278,13 @@ public static class Renderer
         batch.Int(id);
     }
 
+    /// <summary>Lets the host drop one reference to a browser file an event reported (see <see cref="BrowserFile"/>).</summary>
+    internal static void ReleaseFile(int fileId)
+    {
+        batch.Op(Op.ReleaseFile);
+        batch.Int(fileId);
+    }
+
     internal static void Release(int id)
     {
         batch.Op(Op.Release);
@@ -466,6 +473,10 @@ public static class Renderer
                 {
                     row.Handle(payload[4], DomEvent.Decode(row.ListenerEvent(payload[4]), payload, 5));
                 }
+                else
+                {
+                    BrowserFile.ReleaseUnclaimed(payload, 5);
+                }
             }
 
             return;
@@ -473,6 +484,7 @@ public static class Renderer
 
         if (!handlers.TryGetValue(handlerId, out var listener))
         {
+            BrowserFile.ReleaseUnclaimed(payload, 0);
             return;
         }
 
@@ -509,6 +521,8 @@ public static class Renderer
         Tracker.HandlerOwner = listener.Owner;
         try
         {
+            // Files the event reported stay in the browser while the listener's scope lives.
+            BrowserFile.Adopt(e, listener.Owner);
             listener.Invoke(e);
         }
         catch (Exception ex)

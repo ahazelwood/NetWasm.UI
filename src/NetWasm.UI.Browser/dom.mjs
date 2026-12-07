@@ -44,6 +44,7 @@ const OP = {
   CreateSvgElement: 30,
   DefineSvgTemplate: 31,
   SetSelectedValues: 32,
+  ReleaseFile: 33,
 };
 
 const FLAG_PREVENT_DEFAULT = 1;
@@ -52,6 +53,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const FLAG_PREVENT_DEFAULT_PLAIN_CLICK = 4;
 const FLAG_CAPTURE = 8;
 const FLAG_PASSIVE = 16;
+// preventDefault only when the event carries files (a drag of files, a paste with files): a drop zone takes dropped
+// files without stopping text from being dragged or pasted as usual.
+const FLAG_PREVENT_DEFAULT_FILES = 32;
 const TABBABLE = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]';
 const isTabbable = (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
   (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0);
@@ -83,6 +87,8 @@ const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_RE
 // Model binding support (binding.mjs, the "nwui.binding" module): an event's input data and the value or selection
 // of a bound <select>. Bundled only into apps that bind; without it, none of this happens.
 const bindingSupport = () => globalThis[Symbol.for("nwui.binding")];
+// Input flags: composing (1) and hasValues (2) come from binding.mjs; files (4) and filesCut (8) are set here.
+const IN_FILES = 4, IN_FILES_CUT = 8;
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -140,15 +146,110 @@ function isPlainClick(e) {
   return (e.button ?? 0) === 0 && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
 }
 
+// The files an event brings: those of a file input (input, change), dropped ones (drop) or pasted ones (paste); null
+// for an event that brings none. An empty list is still a list: a file input whose selection was cleared, or a drag
+// of files that can't be read before the drop (dragenter, dragover, dragleave), so .NET knows files are coming.
+const NO_FILES = [];
+function eventFiles(e) {
+  const t = e.target;
+  switch (e.type) {
+    case "input": case "change": return t?.type === "file" && t.files ? t.files : null;
+    case "drop": return e.dataTransfer?.files?.length ? e.dataTransfer.files : null;
+    case "paste": return e.clipboardData?.files?.length ? e.clipboardData.files : null;
+    case "dragenter": case "dragover": case "dragleave": return carriesFiles(e) ? NO_FILES : null;
+    default: return null;
+  }
+}
+
+// Dropped folders are expanded into the files they hold. Their entries can only be taken while the drop event runs;
+// reading them is asynchronous, so a drop that holds a folder is delivered to .NET once the walk is done (see
+// sendEvent). MAX_DROPPED_FILES stops a dropped home folder from freezing the tab: the walk stops there, unless the
+// drop zone's element sets its own limit in its nwuiMaxFiles property (Html.OnDropFiles' maxFiles).
+const MAX_DROPPED_FILES = 10000;
+// The path of a dropped file inside what was dropped ("photos/2026/a.jpg"), set by the walk.
+const DROP_PATH = Symbol("nwuiDropPath");
+
+// The entries of a drop when it holds a folder, else null (a drop of files is read at once, from dataTransfer.files).
+function folderEntries(dt) {
+  const items = dt?.items;
+  if (!items || typeof items[0]?.webkitGetAsEntry !== "function") return null;
+  const entries = [];
+  let folders = false;
+  for (const item of items) {
+    if (item.kind !== "file") continue;
+    const entry = item.webkitGetAsEntry();
+    if (!entry) continue;
+    if (entry.isDirectory) folders = true;
+    entries.push(entry);
+  }
+  return folders ? entries : null;
+}
+
+// Every file under the entries, depth first, in the order the browser lists them, each with its DROP_PATH. A file or
+// folder that can't be read is skipped. Empty folders give nothing. The list's `cut` is true when the walk stopped at
+// `max` with more files left.
+async function walkEntries(entries, max) {
+  const files = [];
+  files.cut = false;
+  const visit = async (entry, prefix) => {
+    if (files.length >= max) { files.cut = true; return; }
+    if (entry.isFile) {
+      const file = await new Promise(resolve => entry.file(resolve, () => resolve(null)));
+      if (file) {
+        file[DROP_PATH] = prefix + file.name;
+        files.push(file);
+      }
+    } else if (entry.isDirectory) {
+      // readEntries hands back a folder's entries in batches; an empty batch means the folder is done.
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+        if (batch.length === 0) break;
+        for (const child of batch) {
+          await visit(child, prefix + entry.name + "/");
+          if (files.cut) return;
+        }
+      }
+    }
+  };
+  for (const entry of entries) await visit(entry, "");
+  return files;
+}
+
+// A file's path inside what was picked or dropped: the walk's path, a folder picker's webkitRelativePath, else its name.
+function relativePath(f) {
+  return f[DROP_PATH] || f.webkitRelativePath || f.name || "";
+}
+
+// True while files are dragged (dragenter, dragover, drop: the files themselves can't be read before the drop) or
+// pasted.
+function carriesFiles(e) {
+  if (e.type === "paste") return (e.clipboardData?.files?.length ?? 0) > 0;
+  const types = e.dataTransfer?.types;
+  return !!types && Array.prototype.includes.call(types, "Files");
+}
+
+// What a listener's flags do to the event before its handler runs.
+function applyFlags(e, flags) {
+  if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
+  if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
+  if ((flags & FLAG_PREVENT_DEFAULT_FILES) && carriesFiles(e)) e.preventDefault();
+  if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+}
+
 function containsNode(scope, n) {
   return !!(scope && n && typeof n.nodeType === "number" && scope.contains(n));
 }
 
 // Encodes the event as the record NetWasm.UI.DomEvent.Decode expects:
 // u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value, then, only when one is set,
-// i32 targetId, i32 relatedTargetId, str newState, then, only when set, str pointerType. `idKey` reads a node's renderer id; `scope` is the node the
-// listener is on (for relatedTarget containment); `within` is the element of a document/window listener.
-function payloadFor(e, idKey, scope, within) {
+// i32 targetId, i32 relatedTargetId, str newState, then, only when set or when input data follows, str pointerType, then
+// input data (u8 inputFlags, u32 count, values,
+// and with IN_FILES u32 fileCount and per file i32 id, f64 size, f64 lastModified, str name, str type, str relativePath). `idKey` reads a
+// node's renderer id; `scope` is the node the listener is on (for relatedTarget containment); `within` is the element of
+// a document/window listener; `fileId` gives a file its id in the host's file table. The payload's `fileIds` lists the
+// ids of the files it reports, so that each delivery of it counts as one reference (see send).
+function payloadFor(e, idKey, scope, within, fileId, walked) {
   const t = e.target;
   let key = "", value = "", flags = 0, button = 0, x = 0, y = 0;
   const targetId = (idKey && t?.[idKey]) | 0;
@@ -173,23 +274,50 @@ function payloadFor(e, idKey, scope, within) {
     if (t.type === "checkbox" || t.type === "radio") { if (t.checked) flags |= EV_CHECKED; }
     if ("value" in t) value = String(t.value ?? "");
   }
-  // binding.mjs: a contenteditable element's text in place of the value, and the input data (u8 inputFlags, u32 count,
-  // str values[count]) that goes after the extended fields.
-  const input = bindingSupport()?.input(e, t, reads), tail = input?.tail;
+  // binding.mjs: a contenteditable element's text in place of the value, and the input flags and values (the selection
+  // of a <select multiple>) that go after the extended fields.
+  const input = bindingSupport()?.input(e, t, reads), values = input?.values;
+  let inputFlags = input ? input.flags : 0;
   if (input?.value !== undefined) value = input.value;
 
-  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || !!tail;
+  // Files: .NET gets each file's details and its id in the file table; the File itself stays here.
+  let files = null, fileIds = null, filesLength = 0;
+  // `walked`: the files of a dropped folder, read after the event (see sendDrop); none at all reports no files.
+  const list = !fileId ? null : walked ? (walked.length ? walked : null) : eventFiles(e);
+  if (list) {
+    inputFlags |= IN_FILES;
+    if (walked?.cut) inputFlags |= IN_FILES_CUT;
+    files = [];
+    fileIds = [];
+    for (const f of list) {
+      const id = fileId(f);
+      const name = encoder.encode(f.name ?? "");
+      const type = encoder.encode(f.type ?? "");
+      const path = encoder.encode(relativePath(f));
+      // A file without a date reports NaN, which .NET reads as "no date".
+      const modified = typeof f.lastModified === "number" ? f.lastModified : NaN;
+      files.push({ id, size: f.size ?? 0, modified, name, type, path });
+      fileIds.push(id);
+      filesLength += 4 + 8 + 8 + 4 + name.length + 4 + type.length + 4 + path.length;
+    }
+  }
+
+  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
+  let valuesLength = 0;
+  if (values) for (const v of values) valuesLength += 4 + v.length;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
   // Empty strings (most of them, for most events) skip the encoder and its Uint8Array.
   const keyBytes = key === "" ? EMPTY : encoder.encode(key);
   const valueBytes = value === "" ? EMPTY : encoder.encode(value);
   const stateBytes = newState === "" ? EMPTY : encoder.encode(newState);
-  // pointerType is left out when empty, unless the input tail follows it.
-  const pointer = pointerType !== "" || !!tail;
+  // pointerType is left out when empty, unless the input data follows it.
+  const pointer = pointerType !== "" || inputFlags !== 0;
   const pointerBytes = pointerType !== "" ? encoder.encode(pointerType) : EMPTY;
   const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
-    + (extended ? 12 + stateBytes.length + (pointer ? 4 + pointerBytes.length : 0) : 0) + (tail ? tail.length : 0));
+    + (extended ? 12 + stateBytes.length + (pointer ? 4 + pointerBytes.length : 0) : 0)
+    + (inputFlags !== 0 ? 5 + valuesLength : 0)
+    + (files ? 4 + filesLength : 0));
   const view = new DataView(out.buffer);
   let p = 0;
   out[p++] = flags;
@@ -209,7 +337,26 @@ function payloadFor(e, idKey, scope, within) {
       view.setUint32(p, pointerBytes.length, true); p += 4;
       out.set(pointerBytes, p); p += pointerBytes.length;
     }
-    if (tail) out.set(tail, p);
+    if (inputFlags !== 0) {
+      out[p++] = inputFlags;
+      view.setUint32(p, values ? values.length : 0, true); p += 4;
+      if (values) for (const v of values) { view.setUint32(p, v.length, true); p += 4; out.set(v, p); p += v.length; }
+      if (files) {
+        view.setUint32(p, files.length, true); p += 4;
+        for (const f of files) {
+          view.setInt32(p, f.id, true); p += 4;
+          view.setFloat64(p, f.size, true); p += 8;
+          view.setFloat64(p, f.modified, true); p += 8;
+          view.setUint32(p, f.name.length, true); p += 4;
+          out.set(f.name, p); p += f.name.length;
+          view.setUint32(p, f.type.length, true); p += 4;
+          out.set(f.type, p); p += f.type.length;
+          view.setUint32(p, f.path.length, true); p += 4;
+          out.set(f.path, p); p += f.path.length;
+        }
+        out.fileIds = fileIds;
+      }
+    }
   }
   return out;
 }
@@ -305,6 +452,32 @@ export function createDomHost(options = {}) {
   // True until the first mount when the page has server-rendered or prerendered HTML: their hydrate.js is loaded.
   let hydrating = typeof globalThis.__nwuiHydrate === "function";
 
+  // Files events reported to .NET (NetWasm.UI.BrowserFile): .NET names a file by its id here, and the File stays in
+  // this table until .NET releases it (OP.ReleaseFile, when the scope that received it is disposed). The same File
+  // keeps its id while it is held, however many events report it (input then change); each delivery of an event
+  // counts one reference, and .NET releases each one.
+  /** @type {Map<number, { file: File, refs: number }>} */
+  const files = new Map();
+  /** @type {WeakMap<File, number>} */
+  const fileIds = new WeakMap();
+  let nextFileId = 1;
+  const fileId = (file) => {
+    let id = fileIds.get(file);
+    if (id === undefined) {
+      id = nextFileId++;
+      fileIds.set(file, id);
+      files.set(id, { file, refs: 0 });
+    }
+    return id;
+  };
+  function releaseFile(id) {
+    const entry = files.get(id);
+    if (entry && --entry.refs <= 0) {
+      files.delete(id);
+      fileIds.delete(entry.file);
+    }
+  }
+
   /** @type {((handlerId: number, payload: Uint8Array) => void) | null} */
   let dispatch = null;
   let rendered = false;
@@ -319,6 +492,8 @@ export function createDomHost(options = {}) {
   const pending = [];
 
   function send(handlerId, payload, e) {
+    // Each delivery of a payload with files decodes into its own BrowserFile objects, each released once.
+    if (payload.fileIds) for (const id of payload.fileIds) { const f = files.get(id); if (f) f.refs++; }
     if (applying) { pending.push(handlerId, payload); return; }
     const previous = dispatching;
     dispatching = e ?? previous;
@@ -329,11 +504,34 @@ export function createDomHost(options = {}) {
     }
   }
 
+  // Sends an event from a listener on the element itself or on document/window (the listeners a drop reaches: drop
+  // isn't delegated). A drop that holds a folder is sent once its files are read; every listener of that drop shares
+  // one walk.
+  const walks = new WeakMap();
+  function sendEvent(handlerId, e, scope, within) {
+    if (e.type === "drop") {
+      let walk = walks.get(e);
+      if (walk === undefined) {
+        const entries = folderEntries(e.dataTransfer);
+        // The element the listener is on may set the limit; the first listener of the drop decides it.
+        const max = Number(scope?.nwuiMaxFiles) > 0 ? Number(scope.nwuiMaxFiles) : MAX_DROPPED_FILES;
+        walk = entries ? walkEntries(entries, max) : null;
+        walks.set(e, walk);
+      }
+      if (walk) {
+        walk.then(files => send(handlerId, payloadFor(e, idKey, scope, within, fileId, files), null));
+        return;
+      }
+    }
+    send(handlerId, payloadFor(e, idKey, scope, within, fileId), e);
+  }
+
   function sendRow(first, slot, payload, e) {
     const out = new Uint8Array(5 + payload.length);
     out[0] = first; out[1] = first >> 8; out[2] = first >> 16; out[3] = first >> 24;
     out[4] = slot;
     out.set(payload, 5);
+    if (payload.fileIds) out.fileIds = payload.fileIds;
     send(0, out, e);
   }
 
@@ -348,10 +546,8 @@ export function createDomHost(options = {}) {
       if (list) {
         if (perNode) payload = null;
         for (const [handlerId, flags] of list.slice()) {
-          if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-          if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-          if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
-          payload ??= payloadFor(e, idKey, n, null);
+          applyFlags(e, flags);
+          payload ??= payloadFor(e, idKey, n, null, fileId);
           send(handlerId, payload, e);
         }
         if (e.cancelBubble) return;
@@ -362,10 +558,8 @@ export function createDomHost(options = {}) {
         if (perNode) payload = null;
         for (let i = 0; i < rows.length; i++) {
           const [slot, flags, hole] = rows[i];
-          if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-          if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-          if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
-          payload ??= payloadFor(e, idKey, n, null);
+          applyFlags(e, flags);
+          payload ??= payloadFor(e, idKey, n, null, fileId);
           sendRow(n[idKey] - hole, slot, payload, e);
         }
         if (e.cancelBubble) return;
@@ -546,11 +740,9 @@ export function createDomHost(options = {}) {
     const skip = dispatching;
     const fn = (e) => {
       if (e === skip || e.timeStamp < addedAt) return;
-      if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-      if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-      if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+      applyFlags(e, flags);
       settleEvent(e);
-      send(handlerId, payloadFor(e, idKey, null, g.within), e);
+      sendEvent(handlerId, e, null, g.within);
     };
     target.addEventListener(event, fn, listenOptions(flags));
     // `within` is read per event: hydration moves it to the server-rendered node.
@@ -780,12 +972,10 @@ export function createDomHost(options = {}) {
             break;
           }
           const fn = (e) => {
-            if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-            if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-            if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+            applyFlags(e, flags);
             settleEvent(e);
             // currentTarget, not n: hydration may move the listener to the server-rendered node.
-            send(handlerId, payloadFor(e, idKey, e.currentTarget, null), e);
+            sendEvent(handlerId, e, e.currentTarget, null);
           };
           const options = listenOptions(flags);
           n.addEventListener(event, fn, options);
@@ -833,6 +1023,10 @@ export function createDomHost(options = {}) {
         }
         case OP.Focus: {
           node(r.i32())?.focus?.();
+          break;
+        }
+        case OP.ReleaseFile: {
+          releaseFile(r.i32());
           break;
         }
         case OP.SetSelectedValues: {
@@ -969,6 +1163,8 @@ export function createDomHost(options = {}) {
     // Synchronous reads (NetWasm.UI.Dom.IDomQueries) and element handles (BrowserDom.GetHandle).
     // double[] results must be Float64Arrays: NetWasm rejects plain arrays.
     nodeById: id => node(id) ?? null,
+    // The File behind a NetWasm.UI.BrowserFile id, while .NET holds it; null once released.
+    fileById: id => files.get(id)?.file ?? null,
     getRect(id) {
       const n = node(id);
       if (!n || typeof n.getBoundingClientRect !== "function") return new Float64Array(4);
@@ -1045,6 +1241,7 @@ export function devState() { return host().devState(); }
 export function devConnect(fn) { return host().devConnect(fn); }
 export function devPut(state) { host().devPut(state); }
 export function nodeById(id) { return host().nodeById(id); }
+export function fileById(id) { return host().fileById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }

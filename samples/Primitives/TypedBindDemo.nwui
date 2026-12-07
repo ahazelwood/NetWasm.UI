@@ -60,7 +60,7 @@
     <input id="typed-week" type="week" @bind="Week" />
     <span id="typed-week-value">@Week.Value.ToString("yyyy-MM-dd")</span>
     @* Model binding (NetWasmUIModelBinding): plain properties, formats and cultures, enums, an async @bind:after,
-       and DateOnly. *@
+       DateOnly and files. *@
     <section id="model-binds-demo">
         <h2>Model binding</h2>
         <label>Name <input id="mb-name" @bind="Person.Name" /></label>
@@ -80,6 +80,14 @@
         <span id="mb-saved">@Saved.Value</span>
         <label>Day <input id="mb-day" type="date" @bind="Day2" /></label>
         <span id="mb-day-value">@Day2.Value.DayOfWeek</span>
+        <label>File <input id="mb-file" type="file" @bind="Upload" /></label>
+        <span id="mb-file-value">@(Upload.Value is { } f ? f.Name + " " + f.Size + " " + (f.ContentType ?? "unknown") : "none")</span>
+        <span id="mb-file-error">@Upload.ShownError</span>
+        <button id="mb-file-clear" type="button" @onclick="() => Upload.Value = null">Clear</button>
+        <label>Files <input id="mb-files" type="file" @bind="Uploads" /></label>
+        <span id="mb-files-value">@string.Join(",", Uploads.Value.Select(x => x.Name))</span>
+        <label>Folder <input id="mb-folder" type="file" webkitdirectory @bind="Folder" /></label>
+        <span id="mb-folder-value">@string.Join(",", Folder.Value.Select(x => x.RelativePath))</span>
     </section>
 </section>
 
@@ -109,6 +117,12 @@
     }
 
     public Signal<DateOnly> Day2 { get; } = new(new DateOnly(2024, 2, 29));
+    // A file field: at most 100 bytes, checked from the size the browser reports.
+    public Form Uploading { get; } = new();
+    public Field<BrowserFile?> Upload => upload ??= Uploading.Field<BrowserFile?>(null, Validators.MaxFileSize(100));
+    private Field<BrowserFile?>? upload;
+    public Signal<IReadOnlyList<BrowserFile>> Uploads { get; } = new(Array.Empty<BrowserFile>());
+    public Signal<IReadOnlyList<BrowserFile>> Folder { get; } = new(Array.Empty<BrowserFile>());
 
     public Signal<int> Quantity { get; } = new(3);
     public Signal<decimal> Price { get; } = new(9.95m);
