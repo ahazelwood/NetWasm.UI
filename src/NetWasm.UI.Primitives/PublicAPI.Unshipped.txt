@@ -1,4 +1,48 @@
 #nullable enable
+NetWasm.UI.Primitives.Accordion
+NetWasm.UI.Primitives.Accordion.Accordion() -> void
+NetWasm.UI.Primitives.Accordion.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Accordion.ChildContent.set -> void
+NetWasm.UI.Primitives.Accordion.Collapsible.get -> bool
+NetWasm.UI.Primitives.Accordion.Collapsible.set -> void
+NetWasm.UI.Primitives.Accordion.DefaultValue.get -> string?
+NetWasm.UI.Primitives.Accordion.DefaultValue.set -> void
+NetWasm.UI.Primitives.Accordion.DefaultValues.get -> System.Collections.Generic.IReadOnlyList<string!>?
+NetWasm.UI.Primitives.Accordion.DefaultValues.set -> void
+NetWasm.UI.Primitives.Accordion.Dir.get -> NetWasm.UI.Prop<string?>
+NetWasm.UI.Primitives.Accordion.Dir.set -> void
+NetWasm.UI.Primitives.Accordion.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.Accordion.Disabled.set -> void
+NetWasm.UI.Primitives.Accordion.HeadingLevel.get -> int
+NetWasm.UI.Primitives.Accordion.HeadingLevel.set -> void
+NetWasm.UI.Primitives.Accordion.Multiple.get -> bool
+NetWasm.UI.Primitives.Accordion.Multiple.set -> void
+NetWasm.UI.Primitives.Accordion.OnValueChange.get -> System.Action<string?>?
+NetWasm.UI.Primitives.Accordion.OnValueChange.set -> void
+NetWasm.UI.Primitives.Accordion.OnValuesChange.get -> System.Action<System.Collections.Generic.IReadOnlyList<string!>!>?
+NetWasm.UI.Primitives.Accordion.OnValuesChange.set -> void
+NetWasm.UI.Primitives.Accordion.Value.get -> NetWasm.UI.Reactive.Signal<string?>?
+NetWasm.UI.Primitives.Accordion.Value.set -> void
+NetWasm.UI.Primitives.Accordion.Values.get -> NetWasm.UI.Reactive.Signal<System.Collections.Generic.IReadOnlyList<string!>!>?
+NetWasm.UI.Primitives.Accordion.Values.set -> void
+NetWasm.UI.Primitives.Accordion.Vertical.get -> bool
+NetWasm.UI.Primitives.Accordion.Vertical.set -> void
+NetWasm.UI.Primitives.AccordionContent
+NetWasm.UI.Primitives.AccordionContent.AccordionContent() -> void
+NetWasm.UI.Primitives.AccordionContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AccordionContent.ChildContent.set -> void
+NetWasm.UI.Primitives.AccordionItem
+NetWasm.UI.Primitives.AccordionItem.AccordionItem() -> void
+NetWasm.UI.Primitives.AccordionItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AccordionItem.ChildContent.set -> void
+NetWasm.UI.Primitives.AccordionItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.AccordionItem.Disabled.set -> void
+NetWasm.UI.Primitives.AccordionItem.Value.get -> string!
+NetWasm.UI.Primitives.AccordionItem.Value.set -> void
+NetWasm.UI.Primitives.AccordionTrigger
+NetWasm.UI.Primitives.AccordionTrigger.AccordionTrigger() -> void
+NetWasm.UI.Primitives.AccordionTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.AccordionTrigger.ChildContent.set -> void
 NetWasm.UI.Primitives.AlertDialog
 NetWasm.UI.Primitives.AlertDialog.AlertDialog() -> void
 NetWasm.UI.Primitives.AlertDialog.ChildContent.get -> NetWasm.UI.Slot?

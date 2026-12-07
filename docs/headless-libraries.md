@@ -30,9 +30,10 @@ A typical stack has three packages:
 
 ## Building on NwUi.Primitives
 
-`NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Tabs`
-(`TabList`, `Tab`, `TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`),
-compound `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
+`NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Accordion`
+(`AccordionItem`, `AccordionTrigger`, `AccordionContent`), compound `Tabs` (`TabList`, `Tab`,
+`TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`), compound
+`Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
 
@@ -383,8 +384,34 @@ states and keys of each widget; follow them, and test with a screen reader.
 
 **Disclosure and accordion.** A `button` with `aria-expanded` and `aria-controls`, and a panel
 that is `hidden` while closed (`src/NetWasm.UI.Primitives/Disclosure.cs`). An accordion is a list of
-disclosures; with "one open at a time", make it a compound component whose root keeps the open
-value, as `Tabs` does.
+disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Primitives/Accordion.cs`):
+
+```razor
+<Accordion DefaultValue="a" Collapsible="@true" class="faq">
+    <AccordionItem Value="a">
+        <AccordionTrigger>Question A</AccordionTrigger>
+        <AccordionContent>Answer A</AccordionContent>
+    </AccordionItem>
+    <AccordionItem Value="b" Disabled="@true">…</AccordionItem>
+</Accordion>
+```
+
+`Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets it close too.
+`Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
+trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
+(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
+skip disabled items, and Enter and Space toggle. The content is a `role=region` labelled by its
+trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
+the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
+ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
+its first measurement, the region has inline `transition-duration: 0s; animation-name: none`:
+
+```css
+.faq [role=region] { overflow: hidden; height: var(--nwui-accordion-content-height);
+    transition: height .2s, display .2s allow-discrete; }
+.faq [role=region][hidden] { height: 0; }
+@starting-style { .faq [role=region]:not([hidden]) { height: 0; } }
+```
 
 **Modal dialog.** Build on `<dialog>` and `showModal()`: the browser traps focus, closes on
 Escape, makes the rest of the page inert and gives focus back on close. Use `Dialog` from
@@ -494,8 +521,8 @@ cover:
 - the keyboard: every key of the pattern, and wrapping at both ends,
 - that `class`, `id` and an `@on…` handler from the tag land on the root.
 
-`tests/NetWasm.UI.Tests/KitTests.cs` does this for the primitives' `Disclosure`, `Tabs`, `Dialog`,
-`AlertDialog` and the theme's
+`tests/NetWasm.UI.Tests/KitTests.cs` does this for the primitives' `Disclosure`, `Accordion`, `Tabs`,
+`Dialog`, `AlertDialog` and the theme's
 `Expander`, and `dotnet new netwasm-ui-lib` creates a test project with the same setup. Test CSS,
 layout, focus trapping by the browser and animations in a browser, as `tests/NetWasm.UI.E2E` does
 with Playwright.

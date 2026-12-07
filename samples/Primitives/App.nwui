@@ -98,6 +98,41 @@
         <span id="expander-state">@(ExpanderOpen.Value ? "open" : "closed")</span>
     </section>
 
+    <section id="accordion-demo">
+        <h2>Accordion</h2>
+        @* One item open at a time; Collapsible lets the open one close too. The theme animates the height. *@
+        <Accordion id="single-accordion" class="ui-accordion" DefaultValue="what" Collapsible="@true" OnValueChange="@(v => AccordionLog.Value = v ?? "none")">
+            <AccordionItem Value="what">
+                <AccordionTrigger>What is an accordion?</AccordionTrigger>
+                <AccordionContent><p>A list of headings that each show and hide a section.</p></AccordionContent>
+            </AccordionItem>
+            <AccordionItem Value="locked" Disabled="@true">
+                <AccordionTrigger>Disabled item</AccordionTrigger>
+                <AccordionContent><p>The arrow keys skip this item.</p></AccordionContent>
+            </AccordionItem>
+            <AccordionItem Value="keys">
+                <AccordionTrigger>Which keys work?</AccordionTrigger>
+                <AccordionContent>
+                    <p>Up and Down move between the headings, Home and End go to the first and last.</p>
+                    <p>Enter and Space open and close.</p>
+                </AccordionContent>
+            </AccordionItem>
+        </Accordion>
+        <p id="accordion-log">@AccordionLog.Value</p>
+
+        <Accordion id="multiple-accordion" class="ui-accordion" Multiple="@true" @bind-Values="OpenSections">
+            <AccordionItem Value="shipping">
+                <AccordionTrigger>Shipping</AccordionTrigger>
+                <AccordionContent><p>Two days.</p></AccordionContent>
+            </AccordionItem>
+            <AccordionItem Value="returns">
+                <AccordionTrigger>Returns</AccordionTrigger>
+                <AccordionContent><p>Thirty days.</p></AccordionContent>
+            </AccordionItem>
+        </Accordion>
+        <span id="accordion-open">@string.Join(",", OpenSections.Value)</span>
+    </section>
+
     <section id="select-demo">
         <h2>Select</h2>
         <Select TItem="Fruit" Items="@Fruits" @bind-Selected="Fruit" Placeholder="Pick a fruit">
@@ -205,6 +240,8 @@
     public Signal<bool> PopoverOpen { get; } = new(false);
     public Signal<string> DisclosureLog { get; } = new("");
     public Signal<bool> ExpanderOpen { get; } = new(false);
+    public Signal<string> AccordionLog { get; } = new("");
+    public Signal<IReadOnlyList<string>> OpenSections { get; } = new(new[] { "shipping" });
     public Signal<IReadOnlyList<Fruit>> Fruits { get; } = new(new[]
     {
         new Fruit("Apple", "🍎"),

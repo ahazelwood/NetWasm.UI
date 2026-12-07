@@ -49,6 +49,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   (`CloseOnBackdrop`), and returns focus to the trigger. An alert dialog has `role="alertdialog"`,
   ignores the backdrop and focuses its cancel button. Every part sets `data-state`; exit animations
   and scroll lock are CSS (see Primitives.Theme). Dialogs are modal only for now.
+- NwUi.Primitives: compound `Accordion` (`AccordionItem`, `AccordionTrigger`, `AccordionContent`)
+  (#64). One item open (`Value`, `DefaultValue`, `OnValueChange`, `Collapsible`) or any number
+  (`Multiple`, `Values`, `DefaultValues`, `OnValuesChange`); disabled items and a disabled root;
+  each trigger is a `button` in a heading (`HeadingLevel`) linked to its `role=region` content;
+  arrow keys, Home and End move focus and skip disabled items (`Vertical`, `Dir`). The content
+  measures its children and sets `--nwui-accordion-content-height` so CSS can animate the height;
+  an item open on load does not animate in.
+  The Primitives sample and theme show both modes.
 
 ### Changed
 
