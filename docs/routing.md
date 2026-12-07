@@ -66,8 +66,12 @@ the prefix.
 - `Link(href, …)` renders an `<a>` and navigates with the History API on a plain click.
   Ctrl/shift/meta/middle clicks reach the browser untouched, so "open in new tab" works.
 - `NavLink(href, activeClass, …)` adds `activeClass` while `Router.IsActive(href)` is true
-  (prefix match; `/` only matches exactly).
-- In templates: `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>`.
+  (prefix match; `/` only matches exactly). Classes you pass keep their place: with
+  `NavLink("/todos", "active", Class("nav-item"), "Todos")` the link has `class="nav-item active"`
+  while active and `class="nav-item"` otherwise. Reactive `Class(() => …)` values and classes from
+  `@attributes` are joined the same way.
+- In templates: `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on" class="nav-item">…</NavLink>`
+  (`activeClass` defaults to `active`).
 - From code: `Router.Current!.Navigate("/todos/3")`, or `Navigate(path, replace: true)` to replace
   the history entry.
 - `Router.Current!.Path` is a signal with the full path including query and hash; `PathName` is

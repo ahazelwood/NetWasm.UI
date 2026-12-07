@@ -14,19 +14,37 @@ internal sealed class Splat : IContent
     private readonly Content[]? items;
     private readonly string? baseClass;
     private readonly string? baseStyle;
+    private readonly Attr? lastClass;
+    private readonly bool copyListeners;
 
     public Splat(Content[]? items, string? baseClass, string? baseStyle)
+        : this(items, baseClass, baseStyle, null, copyListeners: true)
+    {
+    }
+
+    /// <param name="items">The attributes, listeners and other content to apply, in order.</param>
+    /// <param name="baseClass">The element's own class, already in the DOM; joined before the items' classes.</param>
+    /// <param name="baseStyle">The element's own style, already in the DOM; joined before the items' styles.</param>
+    /// <param name="lastClass">A class value joined after all of <paramref name="items"/>' classes (e.g. NavLink's active class).</param>
+    /// <param name="copyListeners">False when <paramref name="items"/> is applied only once, so its listeners can be attached as they are.</param>
+    public Splat(Content[]? items, string? baseClass, string? baseStyle, Attr? lastClass, bool copyListeners)
     {
         this.items = items;
         this.baseClass = baseClass;
         this.baseStyle = baseStyle;
+        this.lastClass = lastClass;
+        this.copyListeners = copyListeners;
     }
 
     public void ApplyTo(Element parent)
     {
         List<Attr>? classes = null;
         List<Attr>? styles = null;
-        ApplyItems(parent, items, ref classes, ref styles);
+        ApplyItems(parent, items, copyListeners, ref classes, ref styles);
+        if (lastClass is not null)
+        {
+            (classes ??= new()).Add(lastClass);
+        }
 
         // Always written: hand-written code may not have put the base value on the element itself, and rewriting the
         // value a template already put in the markup is harmless.
@@ -44,7 +62,7 @@ internal sealed class Splat : IContent
         Merge(parent, "style", ';', styles);
     }
 
-    private static void ApplyItems(Element parent, Content[]? items, ref List<Attr>? classes, ref List<Attr>? styles)
+    private static void ApplyItems(Element parent, Content[]? items, bool copyListeners, ref List<Attr>? classes, ref List<Attr>? styles)
     {
         if (items is null)
         {
@@ -66,7 +84,12 @@ internal sealed class Splat : IContent
                         (styles ??= new()).Add(Attr.Static("style", nested.baseStyle));
                     }
 
-                    ApplyItems(parent, nested.items, ref classes, ref styles);
+                    ApplyItems(parent, nested.items, nested.copyListeners, ref classes, ref styles);
+                    if (nested.lastClass is not null)
+                    {
+                        (classes ??= new()).Add(nested.lastClass);
+                    }
+
                     break;
                 case Attr { Name: "class" } a when a.IsValue:
                     (classes ??= new()).Add(a);
@@ -74,7 +97,7 @@ internal sealed class Splat : IContent
                 case Attr { Name: "style" } a when a.IsValue:
                     (styles ??= new()).Add(a);
                     break;
-                case Listener l:
+                case Listener l when copyListeners:
                     // A listener remembers its handler id, so each application needs its own instance.
                     ((IContent)l.Copy()).ApplyTo(parent);
                     break;
@@ -100,10 +123,11 @@ internal sealed class Splat : IContent
 
         if (!dynamic)
         {
-            Renderer.SetAttribute(parent.Id, name, Join(parts, separator)!);
+            Renderer.SetAttribute(parent.Id, name, Join(parts, separator) ?? string.Empty);
             return;
         }
 
+        // When every part is empty the attribute is removed, as a lone Class(() => null) would do.
         var snapshot = parts.ToArray();
         _ = new AttrBinding(parent.Id, name, () => Join(snapshot, separator));
     }
@@ -134,6 +158,6 @@ internal sealed class Splat : IContent
             }
         }
 
-        return result ?? string.Empty;
+        return result;
     }
 }

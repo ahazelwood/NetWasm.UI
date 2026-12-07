@@ -56,8 +56,8 @@ public sealed class AppRoot : Component
             Nav(
                 Class("subnav"),
                 Link("/settings", Class(() => Router.Current!.IsActive("/settings", exact: true) ? "active" : null), "Overview"),
-                NavLink("/settings/profile", "active", "Profile"),
-                NavLink("/settings/security", "active", "Security")),
+                NavLink("/settings/profile", "active", Class("subnav-link"), "Profile"),
+                NavLink("/settings/security", "active", Class("subnav-link"), "Security")),
             Routes(
                 () => P(Id("settings-page"), "Unknown setting."),
                 Route("/", () => P(Id("settings-page"), "Pick a section.")),
