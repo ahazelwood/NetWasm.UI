@@ -28,7 +28,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   `data-disabled`, ignores clicks, and the arrow keys, Home and End skip it. Without a
   `DefaultValue` the first enabled tab starts selected.
 - NwUi.Primitives: `Tabs.Dir` (`Prop<string?>`, `"ltr"` or `"rtl"`) renders `dir` on the root, and
-  with `"rtl"` ArrowLeft moves to the next tab and ArrowRight to the previous one.
+- NwUi.Primitives: `Popover`, `PopoverTrigger`, `PopoverContent` and `PopoverClose`, a compound
+  non-modal popover. The content is a native `popover="auto"` element in the top layer (light
+  dismiss, Escape and nesting come from the browser), placed next to the trigger by C#: `Side`,
+  `Align`, `SideOffset`, `AlignOffset` and `CollisionPadding`. With `AvoidCollisions` it flips to the
+  other side and shifts to stay in the viewport. It follows scrolling and resizing, and is shown
+  and placed in the same task, so it never flickers. It renders `data-state`, `data-side` and
+  `data-align`, and the CSS variables `--nwui-anchor-width`, `--nwui-anchor-height`,
+  `--nwui-available-width` and `--nwui-available-height`. Focus moves in when it opens (unless
+  `AutoFocus` is false) and back to the trigger when it closes. A modal mode and right-to-left
+  logical alignment are not in this version.
 
 ### Fixed
 

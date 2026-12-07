@@ -16,9 +16,21 @@
 
     <section id="popover-demo">
         <h2>Popover</h2>
-        <Popover Label="Details" @bind-Open="PopoverOpen" id="popover-trigger">
-            <p>Rendered at the end of body.</p>
-            <button id="popover-inner" type="button">Inside</button>
+        @* A native popover="auto" panel in the top layer, placed next to its trigger by C#. *@
+        <Popover @bind-Open="PopoverOpen">
+            <PopoverTrigger id="popover-trigger">Details</PopoverTrigger>
+            <PopoverContent data-panel="details" aria-label="Details" SideOffset="@(4.0)" CollisionPadding="@(8.0)">
+                <p>Escape or a click outside closes it.</p>
+                <button id="popover-inner" type="button">Inside</button>
+                <Popover>
+                    <PopoverTrigger id="nested-trigger">More</PopoverTrigger>
+                    <PopoverContent data-panel="nested" aria-label="More" Side="right" Align="start" SideOffset="@(4.0)">
+                        <p>A nested popover keeps its parent open.</p>
+                        <button id="nested-inner" type="button">Nested inside</button>
+                    </PopoverContent>
+                </Popover>
+                <PopoverClose id="popover-close">Close</PopoverClose>
+            </PopoverContent>
         </Popover>
         <span id="popover-state">@(PopoverOpen.Value ? "open" : "closed")</span>
     </section>
@@ -150,6 +162,17 @@
         <button id="hover-target" type="button" @onpointerenter="HoverStart" @onpointerleave="HoverEnd" @onpointerdown="ShowPointer">Hover me</button>
         <span id="hover-state">@(HoverOpen.Value ? "open" : "closed")</span>
         <span id="pointer-type">@LastPointer.Value</span>
+    </section>
+    <section id="edge-demo">
+        <h2>Popover near an edge</h2>
+        @* Asks for the bottom; flips to the top when the trigger is at the bottom of the window. *@
+        <Popover>
+            <PopoverTrigger id="flip-trigger">Edge</PopoverTrigger>
+            <PopoverContent data-panel="flip" aria-label="Edge" Side="bottom" Align="start" SideOffset="@(4.0)">
+                <p>Flips and shifts to stay in view.</p>
+                <p>It follows the trigger when the page scrolls.</p>
+            </PopoverContent>
+        </Popover>
     </section>
 </main>
 

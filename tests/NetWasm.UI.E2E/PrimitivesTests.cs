@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
-/// <summary>Element calls, document listeners, DOM reads, portals and generic components in a real browser.</summary>
+/// <summary>Element calls, document listeners, DOM reads, popovers and generic components in a real browser.</summary>
 [Collection(AppCollection.Name)]
 public sealed class PrimitivesTests : PageTest
 {
@@ -52,7 +52,7 @@ public sealed class PrimitivesTests : PageTest
         Assert.Equal(["/_content/Primitives.Theme/theme.css", "style"], order);
 
         await Page.ClickAsync("#popover-trigger");
-        var shadow = await Page.Locator(".popover").EvaluateAsync<string>("e => getComputedStyle(e).boxShadow");
+        var shadow = await Page.Locator("[data-panel=details]").EvaluateAsync<string>("e => getComputedStyle(e).boxShadow");
         Assert.NotEqual("none", shadow);
     }
 
@@ -87,20 +87,25 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
-    public async Task Popover_renders_in_a_portal_and_closes_on_outside_click_and_escape()
+    public async Task Popover_opens_in_the_top_layer_next_to_its_trigger_and_light_dismisses()
     {
         await OpenPrimitivesAsync();
         var trigger = Page.Locator("#popover-trigger");
-        var panel = Page.Locator(".popover");
+        var panel = Page.Locator("[data-panel=details]");
         await Expect(panel).ToBeHiddenAsync();
+        Assert.Equal(await panel.GetAttributeAsync("id"), await trigger.GetAttributeAsync("popovertarget"));
 
         await trigger.ClickAsync();
         await Expect(panel).ToBeVisibleAsync();
         await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
-        Assert.True(await panel.EvaluateAsync<bool>("p => p.parentElement.matches('body > [data-nwui-portal]')"));
+        await Expect(panel).ToHaveAttributeAsync("data-state", "open");
+        await Expect(panel).ToHaveAttributeAsync("data-side", "bottom");
+        await Expect(Page.Locator("#popover-state")).ToHaveTextAsync("open");
+        Assert.True(await panel.EvaluateAsync<bool>("p => p.matches(':popover-open')"));
+        await Expect(Page.Locator("#popover-inner")).ToBeFocusedAsync();
         var box = await trigger.BoundingBoxAsync();
         var panelBox = await panel.BoundingBoxAsync();
-        Assert.True(panelBox!.Y >= box!.Y + box.Height, "the panel is positioned below the trigger");
+        Assert.True(panelBox!.Y >= box!.Y + box.Height, "the panel is placed below the trigger");
 
         await Page.ClickAsync("#popover-inner");
         await Expect(panel).ToBeVisibleAsync();
@@ -108,17 +113,117 @@ public sealed class PrimitivesTests : PageTest
         await Page.ClickAsync("h1");
         await Expect(panel).ToBeHiddenAsync();
         await Expect(Page.Locator("#popover-state")).ToHaveTextAsync("closed");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
 
         await trigger.ClickAsync();
         await Expect(panel).ToBeVisibleAsync();
         await trigger.ClickAsync();
         await Expect(panel).ToBeHiddenAsync();
+        await Expect(Page.Locator("#popover-state")).ToHaveTextAsync("closed");
 
         await trigger.ClickAsync();
         await Page.ClickAsync("#popover-inner");
         await Page.Keyboard.PressAsync("Escape");
         await Expect(panel).ToBeHiddenAsync();
         await Expect(trigger).ToBeFocusedAsync();
+        await Expect(Page.Locator("#popover-state")).ToHaveTextAsync("closed");
+
+        await trigger.ClickAsync();
+        await Page.ClickAsync("#popover-close");
+        await Expect(panel).ToBeHiddenAsync();
+        await Expect(trigger).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task Popover_is_placed_before_it_is_painted()
+    {
+        await OpenPrimitivesAsync();
+
+        // Shown, measured and moved in the same task as the click: no frame paints it at the top-left corner.
+        var result = await Page.EvaluateAsync<string>("""
+            () => {
+                const t = document.querySelector('#popover-trigger');
+                const p = document.querySelector('[data-panel=details]');
+                t.click();
+                const open = p.matches(':popover-open');
+                const below = p.getBoundingClientRect().top >= t.getBoundingClientRect().bottom;
+                return open + ' ' + below + ' ' + p.style.top;
+            }
+            """);
+        Assert.StartsWith("true true ", result);
+        Assert.NotEqual("true true 0px", result);
+    }
+
+    [Fact]
+    public async Task Popover_flips_to_the_top_near_the_bottom_edge_and_follows_scrolling()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#flip-trigger");
+        var panel = Page.Locator("[data-panel=flip]");
+
+        // Room to scroll, then the trigger 60px above the bottom of the window: too little room below the panel.
+        await Page.EvaluateAsync("() => document.body.style.paddingBottom = '100vh'");
+        await trigger.EvaluateAsync("t => window.scrollBy(0, t.getBoundingClientRect().bottom - innerHeight + 60)");
+        await trigger.ClickAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(panel).ToHaveAttributeAsync("data-side", "top");
+        var box = await trigger.BoundingBoxAsync();
+        var panelBox = await panel.BoundingBoxAsync();
+        Assert.True(panelBox!.Y + panelBox.Height <= box!.Y + 0.5, "the panel flipped above the trigger");
+
+        // Scrolling up moves the trigger 30px down the window; the panel moves with it.
+        await Page.EvaluateAsync("() => window.scrollBy(0, -30)");
+        for (var i = 0; i < 50 && Math.Abs((await panel.BoundingBoxAsync())!.Y - panelBox.Y) < 1; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        var moved = await trigger.BoundingBoxAsync();
+        var movedPanel = await panel.BoundingBoxAsync();
+        Assert.True(Math.Abs(moved!.Y - box.Y - 30) <= 1, "the trigger moved down");
+        Assert.True(Math.Abs(movedPanel!.Y - panelBox.Y - 30) <= 1, "the panel followed the trigger");
+        Assert.True(Math.Abs(movedPanel.X - moved.X) <= 1, "the panel stays aligned to the trigger's start");
+        await Expect(panel).ToHaveAttributeAsync("data-side", "top");
+    }
+
+    [Fact]
+    public async Task Nested_popovers_stay_open_together_and_close_from_the_inside_out()
+    {
+        await OpenPrimitivesAsync();
+        var parent = Page.Locator("[data-panel=details]");
+        var child = Page.Locator("[data-panel=nested]");
+
+        await Page.ClickAsync("#popover-trigger");
+        await Page.ClickAsync("#nested-trigger");
+        await Expect(child).ToBeVisibleAsync();
+        await Expect(parent).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-inner")).ToBeFocusedAsync();
+        await Expect(child).ToHaveAttributeAsync("data-side", "right");
+
+        // A click in the child is not a click outside the parent.
+        await Page.ClickAsync("#nested-inner");
+        await Expect(child).ToBeVisibleAsync();
+        await Expect(parent).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(child).ToBeHiddenAsync();
+        await Expect(parent).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-trigger")).ToBeFocusedAsync();
+        await Expect(Page.Locator("#nested-trigger")).ToHaveAttributeAsync("aria-expanded", "false");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(parent).ToBeHiddenAsync();
+        await Expect(Page.Locator("#popover-trigger")).ToBeFocusedAsync();
+
+        // A click outside closes both, and both write their state back.
+        await Page.ClickAsync("#popover-trigger");
+        await Page.ClickAsync("#nested-trigger");
+        await Expect(child).ToBeVisibleAsync();
+        await Page.ClickAsync("h1");
+        await Expect(child).ToBeHiddenAsync();
+        await Expect(parent).ToBeHiddenAsync();
+        await Expect(Page.Locator("#nested-trigger")).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(Page.Locator("#popover-state")).ToHaveTextAsync("closed");
     }
 
     [Fact]

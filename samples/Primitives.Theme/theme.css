@@ -14,7 +14,10 @@
 
 dialog { border: 1px solid var(--ui-border); border-radius: .5rem; padding: 1rem 1.25rem; min-width: 18rem; }
 dialog::backdrop { background: rgb(0 0 0 / .3); }
-.popover { position: fixed; z-index: 10; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: .5rem .75rem; box-shadow: var(--ui-shadow); }
+/* Popover: the headless PopoverContent is a native [popover] that the primitive positions; data-side tells which
+   side of the trigger it is on. --nwui-available-height is the room left on that side. */
+[popover][data-side] { box-sizing: border-box; max-height: var(--nwui-available-height); overflow: auto; color: inherit; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); padding: .5rem .75rem; box-shadow: var(--ui-shadow); transition: opacity var(--ui-duration); }
+@starting-style { [popover][data-side]:popover-open { opacity: 0; } }
 
 /* Tabs: selected by role and aria-selected, which the headless Tab sets. */
 [role=tablist] { display: flex; gap: .25rem; border-bottom: 1px solid var(--ui-border); }

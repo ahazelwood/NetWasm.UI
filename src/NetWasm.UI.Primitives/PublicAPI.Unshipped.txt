@@ -1,4 +1,40 @@
 #nullable enable
+NetWasm.UI.Primitives.Popover
+NetWasm.UI.Primitives.Popover.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Popover.ChildContent.set -> void
+NetWasm.UI.Primitives.Popover.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.Popover.DefaultOpen.set -> void
+NetWasm.UI.Primitives.Popover.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.Popover.OnOpenChange.set -> void
+NetWasm.UI.Primitives.Popover.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.Popover.Open.set -> void
+NetWasm.UI.Primitives.Popover.Popover() -> void
+NetWasm.UI.Primitives.PopoverClose
+NetWasm.UI.Primitives.PopoverClose.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.PopoverClose.ChildContent.set -> void
+NetWasm.UI.Primitives.PopoverClose.PopoverClose() -> void
+NetWasm.UI.Primitives.PopoverContent
+NetWasm.UI.Primitives.PopoverContent.Align.get -> string!
+NetWasm.UI.Primitives.PopoverContent.Align.set -> void
+NetWasm.UI.Primitives.PopoverContent.AlignOffset.get -> double
+NetWasm.UI.Primitives.PopoverContent.AlignOffset.set -> void
+NetWasm.UI.Primitives.PopoverContent.AutoFocus.get -> bool
+NetWasm.UI.Primitives.PopoverContent.AutoFocus.set -> void
+NetWasm.UI.Primitives.PopoverContent.AvoidCollisions.get -> bool
+NetWasm.UI.Primitives.PopoverContent.AvoidCollisions.set -> void
+NetWasm.UI.Primitives.PopoverContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.PopoverContent.ChildContent.set -> void
+NetWasm.UI.Primitives.PopoverContent.CollisionPadding.get -> double
+NetWasm.UI.Primitives.PopoverContent.CollisionPadding.set -> void
+NetWasm.UI.Primitives.PopoverContent.PopoverContent() -> void
+NetWasm.UI.Primitives.PopoverContent.Side.get -> string!
+NetWasm.UI.Primitives.PopoverContent.Side.set -> void
+NetWasm.UI.Primitives.PopoverContent.SideOffset.get -> double
+NetWasm.UI.Primitives.PopoverContent.SideOffset.set -> void
+NetWasm.UI.Primitives.PopoverTrigger
+NetWasm.UI.Primitives.PopoverTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.PopoverTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.PopoverTrigger.PopoverTrigger() -> void
 NetWasm.UI.Primitives.Tab.Disabled.get -> NetWasm.UI.Prop<bool>
 NetWasm.UI.Primitives.Tab.Disabled.set -> void
 NetWasm.UI.Primitives.Tabs.Dir.get -> NetWasm.UI.Prop<string?>

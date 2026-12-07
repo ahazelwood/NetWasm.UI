@@ -1,0 +1,204 @@
+using System;
+using System.Globalization;
+using NetWasm.UI;
+using NetWasm.UI.Dom;
+using NetWasm.UI.Reactive;
+using static NetWasm.UI.Html;
+
+namespace NetWasm.UI.Primitives;
+
+/// <summary>
+/// A panel in the top layer, positioned next to an anchor element: the shared part of Popover and, next, Menu,
+/// Select and Tooltip. Internal: components configure it and pass their own ARIA and content.
+/// </summary>
+/// <remarks>
+/// <para>It renders a <c>popover</c> element in place (the top layer escapes <c>overflow</c> and stacking contexts,
+/// so no portal is needed, and DOM nesting makes nested popovers stay open together). <see cref="Open"/> drives it:
+/// after the DOM is applied it calls <c>showPopover()</c>, measures the anchor and the panel, places the panel with
+/// <see cref="Placement"/> and moves focus in. The first read flushes <c>showPopover()</c>, so the panel is measured
+/// after it is shown and positioned before the browser paints, in the same task: it never shows at the wrong place.</para>
+/// <para>While open it follows window resizes, scrolling (any scroll container, through a capture listener) and
+/// size changes of the panel and the anchor. When the browser closes it (light dismiss, Escape, a parent popover
+/// closing) <see cref="OnDismiss"/> lets the owner write its state back, and focus goes back to the anchor if it was
+/// inside.</para>
+/// <para>For a tooltip: <see cref="Mode"/> <c>"manual"</c> (no light dismiss or Escape; the owner closes it) or
+/// <c>"hint"</c>, and <see cref="AutoFocus"/> and <see cref="RestoreFocus"/> off.</para>
+/// </remarks>
+internal sealed class AnchoredPanel
+{
+    private const string BaseStyle = "position:fixed;inset:auto;margin:0;top:0;left:0";
+
+    private readonly Signal<string> style = new(BaseStyle);
+    private bool shown;
+    private bool focusInside;
+
+    public AnchoredPanel(Signal<bool> open, Func<Element?> anchor)
+    {
+        Open = open;
+        Anchor = anchor;
+    }
+
+    /// <summary>Shows the panel while true.</summary>
+    public Signal<bool> Open { get; }
+
+    /// <summary>The element to place the panel next to, and to give focus back to. Read on each positioning.</summary>
+    public Func<Element?> Anchor { get; }
+
+    /// <summary>The <c>popover</c> attribute: <c>auto</c> (light dismiss, Escape, one stack), <c>manual</c> or <c>hint</c>.</summary>
+    public string Mode { get; set; } = "auto";
+
+    public string Side { get; set; } = "bottom";
+
+    public string Align { get; set; } = "center";
+
+    public double SideOffset { get; set; }
+
+    public double AlignOffset { get; set; }
+
+    public double CollisionPadding { get; set; }
+
+    public bool AvoidCollisions { get; set; } = true;
+
+    /// <summary>Moves focus to the first tabbable element in the panel (or the panel) when it opens.</summary>
+    public bool AutoFocus { get; set; } = true;
+
+    /// <summary>Gives focus back to the anchor when the panel closes with focus inside it.</summary>
+    public bool RestoreFocus { get; set; } = true;
+
+    /// <summary>Called when the browser closed the panel while <see cref="Open"/> was still true (light dismiss, Escape).</summary>
+    public Action? OnDismiss { get; set; }
+
+    /// <summary>The side the panel is on after collision handling; also rendered as <c>data-side</c>.</summary>
+    public Signal<string> ActualSide { get; } = new("bottom");
+
+    /// <summary>The alignment after collision handling; also rendered as <c>data-align</c>.</summary>
+    public Signal<string> ActualAlign { get; } = new("center");
+
+    /// <summary>The panel element, once <see cref="Render"/> has built it.</summary>
+    public Element? Element { get; private set; }
+
+    /// <summary>
+    /// Builds the panel. Call it once while building the owning component: its effect and listeners belong to that
+    /// component.
+    /// </summary>
+    /// <param name="attributes">The owner's attributes and listeners (ARIA, <c>data-state</c>, a <c>Splat</c> of the
+    /// caller's attributes). Their <c>class</c> and <c>style</c> are joined after the panel's position.</param>
+    /// <param name="children">The panel's content.</param>
+    public Element Render(Content[] attributes, params Content[] children)
+    {
+        ActualSide.Value = Placement.NormalizeSide(Side);
+        ActualAlign.Value = Placement.NormalizeAlign(Align);
+        var open = Open;
+
+        Element panel = null!;
+        panel = Div(
+            Attr("popover", Mode),
+            AutoFocus ? (Content)Attr("tabindex", "-1") : Spread(),
+            Attr("data-side", () => ActualSide.Value),
+            Attr("data-align", () => ActualAlign.Value),
+            On("beforetoggle", OnBeforeToggle),
+            On("focusin", () => focusInside = true),
+            On("focusout", e =>
+            {
+                if (!e.RelatedInside)
+                {
+                    focusInside = false;
+                }
+            }),
+
+            // The position comes first in the style, so the owner's style is joined after it.
+            Splat(new Content[] { Style(() => style.Value), Splat(attributes) }),
+            Spread(children));
+        Element = panel;
+
+        _ = new Effect(() =>
+        {
+            if (!open.Value)
+            {
+                if (shown)
+                {
+                    shown = false;
+                    panel.HidePopover();
+                }
+
+                return;
+            }
+
+            // After the DOM is applied: showPopover needs a connected element, and reads are allowed there.
+            OnMount(() =>
+            {
+                if (!open.Peek())
+                {
+                    return;
+                }
+
+                if (!shown)
+                {
+                    shown = true;
+                    panel.ShowPopover();
+                }
+
+                Position();
+                if (AutoFocus)
+                {
+                    panel.FocusFirst();
+                }
+            });
+
+            // Owned by this effect run, so they exist only while the panel is open.
+            OnWindow("resize", _ => Position(), ListenerFlags.Passive);
+            OnWindow("scroll", _ => Position(), ListenerFlags.Capture | ListenerFlags.Passive);
+            OnResize(panel, _ => Position());
+            if (Anchor() is { } anchor)
+            {
+                OnResize(anchor, _ => Position());
+            }
+        });
+
+        return panel;
+    }
+
+    /// <summary>Measures the anchor and the panel and moves the panel. Call it from an event handler or OnMount.</summary>
+    public void Position()
+    {
+        if (!shown || Element is not { } panel || Anchor() is not { } anchor)
+        {
+            return;
+        }
+
+        var a = anchor.GetRect();
+        var p = panel.GetRect();
+        var r = Placement.Compute(a, p.Width, p.Height, Viewport(), Side, Align, SideOffset, AlignOffset, CollisionPadding, AvoidCollisions);
+        style.Value = "position:fixed;inset:auto;margin:0;top:" + Px(r.Y) + ";left:" + Px(r.X)
+            + ";--nwui-anchor-width:" + Px(a.Width) + ";--nwui-anchor-height:" + Px(a.Height)
+            + ";--nwui-available-width:" + Px(r.AvailableWidth) + ";--nwui-available-height:" + Px(r.AvailableHeight);
+        ActualSide.Value = r.Side;
+        ActualAlign.Value = r.Align;
+    }
+
+    private void OnBeforeToggle(DomEvent e)
+    {
+        if (e.NewState != "closed")
+        {
+            shown = true;
+            return;
+        }
+
+        shown = false;
+
+        // Back at the origin with no size limits, so the next opening measures the panel's natural size.
+        style.Value = BaseStyle;
+        if (focusInside && RestoreFocus)
+        {
+            Anchor()?.Focus();
+        }
+
+        focusInside = false;
+        if (Open.Peek())
+        {
+            OnDismiss?.Invoke();
+        }
+    }
+
+    private static string Px(double value) => ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture) + "px";
+}
