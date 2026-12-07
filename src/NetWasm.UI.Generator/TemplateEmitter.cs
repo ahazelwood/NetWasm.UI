@@ -44,6 +44,9 @@ internal sealed class TemplateEmitter
     // Model binding (<NetWasmUIModelBinding>): off, on, or the first pass that finds the bound expressions' types.
     private readonly BindSettings binding;
 
+    // The TemplateRuntime helper that writes attribute values. Model binding's helper writes dates in the forms the binders read
+    // back; without the property, templates keep AttrStr, so their attributes are what they were.
+    private string AttrFormat => binding.ModelBinding ? "ModelAttrStr" : "AttrStr";
     private readonly StringBuilder sb = new();
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
@@ -684,7 +687,7 @@ internal sealed class TemplateEmitter
                     {
                         sb.Append("__nwRow.Attr(").Append(slot.ToString(CultureInfo.InvariantCulture)).Append(", ")
                             .Append(hole.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(Literal(a.Name)).Append(", ");
-                        EmitInterpolated(a.Segments, "AttrStr");
+                        EmitInterpolated(a.Segments, AttrFormat);
                         sb.Append("); ");
                     });
                 }
@@ -1399,7 +1402,7 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append('(');
-        EmitInterpolated(a.Segments, "AttrStr");
+        EmitInterpolated(a.Segments, AttrFormat);
         sb.Append(" ?? \"\")");
     }
 
@@ -1440,7 +1443,7 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append(H).Append(isValue ? "Value(() => " : "Attr(" + Literal(name) + ", () => ");
-        EmitInterpolated(a.Segments, "AttrStr");
+        EmitInterpolated(a.Segments, AttrFormat);
         if (isValue)
         {
             sb.Append(" ?? \"\"");
@@ -1450,7 +1453,7 @@ internal sealed class TemplateEmitter
     }
 
     /// <summary>Emits a <c>string?</c> expression for literal text mixed with <c>@expr</c> pieces.</summary>
-    /// <param name="format"><c>Str</c>, or <c>AttrStr</c> for HTML attribute values (<c>bool</c> becomes <c>"true"</c>/<c>"false"</c>).</param>
+    /// <param name="format"><c>Str</c>, or <see cref="AttrFormat"/> for HTML attribute values (<c>bool</c> becomes <c>"true"</c>/<c>"false"</c>).</param>
     private void EmitInterpolated(List<Segment> segments, string format = "Str")
     {
         if (segments.Count == 1)

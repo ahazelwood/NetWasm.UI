@@ -390,6 +390,44 @@ public class TypedBindTemplateTests : RendererTest
         Assert.Contains("Value=__NwUiProbe(count," + markup.IndexOf("@bind-Value", StringComparison.Ordinal) + ")", code);
     }
 
+    // Every way the generator writes an attribute value: a plain attribute, value, text around the expression, an
+    // attribute of a @foreach row, and a radio button's value.
+    [Theory]
+    [InlineData("<time datetime=\"@When\">x</time>")]
+    [InlineData("<input value=\"@When\" />")]
+    [InlineData("<a title=\"due @When\">x</a>")]
+    [InlineData("<ul>@foreach (var d in Days) {<li @key=\"d\" data-d=\"@d\">x</li>}</ul>")]
+    public void Only_model_binding_writes_attribute_values_with_the_iso_helper(string markup)
+    {
+        var off = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
+        var on = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
+
+        Assert.Null(off.Diagnostic);
+        Assert.Null(on.Diagnostic);
+        Assert.Contains("TemplateRuntime.AttrStr(", Code(off.Source));
+        Assert.DoesNotContain("ModelAttrStr", Code(off.Source));
+        Assert.Contains("TemplateRuntime.ModelAttrStr(", Code(on.Source));
+        Assert.DoesNotContain("TemplateRuntime.AttrStr(", Code(on.Source));
+    }
+
+    [Fact]
+    public void A_bound_radio_buttons_value_is_written_with_the_iso_helper()
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", "<input type=\"radio\" value=\"@Day\" @bind=\"x\" />", "App", "C:\\p\\", binding: On);
+
+        Assert.Null(r.Diagnostic);
+        Assert.Contains("TemplateRuntime.ModelAttrStr(Day)", Code(r.Source));
+    }
+
+    [Fact]
+    public void A_boolean_attribute_is_a_toggle_with_or_without_model_binding()
+    {
+        const string markup = "<button disabled=\"@Busy\">x</button>";
+
+        Assert.DoesNotContain("AttrStr", Code(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\").Source));
+        Assert.DoesNotContain("AttrStr", Code(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On).Source));
+    }
+
     // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it, without a first pass.
     private static readonly BindSettings On = new(true, false, null);
 }

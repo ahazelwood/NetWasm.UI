@@ -442,18 +442,64 @@ public class ModelControlsTests : RendererTest
         Assert.Equal(TimeSpan.FromHours(1), time.Value);
     }
 
+    // ---- attribute values: ModelAttrStr (model binding) and AttrStr (everything else) ----
+
     [Fact]
     public void Template_attribute_values_use_the_forms_the_binders_read()
     {
-        Assert.Equal("2026-12-07T09:30", TemplateRuntime.AttrStr(new DateTime(2026, 12, 7, 9, 30, 0)));
-        Assert.Equal("2026-12-07T09:30:05.250", TemplateRuntime.AttrStr(new DateTime(2026, 12, 7, 9, 30, 5, 250)));
-        Assert.Equal("2026-12-07T00:00", TemplateRuntime.AttrStr((DateTime?)new DateTime(2026, 12, 7)));
-        Assert.Null(TemplateRuntime.AttrStr((DateTime?)null));
-        Assert.Equal("1.5", TemplateRuntime.AttrStr(1.5));
-        Assert.Equal("0.10", TemplateRuntime.AttrStr(0.10m));
-        Assert.Equal("-2", TemplateRuntime.AttrStr(-2));
-        Assert.Equal("9007199254740993", TemplateRuntime.AttrStr(9007199254740993L));
-        Assert.Equal("true", TemplateRuntime.AttrStr(true));
+        Assert.Equal("2026-12-07T09:30", TemplateRuntime.ModelAttrStr(new DateTime(2026, 12, 7, 9, 30, 0)));
+        Assert.Equal("2026-12-07T09:30:05", TemplateRuntime.ModelAttrStr(new DateTime(2026, 12, 7, 9, 30, 5)));
+        Assert.Equal("2026-12-07T09:30:05.250", TemplateRuntime.ModelAttrStr(new DateTime(2026, 12, 7, 9, 30, 5, 250)));
+        Assert.Equal("2026-12-07T00:00", TemplateRuntime.ModelAttrStr((DateTime?)new DateTime(2026, 12, 7)));
+        Assert.Null(TemplateRuntime.ModelAttrStr((DateTime?)null));
+        Assert.Equal("0001-01-01T00:00", TemplateRuntime.ModelAttrStr(DateTime.MinValue));
+        Assert.Equal("2026-12-07", TemplateRuntime.ModelAttrStr(new DateOnly(2026, 12, 7)));
+        Assert.Equal("2026-12-07", TemplateRuntime.ModelAttrStr((DateOnly?)new DateOnly(2026, 12, 7)));
+        Assert.Null(TemplateRuntime.ModelAttrStr((DateOnly?)null));
+        Assert.Equal("09:30", TemplateRuntime.ModelAttrStr(new TimeOnly(9, 30)));
+        Assert.Equal("23:59:59.999", TemplateRuntime.ModelAttrStr(new TimeOnly(23, 59, 59, 999)));
+        Assert.Equal("09:30", TemplateRuntime.ModelAttrStr((TimeOnly?)new TimeOnly(9, 30)));
+        Assert.Null(TemplateRuntime.ModelAttrStr((TimeOnly?)null));
+    }
+
+    [Fact]
+    public void The_model_attribute_helper_writes_everything_else_as_attr_str_does()
+    {
+        Assert.Equal("1.5", TemplateRuntime.ModelAttrStr(1.5));
+        Assert.Equal("0.10", TemplateRuntime.ModelAttrStr(0.10m));
+        Assert.Equal("-2", TemplateRuntime.ModelAttrStr(-2));
+        Assert.Equal("9007199254740993", TemplateRuntime.ModelAttrStr(9007199254740993L));
+        Assert.Equal("true", TemplateRuntime.ModelAttrStr(true));
+        Assert.Equal("false", TemplateRuntime.ModelAttrStr((bool?)false));
+        Assert.Null(TemplateRuntime.ModelAttrStr((bool?)null));
+        Assert.Equal("a b", TemplateRuntime.ModelAttrStr("a b"));
+        Assert.Null(TemplateRuntime.ModelAttrStr((string?)null));
+        Assert.Equal("Monday", TemplateRuntime.ModelAttrStr(DayOfWeek.Monday));
+        Assert.Equal("01:00:00", TemplateRuntime.ModelAttrStr(TimeSpan.FromHours(1)));
+    }
+
+    [Fact]
+    public void Without_model_binding_date_attributes_keep_their_culture_form()
+    {
+        // Templates built without NetWasmUIModelBinding call AttrStr, which writes dates as it did before.
+        var saved = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+        try
+        {
+            var when = new DateTime(2026, 12, 7, 21, 51, 39);
+            Assert.Equal(when.ToString(), TemplateRuntime.AttrStr(when));
+            Assert.Equal("07.12.2026 21:51:39", TemplateRuntime.AttrStr(when));
+            Assert.Equal(when.ToString(), TemplateRuntime.AttrStr((DateTime?)when));
+            Assert.Null(TemplateRuntime.AttrStr((DateTime?)null));
+            Assert.Equal(new DateOnly(2026, 12, 7).ToString(), TemplateRuntime.AttrStr(new DateOnly(2026, 12, 7)));
+            Assert.Equal(new TimeOnly(9, 30).ToString(), TemplateRuntime.AttrStr(new TimeOnly(9, 30)));
+            Assert.Equal("true", TemplateRuntime.AttrStr(true));
+            Assert.Null(TemplateRuntime.AttrStr((bool?)null));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = saved;
+        }
     }
 
     [Fact]
@@ -464,7 +510,10 @@ public class ModelControlsTests : RendererTest
         try
         {
             Assert.Equal("1.5", TemplateRuntime.AttrStr(1.5));
-            Assert.Equal("2026-12-07T09:30", TemplateRuntime.AttrStr(new DateTime(2026, 12, 7, 9, 30, 0)));
+            Assert.Equal("1.5", TemplateRuntime.ModelAttrStr(1.5));
+            Assert.Equal("2026-12-07T09:30", TemplateRuntime.ModelAttrStr(new DateTime(2026, 12, 7, 9, 30, 0)));
+            Assert.Equal("2026-12-07", TemplateRuntime.ModelAttrStr(new DateOnly(2026, 12, 7)));
+            Assert.Equal("09:30", TemplateRuntime.ModelAttrStr(new TimeOnly(9, 30)));
         }
         finally
         {

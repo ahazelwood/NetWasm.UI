@@ -82,6 +82,7 @@ static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Form
 static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.After(System.Action! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.After(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.ModelAttrStr<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.Assign<T>(System.Func<T>! get, System.Action<T>! set) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!

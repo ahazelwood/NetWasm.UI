@@ -31,22 +31,35 @@ public static class TemplateRuntime
 
     /// <summary>
     /// Like <see cref="Str{T}"/> but for attribute values: a <c>bool</c> becomes <c>true</c>/<c>false</c>
-    /// (what <c>aria-*</c> and <c>data-*</c> attributes expect) instead of <c>True</c>/<c>False</c>, and a
-    /// <see cref="DateTime"/> the <c>yyyy-MM-ddTHH:mm</c> form of <c>datetime-local</c> inputs and
-    /// <c>&lt;time datetime&gt;</c>, which the binders read back, instead of a culture's form.
+    /// (what <c>aria-*</c> and <c>data-*</c> attributes expect) instead of <c>True</c>/<c>False</c>.
     /// </summary>
     public static string? AttrStr<T>(T value)
     {
         if (typeof(T) == typeof(bool)) return (bool)(object)value! ? "true" : "false";
         if (typeof(T) == typeof(bool?)) return value is null ? null : (bool)(object)value ? "true" : "false";
+        return Str(value);
+    }
+
+    /// <summary>
+    /// <see cref="AttrStr{T}"/> for templates built with <c>NetWasmUIModelBinding</c>: also writes a
+    /// <see cref="DateTime"/> in the <c>yyyy-MM-ddTHH:mm</c> form of <c>datetime-local</c> inputs and
+    /// <c>&lt;time datetime&gt;</c> (and a <c>DateOnly</c> or <c>TimeOnly</c> in the forms of <c>date</c> and
+    /// <c>time</c> inputs), which the binders read back, instead of a culture's form. Without the property,
+    /// templates keep <see cref="AttrStr{T}"/>, so their attributes don't change.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static string? ModelAttrStr<T>(T value)
+    {
         if (typeof(T) == typeof(DateTime)) return ValueText.FormatDateTime((DateTime)(object)value!);
         if (typeof(T) == typeof(DateTime?)) return value is null ? null : ValueText.FormatDateTime((DateTime)(object)value);
 #if NET6_0_OR_GREATER
         // The forms date and time inputs use, which BindDate and BindTime read back.
         if (typeof(T) == typeof(DateOnly)) return ValueText.FormatDate((DateOnly)(object)value!);
         if (typeof(T) == typeof(TimeOnly)) return ValueText.FormatTime((TimeOnly)(object)value!);
+        if (typeof(T) == typeof(DateOnly?)) return value is null ? null : ValueText.FormatDate((DateOnly)(object)value);
+        if (typeof(T) == typeof(TimeOnly?)) return value is null ? null : ValueText.FormatTime((TimeOnly)(object)value);
 #endif
-        return Str(value);
+        return AttrStr(value);
     }
 
     /// <summary><c>@render(expr)</c> with one argument: the content as-is.</summary>
