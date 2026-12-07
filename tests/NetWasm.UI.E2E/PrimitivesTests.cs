@@ -286,6 +286,117 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Tooltip_opens_on_hover_after_the_delay_and_closes_when_the_pointer_leaves()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#tooltip-add");
+        var tip = Page.Locator("[data-tip=add]");
+        await Expect(tip).ToBeHiddenAsync();
+        Assert.Null(await trigger.GetAttributeAsync("aria-describedby"));
+
+        await trigger.HoverAsync();
+        await Task.Delay(250);
+        Assert.False(await tip.IsVisibleAsync(), "the tooltip waits for the 500ms delay");
+
+        await Expect(tip).ToBeVisibleAsync();
+        await Expect(tip).ToHaveAttributeAsync("data-state", "delayed-open");
+        await Expect(tip).ToHaveAttributeAsync("role", "tooltip");
+        await Expect(tip).ToHaveAttributeAsync("data-side", "top");
+        await Expect(Page.Locator("#tooltip-state")).ToHaveTextAsync("open");
+        Assert.Equal(await tip.GetAttributeAsync("id"), await trigger.GetAttributeAsync("aria-describedby"));
+        Assert.True(await tip.EvaluateAsync<bool>("p => p.matches(':popover-open')"));
+        var box = await trigger.BoundingBoxAsync();
+        var tipBox = await tip.BoundingBoxAsync();
+        Assert.True(tipBox!.Y + tipBox.Height <= box!.Y + 0.5, "the tooltip is placed above the trigger");
+        await Expect(trigger).Not.ToBeFocusedAsync();
+
+        await Page.HoverAsync("h1");
+        await Expect(tip).ToBeHiddenAsync();
+        await Expect(Page.Locator("#tooltip-state")).ToHaveTextAsync("closed");
+        Assert.Null(await trigger.GetAttributeAsync("aria-describedby"));
+    }
+
+    [Fact]
+    public async Task Tooltip_stays_open_while_the_pointer_is_on_its_content()
+    {
+        await OpenPrimitivesAsync();
+        var tip = Page.Locator("[data-tip=add]");
+        await Page.HoverAsync("#tooltip-add");
+        await Expect(tip).ToBeVisibleAsync();
+
+        // Straight from the trigger onto the text, as when selecting or magnifying it.
+        await tip.HoverAsync();
+        await Task.Delay(400);
+        Assert.True(await tip.IsVisibleAsync(), "the tooltip is hoverable");
+
+        await Page.HoverAsync("h1");
+        await Expect(tip).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task Tooltip_skips_the_delay_when_moving_to_the_next_trigger()
+    {
+        await OpenPrimitivesAsync();
+        var add = Page.Locator("[data-tip=add]");
+        var remove = Page.Locator("[data-tip=remove]");
+        await Page.HoverAsync("#tooltip-add");
+        await Expect(add).ToBeVisibleAsync();
+
+        await Page.HoverAsync("#tooltip-remove");
+        await Expect(remove).ToBeVisibleAsync();
+        await Expect(remove).ToHaveAttributeAsync("data-state", "instant-open");
+        await Expect(remove).ToHaveAttributeAsync("data-side", "bottom");
+        await Expect(add).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task Tooltip_opens_on_keyboard_focus_and_closes_on_escape_and_blur()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#tooltip-add");
+        var tip = Page.Locator("[data-tip=add]");
+
+        await trigger.FocusAsync();
+        await Expect(tip).ToBeVisibleAsync();
+        await Expect(tip).ToHaveAttributeAsync("data-state", "instant-open");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(tip).ToBeHiddenAsync();
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(Page.Locator("#tooltip-state")).ToHaveTextAsync("closed");
+
+        // Tab on to the next trigger: its tooltip opens, the first stays closed.
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Page.Locator("#tooltip-remove")).ToBeFocusedAsync();
+        await Expect(Page.Locator("[data-tip=remove]")).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Shift+Tab");
+        await Expect(tip).ToBeVisibleAsync();
+        await Expect(Page.Locator("[data-tip=remove]")).ToBeHiddenAsync();
+
+        await trigger.BlurAsync();
+        await Expect(tip).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task Tooltip_does_not_open_on_touch_or_on_a_click()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#tooltip-add");
+        var tip = Page.Locator("[data-tip=add]");
+
+        await trigger.DispatchEventAsync("pointerenter", new { pointerType = "touch" });
+        await Task.Delay(800);
+        Assert.False(await tip.IsVisibleAsync(), "touch does not open the tooltip");
+
+        // A click focuses the button (in Chromium and Firefox), but that focus is not from the keyboard, and the
+        // click closes a tooltip that hovering opened.
+        await trigger.ClickAsync();
+        await Task.Delay(800);
+        Assert.False(await tip.IsVisibleAsync(), "a click does not leave the tooltip open");
+    }
+
+    [Fact]
     public async Task Tabs_move_selection_and_focus_with_the_keyboard()
     {
         await OpenPrimitivesAsync();

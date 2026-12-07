@@ -57,6 +57,22 @@
         <span id="popover-state">@(PopoverOpen.Value ? "open" : "closed")</span>
     </section>
 
+    <section id="tooltip-demo">
+        <h2>Tooltip</h2>
+        @* Hover a button and wait, then move to the next one: within the skip delay it opens at once. Tab to it to open it from the keyboard. *@
+        <TooltipProvider DelayMs="@(500)" SkipDelayMs="@(300)">
+            <Tooltip @bind-Open="TooltipOpen">
+                <TooltipTrigger id="tooltip-add" aria-label="Add">+</TooltipTrigger>
+                <TooltipContent data-tip="add" SideOffset="@(6.0)">Add to library</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+                <TooltipTrigger id="tooltip-remove" aria-label="Remove">-</TooltipTrigger>
+                <TooltipContent data-tip="remove" Side="bottom" SideOffset="@(6.0)">Remove from library</TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+        <span id="tooltip-state">@(TooltipOpen.Value ? "open" : "closed")</span>
+    </section>
+
     <section id="tabs-demo">
         <h2>Tabs</h2>
         <Tabs DefaultValue="one">
@@ -238,6 +254,7 @@
     public Signal<string> DialogLog { get; } = new("");
     public Signal<string> AlertLog { get; } = new("");
     public Signal<bool> PopoverOpen { get; } = new(false);
+    public Signal<bool> TooltipOpen { get; } = new(false);
     public Signal<string> DisclosureLog { get; } = new("");
     public Signal<bool> ExpanderOpen { get; } = new(false);
     public Signal<string> AccordionLog { get; } = new("");

@@ -151,6 +151,46 @@ NetWasm.UI.Primitives.Tab.Disabled.get -> NetWasm.UI.Prop<bool>
 NetWasm.UI.Primitives.Tab.Disabled.set -> void
 NetWasm.UI.Primitives.Tabs.Dir.get -> NetWasm.UI.Prop<string?>
 NetWasm.UI.Primitives.Tabs.Dir.set -> void
+NetWasm.UI.Primitives.Tooltip
+NetWasm.UI.Primitives.Tooltip.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Tooltip.ChildContent.set -> void
+NetWasm.UI.Primitives.Tooltip.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.Tooltip.DefaultOpen.set -> void
+NetWasm.UI.Primitives.Tooltip.DelayMs.get -> int?
+NetWasm.UI.Primitives.Tooltip.DelayMs.set -> void
+NetWasm.UI.Primitives.Tooltip.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.Tooltip.OnOpenChange.set -> void
+NetWasm.UI.Primitives.Tooltip.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.Tooltip.Open.set -> void
+NetWasm.UI.Primitives.Tooltip.Tooltip() -> void
+NetWasm.UI.Primitives.TooltipContent
+NetWasm.UI.Primitives.TooltipContent.Align.get -> string!
+NetWasm.UI.Primitives.TooltipContent.Align.set -> void
+NetWasm.UI.Primitives.TooltipContent.AlignOffset.get -> double
+NetWasm.UI.Primitives.TooltipContent.AlignOffset.set -> void
+NetWasm.UI.Primitives.TooltipContent.AvoidCollisions.get -> bool
+NetWasm.UI.Primitives.TooltipContent.AvoidCollisions.set -> void
+NetWasm.UI.Primitives.TooltipContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.TooltipContent.ChildContent.set -> void
+NetWasm.UI.Primitives.TooltipContent.CollisionPadding.get -> double
+NetWasm.UI.Primitives.TooltipContent.CollisionPadding.set -> void
+NetWasm.UI.Primitives.TooltipContent.Side.get -> string!
+NetWasm.UI.Primitives.TooltipContent.Side.set -> void
+NetWasm.UI.Primitives.TooltipContent.SideOffset.get -> double
+NetWasm.UI.Primitives.TooltipContent.SideOffset.set -> void
+NetWasm.UI.Primitives.TooltipContent.TooltipContent() -> void
+NetWasm.UI.Primitives.TooltipProvider
+NetWasm.UI.Primitives.TooltipProvider.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.TooltipProvider.ChildContent.set -> void
+NetWasm.UI.Primitives.TooltipProvider.DelayMs.get -> int
+NetWasm.UI.Primitives.TooltipProvider.DelayMs.set -> void
+NetWasm.UI.Primitives.TooltipProvider.SkipDelayMs.get -> int
+NetWasm.UI.Primitives.TooltipProvider.SkipDelayMs.set -> void
+NetWasm.UI.Primitives.TooltipProvider.TooltipProvider() -> void
+NetWasm.UI.Primitives.TooltipTrigger
+NetWasm.UI.Primitives.TooltipTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.TooltipTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.TooltipTrigger.TooltipTrigger() -> void
 NetWasm.UI.Primitives.Typeahead
 NetWasm.UI.Primitives.Typeahead.Next(string? key, int from, int count, System.Func<int, string?>! textAt, System.Func<int, bool>? isDisabled) -> int
 NetWasm.UI.Primitives.Typeahead.Next(string? key, int from, int count, System.Func<int, string?>! textAt, System.Func<int, bool>? isDisabled, double now) -> int
