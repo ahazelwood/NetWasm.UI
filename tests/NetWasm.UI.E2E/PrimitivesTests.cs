@@ -869,10 +869,15 @@ public sealed class PrimitivesTests : PageTest
 
         await input.ClickAsync();
         await Expect(list).ToBeVisibleAsync();
+
+        // When the click is retried, Playwright scrolls the input to the bottom edge of the window, so the list
+        // rightly flips above it. Center the input: the scroll moves the list below it again.
+        await input.EvaluateAsync("i => i.scrollIntoView({ block: 'center' })");
+        await Expect(list).ToHaveAttributeAsync("data-side", "bottom");
         var box = await list.BoundingBoxAsync();
         var anchor = await input.BoundingBoxAsync();
         Assert.True(box!.Width >= anchor!.Width - 1);   // min-width: the input's width
-        Assert.True(box.Y >= anchor.Y + anchor.Height);
+        Assert.True(box.Y >= anchor.Y + anchor.Height, "the list is placed below the input");
 
         var kotlin = list.GetByRole(AriaRole.Option, new() { Name = "Kotlin", Exact = true });
         await kotlin.HoverAsync();
