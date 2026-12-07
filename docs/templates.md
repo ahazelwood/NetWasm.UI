@@ -329,10 +329,14 @@ A block after `@render(…)` is shown whenever the slot renders nothing, Vue's d
   no element and no text other than whitespace: an `@if` that's false, an `@foreach` over an empty
   list, or just spaces. When the content fills in, the fallback goes; when it empties, it comes
   back. The passed content stays built meanwhile, so its state is kept.
+- Content leaving through `animate-exit` already counts as gone: the fallback shows as soon as the
+  exit animation starts, next to the content that is fading out. (It's told apart by `inert` together
+  with `data-state="closed"`, as the exit animation marks it, so content of your own marked that way
+  counts as gone too.) Other hidden elements, such as `display: none` or `hidden`, count as content.
 - A child component counts as content even when it looks empty, because it always renders its
   root element.
 - Like an `@if` block, the block has one root (an element, or text). It's built only while shown,
-  in a scope of its own.
+  in a scope of its own. An exception thrown while building it goes to the nearest error boundary.
 - The check runs after updates that touched the slot's content, one DOM read per such slot, so a
   page with many slots doesn't pay for the ones that didn't change. A prerendered page shows the
   fallback of a passed-but-empty slot once the app starts.

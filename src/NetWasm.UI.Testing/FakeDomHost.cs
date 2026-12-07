@@ -141,7 +141,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
         return false;
     }
 
-    /// <summary>Like dom.mjs: an element or non-whitespace text between the two siblings.</summary>
+    /// <summary>
+    /// Like dom.mjs: an element or non-whitespace text between the two siblings. An element marked as leaving
+    /// (<c>inert</c> and <c>data-state="closed"</c>, as removeAnimated marks it while its exit animation runs) doesn't
+    /// count.
+    /// </summary>
     public bool HasContent(int startId, int endId)
     {
         Reads++;
@@ -153,13 +157,29 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
         var siblings = s.Parent.Children;
         for (var i = siblings.IndexOf(s) + 1; i < siblings.Count && siblings[i] != e; i++)
         {
-            if (siblings[i].Kind == "element" || (siblings[i].Kind == "text" && siblings[i].Text.Trim().Length > 0))
+            var n = siblings[i];
+            var leaving = IsSet(n, "inert") && n.Attributes.GetValueOrDefault("data-state") == "closed";
+            if ((n.Kind == "element" && !leaving) || (n.Kind == "text" && !IsJsWhitespace(n.Text)))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    // JavaScript's String.prototype.trim() whitespace, which dom.mjs uses: char.IsWhiteSpace plus U+FEFF, minus U+0085.
+    private static bool IsJsWhitespace(string text)
+    {
+        foreach (var c in text)
+        {
+            if (!(c == '\uFEFF' || (c != '\u0085' && char.IsWhiteSpace(c))))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public Rect Viewport()

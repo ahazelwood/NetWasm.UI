@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -20,8 +19,8 @@ namespace NetWasm.UI;
 /// The answer can only change when something inside the slot's content updates the DOM, which is always an effect
 /// running again (a conditional, a list, a text binding). The content is built in its own scope, and
 /// <see cref="Effect.Reran"/> reports each effect that runs again; one whose owner is inside the content marks its
-/// region. After the flush, only marked regions ask the host (one call each) and show or remove their fallback in a
-/// follow-up batch, before the browser paints. So the cost follows what changed, not how many regions are shown.
+/// region. After the flush, only marked regions ask the host (one call each) and show or remove their fallback, before
+/// the browser paints. So the cost follows what changed, not how many regions are shown.
 /// </para>
 /// <para>
 /// The slot's content stays in place while the fallback shows (it is empty), so its state survives and it can fill
@@ -34,9 +33,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     // The content scope of each live region holds it as a context entry under this key, so finding the regions around
     // a scope reuses the context lookup every app already has (a dictionary of its own would cost about 0.7 KB).
     private static readonly object Key = new();
-    private static readonly List<FallbackSlot> dirty = new();
     private static int live;
-    private static bool checkQueued;
     private static int generation = -1;
 
     private readonly Fragment slot;
@@ -48,7 +45,10 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     private Scope? fallbackScope;
     private Node? shown;
     private bool isDirty;
-    private bool alive;
+    // While live, the renderer generation this region was built for; -1 once disposed. A region of an earlier renderer
+    // (tests reset it) is not live either: its node ids name nothing or another renderer's nodes, so it must never ask
+    // the host about them. One field for both keeps the checks to one comparison.
+    private int life = -1;
 
     public FallbackSlot(Fragment slot, Func<Node> fallback)
     {
@@ -60,12 +60,9 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     {
         if (generation != Renderer.Generation)
         {
-            // A new renderer (tests and dev reload reset it, with the scheduler): regions of the old one are gone, and
-            // so is any queued check.
+            // A new renderer (tests and dev reload reset it, with the scheduler): regions of the old one are gone.
             generation = Renderer.Generation;
             live = 0;
-            dirty.Clear();
-            checkQueued = false;
         }
 
         owner = Scope.Current;
@@ -84,7 +81,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         Renderer.AppendChild(parent.Id, end.Id);
 
         owner?.Register(this);
-        alive = true;
+        life = generation;
         live++;
         Effect.Reran = MarkChanged;
 
@@ -94,12 +91,12 @@ internal sealed class FallbackSlot : Fragment, IDisposable
 
     public void Dispose()
     {
-        if (alive)
+        if (life == generation)
         {
-            alive = false;
             live--;
         }
 
+        life = -1;
         Hide();
     }
 
@@ -115,7 +112,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         for (var s = scope; s is not null && s.TryGetContext(Key, out var found);)
         {
             var region = (FallbackSlot)found!;
-            if (region.alive)
+            if (region.life == Renderer.Generation)
             {
                 region.MarkDirty();
             }
@@ -124,39 +121,31 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         }
     }
 
+    // The check runs after the flush as an OnMount callback of the slot's owner, which gives it what it needs: it is
+    // skipped once the owner is gone, runs untracked (the fallback's reads must not subscribe whatever computation was
+    // running when the flush began), and an exception (the fallback throwing while building, or the host read) goes
+    // to the owner's error boundary without stopping the other regions' checks.
     private void MarkDirty()
     {
         if (!isDirty)
         {
             isDirty = true;
-            dirty.Add(this);
-        }
-
-        if (!checkQueued)
-        {
-            checkQueued = true;
-            Scheduler.AfterFlush(CheckDirty);
+            var previous = Tracker.CurrentOwner;
+            Tracker.CurrentOwner = owner;
+            Lifecycle.OnMount(Check);
+            Tracker.CurrentOwner = previous;
         }
     }
 
-    private static void CheckDirty()
-    {
-        checkQueued = false;
-
-        // Showing or removing a fallback changes the DOM around enclosing regions, so Check marks those, and the
-        // follow-up flush checks them; it settles because a region whose answer didn't change marks nothing.
-        var batch = dirty.ToArray();
-        dirty.Clear();
-        foreach (var region in batch)
-        {
-            region.isDirty = false;
-            region.Check();
-        }
-    }
-
+    // Showing or removing a fallback changes the DOM around enclosing regions, so Check marks those, and their checks
+    // run next. It settles: a region's fallback goes before its start anchor, outside its own content, so its answer
+    // never depends on its own fallback and marks only go outwards, one check per level of nesting. (Only app code can
+    // loop, e.g. a fallback whose OnMount fills the slot and whose cleanup empties it again, like any OnMount that
+    // undoes itself.)
     private void Check()
     {
-        if (start is null || end is null || !alive)
+        isDirty = false;
+        if (start is null || end is null || life != Renderer.Generation)
         {
             return;
         }
@@ -172,8 +161,23 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         else if (shown is null)
         {
             // Built in its own scope under the slot's owner: it sees the same context, and is disposed when hidden.
-            fallbackScope = new Scope(owner);
-            shown = fallbackScope.Run(fallback);
+            // Detached: only this region disposes it (in Hide). Registered with the owner, it would be disposed
+            // before this region on teardown (scopes dispose in reverse order) and its nodes released before Hide
+            // removes them, which the host rejects. Set before building: if the fallback throws, Hide still disposes
+            // what it built (effects, listeners, timers), which nothing else owns.
+            fallbackScope = Scope.Detached(owner);
+            try
+            {
+                shown = fallbackScope.Run(fallback);
+            }
+            finally
+            {
+                if (shown is null)
+                {
+                    Hide();
+                }
+            }
+
             Renderer.InsertBefore(start.Id, shown.Id);
             MarkChanged(owner);
         }
@@ -181,12 +185,9 @@ internal sealed class FallbackSlot : Fragment, IDisposable
 
     private void Hide()
     {
-        if (shown is not null)
-        {
-            shown.Remove();
-            fallbackScope!.Dispose();
-            shown = null;
-            fallbackScope = null;
-        }
+        shown?.Remove();
+        fallbackScope?.Dispose();
+        shown = null;
+        fallbackScope = null;
     }
 }

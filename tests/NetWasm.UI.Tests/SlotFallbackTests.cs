@@ -86,6 +86,84 @@ public partial class TemplateTests
     }
 
     [Fact]
+    public void Removing_rows_and_their_parent_while_fallbacks_show_tears_down_cleanly()
+    {
+        var host = new FallbackRows();
+        App.Mount(host, "#app");
+        var list = Dom.Query("ol")!;
+        Assert.Equal(3, list.Descendants().Count(HasClass("default").Invoke));
+
+        // A row goes away while its fallback shows: the fallback's node is removed before it's released (the host
+        // rejects a Remove for a released id, so this threw before).
+        host.Rows.Value = new[] { "a", "c" };
+        Assert.Equal(2, list.Descendants().Count(HasClass("default").Invoke));
+
+        // The rest, at once, through the enclosing @if.
+        host.ShowList.Value = false;
+        Assert.Null(Dom.Query("ol"));
+
+        // And everything still works: a new list shows its fallbacks again, and they go when the headers fill in.
+        host.ShowList.Value = true;
+        Assert.Equal(2, Dom.Query("ol")!.Descendants().Count(HasClass("default").Invoke));
+        host.Titled.Value = true;
+        Assert.DoesNotContain(Dom.Query("ol")!.Descendants(), HasClass("default"));
+    }
+
+    [Fact]
+    public void Unmounting_the_app_while_a_fallback_shows_tears_down_cleanly()
+    {
+        App.Mount(new FallbackRows(), "#app");
+        Assert.Equal(3, Dom.QueryAll("h3", HasClass("default").Invoke).Count);
+
+        // The whole app goes, with three fallbacks showing (this threw before).
+        App.Unmount();
+
+        Assert.Null(Dom.Query("section"));
+    }
+
+    [Fact]
+    public void Row_fallbacks_move_with_their_rows_and_follow_them_when_reordered()
+    {
+        var host = new FallbackRows();
+        App.Mount(host, "#app");
+
+        // Each row keeps exactly its own fallback, in its own <li>, wherever the row goes.
+        void AssertRows(params string[] order)
+        {
+            var rows = Dom.Query("ol")!.Children.Where(n => n.Kind == "element").ToList();
+            Assert.Equal(order.Select(r => "no row for " + r), rows.Select(li => string.Concat(Assert.Single(li.Descendants(), HasClass("empty")).Descendants().Select(t => t.Text))));
+            Assert.All(rows, li => Assert.Single(li.Descendants(), HasClass("default")));
+        }
+
+        host.Rows.Value = new[] { "c", "a", "b" };
+        AssertRows("c", "a", "b");
+
+        host.Titled.Value = true;
+        Assert.DoesNotContain(Dom.Query("ol")!.Descendants(), HasClass("default"));
+        host.Rows.Value = new[] { "b", "c", "a" };
+        host.Titled.Value = false;
+        AssertRows("b", "c", "a");
+
+        host.Rows.Value = new[] { "a", "b" };
+        AssertRows("a", "b");
+    }
+
+    [Fact]
+    public void An_element_leaving_through_an_exit_animation_does_not_count_as_content()
+    {
+        var host = new FallbackRows();
+        App.Mount(host, "#app");
+        var leavingCard = Dom.QueryAll("section").Last();
+        Assert.DoesNotContain(leavingCard.Descendants(), HasClass("default"));
+
+        // inert and data-state="closed": how removeAnimated marks an element it keeps for its exit animation.
+        host.Leaving.Value = true;
+
+        Assert.Single(leavingCard.Descendants(), HasClass("default"));
+        Assert.Single(leavingCard.Descendants(), HasClass("leaving"));
+    }
+
+    [Fact]
     public void A_render_fallback_needs_one_root()
     {
         var result = TemplateCompiler.Compile("C:\\p\\T.nwui", "<p>@render(Header) { <b>a</b><i>b</i> }</p>", "App", "C:\\p\\");

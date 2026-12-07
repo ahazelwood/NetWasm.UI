@@ -933,12 +933,18 @@ export function createDomHost(options = {}) {
       return !!(p && c && p.contains(c));
     },
     // Slot fallback content: does anything render between two sibling anchors? Comments (empty @if, @foreach and
-    // components leave only their anchors) and whitespace text don't count; elements and other text do.
+    // components leave only their anchors) and whitespace text don't count; elements and other text do. An element
+    // leaving through animate-exit doesn't count either: removeAnimated marks it inert and data-state="closed" in
+    // the same batch, and it stays in place only until its animation ends. `inert` is read as a property and as an
+    // attribute: on an SVG element removeAnimated's `n.inert = true` is a plain property, and an `inert` attribute
+    // there has no property. Only the anchors' own siblings are looked at (a leaving element inside one that stays
+    // doesn't matter). Anchors that aren't siblings (never the case for a live region) answer "content", so no
+    // fallback is added. FakeDomHost.HasContent has the same rules.
     hasContent(startId, endId) {
-      const s = node(startId), e = node(endId);
-      if (!s || !e) return true;
+      const s = node(startId), e = node(endId), p = s?.parentNode;
+      if (!p || p !== e?.parentNode) return true;
       for (let n = s.nextSibling; n && n !== e; n = n.nextSibling) {
-        if (n.nodeType === 1 || (n.nodeType === 3 && n.data.trim())) return true;
+        if (n.nodeType === 3 ? n.data.trim() : n.nodeType === 1 && !((n.inert || n.hasAttribute("inert")) && n.getAttribute("data-state") === "closed")) return true;
       }
       return false;
     },

@@ -41,7 +41,8 @@ public interface IDomContentQueries
     /// <summary>
     /// True when an element, or text that isn't only whitespace, lies between the sibling nodes
     /// <paramref name="startId"/> and <paramref name="endId"/>. Comments (the anchors of empty conditionals, lists and
-    /// components) don't count. True when either node doesn't exist.
+    /// components) don't count, nor does an element leaving through an exit animation (<c>inert</c> and
+    /// <c>data-state="closed"</c>). True when either node doesn't exist or they aren't siblings.
     /// </summary>
     bool HasContent(int startId, int endId);
 }

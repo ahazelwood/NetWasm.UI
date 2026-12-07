@@ -11,6 +11,9 @@
     @* Passed, but empty until the button shows the header: the fallback shows meanwhile. *@
     <TplCard id="tpl-card-later"><template slot="Header">@if (LaterHeader.Value) { <b>Later header</b> }</template></TplCard>
     <button id="tpl-later" type="button" @onclick="() => LaterHeader.Value = !LaterHeader.Value">Toggle the header</button>
+    @* The header leaves with an exit animation: the fallback shows at once, while it fades out. *@
+    <TplCard id="tpl-card-exit"><template slot="Header">@if (ExitHeader.Value) animate-exit { <b class="tpl-exit">Leaving header</b> }</template></TplCard>
+    <button id="tpl-exit" type="button" @onclick="() => ExitHeader.Value = !ExitHeader.Value">Toggle the animated header</button>
     @* Use in an event handler looks up the context from the scope that added the handler. *@
     <button id="tpl-theme" type="button" @onclick="() => Theme.Value = Use(Accent)">Read the accent</button>
     <output id="tpl-theme-out">@Theme</output>
@@ -23,6 +26,7 @@
     public Signal<int> Unrelated { get; } = new(0);
     public Signal<string> Theme { get; } = new("");
     public Signal<bool> LaterHeader { get; } = new(false);
+    public Signal<bool> ExitHeader { get; } = new(true);
 
     partial void OnInit() => Provide(Accent, "teal");
 
