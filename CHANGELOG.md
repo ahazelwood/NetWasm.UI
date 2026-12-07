@@ -39,6 +39,17 @@ See [Compatibility and versioning](docs/compatibility.md).
   `--nwui-available-width` and `--nwui-available-height`. Focus moves in when it opens (unless
   `AutoFocus` is false) and back to the trigger when it closes. A modal mode and right-to-left
   logical alignment are not in this version.
+- NwUi.Primitives: compound `Menu`, a dropdown menu (#65): `MenuTrigger`, `MenuContent`, `MenuItem`,
+  `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuItemIndicator`, `MenuLabel`,
+  `MenuGroup` and `MenuSeparator`. The content is placed like `PopoverContent` and has
+  `role="menu"`; the trigger has `aria-haspopup="menu"`. Enter, Space and ArrowDown on the trigger
+  open the menu on its first item, ArrowUp on its last. In the menu the arrow keys, Home and End
+  move focus (wrapping, skipping disabled items), typing moves to an item by its `TextValue`, Enter
+  or Space selects, and Escape, Tab or a click outside closes it and focus returns to the trigger.
+  `OnSelect` gets a `MenuSelectEventArgs`; set `KeepOpen` to leave the menu open. Checkbox items
+  have `Checked`, `DefaultChecked` and `OnCheckedChange`; a radio group has `Value`, `DefaultValue`
+  and `OnValueChange`. Items render `data-highlighted`, `data-disabled` and, when checkable,
+  `aria-checked` and `data-state`. Submenus and a context menu are not in this version.
 - NwUi.Primitives: compound `Dialog` (`DialogTrigger`, `DialogContent`, `DialogTitle`,
   `DialogDescription`, `DialogClose`) and `AlertDialog` (`AlertDialogTrigger`,
   `AlertDialogContent`, `AlertDialogTitle`, `AlertDialogDescription`, `AlertDialogAction`,

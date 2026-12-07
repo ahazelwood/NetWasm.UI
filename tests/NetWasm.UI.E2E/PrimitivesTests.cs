@@ -397,6 +397,102 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Menu_opens_from_the_keyboard_moves_focus_and_selects()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator(".menu-trigger");
+        var menu = Page.Locator("[role=menu]");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveAttributeAsync("aria-haspopup", "menu");
+
+        // Room below the trigger for the whole menu.
+        await trigger.EvaluateAsync("t => t.scrollIntoView({ block: 'start' })");
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(menu).ToHaveAttributeAsync("data-side", "bottom");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+        var box = await trigger.BoundingBoxAsync();
+        var menuBox = await menu.BoundingBoxAsync();
+        Assert.True(menuBox!.Y >= box!.Y + box.Height, "the menu is placed below the trigger");
+
+        // The disabled "Open…" is skipped; End and Home jump; the arrows wrap.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Page.Locator("#menu-save")).ToBeFocusedAsync();
+        await Expect(Page.Locator("#menu-save")).ToHaveAttributeAsync("data-highlighted", "");
+        await Page.Keyboard.PressAsync("End");
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Home");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+
+        // Typeahead by TextValue.
+        await Page.Keyboard.PressAsync("s");
+        await Expect(Page.Locator("#menu-save")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("h");
+        await Expect(Page.Locator("#menu-share")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(Page.Locator("#menu-log")).ToHaveTextAsync("share");
+
+        // ArrowUp on the trigger opens on the last item; Escape closes and restores focus.
+        await Page.Keyboard.PressAsync("ArrowUp");
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+
+        // Tab closes the menu too.
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(menu).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task Menu_checkbox_and_radio_items_toggle_and_a_click_outside_closes()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator(".menu-trigger");
+        var menu = Page.Locator("[role=menu]");
+        var wrap = Page.Locator("#menu-wrap");
+
+        await trigger.ClickAsync();
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(wrap).ToHaveAttributeAsync("aria-checked", "false");
+        await Expect(wrap.Locator("[aria-hidden=true]")).ToBeHiddenAsync();
+        await wrap.ClickAsync();
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(Page.Locator("#menu-wrap-state")).ToHaveTextAsync("wrap");
+
+        await trigger.ClickAsync();
+        await Expect(wrap).ToHaveAttributeAsync("aria-checked", "true");
+        await Expect(wrap.Locator("[aria-hidden=true]")).ToBeVisibleAsync();
+        await Expect(Page.Locator("#menu-zoom-100")).ToHaveAttributeAsync("aria-checked", "true");
+
+        // Space on a radio item selects it and closes.
+        await Page.Locator("#menu-zoom-200").HoverAsync();
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync(" ");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(Page.Locator("#menu-zoom-state")).ToHaveTextAsync("200");
+
+        // A disabled item does nothing; a click outside closes.
+        await trigger.ClickAsync();
+        await Page.Locator("#menu-open").ClickAsync(new() { Force = true });
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(Page.Locator("#menu-log")).ToHaveTextAsync("");
+        await Page.ClickAsync("h1");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+    }
+
+    [Fact]
     public async Task Tabs_move_selection_and_focus_with_the_keyboard()
     {
         await OpenPrimitivesAsync();

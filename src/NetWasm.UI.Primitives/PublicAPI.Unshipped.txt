@@ -111,6 +111,102 @@ NetWasm.UI.Primitives.DialogTrigger
 NetWasm.UI.Primitives.DialogTrigger.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.DialogTrigger.ChildContent.set -> void
 NetWasm.UI.Primitives.DialogTrigger.DialogTrigger() -> void
+NetWasm.UI.Primitives.Menu
+NetWasm.UI.Primitives.Menu.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Menu.ChildContent.set -> void
+NetWasm.UI.Primitives.Menu.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.Menu.DefaultOpen.set -> void
+NetWasm.UI.Primitives.Menu.Menu() -> void
+NetWasm.UI.Primitives.Menu.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.Menu.OnOpenChange.set -> void
+NetWasm.UI.Primitives.Menu.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.Menu.Open.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem
+NetWasm.UI.Primitives.MenuCheckboxItem.Checked.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.MenuCheckboxItem.Checked.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuCheckboxItem.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.DefaultChecked.get -> bool
+NetWasm.UI.Primitives.MenuCheckboxItem.DefaultChecked.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.MenuCheckboxItem.Disabled.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.MenuCheckboxItem() -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.OnCheckedChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.MenuCheckboxItem.OnCheckedChange.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.OnSelect.get -> System.Action<NetWasm.UI.Primitives.MenuSelectEventArgs!>?
+NetWasm.UI.Primitives.MenuCheckboxItem.OnSelect.set -> void
+NetWasm.UI.Primitives.MenuCheckboxItem.TextValue.get -> string?
+NetWasm.UI.Primitives.MenuCheckboxItem.TextValue.set -> void
+NetWasm.UI.Primitives.MenuContent
+NetWasm.UI.Primitives.MenuContent.Align.get -> string!
+NetWasm.UI.Primitives.MenuContent.Align.set -> void
+NetWasm.UI.Primitives.MenuContent.AlignOffset.get -> double
+NetWasm.UI.Primitives.MenuContent.AlignOffset.set -> void
+NetWasm.UI.Primitives.MenuContent.AvoidCollisions.get -> bool
+NetWasm.UI.Primitives.MenuContent.AvoidCollisions.set -> void
+NetWasm.UI.Primitives.MenuContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuContent.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuContent.CollisionPadding.get -> double
+NetWasm.UI.Primitives.MenuContent.CollisionPadding.set -> void
+NetWasm.UI.Primitives.MenuContent.MenuContent() -> void
+NetWasm.UI.Primitives.MenuContent.Side.get -> string!
+NetWasm.UI.Primitives.MenuContent.Side.set -> void
+NetWasm.UI.Primitives.MenuContent.SideOffset.get -> double
+NetWasm.UI.Primitives.MenuContent.SideOffset.set -> void
+NetWasm.UI.Primitives.MenuGroup
+NetWasm.UI.Primitives.MenuGroup.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuGroup.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuGroup.MenuGroup() -> void
+NetWasm.UI.Primitives.MenuItem
+NetWasm.UI.Primitives.MenuItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuItem.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.MenuItem.Disabled.set -> void
+NetWasm.UI.Primitives.MenuItem.MenuItem() -> void
+NetWasm.UI.Primitives.MenuItem.OnSelect.get -> System.Action<NetWasm.UI.Primitives.MenuSelectEventArgs!>?
+NetWasm.UI.Primitives.MenuItem.OnSelect.set -> void
+NetWasm.UI.Primitives.MenuItem.TextValue.get -> string?
+NetWasm.UI.Primitives.MenuItem.TextValue.set -> void
+NetWasm.UI.Primitives.MenuItemIndicator
+NetWasm.UI.Primitives.MenuItemIndicator.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuItemIndicator.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuItemIndicator.MenuItemIndicator() -> void
+NetWasm.UI.Primitives.MenuLabel
+NetWasm.UI.Primitives.MenuLabel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuLabel.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuLabel.MenuLabel() -> void
+NetWasm.UI.Primitives.MenuRadioGroup
+NetWasm.UI.Primitives.MenuRadioGroup.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuRadioGroup.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuRadioGroup.DefaultValue.get -> string!
+NetWasm.UI.Primitives.MenuRadioGroup.DefaultValue.set -> void
+NetWasm.UI.Primitives.MenuRadioGroup.MenuRadioGroup() -> void
+NetWasm.UI.Primitives.MenuRadioGroup.OnValueChange.get -> System.Action<string!>?
+NetWasm.UI.Primitives.MenuRadioGroup.OnValueChange.set -> void
+NetWasm.UI.Primitives.MenuRadioGroup.Value.get -> NetWasm.UI.Reactive.Signal<string!>?
+NetWasm.UI.Primitives.MenuRadioGroup.Value.set -> void
+NetWasm.UI.Primitives.MenuRadioItem
+NetWasm.UI.Primitives.MenuRadioItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuRadioItem.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuRadioItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.MenuRadioItem.Disabled.set -> void
+NetWasm.UI.Primitives.MenuRadioItem.MenuRadioItem() -> void
+NetWasm.UI.Primitives.MenuRadioItem.OnSelect.get -> System.Action<NetWasm.UI.Primitives.MenuSelectEventArgs!>?
+NetWasm.UI.Primitives.MenuRadioItem.OnSelect.set -> void
+NetWasm.UI.Primitives.MenuRadioItem.TextValue.get -> string?
+NetWasm.UI.Primitives.MenuRadioItem.TextValue.set -> void
+NetWasm.UI.Primitives.MenuRadioItem.Value.get -> string!
+NetWasm.UI.Primitives.MenuRadioItem.Value.set -> void
+NetWasm.UI.Primitives.MenuSelectEventArgs
+NetWasm.UI.Primitives.MenuSelectEventArgs.KeepOpen.get -> bool
+NetWasm.UI.Primitives.MenuSelectEventArgs.KeepOpen.set -> void
+NetWasm.UI.Primitives.MenuSelectEventArgs.MenuSelectEventArgs() -> void
+NetWasm.UI.Primitives.MenuSeparator
+NetWasm.UI.Primitives.MenuSeparator.MenuSeparator() -> void
+NetWasm.UI.Primitives.MenuTrigger
+NetWasm.UI.Primitives.MenuTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MenuTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.MenuTrigger.MenuTrigger() -> void
 NetWasm.UI.Primitives.Popover
 NetWasm.UI.Primitives.Popover.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.Popover.ChildContent.set -> void

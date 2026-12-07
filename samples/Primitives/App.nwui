@@ -73,6 +73,34 @@
         <span id="tooltip-state">@(TooltipOpen.Value ? "open" : "closed")</span>
     </section>
 
+    <section id="menu-demo">
+        <h2>Menu</h2>
+        @* A dropdown menu: arrow keys move, typing jumps by TextValue, Enter or Space selects, Escape closes. *@
+        <Menu>
+            <MenuTrigger class="menu-trigger">Options</MenuTrigger>
+            <MenuContent SideOffset="@(4.0)" CollisionPadding="@(8.0)">
+                <MenuLabel class="ui-menu-label">File</MenuLabel>
+                <MenuItem id="menu-new" TextValue="New" OnSelect="@(e => MenuLog.Value += "new ")">New</MenuItem>
+                <MenuItem id="menu-open" TextValue="Open" Disabled="@true">Open…</MenuItem>
+                <MenuItem id="menu-save" TextValue="Save" OnSelect="@(e => MenuLog.Value += "save ")">Save</MenuItem>
+                <MenuItem id="menu-share" TextValue="Share" OnSelect="@(e => MenuLog.Value += "share ")">Share</MenuItem>
+                <MenuSeparator />
+                <MenuCheckboxItem id="menu-wrap" TextValue="Word wrap" @bind-Checked="WordWrap">
+                    <MenuItemIndicator>✓</MenuItemIndicator>
+                    Word wrap
+                </MenuCheckboxItem>
+                <MenuSeparator />
+                <MenuRadioGroup aria-label="Zoom" @bind-Value="Zoom">
+                    <MenuRadioItem id="menu-zoom-100" Value="100" TextValue="100%"><MenuItemIndicator>●</MenuItemIndicator>100%</MenuRadioItem>
+                    <MenuRadioItem id="menu-zoom-200" Value="200" TextValue="200%"><MenuItemIndicator>●</MenuItemIndicator>200%</MenuRadioItem>
+                </MenuRadioGroup>
+            </MenuContent>
+        </Menu>
+        <span id="menu-log">@MenuLog.Value</span>
+        <span id="menu-wrap-state">@(WordWrap.Value ? "wrap" : "nowrap")</span>
+        <span id="menu-zoom-state">@Zoom.Value</span>
+    </section>
+
     <section id="tabs-demo">
         <h2>Tabs</h2>
         <Tabs DefaultValue="one">
@@ -255,6 +283,9 @@
     public Signal<string> AlertLog { get; } = new("");
     public Signal<bool> PopoverOpen { get; } = new(false);
     public Signal<bool> TooltipOpen { get; } = new(false);
+    public Signal<string> MenuLog { get; } = new("");
+    public Signal<bool> WordWrap { get; } = new(false);
+    public Signal<string> Zoom { get; } = new("100");
     public Signal<string> DisclosureLog { get; } = new("");
     public Signal<bool> ExpanderOpen { get; } = new(false);
     public Signal<string> AccordionLog { get; } = new("");

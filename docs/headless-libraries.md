@@ -34,6 +34,8 @@ A typical stack has three packages:
 (`AccordionItem`, `AccordionTrigger`, `AccordionContent`), compound `Tabs` (`TabList`, `Tab`,
 `TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`), compound
 `Tooltip` (`TooltipProvider`, `TooltipTrigger`, `TooltipContent`), compound
+`Menu` (`MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`,
+`MenuRadioItem` and more), compound
 `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
@@ -149,6 +151,57 @@ information only in a tooltip that a touch user needs.
 is not a button (for example a wrapper around a disabled button, which gets no pointer events),
 `popover="hint"`, which is not in every supported browser yet, and layered Escape: in a dialog or a
 popover, Escape closes the tooltip and the dialog or popover together.
+
+### Menu
+
+A dropdown menu of actions, with optional checkbox and radio items:
+
+```razor
+<Menu>
+    <MenuTrigger>Options</MenuTrigger>
+    <MenuContent SideOffset="@(4.0)">
+        <MenuLabel>File</MenuLabel>
+        <MenuItem TextValue="New" OnSelect="@(e => NewFile())">New</MenuItem>
+        <MenuItem TextValue="Open" Disabled="@true">Open…</MenuItem>
+        <MenuSeparator />
+        <MenuCheckboxItem TextValue="Word wrap" @bind-Checked="WordWrap">
+            <MenuItemIndicator>✓</MenuItemIndicator> Word wrap
+        </MenuCheckboxItem>
+        <MenuRadioGroup aria-label="Zoom" @bind-Value="Zoom">
+            <MenuRadioItem Value="100" TextValue="100%"><MenuItemIndicator>●</MenuItemIndicator> 100%</MenuRadioItem>
+            <MenuRadioItem Value="200" TextValue="200%"><MenuItemIndicator>●</MenuItemIndicator> 200%</MenuRadioItem>
+        </MenuRadioGroup>
+    </MenuContent>
+</Menu>
+```
+
+`MenuContent` is placed like `PopoverContent` (the same `Side`, `Align`, offsets, flipping,
+`data-side`, `data-align` and CSS variables), as a `popover="auto"` element with `role="menu"`,
+labelled by the trigger. The trigger has `aria-haspopup="menu"`, `aria-expanded` and
+`aria-controls`, and it keeps its own `id` for that label; select it by a class.
+
+- **Opening.** A click opens the menu with the menu itself focused. Enter, Space and ArrowDown
+  open it on the first item, ArrowUp on the last.
+- **Moving.** ArrowDown and ArrowUp move between the items and wrap; Home and End go to the first
+  and last. Disabled items are skipped. Moving the pointer over an item focuses it.
+- **Typeahead.** Typing moves to the next item whose `TextValue` starts with the typed
+  characters. Items without a `TextValue` are skipped; until
+  [#83](https://github.com/matengo/NetWasm.UI/issues/83) the text is not read from the item.
+- **Selecting.** Enter, Space or a click calls `OnSelect`, toggles a checkbox item or selects a
+  radio item, and closes the menu. Set `e.KeepOpen = true` in `OnSelect` to leave it open.
+- **Closing.** Escape, Tab and a click outside close the menu, and focus returns to the trigger.
+
+`Menu.Open`, `MenuCheckboxItem.Checked` and `MenuRadioGroup.Value` can be controlled with a signal
+or left to `DefaultOpen`, `DefaultChecked` and `DefaultValue`; the `On…Change` callbacks fire only
+for the user's changes. For styling, the root and content have `data-state`, the focused item has
+`data-highlighted`, a disabled item `aria-disabled` and `data-disabled`, and checkbox and radio
+items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemIndicator` renders
+its content only while its item is checked.
+
+The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
+and it should not contain text inputs (until
+[#78](https://github.com/matengo/NetWasm.UI/issues/78) lets a listener prevent the default for
+some keys only). Not in this version: submenus and a context menu.
 
 ### Preview packages
 
@@ -495,7 +548,8 @@ Escape, makes the rest of the page inert and gives focus back on close. Use `Dia
 - The dialog is always modal for now. A sheet or drawer is a `Dialog` styled to slide in from an
   edge, so there is no separate primitive for it.
 
-**Popover, menu, listbox.** Start from `Popover` [above](#popover). To build one yourself:
+**Popover, menu, listbox.** Start from `Popover` [above](#popover), or `Menu` [above](#menu) for a
+menu. To build one yourself:
 
 - The `popover` attribute: the browser puts the panel in the top layer, closes it on Escape and
   an outside click, and a button with `popovertarget` opens it without any C#. Listen to the
