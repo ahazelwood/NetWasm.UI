@@ -144,6 +144,13 @@
         <span id="size-picked">@Size.Value</span>
         <button id="size-reset" type="button" @onclick="ResetSize">Reset</button>
     </section>
+    <section id="timer-demo">
+        <h2>Hover delay</h2>
+        @* Opens 500 ms after a mouse or pen enters (not touch); leaving first cancels it. *@
+        <button id="hover-target" type="button" @onpointerenter="HoverStart" @onpointerleave="HoverEnd" @onpointerdown="ShowPointer">Hover me</button>
+        <span id="hover-state">@(HoverOpen.Value ? "open" : "closed")</span>
+        <span id="pointer-type">@LastPointer.Value</span>
+    </section>
 </main>
 
 @code {
@@ -181,6 +188,26 @@
     private void Dismiss(int toast) => Toasts.Value = Toasts.Value.Where(t => t != toast).ToArray();
 
     private void Log(string who) => CaptureLog.Value += who + " ";
+
+    public Signal<bool> HoverOpen { get; } = new(false);
+    public Signal<string> LastPointer { get; } = new("none");
+    private System.IDisposable? hoverDelay;
+
+    private void HoverStart(DomEvent e)
+    {
+        ShowPointer(e);
+        if (e.PointerType == "touch") return;
+        hoverDelay?.Dispose();
+        hoverDelay = After(500, () => HoverOpen.Value = true);
+    }
+
+    private void HoverEnd(DomEvent e)
+    {
+        hoverDelay?.Dispose();
+        HoverOpen.Value = false;
+    }
+
+    private void ShowPointer(DomEvent e) => LastPointer.Value = e.PointerType;
 
     private void CloseOnEscape(DomEvent e)
     {

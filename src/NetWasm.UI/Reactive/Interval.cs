@@ -1,15 +1,12 @@
 using System;
-using System.Threading.Tasks;
 
 namespace NetWasm.UI.Reactive;
 
 /// <summary>A repeating timer owned by a component scope or effect run. Created by <c>Html.SetInterval</c>.</summary>
 internal sealed class Interval : IDisposable
 {
-    /// <summary>The wait between ticks; tests replace it with a controllable delay.</summary>
-    internal static Func<int, Task> Delay = static milliseconds => Task.Delay(milliseconds);
-
     private readonly Action tick;
+    private readonly Action elapsed;
     private readonly int milliseconds;
     private readonly Scope? owner;
     private bool stopped;
@@ -19,6 +16,7 @@ internal sealed class Interval : IDisposable
         this.tick = tick;
         this.milliseconds = milliseconds;
         this.owner = owner;
+        elapsed = Elapsed;
     }
 
     internal static Interval Start(Action tick, int milliseconds)
@@ -35,7 +33,7 @@ internal sealed class Interval : IDisposable
 
         var interval = new Interval(tick, milliseconds, Tracker.CurrentOwner);
         Lifecycle.OnCleanup(interval.Dispose);
-        _ = interval.Run();
+        Timers.Schedule(milliseconds, interval.elapsed);
         return interval;
     }
 
@@ -43,24 +41,17 @@ internal sealed class Interval : IDisposable
 
     private bool IsStopped => stopped || owner is { IsDisposed: true };
 
-    private async Task Run()
+    private void Elapsed()
     {
-        while (!IsStopped)
+        if (IsStopped)
         {
-            await Delay(milliseconds);
-            if (IsStopped)
-            {
-                return;
-            }
+            return;
+        }
 
-            try
-            {
-                Scheduler.Batch(() => Tracker.Untracked(tick));
-            }
-            catch (Exception ex)
-            {
-                ErrorHandling.Report(ex, owner);
-            }
+        Timers.Fire(tick, owner);
+        if (!IsStopped)
+        {
+            Timers.Schedule(milliseconds, elapsed);
         }
     }
 }

@@ -138,7 +138,8 @@ public sealed class CounterView : Component
 - Keyed lists: `Ul(Each(items, item => item.Id, item => Li(item.Text)))`.
 - `Value(() => …)` and `Checked(() => …)` set DOM properties, not attributes.
 - Lifecycle: `OnMount(() => …)` after the DOM is applied, `OnCleanup(() => …)` on teardown,
-  `SetInterval(tick, ms)` stops by itself.
+  `SetInterval(tick, ms)` stops by itself, `After(ms, action)` runs once (dispose to cancel).
+  `e.PointerType` is `"mouse"`, `"pen"` or `"touch"` on `pointer…` events.
 
 ## State
 

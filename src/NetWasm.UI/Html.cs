@@ -310,6 +310,15 @@ public static class Html
     /// </summary>
     public static IDisposable SetInterval(Action tick, int milliseconds) => Interval.Start(tick, milliseconds);
 
+    /// <summary>
+    /// Runs <paramref name="action"/> once, <paramref name="milliseconds"/> from now, as one batched update (like an
+    /// event handler; an exception goes to the nearest <c>ErrorBoundary</c>). Dispose the returned handle to cancel it,
+    /// for example to restart a hover delay. Started while building a component or inside an Effect, it is cancelled
+    /// when the component/branch is torn down or the effect runs again. Started from an event handler or another
+    /// timer, it is skipped if that handler's component has been removed by the time it fires.
+    /// </summary>
+    public static IDisposable After(int milliseconds, Action action) => OneShotTimer.Start(milliseconds, action);
+
     // ---- document, window and DOM reads ----
 
     /// <summary>

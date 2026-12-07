@@ -11,8 +11,9 @@ namespace NetWasm.UI.Testing;
 /// r.Click(r.Find("button"));
 /// Assert.Equal("1", r.Find("output").Text);
 /// </code>
-/// Every action runs as one update and returns after the DOM is up to date. There is no CSS, layout, real focus
-/// handling or animation (exit animations remove at once); use browser tests for those.
+/// Every action runs as one update and returns after the DOM is up to date. Timers (<c>Html.After</c>,
+/// <c>Html.SetInterval</c>) run on a fake clock that only moves in <see cref="AdvanceTime"/>. There is no CSS, layout,
+/// real focus handling or animation (exit animations remove at once); use browser tests for those.
 /// </summary>
 /// <remarks>
 /// The renderer is global, so one <see cref="TestRenderer"/> is live at a time: <see cref="Render"/> waits until the
@@ -24,6 +25,7 @@ public sealed class TestRenderer : IDisposable
     private static readonly TimeSpan GateTimeout = TimeSpan.FromSeconds(30);
 
     private readonly FakeDomHost dom = new();
+    private readonly FakeClock clock = new();
     private bool disposed;
 
     private TestRenderer()
@@ -44,6 +46,7 @@ public sealed class TestRenderer : IDisposable
         try
         {
             ResetGlobals();
+            Timers.Schedule = renderer.clock.Schedule;
             Renderer.Initialize(renderer.dom);
             if (services is null)
             {
@@ -176,6 +179,21 @@ public sealed class TestRenderer : IDisposable
         Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
     }
 
+    /// <summary>
+    /// Moves the fake clock forward <paramref name="milliseconds"/>, running the <c>Html.After</c> and
+    /// <c>Html.SetInterval</c> callbacks that fall due, in order. Timers never fire on their own in a
+    /// <see cref="TestRenderer"/>, so tests with delays are fast and deterministic.
+    /// </summary>
+    public void AdvanceTime(int milliseconds)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(milliseconds);
+        ThrowIfDisposed();
+        clock.Advance(milliseconds);
+
+        // A timer error with no ErrorBoundary/App.OnError is kept for the next update; surface it here instead.
+        ErrorHandling.ThrowPending();
+    }
+
     /// <summary>Sets what <c>GetRect</c> returns for <paramref name="element"/> and notifies its resize observers.</summary>
     public void SetRect(TestElement element, Rect rect)
     {
@@ -222,6 +240,7 @@ public sealed class TestRenderer : IDisposable
         Renderer.Reset();
         Scheduler.Reset();
         ErrorHandling.Reset();
+        Timers.Reset();
     }
 
     // Returns true when a listener on the node stops propagation.

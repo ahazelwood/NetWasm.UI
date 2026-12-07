@@ -70,6 +70,8 @@ public sealed class TemplateRow : Effect
     // As Renderer.Invoke does for a listener: inside a batch, and errors go to the nearest ErrorBoundary.
     internal void Handle(int slot, DomEvent e) => Scheduler.Batch(() =>
     {
+        var previous = Tracker.HandlerOwner;
+        Tracker.HandlerOwner = Owner;
         try
         {
             bindings.Handle(this, slot, e);
@@ -77,6 +79,10 @@ public sealed class TemplateRow : Effect
         catch (Exception ex)
         {
             ErrorHandling.Report(ex, Owner);
+        }
+        finally
+        {
+            Tracker.HandlerOwner = previous;
         }
     });
 

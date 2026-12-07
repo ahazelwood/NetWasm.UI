@@ -210,4 +210,28 @@ public class TestRendererTests
         r.Click(r.Find("#close"));
         Assert.Equal("opener", r.Focused?.GetAttribute("id"));
     }
+
+    [Fact]
+    public void Advance_time_runs_due_timers_in_order_and_surfaces_unhandled_errors()
+    {
+        var log = new Signal<string>("");
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            After(300, () => log.Value += "b");
+            After(100, () =>
+            {
+                log.Value += "a";
+                After(100, () => log.Value += "c");
+            });
+            return P(Text(log));
+        }));
+
+        r.AdvanceTime(150);
+        Assert.Equal("a", r.Find("p").Text);
+        r.AdvanceTime(150);
+        Assert.Equal("acb", r.Find("p").Text);
+
+        After(10, () => throw new InvalidOperationException("late"));
+        Assert.Equal("late", Assert.Throws<InvalidOperationException>(() => r.AdvanceTime(10)).Message);
+    }
 }

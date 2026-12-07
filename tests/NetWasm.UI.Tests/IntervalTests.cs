@@ -1,34 +1,20 @@
 using NetWasm.UI.Reactive;
+using NetWasm.UI.Testing;
 using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
 
 public class IntervalTests : RendererTest
 {
-    private readonly Queue<TaskCompletionSource> delays = new();
-    private readonly Func<int, Task> realDelay = Interval.Delay;
-    private readonly SynchronizationContext? context = SynchronizationContext.Current;
+    private readonly FakeClock clock = new();
 
-    public IntervalTests()
-    {
-        // Run continuations inline when a fake delay completes, like the single-threaded browser loop.
-        SynchronizationContext.SetSynchronizationContext(null);
-        Interval.Delay = _ =>
-        {
-            var tcs = new TaskCompletionSource();
-            delays.Enqueue(tcs);
-            return tcs.Task;
-        };
-    }
+    public IntervalTests() => Timers.Schedule = clock.Schedule;
 
     public override void Dispose()
     {
-        Interval.Delay = realDelay;
-        SynchronizationContext.SetSynchronizationContext(context);
+        Timers.Reset();
         base.Dispose();
     }
-
-    private void Elapse() => delays.Dequeue().SetResult();
 
     [Fact]
     public void Ticks_update_the_dom_until_the_component_is_removed()
@@ -41,14 +27,14 @@ public class IntervalTests : RendererTest
         }), "#app");
         Assert.Equal("<div>Count value is 0</div>", Dom.Html);
 
-        Elapse();
-        Elapse();
+        clock.Advance(999);
+        Assert.Equal("<div>Count value is 0</div>", Dom.Html);
+        clock.Advance(1001);
         Assert.Equal("<div>Count value is 2</div>", Dom.Html);
 
-        var pending = delays.Dequeue();
         App.Unmount();
-        pending.SetResult();
-        Assert.Empty(delays);
+        clock.Advance(1000);
+        Assert.Equal(0, clock.Pending);
     }
 
     [Fact]
@@ -62,12 +48,12 @@ public class IntervalTests : RendererTest
             return P("x");
         }), "#app");
 
-        Elapse();
+        clock.Advance(10);
         timer.Dispose();
-        Elapse();
+        clock.Advance(100);
 
         Assert.Equal(1, ticks);
-        Assert.Empty(delays);
+        Assert.Equal(0, clock.Pending);
     }
 
     [Fact]
@@ -81,10 +67,10 @@ public class IntervalTests : RendererTest
             },
             e => P("Error: " + e.Message)))), "#app");
 
-        Elapse();
+        clock.Advance(10);
 
         Assert.Equal("<div><p>Error: tick</p><!----></div>", Dom.Html);
-        Assert.Empty(delays);
+        Assert.Equal(0, clock.Pending);
     }
 
     [Fact]
@@ -97,6 +83,6 @@ public class IntervalTests : RendererTest
             Assert.Throws<ArgumentOutOfRangeException>(() => SetInterval(() => { }, 0));
             return P("x");
         }), "#app");
-        Assert.Empty(delays);
+        Assert.Equal(0, clock.Pending);
     }
 }

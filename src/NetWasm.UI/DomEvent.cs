@@ -18,7 +18,7 @@ public enum EventModifiers : byte
 /// Event data delivered from the browser as one small binary record (see <c>payloadFor</c> in dom.mjs).
 /// Irrelevant fields are zero/empty. Layout (little endian):
 /// <c>u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value</c>, optionally followed by
-/// <c>i32 targetId, i32 relatedTargetId, str newState</c> (omitted when all three are empty), where
+/// <c>i32 targetId, i32 relatedTargetId, str newState, str pointerType</c> (omitted when all four are empty), where
 /// flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) | relatedInside (128) and
 /// str = u32 length + UTF-8 bytes.
 /// </summary>
@@ -101,6 +101,14 @@ public readonly struct DomEvent
 
     private readonly string? newState;
 
+    /// <summary>
+    /// <c>event.pointerType</c> of <c>pointer*</c> events: <c>mouse</c>, <c>pen</c> or <c>touch</c>. Empty for other
+    /// events. Use it to ignore touch, e.g. for a tooltip: <c>if (e.PointerType == "touch") return;</c>
+    /// </summary>
+    public string PointerType { get => pointerType ?? string.Empty; init => pointerType = value; }
+
+    private readonly string? pointerType;
+
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
 
@@ -130,12 +138,16 @@ public readonly struct DomEvent
         var key = ReadString(payload, ref pos);
         var value = ReadString(payload, ref pos);
         int targetId = 0, relatedTargetId = 0;
-        var newState = string.Empty;
+        string newState = string.Empty, pointerType = string.Empty;
         if (pos < payload.Length)
         {
             targetId = ReadInt(payload, ref pos);
             relatedTargetId = ReadInt(payload, ref pos);
             newState = ReadString(payload, ref pos);
+            if (pos < payload.Length)
+            {
+                pointerType = ReadString(payload, ref pos);
+            }
         }
 
         return new DomEvent(
@@ -152,6 +164,7 @@ public readonly struct DomEvent
             TargetId = targetId,
             RelatedTargetId = relatedTargetId,
             NewState = newState,
+            PointerType = pointerType,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
         };
@@ -162,9 +175,11 @@ public readonly struct DomEvent
     {
         var keyBytes = Encoding.UTF8.GetBytes(Key);
         var valueBytes = Encoding.UTF8.GetBytes(Value);
-        var stateBytes = Encoding.UTF8.GetBytes(NewState ?? string.Empty);
-        var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0;
-        var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length + (extended ? 4 * 3 + stateBytes.Length : 0)];
+        var stateBytes = Encoding.UTF8.GetBytes(NewState);
+        var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
+        var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0;
+        var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
+            + (extended ? 4 * 4 + stateBytes.Length + pointerBytes.Length : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -183,6 +198,9 @@ public readonly struct DomEvent
             WriteInt(bytes, ref pos, RelatedTargetId);
             WriteInt(bytes, ref pos, stateBytes.Length);
             Array.Copy(stateBytes, 0, bytes, pos, stateBytes.Length);
+            pos += stateBytes.Length;
+            WriteInt(bytes, ref pos, pointerBytes.Length);
+            Array.Copy(pointerBytes, 0, bytes, pos, pointerBytes.Length);
         }
 
         return bytes;

@@ -64,6 +64,7 @@ write the DOM is already up to date.
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
 | `SetRect(element, rect)`, `Viewport` | Set what `Measure` returns and notify `Html.OnResize` observers |
+| `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
 
 A `TestElement` has `Tag`, `NamespaceUri`, `Text`, `Html`, `Value`, `Attributes`, `GetAttribute`,
 `GetProperty`, `Children`, `Parent`, `IsConnected` and its own `Find` and `FindAll`. Elements
@@ -93,6 +94,7 @@ The DOM is a model, not a browser:
   `FocusLast` pick the first or last element that is focusable by tag, `href` or `tabindex`,
   and is not disabled or `inert`. They ignore visibility.
 - Animations do not run. A block with `animate-exit` is removed at once.
+- Time stands still: `After` and `SetInterval` callbacks run only in `AdvanceTime`.
 - Default actions do not happen: a click on a link does not navigate and a click on a submit
   button does not submit the form.
 
