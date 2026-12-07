@@ -21,6 +21,8 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<string> item = new("Milk");
     private readonly Signal<string> datum = new("Seven");
     private readonly Signal<string> caption = new("Save");
+    private readonly Signal<string> rich = new("One");
+    private readonly Signal<string> quote = new("Said");
     private readonly Signal<string> draft = new("");
 
     protected override Node Build()
@@ -43,7 +45,7 @@ public sealed class ModelBindingDemo : Component
             Input(Id("trimmed"), Spread(Bind(((Model<string>)name).Modify(Trim())))),
             Span(Id("trimmed-value"), Text(() => "[" + name.Value + "]")),
             Div(Id("editable"), Attr("contenteditable", "plaintext-only"), Spread(BindText(note))),
-            Span(Id("editable-value"), Text(() => note.Value)),
+            Span(Id("editable-value"), Text(() => Lines(note.Value))),
             Button(Id("editable-reset"), Type("button"), "Reset", OnClick(() => note.Value = "Reset")),
             // Elements with a value property of their own: the binder still reads their text.
             Ul(Li(Id("editable-li"), Attr("contenteditable", "true"), Spread(BindText(item)))),
@@ -52,9 +54,18 @@ public sealed class ModelBindingDemo : Component
             Span(Id("editable-data-value"), Text(() => datum.Value)),
             Button(Id("editable-button"), Type("button"), Attr("value", "v"), Attr("contenteditable", "true"), Spread(BindText(caption))),
             Span(Id("editable-button-value"), Text(() => caption.Value)),
+            // contenteditable="true": a new line is a <div> or <br>, which the binder reads as \n.
+            Div(Id("editable-rich"), Attr("contenteditable", "true"), Spread(BindText(rich))),
+            Span(Id("editable-rich-value"), Text(() => Lines(rich.Value))),
+            Button(Id("editable-rich-reset"), Type("button"), "Two lines", OnClick(() => rich.Value = "First\nSecond")),
+            El("blockquote", Id("editable-quote"), Attr("contenteditable", "true"), Spread(BindText(quote))),
+            Span(Id("editable-quote-value"), Text(() => Lines(quote.Value))),
             // An async After that fails once the handler has returned; this page has no ErrorBoundary or App.OnError.
             Input(Id("failing-save"), Spread(Bind(draft, new BindOptions { AfterAsync = FailToSave }))));
     }
+
+    // Line breaks as \n, so a test can read them from the page.
+    private static string Lines(string? text) => (text ?? "").Replace("\n", "\\n");
 
     private static async System.Threading.Tasks.Task FailToSave()
     {

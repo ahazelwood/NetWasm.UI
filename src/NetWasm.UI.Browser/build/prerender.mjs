@@ -305,6 +305,11 @@ function createPrerenderHost({ path, base }) {
           else if (name === "value") setAttr(n, "value", value);
           else if (name === "className") setAttr(n, "class", value);
           else if (name === "textContent") { n.children.length = 0; append(n, text(value)); }
+          else if (name === "innerText") {
+            // As the browser does: each line break becomes a <br>.
+            n.children.length = 0;
+            value.split("\n").forEach((line, i) => { if (i > 0) append(n, element("br")); if (line) append(n, text(line)); });
+          }
           break;
         }
         case 8: {

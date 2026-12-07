@@ -96,6 +96,53 @@ public sealed class ModelBindingTests : PageTest
         await Expect(editable).ToHaveTextAsync("Reset");
     }
 
+    // A new line is a <div> or <br> in the element (plaintext-only: a \n in Chrome, a <br> elsewhere), so reading
+    // textContent ran the lines together. The value spans show a line break as \n.
+    [Theory]
+    [InlineData("editable", "Hello")]
+    [InlineData("editable-rich", "One")]
+    [InlineData("editable-quote", "Said")]
+    public async Task A_line_typed_in_an_editable_element_is_a_line_break_in_the_model(string id, string initial)
+    {
+        await OpenPrimitivesAsync();
+        var editable = Page.Locator("#" + id);
+        await Expect(editable).ToHaveTextAsync(initial);
+
+        await editable.ClickAsync();
+        await Page.Keyboard.PressAsync("End");
+        await Page.Keyboard.TypeAsync("a");
+        await Page.Keyboard.PressAsync("Enter");
+        await Page.Keyboard.TypeAsync("b");
+
+        await Expect(Page.Locator("#" + id + "-value")).ToHaveTextAsync(initial + "a\\nb");
+
+        // Another line after it, and the element left: the lines stay as typed.
+        await Page.Keyboard.PressAsync("Enter");
+        await Page.Keyboard.TypeAsync("c");
+        await editable.BlurAsync();
+
+        await Expect(Page.Locator("#" + id + "-value")).ToHaveTextAsync(initial + "a\\nb\\nc");
+        Assert.Equal(initial + "a\nb\nc", await editable.EvaluateAsync<string>("e => e.innerText"));
+    }
+
+    [Fact]
+    public async Task A_line_break_in_the_model_shows_as_one_and_reads_back_as_one()
+    {
+        await OpenPrimitivesAsync();
+        var editable = Page.Locator("#editable-rich");
+
+        await Page.ClickAsync("#editable-rich-reset");
+
+        await Expect(editable.Locator("br")).ToHaveCountAsync(1);
+        Assert.Equal("First\nSecond", await editable.EvaluateAsync<string>("e => e.innerText"));
+
+        await editable.ClickAsync();
+        await Page.Keyboard.PressAsync("Control+End");
+        await Page.Keyboard.TypeAsync("!");
+
+        await Expect(Page.Locator("#editable-rich-value")).ToHaveTextAsync("First\\nSecond!");
+    }
+
     // A list item's value property is its number, so reading it wrote "0"; data and button have one too.
     [Theory]
     [InlineData("li", "Milk")]

@@ -166,7 +166,7 @@ public class InputBindTemplateTests : RendererTest
         var view = Mount();
         var note = ById("note");
 
-        Assert.Equal("Hello", Prop(note, "textContent"));
+        Assert.Equal("Hello", Prop(note, "innerText"));
 
         Fire(note, "input", "Hello there");
 

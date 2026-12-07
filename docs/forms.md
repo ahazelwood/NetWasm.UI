@@ -158,6 +158,12 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<TEnum>>` of an enum, by member name |
 | `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
 
+`BindText` reads and writes the element's `innerText`, so a line the user adds is a `\n` in the model, and a
+`\n` in the model shows as a line break. It works with `contenteditable="true"` and `"plaintext-only"`, on any
+element; formatting the user adds (bold, lists) isn't kept, only the text. Put it on the editing host, the
+element with `contenteditable`: the browser sends `input` events to the host, so an element inside an editable
+one, or a page with `document.designMode` on, gets none.
+
 A `<select>`'s value, and a `<select multiple>`'s selection, are applied again when options are
 added or changed later, so the binding can come before the options, and options can arrive later.
 

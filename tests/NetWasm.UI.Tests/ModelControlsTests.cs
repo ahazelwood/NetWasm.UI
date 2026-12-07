@@ -620,7 +620,7 @@ public class ModelControlsTests : RendererTest
         var note = new Signal<string>("Hello");
         var div = MountOne("div", Spread(BindText(note)));
 
-        Assert.Equal("Hello", Prop(div, "textContent"));
+        Assert.Equal("Hello", Prop(div, "innerText"));
         Dom.Log.Clear();
 
         Fire(div, "input", "Hello w");
@@ -638,7 +638,27 @@ public class ModelControlsTests : RendererTest
         Fire(div, "input", "Hello w");
         note.Value = "Reset";
 
-        Assert.Equal("Reset", Prop(div, "textContent"));
+        Assert.Equal("Reset", Prop(div, "innerText"));
+    }
+
+    [Fact]
+    public void BindText_keeps_line_breaks_both_ways()
+    {
+        var note = new Signal<string>("One\nTwo");
+        var div = MountOne("div", Spread(BindText(note)));
+
+        // Shown through innerText, which turns each \n into a <br>.
+        Assert.Equal("One\nTwo", Prop(div, "innerText"));
+        Dom.Log.Clear();
+
+        Fire(div, "input", "One\nTwo\nThree");
+
+        Assert.Equal("One\nTwo\nThree", note.Value);
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "SetProperty");
+
+        Fire(div, "blur", "One\nTwo\nThree");
+
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "SetProperty");
     }
 
     [Fact]
@@ -655,7 +675,7 @@ public class ModelControlsTests : RendererTest
 
         Fire(div, "blur", "Ada ");
 
-        Assert.Equal("Ada", Prop(div, "textContent"));
+        Assert.Equal("Ada", Prop(div, "innerText"));
     }
 
     [Fact]

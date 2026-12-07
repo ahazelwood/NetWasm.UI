@@ -554,9 +554,14 @@ public static class Binding
 
     /// <summary>
     /// Two-way binds the text of a <c>contenteditable</c> element (give it <c>contenteditable="plaintext-only"</c>) to
-    /// a string model, as plain text (<c>textContent</c>). The element isn't rewritten while the user types, which
+    /// a string model, as plain text (<c>innerText</c>): a line the user adds is a <c>\n</c> in the model, and a
+    /// <c>\n</c> in the model is shown as a line break. The element isn't rewritten while the user types, which
     /// would move the caret; a change to the model from elsewhere is shown. IME composition is respected.
     /// </summary>
+    /// <remarks>
+    /// Put it on the editing host, the element with <c>contenteditable</c>: the browser sends <c>input</c> events to
+    /// the host, so an element inside an editable one, or in a document with <c>designMode</c> on, gets none.
+    /// </remarks>
     public static Content[] BindText(Model<string> model, BindOptions? options = null)
     {
         var binder = new EditableBinder(model, options?.Callback());
@@ -568,7 +573,7 @@ public static class Binding
     }
 
     /// <summary>
-    /// The state of one <see cref="BindText"/>. Setting <c>textContent</c> moves the caret, so the element is only
+    /// The state of one <see cref="BindText"/>. Setting <c>innerText</c> moves the caret, so the element is only
     /// written when the model holds something other than what it shows.
     /// </summary>
     private sealed class EditableBinder(Model<string> model, Action? after)
@@ -622,7 +627,9 @@ public static class Binding
             if (text != shown)
             {
                 shown = text;
-                Renderer.SetProperty(id, "textContent", text);
+                // innerText, so that a \n shows as a line break (<br>) and reads back as one; textContent would
+                // show the lines run together unless the element had white-space: pre.
+                Renderer.SetProperty(id, "innerText", text);
             }
         }
     }
