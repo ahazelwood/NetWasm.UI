@@ -123,11 +123,14 @@ label the `SelectContent` with `aria-labelledby` as well. A native form reset (a
 
 ### Binding any value with `Model<T>`
 
-A `Model<T>` is a getter and a setter. `Bind` and the other binders take one, so a control can bind
-to a signal, a field, a `[Reactive]` property or anything else you can read and write. A `Signal<T>`
-or `Field<T>` converts to it implicitly; a field keeps its `id`, touched and ARIA state.
+A `Model<T>` is a getter and a setter. The binders in `NetWasm.UI.Binding` take one, so a control
+can bind to a signal, a field, a `[Reactive]` property or anything else you can read and write. A
+`Signal<T>` or `Field<T>` converts to it implicitly; a field keeps its `id`, touched and ARIA state.
+In C#, import them next to `Html`:
 
 ```csharp
+using static NetWasm.UI.Binding;
+
 Input(Spread(Bind(new Model<string>(() => person.Name, v => person.Name = v))))
 Input(Type("number"), Spread(Bind(age)))                // Field<int> or Signal<int>
 Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime

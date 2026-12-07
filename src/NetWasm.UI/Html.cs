@@ -11,7 +11,7 @@ namespace NetWasm.UI;
 /// Terse builder functions. Import with <c>using static NetWasm.UI.Html;</c> so component code reads
 /// like markup: <c>Div(Class("card"), H1("Title"), Button("Go", OnClick(_ => ...)))</c>.
 /// </summary>
-public static partial class Html
+public static class Html
 {
     // ---- elements ----
 
@@ -205,7 +205,7 @@ public static partial class Html
     public static Content[] FieldAttributes(FormField field) => FieldBinding(field);
 
     // The id first, then the value binding, then touched on blur and the aria attributes.
-    private static Content[] FieldBinding(FormField field, params Content[] binding)
+    internal static Content[] FieldBinding(FormField field, params Content[] binding)
     {
         var content = new Content[binding.Length + 3];
         content[0] = Id(field.Id);

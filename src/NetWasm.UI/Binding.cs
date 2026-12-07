@@ -2,13 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using NetWasm.UI.Reactive;
+using static NetWasm.UI.Html;
 
 namespace NetWasm.UI;
 
-public static partial class Html
+/// <summary>
+/// Two-way binders that take a <see cref="Model{T}"/>, for any control and any writable value. In C#, bring them in
+/// with <c>using static NetWasm.UI.Binding;</c> next to <see cref="Html"/>. The <c>Signal&lt;string&gt;</c>,
+/// <c>Signal&lt;bool&gt;</c>, <c>Field&lt;string&gt;</c> and <c>Field&lt;bool&gt;</c> overloads of <c>Html.Bind</c>
+/// stay where they are and are chosen first for those arguments.
+/// </summary>
+public static class Binding
 {
-    // ---- two-way binding to a Model<T> ----
-
     /// <summary>
     /// Two-way binds a text input or <c>&lt;textarea&gt;</c> to a model. While the element has focus, a value the
     /// model's modifiers derived from what the user typed isn't written back, so <c>Trim</c> doesn't eat a space
@@ -166,7 +171,7 @@ public static partial class Html
     }
 
     private static Content[] WithField(Forms.FormField? field, params Content[] binding) =>
-        field is null ? binding : FieldBinding(field, binding);
+        field is null ? binding : Html.FieldBinding(field, binding);
 
     // Writes in one batch with the After callback, so effects see the write and whatever After changes together.
     private static void Write(Action write, Action? after) => Scheduler.Batch(() =>

@@ -2,6 +2,7 @@ using NetWasm.UI.Dom;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Testing;
+using static NetWasm.UI.Binding;
 using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;

@@ -5,7 +5,7 @@ using NetWasm.UI.Reactive;
 namespace NetWasm.UI;
 
 /// <summary>
-/// A value that can be read and written: a getter and a setter. Binders such as <see cref="Html.Bind(Model{string}, BindOptions?)"/>
+/// A value that can be read and written: a getter and a setter. Binders such as <see cref="Binding.Bind(Model{string}, BindOptions?)"/>
 /// take one, so a control can bind to a signal, a form field, a <c>[Reactive]</c> property or any other writable place.
 /// A <see cref="Signal{T}"/> or <see cref="Field{T}"/> converts to it implicitly.
 /// </summary>
