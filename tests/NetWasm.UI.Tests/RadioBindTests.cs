@@ -6,7 +6,7 @@ using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
 
-/// <summary><c>@bind</c> on radio buttons (Templates/RadioGroup.nwui) and <see cref="Html.BindRadio(Signal{string}, string)"/>.</summary>
+/// <summary><c>@bind</c> on radio buttons (Templates/RadioGroup.nwui) and <see cref="TemplateRuntime.BindRadio(Signal{string}, System.Func{string})"/>.</summary>
 public class RadioBindTests : RendererTest
 {
     private List<FakeDomHost.FakeNode> Radios(string name) =>
@@ -103,12 +103,12 @@ public class RadioBindTests : RendererTest
     }
 
     [Fact]
-    public void BindRadio_works_from_csharp()
+    public void TemplateRuntime_BindRadio_binds_a_group()
     {
         var plan = new Signal<string>("free");
         App.Mount(new Lambda(() => Div(
-                Input(Type("radio"), Attr("name", "plan"), Value("free"), Spread(BindRadio(plan, "free"))),
-                Input(Type("radio"), Attr("name", "plan"), Value("pro"), Spread(BindRadio(plan, () => "pro"))))), "#app");
+                Input(Type("radio"), Attr("name", "plan"), Value("free"), Spread(TemplateRuntime.BindRadio(plan, () => "free"))),
+                Input(Type("radio"), Attr("name", "plan"), Value("pro"), Spread(TemplateRuntime.BindRadio(plan, () => "pro"))))), "#app");
         var radios = Radios("plan");
 
         Assert.Equal(new[] { true, false }, radios.Select(IsChecked));
@@ -149,8 +149,8 @@ public class RadioBindTests : RendererTest
         var literal = TemplateCompiler.Compile("C:\\p\\R.nwui", "<input type=\"radio\" value=\"a&amp;b\" @bind=\"x\" />", "App", "C:\\p\\");
         var code = TemplateCompiler.Compile("C:\\p\\S.nwui", "<input type=\"radio\" value=\"@v\" @bind=\"x\" />", "App", "C:\\p\\");
 
-        Assert.Contains("Html.BindRadio(x,()=>\"a&b\")", Code(literal.Source));
-        Assert.Contains("Html.BindRadio(x,()=>(", Code(code.Source));
+        Assert.Contains("TemplateRuntime.BindRadio(x,()=>\"a&b\")", Code(literal.Source));
+        Assert.Contains("TemplateRuntime.BindRadio(x,()=>(", Code(code.Source));
         Assert.Contains("AttrStr(v)", Code(code.Source));
     }
 

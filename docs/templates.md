@@ -64,7 +64,7 @@ using static NetWasm.UI.Html;
 | `@onclick:preventDefault`, `@onclick:stopPropagation`, `@onsubmit:preventDefault="false"` | listener flags (`submit` prevents default unless turned off) |
 | `@onfocus:capture`, `@onwheel:passive` | `ListenerFlags.Capture` / `Passive`: the listener goes on the element itself instead of being delegated |
 | `@bind="signal"` | `Spread(Bind(signal))` for `Signal<string>` / `Signal<bool>`, and for `Field<string>` / `Field<bool>` (with `id`, touched and ARIA state; see [Forms](forms.md)) |
-| `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
+| `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(TemplateRuntime.BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
 | `@ref="field"` | assigns the `Element` (or component) to a generated field |
 | `@if (c) { … } else if (c2) { … } else { … }` | `When(...)`; a chain shares one memoized selector |
 | `@if (c) animate-exit { … }`, `@foreach (…) animate-exit { … }` | `.AnimateExit()`: removed content keeps `data-state="closed"` until its CSS animation ends; see [Exit animations](components.md#exit-animations) |

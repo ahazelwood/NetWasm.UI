@@ -770,7 +770,7 @@ internal sealed class TemplateEmitter
                 {
                     Sep();
                     var radioValue = RadioValue(el, a);
-                    sb.Append(H).Append("Spread(").Append(H).Append(radioValue is null ? "Bind(" : "BindRadio(");
+                    sb.Append(H).Append("Spread(").Append(radioValue is null ? H + "Bind(" : R + "BindRadio(");
                     User(a.Code!);
                     if (radioValue is not null)
                     {

@@ -134,30 +134,6 @@ public static class Html
     };
 
     /// <summary>
-    /// Two-way binds a radio button to a string signal: the button is checked while the signal equals
-    /// <paramref name="value"/>, and selecting it sets the signal to <paramref name="value"/>. Set the button's own
-    /// <c>type</c>, <c>name</c> and <c>value</c> as usual; give every button of a group the same signal and name.
-    /// In a .nwui template, <c>@bind</c> on <c>&lt;input type="radio"&gt;</c> calls this with the <c>value</c> attribute.
-    /// </summary>
-    public static Content[] BindRadio(Signal<string> signal, string value) => BindRadio(signal, () => value);
-
-    /// <summary>
-    /// Like <see cref="BindRadio(Signal{string}, string)"/>, for a button whose value can change; the getter is read
-    /// when the checked state is computed and when the button is selected.
-    /// </summary>
-    public static Content[] BindRadio(Signal<string> signal, Func<string> value) => new Content[]
-    {
-        Checked(() => signal.Value == value()),
-        OnChange(e =>
-        {
-            if (e.Checked)
-            {
-                signal.Value = value();
-            }
-        }),
-    };
-
-    /// <summary>
     /// Two-way binds a text input to a form field: sets <c>id</c>, marks the field touched on blur, and sets
     /// <c>aria-invalid</c> and <c>aria-describedby</c> (pointing at <see cref="FieldError"/>) while an error shows.
     /// </summary>

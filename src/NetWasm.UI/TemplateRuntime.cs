@@ -125,6 +125,24 @@ public static class TemplateRuntime
         where TKey : notnull =>
         new(items, key, rows, keyIsItem);
 
+    /// <summary>
+    /// <c>@bind</c> on <c>&lt;input type="radio"&gt;</c>: the button is checked while the signal equals the button's
+    /// <c>value</c>, and selecting it sets the signal to that value. The getter is read when the checked state is
+    /// computed and when the button is selected, so a <c>value</c> that changes is followed.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Signal<string> signal, Func<string> value) => new Content[]
+    {
+        Html.Checked(() => signal.Value == value()),
+        Html.OnChange(e =>
+        {
+            if (e.Checked)
+            {
+                signal.Value = value();
+            }
+        }),
+    };
+
     /// <summary>Calls a row's event handler, whichever of the two shapes <c>@on…</c> accepts it has.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Invoke(Action handler, DomEvent e) => handler();
