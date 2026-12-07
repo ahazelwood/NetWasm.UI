@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -354,6 +355,82 @@ public sealed class PrimitivesTests : PageTest
         await expander.Locator("button").PressAsync("Enter");
         await Expect(Page.Locator("#expander-state")).ToHaveTextAsync("open");
         await Expect(expander).ToHaveAttributeAsync("data-state", "open");
+    }
+
+    [Fact]
+    public async Task Single_accordion_opens_one_item_and_measures_its_height()
+    {
+        await OpenPrimitivesAsync();
+        var accordion = Page.Locator("#single-accordion");
+        var triggers = accordion.Locator("button[aria-expanded]");
+        var regions = accordion.Locator("[role=region]");
+        await Expect(triggers.Nth(0)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(regions.Nth(0)).ToBeVisibleAsync();
+        await Expect(regions.Nth(0)).ToHaveAttributeAsync("style", new Regex(@"--nwui-accordion-content-height: [1-9]\d*px"));
+        await Expect(triggers.Nth(1)).ToBeDisabledAsync();
+
+        await triggers.Nth(2).ClickAsync();
+        await Expect(triggers.Nth(2)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(triggers.Nth(0)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(regions.Nth(0)).ToBeHiddenAsync();
+        await Expect(regions.Nth(2)).ToBeVisibleAsync();
+        await Expect(regions.Nth(2)).ToHaveAttributeAsync("style", new Regex(@"--nwui-accordion-content-height: [1-9]\d*px"));
+        await Expect(Page.Locator("#accordion-log")).ToHaveTextAsync("keys");
+
+        // Collapsible: the open item closes too.
+        await triggers.Nth(2).ClickAsync();
+        await Expect(triggers.Nth(2)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(regions.Nth(2)).ToBeHiddenAsync();
+        await Expect(Page.Locator("#accordion-log")).ToHaveTextAsync("none");
+    }
+
+    [Fact]
+    public async Task Accordion_keyboard_moves_focus_skips_the_disabled_item_and_toggles()
+    {
+        await OpenPrimitivesAsync();
+        var triggers = Page.Locator("#single-accordion button[aria-expanded]");
+        await triggers.Nth(0).FocusAsync();
+
+        await Page.Keyboard.PressAsync("ArrowDown");   // over the disabled item
+        await Expect(triggers.Nth(2)).ToBeFocusedAsync();
+        await Expect(triggers.Nth(0)).ToHaveAttributeAsync("aria-expanded", "true");   // focus alone opens nothing
+        await Page.Keyboard.PressAsync("ArrowDown");   // wraps
+        await Expect(triggers.Nth(0)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowUp");
+        await Expect(triggers.Nth(2)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Home");
+        await Expect(triggers.Nth(0)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("End");
+        await Expect(triggers.Nth(2)).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(triggers.Nth(2)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Page.Keyboard.PressAsync("Space");
+        await Expect(triggers.Nth(2)).ToHaveAttributeAsync("aria-expanded", "false");
+
+        // Every enabled trigger is a tab stop.
+        await triggers.Nth(0).FocusAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(triggers.Nth(2)).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task Multiple_accordion_keeps_several_items_open()
+    {
+        await OpenPrimitivesAsync();
+        var accordion = Page.Locator("#multiple-accordion");
+        var triggers = accordion.Locator("button[aria-expanded]");
+        await Expect(Page.Locator("#accordion-open")).ToHaveTextAsync("shipping");
+
+        await triggers.Nth(1).ClickAsync();
+        await Expect(triggers.Nth(0)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(triggers.Nth(1)).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(accordion.Locator("[role=region]:visible")).ToHaveCountAsync(2);
+        await Expect(Page.Locator("#accordion-open")).ToHaveTextAsync("shipping,returns");
+
+        await triggers.Nth(0).ClickAsync();
+        await Expect(triggers.Nth(0)).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(Page.Locator("#accordion-open")).ToHaveTextAsync("returns");
     }
 
     [Fact]

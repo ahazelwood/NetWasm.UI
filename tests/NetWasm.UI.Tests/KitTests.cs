@@ -206,6 +206,239 @@ public class KitTests
         Assert.False(r.Find("[data-testid=root]").HasAttribute("dir"));
     }
 
+    private static Accordion NewAccordion(Action<Accordion>? configure = null, Prop<bool> bDisabled = default)
+    {
+        var accordion = new Accordion
+        {
+            Attributes = [Attr("data-testid", "root")],
+            ChildContent = new Slot(() => new Content[]
+            {
+                Item("a", default),
+                Item("b", bDisabled),
+                Item("c", default),
+            }),
+        };
+        configure?.Invoke(accordion);
+        return accordion;
+
+        static AccordionItem Item(string value, Prop<bool> disabled) => new()
+        {
+            Value = value,
+            Disabled = disabled,
+            ChildContent = new Slot(() => new Content[]
+            {
+                new AccordionTrigger { ChildContent = new Slot(() => Text(value.ToUpperInvariant())) },
+                new AccordionContent { ChildContent = new Slot(() => P("Content " + value)) },
+            }),
+        };
+    }
+
+    private static bool[] Open(TestRenderer r) =>
+        r.FindAll("[role=region]").Select(p => !p.HasAttribute("hidden")).ToArray();
+
+    [Fact]
+    public void Accordion_links_triggers_in_headings_to_their_regions()
+    {
+        using var r = TestRenderer.Render(NewAccordion(a => a.DefaultValue = "b"));
+        var triggers = r.FindAll("h3 button");
+        var regions = r.FindAll("[role=region]");
+
+        Assert.Equal(3, triggers.Count);
+        Assert.Equal("vertical", r.Find("[data-testid=root]").GetAttribute("data-orientation"));
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(regions[i].GetAttribute("id"), triggers[i].GetAttribute("aria-controls"));
+            Assert.Equal(triggers[i].GetAttribute("id"), regions[i].GetAttribute("aria-labelledby"));
+            Assert.Null(triggers[i].GetAttribute("tabindex"));
+        }
+
+        Assert.Equal(["false", "true", "false"], triggers.Select(t => t.GetAttribute("aria-expanded")));
+        Assert.Equal(["closed", "open", "closed"], regions.Select(p => p.GetAttribute("data-state")));
+        Assert.Equal([false, true, false], Open(r));
+    }
+
+    [Fact]
+    public void Single_accordion_opens_one_item_at_a_time_and_keeps_it_open_unless_collapsible()
+    {
+        var changes = new List<string?>();
+        using var r = TestRenderer.Render(NewAccordion(a => a.OnValueChange = changes.Add));
+        var triggers = r.FindAll("h3 button");
+        Assert.Equal([false, false, false], Open(r));
+
+        r.Click(triggers[0]);
+        r.Click(triggers[2]);
+
+        Assert.Equal([false, false, true], Open(r));
+        Assert.Equal("true", triggers[2].GetAttribute("aria-disabled"));
+        Assert.Null(triggers[0].GetAttribute("aria-disabled"));
+
+        r.Click(triggers[2]);   // not collapsible: stays open
+
+        Assert.Equal([false, false, true], Open(r));
+        Assert.Equal(["a", "c"], changes);
+    }
+
+    [Fact]
+    public void Collapsible_accordion_closes_the_open_item()
+    {
+        var value = new Signal<string?>("a");
+        var changes = new List<string?>();
+        using var r = TestRenderer.Render(NewAccordion(a =>
+        {
+            a.Value = value;
+            a.Collapsible = true;
+            a.OnValueChange = changes.Add;
+        }));
+        var triggers = r.FindAll("h3 button");
+        Assert.Null(triggers[0].GetAttribute("aria-disabled"));
+
+        r.Click(triggers[0]);
+
+        Assert.Null(value.Value);
+        Assert.Equal([false, false, false], Open(r));
+        Assert.Equal([null], changes);
+
+        value.Value = "c";
+
+        Assert.Equal([false, false, true], Open(r));
+    }
+
+    [Fact]
+    public void Multiple_accordion_opens_and_closes_items_independently()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["c"]);
+        var changes = new List<string>();
+        using var r = TestRenderer.Render(NewAccordion(a =>
+        {
+            a.Multiple = true;
+            a.Values = values;
+            a.OnValuesChange = v => changes.Add(string.Join(",", v));
+        }));
+        var triggers = r.FindAll("h3 button");
+        Assert.Equal([false, false, true], Open(r));
+
+        r.Click(triggers[0]);
+        r.Click(triggers[2]);
+        r.Click(triggers[1]);
+
+        Assert.Equal([true, true, false], Open(r));
+        Assert.Equal(["a", "b"], values.Value);
+        Assert.Equal(["c,a", "a", "a,b"], changes);
+        Assert.All(triggers, t => Assert.Null(t.GetAttribute("aria-disabled")));
+    }
+
+    [Fact]
+    public void Multiple_accordion_starts_from_its_default_values()
+    {
+        using var r = TestRenderer.Render(NewAccordion(a =>
+        {
+            a.Multiple = true;
+            a.DefaultValues = ["a", "c"];
+        }));
+
+        Assert.Equal([true, false, true], Open(r));
+    }
+
+    [Fact]
+    public void Disabled_items_and_a_disabled_accordion_ignore_clicks()
+    {
+        var all = new Signal<bool>(false);
+        using var r = TestRenderer.Render(NewAccordion(a => a.Disabled = all, bDisabled: true));
+        var triggers = r.FindAll("h3 button");
+        var items = r.Find("[data-testid=root]").Children;
+        Assert.True(triggers[1].HasAttribute("disabled"));
+        Assert.True(triggers[1].HasAttribute("data-disabled"));
+        Assert.True(items[1].HasAttribute("data-disabled"));
+        Assert.False(triggers[0].HasAttribute("disabled"));
+
+        r.Click(triggers[1]);
+        Assert.Equal([false, false, false], Open(r));
+
+        all.Value = true;
+
+        Assert.All(triggers, t => Assert.True(t.HasAttribute("disabled")));
+        Assert.True(r.Find("[data-testid=root]").HasAttribute("data-disabled"));
+        r.Click(triggers[0]);
+        Assert.Equal([false, false, false], Open(r));
+    }
+
+    [Fact]
+    public void Arrow_keys_move_focus_between_triggers_skipping_disabled_ones()
+    {
+        using var r = TestRenderer.Render(NewAccordion(bDisabled: true));
+        var triggers = r.FindAll("h3 button");
+
+        r.KeyDown(triggers[0], "ArrowDown");   // over b
+        Assert.Equal(triggers[2], r.Focused);
+        r.KeyDown(triggers[2], "ArrowDown");   // wraps round
+        Assert.Equal(triggers[0], r.Focused);
+        r.KeyDown(triggers[0], "ArrowUp");
+        Assert.Equal(triggers[2], r.Focused);
+        r.KeyDown(triggers[2], "Home");
+        Assert.Equal(triggers[0], r.Focused);
+        r.KeyDown(triggers[0], "End");
+        Assert.Equal(triggers[2], r.Focused);
+        r.KeyDown(triggers[2], "ArrowRight");   // the other axis does nothing
+        Assert.Equal(triggers[2], r.Focused);
+
+        Assert.Equal([false, false, false], Open(r));   // moving focus opens nothing
+    }
+
+    [Fact]
+    public void Horizontal_rtl_accordion_uses_the_swapped_left_and_right_keys()
+    {
+        using var r = TestRenderer.Render(NewAccordion(a =>
+        {
+            a.Vertical = false;
+            a.Dir = "rtl";
+        }));
+        var root = r.Find("[data-testid=root]");
+        var triggers = r.FindAll("h3 button");
+        Assert.Equal("horizontal", root.GetAttribute("data-orientation"));
+        Assert.Equal("rtl", root.GetAttribute("dir"));
+        Assert.Equal("horizontal", triggers[0].GetAttribute("data-orientation"));
+
+        r.KeyDown(triggers[0], "ArrowLeft");
+        Assert.Equal(triggers[1], r.Focused);
+        r.KeyDown(triggers[1], "ArrowRight");
+        Assert.Equal(triggers[0], r.Focused);
+    }
+
+    [Fact]
+    public void Heading_level_sets_the_trigger_heading()
+    {
+        using var r = TestRenderer.Render(NewAccordion(a => a.HeadingLevel = 2));
+
+        Assert.Equal(3, r.FindAll("h2 button").Count);
+        Assert.Empty(r.FindAll("h3"));
+    }
+
+    [Fact]
+    public void Heading_level_outside_one_to_six_throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TestRenderer.Render(NewAccordion(a => a.HeadingLevel = 7)).Dispose());
+    }
+
+    [Fact]
+    public void Content_publishes_the_measured_height_and_keeps_it_while_hidden()
+    {
+        using var r = TestRenderer.Render(NewAccordion(a => a.Collapsible = true));
+        var trigger = r.FindAll("h3 button")[0];
+        var region = r.FindAll("[role=region]")[0];
+        var inner = region.Children[0];
+        Assert.Null(region.GetAttribute("style"));
+
+        r.Click(trigger);
+        r.SetRect(inner, new Rect(0, 0, 200, 47.5));
+
+        Assert.Equal("--nwui-accordion-content-height: 48px", region.GetAttribute("style"));
+
+        r.Click(trigger);
+        r.SetRect(inner, new Rect(0, 0, 0, 0));
+
+        Assert.Equal("--nwui-accordion-content-height: 48px", region.GetAttribute("style"));
+    }
+
     [Fact]
     public void Themed_wrapper_adds_its_class_to_the_headless_root_and_keeps_the_callers()
     {

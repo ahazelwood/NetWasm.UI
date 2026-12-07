@@ -55,6 +55,24 @@ html:has(dialog:modal) { overflow: hidden; }
 .ui-expander[data-state=open] .ui-expander-icon::before { rotate: 90deg; }
 .ui-expander > [role=region] { padding: 0 .75rem .75rem; }
 
+/* Accordion: the caller puts .ui-accordion on the headless root. The headless AccordionContent measures its
+   content and publishes the height as --nwui-accordion-content-height, so the region's height can animate both
+   ways; a closing region stays displayed for the transition (allow-discrete) before [hidden] removes it. */
+.ui-accordion { border: 1px solid var(--ui-border); border-radius: var(--ui-radius); margin-bottom: .75rem; }
+.ui-accordion > div + div { border-top: 1px solid var(--ui-border); }
+.ui-accordion :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-size: inherit; }
+.ui-accordion button[aria-expanded] { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: .5rem .75rem; border: 0; background: none; font: inherit; font-weight: bold; text-align: start; cursor: pointer; }
+.ui-accordion button[aria-expanded]::after { content: "\25B8"; transition: rotate var(--ui-duration); }
+.ui-accordion button[aria-expanded=true]::after { rotate: 90deg; }
+.ui-accordion button[aria-disabled=true] { cursor: default; }
+.ui-accordion button[data-disabled] { cursor: not-allowed; opacity: .5; }
+.ui-accordion [role=region] { overflow: hidden; interpolate-size: allow-keywords; height: var(--nwui-accordion-content-height, auto); transition: height var(--ui-duration) ease, display var(--ui-duration) allow-discrete; }
+.ui-accordion [role=region][hidden] { height: 0; }
+@starting-style { .ui-accordion [role=region]:not([hidden]) { height: 0; } }
+/* The measured wrapper: padding here, and flow-root so its children's margins count in its height. */
+.ui-accordion [role=region] > div { display: flow-root; padding: 0 .75rem .75rem; }
+.ui-accordion [role=region] > div > :first-child { margin-top: 0; }
+
 /* Exit animations: the core sets data-state="open" on entry and "closed" on exit, and removes the node when its animations finish. */
 .toast { list-style: none; margin: .25rem 0; padding: .5rem .75rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); transition: opacity var(--ui-duration), translate var(--ui-duration); }
 @starting-style { .toast[data-state=open] { opacity: 0; translate: 0 .5rem; } }
