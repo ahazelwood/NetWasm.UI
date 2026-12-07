@@ -873,23 +873,17 @@ internal sealed class TemplateEmitter
                     Sep();
                     var radioValue = RadioValue(el, a);
                     var options = BindOptionsOf(el);
-                    sb.Append(H).Append("Spread(");
-                    if (radioValue is not null)
-                    {
-                        // With options, the Binding radio binder: it takes them, and a fixed value of the bound type.
-                        sb.Append(options.Count == 0 ? H : "global::NetWasm.UI.Binding.").Append("BindRadio(");
-                    }
-                    else
-                    {
-                        sb.Append(R).Append(BinderFor(el)).Append('(');
-                    }
+                    var binder = radioValue is not null ? "BindRadio" : BinderFor(el);
 
+                    // A radio button's or a checkbox's value attribute goes along as text: selecting the radio button
+                    // writes it, and a checkbox with one can bind a list that holds it or not.
+                    var value = radioValue ?? (binder == "BindCheckbox" ? ValueAttribute(el) : null);
+                    sb.Append(H).Append("Spread(").Append(R).Append(binder).Append('(');
                     User(a.Code!);
-                    if (radioValue is not null)
+                    if (value is not null)
                     {
-                        // Selecting the button writes its own value attribute, so read it from the same source.
-                        sb.Append(options.Count == 0 ? ", () => " : ", ");
-                        EmitStringValue(radioValue);
+                        sb.Append(", () => ");
+                        EmitStringValue(value);
                     }
 
                     EmitBindOptions(options);
@@ -1154,12 +1148,14 @@ internal sealed class TemplateEmitter
 
     /// <summary>
     /// The <c>TemplateRuntime</c> binder for <c>@bind</c> on this element (radio buttons aside): <c>BindMultiple</c>
-    /// on a <c>&lt;select multiple&gt;</c>, <c>BindSelect</c> on another <c>&lt;select&gt;</c>, <c>BindDate</c> and <c>BindTime</c> on date and time inputs with a literal
-    /// <c>type</c>, else <c>Bind</c>. Each has overloads for the signal or model the expression gives, and a
+    /// on a <c>&lt;select multiple&gt;</c>, <c>BindSelect</c> on another <c>&lt;select&gt;</c>, <c>BindCheckbox</c>,
+    /// <c>BindDate</c>, <c>BindTime</c>, <c>BindMonth</c> and <c>BindWeek</c> on inputs with that literal <c>type</c>,
+    /// <c>BindText</c> on a <c>contenteditable</c> element, else <c>Bind</c>. Each has overloads for the signal or model the expression gives, and a
     /// <c>Signal&lt;string&gt;</c> keeps binding the element's text as before.
     /// </summary>
     private static string BinderFor(TElement el)
     {
+        var editable = false;
         foreach (var a in (el.Origin ?? el).Attributes)
         {
             if (el.Tag == "select" && a.Name == "multiple")
@@ -1167,21 +1163,50 @@ internal sealed class TemplateEmitter
                 return "BindMultiple";
             }
 
+            if (a.Name == "contenteditable")
+            {
+                editable = true;
+            }
+
             if (el.Tag == "input" && a.Name == "type" && a.HasValue && IsLiteral(a))
             {
-                if (IsType(a, "date"))
+                foreach (var (type, binder) in InputBinders)
                 {
-                    return "BindDate";
-                }
-
-                if (IsType(a, "time"))
-                {
-                    return "BindTime";
+                    if (IsType(a, type))
+                    {
+                        return binder;
+                    }
                 }
             }
         }
 
-        return el.Tag == "select" ? "BindSelect" : "Bind";
+        return el.Tag == "select" ? "BindSelect"
+            : editable && el.Tag != "input" && el.Tag != "textarea" ? "BindText"
+            : "Bind";
+    }
+
+    // Input types whose value has a form of its own. Every other type (text, number, range, color, email, …) uses Bind.
+    private static readonly (string Type, string Binder)[] InputBinders =
+    {
+        ("checkbox", "BindCheckbox"),
+        ("date", "BindDate"),
+        ("time", "BindTime"),
+        ("month", "BindMonth"),
+        ("week", "BindWeek"),
+    };
+
+    /// <summary>The element's <c>value</c> attribute with a value, if any.</summary>
+    private static TAttribute? ValueAttribute(TElement el)
+    {
+        foreach (var a in (el.Origin ?? el).Attributes)
+        {
+            if (a.Name == "value" && a.HasValue)
+            {
+                return a;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Emits an attribute's value as a non-null <c>string</c> expression.</summary>

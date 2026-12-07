@@ -270,6 +270,15 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<input type=\"datetime-local\" @bind=\"x\" />", "TemplateRuntime.Bind(x)")]
     [InlineData("<input type=\"@t\" @bind=\"x\" />", "TemplateRuntime.Bind(x)")]
     [InlineData("<input type=\"number\" @bind=\"x\" />", "TemplateRuntime.Bind(x)")]
+    [InlineData("<input type=\"range\" @bind=\"x\" />", "TemplateRuntime.Bind(x)")]
+    [InlineData("<input type=\"color\" @bind=\"x\" />", "TemplateRuntime.Bind(x)")]
+    [InlineData("<input type=\"email\" @bind=\"x\" />", "TemplateRuntime.Bind(x)")]
+    [InlineData("<textarea @bind=\"x\"></textarea>", "TemplateRuntime.Bind(x)")]
+    [InlineData("<input type=\"checkbox\" @bind=\"x\" />", "BindCheckbox(x)")]
+    [InlineData("<input type=\"checkbox\" value=\"red\" @bind=\"x\" />", "BindCheckbox(x,()=>\"red\")")]
+    [InlineData("<input type=\"month\" @bind=\"x\" />", "BindMonth(x)")]
+    [InlineData("<input type=\"week\" @bind=\"x\" />", "BindWeek(x)")]
+    [InlineData("<div contenteditable=\"plaintext-only\" @bind=\"x\"></div>", "BindText(x)")]
     public void The_generator_picks_the_binder_from_the_element(string markup, string expected)
     {
         var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
@@ -289,8 +298,8 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<input @bind=\"x\" @bind:event=\"oninput\" />", "TemplateRuntime.Bind(x,newglobal::NetWasm.UI.BindOptions{Event=\"input\"})")]
     [InlineData("<input @bind=\"x\" @bind:after=\"Save\" @bind:debounce=\"300\" />", "TemplateRuntime.Bind(x,newglobal::NetWasm.UI.BindOptions{After=Save,Debounce=300})")]
     [InlineData("<select multiple @bind=\"x\" @bind:after=\"Save\"></select>", "TemplateRuntime.BindMultiple(x,newglobal::NetWasm.UI.BindOptions{After=Save})")]
-    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" @bind:after=\"Save\" />", "Binding.BindRadio(x,\"a\",newglobal::NetWasm.UI.BindOptions{After=Save})")]
-    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" />", "Html.BindRadio(x,()=>\"a\")")]
+    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" @bind:after=\"Save\" />", "TemplateRuntime.BindRadio(x,()=>\"a\",newglobal::NetWasm.UI.BindOptions{After=Save})")]
+    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" />", "TemplateRuntime.BindRadio(x,()=>\"a\")")]
     public void Bind_options_become_a_BindOptions(string markup, string expected)
     {
         var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");

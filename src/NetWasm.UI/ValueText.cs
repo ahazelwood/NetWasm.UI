@@ -89,6 +89,63 @@ internal static class ValueText
         return true;
     }
 
+    /// <summary><c>yyyy-MM</c>, the form of <c>&lt;input type="month"&gt;</c>.</summary>
+    public static string FormatMonth(DateTime dt) => Pad(dt.Year, 4) + "-" + Pad(dt.Month, 2);
+
+    /// <summary><c>yyyy-MM</c>, as the first day of that month at midnight.</summary>
+    public static bool TryParseMonth(string text, out DateTime value)
+    {
+        value = default;
+        if (text is null || text.Length != 7 || text[4] != '-'
+            || !Digits(text, 0, 4, out var year) || !Digits(text, 5, 2, out var month) || year < 1 || month < 1 || month > 12)
+        {
+            return false;
+        }
+
+        value = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        return true;
+    }
+
+    /// <summary>
+    /// <c>yyyy-Www</c>, the ISO 8601 week <c>&lt;input type="week"&gt;</c> uses: weeks start on Monday, and week 1 is
+    /// the week with the year's first Thursday, so a date near New Year can belong to the other year's week.
+    /// </summary>
+    public static string FormatWeek(DateTime dt)
+    {
+        var thursday = dt.Date.AddDays(3 - MondayBased(dt));
+        return Pad(thursday.Year, 4) + "-W" + Pad(((thursday.DayOfYear - 1) / 7) + 1, 2);
+    }
+
+    /// <summary><c>yyyy-Www</c>, as the Monday of that ISO week at midnight.</summary>
+    public static bool TryParseWeek(string text, out DateTime value)
+    {
+        value = default;
+        if (text is null || text.Length != 8 || text[4] != '-' || text[5] != 'W'
+            || !Digits(text, 0, 4, out var year) || !Digits(text, 6, 2, out var week) || year < 1 || year > 9998 || week < 1)
+        {
+            return false;
+        }
+
+        var monday = WeekOneMonday(year).AddDays((week - 1) * 7);
+        if (week > 52 && WeekOneMonday(year + 1) <= monday)
+        {
+            return false;
+        }
+
+        value = DateTime.SpecifyKind(monday, DateTimeKind.Unspecified);
+        return true;
+    }
+
+    // Monday = 0 … Sunday = 6.
+    private static int MondayBased(DateTime dt) => ((int)dt.DayOfWeek + 6) % 7;
+
+    // The Monday of ISO week 1: the week that holds 4 January.
+    private static DateTime WeekOneMonday(int year)
+    {
+        var jan4 = new DateTime(year, 1, 4);
+        return jan4.AddDays(-MondayBased(jan4));
+    }
+
     private static bool Digits(string text, int start, int length, out int value)
     {
         value = 0;

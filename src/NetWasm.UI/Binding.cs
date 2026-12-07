@@ -85,6 +85,20 @@ public static class Binding
         TextBinding(model, static v => ValueText.FormatDate(v), ValueText.TryParseDate, options);
 
     /// <summary>
+    /// Two-way binds a <c>&lt;input type="month"&gt;</c> to a <see cref="DateTime"/> model, as <c>yyyy-MM</c>. A month the
+    /// user picks is written as its first day at midnight.
+    /// </summary>
+    public static Content[] BindMonth(Model<DateTime> model, BindOptions? options = null) =>
+        TextBinding(model, static v => ValueText.FormatMonth(v), ValueText.TryParseMonth, options);
+
+    /// <summary>
+    /// Two-way binds a <c>&lt;input type="week"&gt;</c> to a <see cref="DateTime"/> model, as the ISO 8601 week
+    /// <c>yyyy-Www</c> holding the date. A week the user picks is written as its Monday at midnight.
+    /// </summary>
+    public static Content[] BindWeek(Model<DateTime> model, BindOptions? options = null) =>
+        TextBinding(model, static v => ValueText.FormatWeek(v), ValueText.TryParseWeek, options);
+
+    /// <summary>
     /// Two-way binds a <c>&lt;input type="time"&gt;</c> to a <see cref="TimeSpan"/> model holding a time of day, as
     /// <c>HH:mm</c> (with seconds when they aren't zero). Text outside 00:00 to 23:59:59.999 doesn't parse.
     /// </summary>
@@ -130,6 +144,85 @@ public static class Binding
         };
     }
 
+    // ---- template helpers: a radio button's or checkbox's value attribute is text, which may change ----
+
+    /// <summary>
+    /// A radio button whose <c>value</c> attribute is text: checked while the model, in its text form, equals the
+    /// current value; selecting it writes the value, parsed. A value that doesn't parse writes nothing.
+    /// </summary>
+    internal static Content[] RadioText<T>(Model<T> model, Func<string> value, Func<T, string> format, ParseText<T> parse, BindOptions? options)
+    {
+        var after = options?.After;
+        var field = model.Field;
+        return new Content[]
+        {
+            Checked(() => format(model.Value) == value()),
+            OnChange(e =>
+            {
+                if (e.Checked && parse(value(), out var parsed))
+                {
+                    Write(() =>
+                    {
+                        model.Value = parsed;
+                        field?.MarkTouched();
+                    }, after);
+                }
+            }),
+        };
+    }
+
+    /// <summary>
+    /// One checkbox of a list whose <c>value</c> attribute is text: checked while the list holds the value, parsed;
+    /// checking or unchecking it adds or removes that value.
+    /// </summary>
+    internal static Content[] InText<T>(Model<IReadOnlyList<T>> list, Func<string> value, ParseText<T> parse, BindOptions? options)
+    {
+        var after = options?.After;
+        var field = list.Field;
+        return new Content[]
+        {
+            Type("checkbox"),
+            Checked(() => parse(value(), out var item) && IndexOf(list.Value, item) >= 0),
+            OnChange(e =>
+            {
+                if (parse(value(), out var item))
+                {
+                    Write(() =>
+                    {
+                        if (Toggled(list.Value, item, e.Checked) is { } next)
+                        {
+                            list.Value = next;
+                        }
+
+                        field?.MarkTouched();
+                    }, after);
+                }
+            }),
+        };
+    }
+
+    internal delegate bool ParseText<T>(string text, out T value);
+
+    internal static bool ParseString(string text, out string value)
+    {
+        value = text;
+        return true;
+    }
+
+    internal static bool ParseBool(string text, out bool value) => bool.TryParse(text, out value);
+
+    internal static bool ParseInt(string text, out int value) =>
+        int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+
+    internal static bool ParseLong(string text, out long value) =>
+        long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+
+    internal static bool ParseDouble(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+    internal static bool ParseDecimal(string text, out decimal value) =>
+        decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+
     /// <summary>
     /// Binds one checkbox of a list to whether <paramref name="item"/> is in the model's list: checked while it is,
     /// and checking or unchecking it writes a new list with the item added at the end or removed. A form field behind
@@ -146,31 +239,9 @@ public static class Binding
             Checked(() => IndexOf(list.Value, item) >= 0),
             OnChange(e => Write(() =>
             {
-                var current = list.Value ?? Array.Empty<T>();
-                var index = IndexOf(current, item);
-                if (e.Checked && index < 0)
+                if (Toggled(list.Value, item, e.Checked) is { } next)
                 {
-                    var added = new T[current.Count + 1];
-                    for (var i = 0; i < current.Count; i++)
-                    {
-                        added[i] = current[i];
-                    }
-
-                    added[current.Count] = item;
-                    list.Value = added;
-                }
-                else if (!e.Checked && index >= 0)
-                {
-                    var removed = new T[current.Count - 1];
-                    for (int i = 0, j = 0; i < current.Count; i++)
-                    {
-                        if (i != index)
-                        {
-                            removed[j++] = current[i];
-                        }
-                    }
-
-                    list.Value = removed;
+                    list.Value = next;
                 }
 
                 field?.MarkTouched();
@@ -450,6 +521,41 @@ public static class Binding
         }
     }
 
+    // The list with item added at the end (when on and missing) or removed (when off and present); null when the
+    // list already says so, so an unchanged list isn't written.
+    private static IReadOnlyList<T>? Toggled<T>(IReadOnlyList<T>? list, T item, bool on)
+    {
+        var current = list ?? Array.Empty<T>();
+        var index = IndexOf(current, item);
+        if (on && index < 0)
+        {
+            var added = new T[current.Count + 1];
+            for (var i = 0; i < current.Count; i++)
+            {
+                added[i] = current[i];
+            }
+
+            added[current.Count] = item;
+            return added;
+        }
+
+        if (!on && index >= 0)
+        {
+            var removed = new T[current.Count - 1];
+            for (int i = 0, j = 0; i < current.Count; i++)
+            {
+                if (i != index)
+                {
+                    removed[j++] = current[i];
+                }
+            }
+
+            return removed;
+        }
+
+        return null;
+    }
+
     private static int IndexOf<T>(IReadOnlyList<T>? list, T item)
     {
         if (list is null)
@@ -501,6 +607,7 @@ public static class Binding
         private readonly Parser<T> parse;
         private readonly Action? after;
         private readonly int debounce;
+
         private readonly Signal<int> version = new(0);
         private string? typed;
         private string? echo;

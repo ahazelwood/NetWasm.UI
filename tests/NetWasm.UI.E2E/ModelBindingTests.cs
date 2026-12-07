@@ -185,4 +185,49 @@ public sealed class ModelBindingTests : PageTest
         await news.SelectOptionAsync("false");
         await Expect(Page.Locator("#typed-news-value")).ToHaveTextAsync("not subscribed");
     }
+
+    [Fact]
+    public async Task Checkboxes_with_a_value_bind_a_list()
+    {
+        await OpenTypedAsync();
+        var boxes = Page.Locator("#typed-toppings input");
+
+        await Expect(boxes.Nth(1)).ToBeCheckedAsync();
+
+        await boxes.Nth(0).CheckAsync();
+        await boxes.Nth(1).UncheckAsync();
+
+        await Expect(Page.Locator("#typed-toppings-value")).ToHaveTextAsync("cheese");
+    }
+
+    [Fact]
+    public async Task A_radio_group_binds_a_number()
+    {
+        await OpenTypedAsync();
+        var stars = Page.Locator("#typed-stars input");
+
+        await Expect(stars.Nth(2)).ToBeCheckedAsync();
+
+        await stars.Nth(4).CheckAsync();
+
+        await Expect(Page.Locator("#typed-stars-value")).ToHaveTextAsync("50");
+    }
+
+    [Fact]
+    public async Task Range_month_and_week_inputs_show_and_write_their_values()
+    {
+        await OpenTypedAsync();
+
+        await Expect(Page.Locator("#typed-volume")).ToHaveValueAsync("7");
+        await Expect(Page.Locator("#typed-month")).ToHaveValueAsync("2026-12");
+        await Expect(Page.Locator("#typed-week")).ToHaveValueAsync("2026-W50");
+
+        await Page.Locator("#typed-volume").FillAsync("10");
+        await Page.Locator("#typed-month").FillAsync("2027-03");
+        await Page.Locator("#typed-week").FillAsync("2027-W01");
+
+        await Expect(Page.Locator("#typed-volume-value")).ToHaveTextAsync("10");
+        await Expect(Page.Locator("#typed-month-value")).ToHaveTextAsync("2027-03-01");
+        await Expect(Page.Locator("#typed-week-value")).ToHaveTextAsync("2027-01-04");
+    }
 }

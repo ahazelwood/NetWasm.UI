@@ -132,10 +132,9 @@ public class RadioBindTests : RendererTest
     public void Bind_on_other_inputs_still_uses_Bind()
     {
         var text = TemplateCompiler.Compile("C:\\p\\T.nwui", "<input @bind=\"x\" />", "App", "C:\\p\\");
-        var check = TemplateCompiler.Compile("C:\\p\\C.nwui", "<input type=\"checkbox\" @bind=\"x\" />", "App", "C:\\p\\");
         var dynamic = TemplateCompiler.Compile("C:\\p\\D.nwui", "<input type=\"@t\" value=\"a\" @bind=\"x\" />", "App", "C:\\p\\");
 
-        foreach (var r in new[] { text, check, dynamic })
+        foreach (var r in new[] { text, dynamic })
         {
             Assert.Null(r.Diagnostic);
             Assert.Contains("TemplateRuntime.Bind(x)", Code(r.Source));
@@ -149,8 +148,8 @@ public class RadioBindTests : RendererTest
         var literal = TemplateCompiler.Compile("C:\\p\\R.nwui", "<input type=\"radio\" value=\"a&amp;b\" @bind=\"x\" />", "App", "C:\\p\\");
         var code = TemplateCompiler.Compile("C:\\p\\S.nwui", "<input type=\"radio\" value=\"@v\" @bind=\"x\" />", "App", "C:\\p\\");
 
-        Assert.Contains("Html.BindRadio(x,()=>\"a&b\")", Code(literal.Source));
-        Assert.Contains("Html.BindRadio(x,()=>(", Code(code.Source));
+        Assert.Contains("TemplateRuntime.BindRadio(x,()=>\"a&b\")", Code(literal.Source));
+        Assert.Contains("TemplateRuntime.BindRadio(x,()=>(", Code(code.Source));
         Assert.Contains("AttrStr(v)", Code(code.Source));
     }
 

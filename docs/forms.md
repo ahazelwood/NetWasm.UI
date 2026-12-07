@@ -141,9 +141,12 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `Bind(model)` | text input, `<textarea>` | `Model<string>` |
 | `Bind(model)` | checkbox | `Model<bool>` |
 | `Bind(model)` | number or range input | `Model<int>`, `long`, `double`, `decimal` (invariant culture) |
+| `Bind(model)` | color, email, tel, url, search, password or hidden input | `Model<string>` |
 | `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
 | `BindDate(model)` | `date` input | `Model<DateTime>` (`yyyy-MM-dd`; a picked date is at midnight) |
 | `BindTime(model)` | `time` input | `Model<TimeSpan>`, a time of day (`HH:mm`, seconds when not zero) |
+| `BindMonth(model)` | `month` input | `Model<DateTime>` (`yyyy-MM`; a picked month is its first day) |
+| `BindWeek(model)` | `week` input | `Model<DateTime>` (ISO week `yyyy-Www`; a picked week is its Monday) |
 | `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value`; pass `() => value` for a value that can change |
 | `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
 | `BindSelect(model, items, key)` | `<select>` | `Model<T>`: each option's `value` is `key(item)` |
@@ -171,8 +174,18 @@ another way (`value="05"` for 5) still works once the user picks it, but a value
 selects only an option in the fixed form. For an enum or a record, use the form with `items` and `key`.
 
 In a template, `@bind` picks the binder from the element and the overload from the bound value:
-`BindMultiple` on a `<select multiple>`, `BindDate` and `BindTime` on `date` and `time` inputs,
-and `Bind` otherwise. A `Signal<string>` keeps binding the element's own text as before.
+
+| Element | Bound value |
+|---|---|
+| `<input type="checkbox">` | a `bool`; or, with a `value` attribute, a list of strings, numbers or dates that holds that value or not |
+| `<input type="radio" value="…">` | a string, `bool`, number or `DateTime`: checked while it equals the button's `value` |
+| `<select>` | a string, number, `DateTime` or `bool` |
+| `<select multiple>` | a list of strings, numbers or dates |
+| `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), or a string |
+| a `contenteditable` element | a string, as its text |
+| any other input or `<textarea>` | a string, number, `DateTime` or `bool` |
+
+A `Signal<string>` or `Signal<bool>` keeps the binder it had before.
 
 ```html
 <input type="number" @bind="Quantity" />          @* Signal<int> *@

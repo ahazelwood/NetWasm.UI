@@ -37,6 +37,26 @@
         </select>
     </label>
     <span id="typed-news-value">@(News.Value ? "subscribed" : "not subscribed")</span>
+    <fieldset id="typed-toppings">
+        @foreach (var t in new[] { "cheese", "olives", "basil" })
+        {
+            <label><input type="checkbox" value="@t" @bind="Toppings" /> @t</label>
+        }
+    </fieldset>
+    <span id="typed-toppings-value">@string.Join(",", Toppings.Value)</span>
+    <fieldset id="typed-stars">
+        @foreach (var n in new[] { 1, 2, 3, 4, 5 })
+        {
+            <label><input type="radio" name="stars" value="@n" @bind="Stars" /> @n</label>
+        }
+    </fieldset>
+    <span id="typed-stars-value">@(Stars.Value * 10)</span>
+    <input id="typed-volume" type="range" min="0" max="11" @bind="Volume" />
+    <span id="typed-volume-value">@Volume.Value</span>
+    <input id="typed-month" type="month" @bind="Month" />
+    <span id="typed-month-value">@Month.Value.ToString("yyyy-MM-dd")</span>
+    <input id="typed-week" type="week" @bind="Week" />
+    <span id="typed-week-value">@Week.Value.ToString("yyyy-MM-dd")</span>
 </section>
 
 @code {
@@ -52,5 +72,10 @@
     public void Search() => Searches.Value += "[" + Query.Value + "]";
     public Signal<string> Nick { get; } = new("");
     public Signal<bool> News { get; } = new(true);
+    public Signal<IReadOnlyList<string>> Toppings { get; } = new(new[] { "olives" });
+    public Signal<int> Stars { get; } = new(3);
+    public Signal<int> Volume { get; } = new(7);
+    public Signal<DateTime> Month { get; } = new(new DateTime(2026, 12, 1));
+    public Signal<DateTime> Week { get; } = new(new DateTime(2026, 12, 7));
     public Signal<IReadOnlyList<DateTime>> Dates { get; } = new(new[] { new DateTime(2026, 12, 25, 18, 30, 0) });
 }
