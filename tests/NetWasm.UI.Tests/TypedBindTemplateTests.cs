@@ -478,6 +478,57 @@ public class TypedBindTemplateTests : RendererTest
         Assert.DoesNotContain("AttrStr", Code(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On).Source));
     }
 
+    // ---- an id written on an input bound to a field ----
+
+    private static string Compiled(string markup, BindSettings? binding = null)
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: binding);
+        Assert.Null(r.Diagnostic);
+        return r.Source!;
+    }
+
+    // Without NetWasmUIModelBinding the field's id replaces a written one, as it always did: no new code.
+    [Theory]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /></div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />}</div>")]
+    [InlineData("<div><Card Title=\"t\"><input id=\"email\" @bind=\"Email\" /></Card></div>")]
+    public void Without_model_binding_a_written_id_is_not_given_to_the_field(string markup)
+    {
+        Assert.DoesNotContain("__nwId", Compiled(markup));
+        Assert.DoesNotContain("FormField", Compiled(markup));
+        Assert.Contains("__nwId", Compiled(markup, On));
+    }
+
+    // Inside @foreach every row would get the same id, so the field keeps its own: in a row, in an @if in a row, in a
+    // nested loop and in a component's content in a row.
+    [Theory]
+    [InlineData("<div>@foreach (var f in Fs) {<input id=\"x\" @bind=\"f\" />}</div>")]
+    [InlineData("<div>@foreach (var f in Fs) {<p>@if (A) {<input id=\"x\" @bind=\"f\" />}</p>}</div>")]
+    [InlineData("<div>@foreach (var g in Gs) {<p>@foreach (var f in g) {<input id=\"x\" @bind=\"f\" />}</p>}</div>")]
+    [InlineData("<div>@foreach (var f in Fs) {<Card Title=\"t\"><input id=\"x\" @bind=\"f\" /></Card>}</div>")]
+    [InlineData("<div><Card Title=\"t\">@foreach (var f in Fs) {<input id=\"x\" @bind=\"f\" />}</Card></div>")]
+    public void Inside_foreach_a_written_id_is_not_given_to_the_field(string markup)
+    {
+        Assert.DoesNotContain("__nwId", Compiled(markup, On));
+    }
+
+    [Fact]
+    public void After_a_foreach_a_written_id_is_given_to_the_field_again()
+    {
+        const string markup = "<div>@foreach (var f in Fs) {<input id=\"x\" @bind=\"f\" />}<section>@if (A) {<input id=\"y\" @bind=\"F\" />}</section></div>";
+
+        var code = Compiled(markup, On);
+
+        Assert.Contains("\"y\"", code[code.IndexOf("__nwId", StringComparison.Ordinal)..]);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, @"FormField __nwId\d+ \?"));
+    }
+
+    [Fact]
+    public void A_dynamic_id_is_not_given_to_the_field()
+    {
+        Assert.DoesNotContain("__nwId", Compiled("<div><input id=\"@Id\" @bind=\"Email\" /></div>", On));
+    }
+
     // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it, without a first pass.
     private static readonly BindSettings On = new(true, false, null);
 }

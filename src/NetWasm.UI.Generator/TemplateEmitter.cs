@@ -121,6 +121,7 @@ internal sealed class TemplateEmitter
     }
     private int boundIds; // numbers the pattern variables of the id an input gives its bound field
     private readonly HashSet<int> fieldIdsSet = new(); // where the @bind is, for an input whose field id Build sets first
+    private int foreachDepth; // > 0 while a @foreach body is emitted, where a field keeps its generated id
     private bool noSep;
     private bool lineHidden;
 
@@ -169,7 +170,11 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append("        OnInit();\n");
-        EmitFieldIds(root);
+        if (binding.ModelBinding)
+        {
+            // Without NetWasmUIModelBinding a template emits what it always did: the field's id replaces a written one.
+            EmitFieldIds(root);
+        }
         sb.Append("        return ");
         EmitNode(root, nodePosition: true);
         Hidden();
@@ -918,13 +923,15 @@ internal sealed class TemplateEmitter
                 continue;
             }
 
-            if (a.Name == "@bind" && !fieldIdsSet.Contains(a.Start) && LiteralId(el) is { } id)
+            if (binding.ModelBinding && foreachDepth == 0 && a.Name == "@bind" && !fieldIdsSet.Contains(a.Start)
+                && LiteralId(el) is { } id)
             {
                 // @bind on a form field gives the input the field's id, so labels, the error message and the ARIA
-                // attributes agree. An id written on the input becomes the field's id first, so it is the one used.
-                // This is for an input inside @if, @foreach or a component's content; see EmitFieldIds for the rest.
-                // A label or FieldError written after the input gets the id; one before it gets the field's own.
-                // For a value that isn't a field, it adds nothing.
+                // attributes agree. With model binding, an id written on the input becomes the field's id first, so it
+                // is the one used. This is for an input inside @if or a component's content; see EmitFieldIds for the
+                // rest. A label or FieldError written after the input gets the id; one before it gets the field's own.
+                // Inside @foreach every row would get the same id, so there the field keeps its generated one. For a
+                // value that isn't a field, it adds nothing.
                 var name = "__nwId" + (boundIds++).ToString(CultureInfo.InvariantCulture);
                 var value = Literal(id);
                 Sep();
@@ -3086,6 +3093,21 @@ internal sealed class TemplateEmitter
     }
 
     private void EmitForeach(TForeach node)
+    {
+        // Each row would give its field the same written id, so inside a @foreach (rows, @if and component content
+        // in them, nested loops) a field keeps the id it generates.
+        foreachDepth++;
+        try
+        {
+            EmitForeachBody(node);
+        }
+        finally
+        {
+            foreachDepth--;
+        }
+    }
+
+    private void EmitForeachBody(TForeach node)
     {
         // An empty body ('@foreach (var x in xs) { }') renders nothing per item, as an empty '@if' block does. Before
         // spaces inside braces stopped being content, '{ }' compiled to a space per item; it must keep compiling.

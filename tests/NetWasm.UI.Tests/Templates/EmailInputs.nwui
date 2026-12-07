@@ -1,0 +1,5 @@
+@* EmailInput used twice. *@
+<div>
+    <EmailInput />
+    <EmailInput />
+</div>
