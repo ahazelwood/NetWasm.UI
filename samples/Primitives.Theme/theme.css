@@ -43,6 +43,16 @@ html:has(dialog:modal) { overflow: hidden; }
 [role=tooltip][popover] { max-width: 16rem; overflow: visible; color: white; background: #223; border: 0; border-radius: .3rem; padding: .25rem .5rem; font-size: .85rem; line-height: 1.3; box-shadow: none; }
 [role=tooltip][data-state=instant-open] { transition: none; }
 
+/* Menu: MenuContent is a positioned [popover] with role=menu; the focused item has data-highlighted. */
+[role=menu][data-side] { min-width: 10rem; padding: .25rem; }
+[role=menu]:focus { outline: none; }
+[role^=menuitem] { display: flex; gap: .5rem; align-items: center; padding: .3rem .5rem .3rem 1.5rem; border-radius: calc(var(--ui-radius) / 2); cursor: default; outline: none; user-select: none; position: relative; }
+[role^=menuitem][data-highlighted] { background: var(--ui-accent); color: white; }
+[role^=menuitem][data-disabled] { opacity: .5; }
+[role^=menuitem] > [aria-hidden=true] { position: absolute; left: .4rem; }
+.ui-menu-label { padding: .3rem .5rem; font-size: .85em; opacity: .7; }
+[role=menu] [role=separator] { height: 1px; margin: .25rem 0; background: var(--ui-border); }
+
 /* Tabs: selected by role and aria-selected, which the headless Tab sets. */
 [role=tablist] { display: flex; gap: .25rem; border-bottom: 1px solid var(--ui-border); }
 [role=tablist][aria-orientation=vertical] { flex-direction: column; border-bottom: 0; border-right: 1px solid var(--ui-border); }
