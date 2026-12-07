@@ -9,6 +9,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 ### Fixed
 
 - `docs/reactivity.md` pointed at `Tracker.Untracked`, which is internal. It now shows `Peek()`.
+- An unclosed `<Input>`, `<Br>` or other capitalized void element name, which is a component, was
+  reported at the next closing tag. The error now points at the tag and says to write the HTML
+  element in lower case.
 
 ## [0.19.0] - 2026-12-04
 
