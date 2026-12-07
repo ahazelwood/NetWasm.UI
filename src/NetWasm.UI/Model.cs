@@ -12,7 +12,7 @@ namespace NetWasm.UI;
 /// <example>
 /// <code>
 /// Input(Spread(Bind(new Model&lt;string&gt;(() => person.Name, v => person.Name = v))))
-/// Input(Spread(Bind(name.Modify(ModelModifiers.Trim()))))
+/// Input(Spread(Bind(name.Modify(new ModelModifier&lt;string&gt;(v => v.Trim())))))
 /// </code>
 /// </example>
 public readonly struct Model<T>
@@ -133,7 +133,7 @@ public readonly struct Model<T>
 /// <summary>
 /// Changes a value on its way into a <see cref="Model{T}"/> (<c>toModel</c>) and, optionally, on its way back to the
 /// element (<c>toElement</c>). Applied with <see cref="Model{T}.Modify"/>. Any static method returning one can be used
-/// as a modifier; see <see cref="ModelModifiers"/> for the built-in ones.
+/// as a modifier.
 /// </summary>
 public sealed class ModelModifier<T>
 {
@@ -146,27 +146,6 @@ public sealed class ModelModifier<T>
     internal Func<T, T> ToModel { get; }
 
     internal Func<T, T>? ToElement { get; }
-}
-
-/// <summary>Built-in value modifiers for <see cref="Model{T}.Modify"/>.</summary>
-public static class ModelModifiers
-{
-    /// <summary>Removes leading and trailing white space.</summary>
-    public static ModelModifier<string> Trim() => new(static v => v?.Trim() ?? string.Empty);
-
-    /// <summary>Cuts the value to at most <paramref name="max"/> characters. A signal passed as the limit is followed.</summary>
-    public static ModelModifier<string> MaxLength(Prop<int> max) =>
-        new(v =>
-        {
-            var limit = max.Value;
-            return v is null || v.Length <= limit ? v ?? string.Empty : v.Substring(0, limit < 0 ? 0 : limit);
-        });
-
-    /// <summary>Upper-cases the value with the invariant culture.</summary>
-    public static ModelModifier<string> Upper() => new(static v => v?.ToUpperInvariant() ?? string.Empty);
-
-    /// <summary>Lower-cases the value with the invariant culture.</summary>
-    public static ModelModifier<string> Lower() => new(static v => v?.ToLowerInvariant() ?? string.Empty);
 }
 
 /// <summary>How and when a binder writes its model.</summary>

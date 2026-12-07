@@ -17,7 +17,6 @@ NetWasm.UI.Model<T>.Value.get -> T
 NetWasm.UI.Model<T>.Value.set -> void
 NetWasm.UI.ModelModifier<T>
 NetWasm.UI.ModelModifier<T>.ModelModifier(System.Func<T, T>! toModel, System.Func<T, T>? toElement = null) -> void
-NetWasm.UI.ModelModifiers
 NetWasm.UI.Reactive.Computed<T>.Peek() -> T
 NetWasm.UI.Reactive.Context<T>.Provide(NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
 NetWasm.UI.Reactive.Context<T>.TryUse(out T value) -> bool
@@ -53,7 +52,3 @@ static NetWasm.UI.Binding.BindIn<T>(NetWasm.UI.Model<System.Collections.Generic.
 static NetWasm.UI.Binding.BindRadio<T>(NetWasm.UI.Model<T> model, T value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
 static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
-static NetWasm.UI.ModelModifiers.Lower() -> NetWasm.UI.ModelModifier<string!>!
-static NetWasm.UI.ModelModifiers.MaxLength(NetWasm.UI.Prop<int> max) -> NetWasm.UI.ModelModifier<string!>!
-static NetWasm.UI.ModelModifiers.Trim() -> NetWasm.UI.ModelModifier<string!>!
-static NetWasm.UI.ModelModifiers.Upper() -> NetWasm.UI.ModelModifier<string!>!

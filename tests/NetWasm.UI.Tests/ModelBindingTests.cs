@@ -7,7 +7,7 @@ using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
 
-/// <summary><see cref="Model{T}"/>, its modifiers, <see cref="BindOptions"/> and the binders that take a model.</summary>
+/// <summary><see cref="Model{T}"/>, value modifiers, <see cref="BindOptions"/> and the binders that take a model.</summary>
 public class ModelBindingTests : RendererTest
 {
     private readonly FakeClock clock = new();
@@ -18,6 +18,15 @@ public class ModelBindingTests : RendererTest
     {
         Timers.Reset();
         base.Dispose();
+    }
+
+    /// <summary>Modifiers written the way an app would write its own.</summary>
+    private static class Mods
+    {
+        public static ModelModifier<string> Trim() => new(static v => v.Trim());
+
+        public static ModelModifier<string> MaxLength(Prop<int> max) =>
+            new(v => v.Length <= max.Value ? v : v.Substring(0, max.Value));
     }
 
     private sealed class Person
@@ -132,8 +141,8 @@ public class ModelBindingTests : RendererTest
     {
         var a = new Signal<string>("");
         var b = new Signal<string>("");
-        var trimThenCut = ((Model<string>)a).Modify(ModelModifiers.Trim(), ModelModifiers.MaxLength(3));
-        var cutThenTrim = ((Model<string>)b).Modify(ModelModifiers.MaxLength(3), ModelModifiers.Trim());
+        var trimThenCut = ((Model<string>)a).Modify(Mods.Trim(), Mods.MaxLength(3));
+        var cutThenTrim = ((Model<string>)b).Modify(Mods.MaxLength(3), Mods.Trim());
 
         trimThenCut.Value = "  abcdef";
         cutThenTrim.Value = "  abcdef";
@@ -143,30 +152,11 @@ public class ModelBindingTests : RendererTest
     }
 
     [Fact]
-    public void Built_in_modifiers()
-    {
-        var s = new Signal<string>("");
-        Model<string> m = s;
-
-        m.Modify(ModelModifiers.Trim()).Value = "  ada  ";
-        Assert.Equal("ada", s.Value);
-
-        m.Modify(ModelModifiers.Upper()).Value = "ada";
-        Assert.Equal("ADA", s.Value);
-
-        m.Modify(ModelModifiers.Lower()).Value = "ADA";
-        Assert.Equal("ada", s.Value);
-
-        m.Modify(ModelModifiers.MaxLength(2)).Value = "ada";
-        Assert.Equal("ad", s.Value);
-    }
-
-    [Fact]
-    public void MaxLength_follows_a_signal_limit()
+    public void A_modifier_can_follow_a_signal()
     {
         var limit = new Signal<int>(2);
         var s = new Signal<string>("");
-        var m = ((Model<string>)s).Modify(ModelModifiers.MaxLength(limit));
+        var m = ((Model<string>)s).Modify(Mods.MaxLength(limit));
 
         m.Value = "abcdef";
         Assert.Equal("ab", s.Value);
@@ -195,7 +185,7 @@ public class ModelBindingTests : RendererTest
     public void A_trimmed_value_does_not_overwrite_what_the_user_is_typing()
     {
         var name = new Signal<string>("");
-        var input = Mount(Spread(Bind(((Model<string>)name).Modify(ModelModifiers.Trim()))));
+        var input = Mount(Spread(Bind(((Model<string>)name).Modify(Mods.Trim()))));
 
         Type(input, "Ada ");
 
@@ -211,7 +201,7 @@ public class ModelBindingTests : RendererTest
     public void Committing_shows_the_models_value()
     {
         var name = new Signal<string>("");
-        var input = Mount(Spread(Bind(((Model<string>)name).Modify(ModelModifiers.Trim()))));
+        var input = Mount(Spread(Bind(((Model<string>)name).Modify(Mods.Trim()))));
 
         Type(input, "Ada ");
         Commit(input, "Ada ");
@@ -224,7 +214,7 @@ public class ModelBindingTests : RendererTest
     public void A_change_from_elsewhere_while_typing_is_shown()
     {
         var name = new Signal<string>("");
-        var input = Mount(Spread(Bind(((Model<string>)name).Modify(ModelModifiers.Trim()))));
+        var input = Mount(Spread(Bind(((Model<string>)name).Modify(Mods.Trim()))));
 
         Type(input, "Ada ");
         name.Value = "Reset";
@@ -523,7 +513,7 @@ public class ModelBindingTests : RendererTest
     public void A_modified_field_model_keeps_the_field_attributes()
     {
         var name = new Field<string>("");
-        var input = Mount(Spread(Bind(((Model<string>)name).Modify(ModelModifiers.Trim()))));
+        var input = Mount(Spread(Bind(((Model<string>)name).Modify(Mods.Trim()))));
 
         Assert.Equal(name.Id, input.Attributes["id"]);
     }

@@ -149,14 +149,16 @@ Text that doesn't parse, such as an empty number input or a half-typed `"-"`, le
 it is. While the user types, the element keeps their text as long as the model holds what that text
 produced; when they commit it (`change`, usually on blur), the element shows the model's value.
 
-**Modifiers** change the value on its way into the model. They apply in the order given:
+**Modifiers** change the value on its way into the model, and optionally on its way back to the
+element. They are plain C#: write one as `new ModelModifier<T>(toModel, toElement)`, usually behind a
+static method, and apply it with `Modify`. Several apply in the order given:
 
 ```csharp
-Bind(((Model<string>)name).Modify(ModelModifiers.Trim(), ModelModifiers.MaxLength(40)))
-```
+static ModelModifier<string> Trim() => new(v => v.Trim());
+static ModelModifier<string> MaxLength(int max) => new(v => v.Length <= max ? v : v[..max]);
 
-`Trim`, `MaxLength`, `Upper` and `Lower` are built in. Any static method returning a
-`ModelModifier<T>` works too: `new ModelModifier<T>(toModel, toElement)`.
+Bind(((Model<string>)name).Modify(Trim(), MaxLength(40)))
+```
 
 **Options** change how and when the binder writes:
 
