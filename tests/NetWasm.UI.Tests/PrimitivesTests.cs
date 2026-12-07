@@ -225,16 +225,32 @@ public class PrimitivesTests : RendererTest
     [Fact]
     public void Extended_event_fields_round_trip()
     {
-        var e = new DomEvent("focusout", "v") { TargetId = 7, RelatedTargetId = 9, NewState = "open", Inside = true, RelatedInside = true };
+        var e = new DomEvent("focusout", "v") { TargetId = 7, RelatedTargetId = 9, NewState = "open", PointerType = "pen", Inside = true, RelatedInside = true };
 
         var d = DomEvent.Decode("focusout", e.Encode());
 
         Assert.Equal(7, d.TargetId);
         Assert.Equal(9, d.RelatedTargetId);
         Assert.Equal("open", d.NewState);
+        Assert.Equal("pen", d.PointerType);
         Assert.True(d.Inside);
         Assert.True(d.RelatedInside);
         Assert.Equal("v", d.Value);
+    }
+
+    [Fact]
+    public void Pointer_type_round_trips_alone_and_older_extended_payloads_decode_without_it()
+    {
+        var d = DomEvent.Decode("pointerdown", new DomEvent("pointerdown") { PointerType = "touch" }.Encode());
+        Assert.Equal("touch", d.PointerType);
+        Assert.Equal(0, d.TargetId);
+
+        // A payload from before PointerType ends right after newState.
+        var full = new DomEvent("toggle") { NewState = "open" }.Encode();
+        var old = DomEvent.Decode("toggle", full.AsSpan(0, full.Length - 4).ToArray());
+        Assert.Equal("open", old.NewState);
+        Assert.Equal("", old.PointerType);
+        Assert.Equal("", default(DomEvent).PointerType);
     }
 
     [Fact]

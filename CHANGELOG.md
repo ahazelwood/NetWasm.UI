@@ -10,6 +10,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - `Html.BindRadio(Signal<string>, string)` and `BindRadio(Signal<string>, Func<string>)` bind a radio
   button: it is checked while the signal equals its value, and selecting it sets the signal.
+- `Html.After(milliseconds, action)` runs an action once after a delay, as one batched update, and
+  returns an `IDisposable` that cancels it. It is cancelled with the component or effect run that
+  started it, and skipped if started from an event handler whose component is gone.
+- `DomEvent.PointerType` (`"mouse"`, `"pen"` or `"touch"`) for `pointer…` events.
+- `TestRenderer.AdvanceTime(milliseconds)` (NwUi.Testing): `After` and `SetInterval` run on a fake
+  clock in tests.
 - NwUi.Primitives: `RovingFocus.Move(key, from, count, vertical, rtl, isDisabled, loop)` skips
   disabled items (Home and End go to the first and last enabled one), swaps ArrowLeft and
   ArrowRight in a horizontal right-to-left group, and can stop at the ends instead of wrapping.

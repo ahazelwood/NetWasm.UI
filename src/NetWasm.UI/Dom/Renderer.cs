@@ -458,6 +458,8 @@ public static class Renderer
     // so the DOM ops queued before the throw still reach the host.
     private static void Invoke(UI.Listener listener, DomEvent e) => Scheduler.Batch(() =>
     {
+        var previous = Tracker.HandlerOwner;
+        Tracker.HandlerOwner = listener.Owner;
         try
         {
             listener.Invoke(e);
@@ -465,6 +467,10 @@ public static class Renderer
         catch (Exception ex)
         {
             ErrorHandling.Report(ex, listener.Owner);
+        }
+        finally
+        {
+            Tracker.HandlerOwner = previous;
         }
     });
 }

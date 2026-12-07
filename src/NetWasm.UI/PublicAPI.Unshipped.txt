@@ -1,3 +1,6 @@
 #nullable enable
+NetWasm.UI.DomEvent.PointerType.get -> string!
+NetWasm.UI.DomEvent.PointerType.init -> void
+static NetWasm.UI.Html.After(int milliseconds, System.Action! action) -> System.IDisposable!
 static NetWasm.UI.Html.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, string! value) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Html.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, System.Func<string!>! value) -> NetWasm.UI.Content[]!

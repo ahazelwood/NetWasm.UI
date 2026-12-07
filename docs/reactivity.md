@@ -261,3 +261,27 @@ public sealed class CountingComponent : Component
   [error boundary](error-handling.md).
 - It returns an `IDisposable`. Dispose it to stop the timer early.
 - The first tick comes after one interval, not immediately.
+
+`After(milliseconds, action)` runs `action` once, later, as one batched update (an exception goes
+to the nearest error boundary). It returns an `IDisposable`; dispose it to cancel, for example to
+restart a hover delay:
+
+```csharp
+IDisposable? delay = null;
+var trigger = Button("Help",
+    On("pointerenter", e =>
+    {
+        if (e.PointerType == "touch") return;
+        delay?.Dispose();
+        delay = After(700, () => open.Value = true);
+    }),
+    On("pointerleave", _ => { delay?.Dispose(); open.Value = false; }));
+```
+
+- Started while building or inside an `Effect`, it is cancelled when the component or branch is
+  torn down, or before the effect runs again.
+- Started from an event handler or another timer callback, it is skipped if that handler's
+  component has been removed by the time it is due. Dispose it yourself to cancel it earlier.
+- Unlike `SetInterval`, it also works outside a component (it then belongs to nothing).
+- Both run on the browser's `setTimeout` (through `Task.Delay`). In
+  [`TestRenderer`](testing.md) they run on a fake clock that `AdvanceTime(ms)` moves.

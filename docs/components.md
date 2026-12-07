@@ -120,7 +120,8 @@ the capture phase, before listeners below) and `Passive` (promise not to call `p
 itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
 `DomEvent` carries `Value`, `Checked`, `Key`, `Repeat`, `Ctrl`/`Shift`/`Alt`/`Meta`, `Button`,
-`ClientX`/`ClientY` and `IsPlainClick`. For overlays it also has `TargetId` and `RelatedTargetId`
+`ClientX`/`ClientY`, `IsPlainClick` and `PointerType` (`"mouse"`, `"pen"` or `"touch"` for
+`pointer…` events, empty otherwise). For overlays it also has `TargetId` and `RelatedTargetId`
 (the ids of the framework elements involved, 0 otherwise; test with `e.IsTarget(element)`),
 `Inside`/`RelatedInside` (see `within` under [Building component libraries](#building-component-libraries))
 and `NewState` (`"open"`/`"closed"` for `toggle` events of `popover` and `<details>`). Each handler runs inside a scheduler batch, so a handler
@@ -400,6 +401,10 @@ A modal `<dialog>` and a `popover` element already render in the top layer and n
 **Ids.** `UseId(prefix)` returns an id that is unique in the app (`"nw7"`), for `aria-labelledby`,
 `aria-controls` and `for`. Ids come from a counter, so the same tree built in the same order
 (as prerendering and the client do) gets the same ids.
+
+**Delays.** `After(milliseconds, action)` runs `action` once, later; dispose the result to cancel.
+With `e.PointerType` it gives a tooltip's open delay or a menu's hover intent. It is cancelled with
+the component or effect run that started it; see [Timers](reactivity.md#timers).
 
 **Generic components.** `@typeparam`, `Slot<T>`, `context=` and `@bind-Prop`: see
 [Generic components and slots with parameters](templates.md#generic-components-and-slots-with-parameters).

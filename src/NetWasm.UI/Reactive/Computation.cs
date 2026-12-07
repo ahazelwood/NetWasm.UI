@@ -288,6 +288,12 @@ internal static class Tracker
     public static Computation? Current;
     public static Scope? CurrentOwner;
 
+    /// <summary>
+    /// The scope of the event handler or timer callback that is running. Unlike <see cref="CurrentOwner"/> it does
+    /// not make it a build context (handlers may read the DOM); a timer started there belongs to it.
+    /// </summary>
+    public static Scope? HandlerOwner;
+
     /// <summary>Runs <paramref name="action"/> without dependency tracking.</summary>
     public static void Untracked(Action action)
     {
