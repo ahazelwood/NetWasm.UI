@@ -10,6 +10,19 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - `Html.BindRadio(Signal<string>, string)` and `BindRadio(Signal<string>, Func<string>)` bind a radio
   button: it is checked while the signal equals its value, and selecting it sets the signal.
+- NwUi.Primitives: `RovingFocus.Move(key, from, count, vertical, rtl, isDisabled, loop)` skips
+  disabled items (Home and End go to the first and last enabled one), swaps ArrowLeft and
+  ArrowRight in a horizontal right-to-left group, and can stop at the ends instead of wrapping.
+  It returns -1 when every item is disabled. The existing `Move(key, from, count, vertical)` is
+  unchanged.
+- NwUi.Primitives: `Typeahead` moves focus in a menu, listbox or select to the next item whose text
+  starts with the typed characters, ignoring ASCII case. Repeating a letter cycles through the
+  items that start with it, and the text starts over after `Timeout` (500 ms).
+- NwUi.Primitives: `Tab.Disabled` (`Prop<bool>`) disables a tab: it renders `disabled` and
+  `data-disabled`, ignores clicks, and the arrow keys, Home and End skip it. Without a
+  `DefaultValue` the first enabled tab starts selected.
+- NwUi.Primitives: `Tabs.Dir` (`Prop<string?>`, `"ltr"` or `"rtl"`) renders `dir` on the root, and
+  with `"rtl"` ArrowLeft moves to the next tab and ArrowRight to the previous one.
 
 ### Fixed
 

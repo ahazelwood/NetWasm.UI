@@ -37,6 +37,20 @@
         </Tabs>
     </section>
 
+    <section id="rtl-tabs-demo">
+        <h2>Right-to-left tabs with a disabled tab</h2>
+        <Tabs Dir="rtl" DefaultValue="alpha">
+            <TabList aria-label="Right-to-left tabs">
+                <Tab Value="alpha">Alpha</Tab>
+                <Tab Value="beta" Disabled="@true">Beta</Tab>
+                <Tab Value="gamma">Gamma</Tab>
+            </TabList>
+            <TabPanel Value="alpha"><p>Alpha panel</p></TabPanel>
+            <TabPanel Value="beta"><p>Beta panel</p></TabPanel>
+            <TabPanel Value="gamma"><p>Gamma panel</p></TabPanel>
+        </Tabs>
+    </section>
+
     <section id="disclosure-demo">
         <h2>Disclosure</h2>
         <Disclosure id="headless-disclosure" OnOpenChange="@(open => DisclosureLog.Value = open ? "opened" : "closed")">

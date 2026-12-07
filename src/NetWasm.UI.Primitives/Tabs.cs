@@ -25,14 +25,23 @@ public sealed class Tabs : Component
     /// <summary>Arrow up and down instead of left and right.</summary>
     public bool Vertical { get; set; }
 
+    /// <summary>
+    /// The reading direction, <c>"ltr"</c> or <c>"rtl"</c>, rendered as <c>dir</c> on the root. With <c>"rtl"</c>,
+    /// ArrowLeft moves to the next tab and ArrowRight to the previous one. Null (the default) renders no
+    /// <c>dir</c> and uses left-to-right keys.
+    /// </summary>
+    public Prop<string?> Dir { get; set; }
+
     public Slot? ChildContent { get; set; }
 
     protected override Node Build()
     {
-        var state = new TabsState(UseId("tabs"), Value ?? new Signal<string>(DefaultValue), Vertical, OnValueChange);
+        var dir = Dir;
+        var state = new TabsState(UseId("tabs"), Value ?? new Signal<string>(DefaultValue), Vertical, () => dir.Value == "rtl", OnValueChange);
         Provide(TabsState.Context, state);
         return Div(
             Attr("data-orientation", Vertical ? "vertical" : "horizontal"),
+            Attr("dir", () => dir.Value),
             Splat(Attributes),
             ChildContent is null ? Spread() : ChildContent);
     }
@@ -56,12 +65,15 @@ public sealed class TabList : Component
 
 /// <summary>
 /// A tab button. Only the selected tab is in the tab order (roving tabindex); the arrow keys, Home and End
-/// move the selection and the focus between the tabs in the order they were built.
+/// move the selection and the focus between the tabs in the order they were built, skipping disabled tabs.
 /// </summary>
 public sealed class Tab : Component
 {
     /// <summary>Identifies the tab and its <see cref="TabPanel"/>. Used in element ids, so keep it id-safe.</summary>
     public string Value { get; set; } = "";
+
+    /// <summary>Disables the tab: it cannot be selected, and the arrow keys, Home and End skip it.</summary>
+    public Prop<bool> Disabled { get; set; } = false;
 
     public Slot? ChildContent { get; set; }
 
@@ -69,6 +81,7 @@ public sealed class Tab : Component
     {
         var state = Use(TabsState.Context);
         var value = Value;
+        var disabled = Disabled;
         bool Selected() => state.Selected.Value == value;
 
         Element button = null!;
@@ -78,13 +91,21 @@ public sealed class Tab : Component
             Attr("role", "tab"),
             Attr("aria-controls", state.PanelId(value)),
             Attr("aria-selected", () => Selected() ? "true" : "false"),
-            Attr("tabindex", () => Selected() ? "0" : "-1"),
+            Attr("tabindex", () => state.IsTabStop(value) ? "0" : "-1"),
             Attr("data-state", () => Selected() ? "active" : "inactive"),
+            Attr("disabled", () => disabled.Value ? "" : null),
+            Attr("data-disabled", () => disabled.Value ? "" : null),
             Splat(Attributes),
-            OnClick(() => state.Select(value)),
+            OnClick(() =>
+            {
+                if (!disabled.Value)
+                {
+                    state.Select(value);
+                }
+            }),
             OnKeyDown(e =>
             {
-                var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical);
+                var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical, state.Rtl, state.IsDisabled);
                 if (to >= 0)
                 {
                     state.Select(state.ValueAt(to));
@@ -93,7 +114,7 @@ public sealed class Tab : Component
             }),
             ChildContent is null ? Spread() : ChildContent);
 
-        state.Register(value, button);
+        state.Register(value, button, disabled);
         OnCleanup(() => state.Unregister(value));
         return button;
     }
@@ -129,20 +150,31 @@ internal sealed class TabsState
     public static readonly Context<TabsState> Context = new("NetWasm.UI.Primitives.Tabs");
 
     private readonly string id;
+    private readonly Func<bool> rtl;
     private readonly Action<string>? onChange;
-    private readonly List<(string Value, Element Element)> tabs = new();
+    private readonly List<(string Value, Element Element, Prop<bool> Disabled)> tabs = new();
 
-    public TabsState(string id, Signal<string> selected, bool vertical, Action<string>? onChange)
+    // Bumped when a tab registers or leaves, so a tab stop chosen before all tabs were built is chosen again.
+    private readonly Signal<int> registrations = new(0);
+
+    public TabsState(string id, Signal<string> selected, bool vertical, Func<bool> rtl, Action<string>? onChange)
     {
         this.id = id;
+        this.rtl = rtl;
         this.onChange = onChange;
         Selected = selected;
         Vertical = vertical;
+        IsDisabled = index => tabs[index].Disabled.Value;
     }
 
     public Signal<string> Selected { get; }
 
     public bool Vertical { get; }
+
+    public bool Rtl => rtl();
+
+    /// <summary>For <see cref="RovingFocus.Move(string?, int, int, bool, bool, Func{int, bool}?, bool)"/>.</summary>
+    public Func<int, bool> IsDisabled { get; }
 
     public int Count => tabs.Count;
 
@@ -150,16 +182,47 @@ internal sealed class TabsState
 
     public string PanelId(string value) => id + "-panel-" + value;
 
-    public void Register(string value, Element element)
+    public void Register(string value, Element element, Prop<bool> disabled)
     {
-        tabs.Add((value, element));
-        if (Selected.Value.Length == 0)
+        tabs.Add((value, element, disabled));
+        if (Selected.Value.Length == 0 && !disabled.Value)
         {
-            Selected.Value = value;   // no default: the first tab starts selected
+            Selected.Value = value;   // no default: the first enabled tab starts selected
         }
+
+        registrations.Value = registrations.Peek() + 1;
     }
 
-    public void Unregister(string value) => tabs.RemoveAt(IndexOf(value));
+    public void Unregister(string value)
+    {
+        tabs.RemoveAt(IndexOf(value));
+        registrations.Value = registrations.Peek() + 1;
+    }
+
+    /// <summary>
+    /// Whether the tab is the one in the tab order: the selected tab, or the first enabled tab while the selected
+    /// one is disabled or missing, so the keyboard can always reach the tab list.
+    /// </summary>
+    public bool IsTabStop(string value)
+    {
+        _ = registrations.Value;
+        var selected = Selected.Value;
+        var index = IndexOf(selected);
+        if (index >= 0 && !tabs[index].Disabled.Value)
+        {
+            return selected == value;
+        }
+
+        for (var i = 0; i < tabs.Count; i++)
+        {
+            if (!tabs[i].Disabled.Value)
+            {
+                return tabs[i].Value == value;
+            }
+        }
+
+        return false;
+    }
 
     public int IndexOf(string value)
     {
