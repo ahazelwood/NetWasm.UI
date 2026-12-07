@@ -16,8 +16,18 @@ internal sealed class TemplateParser
         @"^\s*(?<type>.+?)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>[\s\S]+?)\s*$",
         RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// How deep elements and blocks may nest. Past it the template gets an NWUI002 error at the element or
+    /// block that went over, instead of a stack overflow (which can't be caught and takes the compiler down).
+    /// The parser and emitter would manage a few hundred levels, but the C# compiler binding the generated
+    /// code is the tighter bound: on a 1 MB stack it reports CS8078 for components nested about 100 deep and
+    /// overflows for @if blocks about 170 deep. Real templates stay far below 64.
+    /// </summary>
+    internal const int MaxDepth = 64;
+
     private readonly string s;
     private int pos;
+    private int depth;
 
     private TemplateParser(string text) => s = text;
 
@@ -32,6 +42,9 @@ internal sealed class TemplateParser
     /// <summary>Parses markup until EOF, a '}' (when <paramref name="inBlock"/>) or a closing tag.</summary>
     private void ParseNodes(List<TNode> nodes, TemplateFile? file, bool inBlock, TElement? closingTag)
     {
+        // Second guard after MaxDepth, for a host whose generator thread has a small stack: throws a
+        // catchable InsufficientExecutionStackException (reported by TemplateCompiler) instead of overflowing.
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         var text = new StringBuilder();
         var textStart = pos;
 
@@ -530,8 +543,10 @@ internal sealed class TemplateParser
             throw Error($"Expected '{{' after '{what}'.", System.Math.Min(pos, s.Length - 1));
         }
 
+        Enter(pos, 1);
         pos++;
         ParseNodes(body, null, inBlock: true, closingTag: null);
+        depth--;
         pos++; // '}'
     }
 
@@ -571,7 +586,9 @@ internal sealed class TemplateParser
             return element;
         }
 
+        Enter(start, element.Tag.Length + 1);
         ParseNodes(element.Children, null, inBlock: false, closingTag: element);
+        depth--;
 
         // At "</"
         var closeStart = pos;
@@ -806,6 +823,19 @@ internal sealed class TemplateParser
         while (pos < s.Length && (s[pos] == ' ' || s[pos] == '\t'))
         {
             pos++;
+        }
+    }
+
+    // One more level of nesting, opened by the element or block at start; see MaxDepth.
+    private void Enter(int start, int length)
+    {
+        if (++depth > MaxDepth)
+        {
+            throw new TemplateException(
+                "NWUI002",
+                $"Markup is nested more than {MaxDepth} levels deep; split it into components.",
+                start,
+                length);
         }
     }
 
