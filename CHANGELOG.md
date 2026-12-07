@@ -57,6 +57,17 @@ See [Compatibility and versioning](docs/compatibility.md).
   measures its children and sets `--nwui-accordion-content-height` so CSS can animate the height;
   an item open on load does not animate in.
   The Primitives sample and theme show both modes.
+- NwUi.Primitives: compound `Tooltip` (`TooltipProvider`, `TooltipTrigger`, `TooltipContent`) (#61).
+  It opens after `DelayMs` (700 ms) when a mouse or pen rests on the trigger, never on touch, and at
+  once on keyboard focus (not on the focus that follows a click). It closes when the pointer leaves
+  the trigger unless it moves into the tooltip, on blur, on a click on the trigger and on Escape.
+  The optional `TooltipProvider` shares `DelayMs` and `SkipDelayMs` (300 ms): right after one
+  tooltip closed, the next opens without the delay, and only one is open at a time. The content
+  has `role="tooltip"` and is a `popover="manual"` element in the top layer, placed like a popover
+  (`Side` is `"top"` by default), and never takes focus. The trigger has `aria-describedby` while
+  it is open. Both render `data-state` (`delayed-open`, `instant-open` or `closed`); the content
+  also renders `data-side` and `data-align`. `Open`, `DefaultOpen` and `OnOpenChange` work as on
+  `Popover`, and `Tooltip.DelayMs` overrides the provider's delay. Primitives.Theme styles it.
 
 ### Changed
 

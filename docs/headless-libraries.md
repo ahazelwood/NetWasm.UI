@@ -33,6 +33,7 @@ A typical stack has three packages:
 `NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Accordion`
 (`AccordionItem`, `AccordionTrigger`, `AccordionContent`), compound `Tabs` (`TabList`, `Tab`,
 `TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`), compound
+`Tooltip` (`TooltipProvider`, `TooltipTrigger`, `TooltipContent`), compound
 `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
@@ -105,6 +106,49 @@ with the placement it actually got after flipping. It also has these CSS variabl
 
 Not in this version: a modal mode (focus trapped and the page inert behind it; use a dialog),
 and logical alignment in right-to-left documents (`"start"` is always the left or top edge).
+
+### Tooltip
+
+A short text that describes a button, shown on hover and on keyboard focus:
+
+```razor
+<TooltipProvider DelayMs="@(700)" SkipDelayMs="@(300)">
+    <Tooltip>
+        <TooltipTrigger class="icon-btn" aria-label="Add">+</TooltipTrigger>
+        <TooltipContent Side="top" SideOffset="@(6.0)">Add to library</TooltipContent>
+    </Tooltip>
+</TooltipProvider>
+```
+
+- **Opening.** It opens when a mouse or pen rests on the trigger for `DelayMs` (700 ms by
+  default; set it on the `TooltipProvider` or on one `Tooltip`), and at once when the trigger gets
+  focus from the keyboard. Touch does not open it, and neither does the focus that follows a click
+  or a tap on the trigger.
+- **Skipping the delay.** `TooltipProvider` is optional and shares its delays with the tooltips
+  inside it. Once one of them has been open, the next one opens without the delay until
+  `SkipDelayMs` (300 ms) after it closed, so moving along a toolbar does not wait on every button.
+  Only one tooltip of a provider is open at a time.
+- **Closing.** It closes when the pointer leaves the trigger, unless it moves into the tooltip:
+  the text can be hovered, for example to magnify it (WCAG 1.4.13). It also closes when the trigger
+  loses focus, on a click on the trigger and on Escape.
+
+`TooltipContent` has `role="tooltip"` and is a `popover="manual"` element in the top layer, placed
+like a [popover](#popover) with the same `Side`, `Align`, `SideOffset`, `AlignOffset`,
+`CollisionPadding` and `AvoidCollisions` (but `Side` is `"top"` by default). It never takes focus.
+While it is open, the trigger points at it with `aria-describedby`. The tooltip describes the
+trigger; it does not name it, so give an icon-only trigger an `aria-label`. For styling, the
+trigger and the content have `data-state`: `"delayed-open"` after the hover delay,
+`"instant-open"` on focus, in the skip window or when the app opened it, and `"closed"`. The
+content also has `data-side` and `data-align`.
+
+A tooltip holds text only. Users cannot move focus into it, and touch users cannot open it, so
+links, buttons and anything else interactive belong in a [popover](#popover) instead. Do not put
+information only in a tooltip that a touch user needs.
+
+`Open`, `DefaultOpen` and `OnOpenChange` work as on `Popover`. Not in this version: a trigger that
+is not a button (for example a wrapper around a disabled button, which gets no pointer events),
+`popover="hint"`, which is not in every supported browser yet, and layered Escape: in a dialog or a
+popover, Escape closes the tooltip and the dialog or popover together.
 
 ### Preview packages
 
