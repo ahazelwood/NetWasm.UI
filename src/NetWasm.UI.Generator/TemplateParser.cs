@@ -49,12 +49,16 @@ internal sealed class TemplateParser
     {
         var parser = new TemplateParser(text);
         var file = new TemplateFile();
-        parser.ParseNodes(file.Nodes, file, inBlock: false, closingTag: null);
+        parser.ParseNodes(file.Nodes, file, inBlock: false, closingTag: null, inSwitch: false);
         return file;
     }
 
-    /// <summary>Parses markup until EOF, a '}' (when <paramref name="inBlock"/>) or a closing tag.</summary>
-    private void ParseNodes(List<TNode> nodes, TemplateFile? file, bool inBlock, TElement? closingTag)
+    /// <summary>
+    /// Parses markup until EOF, a '}' (when <paramref name="inBlock"/>) or a closing tag. With
+    /// <paramref name="inSwitch"/> (the body of a <c>@switch</c> case) it also stops before the next <c>case</c> or
+    /// <c>default</c> label, and skips a Razor-style <c>break;</c>.
+    /// </summary>
+    private void ParseNodes(List<TNode> nodes, TemplateFile? file, bool inBlock, TElement? closingTag, bool inSwitch = false)
     {
         // Backstop after MaxDepth, for a host whose generator thread has a small stack: throws a
         // catchable InsufficientExecutionStackException (reported by TemplateCompiler) instead of overflowing.
@@ -129,12 +133,41 @@ internal sealed class TemplateParser
             {
                 if (text.ToString().Trim().Length == 0)
                 {
-                    // Likewise the spaces right before a block's '}'.
+                    // Likewise the spaces right before a block's '}' (or the switch's, after its last case).
                     text.Clear();
                 }
 
                 FlushText();
                 return;
+            }
+
+            // In a case body, a label only counts where a word can start (not inside text such as "showcase:").
+            if (inSwitch && c is 'c' or 'd' or 'b' or '@' && (pos == 0 || char.IsWhiteSpace(s[pos - 1]) || s[pos - 1] is '>' or '}') && text.ToString().Trim().Length == 0)
+            {
+                if (AtSwitchLabel())
+                {
+                    // Likewise the space before the next label (on one line, "<p/> case 2:" would otherwise give the
+                    // case a second, whitespace node).
+                    text.Clear();
+                    return;
+                }
+
+                if (StartsWithKeyword("break"))
+                {
+                    // Razor requires 'break;' after a case; here it is optional and means nothing.
+                    var after = pos + 5;
+                    while (after < s.Length && char.IsWhiteSpace(s[after]))
+                    {
+                        after++;
+                    }
+
+                    if (after < s.Length && s[after] == ';')
+                    {
+                        FlushText();
+                        pos = after + 1;
+                        continue;
+                    }
+                }
             }
 
             if (c == '@')
@@ -263,6 +296,10 @@ internal sealed class TemplateParser
                 pos = identEnd;
                 nodes.Add(ParseForeach(at, file));
                 return;
+            case "switch":
+                pos = identEnd;
+                nodes.Add(ParseSwitch(at));
+                return;
             case "render":
                 {
                     pos = identEnd;
@@ -315,13 +352,15 @@ internal sealed class TemplateParser
                 return;
             case "else":
                 throw Error("'@else' without a matching '@if'.", at, 5);
+            case "case":
+            case "default":
+                throw Error($"'{keyword}' outside a '@switch' block.", at, keyword.Length + 1);
             case "for":
             case "while":
-            case "switch":
             case "do":
             case "functions":
             case "page":
-                throw new TemplateException("NWUI003", $"'@{keyword}' is not supported in .nwui templates (supported: @if, @foreach, @render, @code, @prop, @inject, @typeparam, @using, @namespace).", at, keyword.Length + 1);
+                throw new TemplateException("NWUI003", $"'@{keyword}' is not supported in .nwui templates (supported: @if, @foreach, @switch, @render, @code, @prop, @inject, @typeparam, @using, @namespace).", at, keyword.Length + 1);
         }
 
         var exprEnd = CSharpScanner.ScanImplicit(s, pos);
@@ -517,6 +556,143 @@ internal sealed class TemplateParser
             ParseBlock(last.Body, "else");
             node.Branches.Add(last);
             return node;
+        }
+    }
+
+    /// <summary>
+    /// <c>@switch (expr) [animate-exit] { case P: body … default: body }</c>. A label is <c>case</c>, a C# pattern
+    /// (with an optional <c>when</c> clause) and a colon. Labels in a row share the body that follows them.
+    /// </summary>
+    private TSwitch ParseSwitch(int at)
+    {
+        var node = new TSwitch { Start = at, Value = ParseParenthesized("@switch") };
+        node.AnimateExit = ParseAnimateExit();
+        SkipWhitespace();
+        if (pos >= s.Length || s[pos] != '{')
+        {
+            throw Error("Expected '{' after '@switch (…)'.", System.Math.Min(pos, s.Length - 1));
+        }
+
+        pos++;
+        SwitchCase? pending = null;
+        while (true)
+        {
+            SkipWhitespace();
+            if (pos >= s.Length)
+            {
+                throw Error("Missing '}' to close the '@switch' block.", at, 7);
+            }
+
+            if (s[pos] == '}')
+            {
+                if (pending is not null)
+                {
+                    throw Error("A 'case' label needs content after it.", pending.Start, 4);
+                }
+
+                pos++;
+                break;
+            }
+
+            if (StartsWith("@case") || StartsWith("@default"))
+            {
+                pos++; // '@case' reads like the other blocks; accept it.
+            }
+
+            var labelStart = pos;
+            pending ??= new SwitchCase { Start = labelStart };
+            if (StartsWithKeyword("case"))
+            {
+                pos += 4;
+                pending.Labels.Add(ParsePattern(labelStart));
+            }
+            else if (StartsWithKeyword("default"))
+            {
+                pos += 7;
+                SkipWhitespace();
+                if (pos >= s.Length || s[pos] != ':')
+                {
+                    throw Error("Expected ':' after 'default'.", labelStart, 7);
+                }
+
+                pos++;
+                foreach (var c in node.Cases)
+                {
+                    if (c.IsDefault)
+                    {
+                        throw Error("A '@switch' has more than one 'default' label.", labelStart, 7);
+                    }
+                }
+
+                pending.IsDefault = true;
+            }
+            else
+            {
+                throw Error("Expected 'case' or 'default' in a '@switch' block.", pos, 1);
+            }
+
+            // Another label straight after this one shares the same body.
+            SkipWhitespace();
+            if (AtSwitchLabel())
+            {
+                continue;
+            }
+
+            ParseNodes(pending.Body, null, inBlock: true, closingTag: null, inSwitch: true);
+            node.Cases.Add(pending);
+            pending = null;
+        }
+
+        if (node.Cases.Count == 0)
+        {
+            throw Error("A '@switch' needs at least one 'case' or 'default'.", at, 7);
+        }
+
+        return node;
+    }
+
+    // At 'case' or 'default' followed by a pattern or ':' (also with a leading '@').
+    private bool AtSwitchLabel()
+    {
+        var save = pos;
+        if (pos < s.Length && s[pos] == '@')
+        {
+            pos++;
+        }
+
+        var result = StartsWithKeyword("case") || StartsWithKeyword("default");
+        pos = save;
+        return result;
+    }
+
+    // After 'case': the pattern up to the ':' at bracket depth 0, skipping '::' (as in 'global::').
+    private Directive ParsePattern(int labelStart)
+    {
+        var start = pos;
+        var p = pos;
+        while (true)
+        {
+            var colon = CSharpScanner.ScanUntil(s, p, ':');
+            if (colon < 0)
+            {
+                throw Error("Expected ':' after the 'case' pattern.", labelStart, 4);
+            }
+
+            if (colon + 1 < s.Length && s[colon + 1] == ':')
+            {
+                p = colon + 2;
+                continue;
+            }
+
+            var raw = s.Substring(start, colon - start);
+            var code = raw.Trim();
+            if (code.Length == 0)
+            {
+                throw Error("Expected a pattern after 'case'.", labelStart, 4);
+            }
+
+            pos = colon + 1;
+            return new Directive(code, start + (raw.Length - raw.TrimStart().Length));
         }
     }
 
