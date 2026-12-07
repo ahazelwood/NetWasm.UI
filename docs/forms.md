@@ -117,7 +117,8 @@ To validate it with a `Form` instead, bind `Value` to a `Signal<string?>`, copy 
 in `OnValueChange` (and call `field.MarkTouched()` there, since picking does not blur anything),
 and put `FieldAttributes(field)` on the `SelectTrigger`. If that gives the trigger its own `id`,
 label the `SelectContent` with `aria-labelledby` as well. A native form reset clears the hidden
-input but not the select's value; reset the signal yourself.
+input but not the select's value; reset the signal yourself
+([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
 
 ## Validators
 

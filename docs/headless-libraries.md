@@ -255,6 +255,10 @@ Use it instead of a native `<select>` when the options need rich content or your
   list: ArrowUp and ArrowDown, Home and End, and PageUp and PageDown (ten options) move without
   wrapping and skip disabled options; typing moves to a matching option; Enter, Space and Tab pick
   and close; Escape closes without picking. A pointer click picks, and a click outside closes.
+  Keyboard order is the order the options were first built in; options reordered or inserted
+  later in a `@foreach` do not follow the DOM order yet
+  ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Inside another overlay, such as a
+  dialog, one Escape can close both ([#89](https://github.com/matengo/NetWasm.UI/issues/89)).
 - **Text.** Typeahead and `SelectValue` use the option's `TextValue`, or its `Value` when
   `TextValue` is not set: a primitive cannot read the text of its content yet
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)). So set `TextValue` when the value is a
@@ -278,7 +282,7 @@ Space do not scroll the page (per-key `preventDefault` is
 the trigger instead of moving on, and why browser shortcuts do not work inside the open list.
 
 Not in this version: multiple selection, a searchable list (that is a combobox), and syncing the
-value back after a native form reset.
+value back after a native form reset ([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
 
 ### Preview packages
 
