@@ -65,6 +65,12 @@ internal sealed class GenericComponent
     /// <summary>C# <c>required</c> members: an inferred tag must give them all through inferring attributes.</summary>
     public HashSet<string> Required { get; } = new(System.StringComparer.Ordinal);
 
+    /// <summary>
+    /// Properties with an <c>init</c> accessor, of any type. An inferred tag can only set them in the generated
+    /// method's object initializer, so each must be one of its inferring properties (<see cref="Props"/>).
+    /// </summary>
+    public HashSet<string> InitOnly { get; } = new(System.StringComparer.Ordinal);
+
     /// <summary>One line: <c>Name\tT1\tT2</c>, then the inference data after a separator.</summary>
     public string Serialize()
     {
@@ -83,6 +89,8 @@ internal sealed class GenericComponent
             first = false;
         }
 
+        // Added last, so that a line written without it still reads.
+        b.Append(Field).Append(string.Join("\t", new SortedSet<string>(InitOnly, System.StringComparer.Ordinal)));
         return b.ToString();
     }
 
@@ -140,6 +148,7 @@ internal sealed class GenericComponent
 
         CanInfer = CanInfer && other.CanInfer;
         Required.UnionWith(other.Required);
+        InitOnly.UnionWith(other.InitOnly);
         foreach (var p in other.Props)
         {
             if (!Props.ContainsKey(p.Key))
@@ -172,6 +181,14 @@ internal sealed class GenericComponent
         {
             var parts = item.Split(Part);
             g.Props[parts[0]] = new InferableProp(parts[1], parts[2] == "1");
+        }
+
+        if (fields.Length > 5)
+        {
+            foreach (var name in fields[5].Split(new[] { '\t' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                g.InitOnly.Add(name);
+            }
         }
 
         return g;
@@ -246,9 +263,17 @@ internal sealed class GenericComponent
                 }
 
                 if (member is not IPropertySymbol { IsIndexer: false, SetMethod: { } setter } p
-                    || setter.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)
-                    || g.Props.ContainsKey(p.Name)
-                    || !Mentions(p.Type, own))
+                    || setter.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal))
+                {
+                    continue;
+                }
+
+                if (setter.IsInitOnly)
+                {
+                    g.InitOnly.Add(p.Name);
+                }
+
+                if (g.Props.ContainsKey(p.Name) || !Mentions(p.Type, own))
                 {
                     continue;
                 }
@@ -403,6 +428,11 @@ internal sealed class GenericComponent
                 if (!settable)
                 {
                     continue;
+                }
+
+                if (prop.AccessorList!.Accessors.Any(a => a.IsKind(SyntaxKind.InitAccessorDeclaration)))
+                {
+                    g.InitOnly.Add(name);
                 }
 
                 if (TemplateCompiler.IsPropType(prop.Type))

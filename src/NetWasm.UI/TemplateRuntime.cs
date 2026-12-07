@@ -77,6 +77,49 @@ public static class TemplateRuntime
         return component;
     }
 
+    /// <summary>
+    /// The getter that an inferred tag passes for a <c>Prop&lt;T&gt;</c> given <c>@expr</c>, called through
+    /// <see cref="SignalGetter"/>: <c>SignalGetter.Of(() =&gt; expr)</c>.
+    /// </summary>
+    /// <remarks>
+    /// C# overload resolution drops a base class's methods whenever a derived class has an applicable one. So
+    /// <c>SignalGetter.Of(() =&gt; count)</c> picks <see cref="SignalGetter.Of{T}(Func{IReadOnlySignal{T}})"/> for a
+    /// signal and this method for anything else. With both in one class, C# would prefer <c>Func&lt;T&gt;</c> with
+    /// <c>T = Signal&lt;X&gt;</c> (the better conversion) and infer the signal's type instead of its value's. This is
+    /// the choice <c>new Prop&lt;X&gt;(() =&gt; expr)</c> makes on an explicit tag, where <c>X</c> is already known.
+    /// Both return <c>Func&lt;T&gt;</c>, which is covariant, so <c>T = List&lt;int&gt;</c> still infers
+    /// <c>IReadOnlyList&lt;TItem&gt;</c>.
+    /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public class Getter
+    {
+        private protected Getter()
+        {
+        }
+
+        /// <summary>A getter of a plain value: returned as-is.</summary>
+        public static Func<T> Of<T>(Func<T> getter) => getter;
+    }
+
+    /// <summary>See <see cref="Getter"/>: adds the overloads for a getter that returns a signal or a <see cref="Prop{T}"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public sealed class SignalGetter : Getter
+    {
+        private SignalGetter()
+        {
+        }
+
+        /// <summary>A getter returning a signal (<c>Count="@count"</c>) reads its value, so <c>T</c> is the value's type.</summary>
+        public static Func<T> Of<T>(Func<IReadOnlySignal<T>> signal) => () => signal().Value;
+
+        /// <summary>
+        /// A getter returning a <see cref="Prop{T}"/> (a template passing on its own <c>@prop</c>: <c>Count="@Count"</c>)
+        /// reads its value, as <c>new Prop&lt;X&gt;(() =&gt; prop)</c> does on an explicit tag through the conversion to
+        /// <c>X</c>. It never competes with the signal overload: <c>Prop</c> is a struct, not a signal.
+        /// </summary>
+        public static Func<T> Of<T>(Func<Prop<T>> prop) => () => prop().Value;
+    }
+
     /// <summary><c>@if / else if / else</c>: <paramref name="selector"/> returns the index of the branch to show (or -1 for none).</summary>
     public static Content Chain(Func<int> selector, params Func<Node>[] branches) => Chain(selector, branches, false);
 

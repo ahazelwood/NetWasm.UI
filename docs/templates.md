@@ -403,7 +403,13 @@ a generic method's:
 
 - An attribute takes part when its property's type uses a type parameter (`Items` is a
   `Signal<IReadOnlyList<TItem>>`, `Selected` a `Signal<TItem?>`), including `@bind-` and `Prop<T>`
-  props. Together they must use every type parameter.
+  props. Together they must use every type parameter, counting only what C# can infer from: a
+  lambda (`KeyOf="@(f => f.Name)"`) gives a `Func`'s return type but not its parameters (even
+  with explicit parameter types), and `@null`, `@default` or `@new(…)` give nothing. Such
+  attributes still work when another one fixes the type parameter.
+- A `Prop<T>` given a signal (`Value="@count"`, or `@bind-Value="count"`) or a template's own
+  `@prop` (`Value="@Level"`) infers `T` as its value's type, as on a tag with explicit type
+  arguments. A `Prop` of a signal type (`Prop<IReadOnlySignal<T>>`) takes the signal itself.
 - The generator calls a generic method it adds to your class, because C# infers type arguments for
   methods but not for `new`. That method is written in your template's file, so the property
   types must make sense there: for a C# component any type works; for a template component, only
@@ -412,10 +418,12 @@ a generic method's:
   `Field`, arrays, tuples). A property of any other type, such as `Fruit<TItem>`, needs explicit
   type arguments.
 - The same goes for the type parameters' constraints.
-- `required` properties must be among the inferring attributes, because the others are set after
-  the component is created. `@ref` on an inferred tag isn't possible (the field needs its type).
+- `required` and `init`-only properties must be among the inferring attributes, because the
+  others (and slots) are set after the component is created. `@ref` on an inferred tag isn't
+  possible (the field needs its type).
 - Give all type arguments or none.
-- When inference isn't possible the error says why, and which attribute to add.
+- When inference isn't possible the error says why, and which attribute to add. A C# error on
+  the generated call (such as CS0411, or a broken constraint) points at the tag.
 
 ## `@switch`
 

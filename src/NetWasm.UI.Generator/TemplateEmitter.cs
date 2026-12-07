@@ -1274,7 +1274,7 @@ internal sealed class TemplateEmitter
         List<InferredArg>? inferred = null;
         if (typeArgs is null)
         {
-            inferred = PlanInference(el, generic!, skip);
+            inferred = PlanInference(el, generic!, skip, slots);
             foreach (var a in el.Attributes)
             {
                 if (a.Name == "@ref")
@@ -1517,16 +1517,156 @@ internal sealed class TemplateEmitter
         public InferableProp Info { get; }
         public bool Bind { get; }
 
-        /// <summary>A <c>Prop&lt;X&gt;</c> given an <c>@expr</c>: passed as a getter, so the method takes <c>Func&lt;X&gt;</c>.</summary>
-        public bool Getter => Info.Reactive && !Bind && Attribute.HasValue && !IsLiteral(Attribute);
+        /// <summary>
+        /// A <c>Prop&lt;X&gt;</c> given an <c>@expr</c> or <c>@bind-</c>: passed as a getter, so the method takes
+        /// <c>Func&lt;X&gt;</c>. (A literal or a bare attribute is a plain value.)
+        /// </summary>
+        public bool Getter => Info.Reactive && (Bind || (Attribute.HasValue && !IsLiteral(Attribute)));
+
+        /// <summary>The attribute's C# expression, or null for a literal, a bare attribute or text mixed with code.</summary>
+        public string? Code => Bind ? Attribute.Code?.Code
+            : Attribute.HasValue && Attribute.Segments.Count == 1 && Attribute.Segments[0].IsCode ? Attribute.Segments[0].Text : null;
+
+        /// <summary>What C# can learn from the argument: see <see cref="InferenceKindOf"/>.</summary>
+        public InferenceKind Kind => Code is { } code ? InferenceKindOf(code) : InferenceKind.Typed;
+    }
+
+    /// <summary>What C# method type inference can learn from an argument expression.</summary>
+    private enum InferenceKind
+    {
+        /// <summary>An expression with a type (a variable, a call, a literal): every position of the parameter type.</summary>
+        Typed,
+
+        /// <summary>An implicitly typed lambda: only a <c>Func</c>'s return type; its parameters take their types from it.</summary>
+        Lambda,
+
+        /// <summary><c>null</c>, <c>default</c> or a target-typed <c>new(…)</c>: nothing.</summary>
+        Nothing,
+    }
+
+    /// <summary>
+    /// Classifies an attribute expression for <see cref="PlanInference"/>. Text-based (the generator has no semantic
+    /// model): a lambda is <c>x =&gt;</c>, <c>(x, y) =&gt;</c>, <c>async</c>/<c>static</c> forms or <c>delegate</c>, after
+    /// outer parentheses are removed. A lambda with explicit parameter types would infer more; it's counted as a
+    /// lambda, which only errs on the side of asking for the type arguments.
+    /// </summary>
+    private static InferenceKind InferenceKindOf(string code)
+    {
+        var c = StripOuterParens(code);
+        if (c is "null" or "default" || Regex.IsMatch(c, @"^new\s*\("))
+        {
+            return InferenceKind.Nothing;
+        }
+
+        return Regex.IsMatch(c, @"^(?:(?:async|static)\s+)*(?:[A-Za-z_]\w*|\([^()]*\))\s*=>") || Regex.IsMatch(c, @"^(?:(?:async|static)\s+)*delegate\b")
+            ? InferenceKind.Lambda
+            : InferenceKind.Typed;
+    }
+
+    /// <summary>
+    /// The expression without the parentheses around all of it, and trimmed: <c>((x =&gt; x))</c> → <c>x =&gt; x</c>,
+    /// while <c>(a) + (b)</c> and <c>(x) =&gt; x</c> stay as they are. One pass pairs the parentheses first, so that
+    /// deep nesting (<c>((((…))))</c> in a long attribute) costs linear time rather than a rescan per level.
+    /// </summary>
+    internal static string StripOuterParens(string code)
+    {
+        var c = code.Trim();
+        var match = new int[c.Length];
+        var open = new Stack<int>();
+        for (var i = 0; i < c.Length; i++)
+        {
+            match[i] = -1;
+            if (c[i] == '(')
+            {
+                open.Push(i);
+            }
+            else if (c[i] == ')' && open.Count > 0)
+            {
+                match[open.Pop()] = i;
+            }
+        }
+
+        var lo = 0;
+        var hi = c.Length - 1;
+        while (lo < hi && c[lo] == '(' && match[lo] == hi)
+        {
+            lo++;
+            hi--;
+            while (lo <= hi && char.IsWhiteSpace(c[lo]))
+            {
+                lo++;
+            }
+
+            while (hi >= lo && char.IsWhiteSpace(c[hi]))
+            {
+                hi--;
+            }
+        }
+
+        return c.Substring(lo, hi - lo + 1);
+    }
+
+    /// <summary>
+    /// A <c>Prop&lt;X&gt;</c>'s <c>X</c> that is itself a signal or a <c>Prop</c> (<c>Prop&lt;IReadOnlySignal&lt;T&gt;&gt;</c>).
+    /// Text-based, so a user's own <c>IReadOnlySignal</c> type isn't recognised (its tag gets CS0411 at the tag and
+    /// needs its type arguments).
+    /// </summary>
+    private static bool IsSignalOrPropType(string type) =>
+        Regex.IsMatch(type, @"^global::NetWasm\.UI\.(?:Reactive\.(?:Signal|IReadOnlySignal|Computed)|Prop)<");
+
+    /// <summary>
+    /// The part of an inferring argument's parameter type that C# can fix type parameters from: all of it for a typed
+    /// expression, a <c>Func</c>'s return type for a lambda, and none for <c>null</c> or <c>new(…)</c>. A getter
+    /// (<c>Func&lt;X&gt;</c> wrapping the expression) learns all of <c>X</c> only when the expression has a type.
+    /// </summary>
+    private static string? InferablePart(InferredArg arg)
+    {
+        switch (arg.Kind)
+        {
+            case InferenceKind.Typed:
+                return arg.Info.Type;
+            case InferenceKind.Lambda when !arg.Getter:
+                const string Func = "global::System.Func<";
+                // A nullable Func (Func<TItem, string>? Format) infers the same: the annotation doesn't take part.
+                var type = arg.Info.Type.EndsWith("?", System.StringComparison.Ordinal) ? arg.Info.Type.Substring(0, arg.Info.Type.Length - 1) : arg.Info.Type;
+                if (!type.StartsWith(Func, System.StringComparison.Ordinal) || !type.EndsWith(">", System.StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                // The last top-level type argument: Func<TItem, string> → string.
+                var args = type.Substring(Func.Length, type.Length - Func.Length - 1);
+                var depth = 0;
+                var last = 0;
+                for (var i = 0; i < args.Length; i++)
+                {
+                    switch (args[i])
+                    {
+                        case '<' or '(' or '[':
+                            depth++;
+                            break;
+                        case '>' or ')' or ']':
+                            depth--;
+                            break;
+                        case ',' when depth == 0:
+                            last = i + 1;
+                            break;
+                    }
+                }
+
+                return args.Substring(last);
+            default:
+                return null;
+        }
     }
 
     /// <summary>
     /// The attributes a generic tag without type arguments infers them from: those whose property type mentions a
-    /// type parameter. Throws when they don't cover every type parameter, or when a required property isn't among them
-    /// (an inferred tag sets the others after construction, which <c>required</c> doesn't allow).
+    /// type parameter. Throws when they don't cover every type parameter (counting only the positions C# can infer
+    /// from: see <see cref="InferablePart"/>), or when a required or <c>init</c>-only property is set by another
+    /// attribute or a slot (an inferred tag sets those after construction, which neither allows).
     /// </summary>
-    private List<InferredArg> PlanInference(TElement el, GenericComponent generic, TAttribute? skip)
+    private List<InferredArg> PlanInference(TElement el, GenericComponent generic, TAttribute? skip, List<(string Name, int Start, Directive? Context, List<TNode> Body)> slots)
     {
         var plan = new List<InferredArg>();
         var covered = new HashSet<string>(System.StringComparer.Ordinal);
@@ -1551,12 +1691,20 @@ internal sealed class TemplateEmitter
                     continue;
                 }
 
-                plan.Add(new InferredArg(a, prop, info, bind));
-                foreach (var t in generic.TypeParams)
+                var arg = new InferredArg(a, prop, info, bind);
+                plan.Add(arg);
+
+                // Only positions C# can fix a type parameter from count: KeyOf="@(f => f.Name)" doesn't fix TItem
+                // in Func<TItem, string>, and Value="@null" fixes nothing. Such an argument still goes to the method
+                // and takes its type once another argument has fixed the type parameter.
+                if (InferablePart(arg) is { } part)
                 {
-                    if (Regex.IsMatch(info.Type, @"\b" + Regex.Escape(t) + @"\b"))
+                    foreach (var t in generic.TypeParams)
                     {
-                        covered.Add(t);
+                        if (Regex.IsMatch(part, @"\b" + Regex.Escape(t) + @"\b"))
+                        {
+                            covered.Add(t);
+                        }
                     }
                 }
             }
@@ -1583,6 +1731,36 @@ internal sealed class TemplateEmitter
                     }
                 }
             }
+
+            if (reason is null && generic.InitOnly.Count > 0)
+            {
+                // The other attributes and the slots are set by TemplateRuntime.With after construction, which an
+                // init accessor doesn't allow (CS8852 on an inferred tag, where the explicit tag compiles).
+                var later = new List<string>();
+                foreach (var a in el.Attributes)
+                {
+                    var name = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? a.Name.Substring(6)
+                        : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
+                    if (a != skip && name is not null && !plan.Exists(p => p.Attribute == a))
+                    {
+                        later.Add(name);
+                    }
+                }
+
+                foreach (var slot in slots)
+                {
+                    later.Add(slot.Name);
+                }
+
+                foreach (var name in later)
+                {
+                    if (generic.InitOnly.Contains(name))
+                    {
+                        reason = $"its property '{name}' is init-only, and an inferred tag sets the properties that don't infer a type argument after it's created";
+                        break;
+                    }
+                }
+            }
         }
 
         if (reason is not null)
@@ -1604,7 +1782,9 @@ internal sealed class TemplateEmitter
     /// </code>
     /// C# infers the method's type arguments from the arguments, which <c>new DataList&lt;?&gt;</c> can't. The type
     /// parameters are renamed so that they can't clash with a generic parent's own. A <c>Prop&lt;X&gt;</c> given an
-    /// <c>@expr</c> is passed as <c>() =&gt; expr</c> (C# infers from a lambda's return type) and wrapped in the method.
+    /// <c>@expr</c> or <c>@bind-</c> is passed as <c>TemplateRuntime.SignalGetter.Of(() =&gt; expr)</c>, a <c>Func</c>
+    /// of the expression's type or, for a signal, of its value's type; the method wraps it in <c>new Prop&lt;X&gt;(…)</c>.
+    /// The method name is mapped to the tag with <c>#line</c>, so a C# error on the call points at the template.
     /// </summary>
     private void EmitInferred(TElement el, GenericComponent generic, List<InferredArg> plan)
     {
@@ -1643,19 +1823,52 @@ internal sealed class TemplateEmitter
         f.Append(" };\n");
         factories.Add(f.ToString());
 
-        sb.Append(name).Append('(');
+        // Mapped to the tag, so that a CS0411 the checks above didn't foresee points at the template, not the .g.cs.
+        User(new Directive(name, el.Start + 1));
+        sb.Append('(');
         for (var i = 0; i < plan.Count; i++)
         {
             sb.Append(i == 0 ? string.Empty : ", ");
             var a = plan[i].Attribute;
-            if (plan[i].Bind)
+            if (plan[i].Getter && plan[i].Kind == InferenceKind.Typed && !IsSignalOrPropType(plan[i].Info.Type))
             {
-                User(a.Code!);
+                // SignalGetter.Of: a getter of a signal or a Prop gives Func<value type>, like new Prop<X>(() => signal)
+                // does on an explicit tag; anything else stays Func<expression type> (see TemplateRuntime.Getter).
+                // Not for a Prop<Signal<T>> (or Prop<Prop<T>>): there the explicit tag keeps the signal itself, as
+                // the plain getter below does.
+                // ".Of" is mapped to the attribute: an expression with no type (a method group) gets CS0411 on Of,
+                // which would otherwise land under #line hidden, at no useful place.
+                sb.Append(R).Append("SignalGetter");
+                User(new Directive("Of", a.Start), ".", string.Empty, sb);
+                sb.Append("(() => ");
+                if (plan[i].Bind)
+                {
+                    User(a.Code!);
+                }
+                else
+                {
+                    EmitPropValue(a);
+                }
+
+                sb.Append(')');
             }
             else if (plan[i].Getter)
             {
+                // A lambda or null: no type of its own, so nothing to look through; it takes Func<X> once X is fixed.
+                // Or a Prop whose value type is itself a signal or a Prop: Func<X> matches the expression's own type.
                 sb.Append("() => ");
-                EmitPropValue(a);
+                if (plan[i].Bind)
+                {
+                    User(a.Code!);
+                }
+                else
+                {
+                    EmitPropValue(a);
+                }
+            }
+            else if (plan[i].Bind)
+            {
+                User(a.Code!);
             }
             else
             {

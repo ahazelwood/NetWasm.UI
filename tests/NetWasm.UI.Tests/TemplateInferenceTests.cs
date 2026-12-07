@@ -1,4 +1,8 @@
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using NetWasm.UI.Generator;
+using NetWasm.UI.Reactive;
 using NetWasm.UI.Tests.Templates;
 
 namespace NetWasm.UI.Tests;
@@ -31,6 +35,119 @@ public partial class TemplateTests
     }
 
     [Fact]
+    public void A_prop_given_a_signal_infers_the_signals_value_type()
+    {
+        var host = new InferHost();
+        App.Mount(host, "#app");
+
+        // Items="@Numbers" (a Signal<IReadOnlyList<int>>) infers T = int, not Signal<…>, and follows the signal.
+        var pills = Dom.QueryAll("span", Has("pills"));
+        Assert.Equal("1-2", pills[2].Children[0].Text);
+
+        // Value="@Count" and @bind-Value="Count" (a Signal<int>) infer T = Int32; the first also sets an
+        // init-only Prop<T>, which the generated method's initializer allows.
+        var chosen = Dom.QueryAll("span", Has("chosen"));
+        Assert.Equal("c:Int32=5", chosen[0].Children[0].Text);
+        Assert.Equal("Int32=5", chosen[1].Children[0].Text);
+
+        host.Numbers.Value = new[] { 4, 5, 6 };
+        host.Count.Value = 7;
+        Assert.Equal("4-5-6", pills[2].Children[0].Text);
+        Assert.Equal("c:Int32=7", chosen[0].Children[0].Text);
+        Assert.Equal("Int32=7", chosen[1].Children[0].Text);
+    }
+
+    [Fact]
+    public void A_signal_getter_is_passed_through_SignalGetter_and_the_call_is_mapped_to_the_tag()
+    {
+        var result = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui",
+            "<div>\n  <Box Value=\"@count\" />\n</div>",
+            "App",
+            "C:\\p\\",
+            genericComponents: new GenericComponent("Box", new[] { "T" }) { CanInfer = true, Props = { ["Value"] = new InferableProp("T", reactive: true) } }.Serialize());
+
+        Assert.Null(result.Diagnostic?.Message);
+        var source = result.Source!.Replace("\r\n", "\n");
+        Assert.Contains("private static Box<__nwT> __nwInfer0<__nwT>(global::System.Func<__nwT> __nwA0)", source);
+
+        // A CS0411 on the call lands on the tag (line 2, column 4: "Box"), not in the .g.cs file; one on
+        // SignalGetter.Of (an expression without a type) lands on the attribute (column 7: "Value").
+        Assert.Matches("#line 2 \"C:\\\\p\\\\Host.nwui\"\n {3}__nwInfer0\n", source);
+        Assert.Matches("global::NetWasm\\.UI\\.TemplateRuntime\\.SignalGetter\n#line 2 \"C:\\\\p\\\\Host.nwui\"\n {6}\\.Of\n#line hidden\n\\(\\(\\) => ", source);
+    }
+
+    [Theory]
+    [InlineData("<div><Box Format=\"@(v => v.ToString())\" /></div>", "no attribute here sets a property that uses 'T'")]
+    [InlineData("<div><Box Format=\"@((v) => v.ToString())\" /></div>", "no attribute here sets a property that uses 'T'")]
+    [InlineData("<div><Box Value=\"@null\" /></div>", "no attribute here sets a property that uses 'T'")]
+    [InlineData("<div><Box Value=\"@default\" /></div>", "no attribute here sets a property that uses 'T'")]
+    [InlineData("<div><Box Live=\"@null\" /></div>", "no attribute here sets a property that uses 'T'")]
+    public void Only_positions_that_can_fix_a_type_parameter_count(string template, string message)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Bad.nwui", template, "App", "C:\\p\\", genericComponents: Box().Serialize());
+
+        Assert.Contains(message, result.Diagnostic!.Message);
+    }
+
+    [Theory]
+    [InlineData("<div><Box Make=\"@(() => 1)\" /></div>")]                         // a lambda fixes a Func's return type
+    [InlineData("<div><Box Value=\"@v\" Format=\"@(v => v.ToString())\" /></div>")]  // the lambda takes T from Value
+    [InlineData("<div><Box Live=\"@n\" Value=\"@null\" /></div>")]
+    public void Arguments_that_fix_a_type_parameter_infer_it(string template)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Ok.nwui", template, "App", "C:\\p\\", genericComponents: Box().Serialize());
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains("__nwInfer0<__nwT>(", result.Source);
+    }
+
+    [Theory]
+    [InlineData("<div><Box Value=\"@v\" Label=\"x\" /></div>", "property 'Label' is init-only")]
+    [InlineData("<div><Box Value=\"@v\"><template slot=\"Footer\">x</template></Box></div>", "property 'Footer' is init-only")]
+    public void Init_only_properties_must_be_inferring_attributes(string template, string message)
+    {
+        var box = Box();
+        box.InitOnly.Add("Label");
+        box.InitOnly.Add("Footer");
+        box.InitOnly.Add("Value");
+
+        var result = TemplateCompiler.Compile("C:\\p\\Bad.nwui", template, "App", "C:\\p\\", genericComponents: box.Serialize());
+
+        Assert.Equal("NWUI002", result.Diagnostic!.Id);
+        Assert.Contains(message, result.Diagnostic!.Message);
+
+        // An init-only property that infers is set in the generated method's initializer: fine.
+        var ok = TemplateCompiler.Compile("C:\\p\\Ok.nwui", "<div><Box Value=\"@v\" /></div>", "App", "C:\\p\\", genericComponents: box.Serialize());
+        Assert.Null(ok.Diagnostic?.Message);
+    }
+
+    [Fact]
+    public void Init_only_properties_survive_serialization()
+    {
+        var box = Box();
+        box.InitOnly.Add("Label");
+
+        var read = GenericComponent.ParseAll(box.Serialize())["Box"];
+
+        Assert.Equal(new[] { "Label" }, read.InitOnly);
+        Assert.Empty(GenericComponent.ParseAll("Box\tT")["Box"].InitOnly);
+    }
+
+    // A component with a plain T, a Prop<T>, a Func<T, string> and a Func<T>.
+    private static GenericComponent Box() => new("Box", new[] { "T" })
+    {
+        CanInfer = true,
+        Props =
+        {
+            ["Value"] = new InferableProp("T", reactive: false),
+            ["Live"] = new InferableProp("T", reactive: true),
+            ["Format"] = new InferableProp("global::System.Func<T, string>", reactive: false),
+            ["Make"] = new InferableProp("global::System.Func<T>", reactive: false),
+        },
+    };
+
+    [Fact]
     public void A_generic_parent_infers_a_child_from_its_own_type_parameter()
     {
         var parent = new GenericParent<int> { Items = new(new[] { 7, 8 }) };
@@ -57,7 +174,7 @@ public partial class TemplateTests
         Assert.Null(result.Diagnostic?.Message);
         Assert.Contains("private static DataList<__nwTItem> __nwInfer0<__nwTItem>(global::System.Collections.Generic.IReadOnlyList<__nwTItem> __nwA0) where __nwTItem : notnull", result.Source);
         Assert.Contains("=> new DataList<__nwTItem> { Items = __nwA0 };", result.Source);
-        Assert.Contains("global::NetWasm.UI.TemplateRuntime.With(__nwInfer0(", result.Source);
+        Assert.Matches(@"global::NetWasm\.UI\.TemplateRuntime\.With\(\s*#line \d+ ""[^""]+""\s+__nwInfer0\s+#line hidden\s+\(", result.Source);
         Assert.Contains("__nwC.", result.Source);
     }
 
@@ -108,5 +225,367 @@ public partial class TemplateTests
     public void Template_property_types_are_qualified_from_well_known_names_only(string type, string? expected)
     {
         Assert.Equal(expected, GenericComponent.Qualify(type, new HashSet<string> { "TItem" }));
+    }
+
+    // ---- compiled end to end: the generator on a template, then C# on the result ----
+
+    [Fact]
+    public void A_template_passing_on_its_own_prop_infers_the_props_value_type()
+    {
+        var level = new Signal<int>(3);
+        App.Mount(new PropForward { Level = level }, "#app");
+
+        // Value="@Level" (a Prop<int>) infers T = Int32, not Prop<Int32>, and still follows the parent's signal.
+        var chosen = Dom.Query("span")!;
+        Assert.Equal("f:Int32=3", chosen.Children[0].Text);
+        level.Value = 9;
+        Assert.Equal("f:Int32=9", chosen.Children[0].Text);
+    }
+
+    // C# components for the end-to-end checks; each one isolates a shape of property or constraint.
+    private const string InferComponents = """
+        global using System;
+        global using System.Collections.Generic;
+        global using NetWasm.UI;
+        global using NetWasm.UI.Reactive;
+        public interface IFoo { }
+        public sealed class Foo : IFoo { }
+        public abstract class Leaf : Component { protected override Node Build() => Html.Text("x"); }
+        public sealed class Box<T> : Leaf { public Prop<T> Value { get; set; } public string Label { get; set; } = ""; public Func<T, string>? Format { get; set; } public T? Plain { get; set; } }
+        public sealed class Pair<A, C> : Leaf { public A? First { get; set; } public C? Second { get; set; } public Func<A, C>? Map { get; set; } }
+        public sealed class Cls<T> : Leaf where T : class { public T? V { get; set; } }
+        public sealed class Str<T> : Leaf where T : struct { public T V { get; set; } }
+        public sealed class Ctor<T> : Leaf where T : new() { public T? V { get; set; } }
+        public sealed class Iface<T> : Leaf where T : IFoo { public T? V { get; set; } }
+        public sealed class Keyed<TItem, TKey> : Leaf where TKey : IComparable<TKey> { public List<TItem>? Items { get; set; } public Func<TItem, TKey>? KeyOf { get; set; } }
+        public sealed class Rows<T> : Leaf { public Signal<T> Sel { get; set; } = new(default!); public Slot<T>? Row { get; set; } public string Note { get; set; } = ""; }
+        public sealed class SlotOnly<T> : Leaf { public Slot<T>? Row { get; set; } }
+        public sealed class Init<T> : Leaf { public required T V { get; init; } public string L { get; init; } = ""; public string M { get; set; } = ""; }
+        public sealed class PropList<T> : Leaf { public Prop<IReadOnlyList<T>> Items { get; set; } }
+        public sealed class PropSig<T> : Leaf { public Prop<IReadOnlySignal<T>> S { get; set; } }
+        public sealed class PropSignal<T> : Leaf { public Prop<Signal<T>> S { get; set; } }
+        public sealed class PropProp<T> : Leaf { public Prop<Prop<T>> P { get; set; } }
+        public sealed class PropMine<T> : Leaf { public Prop<Mine<T>> S { get; set; } }
+        public sealed class PropFn<T> : Leaf { public Prop<Func<int, T>> F { get; set; } }
+        public sealed class Tup<T> : Leaf { public (T, int) V { get; set; } }
+        public sealed class Zero<T0> : Leaf { public T0? V { get; set; } }
+        public class Mine<T> : IReadOnlySignal<T> { public T Value => default!; public T Peek() => default!; }
+        """;
+
+    // The host's members that the templates below use.
+    private const string InferHostCode = """
+
+        @prop int Level = 5;
+        @code {
+            public Signal<int> count = new(1);
+            public Computed<int> comp = null!;
+            public IReadOnlySignal<int> ro = null!;
+            public Mine<int> mine = new();
+            public Signal<int>? maybe;
+            public Signal<Signal<int>> nested = null!;
+            public Signal<List<int>> slist = new(new());
+            public Func<int> fn = () => 1;
+            public object obj = 1;
+            public string str = "";
+            public Foo foo = new();
+            public List<int> list = new();
+            public bool flag;
+            public int num;
+            public Signal<int> GetSignal() => count;
+            static string Conv(int x) => x.ToString();
+        }
+        """;
+
+    /// <summary>
+    /// Runs the generator on <paramref name="template"/> (plus <see cref="InferHostCode"/>) against
+    /// <see cref="InferComponents"/> and compiles the result: the generator's diagnostics, the C# errors (id, mapped
+    /// path, line, column), the type arguments C# chose for each <c>__nwInferN</c> call, and the generated source.
+    /// </summary>
+    private static (IReadOnlyList<Diagnostic> Generator, List<(string Id, string Path, int Line, int Column)> Errors, List<string> Inferred, string Source)
+        CompileInferred(string template, string hostCode = InferHostCode)
+    {
+        var compilation = CSharpCompilation.Create(
+            "T",
+            new[] { CSharpSyntaxTree.ParseText(InferComponents) },
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[] { (AdditionalText)new InMemoryText("C:\\p\\Host.nwui", template + hostCode) });
+
+        var run = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generator);
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Id, d.Location.GetMappedLineSpan()))
+            .Select(e => (e.Id, e.Item2.Path, e.Item2.StartLinePosition.Line, e.Item2.StartLinePosition.Character))
+            .ToList();
+        var inferred = new List<string>();
+        foreach (var tree in output.SyntaxTrees)
+        {
+            var model = output.GetSemanticModel(tree);
+            foreach (var call in tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>())
+            {
+                if (model.GetSymbolInfo(call).Symbol is IMethodSymbol m && m.Name.StartsWith("__nwInfer", StringComparison.Ordinal))
+                {
+                    inferred.Add(m.Name + "<" + string.Join(", ", m.TypeArguments.Select(t => t.ToDisplayString())) + ">");
+                }
+            }
+        }
+
+        var source = string.Join("\n", run.GetRunResult().GeneratedTrees.Select(t => t.ToString()));
+        return (generator, errors, inferred, source);
+    }
+
+    [Theory]
+    // A Prop<T> given a signal of any kind, or @bind- to one: T is the value's type, as on an explicit tag.
+    [InlineData("<div><Box Value=\"@count\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box Value=\"@comp\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box Value=\"@ro\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box Value=\"@mine\" /></div>", "__nwInfer0<int>")]                 // a user type implementing IReadOnlySignal<T>
+    [InlineData("<div><Box Value=\"@GetSignal()\" /></div>", "__nwInfer0<int>")]          // a method returning a signal
+    [InlineData("<div><Box Value=\"@maybe\" /></div>", "__nwInfer0<int>")]                // a nullable signal
+    [InlineData("<div><Box @bind-Value=\"count\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box @bind-Value=\"num\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box @bind-Value=\"Level\" Label=\"q\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box Value=\"@Level\" /></div>", "__nwInfer0<int>")]                // the template's own @prop (a Prop<int>)
+    [InlineData("<div><PropList Items=\"@slist\" /></div>", "__nwInfer0<int>")]           // Signal<List<int>> to Prop<IReadOnlyList<T>>
+    [InlineData("<div><PropList Items=\"@list\" /></div>", "__nwInfer0<int>")]
+    // Whatever isn't a signal keeps its own type, as new Prop<X>(() => expr) would with that X.
+    [InlineData("<div><Box Value=\"@nested\" /></div>", "__nwInfer0<NetWasm.UI.Reactive.Signal<int>>")]
+    [InlineData("<div><Box Value=\"@obj\" /></div>", "__nwInfer0<object>")]
+    [InlineData("<div><Box Value=\"@fn\" /></div>", "__nwInfer0<System.Func<int>>")]
+    [InlineData("<div><Box Value=\"@(new { A = 1 })\" /></div>", "__nwInfer0<<anonymous type: int A>>")]
+    [InlineData("<div><Box Value=\"@((1, str))\" /></div>", "__nwInfer0<(int, string str)>")]
+    [InlineData("<div><Box Value=\"@default(int)\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box Value=\"@(flag ? 1 : 2)\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Box Value=\"hello\" /></div>", "__nwInfer0<string>")]
+    [InlineData("<div><Box Value=\"a @str\" /></div>", "__nwInfer0<string>")]
+    // A Prop whose value type is itself a signal or a Prop keeps the expression's own type, as an explicit tag does.
+    [InlineData("<div><PropSig S=\"@count\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><PropSig S=\"@comp\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><PropSignal S=\"@count\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><PropProp P=\"@Level\" /></div>", "__nwInfer0<int>")]
+    // Several type parameters, constraints, nested generics, and lambdas that take a type parameter fixed elsewhere.
+    [InlineData("<div><Pair First=\"@(1)\" Second=\"@str\" /></div>", "__nwInfer0<int, string>")]
+    [InlineData("<div><Pair First=\"@(1)\" Map=\"@(x => x.ToString())\" /></div>", "__nwInfer0<int, string>")]  // a nullable Func's return type
+    [InlineData("<div><Pair First=\"@(1)\" Map=\"@Conv\" /></div>", "__nwInfer0<int, string>")]                  // a method group
+    [InlineData("<div><Keyed Items=\"@list\" KeyOf=\"@(x => x.ToString())\" /></div>", "__nwInfer0<int, string>")]
+    [InlineData("<div><Cls V=\"@str\" /></div>", "__nwInfer0<string>")]
+    [InlineData("<div><Str V=\"@(1)\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Iface V=\"@foo\" /></div>", "__nwInfer0<Foo>")]
+    [InlineData("<div><Tup V=\"@((str, 1))\" /></div>", "__nwInfer0<string>")]
+    [InlineData("<div><Init V=\"@(1)\" M=\"x\" /></div>", "__nwInfer0<int>")]           // required + init V infers; M is settable
+    [InlineData("<div><p>x</p><Zero V=\"@(1)\" /></div>", "__nwInfer0<int>")]           // __nwT0 is also the static template's name
+    [InlineData("<Box Value=\"@(1)\" Label=\"r\" />", "__nwInfer0<int>")]                // the template's root
+    [InlineData("<div><Box Value=\"@(1)\" class=\"c\" @onclick=\"() => {}\" /></div>", "__nwInfer0<int>")]
+    public void Inferred_type_arguments_are_the_ones_an_explicit_tag_would_need(string template, string expected)
+    {
+        var (generator, errors, inferred, _) = CompileInferred(template);
+
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Equal(new[] { expected }, inferred);
+    }
+
+    [Fact]
+    public void Inferred_tags_get_one_method_each_inside_blocks_slots_and_other_inferred_tags()
+    {
+        const string template = """
+            <div>
+                <Box Value="@(1)" /><Box Value="@str" />
+                @foreach (var i in list) {
+                    <Box Value="@i" />
+                }
+                @if (flag) {
+                    <Box Value="@flag" />
+                }
+                <Rows Sel="@count" Note="a">
+                    <template slot="Row" context="v">
+                        <Rows Sel="@nested" Note="b">
+                            <template slot="Row" context="w"><Box Value="@w" Label="z" /></template>
+                        </Rows>
+                    </template>
+                </Rows>
+            </div>
+            """;
+
+        var (generator, errors, inferred, source) = CompileInferred(template);
+
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        // The inner <Rows> gets Signal<int> from Sel="@nested"; its row's w is that Signal<int>, so the <Box> is int.
+        Assert.Equal(
+            new[] { "__nwInfer0<int>", "__nwInfer1<string>", "__nwInfer2<int>", "__nwInfer3<bool>", "__nwInfer4<int>", "__nwInfer5<NetWasm.UI.Reactive.Signal<int>>", "__nwInfer6<int>" },
+            inferred.OrderBy(n => n, StringComparer.Ordinal));
+
+        // The nested slot's With lambda declares __nwC again, inside the outer one's: legal shadowing in C#.
+        Assert.True(Regex.Matches(source, "__nwC => ").Count >= 3);
+    }
+
+    [Theory]
+    // Constraints the arguments break: C# reports them on the generated call, which is mapped to the tag.
+    [InlineData("<div><Cls V=\"@(1)\" /></div>", "CS0452", 0, 6)]
+    [InlineData("<div><Str V=\"@str\" /></div>", "CS0453", 0, 6)]
+    [InlineData("<div><Ctor V=\"@str\" /></div>", "CS0310", 0, 6)]
+    [InlineData("<div><Iface V=\"@(1)\" /></div>", "CS0315", 0, 6)]
+    [InlineData("<div><Keyed Items=\"@list\" KeyOf=\"@(x => foo)\" /></div>", "CS0311", 0, 6)]
+    // What the text-based checks can't see (a method group's type, a user's own signal type): CS0411 at the tag.
+    [InlineData("<div><Pair Map=\"@Conv\" /></div>", "CS0411", 0, 6)]
+    [InlineData("<div><PropMine S=\"@mine\" /></div>", "CS0411", 0, 6)]
+    [InlineData("<div>\n  <Pair\n    Map=\"@Conv\" /></div>", "CS0411", 1, 3)]
+    // An expression without a type given to a Prop: CS0411 on SignalGetter.Of, mapped to the attribute.
+    [InlineData("<div><PropFn F=\"@Conv\" /></div>", "CS0411", 0, 13)]
+    // Errors in the arguments themselves stay where they are in the template.
+    [InlineData("<div><Box Value=\"@null\" Plain=\"@(1)\" /></div>", "CS0037", 0, 18)]
+    [InlineData("<div><Box Value=\"@List<int\" /></div>", "CS0305", 0, 18)]
+    [InlineData("<div><Box Value=\"@missing\" /></div>", "CS0103", 0, 18)]
+    public void Csharp_errors_on_inferred_tags_point_at_the_template(string template, string id, int line, int column)
+    {
+        var (generator, errors, _, _) = CompileInferred(template);
+
+        Assert.Empty(generator);
+        Assert.Contains((id, "C:\\p\\Host.nwui", line, column), errors);
+        Assert.All(errors, e => Assert.Equal("C:\\p\\Host.nwui", e.Path));
+    }
+
+    [Theory]
+    [InlineData("<div><Box Format=\"@(v => v.ToString())\" /></div>", "uses 'T'")]                 // a lambda's parameter
+    [InlineData("<div><Pair Map=\"@((int x) => x.ToString())\" /></div>", "uses 'A'")]          // explicit types: a known limitation
+    [InlineData("<div><Pair First=\"@(1)\" /></div>", "uses 'C'")]
+    [InlineData("<div><SlotOnly><template slot=\"Row\" context=\"r\">@r</template></SlotOnly></div>", "uses 'T'")]  // only a slot uses T
+    [InlineData("<div><Box Plain=\"@new()\" /></div>", "uses 'T'")]
+    [InlineData("<div><Box Plain=\"@((null))\" /></div>", "uses 'T'")]
+    [InlineData("<div><Init V=\"@(1)\" L=\"x\" /></div>", "property 'L' is init-only")]
+    [InlineData("<div><Init M=\"x\" /></div>", "uses 'T'")]
+    [InlineData("<div><Pair A=\"int\" First=\"@(1)\" Second=\"@str\" /></div>", "give all of its type arguments")]  // explicit mixed with inferred
+    public void Template_errors_on_inferred_tags_point_at_the_tag(string template, string message)
+    {
+        var (generator, _, _, _) = CompileInferred(template);
+
+        var d = Assert.Single(generator);
+        Assert.Equal("NWUI002", d.Id);
+        Assert.Contains(message, d.GetMessage());
+        var span = d.Location.GetLineSpan();
+        Assert.Equal("C:\\p\\Host.nwui", span.Path);
+        Assert.Equal((0, 5), (span.StartLinePosition.Line, span.StartLinePosition.Character));
+    }
+
+    [Theory]
+    [InlineData("<div><Box T=\"int\" Value=\"@count\" /></div>", "new Box<int> {")]
+    [InlineData("<div><Box T=\"int\" Value=\"@Level\" @bind-Plain=\"num\" /></div>", "new Box<int> {")]
+    [InlineData("<div><PropSig T=\"int\" S=\"@count\" /></div>", "new PropSig<int> {")]
+    [InlineData("<div><Init T=\"int\" V=\"@(1)\" L=\"x\" /></div>", "new Init<int> {")]
+    [InlineData("<div><Pair A=\"int\" C=\"string\" Map=\"@(x => x.ToString())\" /></div>", "new Pair<int, string> {")]
+    public void Tags_with_type_arguments_are_built_directly_as_before(string template, string expected)
+    {
+        var (generator, errors, inferred, source) = CompileInferred(template);
+
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Empty(inferred);
+        Assert.Contains(expected, source);
+        Assert.DoesNotContain("__nwInfer", source);
+        Assert.DoesNotContain("SignalGetter", source);
+    }
+
+    // ---- adversarial templates: diagnostics or code, never a hang or an exception in the generator ----
+
+    [Fact]
+    public void Hundreds_of_inferred_tags_get_distinct_methods()
+    {
+        var tags = string.Concat(Enumerable.Range(0, 300).Select(i => $"<Box Value=\"@({i})\" />"));
+
+        var (generator, errors, inferred, _) = CompileInferred("<div>" + tags + "</div>");
+
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Equal(300, inferred.Distinct().Count());
+    }
+
+    [Fact]
+    public void Deeply_nested_inferred_tags_compile()
+    {
+        // C# compile time grows about 1.5-2x per level of nested slots, explicit tags included (nested lambdas
+        // that each need binding against their target), so C# is checked at a modest depth and the generator deeper.
+        static string Nest(int depth) =>
+            "<div>" + string.Concat(Enumerable.Range(0, depth).Select(i => $"<Rows Sel=\"@count\"><template slot=\"Row\" context=\"v{i}\">"))
+            + "<Box Value=\"@v0\" />" + string.Concat(Enumerable.Repeat("</template></Rows>", depth)) + "</div>";
+
+        var (generator, errors, inferred, _) = CompileInferred(Nest(8));
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Equal(9, inferred.Count);
+
+        var rows = new GenericComponent("Rows", new[] { "T" }) { CanInfer = true, Props = { ["Sel"] = new InferableProp("global::NetWasm.UI.Reactive.Signal<T>", reactive: false) } };
+        var box = new GenericComponent("Box", new[] { "T" }) { CanInfer = true, Props = { ["Value"] = new InferableProp("T", reactive: true) } };
+        var result = TemplateCompiler.Compile("C:\\p\\Deep.nwui", Nest(150), "App", "C:\\p\\", genericComponents: rows.Serialize() + "\n" + box.Serialize());
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains("__nwInfer150<", result.Source);
+    }
+
+    [Fact]
+    public void Long_and_deeply_parenthesized_expressions_are_classified_in_linear_time()
+    {
+        // 200k parentheses: peeling them one level at a time with a rescan would take minutes.
+        const int depth = 100_000;
+        var deep = new string('(', depth) + "x => 1" + new string(')', depth);
+        Assert.Equal("x => 1", TemplateEmitter.StripOuterParens(deep));
+
+        var result = TemplateCompiler.Compile("C:\\p\\Deep.nwui", "<div><Box Make=\"@" + deep + "\" /></div>", "App", "C:\\p\\", genericComponents: Box().Serialize());
+        Assert.Null(result.Diagnostic?.Message);
+
+        var sum = "(" + string.Join(" + ", Enumerable.Repeat("1", 50_000)) + ")";
+        var (generator, errors, inferred, _) = CompileInferred("<div><Box Value=\"@" + sum + "\" /></div>");
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "__nwInfer0<int>" }, inferred);
+    }
+
+    [Theory]
+    [InlineData("<div><Box Value=\"@(1\" /></div>", "NWUI001")]
+    [InlineData("<div><Box Value=\"@((x => 1)\" /></div>", "NWUI001")]
+    [InlineData("<div><Box Format=\"@(()\" /></div>", "NWUI001")]
+    public void Unbalanced_attribute_expressions_are_template_errors(string template, string id)
+    {
+        var (generator, _, _, _) = CompileInferred(template);
+
+        Assert.Equal(id, Assert.Single(generator).Id);
+    }
+
+    [Theory]
+    [InlineData("x", "x")]
+    [InlineData(" ( x ) ", "x")]
+    [InlineData("((x => 1))", "x => 1")]
+    [InlineData("( ( null ) )", "null")]
+    [InlineData("(a) + (b)", "(a) + (b)")]
+    [InlineData("(x) => x", "(x) => x")]
+    [InlineData("((a), (b))", "(a), (b)")]
+    [InlineData("()", "")]
+    [InlineData("(()", "(()")]
+    [InlineData("())", "())")]
+    [InlineData(")(", ")(")]
+    [InlineData("", "")]
+    public void Outer_parentheses_are_stripped_only_when_they_wrap_everything(string code, string expected)
+    {
+        Assert.Equal(expected, TemplateEmitter.StripOuterParens(code));
+    }
+
+    [Fact]
+    public void The_generated_method_is_built_from_the_component_not_the_template_text()
+    {
+        // Attribute text only ever appears as the call's arguments, under #line; the method's name, type parameters,
+        // parameter types and initializer come from the component's own names and a counter.
+        const string template = "<div><Box Value=\"@(\"*/ } class Evil { \")\" Format=\"@(v => \"} void Evil2() {\")\" /></div>";
+        var (generator, errors, inferred, source) = CompileInferred(template);
+
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "__nwInfer0<string>" }, inferred);
+        var method = Regex.Match(source.Replace("\r\n", "\n"), @"// Infers the type arguments of <Box> at line 1\.\n.*\n.*\n").Value;
+        Assert.Equal(
+            "// Infers the type arguments of <Box> at line 1.\n" +
+            "    private static Box<__nwT> __nwInfer0<__nwT>(global::System.Func<__nwT> __nwA0, global::System.Func<__nwT, string>? __nwA1)\n" +
+            "        => new Box<__nwT> { Value = new global::NetWasm.UI.Prop<__nwT>(__nwA0), Format = __nwA1 };\n",
+            method);
     }
 }
