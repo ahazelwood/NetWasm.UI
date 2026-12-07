@@ -271,6 +271,8 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), keep: 3)
 
 - **`keep: n`** keeps up to `n` pages of that route, one per set of parameters (`/users/1` and
   `/users/2` are two). Past the limit, the oldest kept page of that route is disposed.
+- **`Routes(…).KeepAtMost(n)`** limits the pages kept by all routes of that `Routes` together. Past
+  it, the page put aside longest ago is disposed, whatever its route.
 - **A kept page is taken out of the DOM**, with its scope, state, effects and the window's scroll
   position, and put back when its path is shown again, by a link, `Navigate` or the back button.
   Its effects keep running while it's put aside; `Routes` inside it wait and match the path again
@@ -290,6 +292,46 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), keep: 3)
   put aside. Its `BeforeUnload` stays on: closing the tab would lose its unsaved changes too.
 - **Reload** disposes the shown page, kept or not, and builds it again. Kept pages whose route
   leaves a [reactive table](#routes-that-change-permissions-and-modules) are disposed.
+
+## Custom outlets
+
+`Routes` is built on `RouteOutlet`, an abstract class with the page lifecycle. Derive from it to
+change one step: page transitions, an error boundary around each page, a tab strip that keeps
+every tab. Nesting, titles, guards, reload, kept pages and `Router.Match` work as for `Routes`.
+
+| Override | Called | Default |
+|---|---|---|
+| `GetRoutes()` (required) | To match; inside an effect, so a reactive table is tracked | — |
+| `Match(routes, path, out parameters, out rest)` | For the path relative to the outlet | The first route that matches |
+| `BuildPage(route, parameters)` | In the new page's scope; `route` is null when nothing matches | `route.Render(parameters)`, or nothing |
+| `InsertPage(page)` | When a page is built or comes back | Inserts it at the outlet's place |
+| `RemovePage(page)` | Before a page is disposed or put aside | `page.Remove()` |
+| `ShouldKeep(route)` | When another page is shown | `route.Keep > 0` |
+| `IsHidden()` | Before matching; while true, the outlet waits | True inside a page put aside |
+
+An outlet that keeps pages without `keep:` on its routes calls `EnableKeptPages()` in its
+constructor, and may set `MaxKeptPages`. `ShownRoute`, `ShownParams`, `Page` and `Outer` tell
+what it shows and where it's nested.
+
+```csharp
+// Keeps every tab, at most 5, and wraps each page in a panel.
+sealed class Tabs : RouteOutlet
+{
+    private readonly Route[] routes;
+
+    public Tabs(params Route[] routes)
+    {
+        this.routes = routes;
+        EnableKeptPages();
+        MaxKeptPages = 5;
+    }
+
+    protected override IReadOnlyList<Route> GetRoutes() => routes;
+    protected override bool ShouldKeep(Route route) => true;
+    protected override Node? BuildPage(Route? route, RouteParams p) =>
+        Div(Class("tab-panel"), base.BuildPage(route, p) ?? P("No tab"));
+}
+```
 
 ## Warning before the tab closes
 

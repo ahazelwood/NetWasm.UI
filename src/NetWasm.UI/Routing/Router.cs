@@ -79,11 +79,11 @@ public sealed class Router
     }
 
     /// <summary>
-    /// The first outermost <see cref="Routes"/>; follow <see cref="Routes.Next"/> for the others, in build order, and
-    /// <see cref="Routes.FirstInner"/> for the levels nested in them. Several can be side by side (a main area and a
-    /// sidebar, say). Check <see cref="Routes.IsLive"/> before use.
+    /// The first outermost <see cref="RouteOutlet"/>; follow its <c>Next</c> for the others, in build order, and
+    /// its <c>FirstInner</c> for the levels nested in them. Several can be side by side (a main area and a
+    /// sidebar, say). Check <c>IsLive</c> before use.
     /// </summary>
-    internal Routes? FirstRoot;
+    internal RouteOutlet? FirstRoot;
 
     /// <summary>Set by <see cref="Match"/>; called when a level shows another route.</summary>
     internal Action? LevelChanged;
@@ -191,12 +191,12 @@ public sealed class Router
     public IDisposable BeforeLeave(Func<NavigationRequest, ValueTask<bool>> guard)
     {
         var scope = Scope.Current;
-        if (scope is null || !scope.TryGetContext(Routes.PageKey, out var page))
+        if (scope is null || !scope.TryGetContext(RouteOutlet.PageKey, out var page))
         {
             throw new InvalidOperationException("BeforeLeave must be called while building a page rendered by Routes.");
         }
 
-        return Pipeline().Add(guard, (Routes)page!);
+        return Pipeline().Add(guard, (RouteOutlet)page!);
     }
 
     /// <summary>
@@ -371,9 +371,14 @@ public sealed class Router
         return list;
     }
 
-    private static void AddMatches(Routes? level, IReadOnlyList<Route> table, string input, List<RouteMatch> list)
+    private static void AddMatches(RouteOutlet? level, IReadOnlyList<Route> table, string input, List<RouteMatch> list)
     {
-        var route = Routes.Match(table, input, out var parameters, out var rest);
+        // The outlet's own matching when it's built; children of a page not shown yet match the default way.
+        RouteParams parameters;
+        string rest;
+        var route = level is not null
+            ? level.Match(table, input, out parameters, out rest)
+            : RouteOutlet.FirstMatch(table, input, out parameters, out rest);
         if (route is null)
         {
             return;
@@ -407,7 +412,7 @@ public sealed class Router
         }
     }
 
-    private static void AddShown(Routes? first, List<RouteMatch> list)
+    private static void AddShown(RouteOutlet? first, List<RouteMatch> list)
     {
         for (var level = first; level is not null; level = level.Next)
         {
@@ -459,7 +464,7 @@ public sealed class Router
 
     internal IHistory History => history;
 
-    internal void Commit(NavigationRequest request, List<Routes>? rebuild)
+    internal void Commit(NavigationRequest request, List<RouteOutlet>? rebuild)
     {
         if (request.Kind == NavigationKind.Reload)
         {
@@ -496,14 +501,14 @@ public sealed class Router
     /// each branch (a main area and a sidebar each rebuild their own page), for <see cref="RouteLevel.All"/> every
     /// outermost one.
     /// </summary>
-    internal List<Routes> ReloadTargets(RouteLevel level)
+    internal List<RouteOutlet> ReloadTargets(RouteLevel level)
     {
-        var list = new List<Routes>();
+        var list = new List<RouteOutlet>();
         AddTargets(FirstRoot, level == RouteLevel.All, list);
         return list;
     }
 
-    private static void AddTargets(Routes? first, bool outermost, List<Routes> list)
+    private static void AddTargets(RouteOutlet? first, bool outermost, List<RouteOutlet> list)
     {
         for (var level = first; level is not null; level = level.Next)
         {
@@ -539,7 +544,7 @@ public sealed class Router
     /// Sets the document title from the shown routes: the innermost route with a title wins; with several
     /// <see cref="Routes"/> side by side at the same depth, the one built first.
     /// </summary>
-    internal static void UpdateTitle(Routes changed)
+    internal static void UpdateTitle(RouteOutlet changed)
     {
         if (Current is not { history: IBrowserHistory browser } router)
         {
@@ -555,7 +560,7 @@ public sealed class Router
         }
     }
 
-    private static void FindTitle(Routes? first, int depth, ref string? title, ref int found)
+    private static void FindTitle(RouteOutlet? first, int depth, ref string? title, ref int found)
     {
         for (var level = first; level is not null; level = level.Next)
         {

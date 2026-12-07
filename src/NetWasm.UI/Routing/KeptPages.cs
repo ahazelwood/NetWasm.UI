@@ -8,7 +8,7 @@ namespace NetWasm.UI.Routing;
 /// <summary>A page put aside by <c>Route(…, keep: n)</c>: out of the DOM, with its scope, state and scroll position.</summary>
 internal sealed class KeptPage
 {
-    public KeptPage(Routes level, double scrollY)
+    public KeptPage(RouteOutlet level, double scrollY)
     {
         Route = level.pageRoute!;
         Params = level.pageParams!;
@@ -25,7 +25,7 @@ internal sealed class KeptPage
     public Node Page { get; }
     public Scope Scope { get; }
     public Signal<string>? Remainder { get; }
-    public Routes? FirstInner { get; }
+    public RouteOutlet? FirstInner { get; }
     public PageHooks? Hooks { get; }
     public double ScrollY { get; }
 }
@@ -157,16 +157,16 @@ internal static class KeptPages
 
     public static void Enable()
     {
-        if (Routes.KeepPage is not null)
+        if (RouteOutlet.KeepHook is not null)
         {
             return;
         }
 
-        Routes.KeepPage = Keep;
-        Routes.RestorePage = Restore;
-        Routes.IsHidden = IsHidden;
-        Routes.DropKept = DropMissing;
-        Routes.PageBuilding = AddHooks;
+        RouteOutlet.KeepHook = Keep;
+        RouteOutlet.RestoreHook = Restore;
+        RouteOutlet.HiddenHook = IsHidden;
+        RouteOutlet.DropKept = DropMissing;
+        RouteOutlet.PageBuilding = AddHooks;
         Router.CaptureScroll = router => router.ScrollBefore = router.History is IBrowserHistory browser ? browser.ScrollY : 0;
     }
 
@@ -197,7 +197,7 @@ internal static class KeptPages
     }
 
     /// <summary>Gives a kept route's page its activation hooks, before it's built.</summary>
-    private static void AddHooks(Routes level, Route route)
+    private static void AddHooks(RouteOutlet level, Route route)
     {
         var scope = level.pageScope!;
         PageHooks? parent = null;
@@ -215,14 +215,14 @@ internal static class KeptPages
     }
 
     /// <summary>Puts the shown page aside instead of disposing it, when its route keeps pages.</summary>
-    private static bool Keep(Routes level)
+    private static bool Keep(RouteOutlet level)
     {
-        if (level.pageRoute is not { Keep: > 0 } route)
+        if (level.pageRoute is not { } route || !level.ShouldKeep(route))
         {
             return false;
         }
 
-        level.page!.Remove();
+        level.RemovePage(level.page!);
         var kept = new KeptPage(level, level.router!.ScrollBefore);
         var list = level.Kept ??= new List<KeptPage>();
         list.Insert(0, kept);
@@ -232,7 +232,7 @@ internal static class KeptPages
         var count = 0;
         for (var i = 0; i < list.Count; i++)
         {
-            if (list[i].Route == route && ++count > route.Keep)
+            if (route.Keep > 0 && list[i].Route == route && ++count > route.Keep)
             {
                 list[i].Scope.Dispose();
                 list.RemoveAt(i--);
@@ -240,7 +240,7 @@ internal static class KeptPages
         }
 
         // And past the Routes' own limit, the page put aside longest ago, whatever its route.
-        while (list.Count > level.MaxKept)
+        while (list.Count > level.MaxKeptPages)
         {
             list[list.Count - 1].Scope.Dispose();
             list.RemoveAt(list.Count - 1);
@@ -250,7 +250,7 @@ internal static class KeptPages
     }
 
     /// <summary>Puts a kept page back when its route and parameters are shown again.</summary>
-    private static bool Restore(Routes level)
+    private static bool Restore(RouteOutlet level)
     {
         var list = level.Kept;
         var route = level.ShownRoute;
@@ -275,7 +275,7 @@ internal static class KeptPages
             level.remainder = kept.Remainder;
             level.FirstInner = kept.FirstInner;
             level.Hooks = kept.Hooks;
-            Renderer.InsertBefore(level.anchor!.Id, kept.Page.Id);
+            level.InsertPage(kept.Page);
 
             // The path may have changed below this page while it was put aside.
             if (kept.Remainder is { } remainder)
@@ -291,7 +291,7 @@ internal static class KeptPages
                 }
             }
 
-            Routes.TitleChanged?.Invoke(level);
+            RouteOutlet.TitleChanged?.Invoke(level);
             level.router!.LevelChanged?.Invoke();
 
             var history = level.router.History;
@@ -317,7 +317,7 @@ internal static class KeptPages
     }
 
     /// <summary>True while <paramref name="level"/> is inside a kept page that isn't shown.</summary>
-    private static bool IsHidden(Routes level)
+    private static bool IsHidden(RouteOutlet level)
     {
         for (var l = level; l.Outer is { } outer; l = outer)
         {
@@ -331,7 +331,7 @@ internal static class KeptPages
     }
 
     /// <summary>Disposes kept pages whose route has left a reactive table.</summary>
-    private static void DropMissing(Routes level, IReadOnlyList<Route> table)
+    private static void DropMissing(RouteOutlet level, IReadOnlyList<Route> table)
     {
         if (level.Kept is not { } list)
         {

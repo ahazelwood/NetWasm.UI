@@ -161,7 +161,7 @@ internal sealed class NavigationPipeline
         position = ReadPosition();
     }
 
-    public IDisposable Add(Func<NavigationRequest, ValueTask<bool>> guard, Routes? page)
+    public IDisposable Add(Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
     {
         var entry = new Entry(this, guard, page);
         entries.Add(entry);
@@ -383,7 +383,7 @@ internal sealed class NavigationPipeline
     private int ReadPosition() => history is IBrowserHistory h ? h.Position : -1;
 
     /// <summary>True when <paramref name="run"/> disposes the page shown by <paramref name="level"/>.</summary>
-    private static bool Leaves(Routes level, Run run)
+    private static bool Leaves(RouteOutlet level, Run run)
     {
         if (run.Rebuild is { } rebuild)
         {
@@ -405,7 +405,7 @@ internal sealed class NavigationPipeline
     /// The path the Routes nested in the page shown by <paramref name="level"/> would match if the app were at
     /// <paramref name="target"/>, or null when that navigation would replace the page.
     /// </summary>
-    private static string? NestedInput(Routes level, string target)
+    private static string? NestedInput(RouteOutlet level, string target)
     {
         var input = level.Outer is null ? target : NestedInput(level.Outer, target);
         if (input is null)
@@ -413,7 +413,7 @@ internal sealed class NavigationPipeline
             return null;
         }
 
-        var route = level.Match(input, out var parameters, out var rest);
+        var route = level.MatchPath(input, out var parameters, out var rest);
         if (route != level.ShownRoute || (route is not null && !parameters.SameAs(level.ShownParams!)))
         {
             return null;
@@ -432,7 +432,7 @@ internal sealed class NavigationPipeline
         public List<Func<NavigationRequest, ValueTask<bool>>> Guards { get; } = new();
 
         /// <summary>For a reload, the levels whose pages it rebuilds.</summary>
-        public List<Routes>? Rebuild { get; set; }
+        public List<RouteOutlet>? Rebuild { get; set; }
 
         /// <summary>Created when a guard answers later, for <see cref="Start"/>'s result.</summary>
         public TaskCompletionSource<bool>? Done { get; set; }
@@ -442,7 +442,7 @@ internal sealed class NavigationPipeline
     {
         private NavigationPipeline? owner;
 
-        public Entry(NavigationPipeline owner, Func<NavigationRequest, ValueTask<bool>> guard, Routes? page)
+        public Entry(NavigationPipeline owner, Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
         {
             this.owner = owner;
             Guard = guard;
@@ -453,11 +453,11 @@ internal sealed class NavigationPipeline
         /// <summary>The page the guard was added in; a kept page put aside doesn't ask.</summary>
         public Scope? PageScope { get; }
 
-        public bool Shown => Page!.pageScope == PageScope && !(Routes.IsHidden?.Invoke(Page) ?? false);
+        public bool Shown => Page!.pageScope == PageScope && !Page.IsHidden();
 
         public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
 
-        public Routes? Page { get; }
+        public RouteOutlet? Page { get; }
 
         public void Dispose()
         {

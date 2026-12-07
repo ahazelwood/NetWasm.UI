@@ -75,7 +75,7 @@ public sealed class Route
         // Only apps that use these options reach the code behind them.
         if (title is not null)
         {
-            Routes.TitleChanged ??= Router.UpdateTitle;
+            RouteOutlet.TitleChanged ??= Router.UpdateTitle;
         }
 
         if (keep > 0)
@@ -154,7 +154,7 @@ internal static class RouteNames
         if (named is null)
         {
             named = new List<Route>();
-            Routes.LearnParents = (parent, table) => parent.Adopt(table);
+            RouteOutlet.LearnParents = (parent, table) => parent.Adopt(table);
         }
 
         for (var i = 0; i < named.Count; i++)
@@ -224,53 +224,12 @@ public enum SameLink
 /// <c>/settings/profile</c>). The outer page (the layout) stays mounted while only the nested part changes.
 /// A change of the query alone keeps the page; pages read <see cref="Router.Query"/> to react to it.
 /// </remarks>
-public sealed class Routes : Fragment
+public sealed class Routes : RouteOutlet
 {
-    // Set on each page's scope to the Routes that built it, so nested Routes and leave guards can find their level.
-    internal static readonly object PageKey = new();
-
-    /// <summary>Set by the first route name; lets routes in a layout's own Routes learn their parent.</summary>
-    internal static Action<Route, IReadOnlyList<Route>>? LearnParents;
-
-    /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
-    internal static Action<Routes>? TitleChanged;
-
-    // Set by the first Route with keep > 0 (KeptPages.Enable), so apps without kept pages don't include that code.
-    internal static Func<Routes, bool>? KeepPage;
-    internal static Func<Routes, bool>? RestorePage;
-    internal static Func<Routes, bool>? IsHidden;
-    internal static Action<Routes, IReadOnlyList<Route>>? DropKept;
-    internal static Action<Routes, Route>? PageBuilding;
-
     private readonly IReadOnlyList<Route>? fixedRoutes;
     private Func<IReadOnlyList<Route>>? dynamicRoutes;
     private readonly bool childrenOfOuter;
     private readonly Func<Node>? notFound;
-    private IReadOnlySignal<string>? outer;
-    private bool discard;
-
-    // The shown page and what it was built from; kept pages move these into a KeptPage and back.
-    internal Signal<string>? remainder;
-    internal Router? router;
-    internal Scope? owner;
-    internal Scope? pageScope;
-    internal Node? page;
-    internal Route? pageRoute;
-    internal RouteParams? pageParams;
-    internal Anchor? anchor;
-    internal string shownRest = string.Empty;
-
-    /// <summary>The outer level's page this Routes was built in; it's hidden while another page is shown there.</summary>
-    internal Scope? OuterPage;
-
-    /// <summary>Kept pages not shown now, newest first, or null.</summary>
-    internal List<KeptPage>? Kept;
-
-    /// <summary>The most pages kept here, of all routes together; see <see cref="KeepAtMost"/>.</summary>
-    internal int MaxKept = int.MaxValue;
-
-    /// <summary>The activation hooks of the shown page, when it's kept.</summary>
-    internal PageHooks? Hooks;
 
     public Routes(IReadOnlyList<Route> routes, Func<Node>? notFound = null)
     {
@@ -308,7 +267,7 @@ public sealed class Routes : Fragment
             throw new ArgumentOutOfRangeException(nameof(count), "count can't be negative.");
         }
 
-        MaxKept = count;
+        MaxKeptPages = count;
         KeptPages.Enable();
         return this;
     }
@@ -316,243 +275,19 @@ public sealed class Routes : Fragment
     /// <summary><c>Routes()</c> with no routes: the current route's declared children.</summary>
     internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);
 
-    /// <summary>The Routes whose page this one is nested in, or null at the top level.</summary>
-    internal Routes? Outer { get; private set; }
+    /// <inheritdoc/>
+    protected internal override IReadOnlyList<Route> GetRoutes() => dynamicRoutes is not null ? dynamicRoutes() : fixedRoutes!;
 
-    /// <summary>
-    /// The first Routes built in this one's page, or null; follow <see cref="Next"/> for the others, in build order.
-    /// A linked list, so the router adds no generic list code. Check <see cref="IsLive"/> before use.
-    /// </summary>
-    internal Routes? FirstInner;
+    /// <inheritdoc/>
+    protected internal override Node? BuildPage(Route? route, RouteParams parameters) =>
+        route is not null ? route.Render(parameters) : notFound?.Invoke();
 
-    /// <summary>The next Routes built beside this one (in the same page, or at the top level).</summary>
-    internal Routes? Next;
-
-    /// <summary>False once the component or page that built this Routes is gone.</summary>
-    internal bool IsLive => owner is null || !owner.IsDisposed;
-
-    /// <summary>True once the first match has been shown.</summary>
-    internal bool HasShown { get; private set; }
-
-    /// <summary>The shown route, or null for the not-found page.</summary>
-    internal Route? ShownRoute { get; private set; }
-
-    internal RouteParams? ShownParams { get; private set; }
-
-    /// <summary>True when this Routes' table can change.</summary>
-    internal bool IsDynamic => dynamicRoutes is not null;
-
-    /// <summary>The current table. Inside an effect, a reactive table is tracked.</summary>
-    internal IReadOnlyList<Route> Table() => dynamicRoutes is not null ? dynamicRoutes() : fixedRoutes!;
-
-    /// <summary>True when the shown route is a prefix route, whose nested Routes match the rest of the path.</summary>
-    internal bool ShowsPrefix => remainder is not null;
-
-    /// <summary>The first route matching <paramref name="path"/>, or null.</summary>
-    internal Route? Match(string path, out RouteParams parameters, out string rest) => Match(Table(), path, out parameters, out rest);
-
-    /// <summary>The first route in <paramref name="routes"/> matching <paramref name="path"/>, or null.</summary>
-    internal static Route? Match(IReadOnlyList<Route> routes, string path, out RouteParams parameters, out string rest)
+    internal override void Attached()
     {
-        for (var i = 0; i < routes.Count; i++)
-        {
-            if (routes[i].Pattern.TryMatch(path, out parameters, out rest))
-            {
-                return routes[i];
-            }
-        }
-
-        parameters = RouteParams.Empty;
-        rest = string.Empty;
-        return null;
-    }
-
-    protected override void Apply(Element parent)
-    {
-        var router = this.router = Router.Current ?? throw new InvalidOperationException("Router.Install(history) must be called before rendering Routes.");
-        owner = Scope.Current;
-        if (owner is not null && owner.TryGetContext(PageKey, out var found))
-        {
-            // Nested Routes read the rest of a prefix route, or the same path as the Routes around them.
-            Outer = (Routes)found!;
-            outer = Outer.remainder ?? Outer.outer;
-            OuterPage = Outer.pageScope;
-        }
-
         if (childrenOfOuter)
         {
             dynamicRoutes = Outer?.ShownRoute?.Children
                 ?? throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
         }
-
-        if (Outer is null)
-        {
-            AddLive(ref router.FirstRoot, this);
-        }
-        else
-        {
-            AddLive(ref Outer.FirstInner, this);
-        }
-        owner?.Register(new Gone(this));
-
-        anchor = new Anchor();
-        Renderer.AppendChild(parent.Id, anchor.Id);
-
-        _ = new Effect(Sync);
-    }
-
-    /// <summary>Matches the path again outside an effect, for a kept page shown again.</summary>
-    internal void Resync() => Tracker.Untracked(Sync);
-
-    private void Sync()
-    {
-        var path = outer is null ? router!.Path.Value : outer.Value;
-        var table = Table();
-        if (IsHidden is not null && IsHidden(this))
-        {
-            // In a kept page that isn't shown: wait; the page matches again when it comes back.
-            return;
-        }
-
-        DropKept?.Invoke(this, table);
-        if (LearnParents is not null && Outer?.ShownRoute is { } parentRoute)
-        {
-            // Routes shown under a layout learn their parent, so PathFor can build their full path.
-            LearnParents(parentRoute, table);
-        }
-
-        var route = Match(table, path, out var parameters, out var rest);
-        shownRest = rest;
-
-        if (HasShown && route == ShownRoute && (route is null || parameters.SameAs(ShownParams!)))
-        {
-            if (remainder is not null)
-            {
-                remainder.Value = rest;
-            }
-
-            return;
-        }
-
-        HasShown = true;
-        ShownRoute = route;
-        ShownParams = parameters;
-        Tracker.Untracked(Show);
-    }
-
-    /// <summary>
-    /// Disposed with the component or page that built a Routes: <see cref="Router.Match"/> and the title stop counting
-    /// it, for example when a sidebar's Routes is hidden without a navigation.
-    /// </summary>
-    private sealed class Gone : IDisposable
-    {
-        private readonly Routes level;
-
-        public Gone(Routes level) => this.level = level;
-
-        public void Dispose()
-        {
-            level.router!.LevelChanged?.Invoke();
-            TitleChanged?.Invoke(level);
-        }
-    }
-
-    /// <summary>Adds <paramref name="level"/> after <paramref name="first"/> and its siblings, dropping levels that are gone.</summary>
-    private static void AddLive(ref Routes? first, Routes level)
-    {
-        while (first is not null && !first.IsLive)
-        {
-            first = first.Next;
-        }
-
-        if (first is null)
-        {
-            first = level;
-            return;
-        }
-
-        var last = first;
-        while (true)
-        {
-            while (last.Next is { IsLive: false } gone)
-            {
-                last.Next = gone.Next;
-            }
-
-            if (last.Next is null)
-            {
-                break;
-            }
-
-            last = last.Next;
-        }
-
-        last.Next = level;
-    }
-
-    /// <summary>True when a Routes nested in this one's page is still built.</summary>
-    internal bool HasLiveInner()
-    {
-        for (var inner = FirstInner; inner is not null; inner = inner.Next)
-        {
-            if (inner.IsLive)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Disposes the shown page, even a kept one, and builds the shown route's page again.</summary>
-    internal void Rebuild()
-    {
-        discard = true;
-        Tracker.Untracked(Show);
-    }
-
-    private void Show()
-    {
-        var keep = !discard;
-        discard = false;
-        if (page is not null && !(keep && KeepPage is not null && KeepPage(this)))
-        {
-            page.Remove();
-            pageScope!.Dispose();
-        }
-
-        page = null;
-        pageScope = null;
-        Hooks = null;
-        if (RestorePage is not null && RestorePage(this))
-        {
-            return;
-        }
-
-        var route = ShownRoute;
-        var parameters = ShownParams!;
-        pageScope = new Scope(owner);
-        pageRoute = route;
-        pageParams = parameters;
-        remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
-        pageScope.SetContext(PageKey, this);
-        if (route is { Keep: > 0 })
-        {
-            PageBuilding?.Invoke(this, route);
-        }
-
-        FirstInner = null;
-        TitleChanged?.Invoke(this);
-        router!.LevelChanged?.Invoke();
-
-        page = pageScope.Run(() => route is not null ? route.Render(parameters) : notFound?.Invoke());
-        if (page is null)
-        {
-            pageScope.Dispose();
-            pageScope = null;
-            return;
-        }
-
-        Renderer.InsertBefore(anchor!.Id, page.Id);
     }
 }

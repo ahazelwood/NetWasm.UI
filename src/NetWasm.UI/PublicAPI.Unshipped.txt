@@ -36,6 +36,14 @@ NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteMatch
 NetWasm.UI.Routing.RouteMatch.Params.get -> NetWasm.UI.Routing.RouteParams!
 NetWasm.UI.Routing.RouteMatch.Route.get -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.RouteOutlet
+NetWasm.UI.Routing.RouteOutlet.Outer.get -> NetWasm.UI.Routing.RouteOutlet?
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
+NetWasm.UI.Routing.RouteOutlet.Page.get -> NetWasm.UI.Node?
+NetWasm.UI.Routing.RouteOutlet.RouteOutlet() -> void
+NetWasm.UI.Routing.RouteOutlet.ShownParams.get -> NetWasm.UI.Routing.RouteParams?
+NetWasm.UI.Routing.RouteOutlet.ShownRoute.get -> NetWasm.UI.Routing.Route?
 NetWasm.UI.Routing.RouteQuery
 NetWasm.UI.Routing.RouteQuery.ContainsKey(string! key) -> bool
 NetWasm.UI.Routing.RouteQuery.Count.get -> int
@@ -63,7 +71,9 @@ NetWasm.UI.Routing.Routes.Routes(System.Func<System.Collections.Generic.IReadOnl
 NetWasm.UI.Routing.SameLink
 NetWasm.UI.Routing.SameLink.Ignore = 0 -> NetWasm.UI.Routing.SameLink
 NetWasm.UI.Routing.SameLink.Reload = 1 -> NetWasm.UI.Routing.SameLink
+abstract NetWasm.UI.Routing.RouteOutlet.GetRoutes() -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!
 override NetWasm.UI.Routing.QueryValues.ToString() -> string!
+override sealed NetWasm.UI.Routing.RouteOutlet.Apply(NetWasm.UI.Element! parent) -> void
 static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
@@ -75,5 +85,12 @@ static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.Rou
 static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!
 static NetWasm.UI.Routing.QueryValues.implicit operator string?(NetWasm.UI.Routing.QueryValues values) -> string?
 static NetWasm.UI.Routing.RouteQuery.Parse(string! query) -> NetWasm.UI.Routing.RouteQuery!
+static NetWasm.UI.Routing.RouteOutlet.EnableKeptPages() -> void
 static readonly NetWasm.UI.Routing.QueryValues.Empty -> NetWasm.UI.Routing.QueryValues
 static readonly NetWasm.UI.Routing.RouteQuery.Empty -> NetWasm.UI.Routing.RouteQuery!
+virtual NetWasm.UI.Routing.RouteOutlet.BuildPage(NetWasm.UI.Routing.Route? route, NetWasm.UI.Routing.RouteParams! parameters) -> NetWasm.UI.Node?
+virtual NetWasm.UI.Routing.RouteOutlet.InsertPage(NetWasm.UI.Node! page) -> void
+virtual NetWasm.UI.Routing.RouteOutlet.IsHidden() -> bool
+virtual NetWasm.UI.Routing.RouteOutlet.Match(System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>! routes, string! path, out NetWasm.UI.Routing.RouteParams! parameters, out string! rest) -> NetWasm.UI.Routing.Route?
+virtual NetWasm.UI.Routing.RouteOutlet.RemovePage(NetWasm.UI.Node! page) -> void
+virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool
