@@ -1,4 +1,22 @@
 #nullable enable
+NetWasm.UI.BindOptions
+NetWasm.UI.BindOptions.After.get -> System.Action?
+NetWasm.UI.BindOptions.After.init -> void
+NetWasm.UI.BindOptions.BindOptions() -> void
+NetWasm.UI.BindOptions.Debounce.get -> int
+NetWasm.UI.BindOptions.Debounce.init -> void
+NetWasm.UI.BindOptions.Event.get -> string!
+NetWasm.UI.BindOptions.Event.init -> void
+NetWasm.UI.Model<T>
+NetWasm.UI.Model<T>.Map<TOut>(System.Func<T, TOut>! to, System.Func<TOut, T>! from) -> NetWasm.UI.Model<TOut>
+NetWasm.UI.Model<T>.Model() -> void
+NetWasm.UI.Model<T>.Model(System.Func<T>! get, System.Action<T>! set) -> void
+NetWasm.UI.Model<T>.Modify(params NetWasm.UI.ModelModifier<T>![]! modifiers) -> NetWasm.UI.Model<T>
+NetWasm.UI.Model<T>.Value.get -> T
+NetWasm.UI.Model<T>.Value.set -> void
+NetWasm.UI.ModelModifier<T>
+NetWasm.UI.ModelModifier<T>.ModelModifier(System.Func<T, T>! toModel, System.Func<T, T>? toElement = null) -> void
+NetWasm.UI.ModelModifiers
 NetWasm.UI.Reactive.Computed<T>.Peek() -> T
 NetWasm.UI.Reactive.Context<T>.Provide(NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
 NetWasm.UI.Reactive.Context<T>.TryUse(out T value) -> bool
@@ -23,3 +41,18 @@ NetWasm.UI.TemplateRuntime.BoundValue
 static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Prop<T> prop) -> System.Func<T>!
 static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal) -> System.Func<T>!
 static NetWasm.UI.TemplateRuntime.BoundValue.Of<T>(T value) -> System.Func<T>!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<bool> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<decimal> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<double> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<int> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<long> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.Bind(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.BindIn<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, T item, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.BindRadio<T>(NetWasm.UI.Model<T> model, T value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
+static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
+static NetWasm.UI.ModelModifiers.Lower() -> NetWasm.UI.ModelModifier<string!>!
+static NetWasm.UI.ModelModifiers.MaxLength(NetWasm.UI.Prop<int> max) -> NetWasm.UI.ModelModifier<string!>!
+static NetWasm.UI.ModelModifiers.Trim() -> NetWasm.UI.ModelModifier<string!>!
+static NetWasm.UI.ModelModifiers.Upper() -> NetWasm.UI.ModelModifier<string!>!

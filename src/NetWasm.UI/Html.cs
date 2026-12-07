@@ -11,7 +11,7 @@ namespace NetWasm.UI;
 /// Terse builder functions. Import with <c>using static NetWasm.UI.Html;</c> so component code reads
 /// like markup: <c>Div(Class("card"), H1("Title"), Button("Go", OnClick(_ => ...)))</c>.
 /// </summary>
-public static class Html
+public static partial class Html
 {
     // ---- elements ----
 

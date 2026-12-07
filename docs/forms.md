@@ -121,6 +121,53 @@ label the `SelectContent` with `aria-labelledby` as well. A native form reset (a
 (`DefaultValue`, or the bound signal's value when it was built) and reports it through
 `OnValueChange`, so the field follows it there.
 
+### Binding any value with `Model<T>`
+
+A `Model<T>` is a getter and a setter. `Bind` and the other binders take one, so a control can bind
+to a signal, a field, a `[Reactive]` property or anything else you can read and write. A `Signal<T>`
+or `Field<T>` converts to it implicitly; a field keeps its `id`, touched and ARIA state.
+
+```csharp
+Input(Spread(Bind(new Model<string>(() => person.Name, v => person.Name = v))))
+Input(Type("number"), Spread(Bind(age)))                // Field<int> or Signal<int>
+Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
+```
+
+| Binder | Control | Model |
+|---|---|---|
+| `Bind(model)` | text input, `<textarea>` | `Model<string>` |
+| `Bind(model)` | checkbox | `Model<bool>` |
+| `Bind(model)` | number or range input | `Model<int>`, `long`, `double`, `decimal` (invariant culture) |
+| `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
+| `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value` |
+| `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
+
+Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
+it is. While the user types, the element keeps their text as long as the model holds what that text
+produced; when they commit it (`change`, usually on blur), the element shows the model's value.
+
+**Modifiers** change the value on its way into the model. They apply in the order given:
+
+```csharp
+Bind(((Model<string>)name).Modify(ModelModifiers.Trim(), ModelModifiers.MaxLength(40)))
+```
+
+`Trim`, `MaxLength`, `Upper` and `Lower` are built in. Any static method returning a
+`ModelModifier<T>` works too: `new ModelModifier<T>(toModel, toElement)`.
+
+**Options** change how and when the binder writes:
+
+```csharp
+Bind(query, new BindOptions { Debounce = 300, After = Search })
+Bind(name, new BindOptions { Event = "change" })
+```
+
+| Option | Meaning |
+|---|---|
+| `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
+| `After` | Runs after each write, in the same batch |
+| `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit |
+
 ## Validators
 
 `Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,
