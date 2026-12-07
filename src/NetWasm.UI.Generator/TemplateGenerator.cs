@@ -189,21 +189,49 @@ internal static class TemplateCompiler
             result.Add(className + "." + e.Name.Code);
         }
 
+        // On… delegate properties written in '@code' blocks count too, like those of a C# component: the generator's
+        // C# scan doesn't see them, since '@code' is only part of the template's text.
+        foreach (var block in file.CodeBlocks)
+        {
+            var members = SyntaxFactory.ParseCompilationUnit("class __NwCode {" + block.Code + "\n}");
+            foreach (var property in members.DescendantNodes().OfType<PropertyDeclarationSyntax>())
+            {
+                if (property.Parent is ClassDeclarationSyntax { Identifier.ValueText: "__NwCode" } && EventName(property) is { } name)
+                {
+                    result.Add(className + "." + name);
+                }
+            }
+        }
+
         return result;
     }
 
     /// <summary>
-    /// For a property of a C# class that looks like a component event, <c>Class.Event</c>: a public property named
-    /// <c>On</c> + an upper-case letter whose type is <c>Action</c>, <c>Action&lt;…&gt;</c> or <c>Func&lt;…&gt;</c>
-    /// (optionally nullable or qualified). Null otherwise. Decided from syntax alone, like <see cref="IsPropType"/>.
+    /// For a property of a C# class that looks like a component event, <c>Class.Event</c> (see <see cref="EventName"/>).
+    /// Null otherwise. Decided from syntax alone, like <see cref="IsPropType"/>.
     /// </summary>
-    public static string? EventOf(PropertyDeclarationSyntax property)
+    public static string? EventOf(PropertyDeclarationSyntax property) =>
+        property.Parent is ClassDeclarationSyntax cls && EventName(property) is { } name
+            ? cls.Identifier.ValueText + "." + name
+            : null;
+
+    /// <summary>
+    /// The event name (without <c>On</c>) of a property that a parent's <c>@on…</c> can set: public, not static,
+    /// named <c>On</c> + an upper-case letter, of type <c>Action</c>, <c>Action&lt;…&gt;</c> or <c>Func&lt;…&gt;</c>
+    /// (optionally nullable or qualified), with a <c>set</c> or <c>init</c> the parent can use. Null otherwise.
+    /// </summary>
+    /// <remarks>
+    /// A name that is a DOM event in any case (<c>OnClick</c>) is not an event: <c>@onclick</c> on a component tag
+    /// stays a DOM listener, with its modifiers, its <c>DomEvent</c> argument and handlers that add up.
+    /// </remarks>
+    private static string? EventName(PropertyDeclarationSyntax property)
     {
         var name = property.Identifier.ValueText;
-        if (property.Parent is not ClassDeclarationSyntax cls
-            || name.Length < 3 || !name.StartsWith("On", System.StringComparison.Ordinal) || !char.IsUpper(name[2])
+        if (name.Length < 3 || !name.StartsWith("On", System.StringComparison.Ordinal) || !char.IsUpper(name[2])
             || !property.Modifiers.Any(static m => m.IsKind(SyntaxKind.PublicKeyword))
-            || property.Modifiers.Any(static m => m.IsKind(SyntaxKind.StaticKeyword)))
+            || property.Modifiers.Any(static m => m.IsKind(SyntaxKind.StaticKeyword))
+            || TemplateEmitter.IsDomEvent(name.Substring(2))
+            || !HasPublicSetter(property))
         {
             return null;
         }
@@ -222,8 +250,67 @@ internal static class TemplateCompiler
             _ => null,
         };
         return delegateName is "Action" || (delegateName is "Func" && simple is GenericNameSyntax)
-            ? cls.Identifier.ValueText + "." + name.Substring(2)
+            ? name.Substring(2)
             : null;
+    }
+
+    // A 'set' or 'init' accessor that a parent in this project can use: public (no modifier), 'internal' or
+    // 'protected internal'; not 'private', 'protected' or 'private protected'. The parent's object initializer
+    // assigns the property. Get-only and expression-bodied properties have none.
+    private static bool HasPublicSetter(PropertyDeclarationSyntax property)
+    {
+        if (property.AccessorList is null)
+        {
+            return false;
+        }
+
+        foreach (var accessor in property.AccessorList.Accessors)
+        {
+            if (!accessor.IsKind(SyntaxKind.SetAccessorDeclaration) && !accessor.IsKind(SyntaxKind.InitAccessorDeclaration))
+            {
+                continue;
+            }
+
+            var isPrivate = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.PrivateKeyword));
+            var isProtected = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.ProtectedKeyword));
+            var isInternal = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.InternalKeyword));
+            if (!isPrivate && (!isProtected || isInternal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// <c>Class.Event</c> for the <c>On…</c> event properties a component class inherits from base classes declared in
+    /// this project (the rule of <see cref="EventOf"/>, applied to each base class's declarations). Its own properties
+    /// are found from their syntax; base classes from other assemblies aren't looked at, like their components.
+    /// </summary>
+    public static IEnumerable<string> InheritedEventsOf(INamedTypeSymbol? type, System.Threading.CancellationToken ct)
+    {
+        var result = new List<string>();
+        for (var b = type?.BaseType; b is not null; b = b.BaseType)
+        {
+            foreach (var reference in b.OriginalDefinition.DeclaringSyntaxReferences)
+            {
+                if (reference.GetSyntax(ct) is not ClassDeclarationSyntax cls)
+                {
+                    continue;
+                }
+
+                foreach (var property in cls.Members.OfType<PropertyDeclarationSyntax>())
+                {
+                    if (EventName(property) is { } name)
+                    {
+                        result.Add(type!.Name + "." + name);
+                    }
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -578,19 +665,32 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         });
 
         // Declared component events: '@event' in templates and On… delegate properties of C# classes. A parent's
-        // '@onselect' then sets the property OnSelect instead of listening for a DOM event.
+        // '@onchoose' then sets the property OnChoose instead of listening for a DOM event.
         var templateEvents = sources.SelectMany(static (t, _) => TemplateCompiler.EventsOf(t.Path, t.Text)).Collect();
         var csharpEvents = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax } p && p.Identifier.ValueText.StartsWith("On", System.StringComparison.Ordinal),
                 static (ctx, _) => TemplateCompiler.EventOf((PropertyDeclarationSyntax)ctx.Node))
             .Where(static e => e is not null)
             .Collect();
-        var events = templateEvents.Combine(csharpEvents).Select(static (p, _) =>
+
+        // ... and those a class inherits from a base class of this project ('class Chooser : ChooserBase'), which the
+        // property scan above files under the base class only.
+        var inheritedEvents = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => TemplateCompiler.InheritedEventsOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct), ct))
+            .SelectMany(static (e, _) => e)
+            .Collect();
+        var events = templateEvents.Combine(csharpEvents).Combine(inheritedEvents).Select(static (p, _) =>
         {
-            var all = new SortedSet<string>(p.Left, System.StringComparer.Ordinal);
-            foreach (var e in p.Right)
+            var all = new SortedSet<string>(p.Left.Left, System.StringComparer.Ordinal);
+            foreach (var e in p.Left.Right)
             {
                 all.Add(e!);
+            }
+
+            foreach (var e in p.Right)
+            {
+                all.Add(e);
             }
 
             return string.Join("|", all);

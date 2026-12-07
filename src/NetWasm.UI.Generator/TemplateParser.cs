@@ -485,6 +485,13 @@ internal sealed class TemplateParser
                 throw Error($"Event names start with a capital letter, e.g. '@event {decl.Type.Code} {char.ToUpperInvariant(name[0])}{name.Substring(1)};'.", decl.Name.Start, name.Length);
             }
 
+            // '@onclick' on a component tag is a DOM listener (modifiers, a DomEvent argument, handlers add up), so an
+            // event named after a DOM event could never be set from a template.
+            if (TemplateEmitter.IsDomEvent(name))
+            {
+                throw Error($"'{name}' is a DOM event: '@on{name.ToLowerInvariant()}' on a component tag listens for the DOM event, so this event couldn't be set from a template. Choose another name, one that says what happened in the component (e.g. 'Picked' or 'Dismissed').", decl.Name.Start, name.Length);
+            }
+
             foreach (var e in file.Events)
             {
                 if (e.Name.Code == name)

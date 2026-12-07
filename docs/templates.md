@@ -87,7 +87,7 @@ using static NetWasm.UI.Html;
 | `@code { … }`, `@using X`, `@namespace X` | class members, usings, namespace |
 | `@prop int Level = 1;` | a reactive prop: `public Prop<int> Level { get; set; } = 1;` |
 | `@prop required string Title;` | a reactive prop the parent must set: `public required Prop<string> Title { get; set; }`; see [Required props](#required-props) |
-| `@event Action<Item> Select;` | an event: `public Action<Item>? OnSelect { get; set; }`, which a parent sets with `@onselect="…"`; see [Declared events](#declared-events) |
+| `@event Action<Item> Choose;` | an event: `public Action<Item>? OnChoose { get; set; }`, which a parent sets with `@onchoose="…"`; see [Declared events](#declared-events) |
 | `@inject IWeatherApi Weather` | a field set from `Inject<IWeatherApi>()` before `OnInit`; see [Services and DI](services.md) |
 | `@* … *@`, `<!-- … -->`, `@@`, `&amp; &times; &minus; &#65;` | comments, a literal `@`, decoded entities (common named ones plus numeric; an unknown `&name;` is an error) |
 
@@ -286,11 +286,19 @@ event:
 
 - The handler must match the delegate type: `@onpick="c => …"` for an `Action<string>`.
 - `Action` needs `@using System` in a project without implicit usings.
-- An `On…` property of a C# component whose type is `Action`, `Action<…>` or `Func<…>` counts as a
-  declared event too, so `@onopenchange="…"` sets `OnOpenChange`.
+- A public `On…` property whose type is `Action`, `Action<…>` or `Func<…>` and that the parent can
+  set (a `set` or `init` that is public, `internal` or `protected internal`) counts as a declared
+  event too, so `@onopenchange="…"` sets `OnOpenChange`. That holds for C# components (including
+  properties inherited from a base class in the same project) and for properties in a template's
+  `@code` block.
+- A name that is a DOM event in any case is never a component event: `@onclick` on a component tag
+  stays a DOM listener (modifiers, a `DomEvent` argument, handlers that add up), even when the
+  component has an `OnClick` property. `@event Action Click;` is an error; pick another name.
 - Modifiers such as `:preventDefault` are for DOM events; on a declared event they're an error.
 - `@onfoo` on a component of this project that declares no event `foo`, where `foo` is not a DOM
   event either, gets warning `NWUI004`: the handler would wait for a DOM event that never fires.
+  A name that can't be a C# name, such as `@onsl-change`, is taken as a custom DOM event and isn't
+  warned about.
   Components from other assemblies aren't checked, and their `@on…` handlers stay DOM listeners.
   To make it fail the build, add `<WarningsAsErrors>$(WarningsAsErrors);NWUI004</WarningsAsErrors>`
   to the project (or `<NoWarn>` to silence it).

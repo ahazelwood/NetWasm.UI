@@ -80,7 +80,16 @@ internal sealed class TemplateEmitter
         "durationchange", "loadstart", "loadeddata", "loadedmetadata", "canplay", "canplaythrough", "progress",
         "emptied", "stalled", "suspend",
         "fullscreenchange", "fullscreenerror",
+        "beforematch", "cuechange", "selectstart", "slotchange", "securitypolicyviolation",
+        "command", "contextlost", "contextrestored", "pointerrawupdate", "scrollsnapchange", "scrollsnapchanging",
     };
+
+    /// <summary>
+    /// Whether <paramref name="name"/> (any case) is a standard DOM event. A component event can't have such a name:
+    /// <c>@onclick</c> on a component tag stays a DOM listener, so C# <c>On…</c> properties named after DOM events
+    /// aren't treated as declared events, and <c>@event Click;</c> is an error.
+    /// </summary>
+    internal static bool IsDomEvent(string name) => DomEvents.Contains(name.ToLowerInvariant());
 
     /// <summary>
     /// The event type for the name written after <c>@on</c>: a standard DOM event, matched ignoring case, is its
@@ -232,7 +241,7 @@ internal sealed class TemplateEmitter
 
         foreach (var ev in file.Events)
         {
-            // '@event Action<Item> Select;' → 'public Action<Item>? OnSelect { get; set; }'. Raise it with OnSelect?.Invoke(item).
+            // '@event Action<Item> Choose;' → 'public Action<Item>? OnChoose { get; set; }'. Raise it with OnChoose?.Invoke(item).
             header.Append("\n    /// <summary>The '").Append(ev.Name.Code).Append("' event: a parent sets it with @on")
                 .Append(ev.Name.Code.ToLowerInvariant()).Append("=\"…\" or On").Append(ev.Name.Code).Append("=\"@…\".</summary>\n    public ");
             User(ev.Type, string.Empty, ev.Type.Code.EndsWith("?", System.StringComparison.Ordinal) ? string.Empty : "?", header);
@@ -1289,7 +1298,7 @@ internal sealed class TemplateEmitter
             sb.Append('(').Append(refName).Append(" = ");
         }
 
-        // The type name maps to the tag, so a C# error about it (no such component) points at the template rather than
+        // The type name maps to the tag, so a C# error about it (no such component, CS0246; a required prop left out, CS9035) points at the template rather than
         // at the generated file. A span #line maps column 5 of the next line, after "new ", to the tag name.
         var (tagLine, tagColumn) = lines.Position((el.Origin ?? el).TagStart);
         sb.Append("\n#line (").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + 1).ToString(CultureInfo.InvariantCulture))
@@ -1347,7 +1356,7 @@ internal sealed class TemplateEmitter
 
                 if (isHandler && DeclaredEvent(el.Tag, EventOf(a)) is { } declared)
                 {
-                    // '@onselect="Pick"' on a component that declares the event Select sets its OnSelect property.
+                    // '@onchoose="Pick"' on a component that declares the event Choose sets its OnChoose property.
                     if (a.Name.IndexOf(':') >= 0)
                     {
                         throw Unsupported($"'{a.Name}': event modifiers apply to DOM events, and '{EventOf(a)}' is an event of <{el.Tag}>.", a.Start, a.Name.Length);
@@ -1507,7 +1516,7 @@ internal sealed class TemplateEmitter
 
     /// <summary>
     /// The event <paramref name="tag"/> declares under the name <paramref name="evt"/> (compared without case, as
-    /// <c>@onselect</c> is written in lower case), or null.
+    /// <c>@onchoose</c> is written in lower case), or null.
     /// </summary>
     private string? DeclaredEvent(string tag, string evt)
     {
@@ -1530,13 +1539,16 @@ internal sealed class TemplateEmitter
     /// <c>NWUI004</c> for <c>@onfoo</c> on a component of this project that declares no event <c>foo</c>, when
     /// <c>foo</c> isn't a DOM event either: the handler would listen for a DOM event that never fires, which usually
     /// means the component was meant to declare it. Components from other assemblies aren't known, so they're not checked.
+    /// A name that isn't a C# identifier (<c>@onsl-change</c>) can't be a component event, so it's taken as a custom DOM
+    /// event dispatched on purpose (a web component's, say) and not warned about either.
     /// </summary>
     private void WarnIfUndeclared(TElement el, TAttribute a)
     {
         var evt = EventOf(a);
         var dot = el.Tag.LastIndexOf('.');
         var simple = dot < 0 ? el.Tag : el.Tag.Substring(dot + 1);
-        if (!EventsByComponent().ContainsKey(simple) || DomEvents.Contains(evt))
+        if (!EventsByComponent().ContainsKey(simple) || DomEvents.Contains(evt)
+            || !CSharpScanner.IsIdentStart(evt[0]) || CSharpScanner.ScanIdent(evt, 0) != evt.Length)
         {
             return;
         }
@@ -1545,28 +1557,10 @@ internal sealed class TemplateEmitter
         warnings.Add(new TemplateException(
             "NWUI004",
             $"<{el.Tag}> declares no event '{evt}', and '{evt}' is not a DOM event, so '{a.Name}' listens for a DOM event that won't fire. " +
-            $"Declare it in {simple} with '@event Action {pascal};', or set a property with On{pascal}=\"@…\".",
+            $"Declare it in {simple} with '@event Action {pascal};' (or a public settable 'On{pascal}' Action property), or set a property with On{pascal}=\"@…\".",
             a.Start,
             a.Name.Length));
     }
-
-    // DOM event names (lower case), for WarnIfUndeclared. A custom DOM event dispatched from JavaScript is also
-    // fine on a component tag; NWUI004 can be turned off with <NoWarn>.
-    private static readonly HashSet<string> DomEvents = new(System.StringComparer.OrdinalIgnoreCase)
-    {
-        "abort", "animationcancel", "animationend", "animationiteration", "animationstart", "auxclick", "beforeinput",
-        "beforematch", "beforetoggle", "blur", "cancel", "canplay", "canplaythrough", "change", "click", "close",
-        "compositionend", "compositionstart", "compositionupdate", "contextmenu", "copy", "cuechange", "cut", "dblclick",
-        "drag", "dragend", "dragenter", "dragleave", "dragover", "dragstart", "drop", "durationchange", "emptied", "ended",
-        "error", "focus", "focusin", "focusout", "formdata", "fullscreenchange", "fullscreenerror", "gotpointercapture",
-        "input", "invalid", "keydown", "keypress", "keyup", "load", "loadeddata", "loadedmetadata", "loadstart",
-        "lostpointercapture", "mousedown", "mouseenter", "mouseleave", "mousemove", "mouseout", "mouseover", "mouseup",
-        "paste", "pause", "play", "playing", "pointercancel", "pointerdown", "pointerenter", "pointerleave", "pointermove",
-        "pointerout", "pointerover", "pointerup", "progress", "ratechange", "reset", "resize", "scroll", "scrollend",
-        "securitypolicyviolation", "seeked", "seeking", "select", "selectionchange", "selectstart", "slotchange",
-        "stalled", "submit", "suspend", "timeupdate", "toggle", "touchcancel", "touchend", "touchmove", "touchstart",
-        "transitioncancel", "transitionend", "transitionrun", "transitionstart", "volumechange", "waiting", "wheel",
-    };
 
     /// <summary>
     /// <c>&lt;Name&lt;Type&gt;&gt;</c> for a generic component: its type parameters come from attributes with their names

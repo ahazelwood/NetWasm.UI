@@ -26,7 +26,7 @@ internal sealed class TemplateFile
     public List<PropDecl> Props { get; } = new();
     public List<InjectDecl> Injects { get; } = new();
 
-    /// <summary><c>@event Action&lt;Item&gt; Select;</c>: declared component events, each emitted as an <c>On…</c> property.</summary>
+    /// <summary><c>@event Action&lt;Item&gt; Choose;</c>: declared component events, each emitted as an <c>On…</c> property.</summary>
     public List<EventDecl> Events { get; } = new();
 
     /// <summary><c>@typeparam TItem [where TItem : …]</c>: the name and the optional constraint clause.</summary>
@@ -67,8 +67,8 @@ internal sealed class PropDecl
 }
 
 /// <summary>
-/// <c>@event Action&lt;Item&gt; Select;</c>: the component raises <c>Select</c> through the property <c>OnSelect</c>, and a
-/// parent's <c>@onselect="…"</c> sets that property instead of listening for a DOM event.
+/// <c>@event Action&lt;Item&gt; Choose;</c>: the component raises <c>Choose</c> through the property <c>OnChoose</c>, and a
+/// parent's <c>@onchoose="…"</c> sets that property instead of listening for a DOM event.
 /// </summary>
 internal sealed class EventDecl
 {
@@ -81,7 +81,7 @@ internal sealed class EventDecl
     /// <summary>The delegate type, such as <c>Action&lt;Item&gt;</c>.</summary>
     public Directive Type { get; }
 
-    /// <summary>The event name without <c>On</c>, such as <c>Select</c>.</summary>
+    /// <summary>The event name without <c>On</c>, such as <c>Choose</c>.</summary>
     public Directive Name { get; }
 }
 
