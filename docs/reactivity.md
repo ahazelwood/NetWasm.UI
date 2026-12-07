@@ -83,7 +83,14 @@ needs `Effect` except for side effects (storage, timers, logging).
 
 Inside an effect, `OnCleanup(() => …)` runs before the next run and when the effect is disposed.
 
-Use `Tracker.Untracked(() => …)` to read signals inside an effect without subscribing.
+To read a signal inside an effect without subscribing to it, use `Peek()` instead of `Value`
+(`Signal<T>` and `Field<T>` have it). The effect then doesn't re-run when that signal changes:
+
+```csharp
+new Effect(() => Console.WriteLine("count is " + count.Value.ToString() + ", step " + step.Peek().ToString()));
+```
+
+Handlers of an `EventChannel<T>` also run untracked when it publishes.
 
 ## Selector
 

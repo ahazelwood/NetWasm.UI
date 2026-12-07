@@ -6,6 +6,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `docs/reactivity.md` pointed at `Tracker.Untracked`, which is internal. It now shows `Peek()`.
+
 ## [0.19.0] - 2026-12-04
 
 ### Changed
