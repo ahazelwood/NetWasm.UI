@@ -415,6 +415,12 @@ function createPrerenderHost({ path, base }) {
     currentPath: () => path,
     navigate() {},
     onPopState() { return { dispose() {} }; },
+    // Router bridge: a route title becomes the prerendered page's <title>; the rest has no meaning without a browser.
+    historyPosition: () => 0,
+    historyGo() {},
+    setTitle(title) { globalThis.document.title = title; },
+    scrollToTop() {},
+    setUnloadWarning() {},
     basePath: () => base,
     devState: () => "",
     devConnect() { return { dispose() {} }; },

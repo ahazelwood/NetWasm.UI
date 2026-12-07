@@ -35,12 +35,52 @@ public enum RouteLevel
 /// <summary>A navigation that guards can allow, refuse or redirect. Paths are app paths, with query and hash.</summary>
 public sealed class NavigationRequest
 {
+    private IReadOnlyList<RouteMatch>? toMatch;
+    private CancellationTokenSource? cts;
+    private Action? cancel;
+    private bool cancelled;
+
     internal NavigationRequest(string from, string to, NavigationKind kind)
     {
         From = from;
         To = to;
         Kind = kind;
     }
+
+    /// <summary>
+    /// The routes <see cref="To"/> matches, outermost first, with their <see cref="Route.Meta"/>, so a guard can check
+    /// an access rule before the page is built. Complete for routes declared with <c>children:</c>; a layout's own
+    /// <see cref="Routes"/> is followed only while that layout is shown. Empty when nothing matches.
+    /// </summary>
+    /// <summary>
+    /// Cancelled when a newer navigation replaces this one, for an async guard to stop waiting (to close its
+    /// dialog, say). Created on first read, so apps whose guards never read it don't include the code behind it.
+    /// </summary>
+    public CancellationToken CancellationToken
+    {
+        get
+        {
+            if (cts is null)
+            {
+                cts = new CancellationTokenSource();
+                cancel = cts.Cancel;
+                if (cancelled)
+                {
+                    cts.Cancel();
+                }
+            }
+
+            return cts.Token;
+        }
+    }
+
+    internal void Cancel()
+    {
+        cancelled = true;
+        cancel?.Invoke();
+    }
+
+    public IReadOnlyList<RouteMatch> ToMatch => toMatch ??= Router.Current?.MatchOf(To) ?? Array.Empty<RouteMatch>();
 
     /// <summary>The current path.</summary>
     public string From { get; }
@@ -115,7 +155,7 @@ internal sealed class NavigationPipeline
         position = ReadPosition();
     }
 
-    public IDisposable Add(Func<NavigationRequest, CancellationToken, ValueTask<bool>> guard, Routes? page)
+    public IDisposable Add(Func<NavigationRequest, ValueTask<bool>> guard, Routes? page)
     {
         var entry = new Entry(this, guard, page);
         entries.Add(entry);
@@ -181,7 +221,7 @@ internal sealed class NavigationPipeline
         pending = null;
         if (run is not null)
         {
-            run.Cts.Cancel();
+            run.Request.Cancel();
             run.Done?.TrySetResult(false);
         }
     }
@@ -196,7 +236,7 @@ internal sealed class NavigationPipeline
             bool allowed;
             try
             {
-                result = run.Guards[i](request, run.Cts.Token);
+                result = run.Guards[i](request);
                 if (!result.IsCompleted && request.RedirectTo is null)
                 {
                     run.Done ??= new TaskCompletionSource<bool>();
@@ -371,8 +411,8 @@ internal sealed class NavigationPipeline
             return null;
         }
 
-        var index = level.Match(input, out var parameters, out var rest);
-        if (index != level.ShownIndex || (index >= 0 && !parameters.SameAs(level.ShownParams!)))
+        var route = level.Match(input, out var parameters, out var rest);
+        if (route != level.ShownRoute || (route is not null && !parameters.SameAs(level.ShownParams!)))
         {
             return null;
         }
@@ -386,9 +426,8 @@ internal sealed class NavigationPipeline
 
         public NavigationRequest Request { get; }
 
-        public CancellationTokenSource Cts { get; } = new();
 
-        public List<Func<NavigationRequest, CancellationToken, ValueTask<bool>>> Guards { get; } = new();
+        public List<Func<NavigationRequest, ValueTask<bool>>> Guards { get; } = new();
 
         /// <summary>For a reload, the levels whose pages it rebuilds.</summary>
         public List<Routes>? Rebuild { get; set; }
@@ -401,14 +440,14 @@ internal sealed class NavigationPipeline
     {
         private NavigationPipeline? owner;
 
-        public Entry(NavigationPipeline owner, Func<NavigationRequest, CancellationToken, ValueTask<bool>> guard, Routes? page)
+        public Entry(NavigationPipeline owner, Func<NavigationRequest, ValueTask<bool>> guard, Routes? page)
         {
             this.owner = owner;
             Guard = guard;
             Page = page;
         }
 
-        public Func<NavigationRequest, CancellationToken, ValueTask<bool>> Guard { get; }
+        public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
 
         public Routes? Page { get; }
 

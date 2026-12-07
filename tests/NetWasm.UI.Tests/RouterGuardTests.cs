@@ -37,7 +37,7 @@ public class RouterGuardTests : RendererTest
     public void Refused_navigation_keeps_the_page_and_the_history()
     {
         App.Mount(new Lambda(Shell), "#app");
-        router.BeforeNavigate((_, _) => Allow(false));
+        router.BeforeNavigate(_ => Allow(false));
 
         router.Navigate("/todos");
 
@@ -51,7 +51,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var seen = new List<string>();
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             seen.Add($"{nav.Kind} {nav.From} -> {nav.To}");
             return Allow(true);
@@ -71,9 +71,9 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var ran = new List<int>();
-        router.BeforeNavigate((_, _) => { ran.Add(1); return Allow(true); });
-        router.BeforeNavigate((_, _) => { ran.Add(2); return Allow(false); });
-        router.BeforeNavigate((_, _) => { ran.Add(3); return Allow(true); });
+        router.BeforeNavigate(_ => { ran.Add(1); return Allow(true); });
+        router.BeforeNavigate(_ => { ran.Add(2); return Allow(false); });
+        router.BeforeNavigate(_ => { ran.Add(3); return Allow(true); });
 
         router.Navigate("/todos");
 
@@ -86,7 +86,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(() => Div(Link("/todos", "Todos"), Shell())), "#app");
         var refuse = true;
-        router.BeforeNavigate((_, _) => Allow(!refuse));
+        router.BeforeNavigate(_ => Allow(!refuse));
 
         Fire(Dom.Query("a")!, new DomEvent("click"));
         Assert.Equal("/", history.Path);
@@ -102,7 +102,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var answer = new TaskCompletionSource<bool>();
-        router.BeforeNavigate((_, _) => new ValueTask<bool>(answer.Task));
+        router.BeforeNavigate(_ => new ValueTask<bool>(answer.Task));
 
         router.Navigate("/todos");
         Assert.Equal("/", history.Path);
@@ -121,7 +121,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var answer = new TaskCompletionSource<bool>();
-        router.BeforeNavigate((_, _) => new ValueTask<bool>(answer.Task));
+        router.BeforeNavigate(_ => new ValueTask<bool>(answer.Task));
 
         router.Navigate("/todos");
         answer.SetResult(false);
@@ -135,10 +135,10 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var calls = new List<(string To, TaskCompletionSource<bool> Answer, CancellationToken Token)>();
-        router.BeforeNavigate((nav, ct) =>
+        router.BeforeNavigate(nav =>
         {
             var answer = new TaskCompletionSource<bool>();
-            calls.Add((nav.To, answer, ct));
+            calls.Add((nav.To, answer, nav.CancellationToken));
             return new ValueTask<bool>(answer.Task);
         });
 
@@ -160,9 +160,9 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(Shell), "#app");
         var answer = new TaskCompletionSource<bool>();
         CancellationToken token = default;
-        router.BeforeNavigate((_, ct) =>
+        router.BeforeNavigate(nav =>
         {
-            token = ct;
+            token = nav.CancellationToken;
             return new ValueTask<bool>(answer.Task);
         });
 
@@ -183,7 +183,7 @@ public class RouterGuardTests : RendererTest
         router.Navigate("/todos/1");
         var refuse = true;
         var kinds = new List<NavigationKind>();
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             kinds.Add(nav.Kind);
             return Allow(!refuse);
@@ -212,7 +212,7 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(Shell), "#app");
         router.Navigate("/todos");
         history.Back();
-        router.BeforeNavigate((_, _) => Allow(false));
+        router.BeforeNavigate(_ => Allow(false));
 
         history.Forward();
 
@@ -227,7 +227,7 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(Shell), "#app");
         router.Navigate("/todos");
         var answer = new TaskCompletionSource<bool>();
-        router.BeforeNavigate((_, _) => new ValueTask<bool>(answer.Task));
+        router.BeforeNavigate(_ => new ValueTask<bool>(answer.Task));
 
         history.Back();
         Assert.Equal("/", history.Path);                       // the browser has moved...
@@ -247,7 +247,7 @@ public class RouterGuardTests : RendererTest
         var plain = new PlainHistory("/todos");
         var r = Router.Install(plain);
         App.Mount(new Lambda(Shell), "#app");
-        r.BeforeNavigate((_, _) => Allow(false));
+        r.BeforeNavigate(_ => Allow(false));
 
         plain.Pop("/");
 
@@ -264,7 +264,7 @@ public class RouterGuardTests : RendererTest
             Route("/", () => H1("Home")),
             Route("/todos/{id}", p =>
             {
-                router.BeforeLeave((nav, _) =>
+                router.BeforeLeave(nav =>
                 {
                     asked.Add(p.Get("id") + " -> " + nav.To);
                     return Allow(true);
@@ -287,7 +287,7 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(() => Div(Routes(
             Route("/", () =>
             {
-                router.BeforeLeave((_, _) => Allow(!dirty.Peek()));
+                router.BeforeLeave(_ => Allow(!dirty.Peek()));
                 return H1("Editor");
             }),
             Route("/todos", () => H1("Todos"))))), "#app");
@@ -306,12 +306,12 @@ public class RouterGuardTests : RendererTest
         var asked = new List<string>();
         Node Settings()
         {
-            router.BeforeLeave((_, _) => { asked.Add("layout"); return Allow(true); });
+            router.BeforeLeave(_ => { asked.Add("layout"); return Allow(true); });
             return Section(Routes(
                 Route("/", () => P("Overview")),
                 Route("/profile", () =>
                 {
-                    router.BeforeLeave((_, _) => { asked.Add("profile"); return Allow(true); });
+                    router.BeforeLeave(_ => { asked.Add("profile"); return Allow(true); });
                     return P("Profile");
                 })));
         }
@@ -340,11 +340,11 @@ public class RouterGuardTests : RendererTest
     public void Leave_guards_run_before_app_wide_guards()
     {
         var order = new List<string>();
-        router.BeforeNavigate((_, _) => { order.Add("app"); return Allow(true); });
+        router.BeforeNavigate(_ => { order.Add("app"); return Allow(true); });
         App.Mount(new Lambda(() => Div(Routes(
             Route("/", () =>
             {
-                router.BeforeLeave((_, _) => { order.Add("page"); return Allow(true); });
+                router.BeforeLeave(_ => { order.Add("page"); return Allow(true); });
                 return H1("Home");
             }),
             Route("/todos", () => H1("Todos"))))), "#app");
@@ -361,7 +361,7 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(() => Div(Routes(
             Route("/", () =>
             {
-                router.BeforeLeave((_, _) => { asked++; return Allow(true); });
+                router.BeforeLeave(_ => { asked++; return Allow(true); });
                 return H1("Home");
             }),
             Route("/todos", () => H1("Todos")),
@@ -381,11 +381,11 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(() => Div(
             new Show(() => show.Value, () => new Lambda(() =>
             {
-                router.BeforeNavigate((_, _) => { asked.Add("component"); return Allow(true); });
+                router.BeforeNavigate(_ => { asked.Add("component"); return Allow(true); });
                 return P("guarded");
             }).Render()),
             Shell())), "#app");
-        var registration = router.BeforeNavigate((_, _) => { asked.Add("disposable"); return Allow(true); });
+        var registration = router.BeforeNavigate(_ => { asked.Add("disposable"); return Allow(true); });
 
         router.Navigate("/todos");
         show.Value = false;
@@ -398,7 +398,7 @@ public class RouterGuardTests : RendererTest
     [Fact]
     public void BeforeLeave_outside_a_page_throws()
     {
-        Assert.Throws<InvalidOperationException>(() => router.BeforeLeave((_, _) => Allow(true)));
+        Assert.Throws<InvalidOperationException>(() => router.BeforeLeave(_ => Allow(true)));
     }
 
     [Fact]
@@ -406,7 +406,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var fail = true;
-        router.BeforeNavigate((_, _) => fail ? throw new InvalidOperationException("boom") : Allow(true));
+        router.BeforeNavigate(_ => fail ? throw new InvalidOperationException("boom") : Allow(true));
 
         Assert.Throws<InvalidOperationException>(() => router.Navigate("/todos"));
         Assert.Equal("/", history.Path);
@@ -433,7 +433,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var ran = new List<string>();
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             ran.Add("first " + nav.To);
             if (nav.To == "/todos/9")
@@ -443,7 +443,7 @@ public class RouterGuardTests : RendererTest
 
             return Allow(true);
         });
-        router.BeforeNavigate((nav, _) => { ran.Add("second " + nav.To); return Allow(true); });
+        router.BeforeNavigate(nav => { ran.Add("second " + nav.To); return Allow(true); });
 
         router.Navigate("/todos/9");
 
@@ -459,7 +459,7 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(Shell), "#app");
         var answer = new TaskCompletionSource<bool>();
         NavigationRequest? waiting = null;
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             if (nav.To != "/todos/1")
             {
@@ -484,7 +484,7 @@ public class RouterGuardTests : RendererTest
         App.Mount(new Lambda(Shell), "#app");
         router.Navigate("/todos");
         router.Navigate("/todos/1");
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             if (nav.Kind == NavigationKind.Traverse)
             {
@@ -508,7 +508,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         router.Navigate("/todos");
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             nav.Redirect(nav.From);
             return Allow(true);
@@ -528,7 +528,7 @@ public class RouterGuardTests : RendererTest
         Assert.True(await router.NavigateAsync("/todos"));       // already there
 
         var refuse = true;
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             if (nav.To == "/redirected")
             {
@@ -549,7 +549,7 @@ public class RouterGuardTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var answers = new List<TaskCompletionSource<bool>>();
-        router.BeforeNavigate((_, _) =>
+        router.BeforeNavigate(_ =>
         {
             var answer = new TaskCompletionSource<bool>();
             answers.Add(answer);

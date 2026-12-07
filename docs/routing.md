@@ -51,6 +51,68 @@ private static Node SettingsLayout() =>
 Links and `Navigate` always take full app paths (`/settings/profile`), not paths relative to
 the prefix.
 
+### Declaring children with their parent
+
+A prefix route can also declare its nested routes itself. The layout renders them with `Routes()`
+(no arguments, or only a not-found function):
+
+```csharp
+Routes(
+    Route("/", Home),
+    Route("/settings/*", SettingsLayout, children: [
+        Route("/", () => P("Choose a section")),
+        Route("/profile", () => new ProfilePage().Render(), name: "profile"),
+        Route("/billing", () => new BillingPage().Render(), name: "billing", meta: new Access("owner")),
+    ]));
+
+private static Node SettingsLayout() =>
+    Div(Nav(…), Routes(() => P("No such setting")));
+```
+
+The page builds the same way. The difference is that the router knows the whole table before any
+page is built, so [names](#route-names) and a guard's `nav.ToMatch` work for nested routes at any
+time. Routes in a layout's own `Routes(...)` are known only once that layout has been shown.
+
+### Routes that change: permissions and modules
+
+`Routes` and `children:` also take a function returning the table. It is read like any reactive
+value, so when it returns another list, the path is matched again:
+
+```csharp
+static readonly Route Home = Route("/", HomePage);
+static readonly Route Admin = Route("/admin/*", AdminLayout, name: "admin", children: [ … ]);
+
+Routes(() => user.Value.IsAdmin ? [Home, Admin] : [Home], notFound: () => user.Value.Loading ? Spinner() : NotFound());
+```
+
+- Create the `Route` objects once (fields, as above) and return the same objects each time. A page
+  whose route is still in the list, with the same parameters, is kept.
+- A deep link to `/admin` that showed the not-found page switches to the admin page as soon as the
+  permission arrives; after signing out, the page falls back to not-found.
+- A change of table isn't a navigation: the URL stays and guards don't run. Ask about unsaved changes
+  in the app's own sign-out flow.
+- Hiding routes is for the user's convenience, not security: the server must still check every request.
+- When the routes are fixed and only access varies, a guard reading `meta` is simpler (see
+  [Navigation guards](#navigation-guards)).
+
+## Route names
+
+Give a route a `name` and build its path with `PathFor`, so links don't repeat path strings:
+
+```csharp
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), name: "user")
+
+Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
+```
+
+- Values are encoded; a catch-all (`{*path}`) keeps its slashes. A missing value, a value for a
+  parameter the route doesn't have, or an unknown name throws.
+- A nested route's path includes its parents' patterns (`PathFor("billing")` gives `/settings/billing`)
+  when it is declared with `children:`. In a reactive children list, from when it's first in the list.
+- `Router.Current!.HasRoute("admin")` is true while the route is in its table, and reactive, so a
+  menu can show a link only while its route exists.
+- The latest route created with a name owns it.
+
 ## Route parameters
 
 `RouteParams` (the `p` above):
@@ -110,7 +172,7 @@ Guards run before a navigation and can allow it, refuse it or send it elsewhere:
 
 ```csharp
 // App-wide, for example an access check:
-Router.Current!.BeforeNavigate((nav, ct) =>
+Router.Current!.BeforeNavigate(nav =>
 {
     if (!auth.IsSignedIn && nav.To != "/login")
     {
@@ -121,8 +183,8 @@ Router.Current!.BeforeNavigate((nav, ct) =>
 });
 
 // Per page, while building it:
-Router.Current!.BeforeLeave(async (nav, ct) =>
-    !form.IsDirty || await dialog.Confirm("Discard your changes?", ct));
+Router.Current!.BeforeLeave(async nav =>
+    !form.IsDirty || await dialog.Confirm("Discard your changes?", nav.CancellationToken));
 ```
 
 - `nav` has `From`, `To` (app paths with query and hash) and `Kind`: `Push`, `Replace`, `Reload`
@@ -136,7 +198,8 @@ Router.Current!.BeforeLeave(async (nav, ct) =>
   again. It pushes a history entry if the original would have, and replaces the entry otherwise.
 - **Synchronous when possible:** when every guard returns a completed `ValueTask`, the navigation
   happens at once. Otherwise it happens when the last guard answers. A newer navigation cancels the
-  token of one that is waiting, and the older answer is ignored.
+  `nav.CancellationToken` of one that is waiting, and the older answer is ignored. Read the token only
+  in guards that need it: it is created on first read, and apps that never read it are smaller.
 - **Back and forward:** the browser has already changed the URL. If a guard refuses, the router
   steps back to the entry it came from, so the history stays intact.
 - **`NavigateAsync`** tells whether a navigation happened: `true` once it's done, `false` when a guard
@@ -171,6 +234,20 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
 - **`meta`:** any object the app chooses. `Router.Current!.Match` is a signal with the shown routes,
   outermost first, each with `Route` (and its `Title` and `Meta`) and `Params`. The not-found page
   has no entry.
+- **In a guard**, `nav.ToMatch` lists the routes the target matches, outermost first, before any page
+  is built, so an access rule can redirect:
+
+  ```csharp
+  router.BeforeNavigate(nav =>
+  {
+      foreach (var m in nav.ToMatch)
+      {
+          if (m.Route.Meta is Access a && !user.Has(a.Role)) nav.Redirect("/login");
+      }
+
+      return new(true);
+  });
+  ```
 
 ## Warning before the tab closes
 

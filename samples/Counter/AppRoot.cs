@@ -27,9 +27,9 @@ public sealed class AppRoot : Component
                     NavLink("/greet/world", "active", "Greet"))),
             Routes(
                 NotFound,
-                Route("/", Home),
-                Route("/counter", () => new CounterView().Render()),
-                Route("/todos", () => new TodoList().Render()),
+                Route("/", Home, title: "NetWasm.UI – Counter"),
+                Route("/counter", () => new CounterView().Render(), title: "NetWasm.UI – Counter page"),
+                Route("/todos", () => new TodoList().Render(), title: "NetWasm.UI – Todos"),
                 Route("/components", () => new ComponentsPage().Render()),
                 Route("/signup", () => new SignupPage().Render()),
                 Route("/settings/*", Settings),

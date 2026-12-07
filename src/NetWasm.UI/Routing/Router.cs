@@ -150,17 +150,33 @@ public sealed class Router
     /// <see cref="RouteLevel.Page"/> rebuilds the deepest shown page and keeps the layouts around it;
     /// <see cref="RouteLevel.All"/> rebuilds from the outermost <see cref="Routes"/>.
     /// </param>
-    public void Reload(RouteLevel level = RouteLevel.Page) =>
-        _ = Pipeline().Start(path.Peek(), NavigationKind.Reload, level);
+    public void Reload(RouteLevel level = RouteLevel.Page)
+    {
+        if (start is not null)
+        {
+            _ = start(path.Peek(), NavigationKind.Reload, level);
+            return;
+        }
+
+        // Without guards there's nothing to ask: rebuild at once, without the guard code.
+        var rebuild = new List<Routes>();
+        if ((level == RouteLevel.All ? Root : Deepest()) is { IsLive: true } target)
+        {
+            rebuild.Add(target);
+        }
+
+        var current = path.Peek();
+        Commit(new NavigationRequest(current, current, NavigationKind.Reload), rebuild);
+    }
 
     /// <summary>
     /// Adds an app-wide guard that runs before every navigation, including back and forward and reloads.
     /// Return false to stay on the current page, or call <see cref="NavigationRequest.Redirect"/> to go
-    /// somewhere else. The token is cancelled when a newer navigation starts. Guards run in the order they
+    /// somewhere else. An async guard can watch <see cref="NavigationRequest.CancellationToken"/>, cancelled when a newer navigation starts. Guards run in the order they
     /// were added, after the leave guards of the pages being left; the first refusal stops the rest.
     /// </summary>
     /// <returns>Disposing it removes the guard. Added while building, it is also removed with the component.</returns>
-    public IDisposable BeforeNavigate(Func<NavigationRequest, CancellationToken, ValueTask<bool>> guard) =>
+    public IDisposable BeforeNavigate(Func<NavigationRequest, ValueTask<bool>> guard) =>
         Pipeline().Add(guard, null);
 
     /// <summary>
@@ -170,7 +186,7 @@ public sealed class Router
     /// doesn't run it. Must be called while building inside a page.
     /// </summary>
     /// <returns>Disposing it removes the guard. It is also removed with the component that added it.</returns>
-    public IDisposable BeforeLeave(Func<NavigationRequest, CancellationToken, ValueTask<bool>> guard)
+    public IDisposable BeforeLeave(Func<NavigationRequest, ValueTask<bool>> guard)
     {
         var scope = Scope.Current;
         if (scope is null || !scope.TryGetContext(Routes.PageKey, out var page))
@@ -238,6 +254,130 @@ public sealed class Router
             return list;
         });
     });
+
+    /// <summary>
+    /// The app path of the route named <paramref name="name"/>, with its parameters filled in and encoded:
+    /// <c>PathFor("user", ("id", "42"))</c> gives <c>/users/42</c>. Nested routes include their parents' patterns.
+    /// Pass the result to <see cref="Navigate(string, bool)"/> or <c>Link</c>.
+    /// </summary>
+    /// <remarks>
+    /// Routes declared with <c>children:</c> know their parents from the start; in a reactive children list, from
+    /// when they are first in the list. A route in a layout's own
+    /// <see cref="Routes"/> learns its parent only when that layout is first shown; until then its pattern is taken as
+    /// a top-level one. Declare nested routes with <c>children:</c> to name them.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">No route has that name.</exception>
+    /// <exception cref="ArgumentException">A parameter has no value, or a value names no parameter.</exception>
+    public string PathFor(string name, params (string Name, string Value)[] values)
+    {
+        var route = RouteNames.Find(name) ?? throw new InvalidOperationException($"No route is named '{name}'.");
+        var chain = new List<Route>();
+        for (var r = route; r is not null; r = r.Parent)
+        {
+            chain.Add(r);
+        }
+
+        var sb = new System.Text.StringBuilder();
+        var used = new bool[values.Length];
+        for (var i = chain.Count - 1; i >= 0; i--)
+        {
+            chain[i].Pattern.AppendPath(sb, values, used, name);
+        }
+
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (!used[v])
+            {
+                throw new ArgumentException($"Route '{name}' has no parameter '{values[v].Name}'.", nameof(values));
+            }
+        }
+
+        return sb.Length == 0 ? "/" : sb.ToString();
+    }
+
+    /// <summary>
+    /// True when a route named <paramref name="name"/> exists and is in its table now. A route in a layout's own
+    /// <see cref="Routes"/> counts only once that layout has been shown; declare it with <c>children:</c> instead.
+    /// Reactive: with tables that
+    /// change (<see cref="Routes(Func{IReadOnlyList{Route}}, Func{Node}?)"/> or reactive <c>children:</c>), reading it
+    /// in an effect or template tracks those tables, so a menu can show a link only while its route exists.
+    /// </summary>
+    public bool HasRoute(string name)
+    {
+        var route = RouteNames.Find(name);
+        if (route is null)
+        {
+            return false;
+        }
+
+        for (var r = route; r is not null; r = r.Parent)
+        {
+            IReadOnlyList<Route>? table = null;
+            if (r.Parent is { Children: { } children })
+            {
+                table = children();
+            }
+            else if (r.Parent is null && Root is { IsLive: true } root)
+            {
+                // Without a known parent the route must be in the outermost table. One that isn't is in a reactive
+                // children list it's not in now, or in a layout's own Routes not shown yet.
+                table = root.Table();
+            }
+
+            if (table is not null && !Contains(table, r))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The routes <paramref name="target"/> matches, outermost first, as far as they are known: through the shown
+    /// tables and declared <c>children:</c>, and through a layout's own <see cref="Routes"/> while it's shown.
+    /// </summary>
+    internal IReadOnlyList<RouteMatch> MatchOf(string target)
+    {
+        var list = new List<RouteMatch>();
+        var level = Root is { IsLive: true } root ? root : null;
+        var table = level?.Table();
+        var input = target;
+        while (table is not null)
+        {
+            var route = Routes.Match(table, input, out var parameters, out var rest);
+            if (route is null)
+            {
+                break;
+            }
+
+            list.Add(new RouteMatch(route, parameters));
+            if (!route.Pattern.IsPrefix)
+            {
+                break;
+            }
+
+            input = rest;
+            var inner = level is not null && level.ShownRoute == route && level.Inner is { IsLive: true } i ? i : null;
+            table = route.Children?.Invoke() ?? inner?.Table();
+            level = inner;
+        }
+
+        return list;
+    }
+
+    private static bool Contains(IReadOnlyList<Route> table, Route route)
+    {
+        for (var i = 0; i < table.Count; i++)
+        {
+            if (table[i] == route)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     internal string PeekPath() => path.Peek();
 

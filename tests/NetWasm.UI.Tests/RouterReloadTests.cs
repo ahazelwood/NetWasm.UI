@@ -92,7 +92,7 @@ public class RouterReloadTests : RendererTest
         router.Navigate("/todos");
         var seen = new List<string>();
         var refuse = true;
-        router.BeforeNavigate((nav, _) =>
+        router.BeforeNavigate(nav =>
         {
             seen.Add($"{nav.Kind} {nav.From} -> {nav.To}");
             return Allow(!refuse);
@@ -114,10 +114,10 @@ public class RouterReloadTests : RendererTest
         App.Mount(new Lambda(() => Div(Routes(
             Route("/settings/*", () =>
             {
-                router.BeforeLeave((_, _) => { asked.Add("layout"); return Allow(true); });
+                router.BeforeLeave(_ => { asked.Add("layout"); return Allow(true); });
                 return Section(Routes(Route("/profile", () =>
                 {
-                    router.BeforeLeave((nav, _) => { asked.Add("profile " + nav.Kind); return Allow(true); });
+                    router.BeforeLeave(nav => { asked.Add("profile " + nav.Kind); return Allow(true); });
                     return P("Profile");
                 })));
             })))), "#app");
@@ -149,7 +149,7 @@ public class RouterReloadTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
         var kinds = new List<NavigationKind>();
-        router.BeforeNavigate((nav, _) => { kinds.Add(nav.Kind); return Allow(true); });
+        router.BeforeNavigate(nav => { kinds.Add(nav.Kind); return Allow(true); });
         router.Navigate("/alerts");
 
         router.Navigate("/alerts");

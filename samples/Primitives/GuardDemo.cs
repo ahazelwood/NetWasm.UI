@@ -41,7 +41,7 @@ public sealed class GuardDemo : Component
         var asking = new Signal<TaskCompletionSource<bool>?>(null);
         var router = Router.Current!;
 
-        router.BeforeLeave((_, ct) =>
+        router.BeforeLeave(nav =>
         {
             if (!dirty.Peek())
             {
@@ -49,7 +49,7 @@ public sealed class GuardDemo : Component
             }
 
             var answer = new TaskCompletionSource<bool>();
-            ct.Register(() => answer.TrySetResult(false));
+            nav.CancellationToken.Register(() => answer.TrySetResult(false));
             asking.Value = answer;
             return new ValueTask<bool>(answer.Task);
         });

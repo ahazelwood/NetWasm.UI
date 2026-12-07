@@ -496,17 +496,35 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());
 
-    /// <summary>A route with a title, metadata or same-link behaviour; see <see cref="Routing.Route(string, Func{Routing.RouteParams, Node}, string?, object?, Routing.SameLink)"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
-        new(pattern, render, title, meta, sameLink);
+    /// <summary>A route with a name, title, metadata, same-link behaviour or children; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null) =>
+        new(pattern, render, name, title, meta, sameLink, children);
 
-    /// <summary>A route with a title, metadata or same-link behaviour; see <see cref="Routing.Route(string, Func{Routing.RouteParams, Node}, string?, object?, Routing.SameLink)"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
-        new(pattern, _ => render(), title, meta, sameLink);
+    /// <summary>A route with a name, title, metadata, same-link behaviour or children; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null) =>
+        new(pattern, _ => render(), name, title, meta, sameLink, children);
 
-    /// <summary>Renders the first matching route; <paramref name="notFound"/> when none matches.</summary>
-    public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) => new(routes, notFound);
-    public static Routing.Routes Routes(params Routing.Route[] routes) => new(routes);
+    /// <summary>A route whose nested routes can change, for example with the user's permissions; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
+        new(pattern, render, children, name, title, meta, sameLink);
+
+    /// <summary>A route whose nested routes can change, for example with the user's permissions; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
+        new(pattern, _ => render(), children, name, title, meta, sameLink);
+
+    /// <summary>
+    /// Renders the first matching route; <paramref name="notFound"/> when none matches. With no routes, renders the
+    /// children declared on the route whose page this is in.
+    /// </summary>
+    public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) =>
+        routes.Length == 0 ? Routing.Routes.ChildrenOfCurrent(notFound) : new(routes, notFound);
+
+    /// <summary>Renders the first matching route. With no routes, renders the children declared on the route whose page this is in.</summary>
+    public static Routing.Routes Routes(params Routing.Route[] routes) =>
+        routes.Length == 0 ? Routing.Routes.ChildrenOfCurrent(null) : new(routes);
+
+    /// <summary>Renders the first matching route of a table that can change; see <see cref="Routing.Routes(Func{IReadOnlyList{Routing.Route}}, Func{Node}?)"/>.</summary>
+    public static Routing.Routes Routes(Func<IReadOnlyList<Routing.Route>> routes, Func<Node>? notFound = null) => new(routes, notFound);
 
     /// <summary>Spreads a content array (e.g. from <see cref="Bind(Signal{string})"/>) into an element.</summary>
     public static Content Spread(params Content[] content) => Content.Of(new SpreadContent(content));

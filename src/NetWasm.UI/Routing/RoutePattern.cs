@@ -203,6 +203,61 @@ public sealed class RoutePattern
         return true;
     }
 
+    /// <summary>
+    /// Appends this pattern's path to <paramref name="sb"/> with each parameter taken from <paramref name="values"/>
+    /// and encoded (a catch-all keeps its slashes). A prefix pattern's <c>/*</c> is left out. Marks the values used.
+    /// </summary>
+    internal void AppendPath(System.Text.StringBuilder sb, (string Name, string Value)[] values, bool[] used, string routeName)
+    {
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var name = paramNames[i];
+            if (name is null)
+            {
+                sb.Append('/').Append(segments[i]);
+                continue;
+            }
+
+            var found = -1;
+            for (var v = 0; v < values.Length; v++)
+            {
+                if (values[v].Name == name)
+                {
+                    found = v;
+                    break;
+                }
+            }
+
+            if (found < 0)
+            {
+                throw new ArgumentException($"Route '{routeName}' needs a value for '{name}'.", nameof(values));
+            }
+
+            used[found] = true;
+            var value = values[found].Value;
+            if (catchAll && i == segments.Length - 1)
+            {
+                var start = 0;
+                for (var c = 0; c <= value.Length; c++)
+                {
+                    if (c == value.Length || value[c] == '/')
+                    {
+                        if (c > start)
+                        {
+                            sb.Append('/').Append(Url.Encode(value.Substring(start, c - start)));
+                        }
+
+                        start = c + 1;
+                    }
+                }
+            }
+            else
+            {
+                sb.Append('/').Append(Url.Encode(value));
+            }
+        }
+    }
+
     private static string StripQuery(string path)
     {
         var end = path.Length;
