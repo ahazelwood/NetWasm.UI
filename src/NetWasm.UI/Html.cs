@@ -401,7 +401,8 @@ public static class Html
     /// <summary>
     /// Applies attributes and listeners (e.g. a component's <see cref="Component.Attributes"/>) in order, later
     /// ones winning. <c>class</c> and <c>style</c> are joined with <paramref name="baseClass"/>/<paramref name="baseStyle"/>
-    /// and with each other instead of replacing them. Nested splats are flattened; <c>null</c> applies nothing.
+    /// and with each other instead of replacing them; the base values are applied even when the attributes have no
+    /// <c>class</c> or <c>style</c>. Nested splats are flattened; <c>null</c> attributes apply only the base values.
     /// </summary>
     public static Content Splat(Content[]? attributes, string? baseClass = null, string? baseStyle = null) =>
         Content.Of(new UI.Splat(attributes, baseClass, baseStyle));

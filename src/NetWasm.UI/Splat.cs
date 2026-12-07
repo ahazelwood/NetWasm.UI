@@ -28,15 +28,16 @@ internal sealed class Splat : IContent
         List<Attr>? styles = null;
         ApplyItems(parent, items, ref classes, ref styles);
 
-        // The element's own class/style is already in the DOM; it only needs rewriting when the splat adds to it.
-        if (baseClass is not null)
+        // Always written: hand-written code may not have put the base value on the element itself, and rewriting the
+        // value a template already put in the markup is harmless.
+        if (!string.IsNullOrEmpty(baseClass))
         {
-            classes?.Insert(0, Attr.Static("class", baseClass));
+            (classes ??= new()).Insert(0, Attr.Static("class", baseClass!));
         }
 
-        if (baseStyle is not null)
+        if (!string.IsNullOrEmpty(baseStyle))
         {
-            styles?.Insert(0, Attr.Static("style", baseStyle));
+            (styles ??= new()).Insert(0, Attr.Static("style", baseStyle!));
         }
 
         Merge(parent, "class", ' ', classes);
