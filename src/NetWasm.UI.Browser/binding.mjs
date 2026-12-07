@@ -6,8 +6,8 @@
 // (BrowserDomHost's IBindingHost, through the import below), so an app that doesn't bind carries none of it, and its
 // events and selects behave as they did before model binding.
 
+// Input flags this module sets; files.mjs sets 4 and 8.
 const IN_COMPOSING = 1, IN_VALUES = 2;
-const encoder = new TextEncoder();
 
 // The value last set on a <select>, and the set of values selected in a <select multiple>. Set before the options
 // exist, the browser drops them, so they are applied again at the end of a batch that adds or changes an option; a
@@ -43,7 +43,7 @@ function touch(n) {
 globalThis[Symbol.for("nwui.binding")] = {
   // The binding part of an event's payload, or null when there is none: `value`, the value to send in place of the one
   // dom.mjs read (undefined to keep it), `flags`, the input flags (composing, hasValues), and `values`, the selection of
-  // a <select multiple> as UTF-8 bytes, or null. dom.mjs writes them after the extended fields, with the files. `reads`
+  // a <select multiple>, or null. dom.mjs writes them after the extended fields, with the files. `reads`
   // is whether dom.mjs read the target's value for this event type.
   input(e, t, reads) {
     let flags = e.isComposing === true ? IN_COMPOSING : 0, values = null, value;
@@ -59,7 +59,7 @@ globalThis[Symbol.for("nwui.binding")] = {
         if (t.multiple) {
           const picked = Array.from(t.selectedOptions, o => o.value);
           if (SELECTED in t) t[SELECTED] = new Set(picked);
-          values = picked.map(v => encoder.encode(v));
+          values = picked;
           flags |= IN_VALUES;
         }
       }

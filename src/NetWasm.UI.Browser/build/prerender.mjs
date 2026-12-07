@@ -398,8 +398,6 @@ function createPrerenderHost({ path, base }) {
           for (let id = first; id < end; id++) nodes.delete(id);
           break;
         }
-        // ReleaseFile and KeepFile: no files while prerendering.
-        case 33: case 34: r.i32(); break;
         default:
           throw new Error(`NetWasm.UI prerender: unknown opcode ${op}`);
       }

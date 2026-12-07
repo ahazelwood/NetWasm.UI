@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, ITransferStateSource, IBindingHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, ITransferStateSource, IBindingHost, IFileHost
 {
     private const string Module = "nwui.dom";
 
@@ -20,6 +20,16 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
 
     [JSImport("useBinding", BindingModule)]
     private static extern void UseBindingJs();
+
+    // File support (files.mjs). Only these two calls import from it, and only an app that reads files reaches them, so
+    // the build bundles the module into such apps only (see IFileHost).
+    private const string FilesModule = "nwui.files";
+
+    [JSImport("keepFile", FilesModule)]
+    private static extern void KeepFileJs(int fileId);
+
+    [JSImport("releaseFile", FilesModule)]
+    private static extern void ReleaseFileJs(int fileId);
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
@@ -74,6 +84,10 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
     public void ApplyBatch(ReadOnlySpan<byte> ops) => ApplyBatchJs(ops);
 
     void IBindingHost.UseBinding() => UseBindingJs();
+
+    void IFileHost.KeepFile(int fileId) => KeepFileJs(fileId);
+
+    void IFileHost.ReleaseFile(int fileId) => ReleaseFileJs(fileId);
 
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()

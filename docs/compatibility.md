@@ -85,7 +85,7 @@ in review. See [CONTRIBUTING.md](../CONTRIBUTING.md#public-api).
 These are not part of the public API and may change in any release:
 
 - the binary batch format between the renderer and `dom.mjs`;
-- the `nwui.dom` import functions;
+- the `nwui.dom` and `nwui.files` import functions;
 - the code the `.nwui` generator emits.
 
 Do not depend on them. Use `createDomHost` and the documented options.

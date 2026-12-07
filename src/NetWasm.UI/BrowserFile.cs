@@ -89,10 +89,7 @@ public sealed class BrowserFile
         }
 
         released = true;
-
-        // In a batch, so the op reaches the host now when called from app code, or with the batch it is part of.
-        var id = Id;
-        Scheduler.Batch(() => Renderer.ReleaseFile(id));
+        Renderer.ReleaseFile(Id);
     }
 
     /// <summary>
@@ -109,21 +106,18 @@ public sealed class BrowserFile
             return;
         }
 
-        Scheduler.Batch(() =>
+        foreach (var file in files)
         {
-            foreach (var file in files)
+            if (file.Id != 0)
             {
-                if (file.Id != 0)
-                {
-                    file.kept = true;
-                    Renderer.KeepFile(file.Id);
-                    owner?.Register(new Releaser(file));
-                }
+                file.kept = true;
+                Renderer.KeepFile(file.Id);
+                owner?.Register(new Releaser(file));
             }
-        });
+        }
     }
 
-    // Each decoded file holds one reference in the host's table (dom.mjs counts them), so each is released once, by
+    // Each decoded file holds one reference in the host's table (files.mjs counts them), so each is released once, by
     // its scope or by Release, whichever comes first.
     private sealed class Releaser(BrowserFile file) : IDisposable
     {

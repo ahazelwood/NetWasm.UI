@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, IFileHost
 {
     public sealed class FakeNode
     {
@@ -131,12 +131,24 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
     public FakeNode Document { get; } = new() { Id = 0, Kind = "element", Tag = "body" };
     public List<(string Op, string Detail)> Log { get; } = new();
 
-    /// <summary>The ids of the browser files the app released (Op.ReleaseFile), in order; see <see cref="BrowserFile"/>.</summary>
+    /// <summary>The ids of the browser files the app released (IFileHost.ReleaseFile), in order; see <see cref="BrowserFile"/>.</summary>
     public List<int> ReleasedFiles { get; } = new();
 
-    /// <summary>The ids of the browser files the app kept (Op.KeepFile: it read them from an event), in order.</summary>
+    /// <summary>The ids of the browser files the app kept (IFileHost.KeepFile: it read them from an event), in order.</summary>
     public List<int> KeptFiles { get; } = new();
     public int BatchCount { get; private set; }
+
+    void IFileHost.KeepFile(int fileId)
+    {
+        KeptFiles.Add(fileId);
+        Log.Add(("KeepFile", $"{fileId}"));
+    }
+
+    void IFileHost.ReleaseFile(int fileId)
+    {
+        ReleasedFiles.Add(fileId);
+        Log.Add(("ReleaseFile", $"{fileId}"));
+    }
 
     /// <summary>Document/window listeners by handler id.</summary>
     public Dictionary<int, (GlobalTarget Target, string Event, byte Flags, int WithinId)> GlobalListeners { get; } = new();
@@ -405,20 +417,6 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
 
                     siblings.RemoveRange(from, to - from);
                     Log.Add(("RemoveRange", $"{first.Id}..{end.Id}"));
-                    break;
-                }
-                case Op.ReleaseFile:
-                {
-                    var fileId = ReadInt(ops, ref pos);
-                    ReleasedFiles.Add(fileId);
-                    Log.Add(("ReleaseFile", $"{fileId}"));
-                    break;
-                }
-                case Op.KeepFile:
-                {
-                    var fileId = ReadInt(ops, ref pos);
-                    KeptFiles.Add(fileId);
-                    Log.Add(("KeepFile", $"{fileId}"));
                     break;
                 }
                 case Op.Release:

@@ -67,6 +67,12 @@ An app that uses model binding (`BindSelect`, `BindMultiple`, `BindText`, `DomEv
 instance as `{ "nwui.dom": host, "nwui.binding": binding }`; the instances share it. Without it, bound selects aren't
 applied again when their options arrive, and events report no composition, selection or contenteditable text.
 
+An app that reads files (`@bind` on a file input, `DomEvent.Files`, `DropZone`) also imports
+`nwui.files`. Copy `$(NetWasmUIFilesModulePath)` (`files.mjs`) next to `dom.mjs`, import it once
+on the page (`import * as files from "/nwui/files.mjs";`), and pass it to each instance as
+`{ "nwui.dom": host, "nwui.files": files }`; the instances share it. Without it, events report no
+files.
+
 ## `createDomHost` options
 
 | Option | Default | Meaning |

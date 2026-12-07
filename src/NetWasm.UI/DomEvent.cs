@@ -225,7 +225,11 @@ public readonly struct DomEvent
     /// and keeps the ones read then for the scope of the handler (see <see cref="BrowserFile"/>). Files read later
     /// still have their details, but the browser has let them go.
     /// </remarks>
-    public IReadOnlyList<BrowserFile> Files { get => files?.Read() ?? Array.Empty<BrowserFile>(); init => files = new EventFiles(value); }
+    public IReadOnlyList<BrowserFile> Files
+    {
+        get => files?.Read() ?? Array.Empty<BrowserFile>();
+        init => files = new EventFiles(value) { Cut = files?.Cut ?? false };
+    }
 
     // Decoded on first read, so an app that never reads files carries no file decoding.
     private readonly EventFiles? files;
@@ -244,7 +248,11 @@ public readonly struct DomEvent
     /// True when a dropped folder held more files than the browser reads from one drop (10,000): <see cref="Files"/>
     /// has the first of them only, so a drop zone can tell the user.
     /// </summary>
-    public bool FilesCut { get; internal init; }
+    public bool FilesCut
+    {
+        get => files?.Cut ?? false;
+        internal init => (files ??= new EventFiles(null)).Cut = value;
+    }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
@@ -278,7 +286,6 @@ public readonly struct DomEvent
         string newState = string.Empty, pointerType = string.Empty;
         InputData? input = null;
         EventFiles? files = null;
-        var filesCut = false;
         if (pos < payload.Length)
         {
             targetId = ReadInt(payload, ref pos);
@@ -298,12 +305,10 @@ public readonly struct DomEvent
                     input = new InputData { Payload = payload, At = pos, NewState = newState };
                 }
 
-                filesCut = (inputFlags & FilesCutFlag) != 0;
-
                 // The files come after the values. Both are read from here when the app asks for them.
                 if ((inputFlags & FilesFlag) != 0)
                 {
-                    files = new EventFiles(payload, pos);
+                    files = new EventFiles(payload, pos) { Cut = (inputFlags & FilesCutFlag) != 0 };
                 }
             }
         }
@@ -324,7 +329,6 @@ public readonly struct DomEvent
             State = (object?)input ?? (newState.Length > 0 ? newState : null),
             PointerType = pointerType,
             FileSource = files,
-            FilesCut = filesCut,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
         };
@@ -507,6 +511,9 @@ public readonly struct DomEvent
         }
 
         public EventFiles(IReadOnlyList<BrowserFile>? list) => this.list = list ?? Array.Empty<BrowserFile>();
+
+        // DomEvent.FilesCut: a dropped folder had more files than were read.
+        public bool Cut { get; set; }
 
         public IReadOnlyList<BrowserFile> Read()
         {
