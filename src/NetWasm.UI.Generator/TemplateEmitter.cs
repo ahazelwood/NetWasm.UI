@@ -872,16 +872,36 @@ internal sealed class TemplateEmitter
                 {
                     Sep();
                     var radioValue = RadioValue(el, a);
-                    sb.Append(H).Append("Spread(").Append(H).Append(radioValue is null ? "Bind(" : "BindRadio(");
+                    var options = BindOptionsOf(el);
+                    sb.Append(H).Append("Spread(");
+                    if (radioValue is not null)
+                    {
+                        // With options, the Binding radio binder: it takes them, and a fixed value of the bound type.
+                        sb.Append(options.Count == 0 ? H : "global::NetWasm.UI.Binding.").Append("BindRadio(");
+                    }
+                    else
+                    {
+                        sb.Append(R).Append(BinderFor(el)).Append('(');
+                    }
+
                     User(a.Code!);
                     if (radioValue is not null)
                     {
                         // Selecting the button writes its own value attribute, so read it from the same source.
-                        sb.Append(", () => ");
+                        sb.Append(options.Count == 0 ? ", () => " : ", ");
                         EmitStringValue(radioValue);
                     }
 
+                    EmitBindOptions(options);
                     sb.Append("))");
+                }
+                else if (a.Name.StartsWith("@bind:", System.StringComparison.Ordinal))
+                {
+                    // Emitted with the element's @bind; BindOptionsOf checks it.
+                    if (!el.Attributes.Exists(b => b.Name == "@bind"))
+                    {
+                        throw Structure($"'{a.Name}' needs '@bind' on the same element.", a.Start, a.Name.Length);
+                    }
                 }
                 else if (a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3)
                 {
@@ -893,7 +913,7 @@ internal sealed class TemplateEmitter
                 }
                 else
                 {
-                    throw Unsupported($"Unknown directive attribute '{a.Name}' (supported: @attributes, @bind, @ref, @key, @on<event>[:preventDefault|:stopPropagation|:capture|:passive]).", a.Start, a.Name.Length);
+                    throw Unsupported($"Unknown directive attribute '{a.Name}' (supported: @attributes, @bind[:event|:after|:debounce], @ref, @key, @on<event>[:preventDefault|:stopPropagation|:capture|:passive]).", a.Start, a.Name.Length);
                 }
 
                 continue;
@@ -1023,7 +1043,9 @@ internal sealed class TemplateEmitter
         return value;
     }
 
-    private static bool IsRadio(TAttribute type)
+    private static bool IsRadio(TAttribute type) => IsType(type, "radio");
+
+    private static bool IsType(TAttribute type, string name)
     {
         var text = new StringBuilder();
         foreach (var seg in type.Segments)
@@ -1032,7 +1054,134 @@ internal sealed class TemplateEmitter
         }
 
         // HTML attribute values for type are matched without regard to ASCII case.
-        return string.Equals(text.ToString().Trim(), "radio", System.StringComparison.OrdinalIgnoreCase);
+        return string.Equals(text.ToString().Trim(), name, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The <c>@bind:event</c>, <c>@bind:after</c> and <c>@bind:debounce</c> attributes of an element with <c>@bind</c>.
+    /// They become a <c>BindOptions</c>, so the element gets the binder that takes one.
+    /// </summary>
+    private static List<TAttribute> BindOptionsOf(TElement el)
+    {
+        var options = new List<TAttribute>();
+        foreach (var a in el.Attributes)
+        {
+            if (!a.Name.StartsWith("@bind:", System.StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var name = a.Name.Substring(6);
+            if (name == "format" || name == "culture")
+            {
+                throw Unsupported($"'{a.Name}' is reserved and not supported yet: numbers and dates are shown and read in one fixed form, whatever the culture.", a.Start, a.Name.Length);
+            }
+
+            if (name != "event" && name != "after" && name != "debounce")
+            {
+                throw Unsupported($"Unknown binding option '{a.Name}' (supported: @bind:event, @bind:after, @bind:debounce).", a.Start, a.Name.Length);
+            }
+
+            if (a.Code is null || a.Code.Code.Trim().Length == 0)
+            {
+                throw Parse($"'{a.Name}' needs a value, e.g. {a.Name}=\"{(name == "event" ? "change" : name == "after" ? "Save" : "300")}\".", a.Start, a.Name.Length);
+            }
+
+            foreach (var other in options)
+            {
+                if (other.Name == a.Name)
+                {
+                    throw Structure($"'{a.Name}' is given twice.", a.Start, a.Name.Length);
+                }
+            }
+
+            options.Add(a);
+        }
+
+        var evt = options.Find(o => o.Name == "@bind:event");
+        var debounce = options.Find(o => o.Name == "@bind:debounce");
+        if (evt is not null && debounce is not null && evt.Code!.Code.Trim().EndsWith("change", System.StringComparison.Ordinal))
+        {
+            throw Structure("'@bind:debounce' waits for typing to stop, so it can't be combined with '@bind:event=\"change\"', which writes only when the value is committed.", debounce.Start, debounce.Name.Length);
+        }
+
+        return options;
+    }
+
+    private void EmitBindOptions(List<TAttribute> options)
+    {
+        if (options.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append(", new global::NetWasm.UI.BindOptions { ");
+        var first = true;
+        foreach (var a in options)
+        {
+            if (!first)
+            {
+                sb.Append(", ");
+            }
+
+            first = false;
+            var name = a.Name.Substring(6);
+            if (name == "event")
+            {
+                // A DOM event name, written as text: "input" or "change" ("oninput" and "onchange" too, as in Razor).
+                var evt = a.Code!.Code.Trim();
+                if (evt.StartsWith("on", System.StringComparison.Ordinal))
+                {
+                    evt = evt.Substring(2);
+                }
+
+                if (evt != "input" && evt != "change")
+                {
+                    throw Unsupported($"'@bind:event' is \"input\" or \"change\", not \"{a.Code.Code.Trim()}\".", a.Start, a.Name.Length);
+                }
+
+                sb.Append("Event = ").Append(Literal(evt));
+            }
+            else
+            {
+                sb.Append(name == "after" ? "After = " : "Debounce = ");
+                User(a.Code!);
+            }
+        }
+
+        sb.Append(" }");
+    }
+
+    /// <summary>
+    /// The <c>TemplateRuntime</c> binder for <c>@bind</c> on this element (radio buttons aside): <c>BindMultiple</c>
+    /// on a <c>&lt;select multiple&gt;</c>, <c>BindSelect</c> on another <c>&lt;select&gt;</c>, <c>BindDate</c> and <c>BindTime</c> on date and time inputs with a literal
+    /// <c>type</c>, else <c>Bind</c>. Each has overloads for the signal or model the expression gives, and a
+    /// <c>Signal&lt;string&gt;</c> keeps binding the element's text as before.
+    /// </summary>
+    private static string BinderFor(TElement el)
+    {
+        foreach (var a in (el.Origin ?? el).Attributes)
+        {
+            if (el.Tag == "select" && a.Name == "multiple")
+            {
+                return "BindMultiple";
+            }
+
+            if (el.Tag == "input" && a.Name == "type" && a.HasValue && IsLiteral(a))
+            {
+                if (IsType(a, "date"))
+                {
+                    return "BindDate";
+                }
+
+                if (IsType(a, "time"))
+                {
+                    return "BindTime";
+                }
+            }
+        }
+
+        return el.Tag == "select" ? "BindSelect" : "Bind";
     }
 
     /// <summary>Emits an attribute's value as a non-null <c>string</c> expression.</summary>

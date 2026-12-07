@@ -208,7 +208,7 @@ async function render(a) {
   if (dom.batches === 0) throw new Error("the app rendered nothing");
   if (!dom.mount) throw new Error("the app did not mount");
 
-  return { selector: dom.mount.selector, html: dom.mount.nodes.map(serialize).join(""), title: globalThis.document.title || "" };
+  return { selector: dom.mount.selector, html: dom.mount.nodes.map(n => serialize(n)).join(""), title: globalThis.document.title || "" };
 }
 
 function installPlatformShims() {
@@ -368,6 +368,14 @@ function createPrerenderHost({ path, base }) {
           break;
         }
         // Element.Call: no DOM methods to run while prerendering.
+        case 32: {
+          // SetSelectedValues: the options of this <select multiple> with these values are serialized as selected.
+          const n = nodes.get(r.i32());
+          const set = new Set();
+          for (let count = r.i32(); count > 0; count--) set.add(r.str());
+          n.selectedValues = set;
+          break;
+        }
         case 21: { r.i32(); r.str(); const count = r.u8(); for (let i = 0; i < count; i++) r.str(); break; }
         // Document/window listeners and resize observers do nothing here.
         case 22: r.u8(); r.str(); r.i32(); r.u8(); r.i32(); break;
@@ -560,13 +568,19 @@ function parseHtml(html, root) {
 function escapeText(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
 
-function serialize(n) {
+function textOf(n) { return n.type === 3 ? n.data : n.type === 1 ? n.children.map(textOf).join("") : ""; }
+
+// selected: the selected values of the <select multiple> this node is in, if they were set.
+function serialize(n, selected) {
   if (n.type === 3) return n.raw || RAW_TEXT.has(n.parent?.tag) ? n.data : escapeText(n.data);
   if (n.type === 8) return `<!--${n.data}-->`;
+  if (n.tag === "select") selected = n.selectedValues;
   let s = "<" + n.tag;
   for (const [k, { value, raw }] of n.attrs) {
+    if (selected && n.tag === "option" && k === "selected") continue;
     s += value === "" ? " " + k : ` ${k}="${raw ? value.replace(/"/g, "&quot;") : escapeAttr(value)}"`;
   }
+  if (selected && n.tag === "option" && selected.has(n.attrs.get("value")?.value ?? textOf(n).trim())) s += " selected";
   s += ">";
   if (VOID.has(n.tag)) return s;
   // As NwUi.Server's HtmlNode: the HTML parser joins adjacent text and drops empty text, so a <!--nw--> keeps the
@@ -579,7 +593,7 @@ function serialize(n) {
       if (i === 0 && dropsNewline && c.data.startsWith("\n")) s += "\n";
       if (!rawText && (c.data === "" || (i > 0 && n.children[i - 1].type === 3))) s += "<!--nw-->";
     }
-    s += serialize(c);
+    s += serialize(c, selected);
   }
   return s + `</${n.tag}>`;
 }

@@ -222,6 +222,17 @@ public static class Renderer
         batch.Bool(value);
     }
 
+    internal static void SetSelectedValues(int id, string[] values)
+    {
+        batch.Op(Op.SetSelectedValues);
+        batch.Int(id);
+        batch.Int(values.Length);
+        foreach (var value in values)
+        {
+            batch.String(value);
+        }
+    }
+
     // ---- tree ----
 
     internal static void AppendChild(int parent, int child)

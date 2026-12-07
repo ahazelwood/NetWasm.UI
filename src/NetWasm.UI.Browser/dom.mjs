@@ -42,6 +42,7 @@ const OP = {
   FocusEdge: 29,
   CreateSvgElement: 30,
   DefineSvgTemplate: 31,
+  SetSelectedValues: 32,
 };
 
 const FLAG_PREVENT_DEFAULT = 1;
@@ -78,6 +79,27 @@ function removeAnimated(n) {
 const listenOptions = (flags) => (flags & (FLAG_CAPTURE | FLAG_PASSIVE)) ? { capture: !!(flags & FLAG_CAPTURE), passive: !!(flags & FLAG_PASSIVE) } : undefined;
 
 const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_REPEAT = 32, EV_INSIDE = 64, EV_RELATED_INSIDE = 128;
+const IN_COMPOSING = 1, IN_VALUES = 2;
+// The value last set on a <select>, and the set of values selected in a <select multiple>. Set before the options
+// exist, the browser drops them, so they are applied again at the end of a batch that adds or changes an option; a
+// choice the user makes replaces them.
+const SELECT_VALUE = Symbol("nwuiSelectValue");
+const SELECTED = Symbol("nwuiSelected");
+
+// The bound <select> a node is in or is (an option, an optgroup, or an option's text), or null.
+function boundSelect(n) {
+  for (let i = 0; n && i < 4; i++, n = n.parentNode) {
+    if (n.nodeName === "SELECT") return SELECT_VALUE in n || SELECTED in n ? n : null;
+  }
+  return null;
+}
+
+function reapplySelect(select) {
+  if (SELECTED in select) {
+    const set = select[SELECTED];
+    for (const o of select.options) o.selected = set.has(o.value);
+  } else if (select.value !== select[SELECT_VALUE]) select.value = select[SELECT_VALUE];
+}
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -163,20 +185,36 @@ function payloadFor(e, idKey, scope, within) {
   if (typeof e.button === "number") { button = e.button; x = e.clientX | 0; y = e.clientY | 0; }
   if (typeof e.key === "string") key = e.key;
 
-  if (t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup")) {
+  let inputFlags = 0, values = null;
+  if (e.isComposing === true) inputFlags |= IN_COMPOSING;
+  if (t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup"
+      || e.type === "compositionend")) {
     if (t.type === "checkbox" || t.type === "radio") { if (t.checked) flags |= EV_CHECKED; }
     if ("value" in t) value = String(t.value ?? "");
+    else if (t.isContentEditable) value = t.textContent ?? "";
+    if (t.nodeName === "SELECT" && (e.type === "input" || e.type === "change")) {
+      if (SELECT_VALUE in t) t[SELECT_VALUE] = t.value;
+      if (t.multiple) {
+        const picked = Array.from(t.selectedOptions, o => o.value);
+        if (SELECTED in t) t[SELECTED] = new Set(picked);
+        values = picked.map(v => encoder.encode(v));
+        inputFlags |= IN_VALUES;
+      }
+    }
   }
 
-  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "";
+  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
   const keyBytes = encoder.encode(key);
   const valueBytes = encoder.encode(value);
   const stateBytes = extended ? encoder.encode(newState) : EMPTY;
   const pointerBytes = extended ? encoder.encode(pointerType) : EMPTY;
+  let valuesLength = 0;
+  if (values) for (const v of values) valuesLength += 4 + v.length;
   const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
-    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0));
+    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0)
+    + (inputFlags !== 0 ? 5 + valuesLength : 0));
   const view = new DataView(out.buffer);
   let p = 0;
   out[p++] = flags;
@@ -193,7 +231,12 @@ function payloadFor(e, idKey, scope, within) {
     view.setUint32(p, stateBytes.length, true); p += 4;
     out.set(stateBytes, p); p += stateBytes.length;
     view.setUint32(p, pointerBytes.length, true); p += 4;
-    out.set(pointerBytes, p);
+    out.set(pointerBytes, p); p += pointerBytes.length;
+    if (inputFlags !== 0) {
+      out[p++] = inputFlags;
+      view.setUint32(p, values ? values.length : 0, true); p += 4;
+      if (values) for (const v of values) { view.setUint32(p, v.length, true); p += 4; out.set(v, p); p += v.length; }
+    }
   }
   return out;
 }
@@ -622,6 +665,10 @@ export function createDomHost(options = {}) {
   // 1,000 rows). So one reader reads every batch, and each template keeps one node shaped like its clones' root.
   const reader = new Reader(EMPTY);
 
+  // Bound selects whose options changed in this batch; their value or selection is applied again at its end.
+  const touchedSelects = new Set();
+  const touch = (n) => { const select = boundSelect(n); if (select) touchedSelects.add(select); };
+
   function apply(bytes) {
     // A batch applied while another one is (it cannot happen today) gets a reader of its own.
     const r = reader.bytes === EMPTY ? reader.reset(bytes) : new Reader(bytes);
@@ -630,6 +677,7 @@ export function createDomHost(options = {}) {
     } finally {
       // Holds no view of the module's memory between batches.
       if (r === reader) reader.reset(EMPTY);
+      if (touchedSelects.size) { for (const select of touchedSelects) reapplySelect(select); touchedSelects.clear(); }
     }
   }
 
@@ -658,6 +706,7 @@ export function createDomHost(options = {}) {
         case OP.SetText: {
           const n = node(r.i32());
           n.data = r.str();
+          touch(n);
           break;
         }
         case OP.SetTextInt: {
@@ -669,6 +718,7 @@ export function createDomHost(options = {}) {
           const n = node(r.i32());
           const name = r.str();
           n.setAttribute(name, r.str());
+          if (name === "value") touch(n);
           break;
         }
         case OP.RemoveAttribute: {
@@ -682,6 +732,7 @@ export function createDomHost(options = {}) {
           const value = r.str();
           n[name] = value;
           if (hydrating) (n[propKey] ??= {})[name] = value;
+          if (name === "value") { if (n.nodeName === "SELECT") n[SELECT_VALUE] = value; else touch(n); }
           break;
         }
         case OP.SetBoolProperty: {
@@ -698,12 +749,14 @@ export function createDomHost(options = {}) {
           // A comment parent is an insertion point (template <!--@--> hole): the child goes before it.
           if (parent.nodeType === 8) parent.parentNode.insertBefore(child, parent);
           else parent.appendChild(child);
+          touch(child);
           break;
         }
         case OP.InsertBefore: {
           const ref = node(r.i32());
           const child = node(r.i32());
           ref.parentNode.insertBefore(child, ref);
+          touch(child);
           break;
         }
         case OP.Remove: {
@@ -807,6 +860,14 @@ export function createDomHost(options = {}) {
         }
         case OP.Focus: {
           node(r.i32())?.focus?.();
+          break;
+        }
+        case OP.SetSelectedValues: {
+          const n = node(r.i32());
+          const set = new Set();
+          for (let count = r.i32(); count > 0; count--) set.add(r.str());
+          n[SELECTED] = set;
+          touchedSelects.add(n);
           break;
         }
         case OP.FocusEdge: {

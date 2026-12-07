@@ -509,6 +509,9 @@
             </div>
         }
     </section>
+
+    <ModelBindingDemo />
+    <TypedBindDemo />
 </main>
 
 @code {

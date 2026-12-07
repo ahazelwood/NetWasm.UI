@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace NetWasm.UI;
@@ -18,9 +19,10 @@ public enum EventModifiers : byte
 /// Event data delivered from the browser as one small binary record (see <c>payloadFor</c> in dom.mjs).
 /// Irrelevant fields are zero/empty. Layout (little endian):
 /// <c>u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value</c>, optionally followed by
-/// <c>i32 targetId, i32 relatedTargetId, str newState, str pointerType</c> (omitted when all four are empty), where
-/// flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) | relatedInside (128) and
-/// str = u32 length + UTF-8 bytes.
+/// <c>i32 targetId, i32 relatedTargetId, str newState, str pointerType</c> (omitted when all four are empty and there
+/// is no input data), optionally followed by <c>u8 inputFlags, u32 count, str values[count]</c> (omitted when
+/// inputFlags is 0), where flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) |
+/// relatedInside (128), inputFlags = composing (1) | hasValues (2), and str = u32 length + UTF-8 bytes.
 /// </summary>
 public readonly struct DomEvent
 {
@@ -29,6 +31,8 @@ public readonly struct DomEvent
     private const byte InsideFlag = 64;
     private const byte RelatedInsideFlag = 128;
     private const byte ModifierMask = 15;
+    private const byte ComposingFlag = 1;
+    private const byte ValuesFlag = 2;
 
     public DomEvent(
         string type,
@@ -109,6 +113,20 @@ public readonly struct DomEvent
 
     private readonly string? pointerType;
 
+    /// <summary>
+    /// True for an <c>input</c> event that is part of an IME composition (Japanese, Chinese, Korean input), while the
+    /// user is still choosing characters. Text binders don't write the model until the composition ends.
+    /// </summary>
+    public bool IsComposing { get; init; }
+
+    /// <summary>
+    /// The values of the selected options of a <c>&lt;select multiple&gt;</c>, in document order, for <c>input</c> and
+    /// <c>change</c> events. Empty for other events and elements; <see cref="Value"/> holds the first one.
+    /// </summary>
+    public IReadOnlyList<string> Values { get => values ?? Array.Empty<string>(); init => values = value; }
+
+    private readonly IReadOnlyList<string>? values;
+
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
 
@@ -139,6 +157,8 @@ public readonly struct DomEvent
         var value = ReadString(payload, ref pos);
         int targetId = 0, relatedTargetId = 0;
         string newState = string.Empty, pointerType = string.Empty;
+        byte inputFlags = 0;
+        string[]? values = null;
         if (pos < payload.Length)
         {
             targetId = ReadInt(payload, ref pos);
@@ -147,6 +167,20 @@ public readonly struct DomEvent
             if (pos < payload.Length)
             {
                 pointerType = ReadString(payload, ref pos);
+            }
+
+            if (pos < payload.Length)
+            {
+                inputFlags = payload[pos++];
+                var count = ReadInt(payload, ref pos);
+                if ((inputFlags & ValuesFlag) != 0)
+                {
+                    values = new string[count];
+                    for (var i = 0; i < count; i++)
+                    {
+                        values[i] = ReadString(payload, ref pos);
+                    }
+                }
             }
         }
 
@@ -165,6 +199,8 @@ public readonly struct DomEvent
             RelatedTargetId = relatedTargetId,
             NewState = newState,
             PointerType = pointerType,
+            IsComposing = (inputFlags & ComposingFlag) != 0,
+            Values = values!,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
         };
@@ -177,9 +213,20 @@ public readonly struct DomEvent
         var valueBytes = Encoding.UTF8.GetBytes(Value);
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
-        var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0;
+        var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0));
+        var valueList = new byte[values?.Count ?? 0][];
+        var valuesLength = 0;
+        for (var i = 0; i < valueList.Length; i++)
+        {
+            valueList[i] = Encoding.UTF8.GetBytes(values![i]);
+            valuesLength += 4 + valueList[i].Length;
+        }
+
+        var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0
+            || inputFlags != 0;
         var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
-            + (extended ? 4 * 4 + stateBytes.Length + pointerBytes.Length : 0)];
+            + (extended ? 4 * 4 + stateBytes.Length + pointerBytes.Length : 0)
+            + (inputFlags != 0 ? 1 + 4 + valuesLength : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -201,6 +248,18 @@ public readonly struct DomEvent
             pos += stateBytes.Length;
             WriteInt(bytes, ref pos, pointerBytes.Length);
             Array.Copy(pointerBytes, 0, bytes, pos, pointerBytes.Length);
+            pos += pointerBytes.Length;
+            if (inputFlags != 0)
+            {
+                bytes[pos++] = inputFlags;
+                WriteInt(bytes, ref pos, valueList.Length);
+                for (var i = 0; i < valueList.Length; i++)
+                {
+                    WriteInt(bytes, ref pos, valueList[i].Length);
+                    Array.Copy(valueList[i], 0, bytes, pos, valueList[i].Length);
+                    pos += valueList[i].Length;
+                }
+            }
         }
 
         return bytes;

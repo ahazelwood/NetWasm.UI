@@ -138,7 +138,7 @@ public class RadioBindTests : RendererTest
         foreach (var r in new[] { text, check, dynamic })
         {
             Assert.Null(r.Diagnostic);
-            Assert.Contains("Html.Bind(x)", Code(r.Source));
+            Assert.Contains("TemplateRuntime.Bind(x)", Code(r.Source));
             Assert.DoesNotContain("BindRadio", r.Source);
         }
     }

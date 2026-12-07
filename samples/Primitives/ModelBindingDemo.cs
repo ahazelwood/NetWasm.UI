@@ -1,0 +1,49 @@
+using System.Collections.Generic;
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
+using static NetWasm.UI.Binding;
+using static NetWasm.UI.Html;
+
+namespace Primitives;
+
+/// <summary>Binders that take a <see cref="Model{T}"/>, built in C#: a select, a multiple select, text with Trim and contenteditable.</summary>
+public sealed class ModelBindingDemo : Component
+{
+    private static readonly IReadOnlyList<Fruit> Fruits =
+        new[] { new Fruit("Apple", "🍎"), new Fruit("Banana", "🍌"), new Fruit("Cherry", "🍒") };
+
+    private readonly Signal<Fruit> favourite = new(Fruits[1]);
+    private readonly Signal<IReadOnlyList<Fruit>> basket = new(new[] { Fruits[0], Fruits[2] });
+    private readonly Signal<string> name = new("");
+    private readonly Signal<string> note = new("Hello");
+
+    protected override Node Build()
+    {
+        // The select's binding comes before its options on purpose: its value is applied again when they arrive.
+        return Section(Id("model-demo"),
+            H2("Model binding"),
+            Html.Select(Id("favourite"), Spread(BindSelect<Fruit>(favourite, () => Fruits, f => f.Name)),
+                Each(() => Fruits, f => f.Name, f => Option(Value(f.Name), f.Emoji + " " + f.Name))),
+            Span(Id("favourite-picked"), Text(() => favourite.Value.Name)),
+            Html.Select(Id("basket"), Spread(BindMultiple<Fruit>(basket, () => Fruits, f => f.Name)),
+                Each(() => Fruits, f => f.Name, f => Option(Value(f.Name), f.Name))),
+            Span(Id("basket-picked"), Text(() => string.Join(",", Names(basket.Value)))),
+            Button(Id("basket-clear"), Type("button"), "Clear", OnClick(() => basket.Value = System.Array.Empty<Fruit>())),
+            Input(Id("trimmed"), Spread(Bind(((Model<string>)name).Modify(Trim())))),
+            Span(Id("trimmed-value"), Text(() => "[" + name.Value + "]")),
+            Div(Id("editable"), Attr("contenteditable", "plaintext-only"), Spread(BindText(note))),
+            Span(Id("editable-value"), Text(() => note.Value)),
+            Button(Id("editable-reset"), Type("button"), "Reset", OnClick(() => note.Value = "Reset")));
+    }
+
+    // A value modifier is plain C#: a static method returning a ModelModifier<T>.
+    private static ModelModifier<string> Trim() => new(static v => v.Trim());
+
+    private static IEnumerable<string> Names(IReadOnlyList<Fruit> fruits)
+    {
+        foreach (var f in fruits)
+        {
+            yield return f.Name;
+        }
+    }
+}

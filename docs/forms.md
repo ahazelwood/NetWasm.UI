@@ -69,11 +69,11 @@ instances do not collide.
 
 ### Other field types
 
-`@bind` covers text (`Field<string>`) and checkboxes (`Field<bool>`). A radio group binds to a
-`Signal<string>` with `@bind` on each button (each needs its `value`), without the field's `id` and
-ARIA state, since those belong to one element. For any other control, such as
-a number input bound to a `Field<int>`, a `<select>` of enum values or the input of a custom
-component, bind the value yourself and add `FieldAttributes(field)`. It gives the control
+`@bind` covers text (`Field<string>`), checkboxes (`Field<bool>`), numbers, dates and times
+(`Field<int>`, `Field<DateTime>` and the others in the table below) and multiple selects of those
+types. A radio group binds to a `Signal<string>` with `@bind` on each button (each needs its `value`),
+without the field's `id` and ARIA state, since those belong to one element. For any other control,
+such as a `<select>` of enum values or the input of a custom component, bind the value yourself and add `FieldAttributes(field)`. It gives the control
 everything else `@bind` does: the `id`, touched on blur, the `aria-*` attributes, and the focus
 when a submit finds the field invalid.
 
@@ -142,10 +142,48 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `Bind(model)` | checkbox | `Model<bool>` |
 | `Bind(model)` | number or range input | `Model<int>`, `long`, `double`, `decimal` (invariant culture) |
 | `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
+| `BindDate(model)` | `date` input | `Model<DateTime>` (`yyyy-MM-dd`; a picked date is at midnight) |
+| `BindTime(model)` | `time` input | `Model<TimeSpan>`, a time of day (`HH:mm`, seconds when not zero) |
 | `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value`; pass `() => value` for a value that can change |
 | `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
+| `BindSelect(model, items, key)` | `<select>` | `Model<T>`: each option's `value` is `key(item)` |
+| `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of `string`, `int`, `long`, `double`, `decimal` or `DateTime` |
+| `BindMultiple(list, items, key)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of any type: each option's `value` is `key(item)` |
+| `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
 
-Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
+A `<select>`'s value, and a `<select multiple>`'s selection, are applied again when options are
+added or changed later, so the binding can come before the options, and options can arrive later.
+
+```csharp
+Select(Spread(BindSelect(fruit, () => fruits, f => f.Name)),
+    Each(() => fruits, f => f.Name, f => Option(Value(f.Name), f.Name)))
+
+Select(Spread(BindMultiple(sizes)),                      // Signal<IReadOnlyList<int>>
+    Each(() => allSizes, n => n, n => Option(Value(n.ToString(CultureInfo.InvariantCulture)), $"Size {n}")))
+```
+
+**Values that aren't strings.** The browser holds every value as a string, so a number or date is
+shown and read in one fixed form, whatever the culture: numbers as .NET formats them in the invariant
+culture (`1.5`, `-2`, `9007199254740993`), dates as `yyyy-MM-dd`, times as `HH:mm` and date-times as
+`yyyy-MM-ddTHH:mm`, with seconds and milliseconds only when they aren't zero. In a template,
+`value="@x"` writes the same form, so options written that way always match. An option written
+another way (`value="05"` for 5) still works once the user picks it, but a value set from code
+selects only an option in the fixed form. For an enum or a record, use the form with `items` and `key`.
+
+In a template, `@bind` picks the binder from the element and the overload from the bound value:
+`BindMultiple` on a `<select multiple>`, `BindDate` and `BindTime` on `date` and `time` inputs,
+and `Bind` otherwise. A `Signal<string>` keeps binding the element's own text as before.
+
+```html
+<input type="number" @bind="Quantity" />          @* Signal<int> *@
+<input type="date" @bind="Day" />                  @* Signal<DateTime> *@
+<select multiple @bind="Sizes">                    @* Signal<IReadOnlyList<int>> *@
+    @foreach (var n in AllSizes) { <option value="@n">Size @n</option> }
+</select>
+```
+
+Text binders wait for an IME composition (Japanese, Chinese, Korean input) to end before writing
+the model. Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
 it is. While the user types, the element keeps their text as long as the model holds what that text
 produced; when they commit it (`change`, usually on blur), the element shows the model's value.
 
@@ -173,6 +211,18 @@ Bind(name, new BindOptions { Event = "change" })
 | `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
 | `After` | Runs after each write, in the same batch |
 | `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
+
+In a template, write them as `@bind:event`, `@bind:after` and `@bind:debounce`, and a value
+modifier as C# in the bound expression:
+
+```html
+<input @bind="Query" @bind:debounce="300" @bind:after="Search" />
+<input @bind="Nickname" @bind:event="change" />
+<input @bind="Name.Modify(Trim())" @bind:after="SaveDraft" />
+```
+
+`@bind:event` is `"input"` or `"change"`. `@bind:debounce` can't be combined with
+`@bind:event="change"`, and `@bind:format` and `@bind:culture` are reserved; the build reports each.
 
 ## Validators
 

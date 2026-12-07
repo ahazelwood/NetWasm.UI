@@ -1,0 +1,188 @@
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace NetWasm.UI.E2E;
+
+/// <summary>Model binders in a real browser (the Model binding section of samples/Primitives, built in C#).</summary>
+[Collection(AppCollection.Name)]
+public sealed class ModelBindingTests : PageTest
+{
+    public ModelBindingTests(PrimitivesServerFixture app) : base(app)
+    {
+    }
+
+    private async Task OpenPrimitivesAsync()
+    {
+        await Page.GotoAsync("/");
+        await Page.Locator("#model-demo").WaitForAsync();
+    }
+
+    [Fact]
+    public async Task Select_shows_the_model_although_its_options_were_added_after_its_value()
+    {
+        await OpenPrimitivesAsync();
+        var select = Page.Locator("#favourite");
+
+        await Expect(select).ToHaveValueAsync("Banana");
+
+        await select.SelectOptionAsync("Cherry");
+
+        await Expect(Page.Locator("#favourite-picked")).ToHaveTextAsync("Cherry");
+    }
+
+    [Fact]
+    public async Task Multiple_select_shows_and_writes_the_list()
+    {
+        await OpenPrimitivesAsync();
+        var basket = Page.Locator("#basket");
+
+        await Expect(basket).ToHaveValuesAsync(["Apple", "Cherry"]);
+
+        await basket.SelectOptionAsync(["Banana", "Cherry"]);
+        await Expect(Page.Locator("#basket-picked")).ToHaveTextAsync("Banana,Cherry");
+
+        await Page.ClickAsync("#basket-clear");
+        await Expect(basket).ToHaveValuesAsync(Array.Empty<string>());
+        await Expect(Page.Locator("#basket-picked")).ToHaveTextAsync("");
+    }
+
+    [Fact]
+    public async Task Trim_keeps_a_space_while_typing_and_trims_on_commit()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.Locator("#trimmed");
+
+        await input.PressSequentiallyAsync("Ada Lovelace ");
+
+        await Expect(input).ToHaveValueAsync("Ada Lovelace ");
+        await Expect(Page.Locator("#trimmed-value")).ToHaveTextAsync("[Ada Lovelace]");
+
+        await input.PressAsync("Tab");
+
+        await Expect(input).ToHaveValueAsync("Ada Lovelace");
+    }
+
+    [Fact]
+    public async Task Contenteditable_writes_as_the_user_types_without_moving_the_caret()
+    {
+        await OpenPrimitivesAsync();
+        var editable = Page.Locator("#editable");
+
+        await Expect(editable).ToHaveTextAsync("Hello");
+
+        await editable.ClickAsync();
+        await Page.Keyboard.PressAsync("End");
+        await Page.Keyboard.TypeAsync(" world");
+
+        await Expect(editable).ToHaveTextAsync("Hello world");
+        await Expect(Page.Locator("#editable-value")).ToHaveTextAsync("Hello world");
+
+        await Page.ClickAsync("#editable-reset");
+
+        await Expect(editable).ToHaveTextAsync("Reset");
+    }
+
+    // ---- typed @bind in a template (TypedBindDemo.nwui) ----
+
+    private async Task OpenTypedAsync()
+    {
+        await Page.GotoAsync("/");
+        await Page.Locator("#typed-demo").WaitForAsync();
+    }
+
+    [Fact]
+    public async Task Number_inputs_show_and_write_numbers()
+    {
+        await OpenTypedAsync();
+
+        await Expect(Page.Locator("#typed-qty")).ToHaveValueAsync("3");
+        await Expect(Page.Locator("#typed-price")).ToHaveValueAsync("9.95");
+
+        await Page.FillAsync("#typed-qty", "21");
+        await Page.FillAsync("#typed-price", "12.5");
+
+        await Expect(Page.Locator("#typed-qty-value")).ToHaveTextAsync("42");
+        await Expect(Page.Locator("#typed-price-value")).ToHaveTextAsync("12.5");
+    }
+
+    [Fact]
+    public async Task Date_and_time_inputs_show_and_write_their_values()
+    {
+        await OpenTypedAsync();
+        var day = Page.Locator("#typed-day");
+        var time = Page.Locator("#typed-time");
+
+        // The browser drops a value in another form, so showing it at all proves the binder used the input's form.
+        await Expect(day).ToHaveValueAsync("2024-02-29");
+        await Expect(time).ToHaveValueAsync("09:30");
+
+        await day.FillAsync("2026-12-07");
+        await time.FillAsync("17:45");
+
+        await Expect(Page.Locator("#typed-day-value")).ToHaveTextAsync("Monday");
+        await Expect(Page.Locator("#typed-time-value")).ToHaveTextAsync("1065");
+    }
+
+    [Fact]
+    public async Task Multiple_select_of_numbers_selects_options_that_arrive_later()
+    {
+        await OpenTypedAsync();
+        var sizes = Page.Locator("#typed-sizes");
+
+        // 44 is in the list but has no option yet.
+        await Expect(sizes).ToHaveValuesAsync(["40"]);
+
+        await Page.ClickAsync("#typed-sizes-more");
+        await Expect(sizes).ToHaveValuesAsync(["40", "44"]);
+
+        await sizes.SelectOptionAsync(["36", "42"]);
+        await Expect(Page.Locator("#typed-sizes-value")).ToHaveTextAsync("36+42");
+    }
+
+    [Fact]
+    public async Task Multiple_select_of_dates_matches_options_written_with_value_at()
+    {
+        await OpenTypedAsync();
+        var dates = Page.Locator("#typed-dates");
+
+        await Expect(dates).ToHaveValuesAsync(["2026-12-25T18:30"]);
+
+        await dates.SelectOptionAsync(["2026-12-24T00:00", "2026-12-31T00:00"]);
+        await Expect(Page.Locator("#typed-dates-value")).ToHaveTextAsync("2");
+    }
+
+    [Fact]
+    public async Task Bind_debounce_runs_once_typing_stops_and_after_follows_the_write()
+    {
+        await OpenTypedAsync();
+
+        await Page.Locator("#typed-search").PressSequentiallyAsync("ada", new() { Delay = 50 });
+
+        await Expect(Page.Locator("#typed-search-runs")).ToHaveTextAsync("[ada]");
+    }
+
+    [Fact]
+    public async Task Bind_event_change_writes_on_commit_only()
+    {
+        await OpenTypedAsync();
+        var nick = Page.Locator("#typed-nick");
+
+        await nick.PressSequentiallyAsync("Ada");
+        await Expect(Page.Locator("#typed-nick-value")).ToHaveTextAsync("[]");
+
+        await nick.PressAsync("Enter");
+        await Expect(Page.Locator("#typed-nick-value")).ToHaveTextAsync("[Ada]");
+    }
+
+    [Fact]
+    public async Task Select_of_a_bool_shows_and_writes_it()
+    {
+        await OpenTypedAsync();
+        var news = Page.Locator("#typed-news");
+
+        await Expect(news).ToHaveValueAsync("true");
+
+        await news.SelectOptionAsync("false");
+        await Expect(Page.Locator("#typed-news-value")).ToHaveTextAsync("not subscribed");
+    }
+}
