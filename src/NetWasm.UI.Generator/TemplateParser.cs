@@ -72,7 +72,8 @@ internal sealed class TemplateParser
                     if (closingTag is null)
                     {
                         var nameEnd = ScanTagName(pos + 2);
-                        throw Error($"Unexpected closing tag '</{s.Substring(pos + 2, nameEnd - pos - 2)}>'.", pos, nameEnd - pos + 1);
+                        var name = s.Substring(pos + 2, nameEnd - pos - 2);
+                        throw Error($"Unexpected closing tag '</{name}>'.{VoidClosingTagHint(name)}", pos, nameEnd - pos + 1);
                     }
 
                     return;
@@ -155,6 +156,33 @@ internal sealed class TemplateParser
         element.IsComponent && VoidElements.Contains(element.Tag)
             ? $" A tag starting with a capital letter is a component, so <{element.Tag}> needs '/>' or '</{element.Tag}>'. For the HTML element, write <{element.Tag.ToLowerInvariant()}>."
             : string.Empty;
+
+    /// <summary>
+    /// For a closing tag that doesn't match its start tag: why, when the cause is likely to be a tag written in another
+    /// case (<c>&lt;p&gt;…&lt;/P&gt;</c>) or the closing tag of a void element (<c>&lt;link&gt;…&lt;/link&gt;</c>).
+    /// Empty for any other mismatch.
+    /// </summary>
+    private static string ClosingTagHint(string open, string close) =>
+        string.Equals(open, close, System.StringComparison.OrdinalIgnoreCase)
+            ? $" Tag names are case-sensitive in .nwui templates, so <{open}> is closed by '</{open}>'."
+            : VoidClosingTagHint(close);
+
+    /// <summary>
+    /// For the closing tag of a void HTML element (<c>&lt;/br&gt;</c>, <c>&lt;/link&gt;</c>): void elements have none.
+    /// <c>&lt;link&gt;</c> is also what the router's <c>&lt;Link&gt;</c> becomes when written in lower case.
+    /// </summary>
+    private static string VoidClosingTagHint(string close)
+    {
+        if (!VoidElements.Contains(close))
+        {
+            return string.Empty;
+        }
+
+        var hint = $" <{close.ToLowerInvariant()}> is a void HTML element, so it has no closing tag; remove '</{close}>'.";
+        return string.Equals(close, "link", System.StringComparison.OrdinalIgnoreCase)
+            ? hint + " For a router link, write <Link href=\"…\">…</Link>."
+            : hint;
+    }
 
     private void ParseTransition(List<TNode> nodes, TemplateFile? file)
     {
@@ -559,7 +587,7 @@ internal sealed class TemplateParser
                 throw Error($"Element <{element.Tag}> is never closed.{hint}", start, element.Tag.Length + 1);
             }
 
-            throw Error($"Expected '</{element.Tag}>' but found '</{closeName}>'.", closeStart, closeEnd - closeStart + 1);
+            throw Error($"Expected '</{element.Tag}>' but found '</{closeName}>'.{ClosingTagHint(element.Tag, closeName)}", closeStart, closeEnd - closeStart + 1);
         }
 
         pos = closeEnd;
