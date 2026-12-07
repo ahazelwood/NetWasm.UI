@@ -15,7 +15,7 @@ public sealed class PrimitivesTests : PageTest
     private async Task OpenPrimitivesAsync()
     {
         await Page.GotoAsync("/");
-        await Page.Locator("#app main h1").WaitForAsync();
+        await Page.Locator("#app:not([data-nwui-prerender]) main h1").WaitForAsync();      // the app, not the prerendered page
     }
 
     [Fact]

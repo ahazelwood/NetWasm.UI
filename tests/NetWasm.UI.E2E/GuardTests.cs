@@ -3,7 +3,10 @@ using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
-/// <summary>Router guards, reload, query, titles and BeforeUnload in a real browser (the Leave guard section of samples/Primitives).</summary>
+/// <summary>
+/// Router guards, reload, query, titles and BeforeUnload in a real browser (the Leave guard section of samples/Primitives,
+/// which is prerendered at publish time).
+/// </summary>
 [Collection(AppCollection.Name)]
 public sealed class GuardTests : PageTest
 {
@@ -14,7 +17,7 @@ public sealed class GuardTests : PageTest
     private async Task OpenPrimitivesAsync()
     {
         await Page.GotoAsync("/");
-        await Page.Locator("#app main h1").WaitForAsync();
+        await Page.Locator("#app:not([data-nwui-prerender]) main h1").WaitForAsync();      // the app, not the prerendered page
     }
 
     [Fact]
@@ -110,6 +113,21 @@ public sealed class GuardTests : PageTest
 
         await Page.GoBackAsync();
         await Expect(Page).ToHaveTitleAsync("Primitives");
+    }
+
+    [Fact]
+    public async Task Prerendered_pages_have_their_route_titles()
+    {
+        await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync("/guard-next");
+        await Expect(page.Locator("#app[data-nwui-prerender] #guard-page")).ToHaveTextAsync("Next page");
+        await Expect(page).ToHaveTitleAsync("Next page");
+
+        await page.GotoAsync("/");
+        await Expect(page.Locator("#app[data-nwui-prerender] #guard-page")).ToHaveTextAsync("First page");
+        await Expect(page).ToHaveTitleAsync("Primitives");
     }
 
     [Fact]

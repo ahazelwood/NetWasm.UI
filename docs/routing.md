@@ -51,6 +51,10 @@ private static Node SettingsLayout() =>
 Links and `Navigate` always take full app paths (`/settings/profile`), not paths relative to
 the prefix.
 
+Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
+that both follow the path, say. Each matches the path on its own. Reload, titles and
+`Router.Match` take them all into account (see below).
+
 ### Declaring children with their parent
 
 A prefix route can also declare its nested routes itself. The layout renders them with `Routes()`
@@ -219,7 +223,8 @@ A link to the page you're on does nothing by default. To throw the page away and
   current path reloads while that route is the deepest one shown.
 
 A reload rebuilds the deepest shown page and keeps the layouts around it; `Reload(RouteLevel.All)`
-rebuilds from the outermost `Routes`. It's a navigation of kind `Reload`, so guards run first and
+rebuilds from the outermost `Routes`. With several `Routes` side by side, each rebuilds its own
+deepest page (or, for `All`, each outermost one is rebuilt). It's a navigation of kind `Reload`, so guards run first and
 can cancel it, for example to ask before discarding unsaved changes. It adds no history entry, and
 scrolls to the top unless the path has a `#fragment`.
 
@@ -231,9 +236,12 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
 
 - **`title`:** sets `document.title` while the route's page is shown. The innermost shown route
   with a title wins; a page without one leaves the title of the layout around it, or the last one.
+  With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
+  built first (put the main area before the sidebar).
 - **`meta`:** any object the app chooses. `Router.Current!.Match` is a signal with the shown routes,
   outermost first, each with `Route` (and its `Title` and `Meta`) and `Params`. The not-found page
-  has no entry.
+  has no entry. With several `Routes` side by side, each one's routes follow in the order they were
+  built.
 - **In a guard**, `nav.ToMatch` lists the routes the target matches, outermost first, before any page
   is built, so an access rule can redirect:
 

@@ -79,10 +79,11 @@ public sealed class Router
     }
 
     /// <summary>
-    /// The outermost <see cref="Routes"/> built last; follow <see cref="Routes.Inner"/> for the levels nested in it.
-    /// With several Routes side by side in one page, the last one built counts.
+    /// The first outermost <see cref="Routes"/>; follow <see cref="Routes.Next"/> for the others, in build order, and
+    /// <see cref="Routes.FirstInner"/> for the levels nested in them. Several can be side by side (a main area and a
+    /// sidebar, say). Check <see cref="Routes.IsLive"/> before use.
     /// </summary>
-    internal Routes? Root;
+    internal Routes? FirstRoot;
 
     /// <summary>Set by <see cref="Match"/>; called when a level shows another route.</summary>
     internal Action? LevelChanged;
@@ -159,14 +160,8 @@ public sealed class Router
         }
 
         // Without guards there's nothing to ask: rebuild at once, without the guard code.
-        var rebuild = new List<Routes>();
-        if ((level == RouteLevel.All ? Root : Deepest()) is { IsLive: true } target)
-        {
-            rebuild.Add(target);
-        }
-
         var current = path.Peek();
-        Commit(new NavigationRequest(current, current, NavigationKind.Reload), rebuild);
+        Commit(new NavigationRequest(current, current, NavigationKind.Reload), ReloadTargets(level));
     }
 
     /// <summary>
@@ -234,7 +229,10 @@ public sealed class Router
         });
     });
 
-    /// <summary>The routes shown now, outermost first (a layout, then its child page). The not-found page has no entry.</summary>
+    /// <summary>
+    /// The routes shown now, outermost first (a layout, then its child page). With several <see cref="Routes"/> side by
+    /// side, each one's routes follow in the order they were built. The not-found page has no entry.
+    /// </summary>
     public IReadOnlySignal<IReadOnlyList<RouteMatch>> Match => match ??= Unowned(() =>
     {
         var version = new Signal<int>(0);
@@ -243,14 +241,7 @@ public sealed class Router
         {
             _ = version.Value;
             var list = new List<RouteMatch>();
-            for (var level = Root; level is not null && level.IsLive; level = level.Inner)
-            {
-                if (level.ShownRoute is { } route)
-                {
-                    list.Add(new RouteMatch(route, level.ShownParams!));
-                }
-            }
-
+            AddShown(FirstRoot, list);
             return list;
         });
     });
@@ -317,11 +308,25 @@ public sealed class Router
             {
                 table = children();
             }
-            else if (r.Parent is null && Root is { IsLive: true } root)
+            else if (r.Parent is null)
             {
-                // Without a known parent the route must be in the outermost table. One that isn't is in a reactive
+                // Without a known parent the route must be in an outermost table. One that isn't is in a reactive
                 // children list it's not in now, or in a layout's own Routes not shown yet.
-                table = root.Table();
+                var anyRoot = false;
+                for (var root = FirstRoot; root is not null; root = root.Next)
+                {
+                    if (root.IsLive)
+                    {
+                        if (Contains(root.Table(), r))
+                        {
+                            return true;
+                        }
+
+                        anyRoot = true;
+                    }
+                }
+
+                return !anyRoot;
             }
 
             if (table is not null && !Contains(table, r))
@@ -335,35 +340,73 @@ public sealed class Router
 
     /// <summary>
     /// The routes <paramref name="target"/> matches, outermost first, as far as they are known: through the shown
-    /// tables and declared <c>children:</c>, and through a layout's own <see cref="Routes"/> while it's shown.
+    /// tables and declared <c>children:</c>, and through a layout's own <see cref="Routes"/> while it's shown. With
+    /// several <see cref="Routes"/> side by side, each one's matches follow in the order they were built.
     /// </summary>
     internal IReadOnlyList<RouteMatch> MatchOf(string target)
     {
         var list = new List<RouteMatch>();
-        var level = Root is { IsLive: true } root ? root : null;
-        var table = level?.Table();
-        var input = target;
-        while (table is not null)
+        for (var root = FirstRoot; root is not null; root = root.Next)
         {
-            var route = Routes.Match(table, input, out var parameters, out var rest);
-            if (route is null)
+            if (root.IsLive)
             {
-                break;
+                AddMatches(root, root.Table(), target, list);
             }
-
-            list.Add(new RouteMatch(route, parameters));
-            if (!route.Pattern.IsPrefix)
-            {
-                break;
-            }
-
-            input = rest;
-            var inner = level is not null && level.ShownRoute == route && level.Inner is { IsLive: true } i ? i : null;
-            table = route.Children?.Invoke() ?? inner?.Table();
-            level = inner;
         }
 
         return list;
+    }
+
+    private static void AddMatches(Routes? level, IReadOnlyList<Route> table, string input, List<RouteMatch> list)
+    {
+        var route = Routes.Match(table, input, out var parameters, out var rest);
+        if (route is null)
+        {
+            return;
+        }
+
+        list.Add(new RouteMatch(route, parameters));
+        if (!route.Pattern.IsPrefix)
+        {
+            return;
+        }
+
+        // The levels shown in this route's page, if it's the page shown now.
+        var inners = level is not null && level.ShownRoute == route ? level.FirstInner : null;
+        if (route.Children is { } children)
+        {
+            while (inners is { IsLive: false })
+            {
+                inners = inners.Next;
+            }
+
+            AddMatches(inners, children(), rest, list);
+            return;
+        }
+
+        for (var inner = inners; inner is not null; inner = inner.Next)
+        {
+            if (inner.IsLive)
+            {
+                AddMatches(inner, inner.Table(), rest, list);
+            }
+        }
+    }
+
+    private static void AddShown(Routes? first, List<RouteMatch> list)
+    {
+        for (var level = first; level is not null; level = level.Next)
+        {
+            if (level.IsLive)
+            {
+                if (level.ShownRoute is { } route)
+                {
+                    list.Add(new RouteMatch(route, level.ShownParams!));
+                }
+
+                AddShown(level.FirstInner, list);
+            }
+        }
     }
 
     private static bool Contains(IReadOnlyList<Route> table, Route route)
@@ -414,43 +457,83 @@ public sealed class Router
         path.Value = request.To;
     }
 
-    /// <summary>The innermost shown <see cref="Routes"/>, or null when none is built.</summary>
-    internal Routes? Deepest()
+    /// <summary>
+    /// The levels a reload rebuilds: for <see cref="RouteLevel.Page"/> the innermost shown <see cref="Routes"/> of
+    /// each branch (a main area and a sidebar each rebuild their own page), for <see cref="RouteLevel.All"/> every
+    /// outermost one.
+    /// </summary>
+    internal List<Routes> ReloadTargets(RouteLevel level)
     {
-        var level = Root;
-        if (level is null || !level.IsLive)
-        {
-            return null;
-        }
+        var list = new List<Routes>();
+        AddTargets(FirstRoot, level == RouteLevel.All, list);
+        return list;
+    }
 
-        while (level.Inner is { IsLive: true } inner)
+    private static void AddTargets(Routes? first, bool outermost, List<Routes> list)
+    {
+        for (var level = first; level is not null; level = level.Next)
         {
-            level = inner;
-        }
+            if (!level.IsLive)
+            {
+                continue;
+            }
 
-        return level;
+            if (outermost || !level.HasLiveInner())
+            {
+                list.Add(level);
+            }
+            else
+            {
+                AddTargets(level.FirstInner, false, list);
+            }
+        }
     }
 
     internal static void ReloadIfSameLink(Router router)
     {
-        if (router.Deepest()?.ShownRoute is { SameLink: SameLink.Reload })
+        foreach (var level in router.ReloadTargets(RouteLevel.Page))
         {
-            router.Reload();
+            if (level.ShownRoute is { SameLink: SameLink.Reload })
+            {
+                router.Reload();
+                return;
+            }
         }
     }
 
-    internal static void UpdateTitle(Routes level)
+    /// <summary>
+    /// Sets the document title from the shown routes: the innermost route with a title wins; with several
+    /// <see cref="Routes"/> side by side at the same depth, the one built first.
+    /// </summary>
+    internal static void UpdateTitle(Routes changed)
     {
-        for (var l = level; l is not null; l = l.Outer)
+        if (Current is not { history: IBrowserHistory browser } router)
         {
-            if (l.ShownRoute?.Title is { } title)
+            return;
+        }
+
+        string? title = null;
+        var depth = -1;
+        FindTitle(router.FirstRoot, 0, ref title, ref depth);
+        if (title is not null)
+        {
+            browser.SetTitle(title);
+        }
+    }
+
+    private static void FindTitle(Routes? first, int depth, ref string? title, ref int found)
+    {
+        for (var level = first; level is not null; level = level.Next)
+        {
+            if (level.IsLive)
             {
-                if (Current?.history is IBrowserHistory browser)
+                if (depth > found && level.ShownRoute?.Title is { } t)
                 {
-                    browser.SetTitle(title);
+                    title = t;
+                    found = depth;
                 }
 
-                return;
+                FindTitle(level.FirstInner, depth + 1, ref title, ref found);
             }
         }
     }

@@ -186,11 +186,7 @@ internal sealed class NavigationPipeline
         var run = new Run(new NavigationRequest(from, to, kind));
         if (kind == NavigationKind.Reload)
         {
-            run.Rebuild = new List<Routes>();
-            if ((level == RouteLevel.All ? router.Root : router.Deepest()) is { IsLive: true } target)
-            {
-                run.Rebuild.Add(target);
-            }
+            run.Rebuild = router.ReloadTargets(level);
         }
 
         // Leave guards of the pages this navigation disposes, newest (innermost) first, then the app-wide guards.

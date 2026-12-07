@@ -35,4 +35,12 @@
   <!-- Package references to NwUi and NwUi.Browser import these from buildTransitive; project references do not. -->
   <Import Project="..\..\src\NetWasm.UI\build\NetWasm.UI.targets" />
   <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
+  <!-- Prerendered at publish time, so the browser tests check that route titles reach prerendered pages. -->
+  <PropertyGroup>
+    <NetWasmUIPrerender>true</NetWasmUIPrerender>
+  </PropertyGroup>
+  <ItemGroup>
+    <NetWasmUIPrerenderRoute Include="/guard-next" />
+  </ItemGroup>
+  <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Prerender.targets" />
 </Project>

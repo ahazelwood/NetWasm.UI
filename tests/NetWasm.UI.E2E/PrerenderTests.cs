@@ -21,12 +21,10 @@ public sealed class PrerenderTests : PageTest
 
         await page.GotoAsync("/todos");
         await Expect(page.Locator("#app[data-nwui-prerender] li.todo")).ToHaveCountAsync(3);
-        await Expect(page).ToHaveTitleAsync("NetWasm.UI – Todos");
         await Expect(page.Locator("nav a.active")).ToHaveTextAsync("Todos");
 
         await page.GotoAsync("/counter");
         await Expect(page.Locator("#count")).ToHaveTextAsync("0");
-        await Expect(page).ToHaveTitleAsync("NetWasm.UI – Counter page");      // the route title, written by the prerenderer
         await Expect(page.Locator("#reset")).ToBeDisabledAsync();
 
         // A path that is not prerendered gets the bare page.
@@ -93,13 +91,6 @@ public sealed class PrerenderTests : PageTest
         await Page.FillAsync("#new-todo", "Prerendered");
         await Page.ClickAsync("#todos button[type=submit]");
         await Expect(Page.Locator("li.todo")).ToHaveCountAsync(4);
-
-        // Route titles: the prerendered page's, then the client's after navigating.
-        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – Todos");
-        await Page.Locator("nav").GetByText("Counter").ClickAsync();
-        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – Counter page");
-        await Page.GoBackAsync();
-        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – Todos");
     }
 
     [Fact]

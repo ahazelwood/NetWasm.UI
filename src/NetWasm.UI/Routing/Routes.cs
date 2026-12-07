@@ -18,10 +18,11 @@ public sealed class Route
     /// <param name="render">Builds the page.</param>
     /// <param name="name">A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>. The latest route created with a name wins.</param>
     /// <param name="title">
-    /// The document title while this route's page is shown. The innermost shown route with a title wins.
+    /// The document title while this route's page is shown. The innermost shown route with a title wins; with several
+    /// <see cref="Routes"/> side by side at the same depth, the one built first.
     /// </param>
     /// <param name="meta">Any object the app chooses, for example an access rule a guard reads from <see cref="NavigationRequest.ToMatch"/>.</param>
-    /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown.</param>
+    /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown in its branch.</param>
     /// <param name="children">
     /// The routes nested under this one, which must be a prefix pattern (<c>/settings/*</c>). The page renders them with
     /// <c>Routes()</c>. Declared here, they are known before the page is built: names, <see cref="Router.PathFor"/> and
@@ -33,6 +34,12 @@ public sealed class Route
     }
 
     /// <summary>A route whose nested routes can change, for example with the user's permissions.</summary>
+    /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>; a prefix pattern (<c>/admin/*</c>).</param>
+    /// <param name="render">Builds the page, which renders the children with <c>Routes()</c>.</param>
+    /// <param name="name">A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>.</param>
+    /// <param name="title">The document title while this route's page is shown.</param>
+    /// <param name="meta">Any object the app chooses.</param>
+    /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown.</param>
     /// <param name="children">
     /// Read like any reactive value: when it returns another list, the shown pages are matched again. Return the same
     /// <see cref="Route"/> objects each time (create them once), so pages that stay in the list are kept.
@@ -248,8 +255,14 @@ public sealed class Routes : Fragment
     /// <summary>The Routes whose page this one is nested in, or null at the top level.</summary>
     internal Routes? Outer { get; private set; }
 
-    /// <summary>The Routes built last in this one's page, or null. Check <see cref="IsLive"/> before use.</summary>
-    internal Routes? Inner { get; private set; }
+    /// <summary>
+    /// The first Routes built in this one's page, or null; follow <see cref="Next"/> for the others, in build order.
+    /// A linked list, so the router adds no generic list code. Check <see cref="IsLive"/> before use.
+    /// </summary>
+    internal Routes? FirstInner;
+
+    /// <summary>The next Routes built beside this one (in the same page, or at the top level).</summary>
+    internal Routes? Next;
 
     /// <summary>False once the component or page that built this Routes is gone.</summary>
     internal bool IsLive => owner is null || !owner.IsDisposed;
@@ -309,12 +322,13 @@ public sealed class Routes : Fragment
 
         if (Outer is null)
         {
-            router.Root = this;
+            AddLive(ref router.FirstRoot, this);
         }
         else
         {
-            Outer.Inner = this;
+            AddLive(ref Outer.FirstInner, this);
         }
+        owner?.Register(new Gone(this));
 
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);
@@ -349,6 +363,70 @@ public sealed class Routes : Fragment
         });
     }
 
+    /// <summary>
+    /// Disposed with the component or page that built a Routes: <see cref="Router.Match"/> and the title stop counting
+    /// it, for example when a sidebar's Routes is hidden without a navigation.
+    /// </summary>
+    private sealed class Gone : IDisposable
+    {
+        private readonly Routes level;
+
+        public Gone(Routes level) => this.level = level;
+
+        public void Dispose()
+        {
+            level.router!.LevelChanged?.Invoke();
+            TitleChanged?.Invoke(level);
+        }
+    }
+
+    /// <summary>Adds <paramref name="level"/> after <paramref name="first"/> and its siblings, dropping levels that are gone.</summary>
+    private static void AddLive(ref Routes? first, Routes level)
+    {
+        while (first is not null && !first.IsLive)
+        {
+            first = first.Next;
+        }
+
+        if (first is null)
+        {
+            first = level;
+            return;
+        }
+
+        var last = first;
+        while (true)
+        {
+            while (last.Next is { IsLive: false } gone)
+            {
+                last.Next = gone.Next;
+            }
+
+            if (last.Next is null)
+            {
+                break;
+            }
+
+            last = last.Next;
+        }
+
+        last.Next = level;
+    }
+
+    /// <summary>True when a Routes nested in this one's page is still built.</summary>
+    internal bool HasLiveInner()
+    {
+        for (var inner = FirstInner; inner is not null; inner = inner.Next)
+        {
+            if (inner.IsLive)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Disposes the shown page and builds the shown route's page again.</summary>
     internal void Rebuild() => Tracker.Untracked(Show);
 
@@ -367,7 +445,7 @@ public sealed class Routes : Fragment
         pageScope = new Scope(owner);
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
-        Inner = null;
+        FirstInner = null;
         TitleChanged?.Invoke(this);
         router!.LevelChanged?.Invoke();
 
