@@ -1,1 +1,3 @@
 #nullable enable
+static NetWasm.UI.Html.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, string! value) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Html.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, System.Func<string!>! value) -> NetWasm.UI.Content[]!

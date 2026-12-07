@@ -118,6 +118,18 @@
         <button id="add-bar" type="button" @onclick="AddBar">Add bar</button>
         <button id="toggle-average" type="button" @onclick="() => ShowAverage.Value = !ShowAverage.Value">Average</button>
     </section>
+    <section id="radio-demo">
+        <h2>Radio group</h2>
+        @* @bind on a radio button: checked while Size equals its value; selecting it sets Size. *@
+        <fieldset>
+            <legend>Size</legend>
+            <label><input id="size-s" type="radio" name="size" value="S" @bind="Size" /> Small</label>
+            <label><input id="size-m" type="radio" name="size" value="M" @bind="Size" /> Medium</label>
+            <label><input id="size-l" type="radio" name="size" value="@LargeSize" @bind="Size" /> Large</label>
+        </fieldset>
+        <span id="size-picked">@Size.Value</span>
+        <button id="size-reset" type="button" @onclick="ResetSize">Reset</button>
+    </section>
 </main>
 
 @code {
@@ -139,6 +151,11 @@
     public Signal<IReadOnlyList<int>> Bars { get; } = new(new[] { 1, 2, 3 });
     public Signal<bool> ShowAverage { get; } = new(false);
     public Signal<int> SelectedBar { get; } = new(0);
+
+    public Signal<string> Size { get; } = new("M");
+    private readonly string LargeSize = "L";
+
+    private void ResetSize() => Size.Value = "M";
 
     private void AddBar() => Bars.Value = Bars.Value.Append(Bars.Value.Count + 1).ToArray();
 
