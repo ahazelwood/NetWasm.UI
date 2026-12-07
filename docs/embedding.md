@@ -73,7 +73,7 @@ applied again when their options arrive, and events report no composition, selec
 |---|---|---|
 | `root` | `document` | Where events are delegated from and mount selectors are resolved. An empty selector mounts directly into `root`. |
 | `basePath` | the path of `<base href>`, or `""` | The path the app is served under. See [Routing](routing.md#hosting-and-base-path). |
-| `history` | `window.history` | An object with `currentPath()`, `navigate(path, replace)` and `onPopState(fn)` returning `{ dispose() }`. Pass your own for a widget that must not change the URL. |
+| `history` | `window.history` | An object with `currentPath()`, `navigate(path, replace)` and `onPopState(fn)` returning `{ dispose() }`. Pass your own for a widget that must not change the URL. Optionally `position()` (the current entry's index) and `go(delta)`: with them, a [navigation guard](routing.md#navigation-guards) that refuses a back or forward step goes back to the same entry; without them, the old URL replaces the current one. Also optional: `setTitle(title)` for [route titles](routing.md#titles-and-meta), `scrollToTop()` for [reloads](routing.md#reloading-the-current-page), and `setUnloadWarning(on)` for [`BeforeUnload`](routing.md#warning-before-the-tab-closes); without them those are skipped. |
 
 Instances on one page share `location`. Give at most one of them the window history, or give
 each its own `history` object.

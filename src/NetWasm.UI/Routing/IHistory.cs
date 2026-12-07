@@ -19,7 +19,7 @@ public interface IHistory
 }
 
 /// <summary>In-memory history with a back stack. Used by tests; handy for non-browser hosts.</summary>
-public sealed class MemoryHistory : IHistory
+public sealed class MemoryHistory : IHistory, IBrowserHistory
 {
     private readonly System.Collections.Generic.List<string> stack = new();
     private int index;
@@ -77,6 +77,33 @@ public sealed class MemoryHistory : IHistory
         if (index < stack.Count - 1)
         {
             index++;
+            Raise(Path);
+        }
+    }
+
+    /// <summary>The last title the router set, for tests.</summary>
+    internal string? Title { get; private set; }
+
+    /// <summary>How many times the router asked to scroll to the top, for tests.</summary>
+    internal int ScrollsToTop { get; private set; }
+
+    /// <summary>Whether the router asks the browser to warn before unloading, for tests.</summary>
+    internal bool UnloadWarning { get; private set; }
+
+    int IBrowserHistory.Position => index;
+
+    void IBrowserHistory.SetTitle(string title) => Title = title;
+
+    void IBrowserHistory.ScrollToTop() => ScrollsToTop++;
+
+    void IBrowserHistory.SetUnloadWarning(bool on) => UnloadWarning = on;
+
+    void IBrowserHistory.Go(int delta)
+    {
+        var to = Math.Max(0, Math.Min(stack.Count - 1, index + delta));
+        if (to != index)
+        {
+            index = to;
             Raise(Path);
         }
     }

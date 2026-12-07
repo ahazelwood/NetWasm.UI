@@ -1,1 +1,65 @@
 #nullable enable
+NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.NavigationKind.Push = 0 -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.NavigationKind.Reload = 2 -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.NavigationKind.Replace = 1 -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.NavigationKind.Traverse = 3 -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.NavigationRequest
+NetWasm.UI.Routing.NavigationRequest.From.get -> string!
+NetWasm.UI.Routing.NavigationRequest.Kind.get -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.NavigationRequest.Redirect(string! to) -> void
+NetWasm.UI.Routing.NavigationRequest.To.get -> string!
+NetWasm.UI.Routing.QueryValues
+NetWasm.UI.Routing.QueryValues.Count.get -> int
+NetWasm.UI.Routing.QueryValues.Enumerator
+NetWasm.UI.Routing.QueryValues.Enumerator.Current.get -> string!
+NetWasm.UI.Routing.QueryValues.Enumerator.Enumerator() -> void
+NetWasm.UI.Routing.QueryValues.Enumerator.MoveNext() -> bool
+NetWasm.UI.Routing.QueryValues.GetEnumerator() -> NetWasm.UI.Routing.QueryValues.Enumerator
+NetWasm.UI.Routing.QueryValues.QueryValues() -> void
+NetWasm.UI.Routing.QueryValues.QueryValues(string! value) -> void
+NetWasm.UI.Routing.QueryValues.QueryValues(string![]! values) -> void
+NetWasm.UI.Routing.QueryValues.ToArray() -> string![]!
+NetWasm.UI.Routing.QueryValues.this[int index].get -> string!
+NetWasm.UI.Routing.Route.Meta.get -> object?
+NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> void
+NetWasm.UI.Routing.Route.SameLink.get -> NetWasm.UI.Routing.SameLink
+NetWasm.UI.Routing.Route.Title.get -> string?
+NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteMatch
+NetWasm.UI.Routing.RouteMatch.Params.get -> NetWasm.UI.Routing.RouteParams!
+NetWasm.UI.Routing.RouteMatch.Route.get -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.RouteQuery
+NetWasm.UI.Routing.RouteQuery.ContainsKey(string! key) -> bool
+NetWasm.UI.Routing.RouteQuery.Count.get -> int
+NetWasm.UI.Routing.RouteQuery.Enumerator
+NetWasm.UI.Routing.RouteQuery.Enumerator.Current.get -> System.Collections.Generic.KeyValuePair<string!, NetWasm.UI.Routing.QueryValues>
+NetWasm.UI.Routing.RouteQuery.Enumerator.Enumerator() -> void
+NetWasm.UI.Routing.RouteQuery.Enumerator.MoveNext() -> bool
+NetWasm.UI.Routing.RouteQuery.GetEnumerator() -> NetWasm.UI.Routing.RouteQuery.Enumerator
+NetWasm.UI.Routing.RouteQuery.Keys.get -> System.Collections.Generic.IEnumerable<string!>!
+NetWasm.UI.Routing.RouteQuery.TryGetValue(string! key, out NetWasm.UI.Routing.QueryValues values) -> bool
+NetWasm.UI.Routing.RouteQuery.this[string! key].get -> NetWasm.UI.Routing.QueryValues
+NetWasm.UI.Routing.Router.BeforeLeave(System.Func<NetWasm.UI.Routing.NavigationRequest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! guard) -> System.IDisposable!
+NetWasm.UI.Routing.Router.BeforeNavigate(System.Func<NetWasm.UI.Routing.NavigationRequest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! guard) -> System.IDisposable!
+NetWasm.UI.Routing.Router.BeforeUnload(System.Func<bool>! shouldWarn) -> System.IDisposable!
+NetWasm.UI.Routing.Router.Match.get -> NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.RouteMatch!>!>!
+NetWasm.UI.Routing.Router.Navigate(string! to, (string! Name, string? Value)[]! query, bool replace = false) -> void
+NetWasm.UI.Routing.Router.NavigateAsync(string! to, (string! Name, string? Value)[]! query, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
+NetWasm.UI.Routing.Router.NavigateAsync(string! to, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
+NetWasm.UI.Routing.Router.Query.get -> NetWasm.UI.Reactive.IReadOnlySignal<NetWasm.UI.Routing.RouteQuery!>!
+NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
+NetWasm.UI.Routing.SameLink
+NetWasm.UI.Routing.SameLink.Ignore = 0 -> NetWasm.UI.Routing.SameLink
+NetWasm.UI.Routing.SameLink.Reload = 1 -> NetWasm.UI.Routing.SameLink
+override NetWasm.UI.Routing.QueryValues.ToString() -> string!
+static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Routing.QueryValues.implicit operator string?(NetWasm.UI.Routing.QueryValues values) -> string?
+static NetWasm.UI.Routing.RouteQuery.Parse(string! query) -> NetWasm.UI.Routing.RouteQuery!
+static readonly NetWasm.UI.Routing.QueryValues.Empty -> NetWasm.UI.Routing.QueryValues
+static readonly NetWasm.UI.Routing.RouteQuery.Empty -> NetWasm.UI.Routing.RouteQuery!

@@ -22,7 +22,8 @@ private static Node NotFound() => P("Not found");
 - Routes are tried in order; the first match wins. Without a match, the `notFound` function is
   rendered (or nothing).
 - `Routes` rebuilds a page in a fresh `Scope` only when the matched route or its parameters
-  change. A query or hash change alone does not rebuild the page.
+  change. A query or hash change alone keeps the page: read [`Router.Query`](#query) to react to
+  the query. To rebuild a page on purpose, see [Reloading the current page](#reloading-the-current-page).
 - Pages are disposed when you navigate away. Keep state that should survive in a store provided
   via [context](reactivity.md#context-and-stores).
 
@@ -59,7 +60,7 @@ the prefix.
 | `p.Get("id")` | the decoded segment; throws if the pattern has no such parameter |
 | `p["id"]` | the decoded segment, or `null` |
 | `p.GetInt("id", fallback: 0)` | the segment as `int`, or the fallback |
-| `p.Query` | the raw query string without `?` (empty if none) |
+| `p.Query` | the raw query string without `?` (empty if none), as it was when the page was built |
 
 ## Links and navigation
 
@@ -78,6 +79,109 @@ the prefix.
   the path without them. The back button works as usual.
 - A navigation to a new page scrolls to the top, unless the path has a `#fragment`. Back and
   forward leave the scroll position to the browser.
+
+## Query
+
+`Router.Current!.Query` is a signal with the parsed query, modelled on ASP.NET Core's
+`IQueryCollection`:
+
+```csharp
+var query = Router.Current!.Query;
+Text(() => $"Page {query.Value["page"]}")             // ?page=2 → "Page 2"
+var tags = query.Value["tag"];                         // ?tag=a&tag=b
+foreach (var tag in tags) { … }                        // "a", then "b"
+string? joined = tags;                                 // "a,b", as StringValues does
+```
+
+- Keys ignore case. A missing key gives `QueryValues.Empty` (`Count` 0; `null` as a string).
+- `+` is a space, and names and values are percent-decoded. `?flag` gives `flag` the value `""`.
+- The signal changes only when the query does, so an effect that reads it doesn't re-run for a
+  path or hash change.
+- To build a query, pass name and value pairs: `Navigate("/search", [("q", text), ("page", page > 1 ? page.ToString(CultureInfo.InvariantCulture) : null)])`.
+  Pairs with a null value are skipped, a name given twice gives two values, and existing query
+  and `#fragment` parts of the path are kept.
+
+A change of the query alone keeps the page, as in Vue Router, React Router, Angular and Blazor.
+`RouteParams.Query` keeps the query the page was built with.
+
+## Navigation guards
+
+Guards run before a navigation and can allow it, refuse it or send it elsewhere:
+
+```csharp
+// App-wide, for example an access check:
+Router.Current!.BeforeNavigate((nav, ct) =>
+{
+    if (!auth.IsSignedIn && nav.To != "/login")
+    {
+        nav.Redirect("/login");
+    }
+
+    return new(true);
+});
+
+// Per page, while building it:
+Router.Current!.BeforeLeave(async (nav, ct) =>
+    !form.IsDirty || await dialog.Confirm("Discard your changes?", ct));
+```
+
+- `nav` has `From`, `To` (app paths with query and hash) and `Kind`: `Push`, `Replace`, `Reload`
+  or `Traverse` (the back and forward buttons), as in the browser's Navigation API.
+- `BeforeLeave` runs only when the navigation disposes the page built by the nearest `Routes`.
+  A change of a child route under a layout runs the child page's guard, not the layout's, and a
+  change of the query alone runs none.
+- **Order:** leave guards first, innermost page first, then app-wide guards in the order they were
+  added. The first `false` stops the rest.
+- **Redirect:** `nav.Redirect(path)` drops the navigation and starts a new one, which runs the guards
+  again. It pushes a history entry if the original would have, and replaces the entry otherwise.
+- **Synchronous when possible:** when every guard returns a completed `ValueTask`, the navigation
+  happens at once. Otherwise it happens when the last guard answers. A newer navigation cancels the
+  token of one that is waiting, and the older answer is ignored.
+- **Back and forward:** the browser has already changed the URL. If a guard refuses, the router
+  steps back to the entry it came from, so the history stays intact.
+- **`NavigateAsync`** tells whether a navigation happened: `true` once it's done, `false` when a guard
+  refused or redirected it, a newer navigation replaced it, or a guard threw.
+- A guard added while building is removed with its component. Both methods also return an
+  `IDisposable`. A guard that throws cancels the navigation.
+
+## Reloading the current page
+
+A link to the page you're on does nothing by default. To throw the page away and build it again
+(fresh state, data loaded again) without reloading the app:
+
+- **From code:** `Router.Current!.Reload()`.
+- **Per link:** `Link("/alerts", reload: true, "Alerts")`, or `<Link href="/alerts" reload>` in
+  templates (`reload="@expr"` also works). From another page it's a normal navigation.
+- **Per route:** `Route("/alerts", Alerts, sameLink: SameLink.Reload)`. Every navigation to the
+  current path reloads while that route is the deepest one shown.
+
+A reload rebuilds the deepest shown page and keeps the layouts around it; `Reload(RouteLevel.All)`
+rebuilds from the outermost `Routes`. It's a navigation of kind `Reload`, so guards run first and
+can cancel it, for example to ask before discarding unsaved changes. It adds no history entry, and
+scrolls to the top unless the path has a `#fragment`.
+
+## Titles and meta
+
+```csharp
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", meta: new Access("admin"))
+```
+
+- **`title`:** sets `document.title` while the route's page is shown. The innermost shown route
+  with a title wins; a page without one leaves the title of the layout around it, or the last one.
+- **`meta`:** any object the app chooses. `Router.Current!.Match` is a signal with the shown routes,
+  outermost first, each with `Route` (and its `Title` and `Meta`) and `Params`. The not-found page
+  has no entry.
+
+## Warning before the tab closes
+
+`BeforeLeave` covers navigations inside the app. For closing or reloading the tab, the browser shows
+its own prompt:
+
+```csharp
+Router.Current!.BeforeUnload(() => form.IsDirty);   // reactive: follows the signals it reads
+```
+
+It's removed with the component that added it, or when the returned `IDisposable` is disposed.
 
 ## Hosting and base path
 

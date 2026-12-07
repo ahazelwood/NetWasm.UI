@@ -419,6 +419,11 @@
         <span id="size-picked">@Size.Value</span>
         <button id="size-reset" type="button" @onclick="ResetSize">Reset</button>
     </section>
+    <section id="guard-demo">
+        <h2>Leave guard</h2>
+        @* Router.BeforeLeave: asks before leaving a page with unsaved changes, also for back and forward. *@
+        <GuardDemo />
+    </section>
     <section id="timer-demo">
         <h2>Hover delay</h2>
         @* Opens 500 ms after a mouse or pen enters (not touch); leaving first cancels it. *@

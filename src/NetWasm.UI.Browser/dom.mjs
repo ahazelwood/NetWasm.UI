@@ -214,18 +214,35 @@ function payloadFor(e, idKey, scope, within) {
   return out;
 }
 
+// The browser's own "leave site?" prompt, on while Router.BeforeUnload asks for it.
+function warnOnUnload(e) {
+  e.preventDefault();
+  e.returnValue = "";
+}
+
 function windowHistory() {
   const currentPath = () => {
     const l = window.location;
     return l.pathname + l.search + l.hash;
   };
+  // Each entry the app adds records its index, so a refused back or forward navigation can step back exactly.
+  // The entry the app started on has no state: index 0.
+  const position = () => history.state?.nwuiPos ?? 0;
   return {
     currentPath,
+    position,
+    go: delta => history.go(delta),
+    setTitle(title) { document.title = title; },
+    scrollToTop() { window.scrollTo(0, 0); },
+    setUnloadWarning(on) {
+      if (on) window.addEventListener("beforeunload", warnOnUnload);
+      else window.removeEventListener("beforeunload", warnOnUnload);
+    },
     navigate(path, replace) {
       if (replace) {
-        history.replaceState(null, "", path);
+        history.replaceState({ nwuiPos: position() }, "", path);
       } else {
-        history.pushState(null, "", path);
+        history.pushState({ nwuiPos: position() + 1 }, "", path);
         // A new page starts at the top, like a normal navigation; links to #fragments keep their position.
         if (!path.includes("#")) window.scrollTo(0, 0);
       }
@@ -262,7 +279,7 @@ function trustedTemplateHtml(html) {
 
 /**
  * Creates an independent DOM host: the import module "nwui.dom" for one Wasm instance.
- * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void } } }} [options]
+ * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, position?(): number, go?(delta: number): void, setTitle?(title: string): void, scrollToTop?(): void, setUnloadWarning?(on: boolean): void } }} [options]
  *   `root`: where events are delegated from and mount selectors are resolved (default: `document`).
  *   An empty mount selector mounts directly into `root`.
  *   `history`: replaces the browser History API, e.g. when a shell owns the URL.
@@ -943,6 +960,13 @@ export function createDomHost(options = {}) {
     currentPath: () => hist.currentPath(),
     navigate: (path, replace) => hist.navigate(path, replace),
     onPopState: fn => hist.onPopState(fn),
+    // Optional on a custom history: without position() and go(), a refused back or forward step replaces the URL;
+    // without setTitle(), scrollToTop() or setUnloadWarning(), route titles, reload scrolling and the unload warning are skipped.
+    historyPosition: () => hist.position?.() ?? -1,
+    historyGo: delta => hist.go?.(delta),
+    setTitle: title => hist.setTitle?.(title),
+    scrollToTop: () => hist.scrollToTop?.(),
+    setUnloadWarning: on => hist.setUnloadWarning?.(on),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.
@@ -1040,6 +1064,11 @@ export function subscribe(fn) { return host().subscribe(fn); }
 export function currentPath() { return host().currentPath(); }
 export function navigate(path, replace) { host().navigate(path, replace); }
 export function onPopState(fn) { return host().onPopState(fn); }
+export function historyPosition() { return host().historyPosition?.() ?? -1; }
+export function historyGo(delta) { host().historyGo?.(delta); }
+export function setTitle(title) { host().setTitle?.(title); }
+export function scrollToTop() { host().scrollToTop?.(); }
+export function setUnloadWarning(on) { host().setUnloadWarning?.(on); }
 export function basePath() { return host().basePath(); }
 export function devState() { return host().devState(); }
 export function devConnect(fn) { return host().devConnect(fn); }

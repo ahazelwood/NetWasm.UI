@@ -443,7 +443,45 @@ public static class Html
     }
 
     /// <summary>
-    /// A <see cref="Link"/> that adds <paramref name="activeClass"/> while its route is active. <c>class</c> values in
+    /// A <see cref="Link(string, Content[])"/> that, with <paramref name="reload"/>, rebuilds the page when it is
+    /// clicked while its path is already shown (<see cref="Routing.Router.Reload"/>). From another page it
+    /// navigates as usual.
+    /// </summary>
+    public static Element Link(string href, bool reload, params Content[] content)
+    {
+        if (!reload)
+        {
+            return Link(href, content);
+        }
+
+        var a = new Element("a", Href(Routing.Router.Current?.Href(href) ?? href), On("click", e =>
+        {
+            if (e.IsPlainClick && Routing.Router.Current is { } router)
+            {
+                if (router.PeekPath() == href)
+                {
+                    router.Reload();
+                }
+                else
+                {
+                    router.Navigate(href);
+                }
+            }
+        }, ListenerFlags.PreventDefaultPlainClick));
+        return a.Add(content);
+    }
+
+    /// <summary>A <see cref="NavLink(string, string, Content[])"/> that, with <paramref name="reload"/>, rebuilds the page when clicked on it.</summary>
+    public static Element NavLink(string href, string activeClass, bool reload, params Content[] content) =>
+        Link(href, reload, Content.Of(new UI.Splat(
+            content,
+            baseClass: null,
+            baseStyle: null,
+            lastClass: Class(() => Routing.Router.Current is { } r && r.IsActive(href) ? activeClass : null),
+            copyListeners: false)));
+
+    /// <summary>
+    /// A <see cref="Link(string, Content[])"/> that adds <paramref name="activeClass"/> while its route is active. <c>class</c> values in
     /// <paramref name="content"/> (static, reactive or from a <see cref="Splat"/>) are kept: the active class is joined
     /// after them, as in <c>class="nav-item active"</c>.
     /// </summary>
@@ -457,6 +495,14 @@ public static class Html
 
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());
+
+    /// <summary>A route with a title, metadata or same-link behaviour; see <see cref="Routing.Route(string, Func{Routing.RouteParams, Node}, string?, object?, Routing.SameLink)"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
+        new(pattern, render, title, meta, sameLink);
+
+    /// <summary>A route with a title, metadata or same-link behaviour; see <see cref="Routing.Route(string, Func{Routing.RouteParams, Node}, string?, object?, Routing.SameLink)"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
+        new(pattern, _ => render(), title, meta, sameLink);
 
     /// <summary>Renders the first matching route; <paramref name="notFound"/> when none matches.</summary>
     public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) => new(routes, notFound);
