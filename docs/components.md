@@ -324,7 +324,8 @@ static Content Tooltip(string text) => Spread(Attr("title", text), Attr("aria-la
 Every component has `Attributes` (`Content[]`), which templates fill with the lowercase or dashed
 attributes and `@on…` handlers given on its tag (see
 [Attribute splatting](templates.md#attribute-splatting)). Apply them with `Splat`, which joins
-`class`/`style` with the given base value and attaches a fresh listener each time it is applied:
+`class`/`style` with the given base value (which is applied even when the caller passes no
+`class`/`style`) and attaches a fresh listener each time it is applied:
 
 ```csharp
 protected override Node Build() =>

@@ -20,6 +20,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `@bind` on `<input type="radio">` set every button's `value` to the signal's value, so the group
   could not be read. It now calls `BindRadio` with the button's `value` attribute, which is required
   (`NWUI002` without it).
+- `Html.Splat(attributes, baseClass, baseStyle)` dropped `baseClass` and `baseStyle` when the
+  attributes had no `class` or `style`, so `Button(Splat(Attributes, baseClass: "btn"))` rendered
+  no class unless the caller passed one. The base values are now always applied (#68).
 
 ## [0.19.0] - 2026-12-04
 

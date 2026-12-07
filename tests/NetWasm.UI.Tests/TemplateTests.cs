@@ -221,6 +221,52 @@ public partial class TemplateTests : RendererTest
     }
 
     [Fact]
+    public void Splat_in_code_applies_the_base_class_and_style_when_the_attributes_have_none()
+    {
+        App.Mount(new Lambda(() => Div(
+            Button(Attr("type", "button"), Splat([Attr("id", "x")], baseClass: "btn", baseStyle: "color:red")),
+            Button(Splat(null, baseClass: "btn")),
+            Button(Splat([], baseStyle: "color:red")))), "#app");
+
+        var buttons = Dom.QueryAll("button");
+        Assert.Equal("<button class=\"btn\" id=\"x\" style=\"color:red\" type=\"button\"></button>", buttons[0].ToHtml());
+        Assert.Equal("<button class=\"btn\"></button>", buttons[1].ToHtml());
+        Assert.Equal("<button style=\"color:red\"></button>", buttons[2].ToHtml());
+    }
+
+    [Fact]
+    public void Splat_in_code_joins_the_base_class_and_style_with_static_and_dynamic_ones()
+    {
+        var big = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(
+            Button(Splat([Class("wide"), Attr("style", "margin:0")], baseClass: "btn", baseStyle: "color:red")),
+            Button(Splat([Class(() => big.Value ? "big" : null), Attr("style", () => big.Value ? "width:9px" : null)], baseClass: "btn", baseStyle: "color:red")))), "#app");
+
+        var buttons = Dom.QueryAll("button");
+        Assert.Equal("btn wide", buttons[0].Attributes["class"]);
+        Assert.Equal("color:red;margin:0", buttons[0].Attributes["style"]);
+        Assert.Equal("btn big", buttons[1].Attributes["class"]);
+        Assert.Equal("color:red;width:9px", buttons[1].Attributes["style"]);
+
+        big.Value = false;
+        Assert.Equal("btn", buttons[1].Attributes["class"]);
+        Assert.Equal("color:red", buttons[1].Attributes["style"]);
+    }
+
+    [Fact]
+    public void Splat_in_code_applies_nested_base_classes_and_styles_in_order()
+    {
+        App.Mount(new Lambda(() => Div(
+            Button(Splat([Splat([Attr("id", "x")], baseClass: "inner", baseStyle: "margin:0")], baseClass: "outer", baseStyle: "color:red")),
+            Button(Splat([Class("a"), Splat([Class("b")], baseClass: "inner")], baseClass: "outer")))), "#app");
+
+        var buttons = Dom.QueryAll("button");
+        Assert.Equal("outer inner", buttons[0].Attributes["class"]);
+        Assert.Equal("color:red;margin:0", buttons[0].Attributes["style"]);
+        Assert.Equal("outer a inner b", buttons[1].Attributes["class"]);
+    }
+
+    [Fact]
     public void Dashboard_components_render_links_and_context()
     {
         Router.Install(new MemoryHistory("/about"));
