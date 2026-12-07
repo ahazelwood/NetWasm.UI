@@ -1,1 +1,3 @@
 #nullable enable
+NetWasm.UI.Reactive.Computed<T>.Peek() -> T
+NetWasm.UI.Reactive.IReadOnlySignal<T>.Peek() -> T

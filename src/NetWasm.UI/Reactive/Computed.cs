@@ -39,6 +39,20 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
         }
     }
 
+    /// <summary>
+    /// Reads the value without registering a dependency: brings it up to date if a source changed, as
+    /// <see cref="Value"/> does, but the caller doesn't re-run when it changes.
+    /// </summary>
+    public T Peek()
+    {
+        if (State != Clean)
+        {
+            Update();
+        }
+
+        return value;
+    }
+
     private void Update()
     {
         if (State == Check)

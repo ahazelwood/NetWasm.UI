@@ -6,6 +6,12 @@ namespace NetWasm.UI.Reactive;
 public interface IReadOnlySignal<out T>
 {
     T Value { get; }
+
+    /// <summary>
+    /// Reads the value without registering a dependency, so an <see cref="Effect"/> or <see cref="Computed{T}"/>
+    /// that peeks doesn't re-run when it changes. The default reads <see cref="Value"/> untracked.
+    /// </summary>
+    T Peek() => Tracker.Untracked(() => Value);
 }
 
 /// <summary>A mutable reactive value. Reads inside an <see cref="Effect"/> or <see cref="Computed{T}"/> register a dependency.</summary>
