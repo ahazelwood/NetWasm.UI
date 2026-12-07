@@ -1,0 +1,45 @@
+@* A generic select on the headless Select primitive: the parent picks TItem, its key and text, and how an option looks. *@
+@typeparam TItem where TItem : notnull
+@using NetWasm.UI.Primitives
+<Select Value="@Key" OnValueChange="@Pick" Name="@Name" Required="@Required">
+    <SelectTrigger aria-label="@Label">
+        <SelectValue Placeholder="@Placeholder" />
+    </SelectTrigger>
+    <SelectContent SideOffset="@(4.0)">
+        @foreach (var item in Items) {
+            <SelectItem Value="@KeyOf(item)" TextValue="@TextOf(item)">@render(Option, item)</SelectItem>
+        }
+    </SelectContent>
+</Select>
+
+@code {
+    public Signal<IReadOnlyList<TItem>> Items { get; set; } = new(new TItem[0]);
+    public Slot<TItem>? Option { get; set; }
+    public Signal<TItem?> Selected { get; set; } = new(default);
+    public string Placeholder { get; set; } = "Choose…";
+    public string? Label { get; set; }
+    public string? Name { get; set; }
+    public bool Required { get; set; }
+
+    // The primitive's value is a string: the item's key. Typeahead and the trigger use the item's text.
+    public System.Func<TItem, string> KeyOf { get; set; } = item => item.ToString() ?? "";
+    public System.Func<TItem, string> TextOf { get; set; } = item => item.ToString() ?? "";
+
+    private Signal<string?> Key { get; } = new(null);
+
+    // Selected may also change from outside (the DataTable shares it), so the key follows it.
+    partial void OnInit() =>
+        _ = new Effect(() => Key.Value = Selected.Value is { } item ? KeyOf(item) : null);
+
+    private void Pick(string key)
+    {
+        foreach (var item in Items.Value)
+        {
+            if (KeyOf(item) == key)
+            {
+                Selected.Value = item;
+                return;
+            }
+        }
+    }
+}

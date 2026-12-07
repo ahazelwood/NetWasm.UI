@@ -75,8 +75,8 @@ using static NetWasm.UI.Html;
 | `<Card>…</Card>` | `new Card { ChildContent = new Slot(() => …) }`; place it inside `Card` with `@render(ChildContent)` |
 | `<Card><template slot="Header">…</template>…</Card>` | a named slot: `Header = new Slot(() => …)`; the rest still goes to `ChildContent` |
 | `<template slot="Row" context="item">…</template>` | a slot with a parameter: `Row = new(item => …)` for a `Slot<T>` property |
-| `<Select TItem="Fruit" …>` | `new Select<Fruit> { … }`: a generic component needs each type argument as an attribute |
-| `@typeparam TItem where TItem : notnull` | makes the template's class generic (`Select<TItem>`); repeat for more type parameters |
+| `<ItemSelect TItem="Fruit" …>` | `new ItemSelect<Fruit> { … }`: a generic component needs each type argument as an attribute |
+| `@typeparam TItem where TItem : notnull` | makes the template's class generic (`ItemSelect<TItem>`); repeat for more type parameters |
 | `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it |
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
@@ -322,7 +322,7 @@ two-way `Signal<int>`) are templates, `ProgressBar.cs` is a C# component, and `R
 Together they let a list, table or select leave the item markup to the parent:
 
 ```razor
-@* Select.nwui *@
+@* ItemSelect.nwui *@
 @typeparam TItem where TItem : notnull
 <ul role="listbox" @attributes="Attributes">
     @foreach (var item in Items) {
@@ -339,9 +339,9 @@ Together they let a list, table or select leave the item markup to the parent:
 ```
 
 ```razor
-<Select TItem="Fruit" Items="@fruits" @bind-Selected="picked">
+<ItemSelect TItem="Fruit" Items="@fruits" @bind-Selected="picked">
     <template slot="Option" context="fruit"><span>@fruit.Emoji @fruit.Name</span></template>
-</Select>
+</ItemSelect>
 ```
 
 - **Type arguments are explicit.** Write `TItem="Fruit"` (the literal text is the C# type) for

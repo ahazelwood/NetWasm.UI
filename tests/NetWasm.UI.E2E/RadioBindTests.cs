@@ -34,7 +34,7 @@ public sealed class RadioBindTests : PageTest
         await Expect(medium).Not.ToBeCheckedAsync();
 
         // A label click selects its button too; the button whose value is an expression writes that value.
-        await Page.GetByText("Large").ClickAsync();
+        await Page.Locator("#radio-demo").GetByText("Large").ClickAsync();
         await Expect(Page.Locator("#size-picked")).ToHaveTextAsync("L");
         await Expect(small).Not.ToBeCheckedAsync();
 

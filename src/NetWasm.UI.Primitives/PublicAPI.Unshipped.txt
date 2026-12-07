@@ -243,6 +243,72 @@ NetWasm.UI.Primitives.PopoverTrigger
 NetWasm.UI.Primitives.PopoverTrigger.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.PopoverTrigger.ChildContent.set -> void
 NetWasm.UI.Primitives.PopoverTrigger.PopoverTrigger() -> void
+NetWasm.UI.Primitives.Select
+NetWasm.UI.Primitives.Select.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Select.ChildContent.set -> void
+NetWasm.UI.Primitives.Select.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.Select.DefaultOpen.set -> void
+NetWasm.UI.Primitives.Select.DefaultValue.get -> string?
+NetWasm.UI.Primitives.Select.DefaultValue.set -> void
+NetWasm.UI.Primitives.Select.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.Select.Disabled.set -> void
+NetWasm.UI.Primitives.Select.Name.get -> string?
+NetWasm.UI.Primitives.Select.Name.set -> void
+NetWasm.UI.Primitives.Select.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.Select.OnOpenChange.set -> void
+NetWasm.UI.Primitives.Select.OnValueChange.get -> System.Action<string!>?
+NetWasm.UI.Primitives.Select.OnValueChange.set -> void
+NetWasm.UI.Primitives.Select.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.Select.Open.set -> void
+NetWasm.UI.Primitives.Select.Required.get -> bool
+NetWasm.UI.Primitives.Select.Required.set -> void
+NetWasm.UI.Primitives.Select.Select() -> void
+NetWasm.UI.Primitives.Select.Value.get -> NetWasm.UI.Reactive.Signal<string?>?
+NetWasm.UI.Primitives.Select.Value.set -> void
+NetWasm.UI.Primitives.SelectContent
+NetWasm.UI.Primitives.SelectContent.Align.get -> string!
+NetWasm.UI.Primitives.SelectContent.Align.set -> void
+NetWasm.UI.Primitives.SelectContent.AlignOffset.get -> double
+NetWasm.UI.Primitives.SelectContent.AlignOffset.set -> void
+NetWasm.UI.Primitives.SelectContent.AvoidCollisions.get -> bool
+NetWasm.UI.Primitives.SelectContent.AvoidCollisions.set -> void
+NetWasm.UI.Primitives.SelectContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.SelectContent.ChildContent.set -> void
+NetWasm.UI.Primitives.SelectContent.CollisionPadding.get -> double
+NetWasm.UI.Primitives.SelectContent.CollisionPadding.set -> void
+NetWasm.UI.Primitives.SelectContent.SelectContent() -> void
+NetWasm.UI.Primitives.SelectContent.Side.get -> string!
+NetWasm.UI.Primitives.SelectContent.Side.set -> void
+NetWasm.UI.Primitives.SelectContent.SideOffset.get -> double
+NetWasm.UI.Primitives.SelectContent.SideOffset.set -> void
+NetWasm.UI.Primitives.SelectGroup
+NetWasm.UI.Primitives.SelectGroup.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.SelectGroup.ChildContent.set -> void
+NetWasm.UI.Primitives.SelectGroup.SelectGroup() -> void
+NetWasm.UI.Primitives.SelectItem
+NetWasm.UI.Primitives.SelectItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.SelectItem.ChildContent.set -> void
+NetWasm.UI.Primitives.SelectItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.SelectItem.Disabled.set -> void
+NetWasm.UI.Primitives.SelectItem.SelectItem() -> void
+NetWasm.UI.Primitives.SelectItem.TextValue.get -> string?
+NetWasm.UI.Primitives.SelectItem.TextValue.set -> void
+NetWasm.UI.Primitives.SelectItem.Value.get -> string!
+NetWasm.UI.Primitives.SelectItem.Value.set -> void
+NetWasm.UI.Primitives.SelectLabel
+NetWasm.UI.Primitives.SelectLabel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.SelectLabel.ChildContent.set -> void
+NetWasm.UI.Primitives.SelectLabel.SelectLabel() -> void
+NetWasm.UI.Primitives.SelectSeparator
+NetWasm.UI.Primitives.SelectSeparator.SelectSeparator() -> void
+NetWasm.UI.Primitives.SelectTrigger
+NetWasm.UI.Primitives.SelectTrigger.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.SelectTrigger.ChildContent.set -> void
+NetWasm.UI.Primitives.SelectTrigger.SelectTrigger() -> void
+NetWasm.UI.Primitives.SelectValue
+NetWasm.UI.Primitives.SelectValue.Placeholder.get -> string?
+NetWasm.UI.Primitives.SelectValue.Placeholder.set -> void
+NetWasm.UI.Primitives.SelectValue.SelectValue() -> void
 NetWasm.UI.Primitives.Tab.Disabled.get -> NetWasm.UI.Prop<bool>
 NetWasm.UI.Primitives.Tab.Disabled.set -> void
 NetWasm.UI.Primitives.Tabs.Dir.get -> NetWasm.UI.Prop<string?>

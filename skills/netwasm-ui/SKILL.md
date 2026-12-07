@@ -95,7 +95,7 @@ Rules that cause most mistakes:
 - Child content: `public Slot? ChildContent { get; set; }` and `@render(ChildContent)`. Named
   slots: `<template slot="Header">…</template>`. Slots with a value: a `Slot<T>` property,
   `<template slot="Row" context="item">…</template>` and `@render(Row, item)`.
-- Generic components need explicit type arguments: `<Select TItem="Fruit" …>`; declare them with
+- Generic components need explicit type arguments: `<ItemSelect TItem="Fruit" …>`; declare them with
   `@typeparam TItem`.
 - `@foreach` needs `@key` on its root when items have an identity. Replacing an item with a new
   object under the same key rebuilds rows that contain components or `@bind`; keep the same

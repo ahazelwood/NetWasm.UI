@@ -644,18 +644,164 @@ public sealed class PrimitivesTests : PageTest
     public async Task Generic_components_share_a_bound_selection()
     {
         await OpenPrimitivesAsync();
+        var trigger = Page.Locator("[role=combobox][aria-label=Fruit]");
         await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: none");
+        await Expect(trigger).ToHaveTextAsync("Pick a fruit");
 
-        await Page.ClickAsync(".select-trigger");
-        await Page.Locator(".select [role=option]", new() { HasText = "Banana" }).ClickAsync();
-        await Expect(Page.Locator(".select [role=listbox]")).ToHaveCountAsync(0);
-        await Expect(Page.Locator(".select-trigger")).ToContainTextAsync("Banana");
+        await trigger.ClickAsync();
+        var list = Page.Locator("#" + await trigger.GetAttributeAsync("aria-controls"));
+        await list.Locator("[role=option]", new() { HasText = "Banana" }).ClickAsync();
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveTextAsync("Banana");
         await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: Banana");
         await Expect(Page.Locator("tbody tr[aria-selected=true]")).ToContainTextAsync("Banana");
 
         await Page.Locator("tbody tr", new() { HasText = "Cherry" }).ClickAsync();
         await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: Cherry");
-        await Expect(Page.Locator(".select-trigger")).ToContainTextAsync("Cherry");
+        await Expect(trigger).ToHaveTextAsync("Cherry");
+    }
+
+    [Fact]
+    public async Task Select_opens_on_the_keyboard_moves_scrolls_and_picks()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#country-trigger");
+        var list = Page.Locator("#" + await trigger.GetAttributeAsync("aria-controls"));
+        var options = list.Locator("[role=option]");
+        await Expect(trigger).ToHaveTextAsync("Pick a country");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(list).ToHaveAttributeAsync("aria-labelledby", "country-label");
+
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
+        Assert.True(await list.EvaluateAsync<bool>("l => l.matches(':popover-open')"));
+        await Expect(options.Nth(0)).ToBeFocusedAsync();   // Denmark, the first enabled option
+        await Expect(options.Nth(0)).ToHaveAttributeAsync("data-highlighted", "");
+
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(options.Nth(1)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("End");
+        await Expect(options.Nth(16)).ToBeFocusedAsync();   // United States
+
+        // The focused option is scrolled into the list's view.
+        const string InView = """
+            l => {
+                const a = l.getBoundingClientRect(), b = document.activeElement.getBoundingClientRect();
+                return [l.scrollTop, b.top >= a.top - 1 && b.bottom <= a.bottom + 1];
+            }
+            """;
+        var end = await list.EvaluateAsync<System.Text.Json.JsonElement>(InView);
+        Assert.True(end[0].GetDouble() > 0);
+        Assert.True(end[1].GetBoolean());
+
+        await Page.Keyboard.PressAsync("Home");
+        await Expect(options.Nth(0)).ToBeFocusedAsync();
+        var home = await list.EvaluateAsync<System.Text.Json.JsonElement>(InView);
+        Assert.True(home[0].GetDouble() < end[0].GetDouble());   // back up (WebKit may leave the group label above)
+        Assert.True(home[1].GetBoolean());
+
+        await Page.Keyboard.PressAsync("PageDown");   // ten down: Korea
+        await Expect(options.Nth(10)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("PageUp");
+        await Expect(options.Nth(0)).ToBeFocusedAsync();
+
+        // Typeahead in the open list, then Enter picks and gives focus back.
+        await Page.Keyboard.TypeAsync("sw");
+        await Expect(options.Nth(6)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(trigger).ToHaveTextAsync("Sweden");
+        await Expect(Page.Locator("#country-state")).ToHaveTextAsync("se");
+
+        // Enter on the trigger opens on the selected option; Up skips the disabled Iceland; Escape changes nothing.
+        await Page.WaitForTimeoutAsync(1100);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(options.Nth(6)).ToBeFocusedAsync();
+        await Expect(options.Nth(6)).ToHaveAttributeAsync("aria-selected", "true");
+        await Page.Keyboard.PressAsync("ArrowUp");
+        await Page.Keyboard.PressAsync("ArrowUp");
+        await Expect(options.Nth(3)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(trigger).ToBeFocusedAsync();
+        await Expect(Page.Locator("#country-state")).ToHaveTextAsync("se");
+
+        // Space opens; Tab picks the focused option and closes.
+        await Page.Keyboard.PressAsync("Space");
+        await Expect(options.Nth(6)).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(Page.Locator("#country-state")).ToHaveTextAsync("cn");
+
+        // Typing on the closed trigger picks without opening.
+        await trigger.FocusAsync();
+        await Page.WaitForTimeoutAsync(1100);
+        await Page.Keyboard.TypeAsync("ca");
+        await Expect(Page.Locator("#country-state")).ToHaveTextAsync("ca");
+        await Expect(trigger).ToHaveTextAsync("Canada");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(Page.Locator("#select-log")).ToHaveTextAsync("se cn ca ");
+    }
+
+    [Fact]
+    public async Task Select_picks_with_the_pointer_and_light_dismisses()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#country-trigger");
+        var list = Page.Locator("#" + await trigger.GetAttributeAsync("aria-controls"));
+
+        // The label points at the trigger.
+        await Page.ClickAsync("#country-label");
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
+        var box = await list.BoundingBoxAsync();
+        var anchor = await trigger.BoundingBoxAsync();
+        Assert.True(box!.Width >= anchor!.Width - 1);   // min-width: the trigger's width
+
+        var iceland = list.Locator("[role=option]", new() { HasText = "Iceland" });
+        await iceland.ClickAsync(new() { Force = true });
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
+
+        await list.Locator("[role=option]", new() { HasText = "Finland" }).HoverAsync();
+        await Expect(list.Locator("[role=option]", new() { HasText = "Finland" })).ToHaveAttributeAsync("data-highlighted", "");
+        await list.Locator("[role=option]", new() { HasText = "Finland" }).ClickAsync();
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(Page.Locator("#country-state")).ToHaveTextAsync("fi");
+
+        await trigger.ClickAsync();
+        await Expect(list).ToBeVisibleAsync();
+        await Page.Mouse.ClickAsync(5, 5);
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(Page.Locator("#country-state")).ToHaveTextAsync("fi");
+    }
+
+    [Fact]
+    public async Task Select_with_a_name_submits_its_value_and_blocks_an_empty_required_submit()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#size-trigger");
+        var form = Page.Locator("#select-form");
+
+        await Page.ClickAsync("#select-submit");
+        Assert.False(await form.EvaluateAsync<bool>("f => f.checkValidity()"));
+        await Expect(Page.Locator("#select-submits")).ToHaveTextAsync("0");
+        await Expect(trigger).ToBeFocusedAsync();   // the browser focuses the invalid input, which passes it on
+
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("Space");
+        await Expect(trigger).ToHaveTextAsync("Medium");
+        await Page.WaitForTimeoutAsync(100);
+        await Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");   // the Space keyup on the trigger does not reopen it
+        Assert.Equal("M", await form.EvaluateAsync<string>("f => new FormData(f).get('size')"));
+
+        // The browser's "select an item" bubble is gone (in Firefox it would cover the button and swallow the click).
+        await Page.ClickAsync("#select-submit");
+        await Expect(Page.Locator("#select-submits")).ToHaveTextAsync("1");
     }
 
     [Fact]

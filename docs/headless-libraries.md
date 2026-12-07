@@ -36,6 +36,8 @@ A typical stack has three packages:
 `Tooltip` (`TooltipProvider`, `TooltipTrigger`, `TooltipContent`), compound
 `Menu` (`MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`,
 `MenuRadioItem` and more), compound
+`Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectGroup`,
+`SelectLabel`, `SelectSeparator`), compound
 `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
@@ -203,6 +205,85 @@ and it should not contain text inputs (until
 [#78](https://github.com/matengo/NetWasm.UI/issues/78) lets a listener prevent the default for
 some keys only). Not in this version: submenus and a context menu.
 
+### Select
+
+A button that opens a list of options, for picking one value: the WAI-ARIA
+[select-only combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/).
+Use it instead of a native `<select>` when the options need rich content or your own styling:
+
+```razor
+<label id="country-label" for="country">Country</label>
+<Select @bind-Value="Country" Name="country" Required="@true">
+    <SelectTrigger id="country">
+        <SelectValue Placeholder="Pick a country" />
+    </SelectTrigger>
+    <SelectContent aria-labelledby="country-label" SideOffset="@(4.0)">
+        <SelectGroup>
+            <SelectLabel>Nordic</SelectLabel>
+            <SelectItem Value="se" TextValue="Sweden">🇸🇪 Sweden</SelectItem>
+            <SelectItem Value="is" TextValue="Iceland" Disabled="@true">🇮🇸 Iceland</SelectItem>
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectItem Value="us" TextValue="United States">🇺🇸 United States</SelectItem>
+    </SelectContent>
+</Select>
+```
+
+| Part | Renders | Props |
+|---|---|---|
+| `Select` | a `display:contents` root | `Value` (`Signal<string?>`), `DefaultValue`, `OnValueChange`, `Open`, `DefaultOpen`, `OnOpenChange`, `Disabled`, `Required`, `Name` |
+| `SelectTrigger` | `<button role="combobox" aria-haspopup="listbox">` | |
+| `SelectValue` | `<span>` with the selected option's text | `Placeholder` |
+| `SelectContent` | `role="listbox"` in the top layer | `Side`, `Align`, `SideOffset`, `AlignOffset`, `CollisionPadding`, `AvoidCollisions` |
+| `SelectItem` | `role="option"` | `Value`, `TextValue`, `Disabled` |
+| `SelectGroup`, `SelectLabel` | `role="group"`, labelled by its label | |
+| `SelectSeparator` | an `aria-hidden` divider | |
+
+`OnValueChange` and `OnOpenChange` report what the user does, not changes made by the caller.
+
+- **Placement.** `SelectContent` is placed like `PopoverContent` [above](#popover), with the same
+  props, `data-side`, `data-align` and CSS variables. By default it is at least as wide as the
+  trigger (`min-width: var(--nwui-anchor-width)`) and no taller than the room on its side
+  (`max-height: var(--nwui-available-height)`); add `overflow: auto` in CSS. An inline `style`
+  overrides these, for example `style="max-height: min(var(--nwui-available-height), 12rem)"`.
+- **Focus.** The options get real DOM focus with a roving `tabindex`, like `Tabs`; the browser
+  scrolls the focused option into view, and screen readers follow it without
+  `aria-activedescendant`. When the list opens, focus goes to the selected option (or the first
+  enabled one), and when it closes it goes back to the trigger.
+- **Keyboard.** On the trigger: Enter, Space, ArrowDown and ArrowUp open the list, and typing
+  picks the next option whose text starts with the typed characters, without opening it. In the
+  list: ArrowUp and ArrowDown, Home and End, and PageUp and PageDown (ten options) move without
+  wrapping and skip disabled options; typing moves to a matching option; Enter, Space and Tab pick
+  and close; Escape closes without picking. A pointer click picks, and a click outside closes.
+  Keyboard order is the order the options were first built in; options reordered or inserted
+  later in a `@foreach` do not follow the DOM order yet
+  ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Inside another overlay, such as a
+  dialog, one Escape can close both ([#89](https://github.com/matengo/NetWasm.UI/issues/89)).
+- **Text.** Typeahead and `SelectValue` use the option's `TextValue`, or its `Value` when
+  `TextValue` is not set: a primitive cannot read the text of its content yet
+  ([#83](https://github.com/matengo/NetWasm.UI/issues/83)). So set `TextValue` when the value is a
+  code, and note that the trigger shows that text, not the option's rich content.
+- **Labelling.** Name the trigger with `aria-label`, `aria-labelledby` or a `<label for>` pointing
+  at its `id`. The list is labelled by the trigger's generated `id`. If you set your own `id` on
+  `SelectTrigger`, give `SelectContent` an `aria-labelledby` too, as above.
+- **Forms.** With `Name`, the select renders a visually hidden `<input>` with that name and the
+  value, so a native form submit carries it. With `Required`, an empty value blocks the submit, and
+  the browser's "select an item" message points at the trigger, which gets the focus. See
+  [Forms](forms.md#a-select-primitive).
+
+For styling: the trigger has `data-state` (`open` or `closed`), `data-placeholder` while nothing
+is selected and `data-disabled`; each option has `aria-selected`, `data-state` (`checked` or
+`unchecked`), `data-highlighted` while it has the focus and `data-disabled`. `samples/Primitives.Theme`
+styles all of them.
+
+While the list is open, the default action of every key in it is cancelled, so the arrow keys and
+Space do not scroll the page (per-key `preventDefault` is
+[#78](https://github.com/matengo/NetWasm.UI/issues/78)). That is why Tab picks and returns focus to
+the trigger instead of moving on, and why browser shortcuts do not work inside the open list.
+
+Not in this version: multiple selection, a searchable list (that is a combobox), and syncing the
+value back after a native form reset ([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
+
 ### Preview packages
 
 Every push to `main` that changes the libraries publishes the `NwUi*` packages (not the
@@ -277,7 +358,7 @@ non-modal panel, comboboxes and data tables.
 | Escaping `overflow: hidden` | `Portal(target, …)` | [Portal](components.md#building-component-libraries) |
 | Content that animates out | `When(…).AnimateExit()`, `@if (…) animate-exit` | [Exit animations](components.md#exit-animations) |
 | Events from a component to its parent | `@on…` handlers on the component tag, or `EventChannel<T>` for app-wide events | [Events on components](templates.md#events-on-components), [Events](reactivity.md#events) |
-| Generic lists (`Select<TItem>`) | `@typeparam`, `Slot<T>` | [Generic components](templates.md#generic-components-and-slots-with-parameters) |
+| Generic lists (`ItemSelect<TItem>`) | `@typeparam`, `Slot<T>` | [Generic components](templates.md#generic-components-and-slots-with-parameters) |
 | CSS, fonts, JavaScript | `NwUiAsset` | [Libraries](libraries.md#stylesheets-scripts-and-fonts) |
 | Positioning (anchors, flipping) | CSS anchor positioning, or a JS library such as Floating UI through `NwUiAsset` + `[JSImport]` + `BrowserDom.GetHandle` | [JavaScript interop](js-interop.md) |
 
@@ -315,7 +396,7 @@ publish it through `data-state` so CSS can reach it from the root.
 - `Disabled` is a `Prop<bool>`, so it can be a constant or bound to a signal, and it sets both
   `disabled` (where the element supports it) and `data-disabled`.
 - Content goes in `Slot`s: `ChildContent` for the main content, named slots (`Trigger`, `Title`)
-  for the rest. Use `Slot<T>` when the content depends on an item (`Select<TItem>`).
+  for the rest. Use `Slot<T>` when the content depends on an item (`ItemSelect<TItem>`).
 - Props that callers pass rarely, such as `Vertical`, are plain values; read them once in `Build`.
 - `Dir` is a `Prop<string?>` (`"ltr"` or `"rtl"`) on the root of a widget with horizontal arrow
   keys. Render it as `dir` on the root and pass `rtl` to `RovingFocus.Move`, so ArrowLeft moves to

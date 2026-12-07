@@ -178,7 +178,7 @@ dotnet run --project tools/DevServer -- samples/Counter   # counter, todos, rout
 dotnet run --project tools/DevServer -- samples/Fetch     # HttpClient + System.Text.Json with Suspense
 dotnet run --project tools/DevServer -- samples/Widgets   # several apps on one page
 dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped in a component
-dotnet run --project tools/DevServer -- samples/Primitives # dialog, popover, tabs, disclosure, generic select and table
+dotnet run --project tools/DevServer -- samples/Primitives # dialog, popover, tabs, disclosure, select, generic item select and table
 dotnet run --project tools/DevServer -- samples/Tsp       # route optimizer in a pool of Web Workers
 dotnet run --project tools/DevServer -- site              # the project website
 dotnet run --project samples/Hosted/Hosted.Server         # hosted in ASP.NET Core with an API
@@ -239,7 +239,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `samples/Fetch`              | `HttpClient` + `System.Text.Json` with `Resource` and `Suspense`.    |
 | `samples/Widgets`            | Several independent apps (Wasm instances) on one page.              |
 | `samples/Interop`            | `[JSImport]`, `JSObject`, callbacks and Promises: a JS library in a component. |
-| `samples/Primitives`         | Reference components for a component library: dialog, popover, tabs, disclosure, generic select and data table. |
+| `samples/Primitives`         | Reference components for a component library: dialog, popover, tabs, disclosure, select, generic item select and data table. |
 | `samples/Primitives.Theme`   | A design system on top of `NwUi.Primitives`: wrapper components and a stylesheet asset. |
 | `samples/Tsp`                | Route optimizer (traveling salesman) in a pool of Web Workers; also on GitHub Pages at `/tsp/`. |
 | `samples/Hosted`             | ASP.NET Core server with a weather API hosting a prerendered client; uses only the NuGet packages. |
