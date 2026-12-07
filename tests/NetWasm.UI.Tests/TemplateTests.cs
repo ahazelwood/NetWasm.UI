@@ -597,6 +597,157 @@ public partial class TemplateTests : RendererTest
         Assert.Contains("namespace My.Ui;", explicitNs.Source);
     }
 
+    [Fact]
+    public void Slot_lambdas_name_the_content_array_overload()
+    {
+        // Slot and Slot<T> each have a Content[] and a Content constructor. A lambda left to overload
+        // resolution is bound against both, which doubles compile time per level of nested slots.
+        var plain = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div><Card>x</Card></div>", "App", "C:\\p\\");
+        Assert.Contains(
+            "new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {",
+            plain.Source);
+
+        var context = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><List><template slot=\"Row\" context=\"row\"><b>@row</b></template></List></div>", "App", "C:\\p\\");
+        // The slot name and the context name sit between #line directives that map them to the .nwui file.
+        Assert.Contains(" = new(global::NetWasm.UI.Content[] (", context.Source);
+        Assert.Contains(") => new global::NetWasm.UI.Content[] {", context.Source);
+    }
+
+    [Theory]
+    [InlineData("plain")]
+    [InlineData("context")]
+    [InlineData("mixed")]
+    public void Deeply_nested_slots_compile_in_linear_time(string kind)
+    {
+        // 20 levels took about 28 s to compile before slot lambdas named their overload (2x per level);
+        // now it is tens of milliseconds. The bound is loose so a slow CI machine doesn't fail it.
+        const int depth = 20;
+        var open = new System.Text.StringBuilder();
+        var close = new System.Text.StringBuilder();
+        for (var i = 0; i < depth; i++)
+        {
+            var withContext = kind == "context" || (kind == "mixed" && i % 2 == 1);
+            open.Append(withContext ? $"<Lister><template slot=\"Row\" context=\"r{i}\">" : "<Box>");
+            close.Insert(0, withContext ? "</template></Lister>" : "</Box>");
+        }
+
+        var compilation = CSharpCompilation.Create(
+            "T",
+            Array.Empty<SyntaxTree>(),
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[]
+            {
+                (AdditionalText)new InMemoryText("C:\\p\\Box.nwui", "<div>@render(ChildContent)</div>\n@code {\n    public Slot? ChildContent { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\Lister.nwui", "<div>@render(Row, 1)</div>\n@code {\n    public Slot<int>? Row { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\Deep.nwui", $"<div>{open}<b>x</b>{close}</div>"),
+            });
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        watch.Stop();
+
+        Assert.Empty(genDiagnostics);
+        Assert.Empty(errors);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Compiling {depth} nested slots took {watch.Elapsed}.");
+    }
+
+    [Theory]
+    // Every shape of slot property a context slot can fill, and context names used from inner slots.
+    [InlineData("public Slot<int> Row { get; set; } = new(_ => new Content[0]);", "<Lister><template slot=\"Row\" context=\"r\"><b>@r</b></template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"><b>@r</b></template></Lister>")]
+    [InlineData("public RowTemplate? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"><b>@r</b></template></Lister>")]
+    [InlineData("public Slot<(int Id, string Name)>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"><b>@r.Name</b></template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"><Box><Box><b>@r</b></Box></Box></template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"><Lister><template slot=\"Row\" context=\"q\"><b>@(r + q)</b></template></Lister></template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"></template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"@class\"><b>@(@class)</b></template></Lister>")]
+    public void Context_slots_compile_against_every_slot_property_shape(string rowProperty, string markup)
+    {
+        // A component whose slot property is a custom class with only the Content[] constructor.
+        const string custom = "public sealed class RowTemplate { public RowTemplate(System.Func<int, NetWasm.UI.Content[]> build) => Build = build; public System.Func<int, NetWasm.UI.Content[]> Build { get; } }";
+        var compilation = CSharpCompilation.Create(
+            "T",
+            new[] { CSharpSyntaxTree.ParseText(custom) },
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[]
+            {
+                (AdditionalText)new InMemoryText("C:\\p\\Box.nwui", "<div>@render(ChildContent)</div>\n@code {\n    public Slot? ChildContent { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\Lister.nwui", "<div></div>\n@code {\n    " + rowProperty + "\n}\n"),
+                new InMemoryText("C:\\p\\User.nwui", "<div>" + markup + "</div>"),
+            });
+
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+
+        // context="@class" is refused by the template compiler (a context must be a plain name); the rest compile.
+        if (markup.Contains("@class", StringComparison.Ordinal))
+        {
+            Assert.Contains(genDiagnostics, d => d.Id == "NWUI001");
+            return;
+        }
+
+        Assert.Empty(genDiagnostics);
+        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void A_context_slot_on_a_generic_component_compiles()
+    {
+        // Picker<string> fills Row (Slot<TItem>); the explicit Content[] return type must not get in the way
+        // of TItem flowing into the lambda parameter.
+        var compilation = CSharpCompilation.Create(
+            "T",
+            Array.Empty<SyntaxTree>(),
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[]
+            {
+                (AdditionalText)new InMemoryText("C:\\p\\Picker.nwui", "@typeparam TItem\n<ul>@foreach (var item in Items) {\n<li>@render(Row, item)</li>\n}\n</ul>\n@code {\n    public List<TItem> Items { get; set; } = new();\n    public Slot<TItem>? Row { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\User.nwui", "<div><Picker TItem=\"string\"><template slot=\"Row\" context=\"s\"><b>@s.ToUpperInvariant()</b></template></Picker></div>"),
+            });
+
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+
+        Assert.Empty(genDiagnostics);
+        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Theory]
+    [InlineData("<div><Lister><template slot=\"Row\"><b>x</b></template></Lister></div>")]          // a Slot<T> without context
+    [InlineData("<div><Box><template slot=\"ChildContent\" context=\"r\"><b>x</b></template></Box></div>")] // context for a plain Slot
+    public void Slot_kind_mismatches_still_map_back_to_the_nwui_file(string user)
+    {
+        var compilation = CSharpCompilation.Create(
+            "T",
+            Array.Empty<SyntaxTree>(),
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[]
+            {
+                (AdditionalText)new InMemoryText("C:\\p\\Box.nwui", "<div>@render(ChildContent)</div>\n@code {\n    public Slot? ChildContent { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\Lister.nwui", "<div>@render(Row, 1)</div>\n@code {\n    public Slot<int>? Row { get; set; }\n    public Slot? ChildContent { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\User.nwui", user),
+            });
+
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+
+        Assert.Empty(genDiagnostics);
+        var errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.NotEmpty(errors);
+        Assert.All(errors, e => Assert.Equal("C:\\p\\User.nwui", e.Location.GetMappedLineSpan().Path));
+    }
+
     [Theory]
     [InlineData("a", "a")]
     [InlineData("\n   \n  ", "")]
