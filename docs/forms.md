@@ -145,13 +145,17 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
 | `BindDate(model)` | `date` input | `Model<DateTime>` (`yyyy-MM-dd`; a picked date is at midnight) |
 | `BindTime(model)` | `time` input | `Model<TimeSpan>`, a time of day (`HH:mm`, seconds when not zero) |
+| `BindDate(model)`, `BindTime(model)` | `date`, `time` input | `Model<DateOnly>`, `Model<TimeOnly>` (in the .NET builds of the library) |
+| `BindFormatted(model, format, provider)` | text input | `Model<int>`, `long`, `double`, `decimal` or `DateTime`, shown and read with a format and culture |
 | `BindMonth(model)` | `month` input | `Model<DateTime>` (`yyyy-MM`; a picked month is its first day) |
 | `BindWeek(model)` | `week` input | `Model<DateTime>` (ISO week `yyyy-Www`; a picked week is its Monday) |
 | `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value`; pass `() => value` for a value that can change |
 | `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
 | `BindSelect(model, items, key)` | `<select>` | `Model<T>`: each option's `value` is `key(item)` |
+| `BindSelect(model)` | `<select>` | `Model<TEnum>` of an enum: each option's `value` is a member name |
 | `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of `string`, `int`, `long`, `double`, `decimal` or `DateTime` |
 | `BindMultiple(list, items, key)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of any type: each option's `value` is `key(item)` |
+| `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<TEnum>>` of an enum, by member name |
 | `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
 
 A `<select>`'s value, and a `<select multiple>`'s selection, are applied again when options are
@@ -171,7 +175,15 @@ culture (`1.5`, `-2`, `9007199254740993`), dates as `yyyy-MM-dd`, times as `HH:m
 `yyyy-MM-ddTHH:mm`, with seconds and milliseconds only when they aren't zero. In a template,
 `value="@x"` writes the same form, so options written that way always match. An option written
 another way (`value="05"` for 5) still works once the user picks it, but a value set from code
-selects only an option in the fixed form. For an enum or a record, use the form with `items` and `key`.
+selects only an option in the fixed form. An enum is written as its member name (`Red`, what
+`value="@Color.Red"` writes), and a number is read too. For a record, use the form with `items` and `key`.
+
+**Formats and cultures.** `BindFormatted` shows a number or date with a .NET format string in a
+culture you give, and reads it back in that culture: `BindFormatted(price, "N2")` shows `1,234.50`.
+Pass the culture as an `IFormatProvider`, such as a `NumberFormatInfo` with the separators you want;
+NetWasm's runtime has the invariant culture only, so `CultureInfo.GetCultureInfo("de-DE")` isn't
+available. A date with a format must match it exactly. Inputs with a fixed form (`number`, `date`, …)
+don't take a format: the browser decides how they look.
 
 In a template, `@bind` picks the binder from the element and the overload from the bound value:
 
@@ -179,13 +191,36 @@ In a template, `@bind` picks the binder from the element and the overload from t
 |---|---|
 | `<input type="checkbox">` | a `bool`; or, with a `value` attribute, a list of strings, numbers or dates that holds that value or not |
 | `<input type="radio" value="…">` | a string, `bool`, number or `DateTime`: checked while it equals the button's `value` |
-| `<select>` | a string, number, `DateTime` or `bool` |
-| `<select multiple>` | a list of strings, numbers or dates |
-| `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), or a string |
+| `<select>` | a string, number, `DateTime`, `bool` or enum |
+| `<select multiple>` | a list of strings, numbers, dates or enum members |
+| `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), `DateOnly` (`TimeOnly` for `time`), or a string |
 | a `contenteditable` element | a string, as its text |
 | any other input or `<textarea>` | a string, number, `DateTime` or `bool` |
 
-A `Signal<string>` or `Signal<bool>` keeps the binder it had before.
+Radio buttons and checkbox lists take enums too. A `Signal<string>` or `Signal<bool>` keeps the
+binder it had before.
+
+**Model binding is opt-in.** The typed binders, the `@bind:` options and the rest of this section
+need the `NetWasmUIModelBinding` property in the project:
+
+```xml
+<PropertyGroup>
+  <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
+</PropertyGroup>
+```
+
+Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it always did, and an
+`@bind:` option is an error that names the property. With it:
+
+- `@bind` takes any value you can assign, not only a signal: a plain property (`Person.Name`), the
+  item of an `@foreach` (`row.Title`), an indexer (`Rows[0].Title`). The template reads and assigns
+  it through a `Model<T>`; a plain property isn't reactive, so what else shows it updates when
+  something else re-renders it. To find out which expressions are signals, the build compiles the
+  template twice.
+- `@bind-Value` on a component whose parameter is a `Model<T>` passes it the value the same way, so a
+  component can edit a plain property or a signal alike.
+- `@bind:format="N2"` and `@bind:culture="Comma"` (a C# expression giving an `IFormatProvider`) use
+  `BindFormatted` on text inputs and `<textarea>`; the format is literal text.
 
 ```html
 <input type="number" @bind="Quantity" />          @* Signal<int> *@
@@ -223,6 +258,7 @@ Bind(name, new BindOptions { Event = "change" })
 |---|---|
 | `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
 | `After` | Runs after each write, in the same batch |
+| `AfterAsync` | Starts after each write (after `After`); an exception it throws, then or later, goes to the nearest `ErrorBoundary` or `App.OnError` |
 | `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
 
 In a template, write them as `@bind:event`, `@bind:after` and `@bind:debounce`, and a value
@@ -234,8 +270,10 @@ modifier as C# in the bound expression:
 <input @bind="Name.Modify(Trim())" @bind:after="SaveDraft" />
 ```
 
+`@bind:after` takes a method that returns `void` or a `Task`; an async one becomes `AfterAsync`.
 `@bind:event` is `"input"` or `"change"`. `@bind:debounce` can't be combined with
-`@bind:event="change"`, and `@bind:format` and `@bind:culture` are reserved; the build reports each.
+`@bind:event="change"`; the build reports it. Vue-style modifiers (`@bind.trim`, `@bind:number`) are
+reported too, with what to write instead.
 
 ## Validators
 

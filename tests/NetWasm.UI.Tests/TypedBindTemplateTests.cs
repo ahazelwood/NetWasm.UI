@@ -281,7 +281,7 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<div contenteditable=\"plaintext-only\" @bind=\"x\"></div>", "BindText(x)")]
     public void The_generator_picks_the_binder_from_the_element(string markup, string expected)
     {
-        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
 
         Assert.Null(r.Diagnostic);
         Assert.Contains("global::NetWasm.UI.TemplateRuntime." + expected.Replace("TemplateRuntime.", ""), Code(r.Source));
@@ -296,13 +296,18 @@ public class TypedBindTemplateTests : RendererTest
     [Theory]
     [InlineData("<input @bind=\"x\" @bind:event=\"change\" />", "TemplateRuntime.Bind(x,newglobal::NetWasm.UI.BindOptions{Event=\"change\"})")]
     [InlineData("<input @bind=\"x\" @bind:event=\"oninput\" />", "TemplateRuntime.Bind(x,newglobal::NetWasm.UI.BindOptions{Event=\"input\"})")]
-    [InlineData("<input @bind=\"x\" @bind:after=\"Save\" @bind:debounce=\"300\" />", "TemplateRuntime.Bind(x,newglobal::NetWasm.UI.BindOptions{After=Save,Debounce=300})")]
-    [InlineData("<select multiple @bind=\"x\" @bind:after=\"Save\"></select>", "TemplateRuntime.BindMultiple(x,newglobal::NetWasm.UI.BindOptions{After=Save})")]
-    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" @bind:after=\"Save\" />", "TemplateRuntime.BindRadio(x,()=>\"a\",newglobal::NetWasm.UI.BindOptions{After=Save})")]
+    [InlineData("<input @bind=\"x\" @bind:after=\"Save\" @bind:debounce=\"300\" />", "TemplateRuntime.Bind(x,newglobal::NetWasm.UI.BindOptions{After=global::NetWasm.UI.TemplateRuntime.After(Save),Debounce=300})")]
+    [InlineData("<select multiple @bind=\"x\" @bind:after=\"Save\"></select>", "TemplateRuntime.BindMultiple(x,newglobal::NetWasm.UI.BindOptions{After=global::NetWasm.UI.TemplateRuntime.After(Save)})")]
+    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" @bind:after=\"Save\" />", "TemplateRuntime.BindRadio(x,()=>\"a\",newglobal::NetWasm.UI.BindOptions{After=global::NetWasm.UI.TemplateRuntime.After(Save)})")]
     [InlineData("<input type=\"radio\" value=\"a\" @bind=\"x\" />", "TemplateRuntime.BindRadio(x,()=>\"a\")")]
+    // @bind:format is text, @bind:culture a C# expression; both choose the formatted binder.
+    [InlineData("<input @bind=\"x\" @bind:format=\"N2\" />", "TemplateRuntime.BindFormatted(x,\"N2\",null)")]
+    [InlineData("<input @bind=\"x\" @bind:culture=\"Culture\" />", "TemplateRuntime.BindFormatted(x,null,Culture)")]
+    [InlineData("<input type=\"text\" @bind=\"x\" @bind:format=\"dd/MM/yyyy\" @bind:culture=\"Culture\" @bind:event=\"change\" />", "TemplateRuntime.BindFormatted(x,\"dd/MM/yyyy\",Culture,newglobal::NetWasm.UI.BindOptions{Event=\"change\"})")]
+    [InlineData("<textarea @bind=\"x\" @bind:format=\"N0\"></textarea>", "TemplateRuntime.BindFormatted(x,\"N0\",null)")]
     public void Bind_options_become_a_BindOptions(string markup, string expected)
     {
-        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
 
         Assert.Null(r.Diagnostic);
         Assert.Contains(expected, Code(r.Source));
@@ -310,16 +315,81 @@ public class TypedBindTemplateTests : RendererTest
 
     [Theory]
     [InlineData("<input @bind:after=\"Save\" />", "needs '@bind'")]
-    [InlineData("<input @bind=\"x\" @bind:format=\"d\" />", "reserved")]
-    [InlineData("<input @bind=\"x\" @bind:culture=\"de\" />", "reserved")]
+    [InlineData("<input type=\"number\" @bind=\"x\" @bind:format=\"N2\" />", "text inputs and textareas only")]
+    [InlineData("<input type=\"date\" @bind=\"x\" @bind:culture=\"Culture\" />", "text inputs and textareas only")]
+    [InlineData("<select @bind=\"x\" @bind:format=\"d\"></select>", "text inputs and textareas only")]
     [InlineData("<input @bind=\"x\" @bind:delay=\"3\" />", "Unknown binding option")]
     [InlineData("<input @bind=\"x\" @bind:event=\"blur\" />", "\"input\" or \"change\"")]
     [InlineData("<input @bind=\"x\" @bind:event=\"change\" @bind:debounce=\"300\" />", "can't be combined")]
+    [InlineData("<input @bind=\"x\" @bind:format=\"\" />", "needs a C# value")]
+    // Vue's v-model modifiers, written either way, say what to use instead.
+    [InlineData("<input @bind=\"x\" @bind:number />", "isn't needed")]
+    [InlineData("<input @bind.number=\"x\" />", "isn't needed")]
+    [InlineData("<input @bind.lazy=\"x\" />", "@bind:event=\"change\"")]
+    [InlineData("<input @bind=\"x\" @bind:trim />", "Modify")]
     public void Bind_options_that_cannot_work_are_reported(string markup, string message)
     {
-        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
 
         Assert.NotNull(r.Diagnostic);
         Assert.Contains(message, r.Diagnostic!.Message);
     }
+
+    // ---- the NetWasmUIModelBinding switch ----
+
+    [Fact]
+    public void Without_model_binding_bind_emits_the_Html_binder_as_before()
+    {
+        foreach (var markup in new[] { "<input @bind=\"x\" />", "<input type=\"number\" @bind=\"x\" />", "<select @bind=\"x\"></select>" })
+        {
+            var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
+
+            Assert.Null(r.Diagnostic);
+            Assert.Contains("global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(x))", Code(r.Source));
+            Assert.DoesNotContain("TemplateRuntime.Bind", r.Source);
+        }
+    }
+
+    [Fact]
+    public void Without_model_binding_bind_options_ask_for_the_property()
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", "<input @bind=\"x\" @bind:event=\"change\" />", "App", "C:\\p\\");
+
+        Assert.Contains("<NetWasmUIModelBinding>true</NetWasmUIModelBinding>", r.Diagnostic!.Message);
+    }
+
+    // ---- @bind on any assignable expression ----
+
+    [Fact]
+    public void A_bound_value_that_is_not_a_signal_is_read_and_assigned_through_a_model()
+    {
+        const string markup = "<div><input @bind=\"form.Name\" /><input @bind=\"name\" /><Editor @bind-Value=\"form.Age\" /></div>";
+        var nameAt = markup.IndexOf("@bind=\"form.Name\"", StringComparison.Ordinal);
+        var ageAt = markup.IndexOf("@bind-Value", StringComparison.Ordinal);
+
+        // As if the first pass found form.Name and form.Age to be plain values, and name a signal.
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: new BindSettings(true, false, new[] { nameAt, ageAt }));
+        var code = Code(r.Source);
+
+        Assert.Null(r.Diagnostic);
+        Assert.Contains("TemplateRuntime.Bind(global::NetWasm.UI.TemplateRuntime.Assign(()=>form.Name,__nwuiValue=>form.Name=__nwuiValue))", code);
+        Assert.Contains("TemplateRuntime.Bind(name)", code);
+        Assert.Contains("Value=global::NetWasm.UI.TemplateRuntime.Assign(()=>form.Age,__nwuiValue=>form.Age=__nwuiValue)", code);
+    }
+
+    [Fact]
+    public void The_first_pass_marks_each_bound_expression_with_where_it_is()
+    {
+        const string markup = "<div><input @bind=\"form.Name\" /><Editor @bind-Value=\"count\" /></div>";
+
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: new BindSettings(true, true, null));
+        var code = Code(r.Source);
+
+        Assert.Contains("privatestaticT__NwUiProbe<T>(Tvalue,intat)=>value;", code);
+        Assert.Contains("__NwUiProbe(form.Name," + markup.IndexOf("@bind=", StringComparison.Ordinal) + ")", code);
+        Assert.Contains("Value=__NwUiProbe(count," + markup.IndexOf("@bind-Value", StringComparison.Ordinal) + ")", code);
+    }
+
+    // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it, without a first pass.
+    private static readonly BindSettings On = new(true, false, null);
 }

@@ -40,6 +40,10 @@ internal sealed class TemplateEmitter
     private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
     // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
     private readonly List<string> factories = new();
+
+    // Model binding (<NetWasmUIModelBinding>): off, on, or the first pass that finds the bound expressions' types.
+    private readonly BindSettings binding;
+
     private readonly StringBuilder sb = new();
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
@@ -115,11 +119,12 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
-    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings)
+    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding)
     {
         this.genericComponents = genericComponents;
         this.componentEvents = componentEvents ?? new HashSet<string>();
         this.warnings = warnings ?? new List<TemplateException>();
+        this.binding = binding;
         lines = new LineMap(text);
         this.path = path.Replace("\"", string.Empty);
         this.reactiveProps = reactiveProps;
@@ -131,9 +136,10 @@ internal sealed class TemplateEmitter
     /// <param name="genericComponents">Generic component simple name to its type parameters; a tag gives them as <c>TItem="Type"</c>, or leaves them to be inferred.</param>
     /// <param name="componentEvents"><c>Class.Event</c> for the events components declare, and <c>Class.</c> for every known component.</param>
     /// <param name="warnings">Receives warnings (<c>NWUI004</c>); errors are thrown.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null)
+    /// <param name="binding">Model binding settings; <see cref="BindSettings.Off"/> when <c>null</c>.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null)
     {
-        var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings);
+        var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off);
         return e.EmitFile(file, ns, className);
     }
 
@@ -197,6 +203,12 @@ internal sealed class TemplateEmitter
         }
 
         header.Append("\n{\n");
+        if (binding.Probe)
+        {
+            // First pass only: TemplateCompiler reads the type of each argument, then emits the template again.
+            header.Append("    private static T ").Append(ProbeMethod).Append("<T>(T value, int at) => value;\n");
+        }
+
         foreach (var (type, name) in refs)
         {
             header.Append("    private ").Append(type).Append(' ').Append(name).Append(" = null!;\n");
@@ -868,22 +880,64 @@ internal sealed class TemplateEmitter
                     Sep();
                     EmitSplatExpression(a);
                 }
+                else if (a.Name == "@bind" && !binding.ModelBinding)
+                {
+                    // Without <NetWasmUIModelBinding>: the binders as they were before model binding, unchanged, so
+                    // turning the property on is the only way existing templates get new code.
+                    Sep();
+                    var radioValue = RadioValue(el, a);
+                    sb.Append(H).Append("Spread(").Append(H).Append(radioValue is null ? "Bind(" : "BindRadio(");
+                    User(a.Code!);
+                    if (radioValue is not null)
+                    {
+                        // Selecting the button writes its own value attribute, so read it from the same source.
+                        sb.Append(", () => ");
+                        EmitStringValue(radioValue);
+                    }
+
+                    sb.Append("))");
+                }
                 else if (a.Name == "@bind")
                 {
                     Sep();
                     var radioValue = RadioValue(el, a);
                     var options = BindOptionsOf(el);
+
+                    // @bind:format and @bind:culture choose the formatted binder; the rest stay options.
+                    var format = options.Find(o => o.Name == "@bind:format");
+                    var culture = options.Find(o => o.Name == "@bind:culture");
+                    options.RemoveAll(o => o == format || o == culture);
                     var binder = radioValue is not null ? "BindRadio" : BinderFor(el);
+                    if (format is not null || culture is not null)
+                    {
+                        binder = FormattedBinder(el, binder, format ?? culture!);
+                    }
 
                     // A radio button's or a checkbox's value attribute goes along as text: selecting the radio button
                     // writes it, and a checkbox with one can bind a list that holds it or not.
                     var value = radioValue ?? (binder == "BindCheckbox" ? ValueAttribute(el) : null);
                     sb.Append(H).Append("Spread(").Append(R).Append(binder).Append('(');
-                    User(a.Code!);
+                    EmitBindTarget(a);
                     if (value is not null)
                     {
                         sb.Append(", () => ");
                         EmitStringValue(value);
+                    }
+
+                    if (binder == "BindFormatted")
+                    {
+                        // The format is text, as in Blazor (@bind:format="N2"); the culture is a C# expression.
+                        sb.Append(", ");
+                        EmitFormat(format);
+                        sb.Append(", ");
+                        if (culture is null)
+                        {
+                            sb.Append("null");
+                        }
+                        else
+                        {
+                            User(culture.Code!);
+                        }
                     }
 
                     EmitBindOptions(options);
@@ -892,10 +946,20 @@ internal sealed class TemplateEmitter
                 else if (a.Name.StartsWith("@bind:", System.StringComparison.Ordinal))
                 {
                     // Emitted with the element's @bind; BindOptionsOf checks it.
+                    if (!binding.ModelBinding)
+                    {
+                        throw Unsupported($"'{a.Name}' needs model binding, which is opt-in for now: add <NetWasmUIModelBinding>true</NetWasmUIModelBinding> to the project file.", a.Start, a.Name.Length);
+                    }
+
                     if (!el.Attributes.Exists(b => b.Name == "@bind"))
                     {
                         throw Structure($"'{a.Name}' needs '@bind' on the same element.", a.Start, a.Name.Length);
                     }
+                }
+                else if (a.Name.StartsWith("@bind.", System.StringComparison.Ordinal))
+                {
+                    // Vue writes modifiers as v-model.number; say what replaces each here rather than "unknown directive".
+                    throw Unsupported(VueModifierMessage(a.Name, a.Name.Substring(6)), a.Start, a.Name.Length);
                 }
                 else if (a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3)
                 {
@@ -907,7 +971,7 @@ internal sealed class TemplateEmitter
                 }
                 else
                 {
-                    throw Unsupported($"Unknown directive attribute '{a.Name}' (supported: @attributes, @bind[:event|:after|:debounce], @ref, @key, @on<event>[:preventDefault|:stopPropagation|:capture|:passive]).", a.Start, a.Name.Length);
+                    throw Unsupported($"Unknown directive attribute '{a.Name}' (supported: @attributes, @bind[:event|:after|:debounce|:format|:culture], @ref, @key, @on<event>[:preventDefault|:stopPropagation|:capture|:passive]).", a.Start, a.Name.Length);
                 }
 
                 continue;
@@ -1066,19 +1130,27 @@ internal sealed class TemplateEmitter
             }
 
             var name = a.Name.Substring(6);
-            if (name == "format" || name == "culture")
+            if (name is "number" or "trim" or "lazy")
             {
-                throw Unsupported($"'{a.Name}' is reserved and not supported yet: numbers and dates are shown and read in one fixed form, whatever the culture.", a.Start, a.Name.Length);
+                throw Unsupported(VueModifierMessage(a.Name, name), a.Start, a.Name.Length);
             }
 
-            if (name != "event" && name != "after" && name != "debounce")
+            if (name != "event" && name != "after" && name != "debounce" && name != "format" && name != "culture")
             {
-                throw Unsupported($"Unknown binding option '{a.Name}' (supported: @bind:event, @bind:after, @bind:debounce).", a.Start, a.Name.Length);
+                throw Unsupported($"Unknown binding option '{a.Name}' (supported: {SupportedBindOptions}).", a.Start, a.Name.Length);
             }
 
             if (a.Code is null || a.Code.Code.Trim().Length == 0)
             {
-                throw Parse($"'{a.Name}' needs a value, e.g. {a.Name}=\"{(name == "event" ? "change" : name == "after" ? "Save" : "300")}\".", a.Start, a.Name.Length);
+                var example = name switch
+                {
+                    "event" => "change",
+                    "after" => "Save",
+                    "debounce" => "300",
+                    "format" => "N2",
+                    _ => "Culture",
+                };
+                throw Parse($"'{a.Name}' needs a value, e.g. {a.Name}=\"{example}\".", a.Start, a.Name.Length);
             }
 
             foreach (var other in options)
@@ -1136,15 +1208,117 @@ internal sealed class TemplateEmitter
 
                 sb.Append("Event = ").Append(Literal(evt));
             }
+            else if (name == "after")
+            {
+                // Through TemplateRuntime.After, whose overloads take a method that returns nothing or a Task, so
+                // @bind:after="SaveAsync" works as @bind:after="Save" does.
+                sb.Append("After = ").Append(R).Append("After(");
+                User(a.Code!);
+                sb.Append(')');
+            }
             else
             {
-                sb.Append(name == "after" ? "After = " : "Debounce = ");
+                sb.Append("Debounce = ");
                 User(a.Code!);
             }
         }
 
         sb.Append(" }");
     }
+
+    private const string SupportedBindOptions = "@bind:event, @bind:after, @bind:debounce, @bind:format, @bind:culture";
+
+    /// <summary>
+    /// What to write instead of a Vue <c>v-model</c> modifier given as <c>@bind:x</c> or <c>@bind.x</c>: the binder already
+    /// reads numbers, and the other two have their own forms here.
+    /// </summary>
+    private static string VueModifierMessage(string attribute, string modifier) => modifier switch
+    {
+        "number" => $"'{attribute}' isn't needed: '@bind' reads a number when the bound value is a number (an int, double, decimal …).",
+        "trim" => $"'{attribute}' isn't an option: trim in the bound expression, e.g. @bind=\"Name.Modify(new ModelModifier<string>(v => v.Trim()))\".",
+        "lazy" => $"'{attribute}' isn't an option: use @bind:event=\"change\" to write when the value is committed.",
+        _ => $"Unknown binding modifier '{attribute}': binding options are written '@bind:name' ({SupportedBindOptions}).",
+    };
+
+    /// <summary>
+    /// <c>BindFormatted</c>, for <c>@bind:format</c> or <c>@bind:culture</c> on a text input or a textarea. Number, date,
+    /// time, choice and contenteditable elements report an error: the browser reads their values in one fixed form, so a
+    /// format or culture would break them.
+    /// </summary>
+    private static string FormattedBinder(TElement el, string binder, TAttribute option)
+    {
+        var textLike = el.Tag == "textarea" || (el.Tag == "input" && binder == "Bind" && !HasFixedForm(el));
+        if (!textLike)
+        {
+            throw Structure(
+                $"'{option.Name}' applies to text inputs and textareas only. Number, date and time inputs, selects, checkboxes and radio buttons read their values in one fixed form, whatever the culture.",
+                option.Start,
+                option.Name.Length);
+        }
+
+        return "BindFormatted";
+    }
+
+    // Input types whose value the browser holds in a fixed form; Bind handles the ones not in InputBinders.
+    private static bool HasFixedForm(TElement el)
+    {
+        foreach (var a in (el.Origin ?? el).Attributes)
+        {
+            if (a.Name == "type" && a.HasValue && IsLiteral(a))
+            {
+                foreach (var type in new[] { "number", "range", "datetime-local", "color", "file", "hidden" })
+                {
+                    if (IsType(a, type))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The value <c>@bind</c> or <c>@bind-Prop</c> binds. A signal, form field or model goes as it is. Any other
+    /// expression (a property such as <c>form.Name</c>, <c>rows[i].Title</c>) becomes a model that reads and assigns
+    /// it, as Blazor's <c>@bind</c> does; which one an expression is comes from its type, found by
+    /// <see cref="TemplateCompiler"/> in a first pass that emits <c>__NwUiProbe(expr, start)</c> instead.
+    /// </summary>
+    private void EmitBindTarget(TAttribute a)
+    {
+        var code = a.Code!;
+        if (binding.Probe)
+        {
+            sb.Append(ProbeMethod).Append('(');
+            User(code);
+            sb.Append(", ").Append(a.Start.ToString(CultureInfo.InvariantCulture)).Append(')');
+        }
+        else if (binding.Assigns(a.Start))
+        {
+            // Assigning the expression is checked by the C# compiler, so a value that can't be assigned (a method call,
+            // a read-only property) is a build error on the template line.
+            sb.Append(R).Append("Assign(() => ");
+            User(code);
+            sb.Append(", __nwuiValue => ");
+            User(code);
+            sb.Append(" = __nwuiValue)");
+        }
+        else
+        {
+            User(code);
+        }
+    }
+
+    /// <summary>
+    /// <c>@bind:format</c>'s value, as text (<c>@bind:format="N2"</c>), as in Blazor. Directive values drop a leading
+    /// <c>@</c>, so a format can't name a C# member; a format chosen at run time goes through <c>Binding.BindFormatted</c>.
+    /// </summary>
+    private void EmitFormat(TAttribute? format) =>
+        sb.Append(format is null ? "null" : Literal(format.Code!.Code.Trim()));
+
+    /// <summary>The method the first pass wraps bound expressions in; <see cref="TemplateCompiler"/> reads its argument's type.</summary>
+    internal const string ProbeMethod = "__NwUiProbe";
 
     /// <summary>
     /// The <c>TemplateRuntime</c> binder for <c>@bind</c> on this element (radio buttons aside): <c>BindMultiple</c>
@@ -1565,7 +1739,8 @@ internal sealed class TemplateEmitter
 
                 if (a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
                 {
-                    // @bind-Value="signal" hands the component the signal itself, so it can read and write it.
+                    // @bind-Value="x" hands the component x itself (a signal, field or model), so it can read and write it;
+                    // with model binding, any other assignable value goes as a Model<T> over it (EmitBindTarget).
                     var prop = a.Name.Substring(6);
                     if (prop.Length == 0 || !CSharpScanner.IsIdentStart(prop[0]) || CSharpScanner.ScanIdent(prop, 0) != prop.Length || a.Code is null)
                     {
@@ -1573,7 +1748,15 @@ internal sealed class TemplateEmitter
                     }
 
                     Assign(new Directive(prop, a.Start + 6));
-                    User(a.Code);
+                    if (binding.ModelBinding)
+                    {
+                        EmitBindTarget(a);
+                    }
+                    else
+                    {
+                        User(a.Code);
+                    }
+
                     EndAssign();
                     continue;
                 }
@@ -3253,4 +3436,40 @@ internal static class Entities
 
         return true;
     }
+}
+
+/// <summary>
+/// How <c>@bind</c> and <c>@bind-Prop</c> are emitted. <see cref="ModelBinding"/> follows the
+/// <c>NetWasmUIModelBinding</c> MSBuild property. With it on, the template is emitted twice: once with
+/// <see cref="Probe"/> set, to find the type of each bound expression, then with <see cref="Assigned"/> listing the
+/// expressions to wrap in a <c>Model&lt;T&gt;</c>.
+/// </summary>
+/// <summary>
+/// How <c>@bind</c> compiles: off (as before model binding), or on, in one of the generator's two passes. The first
+/// pass (<see cref="Probe"/>) only marks the bound expressions so their types can be read; the second knows from
+/// <see cref="Assigned"/> which of them are plain values to read and assign through a <c>Model&lt;T&gt;</c>.
+/// </summary>
+internal sealed class BindSettings
+{
+    /// <summary>Model binding off: <c>@bind</c> emits what it did before model binding.</summary>
+    public static readonly BindSettings Off = new(false, false, null);
+
+    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned)
+    {
+        ModelBinding = modelBinding;
+        Probe = probe;
+        Assigned = assigned;
+    }
+
+    /// <summary>The <c>NetWasmUIModelBinding</c> property is on: typed binders, <c>@bind:</c> options and assignable values.</summary>
+    public bool ModelBinding { get; }
+
+    /// <summary>The first pass: each bound expression is wrapped in <see cref="TemplateEmitter.ProbeMethod"/>.</summary>
+    public bool Probe { get; }
+
+    /// <summary>The start offsets of the <c>@bind</c> attributes whose value is assigned through a model.</summary>
+    public ICollection<int>? Assigned { get; }
+
+    /// <summary>True when the <c>@bind</c> attribute starting at <paramref name="start"/> binds a plain assignable value.</summary>
+    public bool Assigns(int start) => Assigned is not null && Assigned.Contains(start);
 }

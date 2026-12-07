@@ -9,6 +9,8 @@
     <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
     <NetWasmTypeNames>false</NetWasmTypeNames>
     <RootNamespace>Primitives</RootNamespace>
+    <!-- Model binding in templates: @bind on any assignable value, typed binders and @bind: options. -->
+    <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
@@ -23,7 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
-    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />

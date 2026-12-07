@@ -230,4 +230,77 @@ public sealed class ModelBindingTests : PageTest
         await Expect(Page.Locator("#typed-month-value")).ToHaveTextAsync("2027-03-01");
         await Expect(Page.Locator("#typed-week-value")).ToHaveTextAsync("2027-01-04");
     }
+
+    // ---- model binding (NetWasmUIModelBinding) ----
+
+    [Fact]
+    public async Task A_plain_property_is_assigned_from_the_input()
+    {
+        await OpenTypedAsync();
+
+        await Expect(Page.Locator("#mb-name")).ToHaveValueAsync("Ada");
+
+        await Page.Locator("#mb-name").FillAsync("Grace");
+        await Page.ClickAsync("#mb-name-show");
+
+        await Expect(Page.Locator("#mb-name-value")).ToHaveTextAsync("Grace");
+    }
+
+    [Fact]
+    public async Task A_format_and_a_custom_number_format_work_in_the_browser()
+    {
+        await OpenTypedAsync();
+        var cost = Page.Locator("#mb-cost");
+        var amount = Page.Locator("#mb-amount");
+
+        await Expect(cost).ToHaveValueAsync("1,234.50");
+        await Expect(amount).ToHaveValueAsync("2,5");
+
+        await cost.FillAsync("2,000.25");
+        await cost.PressAsync("Tab");
+        await amount.FillAsync("3,75");
+
+        await Expect(Page.Locator("#mb-cost-value")).ToHaveTextAsync("2000.25");
+        await Expect(cost).ToHaveValueAsync("2,000.25");
+        await Expect(Page.Locator("#mb-amount-value")).ToHaveTextAsync("7.5");
+    }
+
+    [Fact]
+    public async Task An_enum_select_binds_by_member_name()
+    {
+        await OpenTypedAsync();
+        var shade = Page.Locator("#mb-shade");
+
+        await Expect(shade).ToHaveValueAsync("Green");
+
+        await shade.SelectOptionAsync("Blue");
+
+        await Expect(Page.Locator("#mb-shade-value")).ToHaveTextAsync("2");
+    }
+
+    [Fact]
+    public async Task An_async_after_runs_after_the_write()
+    {
+        await OpenTypedAsync();
+        var draft = Page.Locator("#mb-draft");
+
+        await draft.FillAsync("hello");
+        await draft.PressAsync("Tab");
+
+        await Expect(Page.Locator("#mb-saved")).ToHaveTextAsync("saved hello");
+    }
+
+    [Fact]
+    public async Task A_date_input_binds_DateOnly()
+    {
+        await OpenTypedAsync();
+        var day = Page.Locator("#mb-day");
+
+        await Expect(day).ToHaveValueAsync("2024-02-29");
+        await Expect(Page.Locator("#mb-day-value")).ToHaveTextAsync("Thursday");
+
+        await day.FillAsync("2027-01-01");
+
+        await Expect(Page.Locator("#mb-day-value")).ToHaveTextAsync("Friday");
+    }
 }

@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The templates in Templates/ use model binding; TemplateCompiler tests cover it off. -->
+    <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
@@ -35,6 +37,6 @@
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="Templates\**\*.nwui" />
-    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
 </Project>

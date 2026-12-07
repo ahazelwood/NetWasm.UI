@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 
@@ -167,8 +168,111 @@ public sealed class BindOptions
     public Action? After { get; init; }
 
     /// <summary>
+    /// Async work to start after each write, such as saving a draft: started once the write and <see cref="After"/> have
+    /// run, in the same batch. The binder doesn't wait for it; if it fails, the exception goes to the nearest
+    /// <see cref="ErrorBoundary"/> around the element (or <see cref="App.OnError"/>), like an exception from an event
+    /// handler.
+    /// </summary>
+    public Func<Task>? AfterAsync
+    {
+        get => afterAsync;
+        init
+        {
+            afterAsync = value;
+
+            // The task-watching code is referenced only from here, so an app that never sets AfterAsync doesn't
+            // carry it: NetWasm keeps only the code a program can reach.
+            startAsync = value is null ? null : AsyncAfter.Start;
+        }
+    }
+
+    /// <summary>
     /// For text-like binders: writes once typing has stopped for this many milliseconds, and at once when the value is
     /// committed (on <c>change</c>). 0, the default, writes on every input. Can't be combined with <c>Event = "change"</c>.
     /// </summary>
-    public int Debounce { get; init; }
+    public int Debounce
+    {
+        get => debounce;
+        init
+        {
+            debounce = value;
+
+            // As with AfterAsync: the timer is referenced only when an app sets Debounce, so the timer code isn't
+            // in apps that bind without it.
+            Delay = value > 0 ? Html.After : null;
+        }
+    }
+
+    /// <summary>Starts a timer that runs an action after a delay; set only when <see cref="Debounce"/> is.</summary>
+    internal Func<int, Action, IDisposable>? Delay { get; private set; }
+
+    private readonly Func<Task>? afterAsync;
+    private readonly int debounce;
+    private Action<Func<Task>>? startAsync;
+
+    /// <summary>
+    /// What a binder runs after each write the user makes: <see cref="After"/>, then <see cref="AfterAsync"/> started.
+    /// <c>null</c> when there's nothing to run.
+    /// </summary>
+    internal Action? Callback()
+    {
+        var after = After;
+        var start = startAsync;
+        var work = afterAsync;
+        if (start is null || work is null)
+        {
+            return after;
+        }
+
+        return () =>
+        {
+            after?.Invoke();
+            start(work);
+        };
+    }
+}
+
+/// <summary>Runs the <see cref="BindOptions.AfterAsync"/> work of a binding and reports its failure.</summary>
+internal static class AsyncAfter
+{
+    /// <summary>
+    /// Starts <paramref name="work"/>. The scope of the handler or timer callback that is running decides where an
+    /// exception goes, so it's taken now: by the time the task fails, that handler has returned.
+    /// </summary>
+    public static void Start(Func<Task> work)
+    {
+        var owner = Tracker.HandlerOwner ?? Tracker.CurrentOwner;
+        Task task;
+        try
+        {
+            task = work();
+        }
+        catch (Exception ex)
+        {
+            // Thrown before the first await: report it now, as a synchronous handler's exception is.
+            ErrorHandling.Report(ex, owner);
+            return;
+        }
+
+        if (task is null || task.IsCompleted && !task.IsFaulted)
+        {
+            return;
+        }
+
+        _ = Watch(task, owner);
+    }
+
+    // Awaits the task so its exception is observed, then reports it inside a batch, as the renderer does for event
+    // handlers, so DOM changes the boundary makes reach the page.
+    private static async Task Watch(Task task, Scope? owner)
+    {
+        try
+        {
+            await task;
+        }
+        catch (Exception ex)
+        {
+            Scheduler.Batch(() => ErrorHandling.Report(ex, owner));
+        }
+    }
 }

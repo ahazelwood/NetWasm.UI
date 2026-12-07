@@ -1,4 +1,6 @@
 @using System
+@using System.Globalization
+@using System.Linq
 @* @bind in a template on values that aren't strings. The browser holds them all as strings; the binders and
    value="@x" agree on the text form, so each control shows its model and writes it back as the right type. *@
 <section id="typed-demo">
@@ -57,9 +59,57 @@
     <span id="typed-month-value">@Month.Value.ToString("yyyy-MM-dd")</span>
     <input id="typed-week" type="week" @bind="Week" />
     <span id="typed-week-value">@Week.Value.ToString("yyyy-MM-dd")</span>
+    @* Model binding (NetWasmUIModelBinding): plain properties, formats and cultures, enums, an async @bind:after,
+       and DateOnly. *@
+    <section id="model-binds-demo">
+        <h2>Model binding</h2>
+        <label>Name <input id="mb-name" @bind="Person.Name" /></label>
+        <button id="mb-name-show" type="button" @onclick="() => ShownName.Value = Person.Name">Show</button>
+        <span id="mb-name-value">@ShownName.Value</span>
+        <label>Cost <input id="mb-cost" @bind="Cost" @bind:format="N2" /></label>
+        <span id="mb-cost-value">@Cost.Value</span>
+        <label>Amount <input id="mb-amount" @bind="Amount" @bind:culture="Comma" /></label>
+        <span id="mb-amount-value">@(Amount.Value * 2)</span>
+        <select id="mb-shade" @bind="Shade">
+            <option value="@Shades.Red">Red</option>
+            <option value="@Shades.Green">Green</option>
+            <option value="@Shades.Blue">Blue</option>
+        </select>
+        <span id="mb-shade-value">@((int)Shade.Value)</span>
+        <label>Draft <input id="mb-draft" @bind="Draft" @bind:event="change" @bind:after="SaveAsync" /></label>
+        <span id="mb-saved">@Saved.Value</span>
+        <label>Day <input id="mb-day" type="date" @bind="Day2" /></label>
+        <span id="mb-day-value">@Day2.Value.DayOfWeek</span>
+    </section>
 </section>
 
 @code {
+    public enum Shades { Red, Green, Blue }
+
+    public sealed class PersonInfo
+    {
+        public string Name { get; set; } = "Ada";
+    }
+
+    // A plain C# object: @bind reads and assigns its property, and nothing re-renders until something reads it again.
+    public PersonInfo Person { get; } = new();
+    public Signal<string> ShownName { get; } = new("");
+    public Signal<decimal> Cost { get; } = new(1234.5m);
+    public Signal<double> Amount { get; } = new(2.5);
+    public NumberFormatInfo Comma { get; } = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
+    public Signal<Shades> Shade { get; } = new(Shades.Green);
+    public Signal<string> Draft { get; } = new("");
+    public Signal<string> Saved { get; } = new("");
+
+    private async Task SaveAsync()
+    {
+        var text = Draft.Value;
+        await Task.Delay(50);
+        Saved.Value = "saved " + text;
+    }
+
+    public Signal<DateOnly> Day2 { get; } = new(new DateOnly(2024, 2, 29));
+
     public Signal<int> Quantity { get; } = new(3);
     public Signal<decimal> Price { get; } = new(9.95m);
     public Signal<DateTime> Day { get; } = new(new DateTime(2024, 2, 29));

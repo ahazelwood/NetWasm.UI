@@ -136,6 +136,30 @@ internal static class ValueText
         return true;
     }
 
+#if NET6_0_OR_GREATER
+    /// <summary><c>yyyy-MM-dd</c>.</summary>
+    public static string FormatDate(DateOnly d) => FormatDate(d.ToDateTime(TimeOnly.MinValue));
+
+    /// <summary><c>yyyy-MM-dd</c>, as a <see cref="DateOnly"/>.</summary>
+    public static bool TryParseDateOnly(string text, out DateOnly value)
+    {
+        var ok = TryParseDate(text, out DateTime date);
+        value = ok ? DateOnly.FromDateTime(date) : default;
+        return ok;
+    }
+
+    /// <summary><c>HH:mm</c>, with <c>:ss</c> when the seconds aren't zero and <c>.fff</c> when the milliseconds aren't.</summary>
+    public static string FormatTime(TimeOnly t) => FormatTime(t.ToTimeSpan());
+
+    /// <summary><c>HH:mm</c>, optionally with <c>:ss</c> and 1 to 3 fraction digits, as a <see cref="TimeOnly"/>.</summary>
+    public static bool TryParseTimeOnly(string text, out TimeOnly value)
+    {
+        var ok = TryParseTime(text, out TimeSpan time);
+        value = ok ? TimeOnly.FromTimeSpan(time) : default;
+        return ok;
+    }
+#endif
+
     // Monday = 0 … Sunday = 6.
     private static int MondayBased(DateTime dt) => ((int)dt.DayOfWeek + 6) % 7;
 

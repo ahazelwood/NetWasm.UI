@@ -30,7 +30,7 @@ public static class Binding
     /// <summary>Two-way binds a checkbox to a bool model.</summary>
     public static Content[] Bind(Model<bool> model, BindOptions? options = null)
     {
-        var after = options?.After;
+        var after = options?.Callback();
         var field = model.Field;
         return WithField(model.Field,
             Type("checkbox"),
@@ -105,6 +105,111 @@ public static class Binding
     public static Content[] BindTime(Model<TimeSpan> model, BindOptions? options = null) =>
         TextBinding(model, static v => ValueText.FormatTime(v), ValueText.TryParseTime, options);
 
+#if NET6_0_OR_GREATER
+    // DateOnly and TimeOnly don't exist in netstandard2.1, so these are only in the .NET builds of the library
+    // (their public API is listed in PublicAPI/net).
+
+    /// <summary>Two-way binds a <c>&lt;input type="date"&gt;</c> to a <see cref="DateOnly"/> model, as <c>yyyy-MM-dd</c>.</summary>
+    public static Content[] BindDate(Model<DateOnly> model, BindOptions? options = null) =>
+        TextBinding(model, static v => ValueText.FormatDate(v), ValueText.TryParseDateOnly, options);
+
+    /// <summary>
+    /// Two-way binds a <c>&lt;input type="time"&gt;</c> to a <see cref="TimeOnly"/> model, as <c>HH:mm</c> (with
+    /// seconds when they aren't zero).
+    /// </summary>
+    public static Content[] BindTime(Model<TimeOnly> model, BindOptions? options = null) =>
+        TextBinding(model, static v => ValueText.FormatTime(v), ValueText.TryParseTimeOnly, options);
+#endif
+
+    // ---- formatted text: a number or date shown in a format and culture the app chooses ----
+    // These are for text inputs and textareas only. A number, date or time input accepts one fixed form whatever the
+    // culture, which Bind, BindDate and BindTime already use. They're separate methods, not BindOptions, so the
+    // culture-aware formatting and parsing they need is only in apps that call them.
+
+    /// <summary>
+    /// Two-way binds a text input to an <c>int</c> model, shown with <paramref name="format"/> (a .NET numeric format
+    /// such as <c>"N0"</c>, or <c>null</c> for the plain number) in <paramref name="provider"/> (the invariant culture
+    /// when <c>null</c>). Text is read back with the provider's separators and symbols, so <c>"1,234"</c> is 1234 in the
+    /// invariant culture. Text that doesn't parse leaves the model as it is and is replaced by the model's value on
+    /// commit, as with <see cref="Bind(Model{int}, BindOptions?)"/>.
+    /// </summary>
+    /// <remarks>
+    /// NetWasm has no named cultures (<c>CultureInfo.GetCultureInfo("de-DE")</c>), but a
+    /// <see cref="NumberFormatInfo"/> or <see cref="DateTimeFormatInfo"/> with its own separators works as the provider.
+    /// A format that can't be read back, such as a percentage, shows the value, but typing into it writes nothing.
+    /// </remarks>
+    public static Content[] BindFormatted(Model<int> model, string? format, IFormatProvider? provider = null, BindOptions? options = null)
+    {
+        var culture = provider ?? CultureInfo.InvariantCulture;
+        return TextBinding(model, v => v.ToString(format, culture),
+            (string text, out int value) => int.TryParse(text, NumberStyles.Any, culture, out value), options);
+    }
+
+    /// <inheritdoc cref="BindFormatted(Model{int}, string?, IFormatProvider?, BindOptions?)"/>
+    public static Content[] BindFormatted(Model<long> model, string? format, IFormatProvider? provider = null, BindOptions? options = null)
+    {
+        var culture = provider ?? CultureInfo.InvariantCulture;
+        return TextBinding(model, v => v.ToString(format, culture),
+            (string text, out long value) => long.TryParse(text, NumberStyles.Any, culture, out value), options);
+    }
+
+    /// <inheritdoc cref="BindFormatted(Model{int}, string?, IFormatProvider?, BindOptions?)"/>
+    public static Content[] BindFormatted(Model<double> model, string? format, IFormatProvider? provider = null, BindOptions? options = null)
+    {
+        var culture = provider ?? CultureInfo.InvariantCulture;
+        return TextBinding(model, v => v.ToString(format, culture),
+            (string text, out double value) => double.TryParse(text, NumberStyles.Any, culture, out value), options);
+    }
+
+    /// <inheritdoc cref="BindFormatted(Model{int}, string?, IFormatProvider?, BindOptions?)"/>
+    public static Content[] BindFormatted(Model<decimal> model, string? format, IFormatProvider? provider = null, BindOptions? options = null)
+    {
+        var culture = provider ?? CultureInfo.InvariantCulture;
+        return TextBinding(model, v => v.ToString(format, culture),
+            (string text, out decimal value) => decimal.TryParse(text, NumberStyles.Any, culture, out value), options);
+    }
+
+    /// <summary>
+    /// Two-way binds a text input to a <see cref="DateTime"/> model, shown with <paramref name="format"/> (such as
+    /// <c>"dd/MM/yyyy"</c>) in <paramref name="provider"/> (the invariant culture when <c>null</c>). With a format, text
+    /// must match it exactly; without one, the value is shown in the general form and any form the provider reads is
+    /// accepted. Use <see cref="BindDate(Model{DateTime}, BindOptions?)"/> for <c>&lt;input type="date"&gt;</c>, which has a fixed form.
+    /// </summary>
+    /// <remarks><inheritdoc cref="BindFormatted(Model{int}, string?, IFormatProvider?, BindOptions?)" path="/remarks"/></remarks>
+    public static Content[] BindFormatted(Model<DateTime> model, string? format, IFormatProvider? provider = null, BindOptions? options = null)
+    {
+        var culture = provider ?? CultureInfo.InvariantCulture;
+        Parser<DateTime> parse = format is null
+            ? (string text, out DateTime value) => DateTime.TryParse(text, culture, DateTimeStyles.None, out value)
+            : (string text, out DateTime value) => DateTime.TryParseExact(text, format, culture, DateTimeStyles.None, out value);
+        return TextBinding(model, v => v.ToString(format, culture), parse, options);
+    }
+
+    // ---- enums ----
+
+    /// <summary>
+    /// Two-way binds a <c>&lt;select&gt;</c> to an enum model. Each option's <c>value</c> is a member's name: the text
+    /// <c>value="@Color.Red"</c> gives in a template, or <c>Value(Color.Red.ToString())</c> in C#. An option holding
+    /// the member's number is read too, but the select shows the model's value only on options written by name.
+    /// </summary>
+    public static Content[] BindSelect<T>(Model<T> model, BindOptions? options = null)
+        where T : struct, Enum =>
+        TextBinding(model, static v => v.ToString(), ParseEnum, options);
+
+    /// <summary>
+    /// Two-way binds a <c>&lt;select multiple&gt;</c> to a list of enum values, by name as with
+    /// <see cref="BindSelect{T}(Model{T}, BindOptions?)"/>. A change writes the selected values in the order of the
+    /// options.
+    /// </summary>
+    public static Content[] BindMultiple<T>(Model<IReadOnlyList<T>> list, BindOptions? options = null)
+        where T : struct, Enum =>
+        MultipleBinding(list, static v => v.ToString(), ParseEnum, options);
+
+    /// <summary>Reads an enum member's name, or its number, as the enum binders and template helpers do.</summary>
+    internal static bool ParseEnum<T>(string text, out T value)
+        where T : struct, Enum =>
+        Enum.TryParse(text, out value);
+
     /// <summary>
     /// Two-way binds a radio button to a model: the button is checked while the model equals <paramref name="value"/>,
     /// and selecting it sets the model to <paramref name="value"/>. Set the button's <c>type</c>, <c>name</c> and
@@ -125,7 +230,7 @@ public static class Binding
             throw new ArgumentNullException(nameof(value));
         }
 
-        var after = options?.After;
+        var after = options?.Callback();
         var field = model.Field;
         return new Content[]
         {
@@ -152,7 +257,7 @@ public static class Binding
     /// </summary>
     internal static Content[] RadioText<T>(Model<T> model, Func<string> value, Func<T, string> format, ParseText<T> parse, BindOptions? options)
     {
-        var after = options?.After;
+        var after = options?.Callback();
         var field = model.Field;
         return new Content[]
         {
@@ -177,7 +282,7 @@ public static class Binding
     /// </summary>
     internal static Content[] InText<T>(Model<IReadOnlyList<T>> list, Func<string> value, ParseText<T> parse, BindOptions? options)
     {
-        var after = options?.After;
+        var after = options?.Callback();
         var field = list.Field;
         return new Content[]
         {
@@ -231,7 +336,7 @@ public static class Binding
     /// </summary>
     public static Content[] BindIn<T>(Model<IReadOnlyList<T>> list, T item, BindOptions? options = null)
     {
-        var after = options?.After;
+        var after = options?.Callback();
         var field = list.Field;
         return new Content[]
         {
@@ -268,7 +373,7 @@ public static class Binding
             throw new ArgumentNullException(nameof(key));
         }
 
-        var after = options?.After;
+        var after = options?.Callback();
         var field = model.Field;
         return WithField(model.Field,
             Value(() => key(model.Value)),
@@ -394,7 +499,7 @@ public static class Binding
     private static Content[] MultipleBinding<T>(
         Model<IReadOnlyList<T>> list, Func<T, string> format, Func<IReadOnlyList<string>, T[]> pick, bool remember, BindOptions? options)
     {
-        var after = options?.After;
+        var after = options?.Callback();
         var field = list.Field;
 
         // What the user last picked, value and option text side by side. An option written another way than the binder
@@ -453,7 +558,7 @@ public static class Binding
     /// </summary>
     public static Content[] BindText(Model<string> model, BindOptions? options = null)
     {
-        var binder = new EditableBinder(model, options?.After);
+        var binder = new EditableBinder(model, options?.Callback());
         return WithField(model.Field,
             UI.Attr.Custom(binder.Attach),
             OnInput(binder.Typed),
@@ -608,6 +713,8 @@ public static class Binding
         private readonly Action? after;
         private readonly int debounce;
 
+        // The debounce timer, from the options: null unless Debounce is set (see BindOptions.Debounce).
+        private readonly Func<int, Action, IDisposable>? delay;
         private readonly Signal<int> version = new(0);
         private string? typed;
         private string? echo;
@@ -619,8 +726,9 @@ public static class Binding
             this.model = model;
             this.format = format;
             this.parse = parse;
-            after = options?.After;
+            after = options?.Callback();
             debounce = options?.Debounce ?? 0;
+            delay = options?.Delay;
             OnChangeOnly = options?.Event switch
             {
                 null or "input" => false,
@@ -673,13 +781,13 @@ public static class Binding
                 return;
             }
 
-            if (debounce > 0)
+            if (delay is not null)
             {
                 pending?.Dispose();
                 pendingText = e.Value;
                 typed = e.Value;
                 echo = Tracker.Untracked(() => format(model.Value));
-                pending = After(debounce, () =>
+                pending = delay(debounce, () =>
                 {
                     pending = null;
                     var text = pendingText!;
