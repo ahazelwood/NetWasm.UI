@@ -118,6 +118,47 @@ public class FileBindingTests : RendererTest
         Assert.Equal("x.png", Assert.Single(decoded.Files).Name);
     }
 
+    // The files follow the values in the payload, and each is read only when asked for: values of every length
+    // (empty, multi-byte) must be skipped exactly to find the files.
+    private static readonly string[][] ValueLists = { new string[0], new[] { "" }, new[] { "a", "", "ß", "日本語", "😀" } };
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Files_after_select_values_are_found_whatever_the_values(int list)
+    {
+        var values = ValueLists[list];
+        var e = new DomEvent("change", "a") { Values = values, Files = new[] { File(3, "a.txt", 5), File(4, "b.png", 6) } };
+
+        var filesFirst = DomEvent.Decode("change", e.Encode());
+        var valuesFirst = DomEvent.Decode("change", e.Encode());
+
+        Assert.Equal(new[] { "a.txt", "b.png" }, filesFirst.Files.Select(f => f.Name));
+        Assert.Equal(values, filesFirst.Values);
+        Assert.Equal(values, valuesFirst.Values);
+        Assert.Equal(new[] { 5L, 6L }, valuesFirst.Files.Select(f => f.Size));
+    }
+
+    [Fact]
+    public void Files_without_values_or_composition_are_read()
+    {
+        var decoded = DomEvent.Decode("drop", new DomEvent("drop") { Files = new[] { File(1, "x", 1) } }.Encode());
+
+        Assert.Equal("x", Assert.Single(decoded.Files).Name);
+        Assert.False(decoded.IsComposing);
+        Assert.Empty(decoded.Values);
+    }
+
+    [Fact]
+    public void Composition_and_files_are_both_read()
+    {
+        var decoded = DomEvent.Decode("input", new DomEvent("input") { IsComposing = true, Files = new[] { File(1, "x", 1) } }.Encode());
+
+        Assert.True(decoded.IsComposing);
+        Assert.Equal("x", Assert.Single(decoded.Files).Name);
+    }
+
     // ---- BindFile ----
 
     [Fact]
