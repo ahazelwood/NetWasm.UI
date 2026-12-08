@@ -20,6 +20,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   in a nested flush. As a result, an explicit `Scheduler.Flush()` inside an `OnMount` callback no
   longer runs the callbacks queued after it; they run once the callback returns. If `App.OnError`
   rethrows, the remaining callbacks still run and the first error is rethrown after them (#112).
+- NwUi.Primitives: a `Select` or `Combobox` with `Name` goes back to the value it started with
+  (`DefaultValue`, or the bound `Value` signal's value when it was built) when its form is reset,
+  and reports the change through `OnValueChange`. The trigger, the combobox text and the submitted
+  value follow it. Before, the hidden input was cleared but the shown value was not (#90). Values
+  containing U+FDD0 are no longer accepted by the hidden input, which uses it as a reset marker.
+  The value is restored on the next timer tick after the reset: script that reads or submits the
+  form in the same task (`form.reset(); new FormData(form)`, `form.submit()`, `requestSubmit()`)
+  sees the marker or is blocked by the `pattern`, so wait a tick (`setTimeout`) after a scripted
+  reset. See [Select](docs/headless-libraries.md#select).
 
 ## [0.20.0] - 2026-12-07
 

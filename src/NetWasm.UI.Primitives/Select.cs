@@ -21,7 +21,9 @@ namespace NetWasm.UI.Primitives;
 /// the next matching option without opening it. In the list, the arrow keys, Home, End, PageUp and PageDown move,
 /// typing jumps to a matching option, Enter, Space and Tab pick the option and close, and Escape closes.</para>
 /// <para>With <see cref="Name"/> set it renders a visually hidden <c>&lt;input&gt;</c> after its content, so a
-/// native form submits the value and <see cref="Required"/> takes part in the browser's validation.</para>
+/// native form submits the value and <see cref="Required"/> takes part in the browser's validation. When the form
+/// is reset, the value goes back to the one the select started with (<see cref="DefaultValue"/>, or a controlled
+/// <see cref="Value"/>'s value when it was built), reported through <see cref="OnValueChange"/>.</para>
 /// </remarks>
 public sealed class Select : Component
 {
@@ -31,7 +33,10 @@ public sealed class Select : Component
     /// <summary>The initial value when <see cref="Value"/> is not set. Null or empty shows the placeholder.</summary>
     public string? DefaultValue { get; set; }
 
-    /// <summary>Called with the new value when the user picks an option.</summary>
+    /// <summary>
+    /// Called with the new value when the user picks an option, or when a form reset puts the initial value back
+    /// (the empty string when there was none).
+    /// </summary>
     public Action<string>? OnValueChange { get; set; }
 
     /// <summary>The open state of the list, owned by the caller. Leave it null to let the component keep its own.</summary>
@@ -49,7 +54,7 @@ public sealed class Select : Component
     /// <summary>A value is required: <c>aria-required</c> on the trigger and <c>required</c> on the form input.</summary>
     public bool Required { get; set; }
 
-    /// <summary>The form field name. When set, a hidden input carries the value in a native form submit.</summary>
+    /// <summary>The form field name. When set, a hidden input carries the value in a native form submit, and a reset of the form resets the value.</summary>
     public string? Name { get; set; }
 
     public Slot? ChildContent { get; set; }
@@ -68,7 +73,8 @@ public sealed class Select : Component
             Splat(Attributes, baseStyle: "display:contents"),
             ChildContent is null ? Spread() : ChildContent,
             Name is { } name
-                ? (Content)HiddenFormInput.Render(name, state.Required, state.Disabled, () => state.Value.Value, () => state.Trigger)
+                ? (Content)HiddenFormInput.Render(
+                    name, state.Required, state.Disabled, () => state.Value.Value, () => state.Trigger, state.Rewrite, state.Reset)
                 : Spread());
     }
 }
@@ -383,6 +389,9 @@ internal sealed class SelectState
     private readonly Action<string>? onValueChange;
     private readonly Action<bool>? onOpenChange;
 
+    // What a form reset goes back to: the value at the start.
+    private readonly string? initialValue;
+
     public SelectState(
         string id, Signal<string?> value, Signal<bool> open, Func<bool> disabled, bool required,
         Action<string>? onValueChange, Action<bool>? onOpenChange)
@@ -390,6 +399,7 @@ internal sealed class SelectState
         TriggerId = id + "-trigger";
         ContentId = id + "-content";
         Value = value;
+        initialValue = value.Peek();
         Open = open;
         Disabled = disabled;
         Required = required;
@@ -412,6 +422,9 @@ internal sealed class SelectState
     public Listbox Listbox { get; } = new();
 
     public Element? Trigger { get; set; }
+
+    /// <summary>Read by the form input's value binding; bumping it writes the value again.</summary>
+    public Signal<int> Rewrite { get; } = new(0);
 
     /// <summary>Typeahead on the closed trigger, which picks the value directly; the list has its own.</summary>
     public Typeahead TriggerTypeahead { get; } = new();
@@ -442,6 +455,18 @@ internal sealed class SelectState
 
         Value.Value = value;
         onValueChange?.Invoke(value);
+    }
+
+    /// <summary>The form was reset: puts the initial value back and reports it, if it is a change.</summary>
+    public void Reset()
+    {
+        if ((Value.Peek() ?? "") == (initialValue ?? ""))
+        {
+            return;
+        }
+
+        Value.Value = initialValue;
+        onValueChange?.Invoke(initialValue ?? "");
     }
 
     /// <summary>A change the user made: sets the state and reports it, if it is a change.</summary>

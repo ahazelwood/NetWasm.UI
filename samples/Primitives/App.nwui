@@ -235,6 +235,7 @@
                 </SelectContent>
             </Select>
             <button id="select-submit" type="submit">Order</button>
+            <button id="select-reset" type="reset">Clear</button>
             <span id="select-submits">@SizeSubmits.Value</span>
         </form>
 
@@ -277,6 +278,7 @@
                 </ComboboxContent>
             </Combobox>
             <button id="combobox-submit" type="submit">Use</button>
+            <button id="combobox-reset" type="reset">Clear</button>
             <span id="combobox-submitted">@FrameworkSubmitted.Value</span>
         </form>
     </section>

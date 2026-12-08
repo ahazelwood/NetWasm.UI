@@ -22,7 +22,7 @@ namespace Primitives;
 
 public partial class App : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>Primitives</h1><section id=\"dialog-demo\"><h2>Dialog</h2><!--@--><button $ id=\"open-dialog-from-code\" type=\"button\">Open from code</button><span id=\"dialog-state\"><!--$--></span><span id=\"dialog-log\"><!--$--></span></section><section id=\"alert-dialog-demo\"><h2>Alert dialog</h2><!--@--><span id=\"alert-log\"><!--$--></span></section><section id=\"popover-demo\"><h2>Popover</h2><!--@--><span id=\"popover-state\"><!--$--></span></section><section id=\"tooltip-demo\"><h2>Tooltip</h2><!--@--><span id=\"tooltip-state\"><!--$--></span></section><section id=\"menu-demo\"><h2>Menu</h2><!--@--><span id=\"menu-log\"><!--$--></span><span id=\"menu-wrap-state\"><!--$--></span><span id=\"menu-zoom-state\"><!--$--></span></section><section $ id=\"tabs-demo\"><h2>Tabs</h2></section><section $ id=\"rtl-tabs-demo\"><h2>Right-to-left tabs with a disabled tab</h2></section><section id=\"disclosure-demo\"><h2>Disclosure</h2><!--@--><p id=\"disclosure-log\"><!--$--></p><!--@--><span id=\"expander-state\"><!--$--></span></section><section id=\"accordion-demo\"><h2>Accordion</h2><!--@--><p id=\"accordion-log\"><!--$--></p><!--@--><span id=\"accordion-open\"><!--$--></span></section><section id=\"select-demo\"><h2>Select</h2><label id=\"country-label\" for=\"country-trigger\">Country</label><!--@--><span id=\"country-state\"><!--$--></span><span id=\"select-log\"><!--$--></span><button $ id=\"country-reset\" type=\"button\">Clear</button><form $ id=\"select-form\"><!--@--><button id=\"select-submit\" type=\"submit\">Order</button><span id=\"select-submits\"><!--$--></span></form><!--@--><p id=\"select-state\">Selected: <!--$--></p></section><section id=\"combobox-demo\"><h2>Combobox</h2><!--@--><span id=\"combobox-state\"><!--$--></span><span id=\"combobox-log\"><!--$--></span><button $ id=\"combobox-set\" type=\"button\">Pick Rust</button><form $ id=\"combobox-form\"><!--@--><button id=\"combobox-submit\" type=\"submit\">Use</button><span id=\"combobox-submitted\"><!--$--></span></form></section><section $ id=\"table-demo\"><h2>DataTable</h2></section><section id=\"capture-demo\"><h2>Capture</h2><div $><button $ id=\"capture-inner\" type=\"button\">Click</button></div><p id=\"capture-log\"><!--$--></p></section><section $ id=\"focus-demo\"><h2>FocusScope</h2><button $ id=\"open-panel\" type=\"button\">Open panel</button></section><section id=\"exit-demo\"><h2>Exit animations</h2><button $ id=\"add-toast\" type=\"button\">Add toast</button><ul $ id=\"toasts\"></ul></section><!--@--><section id=\"svg-demo\"><h2>SVG</h2><svg id=\"chart\" viewBox=\"0 0 100 40\" width=\"200\" height=\"80\" role=\"img\" aria-label=\"Bar chart\"><!--@--><!--@--><foreignObject x=\"60\" y=\"0\" width=\"40\" height=\"12\"><span id=\"chart-note\"><!--$--> bars</span></foreignObject></svg><span id=\"selected-bar\"><!--$--></span><button $ id=\"add-bar\" type=\"button\">Add bar</button><button $ id=\"toggle-average\" type=\"button\">Average</button></section><section id=\"radio-demo\"><h2>Radio group</h2><fieldset><legend>Size</legend><label><input $ id=\"size-s\" type=\"radio\" name=\"size\"> Small</label><label><input $ id=\"size-m\" type=\"radio\" name=\"size\"> Medium</label><label><input $ id=\"size-l\" type=\"radio\" name=\"size\"> Large</label></fieldset><span id=\"size-picked\"><!--$--></span><button $ id=\"size-reset\" type=\"button\">Reset</button></section><section id=\"timer-demo\"><h2>Hover delay</h2><button $ id=\"hover-target\" type=\"button\">Hover me</button><span id=\"hover-state\"><!--$--></span><span id=\"pointer-type\"><!--$--></span></section><section $ id=\"edge-demo\"><h2>Popover near an edge</h2></section><section id=\"events-demo\"><h2>Event names</h2><button $ id=\"mixed-case\" type=\"button\">+1</button><span id=\"clicks\"><!--$--></span></section></main>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>Primitives</h1><section id=\"dialog-demo\"><h2>Dialog</h2><!--@--><button $ id=\"open-dialog-from-code\" type=\"button\">Open from code</button><span id=\"dialog-state\"><!--$--></span><span id=\"dialog-log\"><!--$--></span></section><section id=\"alert-dialog-demo\"><h2>Alert dialog</h2><!--@--><span id=\"alert-log\"><!--$--></span></section><section id=\"popover-demo\"><h2>Popover</h2><!--@--><span id=\"popover-state\"><!--$--></span></section><section id=\"tooltip-demo\"><h2>Tooltip</h2><!--@--><span id=\"tooltip-state\"><!--$--></span></section><section id=\"menu-demo\"><h2>Menu</h2><!--@--><span id=\"menu-log\"><!--$--></span><span id=\"menu-wrap-state\"><!--$--></span><span id=\"menu-zoom-state\"><!--$--></span></section><section $ id=\"tabs-demo\"><h2>Tabs</h2></section><section $ id=\"rtl-tabs-demo\"><h2>Right-to-left tabs with a disabled tab</h2></section><section id=\"disclosure-demo\"><h2>Disclosure</h2><!--@--><p id=\"disclosure-log\"><!--$--></p><!--@--><span id=\"expander-state\"><!--$--></span></section><section id=\"accordion-demo\"><h2>Accordion</h2><!--@--><p id=\"accordion-log\"><!--$--></p><!--@--><span id=\"accordion-open\"><!--$--></span></section><section id=\"select-demo\"><h2>Select</h2><label id=\"country-label\" for=\"country-trigger\">Country</label><!--@--><span id=\"country-state\"><!--$--></span><span id=\"select-log\"><!--$--></span><button $ id=\"country-reset\" type=\"button\">Clear</button><form $ id=\"select-form\"><!--@--><button id=\"select-submit\" type=\"submit\">Order</button><button id=\"select-reset\" type=\"reset\">Clear</button><span id=\"select-submits\"><!--$--></span></form><!--@--><p id=\"select-state\">Selected: <!--$--></p></section><section id=\"combobox-demo\"><h2>Combobox</h2><!--@--><span id=\"combobox-state\"><!--$--></span><span id=\"combobox-log\"><!--$--></span><button $ id=\"combobox-set\" type=\"button\">Pick Rust</button><form $ id=\"combobox-form\"><!--@--><button id=\"combobox-submit\" type=\"submit\">Use</button><button id=\"combobox-reset\" type=\"reset\">Clear</button><span id=\"combobox-submitted\"><!--$--></span></form></section><section $ id=\"table-demo\"><h2>DataTable</h2></section><section id=\"capture-demo\"><h2>Capture</h2><div $><button $ id=\"capture-inner\" type=\"button\">Click</button></div><p id=\"capture-log\"><!--$--></p></section><section $ id=\"focus-demo\"><h2>FocusScope</h2><button $ id=\"open-panel\" type=\"button\">Open panel</button></section><section id=\"exit-demo\"><h2>Exit animations</h2><button $ id=\"add-toast\" type=\"button\">Add toast</button><ul $ id=\"toasts\"></ul></section><!--@--><section id=\"svg-demo\"><h2>SVG</h2><svg id=\"chart\" viewBox=\"0 0 100 40\" width=\"200\" height=\"80\" role=\"img\" aria-label=\"Bar chart\"><!--@--><!--@--><foreignObject x=\"60\" y=\"0\" width=\"40\" height=\"12\"><span id=\"chart-note\"><!--$--> bars</span></foreignObject></svg><span id=\"selected-bar\"><!--$--></span><button $ id=\"add-bar\" type=\"button\">Add bar</button><button $ id=\"toggle-average\" type=\"button\">Average</button></section><section id=\"radio-demo\"><h2>Radio group</h2><fieldset><legend>Size</legend><label><input $ id=\"size-s\" type=\"radio\" name=\"size\"> Small</label><label><input $ id=\"size-m\" type=\"radio\" name=\"size\"> Medium</label><label><input $ id=\"size-l\" type=\"radio\" name=\"size\"> Large</label></fieldset><span id=\"size-picked\"><!--$--></span><button $ id=\"size-reset\" type=\"button\">Reset</button></section><section id=\"timer-demo\"><h2>Hover delay</h2><button $ id=\"hover-target\" type=\"button\">Hover me</button><span id=\"hover-state\"><!--$--></span><span id=\"pointer-type\"><!--$--></span></section><section $ id=\"edge-demo\"><h2>Popover near an edge</h2></section><section id=\"events-demo\"><h2>Event names</h2><button $ id=\"mixed-case\" type=\"button\">+1</button><span id=\"clicks\"><!--$--></span></section></main>");
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<label>Name <input $ id=\"dialog-name\"></label>");
     private static readonly global::NetWasm.UI.Template __nwT2 = new("<p>Escape or a click outside closes it.</p>");
     private static readonly global::NetWasm.UI.Template __nwT3 = new("<button id=\"popover-inner\" type=\"button\">Inside</button>");
@@ -1145,489 +1145,489 @@ public partial class App : global::NetWasm.UI.Component
                                                             ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Large" }) } }) } }) }).Text(31, () => 
-#line 238 "/_/samples/Primitives/App.nwui"
+#line 239 "/_/samples/Primitives/App.nwui"
                                        SizeSubmits.Value
 #line hidden
 ).With(32, new ItemSelect<Fruit> {
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                   Items
 #line hidden
  = 
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                           Fruits
 #line hidden
 ,
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                         Selected
 #line hidden
  = 
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                   Fruit
 #line hidden
 ,
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                          Label
 #line hidden
  = "Fruit",
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                                        Placeholder
 #line hidden
  = "Pick a fruit",
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                                                                   KeyOf
 #line hidden
  = 
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                                                                            f => f.Name
 #line hidden
 ,
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                                                                                          TextOf
 #line hidden
  = 
-#line 242 "/_/samples/Primitives/App.nwui"
+#line 243 "/_/samples/Primitives/App.nwui"
                                                                                                                                                    f => f.Name
 #line hidden
 ,
-#line 243 "/_/samples/Primitives/App.nwui"
+#line 244 "/_/samples/Primitives/App.nwui"
                             Option
 #line hidden
  = new(
-#line 243 "/_/samples/Primitives/App.nwui"
+#line 244 "/_/samples/Primitives/App.nwui"
                                              fruit
 #line hidden
  => new global::NetWasm.UI.Content[] { __nwT20.Clone().Text(1, () => 
-#line 243 "/_/samples/Primitives/App.nwui"
+#line 244 "/_/samples/Primitives/App.nwui"
                                                            fruit.Emoji
 #line hidden
 ).Text(2, () => 
-#line 243 "/_/samples/Primitives/App.nwui"
+#line 244 "/_/samples/Primitives/App.nwui"
                                                                         fruit.Name
 #line hidden
 ).Root }) }).Text(33, () => 
-#line 245 "/_/samples/Primitives/App.nwui"
+#line 246 "/_/samples/Primitives/App.nwui"
                                          Fruit.Value?.Name ?? "none"
 #line hidden
 ).With(34, new Combobox {
-#line 252 "/_/samples/Primitives/App.nwui"
+#line 253 "/_/samples/Primitives/App.nwui"
                   Query
 #line hidden
  = 
-#line 252 "/_/samples/Primitives/App.nwui"
+#line 253 "/_/samples/Primitives/App.nwui"
                           LanguageQuery
 #line hidden
 ,
-#line 252 "/_/samples/Primitives/App.nwui"
+#line 253 "/_/samples/Primitives/App.nwui"
                                                Value
 #line hidden
  = 
-#line 252 "/_/samples/Primitives/App.nwui"
+#line 253 "/_/samples/Primitives/App.nwui"
                                                       Language
 #line hidden
 ,
-#line 252 "/_/samples/Primitives/App.nwui"
+#line 253 "/_/samples/Primitives/App.nwui"
                                                                 OnValueChange
 #line hidden
  = 
-#line 252 "/_/samples/Primitives/App.nwui"
+#line 253 "/_/samples/Primitives/App.nwui"
                                                                                  v => ComboboxLog.Value += "[" + v + "]"
 #line hidden
 ,
-#line 253 "/_/samples/Primitives/App.nwui"
+#line 254 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { new ComboboxLabel {
-#line 253 "/_/samples/Primitives/App.nwui"
+#line 254 "/_/samples/Primitives/App.nwui"
                            ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Language" }) }, new ComboboxInput { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("placeholder", "Search languages") } }, new ComboboxContent {
-#line 255 "/_/samples/Primitives/App.nwui"
+#line 256 "/_/samples/Primitives/App.nwui"
                              SideOffset
 #line hidden
  = 
-#line 255 "/_/samples/Primitives/App.nwui"
+#line 256 "/_/samples/Primitives/App.nwui"
                                            4.0
 #line hidden
 ,
-#line 256 "/_/samples/Primitives/App.nwui"
+#line 257 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
-#line 256 "/_/samples/Primitives/App.nwui"
+#line 257 "/_/samples/Primitives/App.nwui"
                                       MatchingLanguages.Value
 #line hidden
 , lang => 
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                         (LanguageQuery.Value, lang.Value)
 #line hidden
 , lang => new ComboboxItem {
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                            Value
 #line hidden
  = 
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                    lang.Value
 #line hidden
 ,
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                                TextValue
 #line hidden
  = 
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                                            lang.Text
 #line hidden
 ,
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                                                       Disabled
 #line hidden
  = 
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                                                                  lang.Disabled
 #line hidden
 ,
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                                                                                 ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
-#line 257 "/_/samples/Primitives/App.nwui"
+#line 258 "/_/samples/Primitives/App.nwui"
                                                                                                                                                  lang.Text
 #line hidden
 ) }) }.Render()), new ComboboxEmpty { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", "ui-combobox-empty") },
-#line 259 "/_/samples/Primitives/App.nwui"
+#line 260 "/_/samples/Primitives/App.nwui"
                                                          ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "No language matches" }) } }) } }) }).Text(35, () => 
-#line 262 "/_/samples/Primitives/App.nwui"
+#line 263 "/_/samples/Primitives/App.nwui"
                                     string.IsNullOrEmpty(Language.Value) ? "none" : Language.Value
 #line hidden
 ).Text(36, () => 
-#line 263 "/_/samples/Primitives/App.nwui"
+#line 264 "/_/samples/Primitives/App.nwui"
                                  ComboboxLog.Value
 #line hidden
 ).With(37, global::NetWasm.UI.Html.On("click", 
-#line 264 "/_/samples/Primitives/App.nwui"
+#line 265 "/_/samples/Primitives/App.nwui"
                                                           () => Language.Value = "rs"
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(38, global::NetWasm.UI.Html.On("submit", 
-#line 268 "/_/samples/Primitives/App.nwui"
+#line 269 "/_/samples/Primitives/App.nwui"
                                             SubmitFramework
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)1)).With(39, new Combobox {
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                       Query
 #line hidden
  = 
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                               FrameworkQuery
 #line hidden
 ,
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                                               Value
 #line hidden
  = 
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                                                       Framework
 #line hidden
 ,
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                                                                  AllowCustomValue
 #line hidden
  = 
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                                                                                     true
 #line hidden
 ,
-#line 269 "/_/samples/Primitives/App.nwui"
+#line 270 "/_/samples/Primitives/App.nwui"
                                                                                           Name
 #line hidden
  = "framework",
-#line 270 "/_/samples/Primitives/App.nwui"
+#line 271 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { new ComboboxLabel {
-#line 270 "/_/samples/Primitives/App.nwui"
+#line 271 "/_/samples/Primitives/App.nwui"
                                ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Framework" }) }, new ComboboxInput {}, new ComboboxContent {
-#line 272 "/_/samples/Primitives/App.nwui"
+#line 273 "/_/samples/Primitives/App.nwui"
                                  SideOffset
 #line hidden
  = 
-#line 272 "/_/samples/Primitives/App.nwui"
+#line 273 "/_/samples/Primitives/App.nwui"
                                                4.0
 #line hidden
 ,
-#line 273 "/_/samples/Primitives/App.nwui"
+#line 274 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
-#line 273 "/_/samples/Primitives/App.nwui"
+#line 274 "/_/samples/Primitives/App.nwui"
                                                FrameworkResults.Value
 #line hidden
 , framework => 
-#line 274 "/_/samples/Primitives/App.nwui"
+#line 275 "/_/samples/Primitives/App.nwui"
                                             (FrameworkResultsFor, framework)
 #line hidden
 , framework => new ComboboxItem {
-#line 274 "/_/samples/Primitives/App.nwui"
+#line 275 "/_/samples/Primitives/App.nwui"
                                                                               Value
 #line hidden
  = 
-#line 274 "/_/samples/Primitives/App.nwui"
+#line 275 "/_/samples/Primitives/App.nwui"
                                                                                       framework
 #line hidden
 ,
-#line 274 "/_/samples/Primitives/App.nwui"
+#line 275 "/_/samples/Primitives/App.nwui"
                                                                                                  ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
-#line 274 "/_/samples/Primitives/App.nwui"
+#line 275 "/_/samples/Primitives/App.nwui"
                                                                                                   framework
 #line hidden
 ) }) }.Render()), new ComboboxEmpty { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", "ui-combobox-empty") },
-#line 276 "/_/samples/Primitives/App.nwui"
+#line 277 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
-#line 276 "/_/samples/Primitives/App.nwui"
+#line 277 "/_/samples/Primitives/App.nwui"
                                                                FrameworkSearching.Value ? "Searching…" : "No framework found"
 #line hidden
 ) }) } }) } }) }).Text(40, () => 
-#line 280 "/_/samples/Primitives/App.nwui"
+#line 282 "/_/samples/Primitives/App.nwui"
                                            FrameworkSubmitted.Value
 #line hidden
 ).With(41, new DataTable<Fruit> {
-#line 286 "/_/samples/Primitives/App.nwui"
+#line 288 "/_/samples/Primitives/App.nwui"
                                  Items
 #line hidden
  = 
-#line 286 "/_/samples/Primitives/App.nwui"
+#line 288 "/_/samples/Primitives/App.nwui"
                                          Fruits
 #line hidden
 ,
-#line 286 "/_/samples/Primitives/App.nwui"
+#line 288 "/_/samples/Primitives/App.nwui"
                                                        Selected
 #line hidden
  = 
-#line 286 "/_/samples/Primitives/App.nwui"
+#line 288 "/_/samples/Primitives/App.nwui"
                                                                  Fruit
 #line hidden
 ,
-#line 287 "/_/samples/Primitives/App.nwui"
+#line 289 "/_/samples/Primitives/App.nwui"
                             Head
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT21.Clone().Root }),
-#line 288 "/_/samples/Primitives/App.nwui"
+#line 290 "/_/samples/Primitives/App.nwui"
                             Row
 #line hidden
  = new(
-#line 288 "/_/samples/Primitives/App.nwui"
+#line 290 "/_/samples/Primitives/App.nwui"
                                           fruit
 #line hidden
  => new global::NetWasm.UI.Content[] { __nwT22.Clone().Text(1, () => 
-#line 288 "/_/samples/Primitives/App.nwui"
+#line 290 "/_/samples/Primitives/App.nwui"
                                                       fruit.Name
 #line hidden
 ).Root, __nwT22.Clone().Text(1, () => 
-#line 288 "/_/samples/Primitives/App.nwui"
+#line 290 "/_/samples/Primitives/App.nwui"
                                                                           fruit.Emoji
 #line hidden
 ).Root }) }).With(42, global::NetWasm.UI.Html.On("click", 
-#line 294 "/_/samples/Primitives/App.nwui"
+#line 296 "/_/samples/Primitives/App.nwui"
                        () => Log("outer")
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)8)).With(43, global::NetWasm.UI.Html.On("click", 
-#line 295 "/_/samples/Primitives/App.nwui"
+#line 297 "/_/samples/Primitives/App.nwui"
                                                                () => Log("inner")
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)2)).Text(44, () => 
-#line 297 "/_/samples/Primitives/App.nwui"
+#line 299 "/_/samples/Primitives/App.nwui"
                              CaptureLog.Value
 #line hidden
 ).With(46, global::NetWasm.UI.Html.On("click", 
-#line 302 "/_/samples/Primitives/App.nwui"
+#line 304 "/_/samples/Primitives/App.nwui"
                                                         () => PanelOpen.Value = true
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(45, global::NetWasm.UI.Html.When(() => 
-#line 303 "/_/samples/Primitives/App.nwui"
+#line 305 "/_/samples/Primitives/App.nwui"
              PanelOpen.Value
 #line hidden
 , () => new FocusScope {
-#line 305 "/_/samples/Primitives/App.nwui"
+#line 307 "/_/samples/Primitives/App.nwui"
                         Trap
 #line hidden
  = 
-#line 305 "/_/samples/Primitives/App.nwui"
+#line 307 "/_/samples/Primitives/App.nwui"
                                true
 #line hidden
 , Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "focus-panel"), global::NetWasm.UI.Html.On("keydown", 
-#line 305 "/_/samples/Primitives/App.nwui"
+#line 307 "/_/samples/Primitives/App.nwui"
                                                                   CloseOnEscape
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) },
-#line 306 "/_/samples/Primitives/App.nwui"
+#line 308 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT23.Clone().Root, __nwT24.Clone().Root, __nwT25.Clone().With(0, global::NetWasm.UI.Html.On("click", 
-#line 308 "/_/samples/Primitives/App.nwui"
+#line 310 "/_/samples/Primitives/App.nwui"
                                                                 () => PanelOpen.Value = false
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Root }) }.Render())).With(47, global::NetWasm.UI.Html.On("click", 
-#line 315 "/_/samples/Primitives/App.nwui"
+#line 317 "/_/samples/Primitives/App.nwui"
                                                        AddToast
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(48, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 317 "/_/samples/Primitives/App.nwui"
+#line 319 "/_/samples/Primitives/App.nwui"
                                    Toasts.Value
 #line hidden
 , toast => 
-#line 319 "/_/samples/Primitives/App.nwui"
+#line 321 "/_/samples/Primitives/App.nwui"
                                         toast
 #line hidden
 , __nwT26, 1, null, (__nwRow, toast) => { __nwRow.Text(0, 1, 
-#line 320 "/_/samples/Primitives/App.nwui"
+#line 322 "/_/samples/Primitives/App.nwui"
                            toast
 #line hidden
 );  }, (__nwRow, toast, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 321 "/_/samples/Primitives/App.nwui"
+#line 323 "/_/samples/Primitives/App.nwui"
                                                                     () => Dismiss(toast)
 #line hidden
 , __nwEvent); break;  } }).AnimateExit()).With(49, new PortalDemo {}).With(50, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 331 "/_/samples/Primitives/App.nwui"
+#line 333 "/_/samples/Primitives/App.nwui"
                                  Bars.Value
 #line hidden
 , bar => 
-#line 332 "/_/samples/Primitives/App.nwui"
+#line 334 "/_/samples/Primitives/App.nwui"
                                                                                          bar
 #line hidden
 , __nwT27, 4, null, (__nwRow, bar) => { __nwRow.Attr(0, 0, "class", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 332 "/_/samples/Primitives/App.nwui"
+#line 334 "/_/samples/Primitives/App.nwui"
                                SelectedBar.Value == bar ? "bar selected" : "bar"
 #line hidden
 )); __nwRow.Attr(1, 0, "x", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 332 "/_/samples/Primitives/App.nwui"
+#line 334 "/_/samples/Primitives/App.nwui"
                                                                                                    (bar - 1) * 20 + 2
 #line hidden
 )); __nwRow.Attr(2, 0, "y", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 332 "/_/samples/Primitives/App.nwui"
+#line 334 "/_/samples/Primitives/App.nwui"
                                                                                                                              40 - bar * 6
 #line hidden
 )); __nwRow.Attr(3, 0, "height", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 332 "/_/samples/Primitives/App.nwui"
+#line 334 "/_/samples/Primitives/App.nwui"
                                                                                                                                                                  bar * 6
 #line hidden
 ));  }, (__nwRow, bar, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 332 "/_/samples/Primitives/App.nwui"
+#line 334 "/_/samples/Primitives/App.nwui"
                                                                                                                                                                                      () => SelectedBar.Value = bar
 #line hidden
 , __nwEvent); break;  } })).With(51, global::NetWasm.UI.Html.When(() => 
-#line 334 "/_/samples/Primitives/App.nwui"
+#line 336 "/_/samples/Primitives/App.nwui"
                  ShowAverage.Value
 #line hidden
 , () => __nwT28.Clone().Root)).Text(52, () => 
-#line 338 "/_/samples/Primitives/App.nwui"
+#line 340 "/_/samples/Primitives/App.nwui"
                                        Bars.Value.Count
 #line hidden
 ).Text(53, () => 
-#line 341 "/_/samples/Primitives/App.nwui"
+#line 343 "/_/samples/Primitives/App.nwui"
                                   SelectedBar.Value == 0 ? "none" : "bar " + SelectedBar.Value
 #line hidden
 ).With(54, global::NetWasm.UI.Html.On("click", 
-#line 342 "/_/samples/Primitives/App.nwui"
+#line 344 "/_/samples/Primitives/App.nwui"
                                                      AddBar
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(55, global::NetWasm.UI.Html.On("click", 
-#line 343 "/_/samples/Primitives/App.nwui"
+#line 345 "/_/samples/Primitives/App.nwui"
                                                             () => ShowAverage.Value = !ShowAverage.Value
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(56, global::NetWasm.UI.Html.Value("S"), global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.BindRadio(
-#line 350 "/_/samples/Primitives/App.nwui"
+#line 352 "/_/samples/Primitives/App.nwui"
                                                                                 Size
 #line hidden
 , () => "S"))).With(57, global::NetWasm.UI.Html.Value("M"), global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.BindRadio(
-#line 351 "/_/samples/Primitives/App.nwui"
+#line 353 "/_/samples/Primitives/App.nwui"
                                                                                 Size
 #line hidden
 , () => "M"))).With(58, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 352 "/_/samples/Primitives/App.nwui"
+#line 354 "/_/samples/Primitives/App.nwui"
                                                                        LargeSize
 #line hidden
 ) ?? ""), global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.BindRadio(
-#line 352 "/_/samples/Primitives/App.nwui"
+#line 354 "/_/samples/Primitives/App.nwui"
                                                                                          Size
 #line hidden
 , () => (global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 352 "/_/samples/Primitives/App.nwui"
+#line 354 "/_/samples/Primitives/App.nwui"
                                                                        LargeSize
 #line hidden
 ) ?? "")))).Text(59, () => 
-#line 354 "/_/samples/Primitives/App.nwui"
+#line 356 "/_/samples/Primitives/App.nwui"
                                 Size.Value
 #line hidden
 ).With(60, global::NetWasm.UI.Html.On("click", 
-#line 355 "/_/samples/Primitives/App.nwui"
+#line 357 "/_/samples/Primitives/App.nwui"
                                                         ResetSize
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(61, global::NetWasm.UI.Html.On("pointerenter", 
-#line 360 "/_/samples/Primitives/App.nwui"
+#line 362 "/_/samples/Primitives/App.nwui"
                                                                  HoverStart
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0), global::NetWasm.UI.Html.On("pointerleave", 
-#line 360 "/_/samples/Primitives/App.nwui"
+#line 362 "/_/samples/Primitives/App.nwui"
                                                                                               HoverEnd
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0), global::NetWasm.UI.Html.On("pointerdown", 
-#line 360 "/_/samples/Primitives/App.nwui"
+#line 362 "/_/samples/Primitives/App.nwui"
                                                                                                                         ShowPointer
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(62, () => 
-#line 361 "/_/samples/Primitives/App.nwui"
+#line 363 "/_/samples/Primitives/App.nwui"
                                  HoverOpen.Value ? "open" : "closed"
 #line hidden
 ).Text(63, () => 
-#line 362 "/_/samples/Primitives/App.nwui"
+#line 364 "/_/samples/Primitives/App.nwui"
                                  LastPointer.Value
 #line hidden
 ).With(64, new Popover {
-#line 368 "/_/samples/Primitives/App.nwui"
+#line 370 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { new PopoverTrigger { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "flip-trigger") },
-#line 368 "/_/samples/Primitives/App.nwui"
+#line 370 "/_/samples/Primitives/App.nwui"
                                               ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Edge" }) }, new PopoverContent {
-#line 369 "/_/samples/Primitives/App.nwui"
+#line 371 "/_/samples/Primitives/App.nwui"
                                                                 Side
 #line hidden
  = "bottom",
-#line 369 "/_/samples/Primitives/App.nwui"
+#line 371 "/_/samples/Primitives/App.nwui"
                                                                               Align
 #line hidden
  = "start",
-#line 369 "/_/samples/Primitives/App.nwui"
+#line 371 "/_/samples/Primitives/App.nwui"
                                                                                             SideOffset
 #line hidden
  = 
-#line 369 "/_/samples/Primitives/App.nwui"
+#line 371 "/_/samples/Primitives/App.nwui"
                                                                                                           4.0
 #line hidden
 , Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("data-panel", "flip"), global::NetWasm.UI.Html.Attr("aria-label", "Edge") },
-#line 370 "/_/samples/Primitives/App.nwui"
+#line 372 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT29.Clone().Root, __nwT30.Clone().Root }) } }) }).With(65, global::NetWasm.UI.Html.On("click", 
-#line 378 "/_/samples/Primitives/App.nwui"
+#line 380 "/_/samples/Primitives/App.nwui"
                                                         () => Clicks.Value++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(66, () => 
-#line 379 "/_/samples/Primitives/App.nwui"
+#line 381 "/_/samples/Primitives/App.nwui"
                            Clicks.Value
 #line hidden
 ).Root;
     }
 
-#line 383 "/_/samples/Primitives/App.nwui"
+#line 385 "/_/samples/Primitives/App.nwui"
        
     public Signal<bool> DialogOpen { get; } = new(false);
     public Signal<string> DialogLog { get; } = new("");
