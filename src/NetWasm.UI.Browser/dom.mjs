@@ -1014,6 +1014,7 @@ export function createDomHost(options = {}) {
     // null: no shown route has a title, so the document's own (saved on the first call) comes back.
     setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.querySelector('meta[name="nwui-title"]')?.content ?? doc.title, doc.title = title ?? originalTitle),
     // Guards: without position() and go() on a custom history, a refused back or forward step replaces the URL.
+    scrollToTop: () => doc.defaultView?.scrollTo(0, 0),
     historyPosition: () => hist.position?.() ?? -1,
     historyGo: delta => hist.go?.(delta),
     setUnloadWarning: on => doc.defaultView?.[on ? "addEventListener" : "removeEventListener"]("beforeunload", warnOnUnload),
@@ -1115,6 +1116,7 @@ export function currentPath() { return host().currentPath(); }
 export function navigate(path, replace) { host().navigate(path, replace); }
 export function onPopState(fn) { return host().onPopState(fn); }
 export function setTitle(title) { host().setTitle(title); }
+export function scrollToTop() { host().scrollToTop(); }
 export function historyPosition() { return host().historyPosition(); }
 export function historyGo(delta) { host().historyGo(delta); }
 export function setUnloadWarning(on) { host().setUnloadWarning(on); }

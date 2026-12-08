@@ -428,6 +428,7 @@ function createPrerenderHost({ path, base }) {
     // A route title becomes the prerendered page's <title>; null (none) keeps index.html's.
     setTitle(title) { globalThis.document.title = title ?? ""; },
     // Guards and the unload warning have no meaning without a browser.
+    scrollToTop() {},
     historyPosition: () => 0,
     historyGo() {},
     setUnloadWarning() {},

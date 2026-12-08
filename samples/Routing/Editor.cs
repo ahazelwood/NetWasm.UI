@@ -10,7 +10,7 @@ namespace Routing;
 /// <summary>
 /// Router guards: with "Unsaved changes" ticked, leaving the page (by a link or the back and forward buttons) asks
 /// first and waits for Stay or Leave, and closing the tab makes the browser ask. Changing the query keeps the page
-/// and doesn't ask.
+/// and doesn't ask. The reload link rebuilds the page, after asking.
 /// </summary>
 public static class Editor
 {
