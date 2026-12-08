@@ -45,7 +45,11 @@ public partial class Chart : global::NetWasm.UI.Component
 #line 12 "/_/tests/NetWasm.UI.Tests/Templates/Chart.nwui"
              ShowFrame.Value
 #line hidden
-, () => __nwT3.Clone().Root)).With(4, new Spark {}).With(5, global::NetWasm.UI.Html.When(() => 
+, () => __nwT3.Clone().Root)).With(4, 
+#line (15,10)-(15,14) 5 "/_/tests/NetWasm.UI.Tests/Templates/Chart.nwui"
+new Spark {
+#line hidden
+}).With(5, global::NetWasm.UI.Html.When(() => 
 #line 17 "/_/tests/NetWasm.UI.Tests/Templates/Chart.nwui"
                  ShowFrame.Value
 #line hidden

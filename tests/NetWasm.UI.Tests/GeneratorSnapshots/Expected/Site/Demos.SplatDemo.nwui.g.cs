@@ -25,7 +25,11 @@ public partial class SplatDemo : global::NetWasm.UI.Component
 #line 3 "/_/site/Demos/SplatDemo.nwui"
                                  Add
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)1)).With(1, new TextField {
+, (global::NetWasm.UI.Dom.ListenerFlags)1)).With(1, 
+#line (4,10)-(4,18) 5 "/_/site/Demos/SplatDemo.nwui"
+new TextField {
+#line hidden
+
 #line 4 "/_/site/Demos/SplatDemo.nwui"
                    Value
 #line hidden
@@ -45,7 +49,11 @@ public partial class SplatDemo : global::NetWasm.UI.Component
 #line 4 "/_/site/Demos/SplatDemo.nwui"
                                                                                                                                       OnKey
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0) } }, new AppButton {
+, (global::NetWasm.UI.Dom.ListenerFlags)0) } }, 
+#line (5,10)-(5,18) 5 "/_/site/Demos/SplatDemo.nwui"
+new AppButton {
+#line hidden
+
 #line 5 "/_/site/Demos/SplatDemo.nwui"
                    Variant
 #line hidden
@@ -65,7 +73,11 @@ public partial class SplatDemo : global::NetWasm.UI.Component
 #line 9 "/_/site/Demos/SplatDemo.nwui"
                       tag
 #line hidden
-, __nwT1, 1, (__nwRow, tag) => __nwRow.Instance.With(0, new IconButton { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("aria-label", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
+, __nwT1, 1, (__nwRow, tag) => __nwRow.Instance.With(0, 
+#line (9,47)-(9,56) 5 "/_/site/Demos/SplatDemo.nwui"
+new IconButton {
+#line hidden
+ Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("aria-label", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 9 "/_/site/Demos/SplatDemo.nwui"
                                                                        "Remove " + tag
 #line hidden
@@ -85,7 +97,11 @@ public partial class SplatDemo : global::NetWasm.UI.Component
 #line 9 "/_/site/Demos/SplatDemo.nwui"
                                          tag
 #line hidden
-);  })).With(3, new AppButton { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
+);  })).With(3, 
+#line (13,10)-(13,18) 5 "/_/site/Demos/SplatDemo.nwui"
+new AppButton {
+#line hidden
+ Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 13 "/_/site/Demos/SplatDemo.nwui"
                             compact.Value ? "btn-sm" : null
 #line hidden
@@ -101,7 +117,11 @@ public partial class SplatDemo : global::NetWasm.UI.Component
 #line 13 "/_/site/Demos/SplatDemo.nwui"
                                                                                                                                           ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Compact" }) }, new AppButton {
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Compact" }) }, 
+#line (14,10)-(14,18) 5 "/_/site/Demos/SplatDemo.nwui"
+new AppButton {
+#line hidden
+
 #line 14 "/_/site/Demos/SplatDemo.nwui"
                    Variant
 #line hidden

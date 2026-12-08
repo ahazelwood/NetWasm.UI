@@ -21,7 +21,11 @@ public partial class Loader : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, global::NetWasm.UI.Html.Suspense(() => new NameCard {
+        return __nwT0.Clone().With(0, global::NetWasm.UI.Html.Suspense(() => 
+#line (4,10)-(4,17) 5 "/_/tests/NetWasm.UI.Tests/Templates/Loader.nwui"
+new NameCard {
+#line hidden
+
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/Loader.nwui"
                   Source
 #line hidden

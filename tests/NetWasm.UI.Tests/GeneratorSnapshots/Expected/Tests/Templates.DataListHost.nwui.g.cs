@@ -21,7 +21,11 @@ public partial class DataListHost : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(1, new DataList<string> {
+        return __nwT0.Clone().With(1, 
+#line (3,6)-(3,13) 5 "/_/tests/NetWasm.UI.Tests/Templates/DataListHost.nwui"
+new DataList<string> {
+#line hidden
+
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/DataListHost.nwui"
                              Items
 #line hidden

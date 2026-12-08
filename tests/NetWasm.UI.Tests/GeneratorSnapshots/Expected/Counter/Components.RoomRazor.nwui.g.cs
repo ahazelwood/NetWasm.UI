@@ -22,7 +22,11 @@ public partial class RoomRazor : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return new Panel {
+        return 
+#line (2,2)-(2,6) 5 "/_/samples/Counter/Components/RoomRazor.nwui"
+new Panel {
+#line hidden
+
 #line 2 "/_/samples/Counter/Components/RoomRazor.nwui"
        Title
 #line hidden
@@ -38,7 +42,11 @@ public partial class RoomRazor : global::NetWasm.UI.Component
 #line 6 "/_/samples/Counter/Components/RoomRazor.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(1, new Stepper {
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(1, 
+#line (7,10)-(7,16) 5 "/_/samples/Counter/Components/RoomRazor.nwui"
+new Stepper {
+#line hidden
+
 #line 7 "/_/samples/Counter/Components/RoomRazor.nwui"
                  Label
 #line hidden
@@ -50,7 +58,11 @@ public partial class RoomRazor : global::NetWasm.UI.Component
 #line 7 "/_/samples/Counter/Components/RoomRazor.nwui"
                                        width
 #line hidden
- }).With(2, new Stepper {
+ }).With(2, 
+#line (8,10)-(8,16) 5 "/_/samples/Counter/Components/RoomRazor.nwui"
+new Stepper {
+#line hidden
+
 #line 8 "/_/samples/Counter/Components/RoomRazor.nwui"
                  Label
 #line hidden
@@ -78,7 +90,11 @@ public partial class RoomRazor : global::NetWasm.UI.Component
 #line 8 "/_/samples/Counter/Components/RoomRazor.nwui"
                                                                    20
 #line hidden
-) }).With(3, new ProgressBar {
+) }).With(3, 
+#line (9,10)-(9,20) 5 "/_/samples/Counter/Components/RoomRazor.nwui"
+new ProgressBar {
+#line hidden
+
 #line 9 "/_/samples/Counter/Components/RoomRazor.nwui"
                      Value
 #line hidden
@@ -98,7 +114,11 @@ public partial class RoomRazor : global::NetWasm.UI.Component
 #line 11 "/_/samples/Counter/Components/RoomRazor.nwui"
                                    extras
 #line hidden
-, __nwT2, 0, (__nwRow, extra) => __nwRow.Instance.With(0, new Stepper {
+, __nwT2, 0, (__nwRow, extra) => __nwRow.Instance.With(0, 
+#line (12,22)-(12,28) 5 "/_/samples/Counter/Components/RoomRazor.nwui"
+new Stepper {
+#line hidden
+
 #line 12 "/_/samples/Counter/Components/RoomRazor.nwui"
                              Label
 #line hidden

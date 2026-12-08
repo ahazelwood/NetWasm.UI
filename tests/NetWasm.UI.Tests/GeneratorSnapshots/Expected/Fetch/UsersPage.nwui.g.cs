@@ -36,7 +36,11 @@ public partial class UsersPage : global::NetWasm.UI.Component
     {
         Api = global::NetWasm.UI.Html.Inject<Api>();
         OnInit();
-        return __nwT0.Clone().With(1, global::NetWasm.UI.Html.ErrorBoundary(() => __nwT1.Clone().With(0, global::NetWasm.UI.Html.Suspense(() => new UserList {
+        return __nwT0.Clone().With(1, global::NetWasm.UI.Html.ErrorBoundary(() => __nwT1.Clone().With(0, global::NetWasm.UI.Html.Suspense(() => 
+#line (8,14)-(8,21) 5 "/_/samples/Fetch/UsersPage.nwui"
+new UserList {
+#line hidden
+
 #line 8 "/_/samples/Fetch/UsersPage.nwui"
                       Selected
 #line hidden
