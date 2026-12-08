@@ -43,9 +43,9 @@ npm test
 
 `.github/workflows/ci.yml` runs on `ubuntu-latest` and has three jobs:
 
-- **`test`**: the build, the unit tests, the `.nwui` grammar tests with the packaged VS Code
-  extension, the Chromium E2E tests, and an `Oz` publish of `samples/Counter` checked against
-  [`size-budget.json`](size-budget.json).
+- **`test`**: the build, the unit tests (including the generator snapshots), the `.nwui`
+  grammar tests with the packaged VS Code extension, the Chromium E2E tests, and an `Oz` publish
+  of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
 - **`e2e-browsers`**: the E2E tests in Firefox and WebKit.
 - **`packages`**: packs the NuGet packages, then creates, builds and publishes an app from the
   template against them.
@@ -64,6 +64,26 @@ bigger on purpose, update the budget in the same pull request and explain why:
 dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
 node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish --name Counter --write-budget size-budget.json
 ```
+
+### Generator snapshots
+
+`GeneratorSnapshotTests` runs the `.nwui` generator over the samples, the website, the
+benchmark, the `dotnet new` templates, the test templates and a small corpus in
+[`tests/NetWasm.UI.Tests/GeneratorSnapshots`](tests/NetWasm.UI.Tests/GeneratorSnapshots/README.md),
+and compares every generated file with a committed snapshot. Templates that don't use a new
+feature must generate the same code byte for byte, so new template features must be opt-in (for
+example behind an MSBuild property). If your change alters the generated code on purpose, update
+the snapshots in the same pull request and explain why in it:
+
+```powershell
+$env:NWUI_UPDATE_SNAPSHOTS=1; dotnet test tests/NetWasm.UI.Tests --filter GeneratorSnapshotTests; Remove-Item env:NWUI_UPDATE_SNAPSHOTS
+```
+
+```bash
+NWUI_UPDATE_SNAPSHOTS=1 dotnet test tests/NetWasm.UI.Tests --filter GeneratorSnapshotTests
+```
+
+The variable is ignored when `CI=true`, so CI never rewrites snapshots.
 
 ### Public API
 

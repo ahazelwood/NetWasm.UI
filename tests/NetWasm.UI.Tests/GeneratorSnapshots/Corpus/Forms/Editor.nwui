@@ -1,0 +1,42 @@
+@* Snapshot corpus: form controls and event modifiers that the samples do not use. In a folder, so the namespace comes from it. *@
+@using System.Collections.Generic
+<form class="editor" @onsubmit="Save" @onsubmit:preventDefault="false">
+    <label>Title <input name="title" required @bind="title" maxlength="80" /></label>
+    <label>Body <textarea rows="4" @bind="body"></textarea></label>
+    <label>
+        Kind
+        <select @bind="kind">
+            @foreach (var k in Kinds) {
+                <option value="@k" @key="k">@k</option>
+            }
+        </select>
+    </label>
+    <input type="@inputType" value="fixed" @bind="extra" />
+    <input type="number" min="0" step="1" @bind="count" />
+    <fieldset>
+        <label><input type="radio" name="size" value="s" @bind="size" /> Small</label>
+        <label><input type="radio" name="size" value="l&amp;xl" @bind="size" /> Large</label>
+    </fieldset>
+    <div class="scroller" @onscroll="OnScroll" @onscroll:passive @onwheel="OnScroll" @onwheel:passive="true" @onwheel:stopPropagation>
+        <hr />
+        <br>
+        <img src="/a.png" alt="">
+    </div>
+    <button type="submit" disabled="@(title.Value.Length == 0)">Save</button>
+</form>
+
+@code {
+    private readonly Signal<string> title = new("");
+    private readonly Signal<string> body = new("");
+    private readonly Signal<string> kind = new("note");
+    private readonly Signal<string> extra = new("");
+    private readonly Signal<string> count = new("0");
+    private readonly Signal<string> size = new("s");
+    private string inputType = "text";
+
+    private static readonly List<string> Kinds = new() { "note", "task", "idea" };
+
+    private void Save() { }
+
+    private void OnScroll() { }
+}
