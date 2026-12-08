@@ -251,6 +251,7 @@ public abstract class PageTest : IAsyncLifetime
 {
     private readonly List<string> errors = new();
     private readonly List<string> allowed = new();
+    private readonly List<string> allowedPageErrors = new();
     private IBrowserContext context = null!;
 
     protected PageTest(AppServerFixture app) => App = app;
@@ -273,7 +274,13 @@ public abstract class PageTest : IAsyncLifetime
                 errors.Add("console: " + m.Text + " (" + m.Location + ")");
             }
         };
-        Page.PageError += (_, e) => errors.Add("pageerror: " + e);
+        Page.PageError += (_, e) =>
+        {
+            if (!allowedPageErrors.Exists(a => e.Contains(a, StringComparison.Ordinal)))
+            {
+                errors.Add("pageerror: " + e);
+            }
+        };
     }
 
     public async Task DisposeAsync()
@@ -293,4 +300,7 @@ public abstract class PageTest : IAsyncLifetime
 
     /// <summary>Ignores console errors containing <paramref name="text"/> (e.g. a deliberate 404).</summary>
     protected void AllowConsoleError(string text) => allowed.Add(text);
+
+    /// <summary>Ignores page errors (uncaught errors) containing <paramref name="text"/>.</summary>
+    protected void AllowPageError(string text) => allowedPageErrors.Add(text);
 }

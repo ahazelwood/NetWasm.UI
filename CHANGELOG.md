@@ -36,6 +36,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   form in the same task (`form.reset(); new FormData(form)`, `form.submit()`, `requestSubmit()`)
   sees the marker or is blocked by the `pattern`, so wait a tick (`setTimeout`) after a scripted
   reset. See [Select](docs/headless-libraries.md#select).
+- NwUi.Primitives: Escape closes only the topmost overlay
+  ([#89](https://github.com/matengo/NetWasm.UI/issues/89)). `Dialog`, `Popover`, `Menu`, `Select`,
+  `Tooltip` and the `Combobox` list register with one internal stack of open layers while open, so
+  a tooltip, select, menu or combobox list inside a dialog or popover closes on its own and the next
+  Escape closes the dialog or popover. A `Tooltip` inside an open dialog, popover, menu or select is
+  now a `popover="auto"` nested in it instead of `popover="manual"`, and a tooltip closes on Escape
+  only when it has a `TooltipContent`. A `Combobox` inside a `Popover` still closes the popover on
+  the same Escape ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
 
 ## [0.20.0] - 2026-12-07
 

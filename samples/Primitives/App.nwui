@@ -381,6 +381,60 @@
         <button id="mixed-case" type="button" @onClick="() => Clicks.Value++">+1</button>
         <span id="clicks">@Clicks.Value</span>
     </section>
+    <section id="nested-demo">
+        <h2>Nested overlays</h2>
+        @* Escape closes only the topmost overlay: a tooltip, select, menu or combobox list inside a dialog or popover
+           closes alone, and the next Escape closes the outer one. Built on demand, so the page above has one menu. *@
+        <button id="show-nested" type="button" @onclick="() => NestedShown.Value = true">Show nested overlays</button>
+        @if (NestedShown.Value)
+        {
+            <div class="nested-overlays">
+                <Dialog id="nested-dialog" @bind-Open="NestedDialogOpen">
+                    <DialogTrigger id="open-nested-dialog">Settings</DialogTrigger>
+                    <DialogContent>
+                        <DialogTitle>Settings</DialogTitle>
+                        <Tooltip>
+                            <TooltipTrigger id="nested-dialog-help" aria-label="Help">?</TooltipTrigger>
+                            <TooltipContent data-tip="nested-dialog" SideOffset="@(6.0)">Settings are saved at once</TooltipContent>
+                        </Tooltip>
+                        <Select>
+                            <SelectTrigger id="nested-theme" aria-label="Theme"><SelectValue Placeholder="Pick a theme" /></SelectTrigger>
+                            <SelectContent data-list="nested-theme" SideOffset="@(4.0)">
+                                <SelectItem Value="light">Light</SelectItem>
+                                <SelectItem Value="dark">Dark</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <Combobox Query="@NestedFontQuery">
+                            <ComboboxInput aria-label="Font" class="nested-font" />
+                            <ComboboxContent data-list="nested-font" SideOffset="@(4.0)">
+                                <ComboboxItem Value="serif">Serif</ComboboxItem>
+                                <ComboboxItem Value="sans">Sans</ComboboxItem>
+                            </ComboboxContent>
+                        </Combobox>
+                        <DialogClose>Done</DialogClose>
+                    </DialogContent>
+                </Dialog>
+                <span id="nested-dialog-state">@(NestedDialogOpen.Value ? "open" : "closed")</span>
+                <Popover @bind-Open="NestedPopoverOpen">
+                    <PopoverTrigger id="open-nested-popover">Share</PopoverTrigger>
+                    <PopoverContent data-panel="share" aria-label="Share" SideOffset="@(4.0)">
+                        <Tooltip>
+                            <TooltipTrigger id="nested-popover-copy" aria-label="Copy link">⧉</TooltipTrigger>
+                            <TooltipContent data-tip="nested-popover" SideOffset="@(6.0)">Copy link</TooltipContent>
+                        </Tooltip>
+                        <Menu>
+                            <MenuTrigger class="nested-send">Send to</MenuTrigger>
+                            <MenuContent data-menu="nested" SideOffset="@(4.0)">
+                                <MenuItem id="nested-mail" TextValue="Mail">Mail</MenuItem>
+                                <MenuItem TextValue="Chat">Chat</MenuItem>
+                            </MenuContent>
+                        </Menu>
+                    </PopoverContent>
+                </Popover>
+                <span id="nested-popover-state">@(NestedPopoverOpen.Value ? "open" : "closed")</span>
+            </div>
+        }
+    </section>
 </main>
 
 @code {
@@ -485,6 +539,10 @@
     public Signal<string> CaptureLog { get; } = new("");
 
     public Signal<bool> PanelOpen { get; } = new(false);
+    public Signal<bool> NestedShown { get; } = new(false);
+    public Signal<bool> NestedDialogOpen { get; } = new(false);
+    public Signal<bool> NestedPopoverOpen { get; } = new(false);
+    public Signal<string> NestedFontQuery { get; } = new("");
 
     public Signal<IReadOnlyList<int>> Bars { get; } = new(new[] { 1, 2, 3 });
     public Signal<bool> ShowAverage { get; } = new(false);

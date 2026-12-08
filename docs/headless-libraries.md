@@ -83,6 +83,10 @@ on a click outside, and keeps nested popovers open together: a `Popover` inside 
 another is its child. C# places the panel; the browser's CSS anchor positioning is not used,
 because Firefox and Safari do not have it yet.
 
+Escape closes only the topmost overlay. `Dialog`, `Popover`, `Menu`, `Select`, `Tooltip` and the
+`Combobox` list share one stack of open layers: a select, menu, tooltip or combobox list inside a
+dialog or popover closes on its own, and the next Escape closes the dialog or popover.
+
 - **Placement.** `Side` (`"top"`, `"right"`, `"bottom"`, `"left"`) and `Align` (`"start"`,
   `"center"`, `"end"`) say where it goes. `SideOffset` is the gap to the trigger and `AlignOffset`
   moves it along the trigger's edge, in pixels.
@@ -138,7 +142,9 @@ A short text that describes a button, shown on hover and on keyboard focus:
   the text can be hovered, for example to magnify it (WCAG 1.4.13). It also closes when the trigger
   loses focus, on a click on the trigger and on Escape.
 
-`TooltipContent` has `role="tooltip"` and is a `popover="manual"` element in the top layer, placed
+`TooltipContent` has `role="tooltip"` and is a `popover="manual"` element in the top layer (inside an
+open dialog, popover, menu or select it is a `popover="auto"` nested in it, so Escape closes only
+the tooltip), placed
 like a [popover](#popover) with the same `Side`, `Align`, `SideOffset`, `AlignOffset`,
 `CollisionPadding` and `AvoidCollisions` (but `Side` is `"top"` by default). It never takes focus.
 While it is open, the trigger points at it with `aria-describedby`. The tooltip describes the
@@ -153,8 +159,9 @@ information only in a tooltip that a touch user needs.
 
 `Open`, `DefaultOpen` and `OnOpenChange` work as on `Popover`. Not in this version: a trigger that
 is not a button (for example a wrapper around a disabled button, which gets no pointer events),
-`popover="hint"`, which is not in every supported browser yet, and layered Escape: in a dialog or a
-popover, Escape closes the tooltip and the dialog or popover together.
+and `popover="hint"`, which is not in every supported browser yet. A tooltip whose content is moved
+out of its dialog or popover (for example with `Html.Portal`) is not nested in it, so one Escape
+closes both.
 
 ### Menu
 
@@ -260,7 +267,7 @@ Use it instead of a native `<select>` when the options need rich content or your
   Keyboard order is the order the options were first built in; options reordered or inserted
   later in a `@foreach` do not follow the DOM order yet
   ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Inside another overlay, such as a
-  dialog, one Escape can close both ([#89](https://github.com/matengo/NetWasm.UI/issues/89)).
+    dialog, Escape closes only the list.
 - **Text.** Typeahead and `SelectValue` use the option's `TextValue`, or its `Value` when
   `TextValue` is not set: a primitive cannot read the text of its content yet
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)). So set `TextValue` when the value is a
@@ -356,8 +363,10 @@ match it, right away or after fetching them.
   without wrapping, skipping disabled options; Home, End, PageUp and PageDown move while it is
   open. Alt+ArrowDown opens it without a highlight and Alt+ArrowUp closes it. Enter picks the
   highlighted option. Escape closes the list, and a second Escape clears the input and the value.
-  Clicking the input opens the list, and clicking an option picks it. Inside another overlay, one
-  Escape can close both ([#89](https://github.com/matengo/NetWasm.UI/issues/89)).
+  Clicking the input opens the list, and clicking an option picks it. In a dialog, Escape closes
+    the list, then clears the input, and only then closes the dialog. In a popover, Escape also
+    closes the popover, because the input cannot cancel Escape for the browser yet
+    ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
 - **Committing.** When the input loses the focus (or on Enter with nothing highlighted), an option
   whose text is exactly the input's text is picked. Otherwise, with `AllowCustomValue` the text
   becomes the value, and without it the input goes back to the selected option's text. An empty

@@ -195,6 +195,10 @@ internal static class DialogParts
         // A click closes the dialog only when the press also started on the backdrop, so selecting text and
         // releasing the mouse outside the box does not.
         var pressedBackdrop = false;
+
+        // On the dismiss-layer stack while open, and the layer its content (a Tooltip) nests in. The browser closes
+        // a modal dialog on Escape (the cancel below), so the layer only marks its place.
+        DismissLayer.Context.Provide(DismissLayer.Register(() => state.Open.Value, () => state.Set(false), closedByBrowser: true));
         Element dialog = null!;
         bool OnBackdrop(DomEvent e)
         {
@@ -221,7 +225,14 @@ internal static class DialogParts
             // Escape: keep the dialog open until the state says closed, so data-state="closed" is set first
             // and a CSS exit transition can run. A cancel the browser does not let us stop (Chrome, after
             // repeated Escapes) and form method="dialog" still close it; the close event syncs the state then.
-            On("cancel", () => state.Set(false), ListenerFlags.PreventDefault),
+            // An Escape a layer above the dialog already used (a tooltip, a combobox list) leaves it open.
+            On("cancel", () =>
+            {
+                if (!DismissLayer.TakeEscape())
+                {
+                    state.Set(false);
+                }
+            }, ListenerFlags.PreventDefault),
             On("close", () => state.Set(false)),
             On("pointerdown", e => pressedBackdrop = OnBackdrop(e)),
             OnClick(e =>

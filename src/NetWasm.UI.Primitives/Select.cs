@@ -233,6 +233,7 @@ public sealed class SelectContent : Component
             CollisionPadding = CollisionPadding,
             AvoidCollisions = AvoidCollisions,
             OnDismiss = () => state.SetOpen(false),
+            OnEscape = state.Close,
         };
 
         return panel.Render(
@@ -509,7 +510,9 @@ internal sealed class SelectState
         switch (e.Key)
         {
             case "Escape":
-                Close();
+                // Prevented, so the browser closes nothing: the dismiss-layer stack closes the top layer, this list
+                // (OnEscape: Close) or a tooltip open above it.
+                DismissLayer.EscapeCancelled();
                 return;
             case "Tab":
             case "Enter":

@@ -21,8 +21,11 @@ namespace NetWasm.UI.Primitives;
 /// size changes of the panel and the anchor. When the browser closes it (light dismiss, Escape, a parent popover
 /// closing) <see cref="OnDismiss"/> lets the owner write its state back, and focus goes back to the anchor if it was
 /// inside.</para>
-/// <para>For a tooltip: <see cref="Mode"/> <c>"manual"</c> (no light dismiss or Escape; the owner closes it) or
-/// <c>"hint"</c>, and <see cref="AutoFocus"/> and <see cref="RestoreFocus"/> off.</para>
+/// <para>Every panel registers a <see cref="DismissLayer"/> while open, so Escape closes only the topmost overlay. For
+/// a tooltip: <see cref="Mode"/> <c>"manual"</c> (no light dismiss; Escape comes from the layer stack) or <c>"hint"</c>,
+/// and <see cref="AutoFocus"/> and <see cref="RestoreFocus"/> off. With <see cref="NestIn"/> a manual panel opened
+/// inside the topmost browser-closed layer (a dialog or <c>auto</c> popover) is shown as <c>auto</c> instead, nested
+/// in that layer, so the browser's Escape closes only it.</para>
 /// </remarks>
 internal sealed class AnchoredPanel
 {
@@ -68,6 +71,21 @@ internal sealed class AnchoredPanel
     /// <summary>Called when the browser closed the panel while <see cref="Open"/> was still true (light dismiss, Escape).</summary>
     public Action? OnDismiss { get; set; }
 
+    /// <summary>
+    /// Closes the panel when it is the top <see cref="DismissLayer"/> and the stack routes Escape to it, instead of the
+    /// browser. Defaults to <see cref="OnDismiss"/>.
+    /// </summary>
+    public Action? OnEscape { get; set; }
+
+    /// <summary>
+    /// A layer to nest a <c>"manual"</c> panel in: when that layer is the top one as the panel opens, and the browser
+    /// closes it on Escape, the panel opens as <c>popover="auto"</c> instead, so Escape closes only the panel.
+    /// </summary>
+    public DismissLayer? NestIn { get; set; }
+
+    /// <summary>The panel's place on the dismiss-layer stack, once <see cref="Render"/> has built it.</summary>
+    public DismissLayer? Layer { get; private set; }
+
     /// <summary>Called after the panel opened and was positioned, where layout can be read (scroll an option into view).</summary>
     public Action? OnShown { get; set; }
 
@@ -92,10 +110,14 @@ internal sealed class AnchoredPanel
         ActualSide.Value = Placement.NormalizeSide(Side);
         ActualAlign.Value = Placement.NormalizeAlign(Align);
         var open = Open;
+        var mode = new Signal<string>(Mode);
+        var layer = DismissLayer.Register(() => open.Value, () => (OnEscape ?? OnDismiss)?.Invoke(), Mode == "auto");
+        Layer = layer;
+        DismissLayer.Context.Provide(layer);
 
         Element panel = null!;
         panel = Div(
-            Attr("popover", Mode),
+            Attr("popover", () => mode.Value),
             AutoFocus ? (Content)Attr("tabindex", "-1") : Spread(),
             Attr("data-side", () => ActualSide.Value),
             Attr("data-align", () => ActualAlign.Value),
@@ -125,6 +147,14 @@ internal sealed class AnchoredPanel
                 }
 
                 return;
+            }
+
+            // Picked while hidden: changing the popover attribute of a shown popover hides it.
+            if (!shown && NestIn is { } outer)
+            {
+                var nested = outer.ClosedByBrowser && outer.IsTopExcept(layer);
+                mode.Value = nested ? "auto" : Mode;
+                layer.ClosedByBrowser = nested || Mode == "auto";
             }
 
             // After the DOM is applied: showPopover needs a connected element, and reads are allowed there.
@@ -183,6 +213,12 @@ internal sealed class AnchoredPanel
 
     private void OnBeforeToggle(DomEvent e)
     {
+        // A nested popover's own toggle (beforetoggle does not bubble in browsers; the test renderer bubbles everything).
+        if (Element is { } self && !e.IsTarget(self))
+        {
+            return;
+        }
+
         if (e.NewState != "closed")
         {
             shown = true;

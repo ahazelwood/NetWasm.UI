@@ -229,6 +229,9 @@ public sealed class ComboboxContent : Component
             AvoidCollisions = AvoidCollisions,
             AutoFocus = false,
             RestoreFocus = false,
+
+            // A script layer on the dismiss-layer stack: Escape closes the list when it is the top layer.
+            OnDismiss = () => state.SetOpen(false, ComboboxState.HighlightSelected),
             OnShown = () => state.Active()?.Element.ScrollIntoView("nearest"),
         };
 
@@ -550,10 +553,16 @@ internal sealed class ComboboxState
                 SetOpen(false, HighlightSelected);
                 return;
             case "Escape":
+                // Open: the dismiss-layer stack closes the list, or a layer above it.
                 if (open)
                 {
-                    SetOpen(false, HighlightSelected);
                     return;
+                }
+
+                // Closed: clear the text and the value, and keep the Escape from closing a dialog around it.
+                if (Query.Peek().Length > 0 || !string.IsNullOrEmpty(Value.Peek()))
+                {
+                    DismissLayer.EscapeHandled();
                 }
 
                 SetQuery("");
