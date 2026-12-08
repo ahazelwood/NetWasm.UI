@@ -1,0 +1,27 @@
+@* Html.Portal: the card is placed inside a clipped box (overflow: hidden, no height) but renders under #portal-target.
+   It still belongs to this component: its bindings and handlers work, and it leaves when the @if branch is disposed. *@
+<section id="portal-demo">
+    <h2>Portal</h2>
+    <button id="portal-toggle" type="button" @onclick="() => Shown.Value = !Shown.Value">@(Shown.Value ? "Hide card" : "Show card")</button>
+    <span id="portal-outside">@Count.Value · @Note.Value</span>
+    <div id="portal-source" style="overflow:hidden;height:0">
+        @if (Shown.Value)
+        {
+            <Portal Target="#portal-target">
+                <div class="portal-card">
+                    <span id="portal-count">@Count.Value</span>
+                    <button id="portal-increment" type="button" @onclick="() => Count.Value++">+1</button>
+                    <input id="portal-note" aria-label="Note" @bind="Note" />
+                    <span id="portal-echo">@Note.Value</span>
+                </div>
+            </Portal>
+        }
+    </div>
+    <div id="portal-target"></div>
+</section>
+
+@code {
+    public Signal<bool> Shown { get; } = new(false);
+    public Signal<int> Count { get; } = new(0);
+    public Signal<string> Note { get; } = new("");
+}

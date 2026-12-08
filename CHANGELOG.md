@@ -6,6 +6,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Changed
+
+- samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
+  E2E test covers it again in the browser: the content renders under the target, its bindings and
+  handlers work, and it is removed with its owner (#80).
+
 ## [0.20.0] - 2026-12-07
 
 ### Added

@@ -323,6 +323,7 @@
             }
         </ul>
     </section>
+    <PortalDemo />
     <section id="svg-demo">
         <h2>SVG</h2>
         @* Rows and blocks inside an <svg> are SVG elements; a <foreignObject> holds HTML again. *@
