@@ -53,6 +53,7 @@ public sealed class Route
 /// Routes nest: a page matched by a prefix pattern such as <c>/settings/*</c> can render its own
 /// <see cref="Routes"/>, whose patterns are relative to the prefix (<c>/profile</c> matches
 /// <c>/settings/profile</c>). The outer page (the layout) stays mounted while only the nested part changes.
+/// A change of the query alone keeps the page; pages read <see cref="Router.Query"/> to react to it.
 /// </remarks>
 public sealed class Routes : RouteOutlet
 {

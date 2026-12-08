@@ -51,6 +51,20 @@ See [Compatibility and versioning](docs/compatibility.md).
   A custom history for `createDomHost` may take titles over with an optional `setTitle(title)`.
   See "Titles and meta" in docs/routing.md (#109).
 - samples/Routing: a small prerendered app for the router's browser tests.
+- `Router.Query`, a signal with the parsed query (`RouteQuery`), modelled on ASP.NET Core's
+  `IQueryCollection`: keys ignore case, a key given more than once keeps every value
+  (`QueryValues`, like `StringValues`), and `+` is a space. It is built the first time it's read
+  and changes only when the query does. `Router.Navigate(path, query:)` adds name and value
+  pairs to the path, encoded; pairs with a null value are skipped. See "Query" in
+  docs/routing.md (#109).
+
+### Changed
+
+- A change of the query alone keeps the page. Before, `/todos?page=2` → `/todos?page=3` disposed
+  and rebuilt the page, against what docs/routing.md said, so a search box that kept its text in
+  the URL lost its focus on every keystroke. `RouteParams.SameAs` no longer compares the query,
+  and `RouteParams.Query` keeps the query the page was built with. A page that should follow the
+  query reads `Router.Query` instead (#109).
 
 ### Fixed
 
