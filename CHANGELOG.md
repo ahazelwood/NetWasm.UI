@@ -181,6 +181,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   - On a build host whose compiler thread has too small a stack even for that, the error is
     `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
 - `@prop bool Dense;` without a default emitted `{ get; set; };`, which fails with `CS1597` (#105).
+- Startup preloading now also preloads `<App>.wasm.type-symbols`. The runtime fetches it at startup, but
+  it was missing from the hints, so its request started only after the module chain had loaded and the
+  app waited one more round-trip for it. Served over HTTP/1.1, the Counter sample now renders 13–16%
+  sooner on broadband and 4G; over HTTP/2 the Wasm download usually hid the extra request.
 
 ## [0.20.0] - 2026-12-07
 

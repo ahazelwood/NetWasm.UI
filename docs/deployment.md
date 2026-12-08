@@ -36,8 +36,9 @@ instantiating the Wasm takes only a few milliseconds by comparison.
 
 So `NwUi.Browser` rewrites the published `index.html` after `dotnet publish`. Before `</head>` it
 adds `<link rel="modulepreload">` for every module in `browser/`, and
-`<link rel="preload" as="fetch" crossorigin>` for `deployment.json`, the Wasm, the raw adapter
-and the JSON sidecars. Everything then downloads in parallel from the first response:
+`<link rel="preload" as="fetch" crossorigin>` for `deployment.json`, the Wasm, the raw adapter,
+the JSON sidecars and the type symbols (`<App>.wasm.type-symbols`). Everything then downloads in
+parallel from the first response:
 
 ```html
   <!-- nwui:preload -->
