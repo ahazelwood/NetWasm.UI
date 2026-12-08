@@ -12,6 +12,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   E2E test covers it again in the browser: the content renders under the target, its bindings and
   handlers work, and it is removed with its owner (#80).
 
+### Fixed
+
+- An `OnMount` cycle (a callback whose writes mount something whose callback undoes them, and so on)
+  now throws `InvalidOperationException("OnMount cycle detected.")` instead of overflowing the stack.
+  Callbacks queued by a callback's writes now run in the same loop, in the same order as before, not
+  in a nested flush. As a result, an explicit `Scheduler.Flush()` inside an `OnMount` callback no
+  longer runs the callbacks queued after it; they run once the callback returns. If `App.OnError`
+  rethrows, the remaining callbacks still run and the first error is rethrown after them (#112).
+
 ## [0.20.0] - 2026-12-07
 
 ### Added

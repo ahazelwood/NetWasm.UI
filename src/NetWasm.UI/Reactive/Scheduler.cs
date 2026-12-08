@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -16,6 +17,12 @@ public static class Scheduler
     private static int flushDepth;
     private static bool flushing;
     private static bool flushRequested;
+
+    // True while the outermost FlushCore runs OnMount callbacks. A flush started from inside a callback
+    // (its own batch ending) leaves newly queued callbacks for that outer loop instead of draining them
+    // itself, so mount -> write -> mount chains run as a loop rather than recursing until the stack
+    // overflows, and the cycle guard below sees every callback.
+    private static bool drainingAfterFlush;
 
     /// <summary>Raised after queued effects ran. The DOM renderer uses this to push its op batch.</summary>
     public static event Action? Flushed
@@ -125,16 +132,54 @@ public static class Scheduler
         }
 
         // OnMount callbacks: the DOM is up to date now. Each runs in its own batch so its writes
-        // flush (and may enqueue further callbacks, drained by the nested Flush).
-        var mountGuard = 0;
-        while (afterFlush.Count > 0)
+        // flush before the next callback runs. Callbacks queued by those writes are picked up by this
+        // loop (first in, first out), not by the nested flush; see drainingAfterFlush.
+        if (drainingAfterFlush)
         {
-            if (++mountGuard > 100_000)
+            return;
+        }
+
+        drainingAfterFlush = true;
+        try
+        {
+            // A callback's own exception is reported by OnMount; one that still escapes comes from an
+            // error handler that rethrew (such as App.OnError). Keep draining so the callbacks
+            // queued after it still run, then rethrow the first one. Errors from the flush that ends each
+            // callback's batch (an update cycle) still stop the loop, since the next callback would only
+            // restart that cycle.
+            ExceptionDispatchInfo? firstError = null;
+            var mountGuard = 0;
+            while (afterFlush.Count > 0)
             {
-                throw new InvalidOperationException("OnMount cycle detected.");
+                if (++mountGuard > 100_000)
+                {
+                    // Drop what is left: those callbacks are the loop. Keeping them would restart it
+                    // on the next flush.
+                    afterFlush.Clear();
+                    throw new InvalidOperationException("OnMount cycle detected.");
+                }
+
+                var callback = afterFlush.Dequeue();
+                BeginBatch();
+                try
+                {
+                    callback();
+                }
+                catch (Exception ex)
+                {
+                    firstError ??= ExceptionDispatchInfo.Capture(ex);
+                }
+                finally
+                {
+                    EndBatch();
+                }
             }
 
-            Batch(afterFlush.Dequeue());
+            firstError?.Throw();
+        }
+        finally
+        {
+            drainingAfterFlush = false;
         }
     }
 
@@ -147,6 +192,7 @@ public static class Scheduler
         flushDepth = 0;
         flushing = false;
         flushRequested = false;
+        drainingAfterFlush = false;
         flushed.Clear();
         ErrorHandling.Reset();
     }
