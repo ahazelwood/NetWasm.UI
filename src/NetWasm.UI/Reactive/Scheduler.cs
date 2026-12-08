@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -141,6 +142,12 @@ public static class Scheduler
         drainingAfterFlush = true;
         try
         {
+            // A callback's own exception is reported by OnMount; one that still escapes comes from an
+            // error handler that rethrew (such as App.OnError). Keep draining so the callbacks
+            // queued after it still run, then rethrow the first one. Errors from the flush that ends each
+            // callback's batch (an update cycle) still stop the loop, since the next callback would only
+            // restart that cycle.
+            ExceptionDispatchInfo? firstError = null;
             var mountGuard = 0;
             while (afterFlush.Count > 0)
             {
@@ -152,8 +159,23 @@ public static class Scheduler
                     throw new InvalidOperationException("OnMount cycle detected.");
                 }
 
-                Batch(afterFlush.Dequeue());
+                var callback = afterFlush.Dequeue();
+                BeginBatch();
+                try
+                {
+                    callback();
+                }
+                catch (Exception ex)
+                {
+                    firstError ??= ExceptionDispatchInfo.Capture(ex);
+                }
+                finally
+                {
+                    EndBatch();
+                }
             }
+
+            firstError?.Throw();
         }
         finally
         {

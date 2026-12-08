@@ -162,6 +162,47 @@ public class OnMountSchedulingTests : RendererTest
     }
 
     [Fact]
+    public void When_OnError_rethrows_the_remaining_callbacks_still_run_and_the_first_error_is_rethrown()
+    {
+        var errors = new List<string>();
+        Exception? rethrown = null;
+        App.OnError = e => { errors.Add(e.Message); rethrown ??= e; throw e; };
+        try
+        {
+            var show = new Signal<bool>(false);
+            var order = new List<string>();
+            var ex = Assert.Throws<InvalidOperationException>(() => App.Mount(new Lambda(() => Div(
+                new Lambda(() =>
+                {
+                    OnMount(() =>
+                    {
+                        order.Add("a");
+                        show.Value = true;      // queues the child's callback...
+                        throw new InvalidOperationException("first");
+                    });
+                    return Div(When(() => show.Value, () => { OnMount(() => order.Add("child")); return Span("c"); }));
+                }),
+                new Lambda(() => { OnMount(() => { order.Add("b"); throw new InvalidOperationException("second"); }); return P("b"); }),
+                new Lambda(() => { OnMount(() => order.Add("c")); return P("c"); }))), "#app"));
+
+            Assert.Same(rethrown, ex);          // the first error, as thrown by OnError
+            Assert.Equal("first", ex.Message);
+            Assert.Equal(["first", "second"], errors);
+            Assert.Equal(["a", "b", "c", "child"], order);   // ...and every callback ran in the same drain
+            Assert.Contains("<span>c</span>", Dom.Html);
+
+            // Nothing was left queued: the next flush runs no callback again.
+            new Signal<int>(0).Value = 1;
+            Assert.Equal(["a", "b", "c", "child"], order);
+            Assert.Equal(["first", "second"], errors);
+        }
+        finally
+        {
+            App.OnError = null;
+        }
+    }
+
+    [Fact]
     public void An_effect_cycle_started_in_a_callback_is_still_reported_as_an_update_cycle()
     {
         // Unchanged by the fix: the callback's batch flushes the effect, whose own guard trips first.
