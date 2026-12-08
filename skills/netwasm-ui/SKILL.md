@@ -106,7 +106,9 @@ Rules that cause most mistakes:
 - An uppercase tag is a component, never a void element: write `<input>`, `<br>`, `<img>` in
   lower case.
 - Generator errors are `NWUI001` (syntax), `NWUI002` (structure, such as several root nodes) and
-  `NWUI003` (unsupported). C# errors point at the `.nwui` line.
+  `NWUI003` (unsupported). C# errors point at the `.nwui` line. `NWUI005` next to `CS0246` at a
+  capitalized tag means no component of that name exists: write the element in lower case or use
+  the component it suggests.
 
 ## Components in C#
 

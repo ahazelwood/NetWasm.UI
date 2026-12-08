@@ -43,6 +43,10 @@ cache `browser/*.wasm` because NetWasm file names do not change between builds; 
 
 - `NWUI001`–`NWUI003` come from the template generator and point at the `.nwui` file; see
   [Templates](templates.md#errors).
+- `NWUI005` next to `CS0246` at a tag: a tag starting with an upper-case letter is a component, and
+  none of that name exists. Write the HTML element in lower case (`<div>`), or fix the component
+  name it suggests. `CS0246` alone at a tag: check the component's name and the `@using` for its
+  namespace.
 - `NWUI010`: a type passed to `Services.AddLazy<TService, TImplementation>()` cannot be
   constructed (abstract, private, several constructors, or `ref`/`params` parameters); see
   [Services](services.md#auto-wired-services). If that call instead throws

@@ -23,6 +23,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
   `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
   own. See [Fallback content](docs/templates.md#fallback-content).
+- `NWUI005` explains a capitalized tag that names no component, next to the C# error at the tag:
+  `<Div>` says to write `<div>` (`<LinearGradient>`: `<linearGradient>`), `<Navlink>` suggests
+  `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
+  already fails because C# found no type for the tag, and never when any type or alias of that name
+  exists, so a missing `@using` is still reported by C# alone.
 
 ### Changed
 

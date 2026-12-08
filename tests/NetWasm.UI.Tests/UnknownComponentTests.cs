@@ -1,0 +1,339 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using NetWasm.UI.Generator;
+
+namespace NetWasm.UI.Tests;
+
+/// <summary>
+/// <c>NWUI005</c>: a capitalized tag that names no component gets a suggestion at the tag (<c>write &lt;div&gt;</c>,
+/// <c>Did you mean &lt;Stepper&gt;?</c>), next to the C# error that already fails the build. It stays silent whenever
+/// any type or alias of that name exists, and never fires on a template that compiles.
+/// </summary>
+public class UnknownComponentTests
+{
+    private const string Page = "C:\\p\\Page.nwui";
+
+    [Theory]
+    [InlineData("Div", "For the HTML element, write <div>.")]
+    [InlineData("Button", "For the HTML element, write <button>.")]
+    [InlineData("Input", "For the HTML element, write <input>.")]
+    [InlineData("Fieldset", "For the HTML element, write <fieldset>.")]
+    [InlineData("Dialog", "For the HTML element, write <dialog>.")]
+    [InlineData("LinearGradient", "For the SVG element, write <linearGradient>.")]
+    [InlineData("ForeignObject", "For the SVG element, write <foreignObject>.")]
+    [InlineData("Mrow", "For the MathML element, write <mrow>.")]
+    [InlineData("A", "For the HTML element, write <a>.")]
+    [InlineData("DIV", "For the HTML element, write <div>.")]
+    [InlineData("Navlink", "Did you mean <NavLink>?")]
+    [InlineData("Errorboundary", "Did you mean <ErrorBoundary>?")]
+    [InlineData("SUSPENSE", "Did you mean <Suspense>?")]
+    public void A_capitalized_tag_in_the_wrong_case_says_what_to_write(string tag, string hint)
+    {
+        var errors = Errors($"<div>\n  <p><{tag} /></p>\n</div>\n");
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        Assert.Equal(
+            $"<{tag}> is a component, because it starts with an upper-case letter, but no component named '{tag}' exists. {hint}",
+            nwui.GetMessage());
+        AssertAtTag(nwui, line: 1, column: 6, tag.Length);
+
+        // The C# error stays, at the same place: NWUI005 only explains it.
+        var cs = Assert.Single(errors, e => e.Id != "NWUI005");
+        Assert.Equal("CS0246", cs.Id);
+        Assert.Equal(Page, cs.Location.GetMappedLineSpan().Path);
+        Assert.Equal(nwui.Location.GetMappedLineSpan().Span, cs.Location.GetMappedLineSpan().Span);
+    }
+
+    [Fact]
+    public void The_location_is_the_tag_name_in_the_template_file()
+    {
+        var template = "<div>\n    <Article class=\"a\">x</Article>\n</div>\n";
+        var nwui = Assert.Single(Errors(template), e => e.Id == "NWUI005");
+
+        Assert.Equal(Page, nwui.Location.GetLineSpan().Path);
+        Assert.Equal("Article", template.Substring(nwui.Location.SourceSpan.Start, nwui.Location.SourceSpan.Length));
+        AssertAtTag(nwui, line: 1, column: 5, length: 7);
+    }
+
+    [Theory]
+    [InlineData("Stpper", "<Stepper>")]
+    [InlineData("Steper", "<Stepper>")]
+    [InlineData("Setpper", "<Stepper>")]
+    [InlineData("Stepperr", "<Stepper>")]
+    [InlineData("STEPER", "<Stepper>")]
+    public void A_misspelt_component_suggests_the_nearest_one(string tag, string suggestion)
+    {
+        var errors = Errors($"<div><{tag} /></div>", others: ("C:\\p\\Stepper.nwui", "<b>s</b>"));
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        Assert.Equal($"No component named '{tag}' exists. Did you mean {suggestion}?", nwui.GetMessage());
+    }
+
+    [Fact]
+    public void Components_written_in_CSharp_and_generic_components_are_suggested()
+    {
+        var csharp = "namespace Lib { internal sealed class Carousel : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"c\"); } }\n"
+            + "namespace Lib { public sealed class DataGrid<TItem> : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"g\"); } }\n";
+
+        var errors = Errors("<div><Carusel /><DataGird /></div>", csharp);
+
+        Assert.Equal(
+            new[] { "No component named 'Carusel' exists. Did you mean <Carousel>?", "No component named 'DataGird' exists. Did you mean <DataGrid>?" },
+            errors.Where(e => e.Id == "NWUI005").Select(e => e.GetMessage()).OrderBy(m => m));
+    }
+
+    [Fact]
+    public void Several_equally_near_components_are_all_suggested()
+    {
+        var errors = Errors(
+            "<div><Tabe /></div>",
+            others: new[] { ("C:\\p\\Tab.nwui", "<b>t</b>"), ("C:\\p\\Tube.nwui", "<b>t</b>"), ("C:\\p\\Tablet.nwui", "<b>t</b>") });
+
+        Assert.Equal("No component named 'Tabe' exists. Did you mean <Tab> or <Tube>?", Assert.Single(errors, e => e.Id == "NWUI005").GetMessage());
+    }
+
+    [Fact]
+    public void A_tag_in_another_case_than_an_existing_component_suggests_it_and_the_element()
+    {
+        var errors = Errors("<div><MENU /></div>", others: ("C:\\p\\Menu.nwui", "<b>m</b>"));
+
+        Assert.Equal(
+            "<MENU> is a component, because it starts with an upper-case letter, but no component named 'MENU' exists. Did you mean <Menu>? For the HTML element, write <menu>.",
+            Assert.Single(errors, e => e.Id == "NWUI005").GetMessage());
+    }
+
+    [Theory]
+    [InlineData("Zork")]
+    [InlineData("Ab")]
+    [InlineData("Stp")]
+    [InlineData("Ui.Stpper")]
+    [InlineData("Ui.Div")]
+    public void Without_anything_to_suggest_only_the_CSharp_error_is_reported(string tag)
+    {
+        var errors = Errors($"<div><{tag} /></div>", others: ("C:\\p\\Stepper.nwui", "<b>s</b>"));
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.NotEmpty(errors);
+    }
+
+    [Theory]
+    // Another namespace, not imported.
+    [InlineData("namespace Other { public class Div { } }")]
+    [InlineData("namespace Other { public sealed class Div : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"d\"); } }")]
+    // Generic, used without type arguments.
+    [InlineData("namespace App { public class Div<T> { } }")]
+    [InlineData("namespace Other { public class Div<TA, TB> { } }")]
+    // Nested, without `using static`.
+    [InlineData("namespace Other { public static class Outer { public class Div { } } }")]
+    [InlineData("namespace Other { public class Outer { private class Div { } } }")]
+    // Not accessible.
+    [InlineData("namespace Other { internal class Holder { private protected class Div { } } }")]
+    // Another kind of type.
+    [InlineData("namespace Other { public struct Div { } }")]
+    [InlineData("namespace Other { public interface Div { } }")]
+    [InlineData("namespace Other { public enum Div { A } }")]
+    [InlineData("namespace Other { public delegate void Div(); }")]
+    [InlineData("namespace Other { public record Div(int A); }")]
+    // A using alias in another file.
+    [InlineData("using Div = System.Text.StringBuilder;\nnamespace Other { }")]
+    [InlineData("namespace Other { using Div = System.Text.StringBuilder; }")]
+    public void Any_type_or_alias_of_that_name_in_the_project_keeps_it_silent(string csharp)
+    {
+        var errors = Errors("<div><Div /></div>", csharp);
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.NotEmpty(errors);
+    }
+
+    [Theory]
+    [InlineData("namespace Other { public class Div { } }")]
+    [InlineData("namespace Other { internal class Div { } }")]
+    [InlineData("namespace Other { public class Div<T> { } }")]
+    [InlineData("namespace Other { public class Outer { public class Div { } } }")]
+    [InlineData("namespace Other { public class Outer { private class Div { } } }")]
+    public void Any_type_of_that_name_in_a_referenced_assembly_keeps_it_silent(string csharp)
+    {
+        var library = Library(csharp);
+
+        var errors = Errors("<div><Div /></div>", references: new[] { library });
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.NotEmpty(errors);
+    }
+
+    [Fact]
+    public void A_type_private_to_a_referenced_assembly_keeps_it_silent()
+    {
+        // System.Data.Common has an internal System.Data.Select; templates can't use it, but it is a type of that name.
+        var errors = Errors("<div><Select /></div>", references: new[] { MetadataReference.CreateFromFile(typeof(System.Data.DataTable).Assembly.Location) });
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.Contains(errors, e => e.Id == "CS0246");
+    }
+
+    [Fact]
+    public void A_type_made_by_another_generator_keeps_it_silent()
+    {
+        var errors = Errors("<div><Div /></div>", generators: new[] { new AddsType("namespace Elsewhere { public class Div { } }") });
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.NotEmpty(errors);
+    }
+
+    [Fact]
+    public void Primitives_components_keep_it_silent_without_a_using_and_compile_with_one()
+    {
+        var primitives = MetadataReference.CreateFromFile(typeof(NetWasm.UI.Primitives.Dialog).Assembly.Location);
+
+        var missingUsing = Errors("<div><Dialog /><Select /><Menu /></div>", references: new[] { primitives });
+        Assert.DoesNotContain(missingUsing, e => e.Id == "NWUI005");
+        Assert.Contains(missingUsing, e => e.Id == "CS0246");
+
+        Assert.Empty(Errors("@using NetWasm.UI.Primitives\n<div><Dialog /><Select /><Menu /></div>", references: new[] { primitives }));
+    }
+
+    [Theory]
+    // A component in another namespace, imported with @using.
+    [InlineData("@using Lib\n<div><Div /></div>", "namespace Lib { public sealed class Div : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"d\"); } }")]
+    // A component nested in a class, imported with @using static.
+    [InlineData("@using static Lib.Ui\n<div><Div /></div>", "namespace Lib { public static class Ui { public sealed class Div : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"d\"); } } }")]
+    // A dotted tag naming a nested component.
+    [InlineData("@using Lib\n<div><Ui.Div /></div>", "namespace Lib { public static class Ui { public sealed class Div : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"d\"); } } }")]
+    // An alias in the template.
+    [InlineData("@using Div = Lib.Card\n<div><Div /></div>", "namespace Lib { public sealed class Card : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"c\"); } }")]
+    // A global alias in C#.
+    [InlineData("<div><Div /></div>", "global using Div = Lib.Card;\nnamespace Lib { public sealed class Card : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"c\"); } }")]
+    // A generic component with its type argument.
+    [InlineData("@using Lib\n<div><Div TItem=\"int\" /></div>", "namespace Lib { public sealed class Div<TItem> : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"d\"); } }")]
+    public void Components_found_through_usings_aliases_and_nesting_compile(string template, string csharp) =>
+        Assert.Empty(Errors(template, csharp));
+
+    [Fact]
+    public void A_component_in_a_referenced_assembly_compiles()
+    {
+        var library = Library("namespace Lib { public sealed class Div : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"d\"); } }");
+
+        Assert.Empty(Errors("@using Lib\n<div><Div /></div>", references: new[] { library }));
+    }
+
+    [Theory]
+    [InlineData("<div><stepper /><navlink /><dialog>x</dialog><lineargradient /><my-widget /></div>")]
+    [InlineData("<div><Link href=\"/a\">A</Link><NavLink href=\"/b\">B</NavLink><input /><br /></div>")]
+    [InlineData("<div><Stepper /></div>")]
+    public void Templates_that_compile_get_nothing(string template) =>
+        Assert.Empty(Errors(template, others: ("C:\\p\\Stepper.nwui", "<b>s</b>")));
+
+    [Fact]
+    public void Unknown_types_in_template_CSharp_are_not_tags()
+    {
+        var errors = Errors("<div>@(new Stpper().ToString())</div>\n@code {\n  object Make() => new Steper();\n}\n", others: ("C:\\p\\Stepper.nwui", "<b>s</b>"));
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.Equal(2, errors.Count(e => e.Id == "CS0246"));
+    }
+
+    [Fact]
+    public void Components_from_other_assemblies_are_suggested_only_if_public()
+    {
+        var library = Library(
+            "namespace Lib { public sealed class Stepper : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"s\"); } }\n"
+            + "namespace Lib { internal sealed class Slider : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"s\"); } }");
+
+        var errors = Errors("@using Lib\n<div><Stpper /><Slidr /></div>", references: new[] { library });
+
+        Assert.Equal("No component named 'Stpper' exists. Did you mean <Stepper>?", Assert.Single(errors, e => e.Id == "NWUI005").GetMessage());
+    }
+
+    [Fact]
+    public void Each_wrong_tag_is_reported_once()
+    {
+        var errors = Errors("<div>\n  <Div>a</Div>\n  <Div>b</Div>\n  @if (Show) {\n    <p><Article /></p>\n  }\n</div>\n@code {\n  bool Show => true;\n}\n");
+
+        Assert.Equal(new[] { 1, 2, 4 }, errors.Where(e => e.Id == "NWUI005").Select(e => e.Location.GetMappedLineSpan().StartLinePosition.Line).OrderBy(l => l));
+    }
+
+    private static void AssertAtTag(Diagnostic d, int line, int column, int length)
+    {
+        var mapped = d.Location.GetMappedLineSpan();
+        Assert.Equal(Page, mapped.Path);
+        Assert.Equal((line, column), (mapped.StartLinePosition.Line, mapped.StartLinePosition.Character));
+        Assert.Equal((line, column + length), (mapped.EndLinePosition.Line, mapped.EndLinePosition.Character));
+    }
+
+    private static List<Diagnostic> Errors(
+        string page,
+        string? csharp = null,
+        MetadataReference[]? references = null,
+        ISourceGenerator[]? generators = null,
+        params (string Path, string Text)[] others)
+    {
+        var compilation = CSharpCompilation.Create(
+            "T",
+            csharp is null ? Array.Empty<SyntaxTree>() : new[] { CSharpSyntaxTree.ParseText(csharp, new CSharpParseOptions(LanguageVersion.Latest)) },
+            References().Concat(references ?? Array.Empty<MetadataReference>()),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var texts = new List<AdditionalText> { new InMemoryText(Page, page) };
+        texts.AddRange(others.Select(o => (AdditionalText)new InMemoryText(o.Path, o.Text)));
+        var all = new List<ISourceGenerator> { new TemplateGenerator().AsSourceGenerator() };
+        all.AddRange(generators ?? Array.Empty<ISourceGenerator>());
+        var driver = CSharpGeneratorDriver.Create(all, texts, new CSharpParseOptions(LanguageVersion.Latest));
+
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+
+        Assert.Empty(genDiagnostics);
+        var analyzed = output.WithAnalyzers(
+            ImmutableArray.Create<DiagnosticAnalyzer>(new UnknownComponentAnalyzer()),
+            new AnalyzerOptions(texts.ToImmutableArray()));
+        return analyzed.GetAllDiagnosticsAsync().Result.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+    }
+
+    /// <summary>A compiled library referencing NetWasm.UI.</summary>
+    private static MetadataReference Library(string csharp)
+    {
+        var compilation = CSharpCompilation.Create(
+            "Lib" + Guid.NewGuid().ToString("N"),
+            new[] { CSharpSyntaxTree.ParseText(csharp) },
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return MetadataReference.CreateFromImage(stream.ToArray());
+    }
+
+    /// <summary>The framework and NetWasm.UI: not the test host's other assemblies (Primitives has <c>Dialog</c>).</summary>
+    private static List<MetadataReference> References()
+    {
+        var refs = new List<MetadataReference>();
+        foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
+        {
+            var name = Path.GetFileName(path);
+            if (name.StartsWith("System.", StringComparison.Ordinal) || name is "System.dll" or "mscorlib.dll" or "netstandard.dll")
+            {
+                refs.Add(MetadataReference.CreateFromFile(path));
+            }
+        }
+
+        refs.Add(MetadataReference.CreateFromFile(typeof(Component).Assembly.Location));
+        return refs;
+    }
+
+    private sealed class AddsType(string source) : ISourceGenerator
+    {
+        public void Initialize(GeneratorInitializationContext context)
+        {
+        }
+
+        public void Execute(GeneratorExecutionContext context) => context.AddSource("Other.g.cs", source);
+    }
+
+    private sealed class InMemoryText(string path, string text) : AdditionalText
+    {
+        public override string Path => path;
+
+        public override Microsoft.CodeAnalysis.Text.SourceText GetText(CancellationToken cancellationToken = default) =>
+            Microsoft.CodeAnalysis.Text.SourceText.From(text);
+    }
+}
