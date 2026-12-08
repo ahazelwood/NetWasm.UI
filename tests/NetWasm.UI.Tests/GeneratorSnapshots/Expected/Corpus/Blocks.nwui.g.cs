@@ -31,15 +31,15 @@ public partial class Blocks : global::NetWasm.UI.Component
 #line 3 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Blocks.nwui"
             Busy
 #line hidden
-, () => global::NetWasm.UI.Html.Text(" "), () => __nwT1.Clone().Root)).With(2, global::NetWasm.UI.Html.When(() => 
+, () => global::NetWasm.UI.Html.Text(""), () => __nwT1.Clone().Root)).With(2, global::NetWasm.UI.Html.When(() => 
 #line 4 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Blocks.nwui"
             Busy
 #line hidden
-, () => __nwT2.Clone().Root, () => global::NetWasm.UI.Html.Text(" "))).With(3, global::NetWasm.UI.TemplateRuntime.Each(() => 
+, () => __nwT2.Clone().Root, () => global::NetWasm.UI.Html.Text(""))).With(3, global::NetWasm.UI.TemplateRuntime.Each(() => 
 #line 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Blocks.nwui"
                               Items
 #line hidden
-, item => global::NetWasm.UI.Html.Text(" "))).With(4, global::NetWasm.UI.TemplateRuntime.Rows(() => 
+, item => global::NetWasm.UI.Html.Text(""))).With(4, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Blocks.nwui"
                               Items
 #line hidden
