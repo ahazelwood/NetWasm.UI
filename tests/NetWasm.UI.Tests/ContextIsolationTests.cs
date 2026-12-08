@@ -369,6 +369,23 @@ public class ContextIsolationTests : RendererTest
     }
 
     [Fact]
+    public void An_effect_cleanup_run_from_another_component_handler_does_not_see_that_component_context()
+    {
+        string? cleanup = null;
+        var a = new Scope((Scope?)null);
+        a.Run(() =>
+        {
+            Theme.Provide("a");
+            _ = new Effect(() => OnCleanup(() => cleanup = Found()));
+        });
+        App.Mount(Provider("b", () => Button(OnClick(a.Dispose))), "#app");
+
+        Fire(Dom.Query("button")!, "click");
+
+        Assert.Equal("none", cleanup);   // never "b"
+    }
+
+    [Fact]
     public void A_disposed_scope_is_not_used_for_lookups()
     {
         var channel = new EventChannel<int>();
