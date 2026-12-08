@@ -955,7 +955,9 @@ public sealed class PrimitivesTests : PageTest
         await Expect(input).ToHaveValueAsync("Qwik");
         Assert.Equal("Qwik", await comboboxForm.EvaluateAsync<string>("f => new FormData(f).get('framework')"));
 
+        // The browser empties the text at once; the hidden input is written a tick later, so wait for it.
         await Page.ClickAsync("#combobox-reset");
+        await Expect(comboboxForm.Locator("input[name=framework]")).ToHaveValueAsync("");
         await Expect(input).ToHaveValueAsync("");
         Assert.Equal("", await comboboxForm.EvaluateAsync<string>("f => new FormData(f).get('framework')"));
         await Page.ClickAsync("#combobox-submit");
