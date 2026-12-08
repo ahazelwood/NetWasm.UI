@@ -79,27 +79,9 @@ function removeAnimated(n) {
 const listenOptions = (flags) => (flags & (FLAG_CAPTURE | FLAG_PASSIVE)) ? { capture: !!(flags & FLAG_CAPTURE), passive: !!(flags & FLAG_PASSIVE) } : undefined;
 
 const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_REPEAT = 32, EV_INSIDE = 64, EV_RELATED_INSIDE = 128;
-const IN_COMPOSING = 1, IN_VALUES = 2;
-// The value last set on a <select>, and the set of values selected in a <select multiple>. Set before the options
-// exist, the browser drops them, so they are applied again at the end of a batch that adds or changes an option; a
-// choice the user makes replaces them.
-const SELECT_VALUE = Symbol("nwuiSelectValue");
-const SELECTED = Symbol("nwuiSelected");
-
-// The bound <select> a node is in or is (an option, an optgroup, or an option's text), or null.
-function boundSelect(n) {
-  for (let i = 0; n && i < 4; i++, n = n.parentNode) {
-    if (n.nodeName === "SELECT") return SELECT_VALUE in n || SELECTED in n ? n : null;
-  }
-  return null;
-}
-
-function reapplySelect(select) {
-  if (SELECTED in select) {
-    const set = select[SELECTED];
-    for (const o of select.options) o.selected = set.has(o.value);
-  } else if (select.value !== select[SELECT_VALUE]) select.value = select[SELECT_VALUE];
-}
+// Model binding support (binding.mjs, the "nwui.binding" module): an event's input data and the value or selection
+// of a bound <select>. Bundled only into apps that bind; without it, none of this happens.
+const bindingSupport = () => globalThis[Symbol.for("nwui.binding")];
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -185,40 +167,25 @@ function payloadFor(e, idKey, scope, within) {
   if (typeof e.button === "number") { button = e.button; x = e.clientX | 0; y = e.clientY | 0; }
   if (typeof e.key === "string") key = e.key;
 
-  let inputFlags = 0, values = null;
-  if (e.isComposing === true) inputFlags |= IN_COMPOSING;
-  if (t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup"
-      || e.type === "compositionend")) {
+  const reads = t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup");
+  if (reads) {
     if (t.type === "checkbox" || t.type === "radio") { if (t.checked) flags |= EV_CHECKED; }
-    // An editable element's value is its text. li, data, button and others have a value property of their own
-    // (a list item's is its number), so isContentEditable is checked first for anything but a form field.
-    // innerText, not textContent: a line the user adds is a <div> or <br> in most browsers, which textContent
-    // drops ("one" + Enter + "two" reads "onetwo"); innerText reads "one\ntwo" in every browser.
-    if (t.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.nodeName)) value = t.innerText ?? "";
-    else if ("value" in t) value = String(t.value ?? "");
-    if (t.nodeName === "SELECT" && (e.type === "input" || e.type === "change")) {
-      if (SELECT_VALUE in t) t[SELECT_VALUE] = t.value;
-      if (t.multiple) {
-        const picked = Array.from(t.selectedOptions, o => o.value);
-        if (SELECTED in t) t[SELECTED] = new Set(picked);
-        values = picked.map(v => encoder.encode(v));
-        inputFlags |= IN_VALUES;
-      }
-    }
+    if ("value" in t) value = String(t.value ?? "");
   }
+  // binding.mjs: a contenteditable element's text in place of the value, and the input data (u8 inputFlags, u32 count,
+  // str values[count]) that goes after the extended fields.
+  const input = bindingSupport()?.input(e, t, reads), tail = input?.tail;
+  if (input?.value !== undefined) value = input.value;
 
-  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
+  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || !!tail;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
   const keyBytes = encoder.encode(key);
   const valueBytes = encoder.encode(value);
   const stateBytes = extended ? encoder.encode(newState) : EMPTY;
   const pointerBytes = extended ? encoder.encode(pointerType) : EMPTY;
-  let valuesLength = 0;
-  if (values) for (const v of values) valuesLength += 4 + v.length;
   const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
-    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0)
-    + (inputFlags !== 0 ? 5 + valuesLength : 0));
+    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0) + (tail ? tail.length : 0));
   const view = new DataView(out.buffer);
   let p = 0;
   out[p++] = flags;
@@ -235,12 +202,8 @@ function payloadFor(e, idKey, scope, within) {
     view.setUint32(p, stateBytes.length, true); p += 4;
     out.set(stateBytes, p); p += stateBytes.length;
     view.setUint32(p, pointerBytes.length, true); p += 4;
-    out.set(pointerBytes, p); p += pointerBytes.length;
-    if (inputFlags !== 0) {
-      out[p++] = inputFlags;
-      view.setUint32(p, values ? values.length : 0, true); p += 4;
-      if (values) for (const v of values) { view.setUint32(p, v.length, true); p += 4; out.set(v, p); p += v.length; }
-    }
+    out.set(pointerBytes, p);
+    if (tail) out.set(tail, p + pointerBytes.length);
   }
   return out;
 }
@@ -669,21 +632,19 @@ export function createDomHost(options = {}) {
   // 1,000 rows). So one reader reads every batch, and each template keeps one node shaped like its clones' root.
   const reader = new Reader(EMPTY);
 
-  // Bound selects whose options changed in this batch; their value or selection is applied again at its end. No node
-  // is looked at until a <select> has been given a value or a selection, so a page without one pays nothing per op.
-  const touchedSelects = new Set();
-  let selects = false;
-  const touch = (n) => { const select = selects && boundSelect(n); if (select) touchedSelects.add(select); };
+  // binding.mjs (bound selects), or undefined; looked up for each batch.
+  let binding;
 
   function apply(bytes) {
     // A batch applied while another one is (it cannot happen today) gets a reader of its own.
     const r = reader.bytes === EMPTY ? reader.reset(bytes) : new Reader(bytes);
+    binding = bindingSupport();
     try {
       read(r);
     } finally {
       // Holds no view of the module's memory between batches.
       if (r === reader) reader.reset(EMPTY);
-      if (touchedSelects.size) { for (const select of touchedSelects) reapplySelect(select); touchedSelects.clear(); }
+      binding?.flush();
     }
   }
 
@@ -712,7 +673,7 @@ export function createDomHost(options = {}) {
         case OP.SetText: {
           const n = node(r.i32());
           n.data = r.str();
-          touch(n);
+          binding?.touch(n);
           break;
         }
         case OP.SetTextInt: {
@@ -724,7 +685,7 @@ export function createDomHost(options = {}) {
           const n = node(r.i32());
           const name = r.str();
           n.setAttribute(name, r.str());
-          if (name === "value") touch(n);
+          if (name === "value") binding?.touch(n);
           break;
         }
         case OP.RemoveAttribute: {
@@ -738,7 +699,7 @@ export function createDomHost(options = {}) {
           const value = r.str();
           n[name] = value;
           if (hydrating) (n[propKey] ??= {})[name] = value;
-          if (name === "value") { if (n.nodeName === "SELECT") { n[SELECT_VALUE] = value; selects = true; } else touch(n); }
+          if (name === "value") binding?.value(n, value);
           break;
         }
         case OP.SetBoolProperty: {
@@ -755,14 +716,14 @@ export function createDomHost(options = {}) {
           // A comment parent is an insertion point (template <!--@--> hole): the child goes before it.
           if (parent.nodeType === 8) parent.parentNode.insertBefore(child, parent);
           else parent.appendChild(child);
-          touch(child);
+          binding?.touch(child);
           break;
         }
         case OP.InsertBefore: {
           const ref = node(r.i32());
           const child = node(r.i32());
           ref.parentNode.insertBefore(child, ref);
-          touch(child);
+          binding?.touch(child);
           break;
         }
         case OP.Remove: {
@@ -869,12 +830,8 @@ export function createDomHost(options = {}) {
           break;
         }
         case OP.SetSelectedValues: {
-          const n = node(r.i32());
-          const set = new Set();
-          for (let count = r.i32(); count > 0; count--) set.add(r.str());
-          n[SELECTED] = set;
-          selects = true;
-          touchedSelects.add(n);
+          // Only the binders send it, and they bring binding.mjs.
+          binding.select(node(r.i32()), r);
           break;
         }
         case OP.FocusEdge: {

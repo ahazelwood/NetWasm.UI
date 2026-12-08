@@ -38,7 +38,7 @@ flowchart LR
 | Project | Role |
 |---|---|
 | `src/NetWasm.UI` | Reactivity, renderer, components, `Html` API, router. Targets `net10.0-netwasm`, `net10.0` (tests, servers) and `netstandard2.1` (component libraries). Has no browser dependency. |
-| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history and `dom.mjs`. `net10.0-netwasm` only. |
+| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, and `binding.mjs` (model binding support, bundled only into apps that bind). `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
 | `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
 

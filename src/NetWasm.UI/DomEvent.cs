@@ -156,6 +156,9 @@ public readonly struct DomEvent
         {
             if (Payload is { } bytes)
             {
+                // The browser host sends input data only with its binding module (binding.mjs), which this call brings
+                // into the app.
+                Dom.Renderer.UseBinding();
                 var pos = At;
                 var flags = bytes[pos++];
                 var count = ReadInt(bytes, ref pos);

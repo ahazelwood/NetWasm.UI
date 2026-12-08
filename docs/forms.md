@@ -164,8 +164,11 @@ element; formatting the user adds (bold, lists) isn't kept, only the text. Put i
 element with `contenteditable`: the browser sends `input` events to the host, so an element inside an editable
 one, or a page with `document.designMode` on, gets none.
 
-A `<select>`'s value, and a `<select multiple>`'s selection, are applied again when options are
-added or changed later, so the binding can come before the options, and options can arrive later.
+The value of a `<select>` bound with `BindSelect`, and the selection of one bound with `BindMultiple`, are applied
+again when options are added or changed later, so the binding can come before the options, and options can arrive
+later. This, a `<select multiple>`'s selection in `DomEvent.Values`, `DomEvent.IsComposing` and a contenteditable
+element's text are in the browser module `nwui.binding` (`binding.mjs`), which the build bundles only into apps that
+use them; an app that sets a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it.
 
 ```csharp
 Select(Spread(BindSelect(fruit, () => fruits, f => f.Name)),

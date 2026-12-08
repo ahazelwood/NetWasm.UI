@@ -222,8 +222,25 @@ public static class Renderer
         batch.Bool(value);
     }
 
+    private static bool bindingUsed;
+
+    /// <summary>
+    /// Tells the host, once, that the app binds (see <see cref="IBindingHost"/>). The binders and
+    /// <see cref="DomEvent"/>'s input data call it, so that the browser host's model binding module is bundled into the
+    /// apps that bind, and only those.
+    /// </summary>
+    internal static void UseBinding()
+    {
+        if (!bindingUsed)
+        {
+            bindingUsed = true;
+            (host as IBindingHost)?.UseBinding();
+        }
+    }
+
     internal static void SetSelectedValues(int id, string[] values)
     {
+        UseBinding();
         batch.Op(Op.SetSelectedValues);
         batch.Int(id);
         batch.Int(values.Length);

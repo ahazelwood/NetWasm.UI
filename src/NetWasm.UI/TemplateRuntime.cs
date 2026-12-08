@@ -412,12 +412,19 @@ public static class TemplateRuntime
 
     /// <summary><c>@bind</c> on a <c>&lt;select&gt;</c>: like <c>Bind</c>, and a <c>bool</c> as <c>"true"</c> or <c>"false"</c>.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static Content[] BindSelect(Signal<string> signal) =>
-        Html.Bind(signal);
+    public static Content[] BindSelect(Signal<string> signal)
+    {
+        // Html.Bind doesn't bring the browser's select support (it binds inputs in apps without model binding).
+        Dom.Renderer.UseBinding();
+        return Html.Bind(signal);
+    }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static Content[] BindSelect(Field<string> field) =>
-        Html.Bind(field);
+    public static Content[] BindSelect(Field<string> field)
+    {
+        Dom.Renderer.UseBinding();
+        return Html.Bind(field);
+    }
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Content[] BindSelect(Model<string> model, BindOptions? options = null) =>

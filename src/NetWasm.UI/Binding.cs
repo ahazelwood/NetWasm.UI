@@ -373,6 +373,8 @@ public static class Binding
             throw new ArgumentNullException(nameof(key));
         }
 
+        // The browser applies the select's value again when its options arrive (binding.mjs).
+        Renderer.UseBinding();
         var after = options?.Callback();
         var field = model.Field;
         return WithField(model.Field,
