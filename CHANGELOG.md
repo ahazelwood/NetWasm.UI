@@ -37,6 +37,20 @@ See [Compatibility and versioning](docs/compatibility.md).
   written. Templates and libraries are read for them only while some template uses `@bind-`,
   and libraries again only when the project's references change; the project's C# components
   are read a class at a time, as their events are, so an edit elsewhere doesn't rebuild the set.
+- `Router.Query`, a signal with the parsed query (`RouteQuery`), modelled on ASP.NET Core's
+  `IQueryCollection`: keys ignore case, a key given more than once keeps every value
+  (`QueryValues`, like `StringValues`), and `+` is a space. It is built the first time it's read
+  and changes only when the query does. `Router.Navigate(path, query:)` adds name and value
+  pairs to the path, encoded; pairs with a null value are skipped. See "Query" in
+  docs/routing.md (#109).
+
+### Changed
+
+- A change of the query alone keeps the page. Before, `/todos?page=2` → `/todos?page=3` disposed
+  and rebuilt the page, against what docs/routing.md said, so a search box that kept its text in
+  the URL lost its focus on every keystroke. `RouteParams.SameAs` no longer compares the query,
+  and `RouteParams.Query` keeps the query the page was built with. A page that should follow the
+  query reads `Router.Query` instead (#109).
 
 ### Fixed
 

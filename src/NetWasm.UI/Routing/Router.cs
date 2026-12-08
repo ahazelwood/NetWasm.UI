@@ -11,6 +11,7 @@ public sealed class Router
 {
     private readonly IHistory history;
     private readonly Signal<string> path;
+    private Computed<RouteQuery>? query;
 
     private Router(IHistory history, string basePath)
     {
@@ -77,6 +78,50 @@ public sealed class Router
 
         history.Navigate(Href(to), replace);
         path.Value = to;
+    }
+
+    /// <summary>
+    /// Navigates to <paramref name="to"/> with <paramref name="query"/> added to its query string. Pairs with a
+    /// null value are skipped; a name given more than once gives the key several values. Names and values are
+    /// encoded.
+    /// </summary>
+    public void Navigate(string to, (string Name, string? Value)[] query, bool replace = false) =>
+        Navigate(QueryString.Append(to, query), replace);
+
+    /// <summary>
+    /// The current query, parsed: keys ignore case, and a key given more than once has several values. Reading
+    /// it inside an effect tracks it; it changes only when the query does.
+    /// </summary>
+    public IReadOnlySignal<RouteQuery> Query => query ??= Unowned(() =>
+    {
+        string? last = null;
+        var parsed = RouteQuery.Empty;
+        return new Computed<RouteQuery>(() =>
+        {
+            var q = QueryString.Of(path.Value);
+            if (q != last)
+            {
+                last = q;
+                parsed = RouteQuery.Parse(q);
+            }
+
+            return parsed;
+        });
+    });
+
+    private static T Unowned<T>(Func<T> create)
+    {
+        // Created on first read, possibly while a page builds: it must not be disposed with that page.
+        var owner = Tracker.CurrentOwner;
+        Tracker.CurrentOwner = null;
+        try
+        {
+            return Tracker.Untracked(create);
+        }
+        finally
+        {
+            Tracker.CurrentOwner = owner;
+        }
     }
 
     /// <summary>The browser URL for an app path: <see cref="BasePath"/> + <paramref name="appPath"/>. Other URLs are returned unchanged.</summary>

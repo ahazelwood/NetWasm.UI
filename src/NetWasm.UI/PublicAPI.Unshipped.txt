@@ -20,3 +20,33 @@ static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFi
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+NetWasm.UI.Routing.QueryValues
+NetWasm.UI.Routing.QueryValues.Count.get -> int
+NetWasm.UI.Routing.QueryValues.Enumerator
+NetWasm.UI.Routing.QueryValues.Enumerator.Current.get -> string!
+NetWasm.UI.Routing.QueryValues.Enumerator.Enumerator() -> void
+NetWasm.UI.Routing.QueryValues.Enumerator.MoveNext() -> bool
+NetWasm.UI.Routing.QueryValues.GetEnumerator() -> NetWasm.UI.Routing.QueryValues.Enumerator
+NetWasm.UI.Routing.QueryValues.QueryValues() -> void
+NetWasm.UI.Routing.QueryValues.QueryValues(string! value) -> void
+NetWasm.UI.Routing.QueryValues.QueryValues(string![]! values) -> void
+NetWasm.UI.Routing.QueryValues.ToArray() -> string![]!
+NetWasm.UI.Routing.QueryValues.this[int index].get -> string!
+NetWasm.UI.Routing.RouteQuery
+NetWasm.UI.Routing.RouteQuery.ContainsKey(string! key) -> bool
+NetWasm.UI.Routing.RouteQuery.Count.get -> int
+NetWasm.UI.Routing.RouteQuery.Enumerator
+NetWasm.UI.Routing.RouteQuery.Enumerator.Current.get -> System.Collections.Generic.KeyValuePair<string!, NetWasm.UI.Routing.QueryValues>
+NetWasm.UI.Routing.RouteQuery.Enumerator.Enumerator() -> void
+NetWasm.UI.Routing.RouteQuery.Enumerator.MoveNext() -> bool
+NetWasm.UI.Routing.RouteQuery.GetEnumerator() -> NetWasm.UI.Routing.RouteQuery.Enumerator
+NetWasm.UI.Routing.RouteQuery.Keys.get -> System.Collections.Generic.IEnumerable<string!>!
+NetWasm.UI.Routing.RouteQuery.TryGetValue(string! key, out NetWasm.UI.Routing.QueryValues values) -> bool
+NetWasm.UI.Routing.RouteQuery.this[string! key].get -> NetWasm.UI.Routing.QueryValues
+NetWasm.UI.Routing.Router.Navigate(string! to, (string! Name, string? Value)[]! query, bool replace = false) -> void
+NetWasm.UI.Routing.Router.Query.get -> NetWasm.UI.Reactive.IReadOnlySignal<NetWasm.UI.Routing.RouteQuery!>!
+override NetWasm.UI.Routing.QueryValues.ToString() -> string!
+static NetWasm.UI.Routing.QueryValues.implicit operator string?(NetWasm.UI.Routing.QueryValues values) -> string?
+static NetWasm.UI.Routing.RouteQuery.Parse(string! query) -> NetWasm.UI.Routing.RouteQuery!
+static readonly NetWasm.UI.Routing.QueryValues.Empty -> NetWasm.UI.Routing.QueryValues
+static readonly NetWasm.UI.Routing.RouteQuery.Empty -> NetWasm.UI.Routing.RouteQuery!

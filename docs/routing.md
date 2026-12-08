@@ -22,7 +22,8 @@ private static Node NotFound() => P("Not found");
 - Routes are tried in order; the first match wins. Without a match, the `notFound` function is
   rendered (or nothing).
 - `Routes` rebuilds a page in a fresh `Scope` only when the matched route or its parameters
-  change. A query or hash change alone does not rebuild the page.
+  change. A query or hash change alone keeps the page; read [`Router.Query`](#query) to react
+  to the query.
 - Pages are disposed when you navigate away. Keep state that should survive in a store provided
   via [context](reactivity.md#context-and-stores).
 
@@ -59,7 +60,7 @@ the prefix.
 | `p.Get("id")` | the decoded segment; throws if the pattern has no such parameter |
 | `p["id"]` | the decoded segment, or `null` |
 | `p.GetInt("id", fallback: 0)` | the segment as `int`, or the fallback |
-| `p.Query` | the raw query string without `?` (empty if none) |
+| `p.Query` | the raw query string without `?` (empty if none), as it was when the page was built; use [`Router.Query`](#query) to follow it |
 
 ## Links and navigation
 
@@ -78,6 +79,32 @@ the prefix.
   the path without them. The back button works as usual.
 - A navigation to a new page scrolls to the top, unless the path has a `#fragment`. Back and
   forward leave the scroll position to the browser.
+
+## Query
+
+`Router.Current!.Query` is a signal with the parsed query, modelled on ASP.NET Core's
+`IQueryCollection`:
+
+```csharp
+var query = Router.Current!.Query;
+Text(() => $"Page {query.Value["page"]}")             // ?page=2 → "Page 2"
+var tags = query.Value["tag"];                         // ?tag=a&tag=b
+foreach (var tag in tags) { … }                        // "a", then "b"
+string? joined = tags;                                 // "a,b", as StringValues does
+```
+
+- Keys ignore case. A missing key gives `QueryValues.Empty` (`Count` 0; `null` as a string).
+- `+` is a space, and names and values are percent-decoded. A malformed escape (`%zz`) is kept as
+  it is. `?flag` gives `flag` the value `""`.
+- The signal is built the first time it's read, and changes only when the query does, so an
+  effect that reads it doesn't re-run for a path or hash change.
+- To build a query, pass name and value pairs: `Navigate("/search", [("q", text), ("page", page > 1 ? page.ToString(CultureInfo.InvariantCulture) : null)])`.
+  Names and values are encoded. Pairs with a null value are skipped, a name given twice gives two
+  values, and existing query and `#fragment` parts of the path are kept.
+
+A change of the query alone keeps the page, as in Vue Router, React Router, Angular and Blazor: a
+search box that keeps its text in the URL keeps its focus. `RouteParams.Query` keeps the query the
+page was built with.
 
 ## Hosting and base path
 
