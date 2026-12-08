@@ -50,6 +50,10 @@ private static Node SettingsLayout() =>
 Links and `Navigate` always take full app paths (`/settings/profile`), not paths relative to
 the prefix.
 
+Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
+that both follow the path, say. Each matches the path on its own. Titles and `Router.Match` take
+them all into account (see below).
+
 ## Route parameters
 
 `RouteParams` (the `p` above):
@@ -78,6 +82,24 @@ the prefix.
   the path without them. The back button works as usual.
 - A navigation to a new page scrolls to the top, unless the path has a `#fragment`. Back and
   forward leave the scroll position to the browser.
+
+## Titles and meta
+
+```csharp
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", meta: new Access("admin"))
+```
+
+- **`title`:** sets `document.title` while the route's page is shown. The innermost shown route
+  with a title wins; a page without one leaves the title of the layout around it, or the last one.
+  With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
+  built first (put the main area before the sidebar). Prerendered pages get the title in their
+  `<title>`. The text is set as is, never parsed as HTML.
+- **`meta`:** any object the app chooses. `Router.Current!.Match` is a signal with the shown routes,
+  outermost first, each with `Route` (and its `Title` and `Meta`) and `Params`. The not-found page
+  has no entry. With several `Routes` side by side, each one's routes follow in the order they were
+  built. A `Routes` that goes away without a navigation (a sidebar hidden by `Show`) drops out at once.
+- A custom history passed to `createDomHost({ history })` can take titles over with an optional
+  `setTitle(title)`; without it they go to the document.
 
 ## Custom outlets
 

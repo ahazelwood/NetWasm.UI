@@ -1,0 +1,36 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <RootNamespace>Routing</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Prerendered at publish time, so the browser tests can check that route titles reach prerendered pages.
+       Other paths get the bare 404.html and render once the Wasm has loaded. -->
+  <PropertyGroup>
+    <NetWasmUIPrerender>true</NetWasmUIPrerender>
+    <NetWasmUIPrerenderShell>404.html</NetWasmUIPrerenderShell>
+  </PropertyGroup>
+  <ItemGroup>
+    <NetWasmUIPrerenderRoute Include="/about;/docs/intro" />
+  </ItemGroup>
+  <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
+  <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Prerender.targets" />
+</Project>

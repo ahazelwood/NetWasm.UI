@@ -5,7 +5,7 @@ using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
 
-/// <summary>A pattern paired with the page builder it renders.</summary>
+/// <summary>A pattern paired with the page builder it renders, with an optional title and metadata.</summary>
 public sealed class Route
 {
     public Route(string pattern, Func<RouteParams, Node> render)
@@ -14,8 +14,34 @@ public sealed class Route
         Render = render;
     }
 
+    /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>.</param>
+    /// <param name="render">Builds the page.</param>
+    /// <param name="title">
+    /// The document title while this route's page is shown. The innermost shown route with a title wins; with several
+    /// <see cref="Routes"/> side by side at the same depth, the one built first. Prerendered pages get it too.
+    /// </param>
+    /// <param name="meta">Any object the app chooses, for example an access rule, read back from <see cref="Router.Match"/>.</param>
+    public Route(string pattern, Func<RouteParams, Node> render, string? title = null, object? meta = null)
+        : this(pattern, render)
+    {
+        Title = title;
+        Meta = meta;
+
+        // Only apps that use titles reach the code behind them.
+        if (title is not null)
+        {
+            RouteOutlet.TitleChanged ??= Router.UpdateTitle;
+        }
+    }
+
     public RoutePattern Pattern { get; }
     public Func<RouteParams, Node> Render { get; }
+
+    /// <summary>The document title while this route's page is shown, or null.</summary>
+    public string? Title { get; }
+
+    /// <summary>The app's metadata for this route, or null.</summary>
+    public object? Meta { get; }
 }
 
 /// <summary>

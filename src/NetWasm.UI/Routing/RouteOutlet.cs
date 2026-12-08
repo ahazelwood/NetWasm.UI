@@ -16,14 +16,17 @@ namespace NetWasm.UI.Routing;
 /// <item>The shown page is taken out with <see cref="RemovePage"/> and its scope is disposed.</item>
 /// <item><see cref="BuildPage"/> builds the new page in a fresh scope and <see cref="InsertPage"/> adds it to the DOM.</item>
 /// </list>
-/// <para>Nesting works the same for any outlet: an outlet built in the page of a prefix route
-/// (<c>/settings/*</c>) matches the rest of the path.</para>
+/// <para>Nesting, titles and <see cref="Router.Match"/> work the same for any outlet: an outlet built in the page
+/// of a prefix route (<c>/settings/*</c>) matches the rest of the path.</para>
 /// <para>An outlet is shown in one place at a time. Once that place is gone, it can be shown again, and starts afresh.</para>
 /// </remarks>
 public abstract class RouteOutlet : Fragment
 {
     // Set on each page's scope to the outlet that built it, so nested outlets can find the level around them.
     internal static readonly object PageKey = new();
+
+    /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
+    internal static Action<RouteOutlet>? TitleChanged;
 
     private Router? router;
     private Scope? owner;
@@ -34,6 +37,18 @@ public abstract class RouteOutlet : Fragment
     private Anchor? anchor;
     private string shownRest = string.Empty;
     private bool hasShown;
+
+    /// <summary>
+    /// The first outlet built in this one's page, or null; follow <see cref="Next"/> for the others, in build order.
+    /// A linked list, so the router adds no generic list code. Check <see cref="IsLive"/> before use.
+    /// </summary>
+    internal RouteOutlet? FirstInner;
+
+    /// <summary>The next outlet built beside this one (in the same page, or at the top level).</summary>
+    internal RouteOutlet? Next;
+
+    /// <summary>False once the component or page that built this outlet is gone.</summary>
+    internal bool IsLive => owner is null || !owner.IsDisposed;
 
     /// <summary>The outlet whose page this one is nested in, or null at the top level. Set when this outlet is rendered.</summary>
     public RouteOutlet? Outer { get; private set; }
@@ -93,11 +108,26 @@ public abstract class RouteOutlet : Fragment
 
     protected sealed override void Apply(Element parent)
     {
-        router = Router.Current ?? throw new InvalidOperationException("Router.Install(history) must be called before rendering Routes.");
+        var current = Router.Current ?? throw new InvalidOperationException("Router.Install(history) must be called before rendering Routes.");
         if (anchor is not null && owner is { IsDisposed: false })
         {
             throw new InvalidOperationException("This route outlet is shown elsewhere; create one for each place.");
         }
+
+        if (anchor is not null)
+        {
+            // Out of the list it joined last time: the outlet around it may still be shown and would count it.
+            if (Outer is null)
+            {
+                Unlink(ref router!.FirstRoot, this);
+            }
+            else
+            {
+                Unlink(ref Outer.FirstInner, this);
+            }
+        }
+
+        router = current;
 
         // Shown again after the place it was shown in went: that place's scope took the page, the page's scope and
         // the effect with it, so start afresh rather than keep a page that has been released.
@@ -111,12 +141,25 @@ public abstract class RouteOutlet : Fragment
         hasShown = false;
         ShownRoute = null;
         ShownParams = null;
+        FirstInner = null;
+        Next = null;
         if (owner is not null && owner.TryGetContext(PageKey, out var found))
         {
             // Nested outlets read the rest of a prefix route, or the same path as the outlet around them.
             Outer = (RouteOutlet)found!;
             outer = Outer.remainder ?? Outer.outer;
         }
+
+        if (Outer is null)
+        {
+            AddLive(ref router.FirstRoot, this);
+        }
+        else
+        {
+            AddLive(ref Outer.FirstInner, this);
+        }
+
+        owner?.Register(new Gone(this));
 
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);
@@ -146,6 +189,75 @@ public abstract class RouteOutlet : Fragment
         Tracker.Untracked(Show);
     }
 
+    /// <summary>
+    /// Disposed with the component or page that built an outlet: <see cref="Router.Match"/> and the title stop counting
+    /// it, for example when a sidebar's Routes is hidden without a navigation.
+    /// </summary>
+    private sealed class Gone : IDisposable
+    {
+        private readonly RouteOutlet level;
+
+        public Gone(RouteOutlet level) => this.level = level;
+
+        public void Dispose()
+        {
+            level.router!.LevelChanged?.Invoke();
+            TitleChanged?.Invoke(level);
+        }
+    }
+
+    /// <summary>Adds <paramref name="level"/> after <paramref name="first"/> and its siblings, dropping levels that are gone.</summary>
+    private static void AddLive(ref RouteOutlet? first, RouteOutlet level)
+    {
+        while (first is not null && !first.IsLive)
+        {
+            first = first.Next;
+        }
+
+        if (first is null)
+        {
+            first = level;
+            return;
+        }
+
+        var last = first;
+        while (true)
+        {
+            while (last.Next is { IsLive: false } gone)
+            {
+                last.Next = gone.Next;
+            }
+
+            if (last.Next is null)
+            {
+                break;
+            }
+
+            last = last.Next;
+        }
+
+        last.Next = level;
+    }
+
+    /// <summary>Takes <paramref name="level"/> out of the list starting at <paramref name="first"/>, if it's there.</summary>
+    private static void Unlink(ref RouteOutlet? first, RouteOutlet level)
+    {
+        if (first == level)
+        {
+            first = level.Next;
+            return;
+        }
+
+        for (var o = first; o is not null; o = o.Next)
+        {
+            if (o.Next == level)
+            {
+                o.Next = level.Next;
+                return;
+            }
+        }
+    }
+
     private void Show()
     {
         if (page is not null)
@@ -160,6 +272,9 @@ public abstract class RouteOutlet : Fragment
         pageScope = new Scope(owner);
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
+        FirstInner = null;
+        TitleChanged?.Invoke(this);
+        router!.LevelChanged?.Invoke();
 
         page = pageScope.Run(() => BuildPage(route, parameters));
         if (page is null)

@@ -417,6 +417,8 @@ function createPrerenderHost({ path, base }) {
     currentPath: () => path,
     navigate() {},
     onPopState() { return { dispose() {} }; },
+    // A route title becomes the prerendered page's <title>.
+    setTitle(title) { globalThis.document.title = title; },
     basePath: () => base,
     devState: () => "",
     devConnect() { return { dispose() {} }; },
