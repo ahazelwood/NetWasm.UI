@@ -57,6 +57,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Template: `dotnet new netwasm-ui-hosted --ssr` renders every page on the server and hydrates
     it, with the pages in the Shared project. `--server netwasm` creates a NetWasm wasi:http server
     instead of ASP.NET Core, with or without `--ssr`.
+- A generic component tag without type arguments infers them from its attributes, as C# infers a
+  generic method's: `<ItemSelect Items="@fruits" @bind-Selected="picked">` is an
+  `ItemSelect<Fruit>`. A `Prop<T>` given a signal or a template's own `@prop` infers `T` as the
+  value's type, as on a tag with explicit type arguments. `required` and `init`-only properties
+  must be set by inferring attributes (NWUI002 otherwise), and C# errors on the generated call
+  point at the tag. Tags with explicit type arguments generate the same code as before. See
+  [Type inference](docs/templates.md#type-inference) (#107).
 
 ### Changed
 

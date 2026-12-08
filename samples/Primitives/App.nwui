@@ -239,8 +239,7 @@
             <span id="select-submits">@SizeSubmits.Value</span>
         </form>
 
-        @* A generic wrapper (ItemSelect.nwui) on the same primitive; it shares its selection with the DataTable below.
-           TItem is inferred from Items and Selected. *@
+        @* A generic wrapper (ItemSelect.nwui) on the same primitive; it shares its selection with the DataTable below; TItem is inferred from Items and Selected. *@
         <ItemSelect Items="@Fruits" @bind-Selected="Fruit" Label="Fruit" Placeholder="Pick a fruit" KeyOf="@(f => f.Name)" TextOf="@(f => f.Name)">
             <template slot="Option" context="fruit"><span>@fruit.Emoji @fruit.Name</span></template>
         </ItemSelect>

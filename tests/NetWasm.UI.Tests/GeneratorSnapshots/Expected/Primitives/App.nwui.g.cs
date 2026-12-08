@@ -1610,51 +1610,35 @@ new SelectItem {
 #line 239 "/_/samples/Primitives/App.nwui"
                                        SizeSubmits.Value
 #line hidden
-).With(32, 
-#line (243,10)-(243,19) 5 "/_/samples/Primitives/App.nwui"
-new ItemSelect<Fruit> {
-#line hidden
-
+).With(32, global::NetWasm.UI.TemplateRuntime.With(
 #line 243 "/_/samples/Primitives/App.nwui"
-                                  Items
+         __nwInfer0
 #line hidden
- = 
+(
 #line 243 "/_/samples/Primitives/App.nwui"
-                                          Fruits
+                            Fruits
 #line hidden
-,
+, 
 #line 243 "/_/samples/Primitives/App.nwui"
-                                                        Selected
+                                                    Fruit
 #line hidden
- = 
+, 
 #line 243 "/_/samples/Primitives/App.nwui"
-                                                                  Fruit
+                                                                                                             f => f.Name
 #line hidden
-,
+, 
 #line 243 "/_/samples/Primitives/App.nwui"
-                                                                         Label
+                                                                                                                                     f => f.Name
 #line hidden
- = "Fruit",
+), __nwC => { __nwC.
 #line 243 "/_/samples/Primitives/App.nwui"
-                                                                                       Placeholder
+                                                           Label
 #line hidden
- = "Pick a fruit",
+ = "Fruit"; __nwC.
 #line 243 "/_/samples/Primitives/App.nwui"
-                                                                                                                  KeyOf
+                                                                         Placeholder
 #line hidden
- = 
-#line 243 "/_/samples/Primitives/App.nwui"
-                                                                                                                           f => f.Name
-#line hidden
-,
-#line 243 "/_/samples/Primitives/App.nwui"
-                                                                                                                                         TextOf
-#line hidden
- = 
-#line 243 "/_/samples/Primitives/App.nwui"
-                                                                                                                                                   f => f.Name
-#line hidden
-,
+ = "Pick a fruit"; __nwC.
 #line 244 "/_/samples/Primitives/App.nwui"
                             Option
 #line hidden
@@ -1670,7 +1654,7 @@ new ItemSelect<Fruit> {
 #line 244 "/_/samples/Primitives/App.nwui"
                                                                         fruit.Name
 #line hidden
-).Root }) }).Text(33, () => 
+).Root }); })).Text(33, () => 
 #line 246 "/_/samples/Primitives/App.nwui"
                                          Fruit.Value?.Name ?? "none"
 #line hidden
@@ -2688,6 +2672,10 @@ new MenuItem {
 #line hidden
 ).Root)).Root;
     }
+
+    // Infers the type arguments of <ItemSelect> at line 243.
+    private static ItemSelect<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1, global::System.Func<__nwTItem, string> __nwA2, global::System.Func<__nwTItem, string> __nwA3) where __nwTItem : notnull
+        => new ItemSelect<__nwTItem> { Items = __nwA0, Selected = __nwA1, KeyOf = __nwA2, TextOf = __nwA3 };
 
 #line 471 "/_/samples/Primitives/App.nwui"
        
