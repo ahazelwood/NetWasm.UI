@@ -20,7 +20,11 @@ public partial class SignupPage : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return new Page {
+        return 
+#line (2,2)-(2,5) 5 "/_/samples/Counter/SignupPage.nwui"
+new Page {
+#line hidden
+
 #line 2 "/_/samples/Counter/SignupPage.nwui"
       Id
 #line hidden

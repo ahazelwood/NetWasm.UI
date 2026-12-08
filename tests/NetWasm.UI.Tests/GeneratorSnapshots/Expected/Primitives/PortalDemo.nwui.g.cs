@@ -41,7 +41,11 @@ public partial class PortalDemo : global::NetWasm.UI.Component
 #line 8 "/_/samples/Primitives/PortalDemo.nwui"
              Shown.Value
 #line hidden
-, () => new Portal {
+, () => 
+#line (10,14)-(10,19) 5 "/_/samples/Primitives/PortalDemo.nwui"
+new Portal {
+#line hidden
+
 #line 10 "/_/samples/Primitives/PortalDemo.nwui"
                     Target
 #line hidden

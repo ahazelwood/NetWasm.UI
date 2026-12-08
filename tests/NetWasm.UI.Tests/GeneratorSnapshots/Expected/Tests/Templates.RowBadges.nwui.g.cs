@@ -29,7 +29,11 @@ public partial class RowBadges : global::NetWasm.UI.Component
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/RowBadges.nwui"
                   entry.Id
 #line hidden
-, __nwT1, 1, (global::NetWasm.UI.TemplateRow __nwRow, Entry entry) => __nwRow.Instance.With(0, new Badge {
+, __nwT1, 1, (global::NetWasm.UI.TemplateRow __nwRow, Entry entry) => __nwRow.Instance.With(0, 
+#line (6,14)-(6,18) 5 "/_/tests/NetWasm.UI.Tests/Templates/RowBadges.nwui"
+new Badge {
+#line hidden
+
 #line 6 "/_/tests/NetWasm.UI.Tests/Templates/RowBadges.nwui"
                    Label
 #line hidden

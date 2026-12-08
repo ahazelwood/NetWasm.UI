@@ -20,7 +20,11 @@ public partial class SplatHost : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(1, new UiButton { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", "w-4"), global::NetWasm.UI.Html.Attr("aria-label", "Save"), global::NetWasm.UI.Html.Attr("data-x", ""), global::NetWasm.UI.Html.Attr("type", "submit"), global::NetWasm.UI.Html.On("click", 
+        return __nwT0.Clone().With(1, 
+#line (3,6)-(3,13) 5 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
+new UiButton {
+#line hidden
+ Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", "w-4"), global::NetWasm.UI.Html.Attr("aria-label", "Save"), global::NetWasm.UI.Html.Attr("data-x", ""), global::NetWasm.UI.Html.Attr("type", "submit"), global::NetWasm.UI.Html.On("click", 
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
                                                              () => Saves.Value++
 #line hidden
@@ -28,7 +32,11 @@ public partial class SplatHost : global::NetWasm.UI.Component
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
                                                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Save" }) }).With(2, new IconButton { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "ib"), global::NetWasm.UI.Html.Attr("class", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Save" }) }).With(2, 
+#line (4,6)-(4,15) 5 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
+new IconButton {
+#line hidden
+ Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "ib"), global::NetWasm.UI.Html.Attr("class", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
                                  Big.Value ? "big" : null
 #line hidden

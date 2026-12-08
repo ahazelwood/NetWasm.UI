@@ -1199,6 +1199,13 @@ internal sealed class TemplateEmitter
             sb.Append('(').Append(refName).Append(" = ");
         }
 
+        // The type name maps to the tag, so a C# error about it (no such component) points at the template rather than
+        // at the generated file. A span #line maps column 5 of the next line, after "new ", to the tag name.
+        var (tagLine, tagColumn) = lines.Position((el.Origin ?? el).TagStart);
+        sb.Append("\n#line (").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + 1).ToString(CultureInfo.InvariantCulture))
+            .Append(")-(").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + el.Tag.Length).ToString(CultureInfo.InvariantCulture))
+            .Append(") 5 \"").Append(path).Append("\"\n");
+        lineHidden = false;
         sb.Append("new ").Append(el.Tag).Append(typeArgs);
         var dot = el.Tag.LastIndexOf('.');
         if (injectedConstructors is not null && injectedConstructors.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var parameters))
@@ -1213,6 +1220,7 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append(" {");
+        Hidden();
         var any = false;
         var html = new List<TAttribute>();
         foreach (var a in el.Attributes)

@@ -22,7 +22,11 @@ public partial class ComponentsDemo : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, new Card {
+        return __nwT0.Clone().With(0, 
+#line (3,6)-(3,9) 5 "/_/site/Demos/ComponentsDemo.nwui"
+new Card {
+#line hidden
+
 #line 3 "/_/site/Demos/ComponentsDemo.nwui"
           Title
 #line hidden
@@ -38,7 +42,11 @@ public partial class ComponentsDemo : global::NetWasm.UI.Component
 #line 7 "/_/site/Demos/ComponentsDemo.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(1, new Stepper {
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(1, 
+#line (8,14)-(8,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
+new Stepper {
+#line hidden
+
 #line 8 "/_/site/Demos/ComponentsDemo.nwui"
                      Label
 #line hidden
@@ -58,7 +66,11 @@ public partial class ComponentsDemo : global::NetWasm.UI.Component
 #line 8 "/_/site/Demos/ComponentsDemo.nwui"
                                                            6
 #line hidden
-) }).With(2, new Stepper {
+) }).With(2, 
+#line (9,14)-(9,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
+new Stepper {
+#line hidden
+
 #line 9 "/_/site/Demos/ComponentsDemo.nwui"
                      Label
 #line hidden
@@ -78,7 +90,11 @@ public partial class ComponentsDemo : global::NetWasm.UI.Component
 #line 9 "/_/site/Demos/ComponentsDemo.nwui"
                                                        4
 #line hidden
-) }).With(3, new Stepper {
+) }).With(3, 
+#line (10,14)-(10,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
+new Stepper {
+#line hidden
+
 #line 10 "/_/site/Demos/ComponentsDemo.nwui"
                      Label
 #line hidden

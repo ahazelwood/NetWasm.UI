@@ -24,7 +24,11 @@ public partial class InteropPage : global::NetWasm.UI.Component
 #line 4 "/_/samples/Interop/InteropPage.nwui"
          visible.Value
 #line hidden
-, () => new Meter {
+, () => 
+#line (5,10)-(5,14) 5 "/_/samples/Interop/InteropPage.nwui"
+new Meter {
+#line hidden
+
 #line 5 "/_/samples/Interop/InteropPage.nwui"
                Level
 #line hidden

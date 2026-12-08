@@ -19,7 +19,11 @@ public partial class IconButton : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return new AppButton {
+        return 
+#line (2,2)-(2,10) 5 "/_/site/Demos/IconButton.nwui"
+new AppButton {
+#line hidden
+
 #line 2 "/_/site/Demos/IconButton.nwui"
            Variant
 #line hidden

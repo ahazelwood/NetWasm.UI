@@ -69,7 +69,11 @@ public partial class Dashboard : global::NetWasm.UI.Component
 #line 21 "/_/tests/NetWasm.UI.Tests/Templates/Dashboard.nwui"
                  tag
 #line hidden
-);  })).With(5, new Badge {
+);  })).With(5, 
+#line (24,6)-(24,10) 5 "/_/tests/NetWasm.UI.Tests/Templates/Dashboard.nwui"
+new Badge {
+#line hidden
+
 #line 24 "/_/tests/NetWasm.UI.Tests/Templates/Dashboard.nwui"
            Label
 #line hidden

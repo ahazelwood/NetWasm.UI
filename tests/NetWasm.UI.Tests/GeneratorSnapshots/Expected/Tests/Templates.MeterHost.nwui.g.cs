@@ -20,7 +20,11 @@ public partial class MeterHost : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, new Meter {
+        return __nwT0.Clone().With(0, 
+#line (3,6)-(3,10) 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
+new Meter {
+#line hidden
+
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
            Level
 #line hidden
@@ -36,11 +40,19 @@ public partial class MeterHost : global::NetWasm.UI.Component
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
                                            name.Value
 #line hidden
-) }) ?? "")) }, new Meter {
+) }) ?? "")) }, 
+#line (4,6)-(4,10) 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
+new Meter {
+#line hidden
+
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
            Label
 #line hidden
- = "fixed" }, new Chip {
+ = "fixed" }, 
+#line (5,6)-(5,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
+new Chip {
+#line hidden
+
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
           Caption
 #line hidden
@@ -48,11 +60,19 @@ public partial class MeterHost : global::NetWasm.UI.Component
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
                     name.Value
 #line hidden
-) }, new Chip {
+) }, 
+#line (6,6)-(6,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
+new Chip {
+#line hidden
+
 #line 6 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
           Caption
 #line hidden
- = "literal" }, new Badge {
+ = "literal" }, 
+#line (7,6)-(7,10) 5 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
+new Badge {
+#line hidden
+
 #line 7 "/_/tests/NetWasm.UI.Tests/Templates/MeterHost.nwui"
            Label
 #line hidden
