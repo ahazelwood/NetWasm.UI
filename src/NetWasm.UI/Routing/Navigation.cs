@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using NetWasm.UI.Reactive;
+
+namespace NetWasm.UI.Routing;
+
+/// <summary>How a navigation started. The names follow the browser's Navigation API.</summary>
+public enum NavigationKind
+{
+    /// <summary><see cref="Router.Navigate(string, bool)"/> or a <c>Link</c> click: adds a history entry.</summary>
+    Push,
+
+    /// <summary><see cref="Router.Navigate(string, bool)"/> with <c>replace: true</c>: replaces the current history entry.</summary>
+    Replace,
+
+    /// <summary>The browser's back or forward button. The URL has already changed; a refusal puts it back.</summary>
+    Traverse = 3,     // 2 is kept for Reload, which follows the Navigation API's order
+}
+
+/// <summary>A navigation that guards can allow, refuse or redirect. Paths are app paths, with query and hash.</summary>
+public sealed class NavigationRequest
+{
+    private IReadOnlyList<RouteMatch>? toMatch;
+    private CancellationTokenSource? cts;
+    private Action? cancel;
+    private bool cancelled;
+
+    internal NavigationRequest(string from, string to, NavigationKind kind)
+    {
+        From = from;
+        To = to;
+        Kind = kind;
+    }
+
+    /// <summary>
+    /// Cancelled when a newer navigation replaces this one, for an async guard to stop waiting (to close its
+    /// dialog, say). Created on first read, so apps whose guards never read it don't include the code behind it.
+    /// </summary>
+    public CancellationToken CancellationToken
+    {
+        get
+        {
+            if (cts is null)
+            {
+                cts = new CancellationTokenSource();
+                cancel = cts.Cancel;
+                if (cancelled)
+                {
+                    cts.Cancel();
+                }
+            }
+
+            return cts.Token;
+        }
+    }
+
+    internal void Cancel()
+    {
+        cancelled = true;
+        cancel?.Invoke();
+    }
+
+    /// <summary>
+    /// The routes <see cref="To"/> matches, outermost first, with their <see cref="Route.Meta"/>, so a guard can check
+    /// an access rule before the page is built. Complete for routes declared with <c>children:</c>; a layout's own
+    /// <see cref="Routes"/> is followed only while that layout is shown. Empty when nothing matches.
+    /// </summary>
+    public IReadOnlyList<RouteMatch> ToMatch => toMatch ??= Router.Current?.MatchOf(To) ?? Array.Empty<RouteMatch>();
+
+    /// <summary>The current path.</summary>
+    public string From { get; }
+
+    /// <summary>The path the navigation goes to.</summary>
+    public string To { get; }
+
+    public NavigationKind Kind { get; }
+
+    internal string? RedirectTo { get; private set; }
+
+    /// <summary>
+    /// Drops this navigation and goes to <paramref name="to"/> instead, once the guard returns. The remaining
+    /// guards don't run, and the guard's return value is ignored. The new navigation runs the guards again.
+    /// It adds a history entry if this one would have (<see cref="NavigationKind.Push"/>), and replaces the
+    /// current entry otherwise. After 20 redirects in a row, the navigation is dropped and reported to <see cref="App.OnError"/>.
+    /// </summary>
+    public void Redirect(string to) => RedirectTo = to;
+}
+
+/// <summary>
+/// Runs navigations through guards and redirects for one <see cref="Router"/>. Created by the first guard, so an
+/// app that uses none doesn't include this code.
+/// </summary>
+internal sealed class NavigationPipeline
+{
+    private readonly Router router;
+    private readonly IHistory history;
+    /// <summary>The most redirects in a row before a navigation is dropped as a loop.</summary>
+    internal const int MaxRedirects = 20;
+
+    private readonly List<Entry> entries = new();
+    private Run? pending;
+    private int position;
+
+    public NavigationPipeline(Router router, IHistory history)
+    {
+        this.router = router;
+        this.history = history;
+        position = ReadPosition();
+    }
+
+    public IDisposable Add(Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
+    {
+        var entry = new Entry(this, guard, page);
+        entries.Add(entry);
+        Scope.Current?.Register(entry);
+        return entry;
+    }
+
+    /// <summary>
+    /// Starts a navigation: runs the guards that apply, then commits it unless one refuses or redirects, or a
+    /// newer one starts. The result says whether it was committed.
+    /// </summary>
+    public ValueTask<bool> Start(string to, NavigationKind kind) => StartChain(to, kind, 0, false);
+
+    private ValueTask<bool> StartChain(string to, NavigationKind kind, int hops, bool traversed)
+    {
+        var from = router.PeekPath();
+        Cancel();
+        if (to == from)
+        {
+            // A link to the current page, or the browser putting back the URL after a refusal.
+            position = ReadPosition();
+            return new ValueTask<bool>(true);
+        }
+
+        var run = new Run(new NavigationRequest(from, to, kind))
+        {
+            Hops = hops,
+            Traversed = traversed || kind == NavigationKind.Traverse,
+        };
+
+        // Leave guards of the pages this navigation disposes, newest (innermost) first, then the app-wide guards.
+        for (var i = entries.Count - 1; i >= 0; i--)
+        {
+            if (entries[i].Page is { } page && entries[i].Shown && Leaves(page, run))
+            {
+                run.Guards.Add(entries[i].Guard);
+            }
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry.Page is null)
+            {
+                run.Guards.Add(entry.Guard);
+            }
+        }
+
+        pending = run;
+        var done = Continue(run, 0);
+        return done is { } committed ? new ValueTask<bool>(committed) : new ValueTask<bool>(run.Done!.Task);
+    }
+
+    private void Cancel()
+    {
+        var run = pending;
+        pending = null;
+        if (run is not null)
+        {
+            run.Request.Cancel();
+            run.Done?.TrySetResult(false);
+        }
+    }
+
+    /// <summary>Runs the guards from <paramref name="index"/>. Returns whether it committed, or null while a guard is pending.</summary>
+    private bool? Continue(Run run, int index)
+    {
+        var request = run.Request;
+        for (var i = index; i < run.Guards.Count; i++)
+        {
+            ValueTask<bool> result;
+            bool allowed;
+            try
+            {
+                result = run.Guards[i](request);
+                if (!result.IsCompleted && request.RedirectTo is null)
+                {
+                    run.Done ??= new TaskCompletionSource<bool>();
+                    _ = Wait(result, run, i);
+                    return null;
+                }
+
+                allowed = request.RedirectTo is not null || result.Result;
+            }
+            catch
+            {
+                Finish(run, false);
+                throw;
+            }
+
+            if (request.RedirectTo is not null)
+            {
+                Redirect(run);
+                return false;
+            }
+
+            if (!allowed)
+            {
+                Refuse(run);
+                return false;
+            }
+        }
+
+        if (pending != run || Router.Current != router)
+        {
+            return false;
+        }
+
+        pending = null;
+        router.Commit(request);
+        position = ReadPosition();
+        run.Done?.TrySetResult(true);
+        return true;
+    }
+
+    private async Task Wait(ValueTask<bool> result, Run run, int index)
+    {
+        bool allowed;
+        try
+        {
+            allowed = await result;
+        }
+        catch (Exception ex)
+        {
+            if (pending == run)
+            {
+                Finish(run, false);
+                if (!(ex is OperationCanceledException))
+                {
+                    ErrorHandling.Report(ex, null);
+                }
+            }
+
+            return;
+        }
+
+        if (pending != run)
+        {
+            return; // A newer navigation started, or the browser moved on.
+        }
+
+        if (run.Request.RedirectTo is not null)
+        {
+            Scheduler.Batch(() => Redirect(run));
+        }
+        else if (!allowed)
+        {
+            Scheduler.Batch(() => Refuse(run));
+        }
+        else
+        {
+            Scheduler.Batch(() => Continue(run, index + 1));
+        }
+    }
+
+    private void Finish(Run run, bool committed)
+    {
+        if (pending == run)
+        {
+            pending = null;
+        }
+
+        run.Done?.TrySetResult(committed);
+    }
+
+    private void Refuse(Run run)
+    {
+        if (pending != run)
+        {
+            return;
+        }
+
+        Finish(run, false);
+        if (run.Request.Kind == NavigationKind.Traverse)
+        {
+            Restore(run.Request);
+        }
+    }
+
+    private void Redirect(Run run)
+    {
+        if (pending != run)
+        {
+            return;
+        }
+
+        Finish(run, false);
+        var request = run.Request;
+        var to = request.RedirectTo!;
+        if (request.Kind == NavigationKind.Traverse && to == request.From)
+        {
+            Restore(request); // Redirected to where we were: same as a refusal.
+            return;
+        }
+
+        if (run.Hops >= MaxRedirects)
+        {
+            // Guards that keep redirecting (A to B to A…) would never end, and with synchronous guards each hop
+            // nests deeper in the stack. Stop, stay where the app is, and report it.
+            if (run.Traversed)
+            {
+                Restore(request);
+            }
+
+            // Plain concatenation: formatting the count would pull number formatting into every app with guards.
+            ErrorHandling.Report(new InvalidOperationException(
+                "Navigation guards kept redirecting (20 times in a row, last to '" + to + "'); the navigation was dropped."), null);
+            return;
+        }
+
+        _ = StartChain(to, request.Kind == NavigationKind.Push ? NavigationKind.Push : NavigationKind.Replace, run.Hops + 1, run.Traversed);
+    }
+
+    /// <summary>
+    /// The browser already shows the URL a refused back or forward step went to: step back to the entry we came
+    /// from, or replace the URL if the history can't tell where that is. The popstate this causes lands on the
+    /// current path and is ignored.
+    /// </summary>
+    private void Restore(NavigationRequest request)
+    {
+        var now = ReadPosition();
+        if (position >= 0 && now >= 0 && now != position && history is IBrowserHistory h)
+        {
+            h.Go(position - now);
+        }
+        else
+        {
+            history.Navigate(router.Href(request.From), replace: true);
+        }
+    }
+
+    private int ReadPosition() => history is IBrowserHistory h ? h.Position : -1;
+
+    /// <summary>True when <paramref name="run"/> disposes the page shown by <paramref name="level"/>.</summary>
+    private static bool Leaves(RouteOutlet level, Run run) => NestedInput(level, run.Request.To) is null;
+
+    /// <summary>
+    /// The path the Routes nested in the page shown by <paramref name="level"/> would match if the app were at
+    /// <paramref name="target"/>, or null when that navigation would replace the page.
+    /// </summary>
+    private static string? NestedInput(RouteOutlet level, string target)
+    {
+        var input = level.Outer is null ? target : NestedInput(level.Outer, target);
+        if (input is null)
+        {
+            return null;
+        }
+
+        var route = level.MatchPath(input, out var parameters, out var rest);
+        if (route != level.ShownRoute || (route is not null && !parameters.SameAs(level.ShownParams!)))
+        {
+            return null;
+        }
+
+        return level.ShowsPrefix ? rest : input;
+    }
+
+    private sealed class Run
+    {
+        public Run(NavigationRequest request) => Request = request;
+
+        public NavigationRequest Request { get; }
+
+        public List<Func<NavigationRequest, ValueTask<bool>>> Guards { get; } = new();
+
+        /// <summary>How many redirects led to this navigation.</summary>
+        public int Hops { get; init; }
+
+        /// <summary>True when the chain started with back or forward, so the browser's URL has already moved.</summary>
+        public bool Traversed { get; init; }
+
+        /// <summary>Created when a guard answers later, for <see cref="Start"/>'s result.</summary>
+        public TaskCompletionSource<bool>? Done { get; set; }
+    }
+
+    private sealed class Entry : IDisposable
+    {
+        private NavigationPipeline? owner;
+
+        public Entry(NavigationPipeline owner, Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
+        {
+            this.owner = owner;
+            Guard = guard;
+            Page = page;
+            PageScope = page?.pageScope;
+        }
+
+        /// <summary>The page the guard was added in; once that page is replaced, the guard doesn't ask.</summary>
+        public Scope? PageScope { get; }
+
+        public bool Shown => Page!.pageScope == PageScope;
+
+        public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
+
+        public RouteOutlet? Page { get; }
+
+        public void Dispose()
+        {
+            owner?.entries.Remove(this);
+            owner = null;
+        }
+    }
+}

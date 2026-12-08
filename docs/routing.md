@@ -127,6 +127,79 @@ Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
 - A navigation to a new page scrolls to the top, unless the path has a `#fragment`. Back and
   forward leave the scroll position to the browser.
 
+## Navigation guards
+
+Guards run before a navigation and can allow it, refuse it or send it elsewhere:
+
+```csharp
+// App-wide, for example an access check:
+Router.Current!.BeforeNavigate(nav =>
+{
+    if (!auth.IsSignedIn && nav.To != "/login")
+    {
+        nav.Redirect("/login");
+    }
+
+    return new(true);
+});
+
+// Per page, while building it:
+Router.Current!.BeforeLeave(async nav =>
+    !form.IsDirty || await dialog.Confirm("Discard your changes?", nav.CancellationToken));
+```
+
+- `nav` has `From`, `To` (app paths with query and hash) and `Kind`: `Push`, `Replace` or
+  `Traverse` (the back and forward buttons), as in the browser's Navigation API.
+- `BeforeLeave` runs only when the navigation disposes the page built by the nearest `Routes`.
+  A change of a child route under a layout runs the child page's guard, not the layout's, and a
+  change of the query alone runs none.
+- **Order:** leave guards first, innermost page first, then app-wide guards in the order they were
+  added. The first `false` stops the rest.
+- **Redirect:** `nav.Redirect(path)` drops the navigation and starts a new one, which runs the guards
+  again. It pushes a history entry if the original would have, and replaces the entry otherwise.
+  After 20 redirects in a row (guards that send each other back and forth), the navigation is dropped,
+  the app stays where it is, and an error goes to `App.OnError`.
+- **Synchronous when possible:** when every guard returns a completed `ValueTask`, the navigation
+  happens at once. Otherwise it happens when the last guard answers. A newer navigation cancels the
+  `nav.CancellationToken` of one that is waiting, and the older answer is ignored. Read the token only
+  in guards that need it: it is created on first read, and apps that never read it are smaller.
+- **Back and forward:** the browser has already changed the URL. If a guard refuses, the router
+  steps back to the entry it came from, so the history stays intact.
+- **`NavigateAsync`** tells whether a navigation happened: `true` once it's done, `false` when a guard
+  refused or redirected it, a newer navigation replaced it, or a guard threw.
+- **`nav.ToMatch`** lists the routes the target matches, outermost first, with their `Meta`, before
+  any page is built, so an access rule can redirect:
+
+  ```csharp
+  router.BeforeNavigate(nav =>
+  {
+      foreach (var m in nav.ToMatch)
+      {
+          if (m.Route.Meta is Access a && !user.Has(a.Role)) nav.Redirect("/login");
+      }
+
+      return new(true);
+  });
+  ```
+
+  Declared `children:` are known before their layout is built; a layout's own `Routes` is followed
+  only while that layout is shown.
+- A custom history passed to `createDomHost({ history })` may offer `position()` and `go(delta)`;
+  without them a refused back or forward step gets the old URL back with a replace.
+- A guard added while building is removed with its component. Both methods also return an
+  `IDisposable`. A guard that throws cancels the navigation.
+
+## Warning before the tab closes
+
+`BeforeLeave` covers navigations inside the app. For closing or reloading the tab, the browser shows
+its own prompt:
+
+```csharp
+Router.Current!.BeforeUnload(() => form.IsDirty);   // reactive: follows the signals it reads
+```
+
+It's removed with the component that added it, or when the returned `IDisposable` is disposed.
+
 ## Titles and meta
 
 ```csharp
