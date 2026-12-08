@@ -84,7 +84,8 @@ needs `Effect` except for side effects (storage, timers, logging).
 Inside an effect, `OnCleanup(() => …)` runs before the next run and when the effect is disposed.
 
 To read a signal inside an effect without subscribing to it, use `Peek()` instead of `Value`
-(`Signal<T>` and `Field<T>` have it). The effect then doesn't re-run when that signal changes:
+(`Signal<T>`, `Computed<T>`, `Field<T>` and any `IReadOnlySignal<T>` have it). The effect then doesn't
+re-run when that value changes. A `Computed` that is out of date is brought up to date first:
 
 ```csharp
 new Effect(() => Console.WriteLine("count is " + count.Value.ToString() + ", step " + step.Peek().ToString()));
