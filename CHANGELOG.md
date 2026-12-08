@@ -70,6 +70,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   nested 20 deep took about 30 s to build. The generated code now picks the `Content[]`
   constructor itself, so compile time grows linearly with nesting. Generated code changes, but
   it calls the same constructors as before (#114).
+- A template nested about 1,100 levels deep overflowed the stack and took the compiler down. The
+  generator now limits nesting and reports `NWUI002` at the element or block that goes over, with
+  "split it into components":
+  - `@if`/`else`/`@foreach` blocks, components and `<template>` (slots included) may nest 64 levels
+    deep: `Blocks and components are nested more than 64 levels deep (counting @if, @foreach,
+    components and <template>); split it into components.` Deeper nesting already failed in the C#
+    compiler (CS8078, or a stack overflow from about 170 `@if` blocks).
+  - Everything, plain HTML and SVG elements included, may nest 256 levels deep: `Markup is nested
+    more than 256 levels deep; split it into components.` Pasted HTML and exported SVG with deeply
+    nested `<div>` or `<g>` count only towards this limit.
+  - On a build host whose compiler thread has too small a stack even for that, the error is
+    `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
 
 ## [0.20.0] - 2026-12-07
 
