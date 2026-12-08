@@ -67,6 +67,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   is empty or a `.` or `..` segment, which browsers would resolve to another path. Debug builds
   warn in the console when `PathFor` has to guess a route's parents. See "Route names" in
   docs/routing.md (#109).
+- Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
+  `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
+  that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
+  (`ValueTask<bool>`), and a newer navigation cancels `nav.CancellationToken`. `nav.ToMatch`
+  lists the target's routes with their `Meta` before any page is built. A refused back or forward
+  step is undone with `history.go`, so the history stays intact. After 20 redirects in a row the
+  navigation is dropped and reported to `App.OnError`. `Router.NavigateAsync`
+  tells whether a navigation happened. Without guards, navigation runs the same code as before.
+- `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
+  returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
 
 ### Changed
 
@@ -80,6 +90,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the URL lost its focus on every keystroke. `RouteParams.SameAs` no longer compares the query,
   and `RouteParams.Query` keeps the query the page was built with. A page that should follow the
   query reads `Router.Query` instead (#109).
+- History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
+  `null`, so a back or forward step a guard refuses can be undone exactly. An app that calls
+  `pushState` itself keeps working; a refused step over such an entry gets the old URL back with
+  a replace (#109).
 
 ### Fixed
 

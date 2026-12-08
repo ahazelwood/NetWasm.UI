@@ -6,7 +6,7 @@ namespace Routing;
 
 /// <summary>
 /// A small app for the router's browser tests: route titles (also in prerendered pages), meta and
-/// <see cref="Router.Match"/>, with a layout and a sidebar beside the main area.
+/// <see cref="Router.Match"/>, with a layout and a sidebar beside the main area, and guards (<see cref="Editor"/>).
 /// </summary>
 public sealed class AppRoot : Component
 {
@@ -19,12 +19,20 @@ public sealed class AppRoot : Component
                     NavLink("/", "active", Id("nav-home"), "Home"),
                     NavLink("/about", "active", Id("nav-about"), "About"),
                     NavLink("/docs/intro", "active", Id("nav-intro"), "Intro"),
-                    NavLink("/docs/api", "active", Id("nav-api"), "API"))),
+                    NavLink("/docs/api", "active", Id("nav-api"), "API"),
+                    NavLink("/edit", "active", Id("nav-edit"), "Editor"))),
             Main(Routes(
                 () => H1(Id("page"), "Not found"),
                 Route("/", () => H1(Id("page"), "Home"), title: "Routing", meta: Public),
                 Route("/about", () => H1(Id("page"), "About"), title: "About", meta: Public),
-                Route("/docs/*", Docs, title: "Docs"))),
+                Route("/docs/*", Docs, title: "Docs"),
+                Route("/edit", () => Editor.Page(
+                    "Editor",
+                    Link("/edit/done", Id("guard-link"), "Done"),
+                    " ",
+                    Button(Id("guard-query"), Type("button"), OnClick(Editor.NextQuery), "Next query"),
+                    Span(Id("guard-n"), Text(() => Router.Current!.Query.Value["n"].ToString()))), title: "Editor"),
+                Route("/edit/done", () => Editor.Page("Done"), title: "Done"))),
             El("aside", Routes(
                 Route("/docs/*", () => P(Id("side"), "Docs help")),
                 Route("/*", () => P(Id("side"), "Help")))),

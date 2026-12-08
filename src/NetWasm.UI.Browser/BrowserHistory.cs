@@ -21,6 +21,15 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     [JSImport("setTitle", Module)]
     private static extern void SetTitleJs(string title);
 
+    [JSImport("historyPosition", Module)]
+    private static extern int PositionJs();
+
+    [JSImport("historyGo", Module)]
+    private static extern void GoJs(int delta);
+
+    [JSImport("setUnloadWarning", Module)]
+    private static extern void SetUnloadWarningJs(bool on);
+
     [JSImport("basePath", Module)]
     private static extern string BasePathJs();
 
@@ -58,6 +67,12 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     public void Navigate(string path, bool replace) => NavigateJs(path, replace);
 
     void IBrowserHistory.SetTitle(string title) => SetTitleJs(title);
+
+    int IBrowserHistory.Position => PositionJs();
+
+    void IBrowserHistory.Go(int delta) => GoJs(delta);
+
+    void IBrowserHistory.SetUnloadWarning(bool on) => SetUnloadWarningJs(on);
 
     private static void OnPopState(string path) => instance?.Raise(path);
 }

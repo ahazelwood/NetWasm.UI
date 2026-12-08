@@ -419,6 +419,10 @@ function createPrerenderHost({ path, base }) {
     onPopState() { return { dispose() {} }; },
     // A route title becomes the prerendered page's <title>.
     setTitle(title) { globalThis.document.title = title; },
+    // Guards and the unload warning have no meaning without a browser.
+    historyPosition: () => 0,
+    historyGo() {},
+    setUnloadWarning() {},
     basePath: () => base,
     devState: () => "",
     devConnect() { return { dispose() {} }; },
