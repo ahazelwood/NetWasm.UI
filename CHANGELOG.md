@@ -6,6 +6,13 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- NwUi.Primitives: `FocusScope.ReturnFocus` (`Func<Element?>`) names the element to give focus back
+  to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
+  button, so a scope opened by a click lost focus on close there. It wins over the element focused
+  before; when it is not set or returns null, focus goes back to that element as before.
+
 ### Changed
 
 - samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an

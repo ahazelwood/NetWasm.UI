@@ -458,7 +458,7 @@ non-modal panel, comboboxes and data tables.
 | Code that runs after the DOM is up to date | `OnMount`, or an event handler | [Lifecycle](reactivity.md#lifecycle) |
 | Delays (tooltip open delay, hover intent) and ignoring touch | `After(ms, action)` (dispose to cancel), `e.PointerType` | [Timers](reactivity.md#timers) |
 | Moving focus into a panel | `element.FocusFirst()`, `FocusLast()` | [Focus](components.md#building-component-libraries) |
-| Giving focus back | `ActiveElementId()`, then `Html.Focus(id)` on close | |
+| Giving focus back | `ActiveElementId()`, then `Html.Focus(id)` on close; in Safari a clicked button is not focused, so also remember the trigger and `Focus()` it | [A focus scope](#example-a-focus-scope) |
 | Reading layout | `GetRect()`, `Viewport()`, `OnResize(element, …)` | [DOM reads](components.md#building-component-libraries) |
 | Escaping `overflow: hidden` | `Portal(target, …)` | [Portal](components.md#building-component-libraries) |
 | Content that animates out | `When(…).AnimateExit()`, `@if (…) animate-exit` | [Exit animations](components.md#exit-animations) |
@@ -599,13 +599,30 @@ OnMount(() =>
     previous = ActiveElementId();   // who had focus before
     content.FocusFirst();           // move it into the panel
 });
-OnCleanup(() => Html.Focus(previous));   // give it back when the panel goes away
+OnCleanup(() =>                     // give it back when the panel goes away
+{
+    if (ReturnFocus?.Invoke() is { } target) target.Focus();
+    else Html.Focus(previous);
+});
 
 // Two invisible sentinels around the content send Tab round to the other end,
 // and a focusin outside the panel pulls focus back in.
 var root = Div(Style("display:contents"),
     Sentinel(() => content.FocusLast()), content, Sentinel(() => content.FocusFirst()));
 OnDocument("focusin", e => { if (!e.Inside) content.FocusFirst(); }, within: root);
+```
+
+Safari (WebKit) does not focus a button when it is clicked, so a scope opened by a click finds
+`body` focused and has nothing to give focus back to. Pass the element that opened it as
+`ReturnFocus`; it wins over the element focused before, and when it returns null that element is
+used again. `Dialog`, `Popover`, `Menu` and `Select` give focus back to their trigger the same way.
+
+```razor
+<button type="button" @ref="opener" @onclick="() => open.Value = true">Open panel</button>
+@if (open.Value)
+{
+    <FocusScope Trap="@true" ReturnFocus="@(() => opener)">…</FocusScope>
+}
 ```
 
 `RovingFocus.Move(key, from, count, vertical, rtl, isDisabled, loop)` in the same folder is the
