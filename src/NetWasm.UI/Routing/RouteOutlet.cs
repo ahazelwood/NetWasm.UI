@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using NetWasm.UI.Dom;
+using NetWasm.UI.Reactive;
+
+namespace NetWasm.UI.Routing;
+
+/// <summary>
+/// The page lifecycle behind <see cref="Routes"/>: it matches the path against a table of routes and shows the
+/// matched page in its own scope. Derive from it to build your own outlet; each step is a method you can override.
+/// </summary>
+/// <remarks>
+/// <para>The steps, in order, when the matched route or its parameters change:</para>
+/// <list type="number">
+/// <item><see cref="GetRoutes"/> and <see cref="Match"/> find the route.</item>
+/// <item>The shown page is taken out with <see cref="RemovePage"/> and its scope is disposed.</item>
+/// <item><see cref="BuildPage"/> builds the new page in a fresh scope and <see cref="InsertPage"/> adds it to the DOM.</item>
+/// </list>
+/// <para>Nesting works the same for any outlet: an outlet built in the page of a prefix route
+/// (<c>/settings/*</c>) matches the rest of the path.</para>
+/// <para>An outlet is shown in one place at a time. Once that place is gone, it can be shown again, and starts afresh.</para>
+/// </remarks>
+public abstract class RouteOutlet : Fragment
+{
+    // Set on each page's scope to the outlet that built it, so nested outlets can find the level around them.
+    internal static readonly object PageKey = new();
+
+    private Router? router;
+    private Scope? owner;
+    private IReadOnlySignal<string>? outer;
+    private Signal<string>? remainder;
+    private Scope? pageScope;
+    private Node? page;
+    private Anchor? anchor;
+    private string shownRest = string.Empty;
+    private bool hasShown;
+
+    /// <summary>The outlet whose page this one is nested in, or null at the top level. Set when this outlet is rendered.</summary>
+    public RouteOutlet? Outer { get; private set; }
+
+    /// <summary>The matched route, or null when no route matches (the not-found page).</summary>
+    public Route? ShownRoute { get; private set; }
+
+    /// <summary>The matched route's parameters, or null before the first match.</summary>
+    public RouteParams? ShownParams { get; private set; }
+
+    /// <summary>The page shown now, or null.</summary>
+    public Node? Page => page;
+
+    /// <summary>
+    /// The routes to match. Called inside an effect: signals read here are tracked, and the path is matched again
+    /// when they change.
+    /// </summary>
+    protected internal abstract IReadOnlyList<Route> GetRoutes();
+
+    /// <summary>The route in <paramref name="routes"/> that shows <paramref name="path"/>, or null. The first match by default.</summary>
+    /// <param name="routes">The table from <see cref="GetRoutes"/>.</param>
+    /// <param name="path">The path, relative to the prefix route around this outlet, if any.</param>
+    /// <param name="parameters">The matched route's parameters.</param>
+    /// <param name="rest">For a prefix route, the rest of the path, which nested outlets match.</param>
+    protected internal virtual Route? Match(IReadOnlyList<Route> routes, string path, out RouteParams parameters, out string rest) =>
+        FirstMatch(routes, path, out parameters, out rest);
+
+    /// <summary>Builds the page for <paramref name="route"/>, in the page's own scope. Returns null to show nothing.</summary>
+    /// <param name="route">The matched route, or null when no route matches.</param>
+    /// <param name="parameters">The route's parameters.</param>
+    protected internal virtual Node? BuildPage(Route? route, RouteParams parameters) => route?.Render(parameters);
+
+    /// <summary>Adds a built page to the DOM. By default, at this outlet's place. An override can start an enter animation here.</summary>
+    protected internal virtual void InsertPage(Node page) => Renderer.InsertBefore(anchor!.Id, page.Id);
+
+    /// <summary>
+    /// Takes the shown page out of the DOM. The page's scope is disposed as soon as this returns, which releases the
+    /// page, so take it out before returning and don't keep it: an exit animation isn't possible here.
+    /// </summary>
+    protected internal virtual void RemovePage(Node page) => page.Remove();
+
+    /// <summary>The first route in <paramref name="routes"/> matching <paramref name="path"/>, or null.</summary>
+    internal static Route? FirstMatch(IReadOnlyList<Route> routes, string path, out RouteParams parameters, out string rest)
+    {
+        for (var i = 0; i < routes.Count; i++)
+        {
+            if (routes[i].Pattern.TryMatch(path, out parameters, out rest))
+            {
+                return routes[i];
+            }
+        }
+
+        parameters = RouteParams.Empty;
+        rest = string.Empty;
+        return null;
+    }
+
+    protected sealed override void Apply(Element parent)
+    {
+        router = Router.Current ?? throw new InvalidOperationException("Router.Install(history) must be called before rendering Routes.");
+        if (anchor is not null && owner is { IsDisposed: false })
+        {
+            throw new InvalidOperationException("This route outlet is shown elsewhere; create one for each place.");
+        }
+
+        // Shown again after the place it was shown in went: that place's scope took the page, the page's scope and
+        // the effect with it, so start afresh rather than keep a page that has been released.
+        owner = Scope.Current;
+        Outer = null;
+        outer = null;
+        remainder = null;
+        pageScope = null;
+        page = null;
+        shownRest = string.Empty;
+        hasShown = false;
+        ShownRoute = null;
+        ShownParams = null;
+        if (owner is not null && owner.TryGetContext(PageKey, out var found))
+        {
+            // Nested outlets read the rest of a prefix route, or the same path as the outlet around them.
+            Outer = (RouteOutlet)found!;
+            outer = Outer.remainder ?? Outer.outer;
+        }
+
+        anchor = new Anchor();
+        Renderer.AppendChild(parent.Id, anchor.Id);
+
+        _ = new Effect(Sync);
+    }
+
+    private void Sync()
+    {
+        var path = outer is null ? router!.Path.Value : outer.Value;
+        var route = Match(GetRoutes(), path, out var parameters, out var rest);
+        shownRest = rest;
+
+        if (hasShown && route == ShownRoute && (route is null || parameters.SameAs(ShownParams!)))
+        {
+            if (remainder is not null)
+            {
+                remainder.Value = rest;
+            }
+
+            return;
+        }
+
+        hasShown = true;
+        ShownRoute = route;
+        ShownParams = parameters;
+        Tracker.Untracked(Show);
+    }
+
+    private void Show()
+    {
+        if (page is not null)
+        {
+            RemovePage(page);
+            pageScope!.Dispose();
+        }
+
+        page = null;
+        var route = ShownRoute;
+        var parameters = ShownParams!;
+        pageScope = new Scope(owner);
+        remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
+        pageScope.SetContext(PageKey, this);
+
+        page = pageScope.Run(() => BuildPage(route, parameters));
+        if (page is null)
+        {
+            pageScope.Dispose();
+            pageScope = null;
+            return;
+        }
+
+        InsertPage(page);
+    }
+}
