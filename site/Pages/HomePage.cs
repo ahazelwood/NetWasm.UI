@@ -64,6 +64,7 @@ public sealed class HomePage : Component
             Features(),
             Speed(),
             Packages(),
+            Showcase(),
             GetStarted());
     }
 
@@ -223,6 +224,43 @@ public sealed class HomePage : Component
 
     private static Node Package(string id, string text) =>
         Tr(Td(AppRoot.External("https://www.nuget.org/packages/" + id, Html.Code(id))), Td(text));
+
+    private static Node Showcase() =>
+        Section(
+            Class("section section-alt"),
+            Div(
+                Class("container"),
+                SectionHead(
+                    "Built with NetWasm.UI",
+                    "Component libraries and apps from the community.",
+                    "People are building components on NetWasm.UI and putting its performance to the test. Built something? Open a pull request and add it to the README."),
+                Div(
+                    Class("features"),
+                    ShowcaseItem(
+                        "Dnet.NetWasm",
+                        "The Datalnet component library, with Dnet.Blazor's look, tokens and themes ported natively to signals, including the BlgGrid data grid.",
+                        "https://github.com/ValdtechSSO/DnetNetWasmUI",
+                        "https://www.datalnet.com/netwasm/BlGrid?theme=liquid-glass&lang=en"),
+                    ShowcaseItem(
+                        "BlaizioNw",
+                        "77 components, a chart for 10 million points, a data grid for 1 million rows and a scheduler.",
+                        "https://github.com/james-j-li/blaizio-netwasm",
+                        "https://james-j-li.github.io/blaizio-netwasm/"),
+                    ShowcaseItem(
+                        "NetWasm.UI.Magic",
+                        "A NetWasm.UI client hosted in ASP.NET Core that calls the server with MagicOnion over gRPC-Web and MessagePack.",
+                        "https://github.com/matengo/NetWasm.UI.Magic",
+                        null))));
+
+    private static Node ShowcaseItem(string title, string text, string repo, string? demo) =>
+        Div(
+            Class("feature"),
+            H3(title),
+            P(text),
+            P(
+                Class("showcase-links"),
+                AppRoot.External(repo, Class("feature-more"), "Source →"),
+                demo is null ? Text("") : AppRoot.External(demo, Class("feature-more"), "Live demo →")));
 
     private static Node GetStarted() =>
         Section(
