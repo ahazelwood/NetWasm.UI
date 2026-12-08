@@ -1,1 +1,3 @@
 #nullable enable
+NetWasm.UI.Primitives.FocusScope.ReturnFocus.get -> System.Func<NetWasm.UI.Element?>?
+NetWasm.UI.Primitives.FocusScope.ReturnFocus.set -> void

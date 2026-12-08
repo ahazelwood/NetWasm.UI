@@ -1,3 +1,4 @@
+using System;
 using NetWasm.UI;
 using static NetWasm.UI.Html;
 
@@ -14,8 +15,19 @@ public sealed class FocusScope : Component
     /// <summary>Moves focus to the first tabbable element (or the scope itself) when it mounts.</summary>
     public bool AutoFocus { get; set; } = true;
 
-    /// <summary>Returns focus to the element that had it before, when the scope goes away.</summary>
+    /// <summary>
+    /// Returns focus to the element that had it before, or to <see cref="ReturnFocus"/>, when the scope goes away.
+    /// </summary>
     public bool RestoreFocus { get; set; } = true;
+
+    /// <summary>
+    /// The element to give focus back to when the scope goes away, typically the button that opened it. Safari does
+    /// not focus a clicked button, so the element focused before is then <c>body</c> and focus would be lost (Dialog,
+    /// Popover, Menu and Select give focus back to their trigger the same way). Called when the scope goes away;
+    /// when it is not set or returns null, the element focused before the scope mounted gets focus back. Needs
+    /// <see cref="RestoreFocus"/>.
+    /// </summary>
+    public Func<Element?>? ReturnFocus { get; set; }
 
     /// <summary>Keeps Tab and Shift+Tab inside the scope, wrapping around at the ends.</summary>
     public bool Trap { get; set; }
@@ -45,7 +57,17 @@ public sealed class FocusScope : Component
         });
         if (RestoreFocus)
         {
-            OnCleanup(() => Html.Focus(previous));
+            OnCleanup(() =>
+            {
+                if (ReturnFocus?.Invoke() is { } target)
+                {
+                    target.Focus();
+                }
+                else
+                {
+                    Html.Focus(previous);
+                }
+            });
         }
 
         if (!Trap)

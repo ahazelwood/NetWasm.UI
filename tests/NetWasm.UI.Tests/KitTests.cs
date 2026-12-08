@@ -718,4 +718,60 @@ public class KitTests
         Assert.Equal("closed", r.Find("dialog").GetAttribute("data-state"));
         Assert.Equal([true, false], changes);
     }
+
+    private static Node FocusScopeHost(Signal<bool> open, Func<Element, Element?>? returnFocus)
+    {
+        var opener = Button(Class("opener"), On("click", () => open.Value = true), "Open");
+        return Div(
+            Button(Class("other"), "Other"),
+            opener,
+            When(() => open.Value, () => Div(new FocusScope
+            {
+                ReturnFocus = returnFocus is null ? null : () => returnFocus(opener),
+                ChildContent = new Slot(() => new Content[]
+                {
+                    Button(Class("close"), On("click", () => open.Value = false), "Close"),
+                }),
+            })));
+    }
+
+    [Fact]
+    public void Focus_scope_gives_focus_to_its_return_target_when_the_click_did_not_focus_the_opener()
+    {
+        // Safari does not focus a clicked button: the opener is clicked without being focused.
+        var open = new Signal<bool>(false);
+        using var r = TestRenderer.Render(new Lambda(() => FocusScopeHost(open, opener => opener)));
+        r.Click(r.Find(".opener"));
+        Assert.Equal(r.Find(".close"), r.Focused);
+
+        r.Click(r.Find(".close"));
+
+        Assert.Equal(r.Find(".opener"), r.Focused);
+    }
+
+    [Fact]
+    public void Focus_scope_return_target_wins_over_the_element_focused_before()
+    {
+        var open = new Signal<bool>(false);
+        using var r = TestRenderer.Render(new Lambda(() => FocusScopeHost(open, opener => opener)));
+        r.Focus(r.Find(".other"));
+        r.Click(r.Find(".opener"));
+
+        r.Click(r.Find(".close"));
+
+        Assert.Equal(r.Find(".opener"), r.Focused);
+    }
+
+    [Fact]
+    public void Focus_scope_return_target_that_returns_null_gives_focus_back_to_the_element_focused_before()
+    {
+        var open = new Signal<bool>(false);
+        using var r = TestRenderer.Render(new Lambda(() => FocusScopeHost(open, _ => null)));
+        r.Focus(r.Find(".other"));
+        r.Click(r.Find(".opener"));
+
+        r.Click(r.Find(".close"));
+
+        Assert.Equal(r.Find(".other"), r.Focused);
+    }
 }

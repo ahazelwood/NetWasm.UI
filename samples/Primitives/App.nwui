@@ -301,10 +301,11 @@
 
     <section id="focus-demo">
         <h2>FocusScope</h2>
-        <button id="open-panel" type="button" @onclick="() => PanelOpen.Value = true">Open panel</button>
+        <button id="open-panel" type="button" @ref="openPanel" @onclick="() => PanelOpen.Value = true">Open panel</button>
         @if (PanelOpen.Value)
         {
-            <FocusScope Trap="@true" id="focus-panel" @onkeydown="CloseOnEscape">
+            @* Safari does not focus a clicked button, so name the element to give focus back to. *@
+            <FocusScope Trap="@true" ReturnFocus="@(() => openPanel)" id="focus-panel" @onkeydown="CloseOnEscape">
                 <button id="panel-first" type="button">First</button>
                 <button id="panel-middle" type="button" disabled>Disabled</button>
                 <button id="panel-last" type="button" @onclick="() => PanelOpen.Value = false">Close</button>
