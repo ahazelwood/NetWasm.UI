@@ -721,6 +721,34 @@ public partial class TemplateTests : RendererTest
         Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 
+    [Fact]
+    public void A_context_slot_property_must_take_a_content_array_delegate()
+    {
+        // The explicit Content[] return type is a documented narrowing (CHANGELOG): a property type whose
+        // constructor takes a delegate returning something else, such as IEnumerable<Content>, no longer
+        // binds. The error is CS8934 and points at the .nwui file.
+        const string custom = "public sealed class RowTemplate { public RowTemplate(System.Func<int, System.Collections.Generic.IEnumerable<NetWasm.UI.Content>> build) { } }";
+        var compilation = CSharpCompilation.Create(
+            "T",
+            new[] { CSharpSyntaxTree.ParseText(custom) },
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[]
+            {
+                (AdditionalText)new InMemoryText("C:\\p\\Lister.nwui", "<div></div>\n@code {\n    public RowTemplate? Row { get; set; }\n}\n"),
+                new InMemoryText("C:\\p\\User.nwui", "<div><Lister><template slot=\"Row\" context=\"r\"><b>@r</b></template></Lister></div>"),
+            });
+
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+
+        Assert.Empty(genDiagnostics);
+        var errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.Contains(errors, e => e.Id == "CS8934");
+        Assert.All(errors, e => Assert.Equal("C:\\p\\User.nwui", e.Location.GetMappedLineSpan().Path));
+    }
+
     [Theory]
     [InlineData("<div><Lister><template slot=\"Row\"><b>x</b></template></Lister></div>")]          // a Slot<T> without context
     [InlineData("<div><Box><template slot=\"ChildContent\" context=\"r\"><b>x</b></template></Box></div>")] // context for a plain Slot

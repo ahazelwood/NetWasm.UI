@@ -53,7 +53,7 @@ new Portal {
 #line 11 "/_/samples/Primitives/PortalDemo.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().Text(1, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().Text(1, () => 
 #line 12 "/_/samples/Primitives/PortalDemo.nwui"
                                              Count.Value
 #line hidden
@@ -69,7 +69,7 @@ new Portal {
 #line 15 "/_/samples/Primitives/PortalDemo.nwui"
                                             Note.Value
 #line hidden
-).Root }) }.Render())).Root;
+).Root })) }.Render())).Root;
     }
 
 #line 23 "/_/samples/Primitives/PortalDemo.nwui"

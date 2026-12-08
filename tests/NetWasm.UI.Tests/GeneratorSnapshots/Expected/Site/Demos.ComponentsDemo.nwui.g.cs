@@ -34,15 +34,15 @@ new Card {
 #line 4 "/_/site/Demos/ComponentsDemo.nwui"
                         Actions
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(0, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(0, global::NetWasm.UI.Html.On("click", 
 #line 5 "/_/site/Demos/ComponentsDemo.nwui"
                                                  Reset
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root }),
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root })),
 #line 7 "/_/site/Demos/ComponentsDemo.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(1, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(1, 
 #line (8,14)-(8,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
 new Stepper {
 #line hidden
@@ -126,7 +126,7 @@ new Stepper {
 #line 11 "/_/site/Demos/ComponentsDemo.nwui"
                                              total
 #line hidden
-).Root }) }).Root;
+).Root })) }).Root;
     }
 
 #line 16 "/_/site/Demos/ComponentsDemo.nwui"

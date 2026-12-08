@@ -65,7 +65,7 @@ new AppButton {
 #line 5 "/_/site/Demos/SplatDemo.nwui"
                                                                                                                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Add" }) }).With(2, global::NetWasm.UI.TemplateRuntime.Rows(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Add" })) }).With(2, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 8 "/_/site/Demos/SplatDemo.nwui"
                              tags
 #line hidden
@@ -93,7 +93,7 @@ new IconButton {
 #line 9 "/_/site/Demos/SplatDemo.nwui"
                                                                                                                                       ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "×" }) }), (__nwRow, tag) => { __nwRow.Text(0, 1, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "×" })) }), (__nwRow, tag) => { __nwRow.Text(0, 1, 
 #line 9 "/_/site/Demos/SplatDemo.nwui"
                                          tag
 #line hidden
@@ -117,7 +117,7 @@ new AppButton {
 #line 13 "/_/site/Demos/SplatDemo.nwui"
                                                                                                                                           ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Compact" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Compact" })) }, 
 #line (14,10)-(14,18) 5 "/_/site/Demos/SplatDemo.nwui"
 new AppButton {
 #line hidden
@@ -137,7 +137,7 @@ new AppButton {
 #line 14 "/_/site/Demos/SplatDemo.nwui"
                                                                                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Clear all" }) }).Text(4, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Clear all" })) }).Text(4, () => 
 #line 16 "/_/site/Demos/SplatDemo.nwui"
                        log
 #line hidden

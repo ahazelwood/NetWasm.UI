@@ -35,11 +35,11 @@ new AppButton {
 #line 2 "/_/site/Demos/IconButton.nwui"
                                                                      ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { (
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { (
 #line 2 "/_/site/Demos/IconButton.nwui"
                                                                              ChildContent
 #line hidden
-) }) }.Render();
+) })) }.Render();
     }
 
 #line 4 "/_/site/Demos/IconButton.nwui"

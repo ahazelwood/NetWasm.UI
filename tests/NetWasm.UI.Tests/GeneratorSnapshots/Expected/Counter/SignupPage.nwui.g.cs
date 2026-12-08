@@ -36,7 +36,7 @@ new Page {
 #line 3 "/_/samples/Counter/SignupPage.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("submit", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("submit", 
 #line 3 "/_/samples/Counter/SignupPage.nwui"
                                                () => form.Submit(SaveAsync)
 #line hidden
@@ -108,7 +108,7 @@ new Page {
 #line 29 "/_/samples/Counter/SignupPage.nwui"
                                          result.Value
 #line hidden
-).Root }) }.Render();
+).Root })) }.Render();
     }
 
 #line 33 "/_/samples/Counter/SignupPage.nwui"

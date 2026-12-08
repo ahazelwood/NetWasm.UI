@@ -86,7 +86,7 @@ new Dialog {
 #line 12 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (12,14)-(12,26) 5 "/_/samples/Primitives/App.nwui"
 new DialogTrigger {
 #line hidden
@@ -94,7 +94,7 @@ new DialogTrigger {
 #line 12 "/_/samples/Primitives/App.nwui"
                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Edit profile" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Edit profile" })) }, 
 #line (13,14)-(13,26) 5 "/_/samples/Primitives/App.nwui"
 new DialogContent {
 #line hidden
@@ -102,7 +102,7 @@ new DialogContent {
 #line 14 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (14,18)-(14,28) 5 "/_/samples/Primitives/App.nwui"
 new DialogTitle {
 #line hidden
@@ -110,7 +110,7 @@ new DialogTitle {
 #line 14 "/_/samples/Primitives/App.nwui"
                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Edit profile" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Edit profile" })) }, 
 #line (15,18)-(15,34) 5 "/_/samples/Primitives/App.nwui"
 new DialogDescription {
 #line hidden
@@ -118,7 +118,7 @@ new DialogDescription {
 #line 15 "/_/samples/Primitives/App.nwui"
                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "A native modal dialog. Escape, a click on the backdrop or Done closes it." }) }, __nwT1.Clone().With(1, global::NetWasm.UI.Html.Value("Ada")).Root, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "A native modal dialog. Escape, a click on the backdrop or Done closes it." })) }, __nwT1.Clone().With(1, global::NetWasm.UI.Html.Value("Ada")).Root, 
 #line (17,18)-(17,28) 5 "/_/samples/Primitives/App.nwui"
 new DialogClose {
 #line hidden
@@ -126,7 +126,7 @@ new DialogClose {
 #line 17 "/_/samples/Primitives/App.nwui"
                                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Done" }) } }) } }) }).With(2, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Done" })) } })) } })) }).With(2, global::NetWasm.UI.Html.On("click", 
 #line 20 "/_/samples/Primitives/App.nwui"
                                                                    () => DialogOpen.Value = true
 #line hidden
@@ -146,7 +146,7 @@ new AlertDialog {
 #line 28 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (28,14)-(28,31) 5 "/_/samples/Primitives/App.nwui"
 new AlertDialogTrigger {
 #line hidden
@@ -154,7 +154,7 @@ new AlertDialogTrigger {
 #line 28 "/_/samples/Primitives/App.nwui"
                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Delete file" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Delete file" })) }, 
 #line (29,14)-(29,31) 5 "/_/samples/Primitives/App.nwui"
 new AlertDialogContent {
 #line hidden
@@ -162,7 +162,7 @@ new AlertDialogContent {
 #line 30 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (30,18)-(30,33) 5 "/_/samples/Primitives/App.nwui"
 new AlertDialogTitle {
 #line hidden
@@ -170,7 +170,7 @@ new AlertDialogTitle {
 #line 30 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Delete the file?" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Delete the file?" })) }, 
 #line (31,18)-(31,39) 5 "/_/samples/Primitives/App.nwui"
 new AlertDialogDescription {
 #line hidden
@@ -178,7 +178,7 @@ new AlertDialogDescription {
 #line 31 "/_/samples/Primitives/App.nwui"
                                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "This cannot be undone." }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "This cannot be undone." })) }, 
 #line (32,18)-(32,34) 5 "/_/samples/Primitives/App.nwui"
 new AlertDialogCancel {
 #line hidden
@@ -186,7 +186,7 @@ new AlertDialogCancel {
 #line 32 "/_/samples/Primitives/App.nwui"
                                                      ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Keep it" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Keep it" })) }, 
 #line (33,18)-(33,34) 5 "/_/samples/Primitives/App.nwui"
 new AlertDialogAction {
 #line hidden
@@ -198,7 +198,7 @@ new AlertDialogAction {
 #line 33 "/_/samples/Primitives/App.nwui"
                                                                                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Delete" }) } }) } }) }).Text(6, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Delete" })) } })) } })) }).Text(6, () => 
 #line 36 "/_/samples/Primitives/App.nwui"
                               AlertLog.Value
 #line hidden
@@ -218,7 +218,7 @@ new Popover {
 #line 43 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (43,14)-(43,27) 5 "/_/samples/Primitives/App.nwui"
 new PopoverTrigger {
 #line hidden
@@ -226,7 +226,7 @@ new PopoverTrigger {
 #line 43 "/_/samples/Primitives/App.nwui"
                                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Details" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Details" })) }, 
 #line (44,14)-(44,27) 5 "/_/samples/Primitives/App.nwui"
 new PopoverContent {
 #line hidden
@@ -250,7 +250,7 @@ new PopoverContent {
 #line 45 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().Root, __nwT3.Clone().Root, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().Root, __nwT3.Clone().Root, 
 #line (47,18)-(47,24) 5 "/_/samples/Primitives/App.nwui"
 new Popover {
 #line hidden
@@ -258,7 +258,7 @@ new Popover {
 #line 48 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (48,22)-(48,35) 5 "/_/samples/Primitives/App.nwui"
 new PopoverTrigger {
 #line hidden
@@ -266,7 +266,7 @@ new PopoverTrigger {
 #line 48 "/_/samples/Primitives/App.nwui"
                                                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "More" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "More" })) }, 
 #line (49,22)-(49,35) 5 "/_/samples/Primitives/App.nwui"
 new PopoverContent {
 #line hidden
@@ -290,7 +290,7 @@ new PopoverContent {
 #line 50 "/_/samples/Primitives/App.nwui"
                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT4.Clone().Root, __nwT5.Clone().Root }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT4.Clone().Root, __nwT5.Clone().Root })) } })) }, 
 #line (54,18)-(54,29) 5 "/_/samples/Primitives/App.nwui"
 new PopoverClose {
 #line hidden
@@ -298,7 +298,7 @@ new PopoverClose {
 #line 54 "/_/samples/Primitives/App.nwui"
                                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Close" }) } }) } }) }).Text(8, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Close" })) } })) } })) }).Text(8, () => 
 #line 57 "/_/samples/Primitives/App.nwui"
                                    PopoverOpen.Value ? "open" : "closed"
 #line hidden
@@ -326,7 +326,7 @@ new TooltipProvider {
 #line 64 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (64,14)-(64,20) 5 "/_/samples/Primitives/App.nwui"
 new Tooltip {
 #line hidden
@@ -342,7 +342,7 @@ new Tooltip {
 #line 65 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (65,18)-(65,31) 5 "/_/samples/Primitives/App.nwui"
 new TooltipTrigger {
 #line hidden
@@ -350,7 +350,7 @@ new TooltipTrigger {
 #line 65 "/_/samples/Primitives/App.nwui"
                                                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "+" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "+" })) }, 
 #line (66,18)-(66,31) 5 "/_/samples/Primitives/App.nwui"
 new TooltipContent {
 #line hidden
@@ -366,7 +366,7 @@ new TooltipContent {
 #line 66 "/_/samples/Primitives/App.nwui"
                                                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Add to library" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Add to library" })) } })) }, 
 #line (68,14)-(68,20) 5 "/_/samples/Primitives/App.nwui"
 new Tooltip {
 #line hidden
@@ -374,7 +374,7 @@ new Tooltip {
 #line 69 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (69,18)-(69,31) 5 "/_/samples/Primitives/App.nwui"
 new TooltipTrigger {
 #line hidden
@@ -382,7 +382,7 @@ new TooltipTrigger {
 #line 69 "/_/samples/Primitives/App.nwui"
                                                                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "-" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "-" })) }, 
 #line (70,18)-(70,31) 5 "/_/samples/Primitives/App.nwui"
 new TooltipContent {
 #line hidden
@@ -402,7 +402,7 @@ new TooltipContent {
 #line 70 "/_/samples/Primitives/App.nwui"
                                                                                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Remove from library" }) } }) } }) }).Text(10, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Remove from library" })) } })) } })) }).Text(10, () => 
 #line 73 "/_/samples/Primitives/App.nwui"
                                    TooltipOpen.Value ? "open" : "closed"
 #line hidden
@@ -414,7 +414,7 @@ new Menu {
 #line 80 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (80,14)-(80,24) 5 "/_/samples/Primitives/App.nwui"
 new MenuTrigger {
 #line hidden
@@ -422,7 +422,7 @@ new MenuTrigger {
 #line 80 "/_/samples/Primitives/App.nwui"
                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Options" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Options" })) }, 
 #line (81,14)-(81,24) 5 "/_/samples/Primitives/App.nwui"
 new MenuContent {
 #line hidden
@@ -446,7 +446,7 @@ new MenuContent {
 #line 82 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (82,18)-(82,26) 5 "/_/samples/Primitives/App.nwui"
 new MenuLabel {
 #line hidden
@@ -454,7 +454,7 @@ new MenuLabel {
 #line 82 "/_/samples/Primitives/App.nwui"
                                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "File" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "File" })) }, 
 #line (83,18)-(83,25) 5 "/_/samples/Primitives/App.nwui"
 new MenuItem {
 #line hidden
@@ -474,7 +474,7 @@ new MenuItem {
 #line 83 "/_/samples/Primitives/App.nwui"
                                                                                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "New" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "New" })) }, 
 #line (84,18)-(84,25) 5 "/_/samples/Primitives/App.nwui"
 new MenuItem {
 #line hidden
@@ -494,7 +494,7 @@ new MenuItem {
 #line 84 "/_/samples/Primitives/App.nwui"
                                                                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Open…" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Open…" })) }, 
 #line (85,18)-(85,25) 5 "/_/samples/Primitives/App.nwui"
 new MenuItem {
 #line hidden
@@ -514,7 +514,7 @@ new MenuItem {
 #line 85 "/_/samples/Primitives/App.nwui"
                                                                                                       ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Save" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Save" })) }, 
 #line (86,18)-(86,25) 5 "/_/samples/Primitives/App.nwui"
 new MenuItem {
 #line hidden
@@ -534,7 +534,7 @@ new MenuItem {
 #line 86 "/_/samples/Primitives/App.nwui"
                                                                                                          ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Share" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Share" })) }, 
 #line (87,18)-(87,30) 5 "/_/samples/Primitives/App.nwui"
 new MenuSeparator {
 #line hidden
@@ -558,7 +558,7 @@ new MenuCheckboxItem {
 #line 89 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (89,22)-(89,38) 5 "/_/samples/Primitives/App.nwui"
 new MenuItemIndicator {
 #line hidden
@@ -566,7 +566,7 @@ new MenuItemIndicator {
 #line 89 "/_/samples/Primitives/App.nwui"
                                        ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "✓" }) }, "Word wrap" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "✓" })) }, "Word wrap" })) }, 
 #line (92,18)-(92,30) 5 "/_/samples/Primitives/App.nwui"
 new MenuSeparator {
 #line hidden
@@ -586,7 +586,7 @@ new MenuRadioGroup {
 #line 94 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (94,22)-(94,34) 5 "/_/samples/Primitives/App.nwui"
 new MenuRadioItem {
 #line hidden
@@ -602,7 +602,7 @@ new MenuRadioItem {
 #line 94 "/_/samples/Primitives/App.nwui"
                                                                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (94,85)-(94,101) 5 "/_/samples/Primitives/App.nwui"
 new MenuItemIndicator {
 #line hidden
@@ -610,7 +610,7 @@ new MenuItemIndicator {
 #line 94 "/_/samples/Primitives/App.nwui"
                                                                                                       ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "●" }) }, "100%" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "●" })) }, "100%" })) }, 
 #line (95,22)-(95,34) 5 "/_/samples/Primitives/App.nwui"
 new MenuRadioItem {
 #line hidden
@@ -626,7 +626,7 @@ new MenuRadioItem {
 #line 95 "/_/samples/Primitives/App.nwui"
                                                                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (95,85)-(95,101) 5 "/_/samples/Primitives/App.nwui"
 new MenuItemIndicator {
 #line hidden
@@ -634,7 +634,7 @@ new MenuItemIndicator {
 #line 95 "/_/samples/Primitives/App.nwui"
                                                                                                       ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "●" }) }, "200%" }) } }) } }) } }) }).Text(12, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "●" })) }, "200%" })) } })) } })) } })) }).Text(12, () => 
 #line 99 "/_/samples/Primitives/App.nwui"
                              MenuLog.Value
 #line hidden
@@ -658,7 +658,7 @@ new Tabs {
 #line 107 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (107,14)-(107,20) 5 "/_/samples/Primitives/App.nwui"
 new TabList {
 #line hidden
@@ -666,7 +666,7 @@ new TabList {
 #line 108 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (108,18)-(108,20) 5 "/_/samples/Primitives/App.nwui"
 new Tab {
 #line hidden
@@ -678,7 +678,7 @@ new Tab {
 #line 108 "/_/samples/Primitives/App.nwui"
                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "One" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "One" })) }, 
 #line (109,18)-(109,20) 5 "/_/samples/Primitives/App.nwui"
 new Tab {
 #line hidden
@@ -690,7 +690,7 @@ new Tab {
 #line 109 "/_/samples/Primitives/App.nwui"
                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Two" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Two" })) }, 
 #line (110,18)-(110,20) 5 "/_/samples/Primitives/App.nwui"
 new Tab {
 #line hidden
@@ -702,7 +702,7 @@ new Tab {
 #line 110 "/_/samples/Primitives/App.nwui"
                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Three" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Three" })) } })) }, 
 #line (112,14)-(112,21) 5 "/_/samples/Primitives/App.nwui"
 new TabPanel {
 #line hidden
@@ -714,7 +714,7 @@ new TabPanel {
 #line 112 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT6.Clone().Root }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT6.Clone().Root })) }, 
 #line (113,14)-(113,21) 5 "/_/samples/Primitives/App.nwui"
 new TabPanel {
 #line hidden
@@ -726,7 +726,7 @@ new TabPanel {
 #line 113 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT7.Clone().Root }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT7.Clone().Root })) }, 
 #line (114,14)-(114,21) 5 "/_/samples/Primitives/App.nwui"
 new TabPanel {
 #line hidden
@@ -738,7 +738,7 @@ new TabPanel {
 #line 114 "/_/samples/Primitives/App.nwui"
                                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT8.Clone().Root }) } }) }).With(16, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT8.Clone().Root })) } })) }).With(16, 
 #line (120,10)-(120,13) 5 "/_/samples/Primitives/App.nwui"
 new Tabs {
 #line hidden
@@ -754,7 +754,7 @@ new Tabs {
 #line 121 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (121,14)-(121,20) 5 "/_/samples/Primitives/App.nwui"
 new TabList {
 #line hidden
@@ -762,7 +762,7 @@ new TabList {
 #line 122 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (122,18)-(122,20) 5 "/_/samples/Primitives/App.nwui"
 new Tab {
 #line hidden
@@ -774,7 +774,7 @@ new Tab {
 #line 122 "/_/samples/Primitives/App.nwui"
                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Alpha" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Alpha" })) }, 
 #line (123,18)-(123,20) 5 "/_/samples/Primitives/App.nwui"
 new Tab {
 #line hidden
@@ -794,7 +794,7 @@ new Tab {
 #line 123 "/_/samples/Primitives/App.nwui"
                                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Beta" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Beta" })) }, 
 #line (124,18)-(124,20) 5 "/_/samples/Primitives/App.nwui"
 new Tab {
 #line hidden
@@ -806,7 +806,7 @@ new Tab {
 #line 124 "/_/samples/Primitives/App.nwui"
                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Gamma" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Gamma" })) } })) }, 
 #line (126,14)-(126,21) 5 "/_/samples/Primitives/App.nwui"
 new TabPanel {
 #line hidden
@@ -818,7 +818,7 @@ new TabPanel {
 #line 126 "/_/samples/Primitives/App.nwui"
                                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT9.Clone().Root }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT9.Clone().Root })) }, 
 #line (127,14)-(127,21) 5 "/_/samples/Primitives/App.nwui"
 new TabPanel {
 #line hidden
@@ -830,7 +830,7 @@ new TabPanel {
 #line 127 "/_/samples/Primitives/App.nwui"
                                    ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT10.Clone().Root }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT10.Clone().Root })) }, 
 #line (128,14)-(128,21) 5 "/_/samples/Primitives/App.nwui"
 new TabPanel {
 #line hidden
@@ -842,7 +842,7 @@ new TabPanel {
 #line 128 "/_/samples/Primitives/App.nwui"
                                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT11.Clone().Root }) } }) }).With(17, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT11.Clone().Root })) } })) }).With(17, 
 #line (134,10)-(134,19) 5 "/_/samples/Primitives/App.nwui"
 new Disclosure {
 #line hidden
@@ -858,11 +858,11 @@ new Disclosure {
 #line 135 "/_/samples/Primitives/App.nwui"
                             Trigger
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Headless" }),
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Headless" })),
 #line 136 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT12.Clone().Root }) }).Text(18, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT12.Clone().Root })) }).Text(18, () => 
 #line 138 "/_/samples/Primitives/App.nwui"
                                 DisclosureLog.Value
 #line hidden
@@ -886,7 +886,7 @@ new Expander {
 #line 140 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT13.Clone().Root }) }).Text(20, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT13.Clone().Root })) }).Text(20, () => 
 #line 142 "/_/samples/Primitives/App.nwui"
                                     ExpanderOpen.Value ? "open" : "closed"
 #line hidden
@@ -918,7 +918,7 @@ new Accordion {
 #line 149 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (149,14)-(149,26) 5 "/_/samples/Primitives/App.nwui"
 new AccordionItem {
 #line hidden
@@ -930,7 +930,7 @@ new AccordionItem {
 #line 150 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (150,18)-(150,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionTrigger {
 #line hidden
@@ -938,7 +938,7 @@ new AccordionTrigger {
 #line 150 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "What is an accordion?" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "What is an accordion?" })) }, 
 #line (151,18)-(151,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionContent {
 #line hidden
@@ -946,7 +946,7 @@ new AccordionContent {
 #line 151 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT14.Clone().Root }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT14.Clone().Root })) } })) }, 
 #line (153,14)-(153,26) 5 "/_/samples/Primitives/App.nwui"
 new AccordionItem {
 #line hidden
@@ -966,7 +966,7 @@ new AccordionItem {
 #line 154 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (154,18)-(154,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionTrigger {
 #line hidden
@@ -974,7 +974,7 @@ new AccordionTrigger {
 #line 154 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Disabled item" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Disabled item" })) }, 
 #line (155,18)-(155,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionContent {
 #line hidden
@@ -982,7 +982,7 @@ new AccordionContent {
 #line 155 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT15.Clone().Root }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT15.Clone().Root })) } })) }, 
 #line (157,14)-(157,26) 5 "/_/samples/Primitives/App.nwui"
 new AccordionItem {
 #line hidden
@@ -994,7 +994,7 @@ new AccordionItem {
 #line 158 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (158,18)-(158,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionTrigger {
 #line hidden
@@ -1002,7 +1002,7 @@ new AccordionTrigger {
 #line 158 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Which keys work?" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Which keys work?" })) }, 
 #line (159,18)-(159,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionContent {
 #line hidden
@@ -1010,7 +1010,7 @@ new AccordionContent {
 #line 160 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT16.Clone().Root, __nwT17.Clone().Root }) } }) } }) }).Text(22, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT16.Clone().Root, __nwT17.Clone().Root })) } })) } })) }).Text(22, () => 
 #line 165 "/_/samples/Primitives/App.nwui"
                                AccordionLog.Value
 #line hidden
@@ -1038,7 +1038,7 @@ new Accordion {
 #line 168 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (168,14)-(168,26) 5 "/_/samples/Primitives/App.nwui"
 new AccordionItem {
 #line hidden
@@ -1050,7 +1050,7 @@ new AccordionItem {
 #line 169 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (169,18)-(169,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionTrigger {
 #line hidden
@@ -1058,7 +1058,7 @@ new AccordionTrigger {
 #line 169 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Shipping" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Shipping" })) }, 
 #line (170,18)-(170,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionContent {
 #line hidden
@@ -1066,7 +1066,7 @@ new AccordionContent {
 #line 170 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT18.Clone().Root }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT18.Clone().Root })) } })) }, 
 #line (172,14)-(172,26) 5 "/_/samples/Primitives/App.nwui"
 new AccordionItem {
 #line hidden
@@ -1078,7 +1078,7 @@ new AccordionItem {
 #line 173 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (173,18)-(173,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionTrigger {
 #line hidden
@@ -1086,7 +1086,7 @@ new AccordionTrigger {
 #line 173 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Returns" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Returns" })) }, 
 #line (174,18)-(174,33) 5 "/_/samples/Primitives/App.nwui"
 new AccordionContent {
 #line hidden
@@ -1094,7 +1094,7 @@ new AccordionContent {
 #line 174 "/_/samples/Primitives/App.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT19.Clone().Root }) } }) } }) }).Text(24, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT19.Clone().Root })) } })) } })) }).Text(24, () => 
 #line 177 "/_/samples/Primitives/App.nwui"
                                    string.Join(",", OpenSections.Value)
 #line hidden
@@ -1122,7 +1122,7 @@ new Select {
 #line 185 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (185,14)-(185,26) 5 "/_/samples/Primitives/App.nwui"
 new SelectTrigger {
 #line hidden
@@ -1130,7 +1130,7 @@ new SelectTrigger {
 #line 186 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (186,18)-(186,28) 5 "/_/samples/Primitives/App.nwui"
 new SelectValue {
 #line hidden
@@ -1138,7 +1138,7 @@ new SelectValue {
 #line 186 "/_/samples/Primitives/App.nwui"
                              Placeholder
 #line hidden
- = "Pick a country" } }) }, 
+ = "Pick a country" } })) }, 
 #line (190,14)-(190,26) 5 "/_/samples/Primitives/App.nwui"
 new SelectContent {
 #line hidden
@@ -1154,7 +1154,7 @@ new SelectContent {
 #line 191 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (191,18)-(191,28) 5 "/_/samples/Primitives/App.nwui"
 new SelectGroup {
 #line hidden
@@ -1162,7 +1162,7 @@ new SelectGroup {
 #line 192 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (192,22)-(192,32) 5 "/_/samples/Primitives/App.nwui"
 new SelectLabel {
 #line hidden
@@ -1170,7 +1170,7 @@ new SelectLabel {
 #line 192 "/_/samples/Primitives/App.nwui"
                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Europe" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Europe" })) }, 
 #line (193,22)-(193,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1186,7 +1186,7 @@ new SelectItem {
 #line 193 "/_/samples/Primitives/App.nwui"
                                                                ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇩🇰 Denmark" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇩🇰 Denmark" })) }, 
 #line (194,22)-(194,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1202,7 +1202,7 @@ new SelectItem {
 #line 194 "/_/samples/Primitives/App.nwui"
                                                                ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇫🇮 Finland" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇫🇮 Finland" })) }, 
 #line (195,22)-(195,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1218,7 +1218,7 @@ new SelectItem {
 #line 195 "/_/samples/Primitives/App.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇫🇷 France" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇫🇷 France" })) }, 
 #line (196,22)-(196,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1234,7 +1234,7 @@ new SelectItem {
 #line 196 "/_/samples/Primitives/App.nwui"
                                                                ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇩🇪 Germany" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇩🇪 Germany" })) }, 
 #line (197,22)-(197,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1258,7 +1258,7 @@ new SelectItem {
 #line 197 "/_/samples/Primitives/App.nwui"
                                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇮🇸 Iceland" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇮🇸 Iceland" })) }, 
 #line (198,22)-(198,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1274,7 +1274,7 @@ new SelectItem {
 #line 198 "/_/samples/Primitives/App.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇳🇴 Norway" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇳🇴 Norway" })) }, 
 #line (199,22)-(199,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1290,7 +1290,7 @@ new SelectItem {
 #line 199 "/_/samples/Primitives/App.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇸🇪 Sweden" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇸🇪 Sweden" })) } })) }, 
 #line (201,18)-(201,32) 5 "/_/samples/Primitives/App.nwui"
 new SelectSeparator {
 #line hidden
@@ -1302,7 +1302,7 @@ new SelectGroup {
 #line 203 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (203,22)-(203,32) 5 "/_/samples/Primitives/App.nwui"
 new SelectLabel {
 #line hidden
@@ -1310,7 +1310,7 @@ new SelectLabel {
 #line 203 "/_/samples/Primitives/App.nwui"
                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Asia" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Asia" })) }, 
 #line (204,22)-(204,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1326,7 +1326,7 @@ new SelectItem {
 #line 204 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇨🇳 China" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇨🇳 China" })) }, 
 #line (205,22)-(205,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1342,7 +1342,7 @@ new SelectItem {
 #line 205 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇮🇳 India" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇮🇳 India" })) }, 
 #line (206,22)-(206,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1358,7 +1358,7 @@ new SelectItem {
 #line 206 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇯🇵 Japan" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇯🇵 Japan" })) }, 
 #line (207,22)-(207,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1374,7 +1374,7 @@ new SelectItem {
 #line 207 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇰🇷 Korea" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇰🇷 Korea" })) } })) }, 
 #line (209,18)-(209,32) 5 "/_/samples/Primitives/App.nwui"
 new SelectSeparator {
 #line hidden
@@ -1386,7 +1386,7 @@ new SelectGroup {
 #line 211 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (211,22)-(211,32) 5 "/_/samples/Primitives/App.nwui"
 new SelectLabel {
 #line hidden
@@ -1394,7 +1394,7 @@ new SelectLabel {
 #line 211 "/_/samples/Primitives/App.nwui"
                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Americas" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Americas" })) }, 
 #line (212,22)-(212,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1410,7 +1410,7 @@ new SelectItem {
 #line 212 "/_/samples/Primitives/App.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇧🇷 Brazil" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇧🇷 Brazil" })) }, 
 #line (213,22)-(213,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1426,7 +1426,7 @@ new SelectItem {
 #line 213 "/_/samples/Primitives/App.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇨🇦 Canada" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇨🇦 Canada" })) }, 
 #line (214,22)-(214,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1442,7 +1442,7 @@ new SelectItem {
 #line 214 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇨🇱 Chile" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇨🇱 Chile" })) }, 
 #line (215,22)-(215,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1458,7 +1458,7 @@ new SelectItem {
 #line 215 "/_/samples/Primitives/App.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇲🇽 Mexico" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇲🇽 Mexico" })) }, 
 #line (216,22)-(216,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1474,7 +1474,7 @@ new SelectItem {
 #line 216 "/_/samples/Primitives/App.nwui"
                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇵🇪 Peru" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇵🇪 Peru" })) }, 
 #line (217,22)-(217,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1490,7 +1490,7 @@ new SelectItem {
 #line 217 "/_/samples/Primitives/App.nwui"
                                                                      ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "🇺🇸 United States" }) } }) } }) } }) }).Text(26, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "🇺🇸 United States" })) } })) } })) } })) }).Text(26, () => 
 #line 221 "/_/samples/Primitives/App.nwui"
                                    Country.Value ?? "none"
 #line hidden
@@ -1526,7 +1526,7 @@ new Select {
 #line 228 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (228,18)-(228,30) 5 "/_/samples/Primitives/App.nwui"
 new SelectTrigger {
 #line hidden
@@ -1534,7 +1534,7 @@ new SelectTrigger {
 #line 229 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (229,22)-(229,32) 5 "/_/samples/Primitives/App.nwui"
 new SelectValue {
 #line hidden
@@ -1542,7 +1542,7 @@ new SelectValue {
 #line 229 "/_/samples/Primitives/App.nwui"
                                  Placeholder
 #line hidden
- = "Pick a size" } }) }, 
+ = "Pick a size" } })) }, 
 #line (231,18)-(231,30) 5 "/_/samples/Primitives/App.nwui"
 new SelectContent {
 #line hidden
@@ -1558,7 +1558,7 @@ new SelectContent {
 #line 232 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (232,22)-(232,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1574,7 +1574,7 @@ new SelectItem {
 #line 232 "/_/samples/Primitives/App.nwui"
                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Small" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Small" })) }, 
 #line (233,22)-(233,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1590,7 +1590,7 @@ new SelectItem {
 #line 233 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Medium" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Medium" })) }, 
 #line (234,22)-(234,31) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -1606,7 +1606,7 @@ new SelectItem {
 #line 234 "/_/samples/Primitives/App.nwui"
                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Large" }) } }) } }) }).Text(31, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Large" })) } })) } })) }).Text(31, () => 
 #line 239 "/_/samples/Primitives/App.nwui"
                                        SizeSubmits.Value
 #line hidden
@@ -1658,11 +1658,11 @@ new ItemSelect<Fruit> {
 #line 244 "/_/samples/Primitives/App.nwui"
                             Option
 #line hidden
- = new(
+ = new(global::NetWasm.UI.Content[] (
 #line 244 "/_/samples/Primitives/App.nwui"
                                              fruit
 #line hidden
- => new global::NetWasm.UI.Content[] { __nwT20.Clone().Text(1, () => 
+) => new global::NetWasm.UI.Content[] { __nwT20.Clone().Text(1, () => 
 #line 244 "/_/samples/Primitives/App.nwui"
                                                            fruit.Emoji
 #line hidden
@@ -1706,7 +1706,7 @@ new Combobox {
 #line 254 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (254,14)-(254,26) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxLabel {
 #line hidden
@@ -1714,7 +1714,7 @@ new ComboboxLabel {
 #line 254 "/_/samples/Primitives/App.nwui"
                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Language" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Language" })) }, 
 #line (255,14)-(255,26) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxInput {
 #line hidden
@@ -1734,7 +1734,7 @@ new ComboboxContent {
 #line 257 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
 #line 257 "/_/samples/Primitives/App.nwui"
                                       MatchingLanguages.Value
 #line hidden
@@ -1774,11 +1774,11 @@ new ComboboxItem {
 #line 258 "/_/samples/Primitives/App.nwui"
                                                                                                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
 #line 258 "/_/samples/Primitives/App.nwui"
                                                                                                                                                  lang.Text
 #line hidden
-) }) }.Render()), 
+) })) }.Render()), 
 #line (260,18)-(260,30) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxEmpty {
 #line hidden
@@ -1786,7 +1786,7 @@ new ComboboxEmpty {
 #line 260 "/_/samples/Primitives/App.nwui"
                                                          ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "No language matches" }) } }) } }) }).Text(35, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "No language matches" })) } })) } })) }).Text(35, () => 
 #line 263 "/_/samples/Primitives/App.nwui"
                                     string.IsNullOrEmpty(Language.Value) ? "none" : Language.Value
 #line hidden
@@ -1838,7 +1838,7 @@ new Combobox {
 #line 271 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (271,18)-(271,30) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxLabel {
 #line hidden
@@ -1846,7 +1846,7 @@ new ComboboxLabel {
 #line 271 "/_/samples/Primitives/App.nwui"
                                ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Framework" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Framework" })) }, 
 #line (272,18)-(272,30) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxInput {
 #line hidden
@@ -1866,7 +1866,7 @@ new ComboboxContent {
 #line 274 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
 #line 274 "/_/samples/Primitives/App.nwui"
                                                FrameworkResults.Value
 #line hidden
@@ -1890,11 +1890,11 @@ new ComboboxItem {
 #line 275 "/_/samples/Primitives/App.nwui"
                                                                                                  ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
 #line 275 "/_/samples/Primitives/App.nwui"
                                                                                                   framework
 #line hidden
-) }) }.Render()), 
+) })) }.Render()), 
 #line (277,22)-(277,34) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxEmpty {
 #line hidden
@@ -1902,11 +1902,11 @@ new ComboboxEmpty {
 #line 277 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
 #line 277 "/_/samples/Primitives/App.nwui"
                                                                FrameworkSearching.Value ? "Searching…" : "No framework found"
 #line hidden
-) }) } }) } }) }).Text(40, () => 
+) })) } })) } })) }).Text(40, () => 
 #line 282 "/_/samples/Primitives/App.nwui"
                                            FrameworkSubmitted.Value
 #line hidden
@@ -1934,15 +1934,15 @@ new DataTable<Fruit> {
 #line 289 "/_/samples/Primitives/App.nwui"
                             Head
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT21.Clone().Root }),
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT21.Clone().Root })),
 #line 290 "/_/samples/Primitives/App.nwui"
                             Row
 #line hidden
- = new(
+ = new(global::NetWasm.UI.Content[] (
 #line 290 "/_/samples/Primitives/App.nwui"
                                           fruit
 #line hidden
- => new global::NetWasm.UI.Content[] { __nwT22.Clone().Text(1, () => 
+) => new global::NetWasm.UI.Content[] { __nwT22.Clone().Text(1, () => 
 #line 290 "/_/samples/Primitives/App.nwui"
                                                       fruit.Name
 #line hidden
@@ -1998,11 +1998,11 @@ new FocusScope {
 #line 309 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT23.Clone().Root, __nwT24.Clone().Root, __nwT25.Clone().With(0, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT23.Clone().Root, __nwT24.Clone().Root, __nwT25.Clone().With(0, global::NetWasm.UI.Html.On("click", 
 #line 311 "/_/samples/Primitives/App.nwui"
                                                                 () => PanelOpen.Value = false
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root }) }.Render())).With(47, global::NetWasm.UI.Html.On("click", 
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root })) }.Render())).With(47, global::NetWasm.UI.Html.On("click", 
 #line 318 "/_/samples/Primitives/App.nwui"
                                                        AddToast
 #line hidden
@@ -2130,7 +2130,7 @@ new Popover {
 #line 371 "/_/samples/Primitives/App.nwui"
             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (371,14)-(371,27) 5 "/_/samples/Primitives/App.nwui"
 new PopoverTrigger {
 #line hidden
@@ -2138,7 +2138,7 @@ new PopoverTrigger {
 #line 371 "/_/samples/Primitives/App.nwui"
                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Edge" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Edge" })) }, 
 #line (372,14)-(372,27) 5 "/_/samples/Primitives/App.nwui"
 new PopoverContent {
 #line hidden
@@ -2162,7 +2162,7 @@ new PopoverContent {
 #line 373 "/_/samples/Primitives/App.nwui"
                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT29.Clone().Root, __nwT30.Clone().Root }) } }) }).With(65, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT29.Clone().Root, __nwT30.Clone().Root })) } })) }).With(65, global::NetWasm.UI.Html.On("click", 
 #line 381 "/_/samples/Primitives/App.nwui"
                                                         () => Clicks.Value++
 #line hidden
@@ -2194,7 +2194,7 @@ new Dialog {
 #line 395 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (395,22)-(395,34) 5 "/_/samples/Primitives/App.nwui"
 new DialogTrigger {
 #line hidden
@@ -2202,7 +2202,7 @@ new DialogTrigger {
 #line 395 "/_/samples/Primitives/App.nwui"
                                                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Settings" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Settings" })) }, 
 #line (396,22)-(396,34) 5 "/_/samples/Primitives/App.nwui"
 new DialogContent {
 #line hidden
@@ -2210,7 +2210,7 @@ new DialogContent {
 #line 397 "/_/samples/Primitives/App.nwui"
                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (397,26)-(397,36) 5 "/_/samples/Primitives/App.nwui"
 new DialogTitle {
 #line hidden
@@ -2218,7 +2218,7 @@ new DialogTitle {
 #line 397 "/_/samples/Primitives/App.nwui"
                                      ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Settings" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Settings" })) }, 
 #line (398,26)-(398,32) 5 "/_/samples/Primitives/App.nwui"
 new Tooltip {
 #line hidden
@@ -2226,7 +2226,7 @@ new Tooltip {
 #line 399 "/_/samples/Primitives/App.nwui"
                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (399,30)-(399,43) 5 "/_/samples/Primitives/App.nwui"
 new TooltipTrigger {
 #line hidden
@@ -2234,7 +2234,7 @@ new TooltipTrigger {
 #line 399 "/_/samples/Primitives/App.nwui"
                                                                                       ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "?" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "?" })) }, 
 #line (400,30)-(400,43) 5 "/_/samples/Primitives/App.nwui"
 new TooltipContent {
 #line hidden
@@ -2250,7 +2250,7 @@ new TooltipContent {
 #line 400 "/_/samples/Primitives/App.nwui"
                                                                                          ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Settings are saved at once" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Settings are saved at once" })) } })) }, 
 #line (402,26)-(402,31) 5 "/_/samples/Primitives/App.nwui"
 new Select {
 #line hidden
@@ -2258,7 +2258,7 @@ new Select {
 #line 403 "/_/samples/Primitives/App.nwui"
                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (403,30)-(403,42) 5 "/_/samples/Primitives/App.nwui"
 new SelectTrigger {
 #line hidden
@@ -2266,7 +2266,7 @@ new SelectTrigger {
 #line 403 "/_/samples/Primitives/App.nwui"
                                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (403,82)-(403,92) 5 "/_/samples/Primitives/App.nwui"
 new SelectValue {
 #line hidden
@@ -2274,7 +2274,7 @@ new SelectValue {
 #line 403 "/_/samples/Primitives/App.nwui"
                                                                                              Placeholder
 #line hidden
- = "Pick a theme" } }) }, 
+ = "Pick a theme" } })) }, 
 #line (404,30)-(404,42) 5 "/_/samples/Primitives/App.nwui"
 new SelectContent {
 #line hidden
@@ -2290,7 +2290,7 @@ new SelectContent {
 #line 405 "/_/samples/Primitives/App.nwui"
                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (405,34)-(405,43) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -2302,7 +2302,7 @@ new SelectItem {
 #line 405 "/_/samples/Primitives/App.nwui"
                                                           ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Light" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Light" })) }, 
 #line (406,34)-(406,43) 5 "/_/samples/Primitives/App.nwui"
 new SelectItem {
 #line hidden
@@ -2314,7 +2314,7 @@ new SelectItem {
 #line 406 "/_/samples/Primitives/App.nwui"
                                                          ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Dark" }) } }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Dark" })) } })) } })) }, 
 #line (409,26)-(409,33) 5 "/_/samples/Primitives/App.nwui"
 new Combobox {
 #line hidden
@@ -2330,7 +2330,7 @@ new Combobox {
 #line 410 "/_/samples/Primitives/App.nwui"
                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (410,30)-(410,42) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxInput {
 #line hidden
@@ -2350,7 +2350,7 @@ new ComboboxContent {
 #line 412 "/_/samples/Primitives/App.nwui"
                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (412,34)-(412,45) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxItem {
 #line hidden
@@ -2362,7 +2362,7 @@ new ComboboxItem {
 #line 412 "/_/samples/Primitives/App.nwui"
                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Serif" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Serif" })) }, 
 #line (413,34)-(413,45) 5 "/_/samples/Primitives/App.nwui"
 new ComboboxItem {
 #line hidden
@@ -2374,7 +2374,7 @@ new ComboboxItem {
 #line 413 "/_/samples/Primitives/App.nwui"
                                                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Sans" }) } }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Sans" })) } })) } })) }, 
 #line (416,26)-(416,36) 5 "/_/samples/Primitives/App.nwui"
 new DialogClose {
 #line hidden
@@ -2382,7 +2382,7 @@ new DialogClose {
 #line 416 "/_/samples/Primitives/App.nwui"
                                      ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Done" }) } }) } }) }).Text(2, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Done" })) } })) } })) }).Text(2, () => 
 #line 419 "/_/samples/Primitives/App.nwui"
                                                  NestedDialogOpen.Value ? "open" : "closed"
 #line hidden
@@ -2402,7 +2402,7 @@ new Popover {
 #line 421 "/_/samples/Primitives/App.nwui"
                     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (421,22)-(421,35) 5 "/_/samples/Primitives/App.nwui"
 new PopoverTrigger {
 #line hidden
@@ -2410,7 +2410,7 @@ new PopoverTrigger {
 #line 421 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Share" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Share" })) }, 
 #line (422,22)-(422,35) 5 "/_/samples/Primitives/App.nwui"
 new PopoverContent {
 #line hidden
@@ -2426,7 +2426,7 @@ new PopoverContent {
 #line 423 "/_/samples/Primitives/App.nwui"
                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (423,26)-(423,32) 5 "/_/samples/Primitives/App.nwui"
 new Tooltip {
 #line hidden
@@ -2434,7 +2434,7 @@ new Tooltip {
 #line 424 "/_/samples/Primitives/App.nwui"
                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (424,30)-(424,43) 5 "/_/samples/Primitives/App.nwui"
 new TooltipTrigger {
 #line hidden
@@ -2442,7 +2442,7 @@ new TooltipTrigger {
 #line 424 "/_/samples/Primitives/App.nwui"
                                                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "⧉" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "⧉" })) }, 
 #line (425,30)-(425,43) 5 "/_/samples/Primitives/App.nwui"
 new TooltipContent {
 #line hidden
@@ -2458,7 +2458,7 @@ new TooltipContent {
 #line 425 "/_/samples/Primitives/App.nwui"
                                                                                           ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Copy link" }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Copy link" })) } })) }, 
 #line (427,26)-(427,32) 5 "/_/samples/Primitives/App.nwui"
 new Tooltip {
 #line hidden
@@ -2466,7 +2466,7 @@ new Tooltip {
 #line 428 "/_/samples/Primitives/App.nwui"
                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (428,30)-(428,43) 5 "/_/samples/Primitives/App.nwui"
 new TooltipTrigger {
 #line hidden
@@ -2474,7 +2474,7 @@ new TooltipTrigger {
 #line 428 "/_/samples/Primitives/App.nwui"
                                                                                         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "▦" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "▦" })) }, 
 #line (429,30)-(429,35) 5 "/_/samples/Primitives/App.nwui"
 new Portal {
 #line hidden
@@ -2486,7 +2486,7 @@ new Portal {
 #line 430 "/_/samples/Primitives/App.nwui"
                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (430,34)-(430,47) 5 "/_/samples/Primitives/App.nwui"
 new TooltipContent {
 #line hidden
@@ -2502,7 +2502,7 @@ new TooltipContent {
 #line 430 "/_/samples/Primitives/App.nwui"
                                                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "QR code" }) } }) } }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "QR code" })) } })) } })) }, 
 #line (433,26)-(433,29) 5 "/_/samples/Primitives/App.nwui"
 new Menu {
 #line hidden
@@ -2510,7 +2510,7 @@ new Menu {
 #line 434 "/_/samples/Primitives/App.nwui"
                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (434,30)-(434,40) 5 "/_/samples/Primitives/App.nwui"
 new MenuTrigger {
 #line hidden
@@ -2518,7 +2518,7 @@ new MenuTrigger {
 #line 434 "/_/samples/Primitives/App.nwui"
                                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Send to" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Send to" })) }, 
 #line (435,30)-(435,40) 5 "/_/samples/Primitives/App.nwui"
 new MenuContent {
 #line hidden
@@ -2534,7 +2534,7 @@ new MenuContent {
 #line 436 "/_/samples/Primitives/App.nwui"
                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (436,34)-(436,41) 5 "/_/samples/Primitives/App.nwui"
 new MenuItem {
 #line hidden
@@ -2546,7 +2546,7 @@ new MenuItem {
 #line 436 "/_/samples/Primitives/App.nwui"
                                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Mail" }) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Mail" })) }, 
 #line (437,34)-(437,41) 5 "/_/samples/Primitives/App.nwui"
 new MenuItem {
 #line hidden
@@ -2558,7 +2558,7 @@ new MenuItem {
 #line 437 "/_/samples/Primitives/App.nwui"
                                                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Chat" }) } }) } }) } }) } }) }).Text(4, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Chat" })) } })) } })) } })) } })) }).Text(4, () => 
 #line 442 "/_/samples/Primitives/App.nwui"
                                                   NestedPopoverOpen.Value ? "open" : "closed"
 #line hidden

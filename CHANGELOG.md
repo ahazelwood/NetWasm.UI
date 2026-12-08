@@ -32,6 +32,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   update for typical views, and budget the managed bytes allocated per signal write, effect run and
   event dispatch; the size budget also covers the raw size of the Counter sample, with 1 %
   headroom. See [Performance guards](CONTRIBUTING.md#performance-guards).
+- A slot with a context (`<template slot="Row" context="item">`) must be a property whose type has
+  a constructor taking `Func<T, Content[]>`, as `Slot<T>` does. The generated lambda now declares
+  its `Content[]` return type, so a custom property type whose constructor takes, for example,
+  `Func<T, IEnumerable<Content>>` no longer compiles (CS8934); make the property a `Slot<T>` or add
+  a `Func<T, Content[]>` constructor. Slots without a context are unchanged.
 
 ### Fixed
 
@@ -60,6 +65,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Portal` stays `popover="manual"` and does not close it), and a tooltip closes on Escape
   only when it has a `TooltipContent`. A `Combobox` inside a `Popover` still closes the popover on
   the same Escape ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
+- Nested slots compiled in exponential time: the C# compiler bound each generated slot lambda
+  against both the `Content[]` and the `Content` constructor of `Slot` and `Slot<T>`, so a slot
+  nested 20 deep took about 30 s to build. The generated code now picks the `Content[]`
+  constructor itself, so compile time grows linearly with nesting. Generated code changes, but
+  it calls the same constructors as before (#114).
 
 ## [0.20.0] - 2026-12-07
 

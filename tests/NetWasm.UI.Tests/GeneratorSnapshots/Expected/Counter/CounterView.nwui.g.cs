@@ -41,7 +41,7 @@ new Page {
 #line 2 "/_/samples/Counter/CounterView.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Text(1, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Text(1, () => 
 #line 2 "/_/samples/Counter/CounterView.nwui"
                                   count
 #line hidden
@@ -73,7 +73,7 @@ new Page {
 #line 9 "/_/samples/Counter/CounterView.nwui"
                                             seconds
 #line hidden
-).Root }) }.Render();
+).Root })) }.Render();
     }
 
 #line 12 "/_/samples/Counter/CounterView.nwui"

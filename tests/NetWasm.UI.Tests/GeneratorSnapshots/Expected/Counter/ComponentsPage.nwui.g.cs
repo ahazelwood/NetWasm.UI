@@ -44,7 +44,7 @@ new Page {
 #line 4 "/_/samples/Counter/ComponentsPage.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Root, __nwT1.Clone().With(0, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Root, __nwT1.Clone().With(0, 
 #line (7,10)-(7,18) 5 "/_/samples/Counter/ComponentsPage.nwui"
 new RoomRazor {
 #line hidden
@@ -68,7 +68,7 @@ new RoomCode {
 #line 15 "/_/samples/Counter/ComponentsPage.nwui"
                                                                                    () => error.Reset()
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root)).Root }) }.Render();
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root)).Root })) }.Render();
     }
 
 #line 21 "/_/samples/Counter/ComponentsPage.nwui"
