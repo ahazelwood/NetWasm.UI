@@ -57,8 +57,17 @@ See [Compatibility and versioning](docs/compatibility.md).
   and changes only when the query does. `Router.Navigate(path, query:)` adds name and value
   pairs to the path, encoded; pairs with a null value are skipped. See "Query" in
   docs/routing.md (#109).
+- Routes can declare their nested routes: `Route(pattern, render, children: [...])` (also on
+  `Html.Route`). A route with children is a prefix, so `/settings` works like `/settings/*`, and
+  its page renders the children with `Routes()`. The whole table is then known before any page is
+  built. See "Declaring children with their parent" in docs/routing.md (#109).
 
 ### Changed
+
+- `Routes()` and `Routes(notFound)` with no routes render the children declared on the route whose
+  page they are in, and throw `InvalidOperationException` anywhere else. Before, they rendered an
+  empty table (only the not-found page). If you relied on that, pass an explicit empty table:
+  `new Routes([], notFound)` (#109).
 
 - A change of the query alone keeps the page. Before, `/todos?page=2` → `/todos?page=3` disposed
   and rebuilt the page, against what docs/routing.md said, so a search box that kept its text in

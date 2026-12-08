@@ -5,7 +5,7 @@ using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
 
-/// <summary>A pattern paired with the page builder it renders, with an optional title and metadata.</summary>
+/// <summary>A pattern paired with the page builder it renders, with an optional title, metadata and nested routes.</summary>
 public sealed class Route
 {
     public Route(string pattern, Func<RouteParams, Node> render)
@@ -21,11 +21,21 @@ public sealed class Route
     /// <see cref="Routes"/> side by side at the same depth, the one built first. Prerendered pages get it too.
     /// </param>
     /// <param name="meta">Any object the app chooses, for example an access rule, read back from <see cref="Router.Match"/>.</param>
-    public Route(string pattern, Func<RouteParams, Node> render, string? title = null, object? meta = null)
-        : this(pattern, render)
+    /// <param name="children">
+    /// The routes nested under this one. A route with children is a prefix: <c>/settings</c> matches <c>/settings</c>
+    /// and the paths below it, as <c>/settings/*</c> does. The page renders them with <c>Routes()</c>. Declared here,
+    /// the whole table is known before any page is built.
+    /// </param>
+    public Route(string pattern, Func<RouteParams, Node> render, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null)
+        : this(children is null ? pattern : AsPrefix(pattern), render)
     {
         Title = title;
         Meta = meta;
+        if (children is not null)
+        {
+            Children = () => children;
+            Adopt(children);
+        }
 
         // Only apps that use titles reach the code behind them.
         if (title is not null)
@@ -33,6 +43,12 @@ public sealed class Route
             RouteOutlet.TitleChanged ??= Router.UpdateTitle;
         }
     }
+
+    /// <summary>A route with children is a prefix: <c>/settings</c> is read as <c>/settings/*</c>.</summary>
+    private static string AsPrefix(string pattern) =>
+        pattern.EndsWith("/*", StringComparison.Ordinal) ? pattern
+        : pattern.EndsWith("/", StringComparison.Ordinal) ? pattern + "*"
+        : pattern + "/*";
 
     public RoutePattern Pattern { get; }
     public Func<RouteParams, Node> Render { get; }
@@ -42,6 +58,21 @@ public sealed class Route
 
     /// <summary>The app's metadata for this route, or null.</summary>
     public object? Meta { get; }
+
+    /// <summary>The declared nested routes, or null.</summary>
+    internal Func<IReadOnlyList<Route>>? Children { get; }
+
+    /// <summary>The route this one is declared under with <c>children</c>, or null.</summary>
+    internal Route? Parent { get; set; }
+
+    /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
+    internal void Adopt(IReadOnlyList<Route> routes)
+    {
+        for (var i = 0; i < routes.Count; i++)
+        {
+            routes[i].Parent ??= this;
+        }
+    }
 }
 
 /// <summary>
@@ -54,10 +85,12 @@ public sealed class Route
 /// <see cref="Routes"/>, whose patterns are relative to the prefix (<c>/profile</c> matches
 /// <c>/settings/profile</c>). The outer page (the layout) stays mounted while only the nested part changes.
 /// A change of the query alone keeps the page; pages read <see cref="Router.Query"/> to react to it.
+/// <c>Routes()</c> with no routes renders the children declared on the route whose page it is in.
 /// </remarks>
 public sealed class Routes : RouteOutlet
 {
-    private readonly IReadOnlyList<Route> routes;
+    private IReadOnlyList<Route>? routes;
+    private Func<IReadOnlyList<Route>>? children;
     private readonly Func<Node>? notFound;
 
     public Routes(IReadOnlyList<Route> routes, Func<Node>? notFound = null)
@@ -66,8 +99,23 @@ public sealed class Routes : RouteOutlet
         this.notFound = notFound;
     }
 
+    /// <summary>Renders the children declared on the route whose page this is in.</summary>
+    private Routes(Func<Node>? notFound) => this.notFound = notFound;
+
+    /// <summary><c>Routes()</c> with no routes: the current route's declared children.</summary>
+    internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);
+
     /// <inheritdoc/>
-    protected internal override IReadOnlyList<Route> GetRoutes() => routes;
+    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? children!();
+
+    internal override void Attached()
+    {
+        if (routes is null)
+        {
+            children = Outer?.ShownRoute?.Children
+                ?? throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
+        }
+    }
 
     /// <inheritdoc/>
     protected internal override Node? BuildPage(Route? route, RouteParams parameters) =>

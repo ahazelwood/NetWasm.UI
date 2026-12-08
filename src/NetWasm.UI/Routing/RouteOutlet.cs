@@ -150,6 +150,8 @@ public abstract class RouteOutlet : Fragment
             outer = Outer.remainder ?? Outer.outer;
         }
 
+        Attached();
+
         if (Outer is null)
         {
             AddLive(ref router.FirstRoot, this);
@@ -165,6 +167,11 @@ public abstract class RouteOutlet : Fragment
         Renderer.AppendChild(parent.Id, anchor.Id);
 
         _ = new Effect(Sync);
+    }
+
+    /// <summary>Called once <see cref="Outer"/> is known, before the first match.</summary>
+    internal virtual void Attached()
+    {
     }
 
     private void Sync()

@@ -33,14 +33,14 @@ virtual NetWasm.UI.Routing.RouteOutlet.InsertPage(NetWasm.UI.Node! page) -> void
 virtual NetWasm.UI.Routing.RouteOutlet.Match(System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>! routes, string! path, out NetWasm.UI.Routing.RouteParams! parameters, out string! rest) -> NetWasm.UI.Routing.Route?
 virtual NetWasm.UI.Routing.RouteOutlet.RemovePage(NetWasm.UI.Node! page) -> void
 NetWasm.UI.Routing.Route.Meta.get -> object?
-NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null) -> void
+NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> void
 NetWasm.UI.Routing.Route.Title.get -> string?
 NetWasm.UI.Routing.RouteMatch
 NetWasm.UI.Routing.RouteMatch.Params.get -> NetWasm.UI.Routing.RouteParams!
 NetWasm.UI.Routing.RouteMatch.Route.get -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Router.Match.get -> NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.RouteMatch!>!>!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.QueryValues
 NetWasm.UI.Routing.QueryValues.Count.get -> int
 NetWasm.UI.Routing.QueryValues.Enumerator

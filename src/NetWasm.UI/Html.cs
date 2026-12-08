@@ -461,17 +461,24 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());
 
-    /// <summary>A route with a title or metadata; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? title = null, object? meta = null) =>
-        new(pattern, render, title, meta);
+    /// <summary>A route with a title, metadata or children; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
+        new(pattern, render, title, meta, children);
 
-    /// <summary>A route with a title or metadata; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, string? title = null, object? meta = null) =>
-        new(pattern, _ => render(), title, meta);
+    /// <summary>A route with a title, metadata or children; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
+        new(pattern, _ => render(), title, meta, children);
 
-    /// <summary>Renders the first matching route; <paramref name="notFound"/> when none matches.</summary>
-    public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) => new(routes, notFound);
-    public static Routing.Routes Routes(params Routing.Route[] routes) => new(routes);
+    /// <summary>
+    /// Renders the first matching route; <paramref name="notFound"/> when none matches. With no routes, renders the
+    /// children declared on the route whose page this is in.
+    /// </summary>
+    public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) =>
+        routes.Length == 0 ? Routing.Routes.ChildrenOfCurrent(notFound) : new(routes, notFound);
+
+    /// <summary>Renders the first matching route. With no routes, renders the children declared on the route whose page this is in.</summary>
+    public static Routing.Routes Routes(params Routing.Route[] routes) =>
+        routes.Length == 0 ? Routing.Routes.ChildrenOfCurrent(null) : new(routes);
 
     /// <summary>Spreads a content array (e.g. from <see cref="Bind(Signal{string})"/>) into an element.</summary>
     public static Content Spread(params Content[] content) => Content.Of(new SpreadContent(content));
