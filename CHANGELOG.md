@@ -25,6 +25,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   and reports the change through `OnValueChange`. The trigger, the combobox text and the submitted
   value follow it. Before, the hidden input was cleared but the shown value was not (#90). Values
   containing U+FDD0 are no longer accepted by the hidden input, which uses it as a reset marker.
+  The value is restored on the next timer tick after the reset: script that reads or submits the
+  form in the same task (`form.reset(); new FormData(form)`, `form.submit()`, `requestSubmit()`)
+  sees the marker or is blocked by the `pattern`, so wait a tick (`setTimeout`) after a scripted
+  reset. See [Select](docs/headless-libraries.md#select).
 
 ## [0.20.0] - 2026-12-07
 

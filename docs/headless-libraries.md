@@ -290,8 +290,22 @@ With `Name`, a native form reset puts the value back to the one the select start
 `OnValueChange`. The hidden input notices its own form's reset with a marker `value` attribute and
 a `pattern` that only the marker fails, checked a moment after any `reset` on the page. So a value
 cannot contain U+FDD0, the hidden input gets an `invalid` event during the check, and a reset inside
-a disabled `<fieldset>` is not noticed (the value is kept). Calling `form.submit()` right after
-`form.reset()`, before the check, would submit the marker.
+a disabled `<fieldset>` is not noticed (the value is kept).
+
+The real value is back on the next timer tick after the reset, not at once. Until then, script in
+the same task sees the marker: `form.reset(); new FormData(form)` gets U+FDD0 for the field,
+`form.reset(); form.submit()` submits it, and `form.reset(); form.requestSubmit()` is blocked by
+the `pattern` (the browser shows a format message). After a scripted reset, wait a tick before
+reading or submitting the form:
+
+```js
+form.reset();
+await new Promise(r => setTimeout(r));
+form.requestSubmit();
+```
+
+A `<button type="reset">` clicked by the user is not affected: the value is restored before the
+next interaction.
 
 ### Combobox
 
