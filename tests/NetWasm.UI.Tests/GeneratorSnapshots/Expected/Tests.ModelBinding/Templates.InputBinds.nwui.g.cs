@@ -29,6 +29,58 @@ public partial class InputBinds : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
+
+#line 6 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                if ((object)(Agree) is global::NetWasm.UI.Forms.FormField __nwId0) __nwId0.Id = "agree";
+#line hidden
+
+#line 7 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                              if ((object)(Tags) is global::NetWasm.UI.Forms.FormField __nwId1) __nwId1.Id = "tag-red";
+#line hidden
+
+#line 8 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                                  if ((object)(Tags) is global::NetWasm.UI.Forms.FormField __nwId2) __nwId2.Id = "tag-green";
+#line hidden
+
+#line 17 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                                         if ((object)(Flag) is global::NetWasm.UI.Forms.FormField __nwId3) __nwId3.Id = "flag-yes";
+#line hidden
+
+#line 18 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                                         if ((object)(Flag) is global::NetWasm.UI.Forms.FormField __nwId4) __nwId4.Id = "flag-no";
+#line hidden
+
+#line 19 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                                              if ((object)(Picked) is global::NetWasm.UI.Forms.FormField __nwId5) __nwId5.Id = "live";
+#line hidden
+
+#line 20 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                               if ((object)(Volume) is global::NetWasm.UI.Forms.FormField __nwId6) __nwId6.Id = "volume";
+#line hidden
+
+#line 21 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                         if ((object)(Ratio) is global::NetWasm.UI.Forms.FormField __nwId7) __nwId7.Id = "ratio";
+#line hidden
+
+#line 22 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                             if ((object)(Color) is global::NetWasm.UI.Forms.FormField __nwId8) __nwId8.Id = "color";
+#line hidden
+
+#line 23 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                             if ((object)(Email) is global::NetWasm.UI.Forms.FormField __nwId9) __nwId9.Id = "email";
+#line hidden
+
+#line 24 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                             if ((object)(Month) is global::NetWasm.UI.Forms.FormField __nwId10) __nwId10.Id = "month";
+#line hidden
+
+#line 25 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                           if ((object)(Week) is global::NetWasm.UI.Forms.FormField __nwId11) __nwId11.Id = "week";
+#line hidden
+
+#line 26 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
+                                              if ((object)(Note) is global::NetWasm.UI.Forms.FormField __nwId12) __nwId12.Id = "note";
+#line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindCheckbox(
 #line 6 "/_/tests/NetWasm.UI.Tests/Templates/InputBinds.nwui"
                                              Agree

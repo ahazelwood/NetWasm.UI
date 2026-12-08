@@ -35,6 +35,50 @@ public partial class ModelBinds : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
+
+#line 8 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+               if ((object)(Person.Name) is global::NetWasm.UI.Forms.FormField __nwId0) __nwId0.Id = "name";
+#line hidden
+
+#line 9 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                            if ((object)(Person.Age) is global::NetWasm.UI.Forms.FormField __nwId1) __nwId1.Id = "age";
+#line hidden
+
+#line 14 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                    if ((object)(Rows[0].Title) is global::NetWasm.UI.Forms.FormField __nwId2) __nwId2.Id = "first-row";
+#line hidden
+
+#line 17 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                if ((object)(Price) is global::NetWasm.UI.Forms.FormField __nwId3) __nwId3.Id = "price";
+#line hidden
+
+#line 18 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                if ((object)(Amount) is global::NetWasm.UI.Forms.FormField __nwId4) __nwId4.Id = "comma";
+#line hidden
+
+#line 19 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+              if ((object)(Due) is global::NetWasm.UI.Forms.FormField __nwId5) __nwId5.Id = "due";
+#line hidden
+
+#line 20 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                 if ((object)(Color) is global::NetWasm.UI.Forms.FormField __nwId6) __nwId6.Id = "color";
+#line hidden
+
+#line 25 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                           if ((object)(Colors) is global::NetWasm.UI.Forms.FormField __nwId7) __nwId7.Id = "colors";
+#line hidden
+
+#line 37 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                if ((object)(Draft) is global::NetWasm.UI.Forms.FormField __nwId8) __nwId8.Id = "draft";
+#line hidden
+
+#line 39 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                          if ((object)(Day) is global::NetWasm.UI.Forms.FormField __nwId9) __nwId9.Id = "day";
+#line hidden
+
+#line 40 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                         if ((object)(At) is global::NetWasm.UI.Forms.FormField __nwId10) __nwId10.Id = "at";
+#line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(global::NetWasm.UI.TemplateRuntime.Assign(() => 
 #line 8 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
                             Person.Name
