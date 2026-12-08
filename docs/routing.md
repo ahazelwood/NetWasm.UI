@@ -62,8 +62,8 @@ Routes(
     Route("/", Home),
     Route("/settings", SettingsLayout, children: [
         Route("/", () => P("Choose a section")),
-        Route("/profile", () => new ProfilePage().Render()),
-        Route("/billing", () => new BillingPage().Render(), meta: new Access("owner")),
+        Route("/profile", () => new ProfilePage().Render(), name: "profile"),
+        Route("/billing", () => new BillingPage().Render(), name: "billing", meta: new Access("owner")),
     ]));
 
 private static Node SettingsLayout() =>
@@ -71,13 +71,32 @@ private static Node SettingsLayout() =>
 ```
 
 The page builds the same way. The difference is that the whole table is known before any page is
-built, so later features (route names, a guard checking the target's routes) can see nested routes
-at any time. Routes in a layout's own `Routes(...)` keep working; they are known only once that
+built, so [names](#route-names) work for nested routes at any time. Routes in a layout's own `Routes(...)` keep working; they are known only once that
 layout has been shown. `Routes()` with no routes outside the page of a route with children throws.
 
 Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
 that both follow the path, say. Each matches the path on its own. Titles and `Router.Match` take
 them all into account (see below).
+
+## Route names
+
+Give a route a `name` and build its path with `PathFor`, so links don't repeat path strings:
+
+```csharp
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), name: "user")
+
+Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
+```
+
+- Values are encoded, so `?`, `#`, `/` and `%` stay inside their segment; a catch-all (`{*path}`)
+  keeps its slashes. A missing value, a value for a parameter the route doesn't have, an empty
+  value, a `.` or `..` segment (browsers resolve those, even encoded), or an unknown name throws.
+- A nested route's path includes its parents' patterns (`PathFor("billing")` gives `/settings/billing`)
+  when it is declared with `children:`. A route in a layout's own `Routes(...)` learns its parent
+  only when that layout is first shown; until then debug builds warn in the console.
+- `Router.Current!.HasRoute("billing")` is true while the route is in a table that is built, or
+  under a parent that is. Before any `Routes` is built, every named route counts.
+- The latest route created with a name owns it.
 
 ## Route parameters
 

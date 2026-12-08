@@ -94,4 +94,15 @@ public sealed class RouterBridgeTests : PageTest
         Assert.Equal("Own", result[2]);
         Assert.Equal("Shell", result[3]);
     }
+
+    [Fact]
+    public async Task Debug_warnings_go_to_the_console()
+    {
+        await OpenAsync("/");
+        var warning = Page.WaitForConsoleMessageAsync(new() { Predicate = m => m.Type == "warning" && m.Text == "nwui: test warning" });
+
+        await WithDomAsync<bool>("""dom.consoleWarn("nwui: test warning"); return true;""");
+
+        await warning;
+    }
 }
