@@ -29,6 +29,10 @@
     <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\dom.mjs" LogicalName="dom.mjs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Inputs and expected output of GeneratorSnapshotTests: read from disk, never compiled here. -->
+    <Compile Remove="GeneratorSnapshots\**" />
+  </ItemGroup>
+  <ItemGroup>
     <AdditionalFiles Include="Templates\**\*.nwui" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
   </ItemGroup>

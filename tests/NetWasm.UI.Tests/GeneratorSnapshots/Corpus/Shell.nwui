@@ -1,0 +1,42 @@
+@* Snapshot corpus: top-level directives, nested control flow, component tags, slots and splatting together. *@
+@namespace Snapshots.Custom
+@using System.Linq
+@using Snapshots
+@inject IClock Clock
+<section class="shell @(Dense ? "dense" : "") theme-@Theme" style="--gap: @(Gap)px" @attributes="Attributes">
+    <Frame Title="@Heading" @ref="frame">
+        <template slot="Actions"><button @onclick="() => Items.Value = Items.Value.Reverse().ToArray()">Flip</button></template>
+        <ul>
+            @foreach (var item in Items.Value) {
+                <li @key="item.Id" class="@(item.Done ? "done" : null)">
+                    @if (item.Done) {
+                        <s>@item.Name</s>
+                    } else if (item.Name.Length == 0) {
+                        <em>(empty)</em>
+                    } else {
+                        @item.Name
+                    }
+                    <Pill TValue="int" Value="@item.Id" Label="@item.Name" />
+                </li>
+            }
+        </ul>
+        <svg viewBox="0 0 10 10" width="20"><circle cx="5" cy="5" r="@Radius" /></svg>
+        <p>@Clock.Now &mdash; @(Items.Value.Length) items</p>
+    </Frame>
+    @render(ChildContent)
+</section>
+
+@prop string Heading = "Items";
+@prop bool Dense;
+@prop int Gap = 4;
+
+@code {
+    private Frame frame = null!;
+
+    public string Theme { get; set; } = "light";
+    public int Radius { get; set; } = 3;
+    public Signal<Item[]> Items { get; } = new(new Item[0]);
+    public Slot? ChildContent { get; set; }
+
+    public sealed record Item(int Id, string Name, bool Done);
+}

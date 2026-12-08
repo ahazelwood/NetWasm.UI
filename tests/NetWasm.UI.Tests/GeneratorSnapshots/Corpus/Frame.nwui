@@ -1,0 +1,17 @@
+@* Snapshot corpus: a component with a prop, an optional named slot and child content. *@
+<div class="frame">
+    <header>
+        <h2>@Title</h2>
+        @if (Actions is not null) {
+            @render(Actions)
+        }
+    </header>
+    @render(ChildContent)
+</div>
+
+@prop string Title = "";
+
+@code {
+    public Slot? Actions { get; set; }
+    public Slot? ChildContent { get; set; }
+}
