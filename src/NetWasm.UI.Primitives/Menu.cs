@@ -632,8 +632,12 @@ internal sealed class MenuState
         switch (e.Key)
         {
             case "Escape":
+                // Prevented, so the browser closes nothing: the dismiss-layer stack closes the top layer, this menu
+                // or a tooltip open above it, and the panel gives the focus back to the trigger.
+                DismissLayer.EscapeCancelled();
+                return;
             case "Tab":
-                // Both prevented, so the menu closes here and the panel gives the focus back to the trigger.
+                // Prevented, so the menu closes here and the panel gives the focus back to the trigger.
                 SetOpen(false);
                 return;
             case "Enter":

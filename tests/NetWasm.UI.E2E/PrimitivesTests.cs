@@ -285,6 +285,181 @@ public sealed class PrimitivesTests : PageTest
         await Expect(Page.Locator("#popover-state")).ToHaveTextAsync("closed");
     }
 
+    /// <summary>Opens the nested-overlays demo at the bottom of the page.</summary>
+    async Task ShowNestedAsync()
+    {
+        await OpenPrimitivesAsync();
+        await Page.ClickAsync("#show-nested");
+        await Expect(Page.Locator("#open-nested-dialog")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Escape_closes_a_tooltip_in_a_dialog_before_the_dialog()
+    {
+        await ShowNestedAsync();
+        var dialog = Page.Locator("#nested-dialog dialog");
+        var tip = Page.Locator("[data-tip=nested-dialog]");
+
+        await Page.ClickAsync("#open-nested-dialog");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Page.Locator("#nested-dialog-help").FocusAsync();
+        await Expect(tip).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(tip).ToBeHiddenAsync();
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-dialog-state")).ToHaveTextAsync("open");
+        await Expect(Page.Locator("#nested-dialog-help")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-dialog-state")).ToHaveTextAsync("closed");
+        await Expect(Page.Locator("#open-nested-dialog")).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task Escape_closes_a_select_in_a_dialog_before_the_dialog()
+    {
+        if (AppServerFixture.BrowserName == "webkit")
+        {
+            // WebKit reports a ResizeObserver loop when a select list opens inside a modal dialog.
+            AllowPageError("ResizeObserver loop");
+        }
+
+        await ShowNestedAsync();
+        var dialog = Page.Locator("#nested-dialog dialog");
+        var trigger = Page.Locator("#nested-theme");
+        var list = Page.Locator("[data-list=nested-theme]");
+
+        await Page.ClickAsync("#open-nested-dialog");
+        await Expect(dialog).ToBeVisibleAsync();
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-dialog-state")).ToHaveTextAsync("open");
+        await Expect(trigger).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-dialog-state")).ToHaveTextAsync("closed");
+    }
+
+    [Fact]
+    public async Task Escape_closes_a_combobox_list_in_a_dialog_then_clears_then_closes_the_dialog()
+    {
+        if (AppServerFixture.BrowserName == "webkit")
+        {
+            // WebKit reports a ResizeObserver loop when a combobox list opens inside a modal dialog (also before #89).
+            AllowPageError("ResizeObserver loop");
+        }
+
+        await ShowNestedAsync();
+        var dialog = Page.Locator("#nested-dialog dialog");
+        var input = Page.Locator("input.nested-font");
+        var list = Page.Locator("[data-list=nested-font]");
+
+        await Page.ClickAsync("#open-nested-dialog");
+        await Expect(dialog).ToBeVisibleAsync();
+        await input.FocusAsync();
+        await Page.Keyboard.TypeAsync("se");
+        await Expect(list).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(input).ToHaveValueAsync("se");
+        await Expect(dialog).ToBeVisibleAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-dialog-state")).ToHaveTextAsync("open");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).Not.ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-dialog-state")).ToHaveTextAsync("closed");
+    }
+
+    [Fact]
+    public async Task Escape_closes_a_tooltip_in_a_popover_before_the_popover()
+    {
+        await ShowNestedAsync();
+        var panel = Page.Locator("[data-panel=share]");
+        var tip = Page.Locator("[data-tip=nested-popover]");
+
+        await Page.ClickAsync("#open-nested-popover");
+        await Expect(panel).ToBeVisibleAsync();
+        await Page.Locator("#nested-popover-copy").FocusAsync();
+        await Expect(tip).ToBeVisibleAsync();
+        Assert.Equal("auto", await tip.GetAttributeAsync("popover"));
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(tip).ToBeHiddenAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(panel).ToBeHiddenAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("closed");
+    }
+
+    [Fact]
+    public async Task A_tooltip_portaled_out_of_a_popover_keeps_the_popover_open()
+    {
+        await ShowNestedAsync();
+        var panel = Page.Locator("[data-panel=share]");
+        var tip = Page.Locator("#nested-portal-target [data-tip=nested-portal]");
+
+        await Page.ClickAsync("#open-nested-popover");
+        await Expect(panel).ToBeVisibleAsync();
+
+        // The popover focuses the copy button, whose tooltip opens on top; with focus on the panel the popover is the top.
+        await panel.FocusAsync();
+        await Expect(Page.Locator("[data-tip=nested-popover]")).ToBeHiddenAsync();
+
+        // Shown as popover="auto" outside the share popover, the tooltip would make the browser close it.
+        await Page.HoverAsync("#nested-popover-qr");
+        await Expect(tip).ToBeVisibleAsync();
+        Assert.Equal("manual", await tip.GetAttributeAsync("popover"));
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
+
+        await Page.Locator("#nested-popover-qr").FocusAsync();
+        await Expect(tip).ToBeVisibleAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
+    }
+
+    [Fact]
+    public async Task Escape_closes_a_menu_in_a_popover_before_the_popover()
+    {
+        await ShowNestedAsync();
+        var panel = Page.Locator("[data-panel=share]");
+        var menu = Page.Locator("[data-menu=nested]");
+        var trigger = Page.Locator(".nested-send");
+
+        await Page.ClickAsync("#open-nested-popover");
+        await Expect(panel).ToBeVisibleAsync();
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(menu).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-mail")).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
+        await Expect(trigger).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(panel).ToBeHiddenAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("closed");
+        await Expect(Page.Locator("#open-nested-popover")).ToBeFocusedAsync();
+    }
+
     [Fact]
     public async Task Tooltip_opens_on_hover_after_the_delay_and_closes_when_the_pointer_leaves()
     {
