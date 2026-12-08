@@ -100,7 +100,11 @@ public partial class Shell : global::NetWasm.UI.Component
 #line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                                                                                                  Attributes
 #line hidden
-) }, null, null)).With(0, (frame = new Frame {
+) }, null, null)).With(0, (frame = 
+#line (7,6)-(7,10) 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
+new Frame {
+#line hidden
+
 #line 7 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
            Title
 #line hidden
@@ -144,7 +148,11 @@ public partial class Shell : global::NetWasm.UI.Component
 #line 17 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                          item.Name
 #line hidden
-)), new Pill<int> {
+)), 
+#line (19,22)-(19,25) 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
+new Pill<int> {
+#line hidden
+
 #line 19 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                                        Value
 #line hidden

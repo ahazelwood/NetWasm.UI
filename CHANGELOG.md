@@ -18,6 +18,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
   E2E test covers it again in the browser: the content renders under the target, its bindings and
   handlers work, and it is removed with its owner (#80).
+- C# errors about a component's type (most often `CS0246` for a tag that names no component, such as
+  `<Div>`) are now reported at the tag in the `.nwui` file rather than in the generated `.nwui.g.cs`.
+  A closing tag that differs only in case (`<p>x</P>`) now says that tag names are case-sensitive,
+  and a closing tag for a void element (`</br>`, `</link>`) says it has none (#119).
 
 ### Fixed
 

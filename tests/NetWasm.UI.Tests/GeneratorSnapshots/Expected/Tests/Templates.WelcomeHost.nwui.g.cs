@@ -20,11 +20,19 @@ public partial class WelcomeHost : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, new Welcome(global::NetWasm.UI.Html.Inject<global::NetWasm.UI.Tests.Templates.IGreetings>()) {
+        return __nwT0.Clone().With(0, 
+#line (2,7)-(2,13) 5 "/_/tests/NetWasm.UI.Tests/Templates/WelcomeHost.nwui"
+new Welcome(global::NetWasm.UI.Html.Inject<global::NetWasm.UI.Tests.Templates.IGreetings>()) {
+#line hidden
+
 #line 2 "/_/tests/NetWasm.UI.Tests/Templates/WelcomeHost.nwui"
               Name
 #line hidden
- = "Ada" }, new Motto(global::NetWasm.UI.Html.Inject<global::NetWasm.UI.Tests.Templates.IGreetings>()) {}).Root;
+ = "Ada" }, 
+#line (2,29)-(2,33) 5 "/_/tests/NetWasm.UI.Tests/Templates/WelcomeHost.nwui"
+new Motto(global::NetWasm.UI.Html.Inject<global::NetWasm.UI.Tests.Templates.IGreetings>()) {
+#line hidden
+}).Root;
     }
 
 #line default

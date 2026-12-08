@@ -25,7 +25,11 @@ public partial class CardHost : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(1, new Card {
+        return __nwT0.Clone().With(1, 
+#line (3,6)-(3,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
+new Card {
+#line hidden
+
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
           Title
 #line hidden
@@ -37,7 +41,11 @@ public partial class CardHost : global::NetWasm.UI.Component
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                               Name
 #line hidden
-).Root, "and more" }) }).With(2, new Card {
+).Root, "and more" }) }).With(2, 
+#line (7,6)-(7,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
+new Card {
+#line hidden
+
 #line 7 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
           Title
 #line hidden
@@ -57,7 +65,11 @@ public partial class CardHost : global::NetWasm.UI.Component
 #line 10 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                  Open.Value
 #line hidden
-, () => __nwT4.Clone().Root)).Root }) }).With(3, new Card {
+, () => __nwT4.Clone().Root)).Root }) }).With(3, 
+#line (15,6)-(15,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
+new Card {
+#line hidden
+
 #line 15 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
           Title
 #line hidden
@@ -65,7 +77,11 @@ public partial class CardHost : global::NetWasm.UI.Component
 #line 17 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
              Show.Value
 #line hidden
-, () => new Card {
+, () => 
+#line (18,14)-(18,17) 5 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
+new Card {
+#line hidden
+
 #line 18 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                   Title
 #line hidden

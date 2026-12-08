@@ -28,7 +28,11 @@ public partial class ComponentsPage : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return new Page {
+        return 
+#line (3,2)-(3,5) 5 "/_/samples/Counter/ComponentsPage.nwui"
+new Page {
+#line hidden
+
 #line 3 "/_/samples/Counter/ComponentsPage.nwui"
       Id
 #line hidden
@@ -40,7 +44,15 @@ public partial class ComponentsPage : global::NetWasm.UI.Component
 #line 4 "/_/samples/Counter/ComponentsPage.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Root, __nwT1.Clone().With(0, new RoomRazor {}, new RoomCode {}).Root, __nwT2.Clone().With(0, global::NetWasm.UI.Html.ErrorBoundary(() => __nwT3.Clone().With(0, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Root, __nwT1.Clone().With(0, 
+#line (7,10)-(7,18) 5 "/_/samples/Counter/ComponentsPage.nwui"
+new RoomRazor {
+#line hidden
+}, 
+#line (8,10)-(8,17) 5 "/_/samples/Counter/ComponentsPage.nwui"
+new RoomCode {
+#line hidden
+}).Root, __nwT2.Clone().With(0, global::NetWasm.UI.Html.ErrorBoundary(() => __nwT3.Clone().With(0, global::NetWasm.UI.Html.On("click", 
 #line 13 "/_/samples/Counter/ComponentsPage.nwui"
                                            () => Hit()
 #line hidden

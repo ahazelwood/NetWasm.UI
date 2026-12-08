@@ -23,7 +23,11 @@ public partial class ItemSelect<TItem> : global::NetWasm.UI.Component where TIte
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return new Select {
+        return 
+#line (4,2)-(4,7) 5 "/_/samples/Primitives/ItemSelect.nwui"
+new Select {
+#line hidden
+
 #line 4 "/_/samples/Primitives/ItemSelect.nwui"
         Value
 #line hidden
@@ -59,7 +63,11 @@ public partial class ItemSelect<TItem> : global::NetWasm.UI.Component where TIte
 #line 5 "/_/samples/Primitives/ItemSelect.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { new SelectTrigger { Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("aria-label", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+#line (5,6)-(5,18) 5 "/_/samples/Primitives/ItemSelect.nwui"
+new SelectTrigger {
+#line hidden
+ Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("aria-label", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 5 "/_/samples/Primitives/ItemSelect.nwui"
                                 Label
 #line hidden
@@ -67,7 +75,11 @@ public partial class ItemSelect<TItem> : global::NetWasm.UI.Component where TIte
 #line 6 "/_/samples/Primitives/ItemSelect.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { new SelectValue {
+ = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+#line (6,10)-(6,20) 5 "/_/samples/Primitives/ItemSelect.nwui"
+new SelectValue {
+#line hidden
+
 #line 6 "/_/samples/Primitives/ItemSelect.nwui"
                      Placeholder
 #line hidden
@@ -75,7 +87,11 @@ public partial class ItemSelect<TItem> : global::NetWasm.UI.Component where TIte
 #line 6 "/_/samples/Primitives/ItemSelect.nwui"
                                    Placeholder
 #line hidden
- } }) }, new SelectContent {
+ } }) }, 
+#line (8,6)-(8,18) 5 "/_/samples/Primitives/ItemSelect.nwui"
+new SelectContent {
+#line hidden
+
 #line 8 "/_/samples/Primitives/ItemSelect.nwui"
                    SideOffset
 #line hidden
@@ -91,7 +107,11 @@ public partial class ItemSelect<TItem> : global::NetWasm.UI.Component where TIte
 #line 9 "/_/samples/Primitives/ItemSelect.nwui"
                               Items
 #line hidden
-, item => new SelectItem {
+, item => 
+#line (10,14)-(10,23) 5 "/_/samples/Primitives/ItemSelect.nwui"
+new SelectItem {
+#line hidden
+
 #line 10 "/_/samples/Primitives/ItemSelect.nwui"
                         Value
 #line hidden

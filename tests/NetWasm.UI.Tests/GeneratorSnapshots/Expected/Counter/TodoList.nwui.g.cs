@@ -25,7 +25,11 @@ public partial class TodoList : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return new Page {
+        return 
+#line (1,2)-(1,5) 5 "/_/samples/Counter/TodoList.nwui"
+new Page {
+#line hidden
+
 #line 1 "/_/samples/Counter/TodoList.nwui"
       Id
 #line hidden
