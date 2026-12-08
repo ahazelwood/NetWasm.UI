@@ -21,7 +21,7 @@ public interface IHistory
 /// <summary>
 /// The browser features the router uses beyond <see cref="IHistory"/>, implemented by the built-in histories.
 /// A custom <see cref="IHistory"/> without it still works: a back or forward step a guard refuses replaces the URL
-/// instead, and route titles and the unload warning are skipped.
+/// instead, and route titles, scrolling after a reload and the unload warning are skipped.
 /// </summary>
 internal interface IBrowserHistory
 {
@@ -32,6 +32,9 @@ internal interface IBrowserHistory
     void Go(int delta);
 
     void SetTitle(string title);
+
+    /// <summary>Scrolls the page to the top, after a reload.</summary>
+    void ScrollToTop();
 
     /// <summary>Turns the browser's "leave site?" prompt on or off.</summary>
     void SetUnloadWarning(bool on);
@@ -104,6 +107,11 @@ public sealed class MemoryHistory : IHistory, IBrowserHistory
     internal string? Title { get; private set; }
 
     void IBrowserHistory.SetTitle(string title) => Title = title;
+
+    /// <summary>How many times the router asked to scroll to the top, for tests.</summary>
+    internal int ScrollsToTop { get; private set; }
+
+    void IBrowserHistory.ScrollToTop() => ScrollsToTop++;
 
     /// <summary>Whether the router asks the browser to warn before unloading, for tests.</summary>
     internal bool UnloadWarning { get; private set; }

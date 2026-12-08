@@ -104,4 +104,19 @@ public sealed class RouterBridgeTests : PageTest
 
         Assert.Empty(dialogs);
     }
+
+    [Fact]
+    public async Task Reload_scrolls_back_to_the_top()
+    {
+        await OpenAsync("/edit");
+        var build = await Page.Locator("#guard-build").TextContentAsync();
+        await Page.EvaluateAsync("() => { document.body.style.minHeight = '5000px'; window.scrollTo(0, 2000); }");
+        Assert.True(await Page.EvaluateAsync<double>("() => window.scrollY") > 0);
+
+        // A plain click from script: Playwright's own click would scroll the link into view first.
+        await Page.EvaluateAsync("() => document.getElementById('guard-reload').click()");
+
+        await Expect(Page.Locator("#guard-build")).Not.ToHaveTextAsync(build!);
+        await Page.WaitForFunctionAsync("() => window.scrollY === 0");
+    }
 }

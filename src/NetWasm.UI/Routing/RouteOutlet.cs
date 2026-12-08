@@ -281,6 +281,23 @@ public abstract class RouteOutlet : Fragment
         }
     }
 
+    /// <summary>True when an outlet nested in this one's page is still built.</summary>
+    internal bool HasLiveInner()
+    {
+        for (var inner = FirstInner; inner is not null; inner = inner.Next)
+        {
+            if (inner.IsLive)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Disposes the shown page and builds the shown route's page again.</summary>
+    internal void Rebuild() => Tracker.Untracked(Show);
+
     private void Show()
     {
         if (page is not null)

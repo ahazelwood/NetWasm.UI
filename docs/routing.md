@@ -148,8 +148,8 @@ Router.Current!.BeforeLeave(async nav =>
     !form.IsDirty || await dialog.Confirm("Discard your changes?", nav.CancellationToken));
 ```
 
-- `nav` has `From`, `To` (app paths with query and hash) and `Kind`: `Push`, `Replace` or
-  `Traverse` (the back and forward buttons), as in the browser's Navigation API.
+- `nav` has `From`, `To` (app paths with query and hash) and `Kind`: `Push`, `Replace`, `Reload`
+  or `Traverse` (the back and forward buttons), as in the browser's Navigation API.
 - `BeforeLeave` runs only when the navigation disposes the page built by the nearest `Routes`.
   A change of a child route under a layout runs the child page's guard, not the layout's, and a
   change of the query alone runs none.
@@ -188,6 +188,23 @@ Router.Current!.BeforeLeave(async nav =>
   without them a refused back or forward step gets the old URL back with a replace.
 - A guard added while building is removed with its component. Both methods also return an
   `IDisposable`. A guard that throws cancels the navigation.
+
+## Reloading the current page
+
+A link to the page you're on does nothing by default. To throw the page away and build it again
+(fresh state, data loaded again) without reloading the app:
+
+- **From code:** `Router.Current!.Reload()`.
+- **Per link:** `Link("/alerts", reload: true, "Alerts")`, or `<Link href="/alerts" reload>` in
+  templates (`reload="@expr"` also works). From another page it's a normal navigation.
+- **Per route:** `Route("/alerts", Alerts, sameLink: SameLink.Reload)`. Every navigation to the
+  current path reloads while that route is the deepest one shown.
+
+A reload rebuilds the deepest shown page and keeps the layouts around it; `Reload(RouteLevel.All)`
+rebuilds from the outermost `Routes`. With several `Routes` side by side, each rebuilds its own
+deepest page (or, for `All`, each outermost one is rebuilt). It's a navigation of kind `Reload`,
+so guards run first and can cancel it, for example to ask before discarding unsaved changes. It adds no history entry, and
+scrolls to the top unless the path has a `#fragment`.
 
 ## Warning before the tab closes
 

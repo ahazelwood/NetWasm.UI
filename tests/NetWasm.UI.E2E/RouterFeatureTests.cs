@@ -147,4 +147,20 @@ public sealed class RouterFeatureTests : PageTest
         await Task.Delay(500);
         Assert.Equal(["beforeunload"], dialogs);
     }
+
+    [Fact]
+    public async Task Reload_link_asks_first_and_rebuilds_the_page()
+    {
+        await OpenAsync("/edit");
+        var build = await Page.Locator("#guard-build").TextContentAsync();
+        await Page.Locator("#guard-dirty").CheckAsync();
+
+        await Page.Locator("#guard-reload").ClickAsync();
+        await Expect(Page.Locator("#guard-prompt")).ToBeVisibleAsync();
+        await Page.Locator("#guard-leave").ClickAsync();
+
+        await Expect(Page.Locator("#guard-build")).Not.ToHaveTextAsync(build!);
+        await Expect(Page.Locator("#guard-dirty")).Not.ToBeCheckedAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");
+    }
 }

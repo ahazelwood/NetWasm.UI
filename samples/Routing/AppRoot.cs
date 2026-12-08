@@ -30,6 +30,8 @@ public sealed class AppRoot : Component
                     "Editor",
                     Link("/edit/done", Id("guard-link"), "Done"),
                     " ",
+                    Link("/edit", true, Id("guard-reload"), "Reload"),
+                    " ",
                     Button(Id("guard-query"), Type("button"), OnClick(Editor.NextQuery), "Next query"),
                     Span(Id("guard-n"), Text(() => Router.Current!.Query.Value["n"].ToString()))), title: "Editor"),
                 Route("/edit/done", () => Editor.Page("Done"), title: "Done"))),

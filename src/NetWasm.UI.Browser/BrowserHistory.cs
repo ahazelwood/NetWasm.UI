@@ -21,6 +21,9 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     [JSImport("setTitle", Module)]
     private static extern void SetTitleJs(string title);
 
+    [JSImport("scrollToTop", Module)]
+    private static extern void ScrollToTopJs();
+
     [JSImport("historyPosition", Module)]
     private static extern int PositionJs();
 
@@ -67,6 +70,8 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     public void Navigate(string path, bool replace) => NavigateJs(path, replace);
 
     void IBrowserHistory.SetTitle(string title) => SetTitleJs(title);
+
+    void IBrowserHistory.ScrollToTop() => ScrollToTopJs();
 
     int IBrowserHistory.Position => PositionJs();
 

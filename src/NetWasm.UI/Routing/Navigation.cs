@@ -15,8 +15,21 @@ public enum NavigationKind
     /// <summary><see cref="Router.Navigate(string, bool)"/> with <c>replace: true</c>: replaces the current history entry.</summary>
     Replace,
 
+    /// <summary><see cref="Router.Reload"/>: rebuilds the current page. <see cref="NavigationRequest.From"/> and <see cref="NavigationRequest.To"/> are the same.</summary>
+    Reload = 2,
+
     /// <summary>The browser's back or forward button. The URL has already changed; a refusal puts it back.</summary>
-    Traverse = 3,     // 2 is kept for Reload, which follows the Navigation API's order
+    Traverse = 3,
+}
+
+/// <summary>Which pages <see cref="Router.Reload"/> rebuilds.</summary>
+public enum RouteLevel
+{
+    /// <summary>The deepest shown page; the layouts around it stay.</summary>
+    Page,
+
+    /// <summary>Everything, from the outermost <see cref="Routes"/>.</summary>
+    All,
 }
 
 /// <summary>A navigation that guards can allow, refuse or redirect. Paths are app paths, with query and hash.</summary>
@@ -89,8 +102,8 @@ public sealed class NavigationRequest
 }
 
 /// <summary>
-/// Runs navigations through guards and redirects for one <see cref="Router"/>. Created by the first guard, so an
-/// app that uses none doesn't include this code.
+/// Runs navigations through guards, reloads and redirects for one <see cref="Router"/>. Created by the first guard,
+/// so an app that uses none doesn't include this code.
 /// </summary>
 internal sealed class NavigationPipeline
 {
@@ -122,16 +135,21 @@ internal sealed class NavigationPipeline
     /// Starts a navigation: runs the guards that apply, then commits it unless one refuses or redirects, or a
     /// newer one starts. The result says whether it was committed.
     /// </summary>
-    public ValueTask<bool> Start(string to, NavigationKind kind) => StartChain(to, kind, 0, false);
+    public ValueTask<bool> Start(string to, NavigationKind kind, RouteLevel level) => StartChain(to, kind, level, 0, false);
 
-    private ValueTask<bool> StartChain(string to, NavigationKind kind, int hops, bool traversed)
+    private ValueTask<bool> StartChain(string to, NavigationKind kind, RouteLevel level, int hops, bool traversed)
     {
         var from = router.PeekPath();
         Cancel();
-        if (to == from)
+        if (to == from && kind != NavigationKind.Reload)
         {
             // A link to the current page, or the browser putting back the URL after a refusal.
             position = ReadPosition();
+            if (kind != NavigationKind.Traverse)
+            {
+                Router.SameLinkNavigated?.Invoke(router);
+            }
+
             return new ValueTask<bool>(true);
         }
 
@@ -140,6 +158,10 @@ internal sealed class NavigationPipeline
             Hops = hops,
             Traversed = traversed || kind == NavigationKind.Traverse,
         };
+        if (kind == NavigationKind.Reload)
+        {
+            run.Rebuild = router.ReloadTargets(level);
+        }
 
         // Leave guards of the pages this navigation disposes, newest (innermost) first, then the app-wide guards.
         for (var i = entries.Count - 1; i >= 0; i--)
@@ -226,7 +248,7 @@ internal sealed class NavigationPipeline
         }
 
         pending = null;
-        router.Commit(request);
+        router.Commit(request, run.Rebuild);
         position = ReadPosition();
         run.Done?.TrySetResult(true);
         return true;
@@ -318,7 +340,7 @@ internal sealed class NavigationPipeline
             return;
         }
 
-        _ = StartChain(to, request.Kind == NavigationKind.Push ? NavigationKind.Push : NavigationKind.Replace, run.Hops + 1, run.Traversed);
+        _ = StartChain(to, request.Kind == NavigationKind.Push ? NavigationKind.Push : NavigationKind.Replace, RouteLevel.Page, run.Hops + 1, run.Traversed);
     }
 
     /// <summary>
@@ -342,7 +364,24 @@ internal sealed class NavigationPipeline
     private int ReadPosition() => history is IBrowserHistory h ? h.Position : -1;
 
     /// <summary>True when <paramref name="run"/> disposes the page shown by <paramref name="level"/>.</summary>
-    private static bool Leaves(RouteOutlet level, Run run) => NestedInput(level, run.Request.To) is null;
+    private static bool Leaves(RouteOutlet level, Run run)
+    {
+        if (run.Rebuild is { } rebuild)
+        {
+            // A reload disposes the pages it rebuilds and every page nested in them.
+            for (var l = level; l is not null; l = l.Outer)
+            {
+                if (rebuild.Contains(l))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return NestedInput(level, run.Request.To) is null;
+    }
 
     /// <summary>
     /// The path the Routes nested in the page shown by <paramref name="level"/> would match if the app were at
@@ -372,6 +411,9 @@ internal sealed class NavigationPipeline
         public NavigationRequest Request { get; }
 
         public List<Func<NavigationRequest, ValueTask<bool>>> Guards { get; } = new();
+
+        /// <summary>For a reload, the levels whose pages it rebuilds.</summary>
+        public List<RouteOutlet>? Rebuild { get; set; }
 
         /// <summary>How many redirects led to this navigation.</summary>
         public int Hops { get; init; }

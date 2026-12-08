@@ -7,7 +7,7 @@ namespace NetWasm.UI.Routing;
 
 /// <summary>
 /// Client-side router: exposes the current path as a signal and drives the <see cref="IHistory"/>.
-/// Create one per app with <see cref="Install"/>; <see cref="Routes"/> and <see cref="Html.Link"/> use <see cref="Current"/>.
+/// Create one per app with <see cref="Install"/>; <see cref="Routes"/> and <see cref="Html.Link(string, Content[])"/> use <see cref="Current"/>.
 /// </summary>
 public sealed class Router
 {
@@ -19,7 +19,10 @@ public sealed class Router
     private int warnings;
 
     // Set by the first guard. Navigations go through the pipeline only then, so apps without guards don't include that code.
-    private Func<string, NavigationKind, ValueTask<bool>>? start;
+    private Func<string, NavigationKind, RouteLevel, ValueTask<bool>>? start;
+
+    /// <summary>Set by the first <see cref="Route"/> with <see cref="SameLink.Reload"/>; called for a navigation to the current path.</summary>
+    internal static Action<Router>? SameLinkNavigated;
 
     private Router(IHistory history, string basePath)
     {
@@ -176,18 +179,19 @@ public sealed class Router
     /// <remarks>
     /// With guards (<see cref="BeforeNavigate"/>, <see cref="BeforeLeave"/>) the navigation happens once they all allow it,
     /// at once when every guard answers synchronously; a newer navigation cancels one that is waiting. A navigation to the
-    /// current path does nothing.
+    /// current path does nothing, unless the deepest shown route has <see cref="SameLink.Reload"/>.
     /// </remarks>
     public void Navigate(string to, bool replace = false)
     {
         if (start is not null)
         {
-            _ = start(to, replace ? NavigationKind.Replace : NavigationKind.Push);
+            _ = start(to, replace ? NavigationKind.Replace : NavigationKind.Push, RouteLevel.Page);
             return;
         }
 
         if (to == path.Value)
         {
+            SameLinkNavigated?.Invoke(this);
             return;
         }
 
@@ -204,7 +208,7 @@ public sealed class Router
     {
         if (start is not null)
         {
-            return start(to, replace ? NavigationKind.Replace : NavigationKind.Push);
+            return start(to, replace ? NavigationKind.Replace : NavigationKind.Push, RouteLevel.Page);
         }
 
         Navigate(to, replace);
@@ -216,7 +220,29 @@ public sealed class Router
         NavigateAsync(QueryString.Append(to, query), replace);
 
     /// <summary>
-    /// Adds an app-wide guard that runs before every navigation, including back and forward. Return false to stay on
+    /// Throws away the shown page and builds it again, so its state starts fresh and its data loads again.
+    /// It is a navigation of kind <see cref="NavigationKind.Reload"/>: guards run first and can cancel it.
+    /// No history entry is added. The page scrolls to the top unless the path has a <c>#fragment</c>.
+    /// </summary>
+    /// <param name="level">
+    /// <see cref="RouteLevel.Page"/> rebuilds the deepest shown page and keeps the layouts around it;
+    /// <see cref="RouteLevel.All"/> rebuilds from the outermost <see cref="Routes"/>.
+    /// </param>
+    public void Reload(RouteLevel level = RouteLevel.Page)
+    {
+        if (start is not null)
+        {
+            _ = start(path.Peek(), NavigationKind.Reload, level);
+            return;
+        }
+
+        // Without guards there's nothing to ask: rebuild at once, without the guard code.
+        var current = path.Peek();
+        Commit(new NavigationRequest(current, current, NavigationKind.Reload), ReloadTargets(level));
+    }
+
+    /// <summary>
+    /// Adds an app-wide guard that runs before every navigation, including back and forward and reloads. Return false to stay on
     /// the current page, or call <see cref="NavigationRequest.Redirect"/> to go somewhere else. An async guard can
     /// watch <see cref="NavigationRequest.CancellationToken"/>, cancelled when a newer navigation starts. Guards run in
     /// the order they were added, after the leave guards of the pages being left; the first refusal stops the rest.
@@ -226,7 +252,7 @@ public sealed class Router
         Pipeline().Add(guard, null);
 
     /// <summary>
-    /// Adds a guard for leaving the current page: it runs before a navigation that would dispose the page rendered by
+    /// Adds a guard for leaving the current page: it runs before a navigation or reload that would dispose the page rendered by
     /// the nearest <see cref="Routes"/>, for example to ask before discarding unsaved changes. A navigation that only
     /// changes a nested part of the page (a child route under a layout) or the query doesn't run it. Must be called
     /// while building inside a page.
@@ -321,14 +347,79 @@ public sealed class Router
 
     internal string PeekPath() => path.Peek();
 
-    internal void Commit(NavigationRequest request)
+    internal void Commit(NavigationRequest request, List<RouteOutlet>? rebuild)
     {
+        if (request.Kind == NavigationKind.Reload)
+        {
+            Scheduler.Batch(() =>
+            {
+                foreach (var level in rebuild!)
+                {
+                    if (level.IsLive)
+                    {
+                        level.Rebuild();
+                    }
+                }
+            });
+
+            if (request.To.IndexOf('#') < 0 && history is IBrowserHistory browser)
+            {
+                browser.ScrollToTop();
+            }
+
+            return;
+        }
+
         if (request.Kind != NavigationKind.Traverse)
         {
             history.Navigate(Href(request.To), request.Kind == NavigationKind.Replace);
         }
 
         path.Value = request.To;
+    }
+
+    /// <summary>
+    /// The levels a reload rebuilds: for <see cref="RouteLevel.Page"/> the innermost shown <see cref="Routes"/> of
+    /// each branch (a main area and a sidebar each rebuild their own page), for <see cref="RouteLevel.All"/> every
+    /// outermost one.
+    /// </summary>
+    internal List<RouteOutlet> ReloadTargets(RouteLevel level)
+    {
+        var list = new List<RouteOutlet>();
+        AddTargets(FirstRoot, level == RouteLevel.All, list);
+        return list;
+    }
+
+    private static void AddTargets(RouteOutlet? first, bool outermost, List<RouteOutlet> list)
+    {
+        for (var level = first; level is not null; level = level.Next)
+        {
+            if (!level.IsLive)
+            {
+                continue;
+            }
+
+            if (outermost || !level.HasLiveInner())
+            {
+                list.Add(level);
+            }
+            else
+            {
+                AddTargets(level.FirstInner, false, list);
+            }
+        }
+    }
+
+    internal static void ReloadIfSameLink(Router router)
+    {
+        foreach (var level in router.ReloadTargets(RouteLevel.Page))
+        {
+            if (level.ShownRoute is { SameLink: SameLink.Reload })
+            {
+                router.Reload();
+                return;
+            }
+        }
     }
 
     private NavigationPipeline Pipeline()
@@ -521,7 +612,7 @@ public sealed class Router
     {
         if (start is not null)
         {
-            _ = start(ToApp(newPath), NavigationKind.Traverse);
+            _ = start(ToApp(newPath), NavigationKind.Traverse, RouteLevel.Page);
             return;
         }
 
