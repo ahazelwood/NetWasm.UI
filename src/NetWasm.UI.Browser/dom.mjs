@@ -315,7 +315,7 @@ function trustedTemplateHtml(html) {
 
 /**
  * Creates an independent DOM host: the import module "nwui.dom" for one Wasm instance.
- * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void } } }} [options]
+ * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, setTitle?(title: string): void } }} [options]
  *   `root`: where events are delegated from and mount selectors are resolved (default: `document`).
  *   An empty mount selector mounts directly into `root`.
  *   `history`: replaces the browser History API, e.g. when a shell owns the URL.
@@ -996,6 +996,8 @@ export function createDomHost(options = {}) {
     currentPath: () => hist.currentPath(),
     navigate: (path, replace) => hist.navigate(path, replace),
     onPopState: fn => hist.onPopState(fn),
+    // Route titles. A custom history may take them over with setTitle(title); otherwise they go to the document.
+    setTitle: title => hist.setTitle ? hist.setTitle(title) : (doc.title = title),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.
@@ -1093,6 +1095,7 @@ export function subscribe(fn) { return host().subscribe(fn); }
 export function currentPath() { return host().currentPath(); }
 export function navigate(path, replace) { host().navigate(path, replace); }
 export function onPopState(fn) { return host().onPopState(fn); }
+export function setTitle(title) { host().setTitle(title); }
 export function basePath() { return host().basePath(); }
 export function devState() { return host().devState(); }
 export function devConnect(fn) { return host().devConnect(fn); }

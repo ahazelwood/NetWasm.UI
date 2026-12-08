@@ -1,0 +1,49 @@
+using NetWasm.UI;
+using NetWasm.UI.Routing;
+using static NetWasm.UI.Html;
+
+namespace Routing;
+
+/// <summary>
+/// A small app for the router's browser tests: route titles (also in prerendered pages), meta and
+/// <see cref="Router.Match"/>, with a layout and a sidebar beside the main area.
+/// </summary>
+public sealed class AppRoot : Component
+{
+    private static readonly object Public = "public";
+
+    protected override Node Build() =>
+        Div(
+            Header(
+                Nav(
+                    NavLink("/", "active", Id("nav-home"), "Home"),
+                    NavLink("/about", "active", Id("nav-about"), "About"),
+                    NavLink("/docs/intro", "active", Id("nav-intro"), "Intro"),
+                    NavLink("/docs/api", "active", Id("nav-api"), "API"))),
+            Main(Routes(
+                () => H1(Id("page"), "Not found"),
+                Route("/", () => H1(Id("page"), "Home"), title: "Routing", meta: Public),
+                Route("/about", () => H1(Id("page"), "About"), title: "About", meta: Public),
+                Route("/docs/*", Docs, title: "Docs"))),
+            El("aside", Routes(
+                Route("/docs/*", () => P(Id("side"), "Docs help")),
+                Route("/*", () => P(Id("side"), "Help")))),
+            Footer(P(Id("match"), Text(ShownPatterns))));
+
+    // The shown routes, outermost first: "/docs/* > /intro > /docs/*".
+    private static string ShownPatterns()
+    {
+        var text = "";
+        foreach (var match in Router.Current!.Match.Value)
+        {
+            text += (text.Length == 0 ? "" : " > ") + match.Route.Pattern.Pattern;
+        }
+
+        return text;
+    }
+
+    private static Node Docs() =>
+        Section(Routes(
+            Route("/intro", () => H1(Id("page"), "Introduction"), title: "Introduction"),
+            Route("/api", () => H1(Id("page"), "API"))));
+}

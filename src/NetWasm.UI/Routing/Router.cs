@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
@@ -11,6 +12,7 @@ public sealed class Router
 {
     private readonly IHistory history;
     private readonly Signal<string> path;
+    private Computed<IReadOnlyList<RouteMatch>>? match;
 
     private Router(IHistory history, string basePath)
     {
@@ -51,6 +53,102 @@ public sealed class Router
 
     /// <summary>The current app path (without <see cref="BasePath"/>) including query and hash. Reading it inside an effect tracks it.</summary>
     public IReadOnlySignal<string> Path => path;
+
+    /// <summary>
+    /// The first outermost <see cref="RouteOutlet"/>; follow its <c>Next</c> for the others, in build order, and
+    /// its <c>FirstInner</c> for the levels nested in them. Several can be side by side (a main area and a
+    /// sidebar, say). Check <c>IsLive</c> before use.
+    /// </summary>
+    internal RouteOutlet? FirstRoot;
+
+    /// <summary>Set by <see cref="Match"/>; called when a level shows another route.</summary>
+    internal Action? LevelChanged;
+
+    /// <summary>
+    /// The routes shown now, outermost first (a layout, then its child page), with their <see cref="Route.Meta"/>.
+    /// With several <see cref="Routes"/> side by side, each one's routes follow in the order they were built. The
+    /// not-found page has no entry. Reading it inside an effect tracks it.
+    /// </summary>
+    public IReadOnlySignal<IReadOnlyList<RouteMatch>> Match => match ??= Unowned(() =>
+    {
+        var version = new Signal<int>(0);
+        LevelChanged = () => version.Value = version.Peek() + 1;
+        return new Computed<IReadOnlyList<RouteMatch>>(() =>
+        {
+            _ = version.Value;
+            var list = new List<RouteMatch>();
+            AddShown(FirstRoot, list);
+            return list;
+        });
+    });
+
+    private static void AddShown(RouteOutlet? first, List<RouteMatch> list)
+    {
+        for (var level = first; level is not null; level = level.Next)
+        {
+            if (level.IsLive)
+            {
+                if (level.ShownRoute is { } route)
+                {
+                    list.Add(new RouteMatch(route, level.ShownParams!));
+                }
+
+                AddShown(level.FirstInner, list);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets the document title from the shown routes: the innermost route with a title wins; with several
+    /// <see cref="Routes"/> side by side at the same depth, the one built first.
+    /// </summary>
+    internal static void UpdateTitle(RouteOutlet changed)
+    {
+        if (Current is not { history: IBrowserHistory browser } router)
+        {
+            return;
+        }
+
+        string? title = null;
+        var depth = -1;
+        FindTitle(router.FirstRoot, 0, ref title, ref depth);
+        if (title is not null)
+        {
+            browser.SetTitle(title);
+        }
+    }
+
+    private static void FindTitle(RouteOutlet? first, int depth, ref string? title, ref int found)
+    {
+        for (var level = first; level is not null; level = level.Next)
+        {
+            if (level.IsLive)
+            {
+                if (depth > found && level.ShownRoute?.Title is { } t)
+                {
+                    title = t;
+                    found = depth;
+                }
+
+                FindTitle(level.FirstInner, depth + 1, ref title, ref found);
+            }
+        }
+    }
+
+    private static T Unowned<T>(Func<T> create)
+    {
+        // Created on first read, possibly while a page builds: it must not be disposed with that page.
+        var owner = Tracker.CurrentOwner;
+        Tracker.CurrentOwner = null;
+        try
+        {
+            return Tracker.Untracked(create);
+        }
+        finally
+        {
+            Tracker.CurrentOwner = owner;
+        }
+    }
 
     /// <summary>Path without query and hash.</summary>
     public string PathName

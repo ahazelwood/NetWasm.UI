@@ -18,8 +18,17 @@ public interface IHistory
     event Action<string>? Changed;
 }
 
+/// <summary>
+/// The browser features the router uses beyond <see cref="IHistory"/>, implemented by the built-in histories.
+/// A custom <see cref="IHistory"/> without it still works; route titles are then skipped.
+/// </summary>
+internal interface IBrowserHistory
+{
+    void SetTitle(string title);
+}
+
 /// <summary>In-memory history with a back stack. Used by tests; handy for non-browser hosts.</summary>
-public sealed class MemoryHistory : IHistory
+public sealed class MemoryHistory : IHistory, IBrowserHistory
 {
     private readonly System.Collections.Generic.List<string> stack = new();
     private int index;
@@ -80,4 +89,9 @@ public sealed class MemoryHistory : IHistory
             Raise(Path);
         }
     }
+
+    /// <summary>The last title the router set, for tests.</summary>
+    internal string? Title { get; private set; }
+
+    void IBrowserHistory.SetTitle(string title) => Title = title;
 }
