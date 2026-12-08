@@ -160,8 +160,8 @@ information only in a tooltip that a touch user needs.
 `Open`, `DefaultOpen` and `OnOpenChange` work as on `Popover`. Not in this version: a trigger that
 is not a button (for example a wrapper around a disabled button, which gets no pointer events),
 and `popover="hint"`, which is not in every supported browser yet. A tooltip whose content is moved
-out of its dialog or popover (for example with `Html.Portal`) is not nested in it, so one Escape
-closes both.
+out of its popover, menu or select (for example with `Html.Portal`) stays `popover="manual"`, so
+showing it does not close the popover, but it is not nested in it either: one Escape closes both.
 
 ### Menu
 

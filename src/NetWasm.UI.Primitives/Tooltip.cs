@@ -131,7 +131,8 @@ public sealed class TooltipTrigger : Component
 
 /// <summary>
 /// The tooltip text (<c>role="tooltip"</c>), in the top layer as a <c>popover="manual"</c> element (<c>popover="auto"</c>,
-/// nested, when it opens inside an open Dialog, Popover, Menu or Select, so Escape closes only the tooltip). Placed next to the
+/// nested, when it opens inside an open Dialog, Popover, Menu or Select, so Escape closes only the tooltip; moved out of a
+/// Popover, Menu or Select with a Portal, it stays <c>manual</c>, so it does not close them). Placed next to the
 /// <see cref="TooltipTrigger"/> on <see cref="Side"/>, with <c>data-side</c> and <c>data-align</c> telling where it
 /// ended up and <c>data-state</c> telling how it opened: <c>delayed-open</c> (after the hover delay),
 /// <c>instant-open</c> (focus, the skip window, or set by the app) or <c>closed</c>.
@@ -171,7 +172,8 @@ public sealed class TooltipContent : Component
 
         // manual, not hint: popover="hint" is not in every browser of the floor yet, and the tooltip closes itself on
         // Escape through the dismiss-layer stack. Inside a Dialog, Popover, Menu or Select that is the top layer as it
-        // opens, it opens as popover="auto" nested in it instead, so the browser's Escape closes only the tooltip.
+        // opens, it opens as popover="auto" nested in it instead, so the browser's Escape closes only the tooltip (in a
+        // popover only as its DOM descendant, see AnchoredPanel.NestIn).
         var panel = new AnchoredPanel(state.Open, () => state.Trigger)
         {
             Mode = "manual",

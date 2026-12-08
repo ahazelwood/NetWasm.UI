@@ -86,6 +86,36 @@ public class DismissLayerTests
     }
 
     [Fact]
+    public void A_tooltip_moved_out_of_an_open_popover_with_a_portal_stays_manual()
+    {
+        var popover = new List<bool>();
+        var tooltip = new Tooltip
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new TooltipTrigger { Attributes = [Class("trigger-p"), Attr("aria-label", "Add")], ChildContent = new Slot(() => Text("+")) },
+                Html.Portal("#overlays", new TooltipContent { Attributes = [Class("tip-p")], ChildContent = new Slot(() => Text("Add")) }),
+            }),
+        };
+        using var r = TestRenderer.Render(Wrap(NewPopover(popover, tooltip, NewTooltip("in"))));
+        r.Click(r.Find(".open-popover"));
+
+        // Shown as auto outside the popover, it would make the browser close the popover.
+        r.Focus(r.Find(".trigger-p"));
+        var tip = r.Find(".tip-p");
+        Assert.Equal("instant-open", tip.GetAttribute("data-state"));
+        Assert.Equal("manual", tip.GetAttribute("popover"));
+        r.KeyDown(r.Find(".trigger-p"), "Escape");
+        Assert.Equal("closed", tip.GetAttribute("data-state"));
+
+        // A tooltip inside it still nests, and the mode is picked again on each open.
+        r.Focus(r.Find(".trigger-in"));
+        Assert.Equal("auto", r.Find(".tip-in").GetAttribute("popover"));
+        Assert.Equal("open", r.Find(".popover").GetAttribute("data-state"));
+        Assert.Equal([true], popover);
+    }
+
+    [Fact]
     public void Escape_on_a_tooltip_in_a_dialog_closes_the_tooltip_and_the_next_one_the_dialog()
     {
         var dialog = new List<bool>();

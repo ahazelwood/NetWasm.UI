@@ -23,7 +23,8 @@ namespace NetWasm.UI.Primitives;
 /// top layer closes here whatever its kind: the menu itself, or a tooltip opened inside it.</item>
 /// </list>
 /// <para>A Tooltip inside an open Dialog, Popover, Menu or Select that is the top layer opens as <c>popover="auto"</c>,
-/// nested in it, so the browser's close request closes the tooltip and not its parent.</para>
+/// nested in it, so the browser's close request closes the tooltip and not its parent. Inside a popover layer that needs
+/// the tooltip to be a DOM descendant of it (<see cref="PopoverElement"/>); otherwise it stays <c>manual</c>.</para>
 /// </remarks>
 internal sealed class DismissLayer
 {
@@ -58,6 +59,13 @@ internal sealed class DismissLayer
     /// <c>popover="auto"</c>. Can change while closed (a tooltip picks its popover mode when it opens).
     /// </summary>
     public bool ClosedByBrowser { get; set; }
+
+    /// <summary>
+    /// The element of a popover layer (Popover, Menu, Select). A <c>popover="auto"</c> stays open with it only as its
+    /// DOM descendant; opened elsewhere (moved out with a Portal), it would make the browser close this one. Null for a
+    /// dialog, which an auto popover opening does not close.
+    /// </summary>
+    public Element? PopoverElement { get; set; }
 
     /// <summary>Whether the layer is on the stack.</summary>
     public bool IsOpen => Stack.Contains(this);

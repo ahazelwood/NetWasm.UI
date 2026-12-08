@@ -25,7 +25,8 @@ namespace NetWasm.UI.Primitives;
 /// a tooltip: <see cref="Mode"/> <c>"manual"</c> (no light dismiss; Escape comes from the layer stack) or <c>"hint"</c>,
 /// and <see cref="AutoFocus"/> and <see cref="RestoreFocus"/> off. With <see cref="NestIn"/> a manual panel opened
 /// inside the topmost browser-closed layer (a dialog or <c>auto</c> popover) is shown as <c>auto</c> instead, nested
-/// in that layer, so the browser's Escape closes only it.</para>
+/// in that layer, so the browser's Escape closes only it. In a popover layer only as its DOM descendant: shown as <c>auto</c>
+/// elsewhere (moved out with a Portal), it would make the browser close that popover, so it stays <c>manual</c>.</para>
 /// </remarks>
 internal sealed class AnchoredPanel
 {
@@ -79,7 +80,8 @@ internal sealed class AnchoredPanel
 
     /// <summary>
     /// A layer to nest a <c>"manual"</c> panel in: when that layer is the top one as the panel opens, and the browser
-    /// closes it on Escape, the panel opens as <c>popover="auto"</c> instead, so Escape closes only the panel.
+    /// closes it on Escape, the panel opens as <c>popover="auto"</c> instead, so Escape closes only the panel. When that layer
+    /// is a popover, only if the panel is inside it in the DOM (see <see cref="DismissLayer.PopoverElement"/>).
     /// </summary>
     public DismissLayer? NestIn { get; set; }
 
@@ -114,6 +116,8 @@ internal sealed class AnchoredPanel
         var layer = DismissLayer.Register(() => open.Value, () => (OnEscape ?? OnDismiss)?.Invoke(), Mode == "auto");
         Layer = layer;
         DismissLayer.Context.Provide(layer);
+        var disposed = false;
+        OnCleanup(() => disposed = true);
 
         Element panel = null!;
         panel = Div(
@@ -135,6 +139,44 @@ internal sealed class AnchoredPanel
             Splat(new Content[] { Style(() => style.Value), Splat(attributes) }),
             Spread(children));
         Element = panel;
+        layer.PopoverElement = Mode == "auto" ? panel : null;
+
+        // Picks the popover mode while hidden (changing the attribute of a shown popover hides it). True when it changed.
+        bool SetNested(bool nested)
+        {
+            var next = nested ? "auto" : Mode;
+            layer.ClosedByBrowser = nested || Mode == "auto";
+            layer.PopoverElement = layer.ClosedByBrowser ? panel : null;
+            if (mode.Peek() == next)
+            {
+                return false;
+            }
+
+            mode.Value = next;
+            return true;
+        }
+
+        void Show()
+        {
+            if (disposed || !open.Peek())
+            {
+                return;
+            }
+
+            if (!shown)
+            {
+                shown = true;
+                panel.ShowPopover();
+            }
+
+            Position();
+            if (AutoFocus)
+            {
+                panel.FocusFirst();
+            }
+
+            OnShown?.Invoke();
+        }
 
         _ = new Effect(() =>
         {
@@ -149,35 +191,38 @@ internal sealed class AnchoredPanel
                 return;
             }
 
-            // Picked while hidden: changing the popover attribute of a shown popover hides it.
+            // In an open popover layer, nesting also needs the panel to be its DOM descendant, a read that waits for
+            // OnMount: a nested auto popover elsewhere (moved out with a Portal) would make the browser close it.
+            DismissLayer? checkInside = null;
             if (!shown && NestIn is { } outer)
             {
                 var nested = outer.ClosedByBrowser && outer.IsTopExcept(layer);
-                mode.Value = nested ? "auto" : Mode;
-                layer.ClosedByBrowser = nested || Mode == "auto";
+                if (nested && outer.PopoverElement is not null)
+                {
+                    checkInside = outer;
+                }
+                else
+                {
+                    SetNested(nested);
+                }
             }
 
             // After the DOM is applied: showPopover needs a connected element, and reads are allowed there.
             OnMount(() =>
             {
-                if (!open.Peek())
+                if (disposed || !open.Peek())
                 {
                     return;
                 }
 
-                if (!shown)
+                // A changed mode is applied with this callback's writes, before the next callback shows the panel.
+                if (!shown && checkInside?.PopoverElement is { } outerPanel && SetNested(outerPanel.Contains(panel)))
                 {
-                    shown = true;
-                    panel.ShowPopover();
+                    OnMount(Show);
+                    return;
                 }
 
-                Position();
-                if (AutoFocus)
-                {
-                    panel.FocusFirst();
-                }
-
-                OnShown?.Invoke();
+                Show();
             });
 
             // Owned by this effect run, so they exist only while the panel is open.

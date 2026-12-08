@@ -41,7 +41,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Tooltip` and the `Combobox` list register with one internal stack of open layers while open, so
   a tooltip, select, menu or combobox list inside a dialog or popover closes on its own and the next
   Escape closes the dialog or popover. A `Tooltip` inside an open dialog, popover, menu or select is
-  now a `popover="auto"` nested in it instead of `popover="manual"`, and a tooltip closes on Escape
+  now a `popover="auto"` nested in it instead of `popover="manual"` (inside a popover, menu or
+  select only while its content is inside that panel in the DOM, so a tooltip moved out with
+  `Portal` stays `popover="manual"` and does not close it), and a tooltip closes on Escape
   only when it has a `TooltipContent`. A `Combobox` inside a `Popover` still closes the popover on
   the same Escape ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
 

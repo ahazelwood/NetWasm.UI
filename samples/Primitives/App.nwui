@@ -386,6 +386,8 @@
         @* Escape closes only the topmost overlay: a tooltip, select, menu or combobox list inside a dialog or popover
            closes alone, and the next Escape closes the outer one. Built on demand, so the page above has one menu. *@
         <button id="show-nested" type="button" @onclick="() => NestedShown.Value = true">Show nested overlays</button>
+        @* Where the share popover's portaled tooltip renders: outside the popover, so it stays popover="manual". *@
+        <div id="nested-portal-target"></div>
         @if (NestedShown.Value)
         {
             <div class="nested-overlays">
@@ -421,6 +423,12 @@
                         <Tooltip>
                             <TooltipTrigger id="nested-popover-copy" aria-label="Copy link">⧉</TooltipTrigger>
                             <TooltipContent data-tip="nested-popover" SideOffset="@(6.0)">Copy link</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                            <TooltipTrigger id="nested-popover-qr" aria-label="QR code">▦</TooltipTrigger>
+                            <Portal Target="#nested-portal-target">
+                                <TooltipContent data-tip="nested-portal" SideOffset="@(6.0)">QR code</TooltipContent>
+                            </Portal>
                         </Tooltip>
                         <Menu>
                             <MenuTrigger class="nested-send">Send to</MenuTrigger>

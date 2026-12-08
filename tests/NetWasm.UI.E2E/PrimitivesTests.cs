@@ -320,6 +320,12 @@ public sealed class PrimitivesTests : PageTest
     [Fact]
     public async Task Escape_closes_a_select_in_a_dialog_before_the_dialog()
     {
+        if (AppServerFixture.BrowserName == "webkit")
+        {
+            // WebKit reports a ResizeObserver loop when a select list opens inside a modal dialog.
+            AllowPageError("ResizeObserver loop");
+        }
+
         await ShowNestedAsync();
         var dialog = Page.Locator("#nested-dialog dialog");
         var trigger = Page.Locator("#nested-theme");
@@ -398,6 +404,33 @@ public sealed class PrimitivesTests : PageTest
         await Page.Keyboard.PressAsync("Escape");
         await Expect(panel).ToBeHiddenAsync();
         await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("closed");
+    }
+
+    [Fact]
+    public async Task A_tooltip_portaled_out_of_a_popover_keeps_the_popover_open()
+    {
+        await ShowNestedAsync();
+        var panel = Page.Locator("[data-panel=share]");
+        var tip = Page.Locator("#nested-portal-target [data-tip=nested-portal]");
+
+        await Page.ClickAsync("#open-nested-popover");
+        await Expect(panel).ToBeVisibleAsync();
+
+        // The popover focuses the copy button, whose tooltip opens on top; with focus on the panel the popover is the top.
+        await panel.FocusAsync();
+        await Expect(Page.Locator("[data-tip=nested-popover]")).ToBeHiddenAsync();
+
+        // Shown as popover="auto" outside the share popover, the tooltip would make the browser close it.
+        await Page.HoverAsync("#nested-popover-qr");
+        await Expect(tip).ToBeVisibleAsync();
+        Assert.Equal("manual", await tip.GetAttributeAsync("popover"));
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
+
+        await Page.Locator("#nested-popover-qr").FocusAsync();
+        await Expect(tip).ToBeVisibleAsync();
+        await Expect(panel).ToBeVisibleAsync();
+        await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
     }
 
     [Fact]
