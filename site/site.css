@@ -161,7 +161,8 @@ html[data-ready] .boot, body:has(#app > *) .boot { display: none; }
 .feature:hover, .example-card:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
 .feature p, .example-card p { color: var(--muted); font-size: .93rem; flex: 1; }
 .feature-more { color: var(--accent-2); font-size: .88rem; font-weight: 600; }
-.feature .showcase-links { flex: 0; display: flex; gap: 1.2rem; margin: 0; }
+.example-card .community-links { flex: 0; display: flex; gap: 1.2rem; margin: 0; }
+.examples .community { margin-top: 3.5rem; }
 
 /* Speed */
 .speed { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: center; }

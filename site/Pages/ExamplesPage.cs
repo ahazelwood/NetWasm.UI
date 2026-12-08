@@ -41,12 +41,13 @@ public sealed class ExamplesPage : Component
 
     protected override Node Build()
     {
-        var routes = new Route[Demos.Length + 1];
+        var routes = new Route[Demos.Length + 2];
         routes[0] = Route("/", Index);
+        routes[1] = Route("/community", ShowCommunity);
         for (var i = 0; i < Demos.Length; i++)
         {
             var demo = Demos[i];
-            routes[i + 1] = Route("/" + demo.Slug, () => ShowDemo(demo));
+            routes[i + 2] = Route("/" + demo.Slug, () => ShowDemo(demo));
         }
 
         return Div(
@@ -59,7 +60,8 @@ public sealed class ExamplesPage : Component
                     Attr("aria-label", "Examples"),
                     Link("/examples", Class(() => Router.Current!.IsActive("/examples", exact: true) ? "active" : null), "Overview"),
                     Spread(NavItems()),
-                    A(Href(RouteOptimizer), "Route optimizer ↗"))),
+                    A(Href(RouteOptimizer), "Route optimizer ↗"),
+                    NavLink("/examples/community", "active", "Community"))),
             Div(Class("examples-main"), Routes(NotFound, routes)));
     }
 
@@ -95,8 +97,49 @@ public sealed class ExamplesPage : Component
                 "Live examples",
                 "Real components, running in your browser.",
                 "Every example below is a .nwui component compiled into this site's Wasm. The source shown next to it is the actual file, fetched with a Resource inside Suspense."),
-            Div(Class("example-grid"), Spread(cards)));
+            Div(Class("example-grid"), Spread(cards)),
+            Div(Class("community"), Community()));
     }
+
+    private static Node ShowCommunity()
+    {
+        AppRoot.SetTitle("Built with NetWasm.UI");
+        return Community();
+    }
+
+    private static Node Community() =>
+        Div(
+            HomePage.SectionHead(
+                "Built with NetWasm.UI",
+                "Component libraries and apps from the community.",
+                "People are building components on NetWasm.UI and putting its performance to the test. These projects live in their own repositories. Built something? Open a pull request and add it to the README."),
+            Div(
+                Class("example-grid"),
+                CommunityItem(
+                    "Dnet.NetWasm",
+                    "The Datalnet component library, with Dnet.Blazor's look, tokens and themes ported natively to signals, including the BlgGrid data grid.",
+                    "https://github.com/ValdtechSSO/DnetNetWasmUI",
+                    "https://www.datalnet.com/netwasm/BlGrid?theme=liquid-glass&lang=en"),
+                CommunityItem(
+                    "BlaizioNw",
+                    "77 components, a chart for 10 million points, a data grid for 1 million rows and a scheduler.",
+                    "https://github.com/james-j-li/blaizio-netwasm",
+                    "https://james-j-li.github.io/blaizio-netwasm/"),
+                CommunityItem(
+                    "NetWasm.UI.Magic",
+                    "A NetWasm.UI client hosted in ASP.NET Core that calls the server with MagicOnion over gRPC-Web and MessagePack.",
+                    "https://github.com/matengo/NetWasm.UI.Magic",
+                    null)));
+
+    private static Node CommunityItem(string title, string text, string repo, string? demo) =>
+        Div(
+            Class("example-card"),
+            H3(title),
+            P(text),
+            P(
+                Class("community-links"),
+                AppRoot.External(repo, Class("feature-more"), "Source ↗"),
+                demo is null ? Text("") : AppRoot.External(demo, Class("feature-more"), "Live demo ↗")));
 
     private static Node ShowDemo(Demo demo)
     {
