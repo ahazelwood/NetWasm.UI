@@ -421,6 +421,96 @@ public class SelectTests
         Assert.True(input.HasAttribute("disabled"));
     }
 
+    // What the browser does on a form reset: the inputs take their value attribute, then (a tick later, after the
+    // reset event) the check's checkValidity() fires invalid on a form input that holds the reset marker.
+    internal static void ResetForm(TestRenderer r, params TestElement[] reset)
+    {
+        foreach (var input in reset)
+        {
+            input.Node.Properties["value"] = input.GetAttribute("value") ?? "";
+        }
+
+        r.DispatchDocument(new DomEvent("reset"));
+        r.AdvanceTime(1);
+    }
+
+    [Fact]
+    public void A_form_reset_puts_the_initial_value_back_and_reports_it()
+    {
+        var changes = new List<string>();
+        using var r = TestRenderer.Render(NewSelect(defaultValue: "apple", onValueChange: changes.Add, name: "fruit"));
+        var (trigger, _, options) = Parts(r);
+        var input = r.Find("input[name=fruit]");
+
+        // The value attribute is a marker that only the pattern rejects, so the browser can tell a reset of this form.
+        Assert.Equal("\uFDD0", input.GetAttribute("value"));
+        Assert.Equal("[^\\uFDD0]*", input.GetAttribute("pattern"));
+
+        r.Click(trigger);
+        r.Click(options[3]);
+        Assert.Equal("cherry", input.Value);
+
+        // The check after the reset writes the value again, so the marker is never left in the input.
+        ResetForm(r, input);
+        Assert.Equal("cherry", input.Value);
+        Assert.Equal("cherry", trigger.Text);
+
+        r.Dispatch(input, new DomEvent("invalid"));
+        Assert.Equal("Apple", trigger.Text);
+        Assert.Equal("apple", input.Value);
+        Assert.Equal(["cherry", "apple"], changes);
+
+        // Reset again: the value is already the initial one, nothing is reported.
+        ResetForm(r, input);
+        r.Dispatch(input, new DomEvent("invalid"));
+        Assert.Equal("apple", input.Value);
+        Assert.Equal(["cherry", "apple"], changes);
+    }
+
+    [Fact]
+    public void A_form_reset_of_a_controlled_select_without_a_start_value_shows_the_placeholder()
+    {
+        var value = new Signal<string?>(null);
+        var changes = new List<string>();
+        using var r = TestRenderer.Render(NewSelect(value: value, onValueChange: changes.Add, name: "fruit", required: true));
+        var (trigger, _, _) = Parts(r);
+        var input = r.Find("input[name=fruit]");
+
+        value.Value = "blueberry";
+        ResetForm(r, input);
+        r.Dispatch(input, new DomEvent("invalid"));
+
+        Assert.Null(value.Value);
+        Assert.Equal("Pick a fruit", trigger.Text);
+        Assert.Equal("", input.Value);
+        Assert.Equal([""], changes);
+        Assert.True(input.HasAttribute("required"));
+    }
+
+    [Fact]
+    public void Invalid_from_a_submit_or_after_a_reset_of_another_form_changes_nothing()
+    {
+        var changes = new List<string>();
+        using var r = TestRenderer.Render(NewSelect(onValueChange: changes.Add, name: "fruit", required: true));
+        var (trigger, _, options) = Parts(r);
+        var input = r.Find("input[name=fruit]");
+
+        // A required, empty value fails a real submit: that invalid is not a reset.
+        r.Dispatch(input, new DomEvent("invalid"));
+        Assert.Equal("", input.Value);
+        Assert.Empty(changes);
+
+        r.Click(trigger);
+        r.Click(options[2]);
+        // Another form was reset: this input keeps its value, so the check fires no invalid; a later one is a submit's.
+        ResetForm(r);
+        r.AdvanceTime(1);
+        r.Dispatch(input, new DomEvent("invalid"));
+        Assert.Equal("blueberry", input.Value);
+        Assert.Equal("Blueberry", trigger.Text);
+        Assert.Equal(["blueberry"], changes);
+    }
+
     [Fact]
     public void Default_open_select_opens_on_the_first_enabled_option()
     {

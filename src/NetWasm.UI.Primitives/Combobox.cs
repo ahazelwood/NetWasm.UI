@@ -29,7 +29,10 @@ namespace NetWasm.UI.Primitives;
 /// picked; otherwise, with <see cref="AllowCustomValue"/> the text becomes the value, and without it the input goes
 /// back to the selected option's text. An empty input clears the value.</para>
 /// <para>With <see cref="Name"/> set it renders a visually hidden <c>&lt;input&gt;</c> after its content, so a
-/// native form submits the value (not the text) and <see cref="Required"/> takes part in the browser's validation.</para>
+/// native form submits the value (not the text) and <see cref="Required"/> takes part in the browser's validation.
+/// When the form is reset, the value goes back to the one the combobox started with (<see cref="DefaultValue"/>, or a
+/// controlled <see cref="Value"/>'s value when it was built), reported through <see cref="OnValueChange"/>, and the
+/// input shows its text. Without <see cref="Name"/> a reset cannot be noticed.</para>
 /// </remarks>
 public sealed class Combobox : Component
 {
@@ -39,7 +42,10 @@ public sealed class Combobox : Component
     /// <summary>The initial value when <see cref="Value"/> is not set. Null or empty means nothing is selected.</summary>
     public string? DefaultValue { get; set; }
 
-    /// <summary>Called with the new value when the user picks an option, commits a custom value or clears the input (empty string).</summary>
+    /// <summary>
+    /// Called with the new value when the user picks an option, commits a custom value or clears the input (empty
+    /// string), or when a form reset puts the initial value back.
+    /// </summary>
     public Action<string>? OnValueChange { get; set; }
 
     /// <summary>
@@ -69,7 +75,7 @@ public sealed class Combobox : Component
     /// <summary>A value is required: <c>aria-required</c> on the input and <c>required</c> on the form input.</summary>
     public bool Required { get; set; }
 
-    /// <summary>The form field name. When set, a hidden input carries the value in a native form submit.</summary>
+    /// <summary>The form field name. When set, a hidden input carries the value in a native form submit, and a reset of the form resets the value.</summary>
     public string? Name { get; set; }
 
     public Slot? ChildContent { get; set; }
@@ -89,7 +95,8 @@ public sealed class Combobox : Component
             Splat(Attributes, baseStyle: "display:contents"),
             ChildContent is null ? Spread() : ChildContent,
             Name is { } name
-                ? (Content)HiddenFormInput.Render(name, state.Required, state.Disabled, () => state.Value.Value, () => state.Input)
+                ? (Content)HiddenFormInput.Render(
+                    name, state.Required, state.Disabled, () => state.Value.Value, () => state.Input, state.Rewrite, state.Reset)
                 : Spread());
     }
 }
@@ -151,7 +158,12 @@ public sealed class ComboboxInput : Component
 
             // After the caller's attributes: the label's for points at this id.
             Id(state.InputId),
-            Value(() => state.Query.Value),
+            Value(() =>
+            {
+                // A form reset empties the input; the reset check bumps Rewrite to put the text back.
+                _ = state.Rewrite.Value;
+                return state.Query.Value;
+            }),
             OnInput(state.OnInput),
             OnKeyDown(state.OnKeyDown),
             On("focusout", state.OnFocusOut),
@@ -336,6 +348,9 @@ internal sealed class ComboboxState
     private readonly bool allowCustomValue;
     private readonly Signal<int> autoHighlight = new(HighlightSelected);
 
+    // What a form reset goes back to: the value at the start.
+    private readonly string? initialValue;
+
     public ComboboxState(
         string id, Signal<string?> value, Signal<string> query, Signal<bool> open, Func<bool> disabled, bool required,
         bool allowCustomValue, Action<string>? onValueChange, Action<bool>? onOpenChange)
@@ -344,6 +359,7 @@ internal sealed class ComboboxState
         ContentId = id + "-content";
         LabelId = id + "-label";
         Value = value;
+        initialValue = value.Peek();
         Query = query;
         Open = open;
         Disabled = disabled;
@@ -376,6 +392,9 @@ internal sealed class ComboboxState
     public Listbox Listbox { get; } = new(focusOptions: false);
 
     public Element? Input { get; set; }
+
+    /// <summary>Read by the value bindings of the input and the form input; bumping it writes them again.</summary>
+    public Signal<int> Rewrite { get; } = new(0);
 
     /// <summary>The selected option's text: what the input goes back to when its text is not committed.</summary>
     public string SelectedText { get; private set; } = "";
@@ -416,6 +435,24 @@ internal sealed class ComboboxState
 
         Value.Value = value;
         onValueChange?.Invoke(value);
+    }
+
+    /// <summary>
+    /// The form was reset: puts the initial value back and reports it, if it is a change, and the input shows its
+    /// text. For a new value the query is emptied first, so an option the typed text filtered out is built again and
+    /// SyncText sets its text.
+    /// </summary>
+    public void Reset()
+    {
+        if ((Value.Peek() ?? "") == (initialValue ?? ""))
+        {
+            SetQuery(SelectedText);
+            return;
+        }
+
+        SetQuery("");
+        Value.Value = initialValue;
+        onValueChange?.Invoke(initialValue ?? "");
     }
 
     /// <summary>A change the user made: sets the state and reports it, if it is a change.</summary>

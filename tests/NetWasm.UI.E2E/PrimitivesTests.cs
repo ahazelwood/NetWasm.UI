@@ -929,6 +929,49 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Select_and_combobox_go_back_to_their_start_value_on_a_form_reset()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator("#size-trigger");
+        var selectForm = Page.Locator("#select-form");
+        await trigger.ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = "Large", Exact = true }).ClickAsync();
+        await Expect(trigger).ToHaveTextAsync("Large");
+
+        await Page.ClickAsync("#select-reset");
+        await Expect(trigger).ToHaveTextAsync("Pick a size");
+        Assert.Equal("", await selectForm.EvaluateAsync<string>("f => new FormData(f).get('size')"));
+        Assert.False(await selectForm.EvaluateAsync<bool>("f => f.checkValidity()"));   // Required holds again
+
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Framework", Exact = true });
+        var comboboxForm = Page.Locator("#combobox-form");
+        await input.FillAsync("Qwik");
+        await Page.ClickAsync("#combobox-submit");
+        await Expect(Page.Locator("#combobox-submitted")).ToHaveTextAsync("[Qwik]");
+
+        // The other form's reset leaves this one alone.
+        await Page.ClickAsync("#select-reset");
+        await Page.WaitForTimeoutAsync(100);
+        await Expect(input).ToHaveValueAsync("Qwik");
+        Assert.Equal("Qwik", await comboboxForm.EvaluateAsync<string>("f => new FormData(f).get('framework')"));
+
+        await Page.ClickAsync("#combobox-reset");
+        await Expect(input).ToHaveValueAsync("");
+        Assert.Equal("", await comboboxForm.EvaluateAsync<string>("f => new FormData(f).get('framework')"));
+        await Page.ClickAsync("#combobox-submit");
+        await Expect(Page.Locator("#combobox-submitted")).ToHaveTextAsync("[]");
+
+        // A reset from script works too, and so does the next pick.
+        await trigger.ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = "Small", Exact = true }).ClickAsync();
+        await selectForm.EvaluateAsync("f => f.reset()");
+        await Expect(trigger).ToHaveTextAsync("Pick a size");
+        await trigger.ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = "Medium", Exact = true }).ClickAsync();
+        Assert.Equal("M", await selectForm.EvaluateAsync<string>("f => new FormData(f).get('size')"));
+    }
+
+    [Fact]
     public async Task Focus_scope_moves_traps_and_restores_focus()
     {
         await OpenPrimitivesAsync();

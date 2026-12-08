@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NetWasm.UI;
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
 
@@ -203,20 +204,93 @@ internal sealed class Listbox
 /// <summary>
 /// The visually hidden <c>&lt;input&gt;</c> that carries the value of a Select or Combobox in a native form submit.
 /// </summary>
+/// <remarks>
+/// It also notices when its form is reset (issue #90). A reset sets every control's value to its <c>value</c>
+/// attribute without firing an event on the controls, and the form's <c>reset</c> event fires before it does so, at
+/// the form, which this input cannot tell from any other form. So the attribute holds a marker no real value contains,
+/// and a <c>pattern</c> that only the marker fails: a tick after any reset on the page, <c>checkValidity()</c> fires
+/// <c>invalid</c> on this input only if its own form was reset, and then the control's reset callback runs.
+/// </remarks>
 internal static class HiddenFormInput
 {
+    // U+FDD0, a noncharacter: no real value has it. The pattern is the ASCII escape, compiled with the v flag.
+    private const string ResetMarker = "\uFDD0";
+    private const string ResetPattern = "[^\\uFDD0]*";
+
     // Not type="hidden": hidden inputs are barred from constraint validation, so Required would not stop a submit.
     // Not readonly either, for the same reason. It sits right after the control (absolute, at its static position),
     // so the browser's "fill in this field" bubble points there, and the focus that bubble gives it goes on to the control.
     // That happens a tick later: Firefox listens for the input's blur only after focusing it, and a bubble that misses
     // the blur stays up (over the page, swallowing clicks) until the page is left.
-    public static Element Render(string name, bool required, Func<bool> disabled, Func<string?> value, Func<Element?> focusTarget) => Input(
-        Attr("name", name),
-        Attr("aria-hidden", "true"),
-        Attr("tabindex", "-1"),
-        required ? (Content)Attr("required", "") : Spread(),
-        Attr("disabled", () => disabled() ? "" : null),
-        Style("position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0;pointer-events:none"),
-        Value(() => value() ?? ""),
-        On("focusin", () => After(0, () => focusTarget()?.Focus())));
+    //
+    // rewrite is read by the value bindings (this input's, and the Combobox's text input, which a reset empties too):
+    // bumping it writes the values again. reset puts the control's initial value back.
+    public static Element Render(
+        string name, bool required, Func<bool> disabled, Func<string?> value, Func<Element?> focusTarget,
+        Signal<int> rewrite, Action reset)
+    {
+        // True from a check until the invalid event it may fire has been delivered (after the batch is applied).
+        var checking = false;
+        var input = Input(
+            Attr("name", name),
+            Attr("value", ResetMarker),
+            Attr("pattern", ResetPattern),
+            Attr("aria-hidden", "true"),
+            Attr("tabindex", "-1"),
+            required ? (Content)Attr("required", "") : Spread(),
+            Attr("disabled", () => disabled() ? "" : null),
+            Style("position:absolute;width:1px;height:1px;margin:0;padding:0;border:0;opacity:0;pointer-events:none"),
+            Value(() =>
+            {
+                _ = rewrite.Value;
+                return value() ?? "";
+            }),
+            On("focusin", () => After(0, () => focusTarget()?.Focus())),
+            On("invalid", () =>
+            {
+                // An invalid from a real submit (an empty required value) is not a reset.
+                if (checking)
+                {
+                    checking = false;
+                    reset();
+                }
+            }));
+
+        // Capture: the form's own reset listener cannot stop it from reaching here.
+        _ = OnDocument("reset", _ => After(0, Check), ListenerFlags.Capture);
+        return input;
+
+        void Check()
+        {
+            // Required and disabled would hide the marker (an empty value fails required as well; a disabled input is
+            // not validated), so they are off for the check. The calls run in order when this batch is applied.
+            checking = true;
+            var off = disabled();
+            if (off)
+            {
+                input.Call("removeAttribute", "disabled");
+            }
+
+            if (required)
+            {
+                input.Call("removeAttribute", "required");
+            }
+
+            input.Call("checkValidity");
+            if (required)
+            {
+                input.Call("setAttribute", "required", "");
+            }
+
+            if (off)
+            {
+                input.Call("setAttribute", "disabled", "");
+            }
+
+            // Whatever the outcome, the inputs show the current value again: a reset that could not be noticed (in a
+            // disabled fieldset) keeps the value it had, in step with the control, rather than the marker.
+            rewrite.Value = rewrite.Peek() + 1;
+            After(0, () => checking = false);
+        }
+    }
 }

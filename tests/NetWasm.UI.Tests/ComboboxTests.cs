@@ -376,4 +376,57 @@ public class ComboboxTests
         r.AdvanceTime(1);
         Assert.Equal(input, r.Focused);
     }
+
+    [Fact]
+    public void A_form_reset_puts_the_initial_value_and_its_text_back()
+    {
+        var changes = new List<string>();
+        var query = new Signal<string>("");
+        using var r = TestRenderer.Render(NewCombobox(query, defaultValue: "cs", onValueChange: changes.Add, name: "language"));
+        var (input, _) = Parts(r);
+        var form = r.Find("input[name=language]");
+        Assert.Equal("C#", input.Value);
+
+        r.Input(input, "Go");
+        r.KeyDown(input, "Enter");
+        Assert.Equal("go", form.Value);
+
+        // The reset empties the text input too (it has no value attribute); the check writes both back.
+        SelectTests.ResetForm(r, input, form);
+        Assert.Equal("Go", input.Value);
+        Assert.Equal("go", form.Value);
+
+        r.Dispatch(form, new DomEvent("invalid"));
+        Assert.Equal("C#", input.Value);
+        Assert.Equal("C#", query.Value);
+        Assert.Equal("cs", form.Value);
+        Assert.Equal(["go", "cs"], changes);
+
+        // Text typed over the initial value goes back to its text, with nothing to report.
+        r.Input(input, "Ru");
+        SelectTests.ResetForm(r, input, form);
+        r.Dispatch(form, new DomEvent("invalid"));
+        Assert.Equal("C#", input.Value);
+        Assert.Equal("cs", form.Value);
+        Assert.Equal(["go", "cs"], changes);
+    }
+
+    [Fact]
+    public void A_form_reset_of_a_custom_value_without_a_start_value_empties_the_input()
+    {
+        var changes = new List<string>();
+        using var r = TestRenderer.Render(NewCombobox(onValueChange: changes.Add, allowCustomValue: true, name: "language"));
+        var (input, _) = Parts(r);
+        var form = r.Find("input[name=language]");
+
+        r.Input(input, "Zig");
+        r.Dispatch(input, new DomEvent("focusout"));
+        Assert.Equal("Zig", form.Value);
+
+        SelectTests.ResetForm(r, input, form);
+        r.Dispatch(form, new DomEvent("invalid"));
+        Assert.Equal("", input.Value);
+        Assert.Equal("", form.Value);
+        Assert.Equal(["Zig", ""], changes);
+    }
 }

@@ -283,8 +283,15 @@ Space do not scroll the page (per-key `preventDefault` is
 [#78](https://github.com/matengo/NetWasm.UI/issues/78)). That is why Tab picks and returns focus to
 the trigger instead of moving on, and why browser shortcuts do not work inside the open list.
 
-Not in this version: multiple selection, a searchable list (use [Combobox](#combobox)), and syncing the
-value back after a native form reset ([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
+Not in this version: multiple selection and a searchable list (use [Combobox](#combobox)).
+
+With `Name`, a native form reset puts the value back to the one the select started with
+(`DefaultValue`, or a bound signal's value when it was built) and reports it through
+`OnValueChange`. The hidden input notices its own form's reset with a marker `value` attribute and
+a `pattern` that only the marker fails, checked a moment after any `reset` on the page. So a value
+cannot contain U+FDD0, the hidden input gets an `invalid` event during the check, and a reset inside
+a disabled `<fieldset>` is not noticed (the value is kept). Calling `form.submit()` right after
+`form.reset()`, before the check, would submit the marker.
 
 ### Combobox
 
@@ -362,8 +369,11 @@ usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/i
 cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
 also submits it, and PageUp and PageDown can scroll the page.
 
-Not in this version: multiple selection (chips), option groups, a command palette, and syncing the
-value back after a native form reset ([#90](https://github.com/matengo/NetWasm.UI/issues/90)).
+Not in this version: multiple selection (chips), option groups and a command palette.
+
+With `Name`, a native form reset puts the value and the input's text back to the ones the
+combobox started with, as for [Select](#select) (with the same limits). Without `Name` there is no
+hidden input, so a reset empties the text input but leaves the value alone.
 
 ### Preview packages
 
