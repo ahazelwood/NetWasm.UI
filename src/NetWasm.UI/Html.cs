@@ -461,13 +461,13 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());
 
-    /// <summary>A route with a title, metadata or children; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
-        new(pattern, render, title, meta, children);
+    /// <summary>A route with a name, title, metadata or children; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
+        new(pattern, render, name, title, meta, children);
 
-    /// <summary>A route with a title, metadata or children; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
-        new(pattern, _ => render(), title, meta, children);
+    /// <summary>A route with a name, title, metadata or children; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
+        new(pattern, _ => render(), name, title, meta, children);
 
     /// <summary>
     /// Renders the first matching route; <paramref name="notFound"/> when none matches. With no routes, renders the

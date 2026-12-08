@@ -207,6 +207,99 @@ public sealed class Router
         });
     });
 
+    /// <summary>
+    /// The app path of the route named <paramref name="name"/>, with its parameters filled in and encoded:
+    /// <c>PathFor("user", ("id", "42"))</c> gives <c>/users/42</c>. Nested routes include their parents' patterns.
+    /// Pass the result to <see cref="Navigate(string, bool)"/> or <c>Link</c>.
+    /// </summary>
+    /// <remarks>
+    /// Routes declared with <c>children:</c> know their parents from the start. A route in a layout's own
+    /// <see cref="Routes"/> learns its parent only when that layout is first shown; until then its pattern is taken as
+    /// a top-level one. Declare nested routes with <c>children:</c> to name them.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">No route has that name.</exception>
+    /// <exception cref="ArgumentException">
+    /// A parameter has no value, a value names no parameter, or a value is empty or a <c>.</c> or <c>..</c> segment.
+    /// </exception>
+    public string PathFor(string name, params (string Name, string Value)[] values)
+    {
+        var route = RouteNames.Find(name) ?? throw new InvalidOperationException($"No route is named '{name}'.");
+        var chain = new List<Route>();
+        for (var r = route; r is not null; r = r.Parent)
+        {
+            chain.Add(r);
+        }
+
+        if (DevWarnings.Handler is { } warn && !InSomeRoot(chain[chain.Count - 1]))
+        {
+            warn($"PathFor(\"{name}\"): the route isn't in any outermost Routes, so its parents aren't known yet and its " +
+                "pattern was taken as a top-level one. It's probably in a layout's own Routes(...) that hasn't been shown. " +
+                "Declare it with children: on its parent route so PathFor knows its full path from the start.");
+        }
+
+        var sb = new System.Text.StringBuilder();
+        var used = new bool[values.Length];
+        for (var i = chain.Count - 1; i >= 0; i--)
+        {
+            chain[i].Pattern.AppendPath(sb, values, used, name);
+        }
+
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (!used[v])
+            {
+                throw new ArgumentException($"Route '{name}' has no parameter '{values[v].Name}'.", nameof(values));
+            }
+        }
+
+        return sb.Length == 0 ? "/" : sb.ToString();
+    }
+
+    /// <summary>
+    /// True when a route named <paramref name="name"/> exists and is in a table now: an outermost <see cref="Routes"/>,
+    /// or under a parent that is. Before any <see cref="Routes"/> is built, every named route counts. A route in a
+    /// layout's own <see cref="Routes"/> counts only once that layout has been shown; declare it with
+    /// <c>children:</c> instead.
+    /// </summary>
+    public bool HasRoute(string name)
+    {
+        var top = RouteNames.Find(name);
+        if (top is null)
+        {
+            return false;
+        }
+
+        while (top.Parent is not null)
+        {
+            top = top.Parent;
+        }
+
+        return InSomeRoot(top);
+    }
+
+    /// <summary>True when <paramref name="route"/> is in an outermost table, or when none is built yet (nothing to check).</summary>
+    private bool InSomeRoot(Route route)
+    {
+        var any = false;
+        for (var root = FirstRoot; root is not null; root = root.Next)
+        {
+            if (root.IsLive)
+            {
+                any = true;
+                var table = root.GetRoutes();
+                for (var i = 0; i < table.Count; i++)
+                {
+                    if (table[i] == route)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return !any;
+    }
+
     /// <summary>The browser URL for an app path: <see cref="BasePath"/> + <paramref name="appPath"/>. Other URLs are returned unchanged.</summary>
     public string Href(string appPath)
     {

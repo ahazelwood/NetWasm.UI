@@ -5,7 +5,7 @@ using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
 
-/// <summary>A pattern paired with the page builder it renders, with an optional title, metadata and nested routes.</summary>
+/// <summary>A pattern paired with the page builder it renders, with an optional name, title, metadata and nested routes.</summary>
 public sealed class Route
 {
     public Route(string pattern, Func<RouteParams, Node> render)
@@ -16,6 +16,7 @@ public sealed class Route
 
     /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>.</param>
     /// <param name="render">Builds the page.</param>
+    /// <param name="name">A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>. The latest route created with a name owns it.</param>
     /// <param name="title">
     /// The document title while this route's page is shown. The innermost shown route with a title wins; with several
     /// <see cref="Routes"/> side by side at the same depth, the one built first. Prerendered pages get it too.
@@ -26,9 +27,10 @@ public sealed class Route
     /// and the paths below it, as <c>/settings/*</c> does. The page renders them with <c>Routes()</c>. Declared here,
     /// the whole table is known before any page is built.
     /// </param>
-    public Route(string pattern, Func<RouteParams, Node> render, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null)
+    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null)
         : this(children is null ? pattern : AsPrefix(pattern), render)
     {
+        Name = name;
         Title = title;
         Meta = meta;
         if (children is not null)
@@ -41,6 +43,12 @@ public sealed class Route
         if (title is not null)
         {
             RouteOutlet.TitleChanged ??= Router.UpdateTitle;
+        }
+
+        // Only apps that name a route reach the name lookup and PathFor's parent learning.
+        if (name is not null)
+        {
+            RouteNames.Add(name, this);
         }
     }
 
@@ -59,10 +67,13 @@ public sealed class Route
     /// <summary>The app's metadata for this route, or null.</summary>
     public object? Meta { get; }
 
+    /// <summary>The name given to the constructor, or null.</summary>
+    public string? Name { get; }
+
     /// <summary>The declared nested routes, or null.</summary>
     internal Func<IReadOnlyList<Route>>? Children { get; }
 
-    /// <summary>The route this one is declared under with <c>children</c>, or null.</summary>
+    /// <summary>The route this one is nested under, once known: from <c>children</c>, or when a layout's own Routes first shows it.</summary>
     internal Route? Parent { get; set; }
 
     /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
@@ -72,6 +83,46 @@ public sealed class Route
         {
             routes[i].Parent ??= this;
         }
+    }
+}
+
+/// <summary>Named routes, for <see cref="Router.PathFor"/>. Reached only by apps that name a route.</summary>
+internal static class RouteNames
+{
+    // A list, not a Dictionary: apps have few names, and a Dictionary<string, Route> costs kilobytes of Wasm.
+    private static List<Route>? named;
+
+    public static void Add(string name, Route route)
+    {
+        if (named is null)
+        {
+            named = new List<Route>();
+            RouteOutlet.LearnParents = (parent, table) => parent.Adopt(table);
+        }
+
+        for (var i = 0; i < named.Count; i++)
+        {
+            if (named[i].Name == name)
+            {
+                named[i] = route;
+                return;
+            }
+        }
+
+        named.Add(route);
+    }
+
+    public static Route? Find(string name)
+    {
+        for (var i = 0; named is not null && i < named.Count; i++)
+        {
+            if (named[i].Name == name)
+            {
+                return named[i];
+            }
+        }
+
+        return null;
     }
 }
 

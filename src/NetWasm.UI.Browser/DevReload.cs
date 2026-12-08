@@ -6,7 +6,8 @@ using NetWasm.UI.Reactive;
 namespace NetWasm.UI.Browser;
 
 /// <summary>
-/// Keeps <c>int</c>, <c>bool</c> and <c>string</c> signal values when the dev server reloads the page.
+/// Keeps <c>int</c>, <c>bool</c> and <c>string</c> signal values when the dev server reloads the page, and sends
+/// the library's debug warnings to the browser console.
 /// </summary>
 /// <remarks>
 /// Debug builds call <see cref="Install"/> from a generated module initializer (set
@@ -29,6 +30,9 @@ public static class DevReload
 
         installed = true;
 
+        // Debug builds only: warnings about likely mistakes go to the browser console.
+        DevWarnings.Handler = ConsoleWarnJs;
+
         // "" without the dev server's reload client; otherwise "1" and the state saved before the reload.
         var state = DevStateJs();
         if (state.Length > 0)
@@ -39,6 +43,9 @@ public static class DevReload
     }
 
     private static void Save(int _) => DevPutJs(DevState.Serialize());
+
+    [JSImport("consoleWarn", "nwui.dom")]
+    private static extern void ConsoleWarnJs(string message);
 
     [JSImport("devState", "nwui.dom")]
     private static extern string DevStateJs();

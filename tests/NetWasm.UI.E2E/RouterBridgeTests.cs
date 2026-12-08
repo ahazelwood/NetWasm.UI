@@ -57,4 +57,15 @@ public sealed class RouterBridgeTests : PageTest
         Assert.NotEqual("Taken", result[1]);
         Assert.Equal("Plain", result[2]);               // without setTitle, the document's title
     }
+
+    [Fact]
+    public async Task Debug_warnings_go_to_the_console()
+    {
+        await OpenAsync("/");
+        var warning = Page.WaitForConsoleMessageAsync(new() { Predicate = m => m.Type == "warning" && m.Text == "nwui: test warning" });
+
+        await WithDomAsync<bool>("""dom.consoleWarn("nwui: test warning"); return true;""");
+
+        await warning;
+    }
 }
