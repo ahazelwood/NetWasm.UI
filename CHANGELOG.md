@@ -23,6 +23,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
   `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
   own. See [Fallback content](docs/templates.md#fallback-content).
+- Templates: `@switch (x) { case …: … default: … }` with C# `case` patterns, `when` clauses and
+  stacked labels; a case body is markup, text or a component, and `break;` is optional (#103).
+  `@if`, `else`, `@foreach` and `@switch` blocks can be written on one line
+  (`<p>@if (a) { <b>yes</b> } else { no }</p>`).
 
 ### Changed
 
@@ -57,6 +61,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   its `Content[]` return type, so a custom property type whose constructor takes, for example,
   `Func<T, IEnumerable<Content>>` no longer compiles (CS8934); make the property a `Slot<T>` or add
   a `Func<T, Content[]>` constructor. Slots without a context are unchanged.
+- Templates: a whitespace-only `@if`, `else` or `@foreach` body (`{ }`) renders nothing; it rendered
+  a single space before.
 
 ### Fixed
 
