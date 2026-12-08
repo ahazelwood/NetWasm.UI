@@ -18,6 +18,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `Provide(context, IReadOnlySignal<T>)` provides a value that changes: `Use` returns the signal's
   current value, and reactive code that calls `Use` follows it (#106).
 - `TryUse(context, out value)` returns false instead of throwing when nothing was provided (#106).
+- Templates: fallback content for slots, `@render(Header) { <h3>Untitled</h3> }` and
+  `@render(Cell, row) { … }`. The block shows whenever the slot renders nothing: not passed, or
+  passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
+  `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
+  own. See [Fallback content](docs/templates.md#fallback-content).
 
 ### Changed
 
