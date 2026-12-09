@@ -108,6 +108,36 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         Assert.Empty(wrong);
     }
 
+    // ---- a host that can't tell ----
+
+    // Applies ops like FakeDomHost but answers no queries (no IDomQueries, no IDomContentQueries).
+    private sealed class WriteOnlyHost : IDomHost
+    {
+        public readonly FakeDomHost Inner = new();
+
+        public void ApplyBatch(ReadOnlySpan<byte> ops) => Inner.ApplyBatch(ops);
+    }
+
+    [Fact]
+    public void A_host_that_cannot_tell_keeps_what_was_given_and_never_shows_the_fallback()
+    {
+        Renderer.Reset();
+        var host = new WriteOnlyHost();
+        Renderer.Initialize(host);
+        var filled = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(Region(filled, () => Span(Class("default"), "Untitled")))), "#app");
+        Assert.Contains("class=\"given\"", host.Inner.Html);
+
+        // Empty now, but the host can't say so: the region counts as having content, like a host without the check.
+        filled.Value = false;
+        Assert.DoesNotContain("default", host.Inner.Html);
+        Assert.Equal(0, PendingChecks());
+
+        filled.Value = true;
+        Assert.Contains("class=\"given\"", host.Inner.Html);
+        Assert.DoesNotContain("default", host.Inner.Html);
+    }
+
     // ---- teardown ----
 
     [Fact]
