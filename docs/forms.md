@@ -191,7 +191,9 @@ selects only an option in the fixed form. An enum is written as its member name 
 culture you give, and reads it back in that culture: `BindFormatted(price, "N2")` shows `1,234.50`.
 Pass the culture as an `IFormatProvider`, such as a `NumberFormatInfo` with the separators you want;
 NetWasm's runtime has the invariant culture only, so `CultureInfo.GetCultureInfo("de-DE")` isn't
-available. A date with a format must match it exactly. Inputs with a fixed form (`number`, `date`, …)
+available. A number is read back as loosely as .NET formats it: group separators, a sign in
+parentheses, the culture's currency symbol and an exponent are accepted, so what `N2` or `C` shows
+reads back. A date with a format must match it exactly. Inputs with a fixed form (`number`, `date`, …)
 don't take a format: the browser decides how they look.
 
 In a template, `@bind` picks the binder from the element and the overload from the bound value:

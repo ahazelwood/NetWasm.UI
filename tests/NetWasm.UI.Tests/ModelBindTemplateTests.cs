@@ -115,6 +115,23 @@ public class ModelBindTemplateTests : RendererTest
         Assert.Equal("2,000.25", Prop(price, "value"));
     }
 
+    // With a format or culture, text is read as loosely as .NET formats it: separators, a sign in parentheses, the
+    // culture's currency symbol and an exponent are all taken, so what a format such as "N2" or "C" shows reads back.
+    [Theory]
+    [InlineData("(5.00)", -5)]
+    [InlineData("1e3", 1000)]
+    [InlineData("¤7", 7)]
+    [InlineData(" 1,2,3 ", 123)]
+    public void A_formatted_number_is_read_in_any_form_the_culture_formats(string text, double expected)
+    {
+        var view = Mount();
+        var price = ById("price");
+
+        Type(price, text);
+
+        Assert.Equal((decimal)expected, view.Price.Value);
+    }
+
     [Fact]
     public void A_culture_given_as_a_format_provider_sets_the_separators()
     {
