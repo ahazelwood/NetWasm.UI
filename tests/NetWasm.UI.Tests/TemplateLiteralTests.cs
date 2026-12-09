@@ -26,6 +26,7 @@ public class TemplateLiteralTests
             public int Count { get; set; }
             public long Big { get; set; }
             public byte Small { get; set; }
+            public short Tiny { get; set; }
             public double Ratio { get; set; }
             public float Half { get; set; }
             public decimal Price { get; set; }
@@ -69,6 +70,45 @@ public class TemplateLiteralTests
         // The #line lines that map each property name back to the template are dropped, so "Count = 2" reads as one.
         var source = System.Text.RegularExpressions.Regex.Replace(hostTree?.ToString() ?? string.Empty, @"\s*#line[^\n]*\n\s*", " ");
         return new Result(source, genDiagnostics, output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList());
+    }
+
+    [Fact]
+    public void A_short_literal_is_cast_and_a_negative_one_parenthesized()
+    {
+        var r = Compile("<div><Knobs Tiny=\"-2\" /></div>");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Tiny = (short)(-2)", r.Source);
+    }
+
+    [Fact]
+    public void A_literal_inside_a_foreach_takes_the_property_type()
+    {
+        var r = Compile("<ul>@foreach (var i in new[] { 1, 2 }) {<li @key=\"i\"><Knobs Count=\"2\" /></li>}</ul>");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Count = 2", r.Source);
+    }
+
+    [Fact]
+    public void A_property_of_no_type_has_no_literal_form() => Assert.Null(LiteralType.Of(null));
+
+    [Fact]
+    public void Template_components_are_compared_by_their_declarations()
+    {
+        TemplateComponents Of(params (string Path, string? Stub)[] stubs) => new(System.Collections.Immutable.ImmutableArray.Create(stubs));
+
+        var a = Of(("A.nwui", "class A {}"), ("B.nwui", null));
+        Assert.Equal(a, Of(("B.nwui", null), ("A.nwui", "class A {}")));
+        Assert.Equal(a.GetHashCode(), Of(("B.nwui", null), ("A.nwui", "class A {}")).GetHashCode());
+        Assert.True(a.Equals((object)Of(("A.nwui", "class A {}"), ("B.nwui", null))));
+        Assert.NotEqual(a, Of(("A.nwui", "class A {}")));
+        Assert.NotEqual(a, Of(("A.nwui", "class A { int x; }"), ("B.nwui", null)));
+        Assert.NotEqual(a, Of(("A.nwui", "class A {}"), ("C.nwui", null)));
+        Assert.False(a.Equals(null));
+        Assert.False(a.Equals("A"));
     }
 
     [Fact]
