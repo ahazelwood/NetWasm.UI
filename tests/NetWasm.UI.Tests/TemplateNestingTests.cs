@@ -511,15 +511,10 @@ public class TemplateNestingTests
 
     // ---- The generated C# at the limits ----
 
-    // Constructs whose generated code doesn't nest Slot lambdas. Nested slots also compile at the limit, but
-    // only once their lambdas name the Content[] overload (#114); until then 30 nested slots take hours.
-    public static TheoryData<string> SlotFreeConstructs => new()
-    {
-        "if", "ifelse", "foreach", "errorboundary", "suspense", "template",
-    };
-
+    // Every code construct, nested slots included: slot lambdas name the Content[] overload (#114), so the
+    // C# compiler binds each once.
     [Theory]
-    [MemberData(nameof(SlotFreeConstructs))]
+    [MemberData(nameof(CodeConstructs))]
     public void Generated_code_at_the_code_limit_compiles_on_a_1_MB_stack(string kind)
     {
         // The code limit keeps the generated C# within what the C# compiler can bind: deeper
