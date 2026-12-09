@@ -832,6 +832,7 @@ internal sealed class TemplateEmitter
     /// </summary>
     private void EmitFieldIds(TNode node)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
         if (node is not TElement { IsComponent: false } el)
         {
             return;
@@ -869,6 +870,7 @@ internal sealed class TemplateEmitter
 
         void Visit(TNode node)
         {
+            System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
             switch (node)
             {
                 case TElement el:
