@@ -172,7 +172,7 @@ Bind(name, new BindOptions { Event = "change" })
 |---|---|
 | `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
 | `After` | Runs after each write, in the same batch |
-| `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit |
+| `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
 
 ## Validators
 
