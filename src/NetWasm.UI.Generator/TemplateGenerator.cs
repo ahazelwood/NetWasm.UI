@@ -175,8 +175,9 @@ internal static class TemplateCompiler
         {
             return EventsOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
         }
-        catch (TemplateException)
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
+            // Compile reports the error for this file.
             return System.Array.Empty<string>();
         }
     }
