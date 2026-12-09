@@ -377,6 +377,35 @@ public class TemplateNestingTests
         Assert.Equal("C:\\p\\Deep.nwui", error.Location.GetLineSpan().Path);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void The_nesting_error_points_at_the_line_and_column_of_the_element_that_went_over(string newline)
+    {
+        // One element per line, with non-ASCII text (a surrogate pair included) before the one that goes over.
+        var text = string.Concat(Enumerable.Range(0, MaxTotal).Select(i => $"<div>Größe 😀 {i}{newline}"))
+            + "  <b>x</b>" + newline + Repeat("</div>", MaxTotal) + newline;
+        var compilation = CSharpCompilation.Create(
+            "T",
+            Array.Empty<SyntaxTree>(),
+            new[] { MetadataReference.CreateFromFile(typeof(object).Assembly.Location) },
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[] { (AdditionalText)new InMemoryText("C:\\p\\Deep.nwui", text) });
+
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("NWUI002", error.Id);
+        Assert.Contains(TotalMessage, error.GetMessage());
+        var span = error.Location.GetLineSpan();
+        Assert.Equal(MaxTotal, span.StartLinePosition.Line);
+        Assert.Equal(2, span.StartLinePosition.Character);
+        Assert.Equal(span.StartLinePosition.Line, span.EndLinePosition.Line);
+        Assert.Equal(4, span.EndLinePosition.Character); // "<b"
+    }
+
     // ---- The generated C# at the limits ----
 
     // Constructs whose generated code doesn't nest Slot lambdas. Nested slots also compile at the limit, but
