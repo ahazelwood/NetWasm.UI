@@ -114,6 +114,63 @@ public class ComponentContractEdgeCaseTests
         Assert.Empty(errors);
     }
 
+    [Theory]
+    [InlineData("System.Action", "Pick")]
+    [InlineData("System.Action?", "Pick")]
+    [InlineData("global::System.Action", "Pick")]
+    [InlineData("global::System.Action<string>?", "Pick")]
+    [InlineData("global::Action", "Pick")]          // a delegate declared in the global namespace
+    [InlineData("System.Func<int>", "Pick")]
+    [InlineData("Action<int, string>", "Pick")]
+    [InlineData("int[]", null)]
+    [InlineData("System.Action[]", null)]
+    [InlineData("(int, int)", null)]
+    [InlineData("System.Func", null)]
+    [InlineData("global::System.EventHandler", null)]
+    public void Event_properties_are_found_in_every_spelling_of_their_delegate_type(string type, string? expected)
+    {
+        var cls = (Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax)SyntaxFactory.ParseMemberDeclaration(
+            "public class Chooser { public " + type + " OnPick { get; set; } }")!;
+        var property = (Microsoft.CodeAnalysis.CSharp.Syntax.PropertyDeclarationSyntax)cls.Members[0];
+
+        Assert.Equal(expected is null ? null : "Chooser." + expected, TemplateCompiler.EventOf(property));
+    }
+
+    [Fact]
+    public void A_global_qualified_event_type_sets_the_property()
+    {
+        const string components = """
+            public sealed class Chooser : NetWasm.UI.Component
+            {
+                public global::System.Action<string>? OnChoose { get; set; }
+                protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text("c");
+            }
+            """;
+        var (gen, errors) = Generate(
+            components,
+            ("User.nwui", "<div><Chooser @onchoose=\"Got\" /></div>\n@code {\n  void Got(string s) { }\n}\n"));
+
+        Assert.Empty(gen);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void Compiled_templates_are_equal_only_with_the_same_warnings()
+    {
+        // The incremental pipeline compares results: a template whose output and warnings didn't change is not re-emitted.
+        const string text = "<div><Picker @onpik=\"Go\" /></div>\n@code { void Go() { } }\n";
+        var a = TemplateCompiler.Compile(@"C:\p\User.nwui", text, "App", @"C:\p\", componentEvents: "Picker.Pick");
+        var b = TemplateCompiler.Compile(@"C:\p\User.nwui", text, "App", @"C:\p\", componentEvents: "Picker.Pick");
+        var clean = new CompiledTemplate(a.Path, a.HintName, a.Source, a.Diagnostic);
+
+        Assert.NotEmpty(a.Warnings);
+        Assert.Equal(a, b);
+        Assert.True(a.Equals((object)b));
+        Assert.NotEqual(a, clean);   // same source, no warnings
+        Assert.False(a.Equals(null));
+        Assert.False(a.Equals("not a template"));
+    }
+
     private static (IReadOnlyList<Diagnostic> Generator, List<Diagnostic> Errors) Generate(string csharp, params (string Name, string Text)[] templates)
     {
         var compilation = CSharpCompilation.Create(
