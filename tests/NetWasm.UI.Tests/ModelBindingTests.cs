@@ -97,6 +97,18 @@ public class ModelBindingTests : RendererTest
     }
 
     [Fact]
+    public void A_default_model_says_it_is_empty_when_read_or_written()
+    {
+        Model<string> model = default;
+
+        var read = Assert.Throws<InvalidOperationException>(() => model.Value);
+        var write = Assert.Throws<InvalidOperationException>(() => model.Value = "x");
+
+        Assert.Contains("empty", read.Message);
+        Assert.Contains("Model<String>", write.Message);
+    }
+
+    [Fact]
     public void Map_converts_both_ways()
     {
         var cents = new Signal<int>(150);

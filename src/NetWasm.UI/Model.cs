@@ -35,12 +35,18 @@ public readonly struct Model<T>
         Field = field;
     }
 
-    /// <summary>The current value. Reading it inside an effect registers whatever the getter reads.</summary>
+    /// <summary>
+    /// The current value. Reading it inside an effect registers whatever the getter reads. Throws
+    /// <see cref="InvalidOperationException"/> on <c>default(Model&lt;T&gt;)</c>, which reads and writes nothing.
+    /// </summary>
     public T Value
     {
-        get => get();
-        set => set(value);
+        get => (get ?? throw Empty())();
+        set => (set ?? throw Empty())(value);
     }
+
+    private static InvalidOperationException Empty() =>
+        new($"This Model<{typeof(T).Name}> is empty (default): make one from a Signal<T> or a Field<T>, or with new Model<T>(get, set).");
 
     /// <summary>The form field behind this model, if it came from a <see cref="Field{T}"/>; binders add its attributes.</summary>
     internal FormField? Field { get; }
