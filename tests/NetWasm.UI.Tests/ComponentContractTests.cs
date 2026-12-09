@@ -12,9 +12,6 @@ namespace NetWasm.UI.Tests;
 /// </summary>
 public partial class TemplateTests
 {
-    private static Func<FakeDomHost.FakeNode, bool> HasClass(string cls) =>
-        n => n.Attributes.GetValueOrDefault("class")?.Split(' ').Contains(cls) == true;
-
     // Generated code without '#line' directives and whitespace, for checks that span a mapped piece of user code.
     private static string Compact(string code) =>
         System.Text.RegularExpressions.Regex.Replace(
