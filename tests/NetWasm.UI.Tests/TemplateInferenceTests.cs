@@ -558,9 +558,18 @@ public partial class TemplateTests
 
         var rows = new GenericComponent("Rows", new[] { "T" }) { CanInfer = true, Props = { ["Sel"] = new InferableProp("global::NetWasm.UI.Reactive.Signal<T>", reactive: false) } };
         var box = new GenericComponent("Box", new[] { "T" }) { CanInfer = true, Props = { ["Value"] = new InferableProp("T", reactive: true) } };
-        var result = TemplateCompiler.Compile("C:\\p\\Deep.nwui", Nest(150), "App", "C:\\p\\", genericComponents: rows.Serialize() + "\n" + box.Serialize());
+
+        // Each level is a component and a <template>, two levels of code nesting, so the generator is checked right at the
+        // limit (#116) and one level past it, where it reports NWUI002 rather than inferring anything.
+        const int levels = TemplateParser.MaxCodeDepth / 2;
+        var components = rows.Serialize() + "\n" + box.Serialize();
+        var result = TemplateCompiler.Compile("C:\\p\\Deep.nwui", Nest(levels), "App", "C:\\p\\", genericComponents: components);
         Assert.Null(result.Diagnostic?.Message);
-        Assert.Contains("__nwInfer150<", result.Source);
+        Assert.Contains("__nwInfer" + levels + "<", result.Source);
+
+        var tooDeep = TemplateCompiler.Compile("C:\\p\\Deep.nwui", Nest(levels + 1), "App", "C:\\p\\", genericComponents: components);
+        Assert.Equal("NWUI002", tooDeep.Diagnostic?.Id);
+        Assert.Null(tooDeep.Source);
     }
 
     [Fact]
