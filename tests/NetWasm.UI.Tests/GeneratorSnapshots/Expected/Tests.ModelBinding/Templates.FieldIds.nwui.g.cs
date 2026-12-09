@@ -87,7 +87,7 @@ new Card {
 #line 17 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(0, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(0, 
 #line 17 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                       ((object)(City) is global::NetWasm.UI.Forms.FormField __nwId3 ? global::NetWasm.UI.Html.Id(__nwId3.Id = "city") : default(global::NetWasm.UI.Content))
 #line hidden
@@ -95,7 +95,7 @@ new Card {
 #line 17 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                 City
 #line hidden
-))).Root }) }).With(8, global::NetWasm.UI.TemplateRuntime.Rows(() => 
+))).Root })) }).With(8, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 20 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                Extra
 #line hidden
@@ -135,7 +135,7 @@ new Card {
 #line 34 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Rows(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 34 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                Notes
 #line hidden
@@ -143,7 +143,7 @@ new Card {
 #line 35 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                                     field
 #line hidden
-))), null) }) }).With(11, global::NetWasm.UI.TemplateRuntime.Each(() => 
+))), null) })) }).With(11, global::NetWasm.UI.TemplateRuntime.Each(() => 
 #line 39 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                Carded
 #line hidden
@@ -159,11 +159,11 @@ new Card {
 #line 40 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                          ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT7.Clone().With(0, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT7.Clone().With(0, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
 #line 40 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
                                                                                   field
 #line hidden
-))).Root }) }.Render())).Root;
+))).Root })) }.Render())).Root;
     }
 
 #line 45 "/_/tests/NetWasm.UI.Tests/Templates/FieldIds.nwui"
