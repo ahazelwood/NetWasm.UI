@@ -302,6 +302,8 @@ function createPrerenderHost({ path, base }) {
           const name = r.str();
           const value = r.str();
           if (name === "value" && n.tag === "textarea") { n.children.length = 0; append(n, text(value)); }
+          // A <select> has no value attribute: its option with that value is serialized as selected instead.
+          else if (name === "value" && n.tag === "select") n.selectedValues = new Set([value]);
           else if (name === "value") setAttr(n, "value", value);
           else if (name === "className") setAttr(n, "class", value);
           else if (name === "textContent") { n.children.length = 0; append(n, text(value)); }
@@ -575,7 +577,7 @@ function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;")
 
 function textOf(n) { return n.type === 3 ? n.data : n.type === 1 ? n.children.map(textOf).join("") : ""; }
 
-// selected: the selected values of the <select multiple> this node is in, if they were set.
+// selected: the selected values of the <select> this node is in, if they were set (its value, or a multiple one's values).
 function serialize(n, selected) {
   if (n.type === 3) return n.raw || RAW_TEXT.has(n.parent?.tag) ? n.data : escapeText(n.data);
   if (n.type === 8) return `<!--${n.data}-->`;
