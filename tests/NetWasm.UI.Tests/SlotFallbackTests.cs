@@ -171,6 +171,32 @@ public partial class TemplateTests
         Assert.Contains("exactly one root node", result.Diagnostic!.Message);
     }
 
+    [Theory]
+    [InlineData("<p>@render(Header) { }</p>")]
+    [InlineData("<p>@render(Header) {}</p>")]
+    [InlineData("<p>@render(Header) {\n   \n}</p>")]
+    [InlineData("<p>@render(Header) { @* nothing *@ }</p>")]
+    [InlineData("<p>@render(Cell, row) { }</p>")]
+    public void An_empty_render_fallback_is_an_error(string template)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\T.nwui", template, "App", "C:\\p\\");
+
+        Assert.Contains("must contain exactly one element", result.Diagnostic!.Message);
+    }
+
+    [Theory]
+    [InlineData("<p>@render(Header) { Untitled }</p>")]
+    [InlineData("<p>@render(Header) { \U0001F600 }</p>")]
+    [InlineData("<p>@render(Header) { <b>@render(Inner) { <i>x</i> }</b> }</p>")]
+    [InlineData("<p>@render(Header) { <b>a</b> } tail</p>")]
+    public void Text_unicode_and_nested_render_fallbacks_compile(string template)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\T.nwui", template, "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains("RenderOr", result.Source);
+    }
+
     [Fact]
     public void A_brace_on_the_next_line_after_render_is_text()
     {

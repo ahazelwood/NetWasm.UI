@@ -34,6 +34,7 @@ public sealed class Scope : IDisposable
     private Scope(Scope? parent, bool register)
     {
         Parent = parent;
+        Region = parent?.Region;
         if (register)
         {
             parent?.Register(this);
@@ -78,6 +79,13 @@ public sealed class Scope : IDisposable
     public Scope? Parent { get; }
 
     public bool IsDisposed => disposed;
+
+    /// <summary>
+    /// The innermost slot with fallback content whose content this scope is inside, or null. Copied from the parent
+    /// when the scope is created (the region sets it on its content scope before building into it), so an effect
+    /// that runs again finds the regions around it with one field read, whatever the depth of its scope.
+    /// </summary>
+    internal FallbackSlot? Region;
 
     /// <summary>Receives errors raised inside this scope or its descendants (set by <see cref="ErrorBoundary"/>).</summary>
     internal Action<Exception>? ErrorHandler { get; set; }

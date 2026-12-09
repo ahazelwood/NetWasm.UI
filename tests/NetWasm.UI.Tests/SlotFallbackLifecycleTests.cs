@@ -31,9 +31,6 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
 
     private int Count(string cls) => Dom.Document.Descendants().Count(n => HasClass(cls)(n));
 
-    private static T Static<T>(string name) =>
-        (T)typeof(FallbackSlot).GetField(name, BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-
     // Checks run as after-flush callbacks: none may be left queued once an update is done.
     private static int PendingChecks() =>
         ((Queue<Action>)typeof(Scheduler).GetField("afterFlush", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!).Count;
@@ -133,7 +130,6 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         Assert.Null(Dom.Query("section"));
         Assert.Equal(0, Count("default"));
         Assert.Equal(0, PendingChecks());
-        Assert.Equal(0, Static<int>("live"));
     }
 
     [Fact]
@@ -200,7 +196,7 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
     }
 
     [Fact]
-    public void Toggling_many_times_leaks_no_nodes_regions_or_marks()
+    public void Toggling_many_times_leaks_no_nodes_or_marks()
     {
         var filled = new Signal<bool>(false);
         var cleanups = 0;
@@ -224,7 +220,6 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         Assert.Equal(reads + 200, Dom.Reads);
         Assert.Equal(100, cleanups);
         Assert.Single(Dom.Nodes.Values, n => n.Listeners.Count > 0);
-        Assert.Equal(1, Static<int>("live"));
         Assert.Equal(0, PendingChecks());
     }
 
@@ -303,7 +298,6 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         // The outer content fills: the outer fallback goes, and the region inside it with its own fallback.
         outerFilled.Value = true;
         Assert.Null(Dom.Query("section"));
-        Assert.Equal(1, Static<int>("live"));
         innerFilled.Value = true;   // nothing listens any more
         Assert.Null(Dom.Query("section"));
 
@@ -356,7 +350,6 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         load.SetResult("late");
 
         Assert.Empty(Dom.Nodes);
-        Assert.Equal(0, Static<int>("live"));
     }
 
     // ---- errors ----
@@ -387,7 +380,6 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         Assert.Equal(1, runs);
         seen.Value = 1;   // the effect built before the throw was disposed
         Assert.Equal(1, runs);
-        Assert.Equal(0, Static<int>("live"));
         Assert.Equal(0, PendingChecks());
     }
 
@@ -433,6 +425,118 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         filled.Value = false;
         Assert.Equal((1, 1), (Count("first-default"), Count("second-default")));
         Assert.Single(errors);
+    }
+
+    // ---- cost for effects outside a region ----
+
+    // Scopes nested `depth` deep under `parent`, each with a context entry of its own (as providers add), and an
+    // effect on `signal` owned by the innermost one.
+    private static Scope Nest(Scope? parent, int depth, Signal<int> signal, Action ran)
+    {
+        var scope = parent;
+        for (var i = 0; i < depth; i++)
+        {
+            scope = new Scope(scope);
+            scope.SetContext(new object(), i);
+        }
+
+        scope!.Run(() => _ = new Effect(() =>
+        {
+            _ = signal.Value;
+            ran();
+        }));
+        return scope;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void An_effect_outside_every_region_finds_none_with_one_field_read_at_any_depth(int depth)
+    {
+        // A region is live, so every effect that runs again is reported to it.
+        var filled = new Signal<bool>(false);
+        App.Mount(new Lambda(() => Div(Region(filled, () => Span(Class("default"))))), "#app");
+        var unrelated = new Signal<int>(0);
+        var runs = 0;
+        var scope = Nest(new Scope(), depth, unrelated, () => runs++);
+        var reads = Dom.Reads;
+
+        // What the region needs to know about the effect's owner is in the owner itself, not up its chain: no scope
+        // at any depth points at a region, so the check stops at the first field read.
+        for (var s = scope; s is not null; s = s.Parent)
+        {
+            Assert.Null(s.Region);
+        }
+
+        for (var i = 1; i <= 100; i++)
+        {
+            unrelated.Value = i;
+        }
+
+        Assert.Equal(101, runs);
+        Assert.Equal(reads, Dom.Reads);
+        Assert.Equal(0, PendingChecks());
+        Assert.Equal(1, Count("default"));
+    }
+
+    [Fact]
+    public void Scopes_deep_inside_nested_regions_find_each_region_once()
+    {
+        // An outer region whose content holds an inner region; each content builds 100 scopes with an effect at the
+        // bottom. The inner content's effect must mark both regions, the outer one's only the outer.
+        var outerFilled = new Signal<bool>(true);
+        var innerFilled = new Signal<bool>(true);
+        var outerTick = new Signal<int>(0);
+        var innerTick = new Signal<int>(0);
+        Scope? outerDeep = null, innerDeep = null;
+        App.Mount(new Lambda(() => Div(TemplateRuntime.RenderOr(
+            new Slot(() =>
+            {
+                outerDeep = Nest(Scope.Current, 100, outerTick, () => { });
+                return Section(
+                    When(() => outerFilled.Value, () => El("i", Class("outer-given"))),
+                    TemplateRuntime.RenderOr(
+                        new Slot(() =>
+                        {
+                            innerDeep = Nest(Scope.Current, 100, innerTick, () => { });
+                            return When(() => innerFilled.Value, () => El("b", Class("inner-given")));
+                        }),
+                        () => Span(Class("inner-default"))));
+            }),
+            () => Span(Class("outer-default"))))), "#app");
+
+        var outer = outerDeep!.Region!;
+        var inner = innerDeep!.Region!;
+        Assert.NotSame(outer, inner);
+        for (var s = outerDeep; s is not null && s.Region is not null; s = s.Parent)
+        {
+            Assert.Same(outer, s.Region);
+        }
+
+        // The inner content's scopes point at the inner region, until the inner region's owner, which is in the
+        // outer content.
+        var t = innerDeep;
+        while (t!.Region == inner)
+        {
+            t = t.Parent;
+        }
+
+        Assert.Same(outer, t.Region);
+
+        // An effect 100 scopes deep that changes nothing in the DOM still marks its regions: one read each.
+        var reads = Dom.Reads;
+        innerTick.Value = 1;
+        Assert.Equal(reads + 2, Dom.Reads);
+        reads = Dom.Reads;
+        outerTick.Value = 1;
+        Assert.Equal(reads + 1, Dom.Reads);
+
+        // And the regions still work: emptying the inner content shows its fallback only (the outer still has <i>).
+        innerFilled.Value = false;
+        Assert.Equal((1, 0), (Count("inner-default"), Count("outer-default")));
+        outerFilled.Value = false;
+        Assert.Equal((1, 0), (Count("inner-default"), Count("outer-default")));
+        Assert.Equal(0, PendingChecks());
     }
 
     // ---- renderer resets (tests) ----

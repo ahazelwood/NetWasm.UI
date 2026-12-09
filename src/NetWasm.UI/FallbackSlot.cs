@@ -17,9 +17,10 @@ namespace NetWasm.UI;
 /// </para>
 /// <para>
 /// The answer can only change when something inside the slot's content updates the DOM, which is always an effect
-/// running again (a conditional, a list, a text binding). The content is built in its own scope, and
-/// <see cref="Effect.Reran"/> reports each effect that runs again; one whose owner is inside the content marks its
-/// region. After the flush, only marked regions ask the host (one call each) and show or remove their fallback, before
+/// running again (a conditional, a list, a text binding). The content is built in its own scope, which every scope
+/// created inside it records (<see cref="Scope.Region"/>), and <see cref="Effect.Reran"/> reports each effect that
+/// runs again; one whose owner is inside the content marks its region. An effect outside every region costs one field
+/// read, however deep its scope. After the flush, only marked regions ask the host (one call each) and show or remove their fallback, before
 /// the browser paints. So the cost follows what changed, not how many regions are shown.
 /// </para>
 /// <para>
@@ -30,12 +31,6 @@ namespace NetWasm.UI;
 /// </remarks>
 internal sealed class FallbackSlot : Fragment, IDisposable
 {
-    // The content scope of each live region holds it as a context entry under this key, so finding the regions around
-    // a scope reuses the context lookup every app already has (a dictionary of its own would cost about 0.7 KB).
-    private static readonly object Key = new();
-    private static int live;
-    private static int generation = -1;
-
     private readonly Fragment slot;
     private readonly Func<Node> fallback;
     private Scope? owner;
@@ -46,8 +41,8 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     private Node? shown;
     private bool isDirty;
     // While live, the renderer generation this region was built for; -1 once disposed. A region of an earlier renderer
-    // (tests reset it) is not live either: its node ids name nothing or another renderer's nodes, so it must never ask
-    // the host about them. One field for both keeps the checks to one comparison.
+    // (tests and dev reload reset it) is not live either: its node ids name nothing or another renderer's nodes, so it
+    // must never ask the host about them. One field for both keeps the checks to one comparison.
     private int life = -1;
 
     public FallbackSlot(Fragment slot, Func<Node> fallback)
@@ -58,20 +53,12 @@ internal sealed class FallbackSlot : Fragment, IDisposable
 
     protected override void Apply(Element parent)
     {
-        if (generation != Renderer.Generation)
-        {
-            // A new renderer (tests and dev reload reset it, with the scheduler): regions of the old one are gone.
-            generation = Renderer.Generation;
-            live = 0;
-        }
-
         owner = Scope.Current;
         start = new Anchor();
         Renderer.AppendChild(parent.Id, start.Id);
 
-        // The content's own scope: effects inside it (however deep) have it as an ancestor of their owner.
-        content = new Scope(owner);
-        content.SetContext(Key, this);
+        // The content's own scope: every scope created inside it (however deep) copies this region from its parent.
+        content = new Scope(owner) { Region = this };
         content.Run(() =>
         {
             ((IContent)slot).ApplyTo(parent);
@@ -81,8 +68,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         Renderer.AppendChild(parent.Id, end.Id);
 
         owner?.Register(this);
-        life = generation;
-        live++;
+        life = Renderer.Generation;
         Effect.Reran = MarkChanged;
 
         // The first answer needs the DOM, which exists after this build's flush.
@@ -91,33 +77,22 @@ internal sealed class FallbackSlot : Fragment, IDisposable
 
     public void Dispose()
     {
-        if (life == generation)
-        {
-            live--;
-        }
-
         life = -1;
         Hide();
     }
 
-    // An effect ran again: mark every region whose content contains its owner (nested regions all may change).
+    // An effect ran again: mark every region whose content contains its owner (nested regions all may change). For an
+    // effect outside every region (the usual case) this is one field read, however deep its scope; inside, it walks
+    // the regions, not the scopes between them.
     private static void MarkChanged(Scope? scope)
     {
-        if (live == 0)
+        // The nearest region around the scope, then the next one around that region (its owner's), and so on.
+        for (var region = scope?.Region; region is not null; region = region.owner?.Region)
         {
-            return;
-        }
-
-        // The nearest region around the scope, then the next one around that region, and so on.
-        for (var s = scope; s is not null && s.TryGetContext(Key, out var found);)
-        {
-            var region = (FallbackSlot)found!;
             if (region.life == Renderer.Generation)
             {
                 region.MarkDirty();
             }
-
-            s = region.content!.Parent;
         }
     }
 

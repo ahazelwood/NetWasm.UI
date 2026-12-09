@@ -49,6 +49,8 @@ public static class HasContentCases
         Between("next line U+0085 (not JS whitespace)", true, w => w.Text(10, "\u0085", 1));
         Between("zero width space (not whitespace)", true, w => w.Text(10, "\u200B", 1));
         Between("text", true, w => w.Text(10, "x", 1));
+        Between("a surrogate pair (emoji)", true, w => w.Text(10, "\U0001F600", 1));
+        Between("whitespace around a surrogate pair", true, w => w.Text(10, " \U0001F600　", 1));
         Between("whitespace around a text", true, w => { w.Text(10, " ", 1); w.Text(11, "x", 1); w.Text(12, " ", 1); });
 
         // Elements: any element counts, whether or not it is visible.
