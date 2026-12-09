@@ -477,6 +477,39 @@ public class ModelBindingTests : RendererTest
     }
 
     [Theory]
+    [Theory]
+    [InlineData("1,5")]
+    [InlineData("1,000")]
+    [InlineData("１２")]
+    [InlineData("12abc")]
+    public void Decimal_and_double_leave_the_model_on_text_that_is_not_an_invariant_number(string text)
+    {
+        var money = new Signal<decimal>(7m);
+        var ratio = new Signal<double>(7d);
+        App.Mount(new Lambda(() => Div(Input(Spread(Bind(money))), Input(Spread(Bind(ratio))))), "#app");
+        var inputs = Dom.QueryAll("input");
+
+        Fire(inputs[0], "input", text);
+        Fire(inputs[1], "input", text);
+
+        Assert.Equal(7m, money.Value);
+        Assert.Equal(7d, ratio.Value);
+    }
+
+    [Theory]
+    [InlineData("-1.5", -1.5)]
+    [InlineData(" 2 ", 2)]
+    [InlineData("1e3", 1000)]
+    public void Decimal_reads_the_number_forms_a_number_input_gives(string text, double expected)
+    {
+        var money = new Signal<decimal>(0m);
+        var input = Mount(Spread(Bind(money)));
+
+        Fire(input, "input", text);
+
+        Assert.Equal((decimal)expected, money.Value);
+    }
+
     [InlineData("")]
     [InlineData("2026-13-07T09:30")]
     [InlineData("2023-02-29T09:30")]

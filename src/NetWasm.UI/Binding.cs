@@ -65,7 +65,7 @@ public static class Binding
     /// <inheritdoc cref="Bind(Model{int}, BindOptions?)"/>
     public static Content[] Bind(Model<decimal> model, BindOptions? options = null) =>
         TextBinding(model, static v => v.ToString(CultureInfo.InvariantCulture),
-            static (string text, out decimal value) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value),
+            static (string text, out decimal value) => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value),
             options);
 
     /// <summary>
