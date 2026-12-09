@@ -270,6 +270,11 @@ public class FileBindingTests : RendererTest
         Assert.NotNull(images(File(1, "a.heic.txt", 1, "text/plain")));
         Assert.NotNull(images(File(1, "image", 1, "")));
 
+        // An empty pattern, as in "a,,b", matches nothing and doesn't stop the others.
+        var gaps = FileValidators.Accept(".txt,,.pdf");
+        Assert.Null(gaps(File(1, "a.pdf", 1)));
+        Assert.Equal("Choose a file of type .txt,,.pdf.", gaps(File(1, "a.png", 1)));
+
         var two = FileValidators.MaxFiles(2);
         Assert.Null(two(new[] { File(1, "a", 1), File(2, "b", 1) }));
         Assert.Equal("Choose at most 2 files.", two(new[] { File(1, "a", 1), File(2, "b", 1), File(3, "c", 1) }));
@@ -457,6 +462,47 @@ public class FileBindingTests : RendererTest
         Assert.Throws<ArgumentOutOfRangeException>(() => OnDropFiles(_ => { }, maxFiles: 0));
     }
 
+    [Fact]
+    public void File_helpers_reject_null_arguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => OnDropFiles(null!));
+        Assert.Throws<ArgumentNullException>(() => OnPasteFiles(null!));
+        Assert.Throws<ArgumentNullException>(() => FileValidators.Accept(null!));
+        Assert.Throws<ArgumentNullException>(() => Validators.Each<BrowserFile>(null!));
+    }
+
+    [Fact]
+    public void A_dragover_of_files_changes_nothing_but_lets_the_drop_happen()
+    {
+        var over = new Signal<bool>(false);
+        var dropped = 0;
+        App.Mount(new Lambda(() => Div(Attr("id", "zone"), Spread(OnDropFiles(files => dropped += files.Count, over)))), "#app");
+        var zone = Dom.Query("div", n => n.Attributes.TryGetValue("id", out var id) && id == "zone")!;
+
+        Fire(zone, new DomEvent("dragover") { Files = Array.Empty<BrowserFile>() });
+
+        Assert.False(over.Value);
+        Assert.Equal(0, dropped);
+    }
+
+    [Fact]
+    public void Template_file_binders_bind_a_file()
+    {
+        var one = new Signal<BrowserFile?>(null);
+        var input = MountInput(Spread(TemplateRuntime.BindFile(one)));
+        Pick(input, File(1, "a.txt", 1));
+        Assert.Equal("a.txt", one.Value?.Name);
+    }
+
+    [Fact]
+    public void Template_file_binders_bind_a_list()
+    {
+        var many = new Signal<IReadOnlyList<BrowserFile>>(Array.Empty<BrowserFile>());
+        var input = MountInput(Spread(TemplateRuntime.BindFile(many)));
+        Pick(input, File(1, "a.txt", 1), File(2, "b.txt", 1));
+        Assert.Equal(new[] { "a.txt", "b.txt" }, many.Value.Select(f => f.Name));
+    }
+
     // ---- templates ----
 
     [Fact]
@@ -533,6 +579,23 @@ public class FileBindingTests : RendererTest
         Assert.Equal(clears + 1, Dom.Log.Count(l => l == ("SetProperty", $"{input.Id} value=''")));
 
         Assert.Equal(new[] { "a.png", "b.png", "c.png" }, taken);
+    }
+
+    [Fact]
+    public void A_DropZone_needs_room_for_at_least_one_file()
+    {
+        Exception? seen = null;
+        App.OnError = ex => seen = ex;
+        try
+        {
+            var thrown = Record.Exception(() => App.Mount(new DropZone { MaxFiles = 0 }, "#app"));
+
+            Assert.Contains("at least one file", (thrown ?? seen)?.Message);
+        }
+        finally
+        {
+            App.OnError = null;
+        }
     }
 
     [Fact]
