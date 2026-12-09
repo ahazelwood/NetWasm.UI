@@ -412,4 +412,138 @@ public class ContextIsolationTests : RendererTest
         Assert.Equal("none", afterDispose);
         AssertNoOwnerLeft();
     }
+
+    // ---- cost: running user callbacks with their own scope adds no flush or batch ----
+
+    [Fact]
+    public void An_effect_cleanup_run_by_another_component_handler_adds_no_flush()
+    {
+        var value = new Signal<int>(0);
+        var seen = new List<string>();
+        var flushes = 0;
+        void Count() => flushes++;
+        App.Mount(new Lambda(() => Div(
+            Provider("a", () =>
+            {
+                _ = new Effect(() =>
+                {
+                    _ = value.Value;
+                    OnCleanup(() => seen.Add(Found()));
+                });
+                return Span();
+            }),
+            Provider("b", () => Button(OnClick(() => value.Value++))))), "#app");
+
+        Scheduler.Flushed += Count;
+        try
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                flushes = 0;
+                Fire(Dom.Query("button")!, "click");
+                Assert.Equal(1, flushes);
+            }
+        }
+        finally
+        {
+            Scheduler.Flushed -= Count;
+        }
+
+        Assert.Equal(3, seen.Count);
+        Assert.DoesNotContain("b", seen);   // the click's scope never leaks into the cleanup
+        AssertNoOwnerLeft();
+    }
+
+    [Fact]
+    public void An_effect_cleanup_run_by_a_timer_adds_no_flush()
+    {
+        var value = new Signal<int>(0);
+        var cleanups = 0;
+        var flushes = 0;
+        void Count() => flushes++;
+        App.Mount(Provider("a", () =>
+        {
+            _ = new Effect(() =>
+            {
+                _ = value.Value;
+                OnCleanup(() => cleanups++);
+            });
+            SetInterval(() => value.Value++, 10);
+            return Span();
+        }), "#app");
+
+        Scheduler.Flushed += Count;
+        try
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                flushes = 0;
+                clock.Advance(10);
+                Assert.Equal(1, flushes);
+            }
+        }
+        finally
+        {
+            Scheduler.Flushed -= Count;
+        }
+
+        Assert.Equal(3, cleanups);
+        AssertNoOwnerLeft();
+    }
+
+    [Fact]
+    public void A_throwing_effect_cleanup_is_reported_once_and_the_update_goes_on()
+    {
+        var value = new Signal<int>(0);
+        var errors = new List<Exception>();
+        var runs = 0;
+        App.OnError = errors.Add;
+        App.Mount(new Lambda(() =>
+        {
+            _ = new Effect(() =>
+            {
+                _ = value.Value;
+                runs++;
+                OnCleanup(() => throw new InvalidOperationException("boom"));
+            });
+            return Span(Text(() => value.Value.ToString()));
+        }), "#app");
+
+        value.Value = 1;
+
+        Assert.Single(errors);
+        Assert.Equal(2, runs);                  // the effect still re-ran after its cleanup threw
+        Assert.Equal("<span>1</span>", Dom.Query("span")!.ToHtml());
+        Assert.False(Scheduler.InBatch);
+        AssertNoOwnerLeft();
+    }
+
+    [Fact]
+    public void A_cleanup_disposed_outside_any_update_is_one_batch_and_restores_everything()
+    {
+        var value = new Signal<int>(0);
+        var seen = new List<int>();
+        _ = new Effect(() => seen.Add(value.Value));
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var scope = new Scope((Scope?)null);
+        scope.Run(() =>
+        {
+            Theme.Provide("a");
+            OnCleanup(() =>
+            {
+                // Two writes, one re-run: the cleanup is a batch of its own when nothing else is.
+                value.Value = 1;
+                value.Value = 2;
+            });
+            OnCleanup(() => throw new InvalidOperationException("boom"));
+        });
+
+        scope.Dispose();
+
+        Assert.Equal(new[] { 0, 2 }, seen);
+        Assert.Single(errors);
+        Assert.False(Scheduler.InBatch);
+        AssertNoOwnerLeft();
+    }
 }

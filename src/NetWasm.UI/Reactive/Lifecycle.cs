@@ -43,18 +43,40 @@ public static class Lifecycle
     }
 
     /// <summary>
-    /// Runs a callback that user code registered (a timer, <c>OnMount</c>, a cleanup) as one batched, untracked update,
-    /// with <paramref name="owner"/> as the handler owner: <c>Use</c>, <c>Inject</c> and timers it starts resolve from
-    /// there (from nowhere when it is null), and an exception goes to the nearest error boundary of <paramref name="owner"/>.
+    /// Runs a callback that user code registered (a timer, <c>OnMount</c>, a cleanup) untracked, with
+    /// <paramref name="owner"/> as the handler owner: <c>Use</c>, <c>Inject</c> and timers it starts resolve from there
+    /// (from nowhere when it is null), and an exception goes to the nearest error boundary of <paramref name="owner"/>.
+    /// Outside an update it is one batched update; inside one (an effect's cleanups run in the effect's own update,
+    /// <c>OnMount</c> in its own batch) it opens no batch of its own, so it adds no flush. It allocates nothing.
     /// One shared method rather than a try block at each call site keeps the Wasm small.
     /// </summary>
     internal static void Invoke(Action action, Scope? owner)
     {
-        var previous = Tracker.HandlerOwner;
+        var previousOwner = Tracker.HandlerOwner;
         Tracker.HandlerOwner = owner;
         try
         {
-            Scheduler.Batch(() => Tracker.Untracked(action));
+            var batch = !Scheduler.Updating;
+            if (batch)
+            {
+                Scheduler.BeginBatch();
+            }
+
+            var previous = Tracker.Current;
+            Tracker.Current = null;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                Tracker.Current = previous;
+                if (batch)
+                {
+                    // Inside the try, as Scheduler.Batch was: an error from this flush goes to the owner's boundary.
+                    Scheduler.EndBatch();
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -62,7 +84,7 @@ public static class Lifecycle
         }
         finally
         {
-            Tracker.HandlerOwner = previous;
+            Tracker.HandlerOwner = previousOwner;
         }
     }
 

@@ -36,6 +36,9 @@ public static class Scheduler
 
     public static bool InBatch => depth > 0;
 
+    /// <summary>True in a batch or while a flush runs: work started now is part of that update.</summary>
+    internal static bool Updating => depth > 0 || flushing;
+
     internal static void Enqueue(Effect effect) => queue.Enqueue(effect);
 
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
