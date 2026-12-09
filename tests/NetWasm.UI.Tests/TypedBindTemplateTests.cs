@@ -492,6 +492,7 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<div><input id=\"email\" @bind=\"Email\" /></div>")]
     [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />}</div>")]
     [InlineData("<div><Card Title=\"t\"><input id=\"email\" @bind=\"Email\" /></Card></div>")]
+    [InlineData("<div>@render(Header) {<input id=\"email\" @bind=\"Email\" />}</div>")]
     public void Without_model_binding_a_written_id_is_not_given_to_the_field(string markup)
     {
         Assert.DoesNotContain("__nwId", Compiled(markup));
@@ -555,6 +556,9 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<div>@if (A) {<p><input id=\"email\" @bind=\"Email\" />@if (B) {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
     [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<p>x</p>}@if (B) {<input id=\"email\" @bind=\"Other\" />} else {<p>y</p>}</div>")]
     [InlineData("<div><Card Title=\"t\">@if (A) {<input id=\"email\" @bind=\"Email\" />}</Card>@if (A) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    // A slot's fallback content shows next to the rest of the template.
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" />@render(Header) {<p><input id=\"email\" @bind=\"Other\" /></p>}</div>")]
+    [InlineData("<div>@render(Header) {<input id=\"email\" @bind=\"Email\" />}@render(Footer) {<input id=\"email\" @bind=\"Other\" />}</div>")]
     public void One_written_id_on_two_bound_inputs_that_can_be_on_the_page_together_is_an_error(string markup)
     {
         var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);

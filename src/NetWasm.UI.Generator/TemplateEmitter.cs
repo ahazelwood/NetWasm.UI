@@ -913,6 +913,15 @@ internal sealed class TemplateEmitter
                     }
 
                     break;
+
+                case TRender { Fallback: { } fallback }:
+                    // Shown when the slot renders nothing, next to everything else in the template.
+                    foreach (var child in fallback)
+                    {
+                        Visit(child);
+                    }
+
+                    break;
             }
         }
 
