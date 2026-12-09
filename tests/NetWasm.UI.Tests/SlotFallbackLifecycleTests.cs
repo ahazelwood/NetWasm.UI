@@ -479,6 +479,48 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
         Assert.Equal(1, Count("default"));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(1000)]
+    public void An_unrelated_effect_reads_only_its_own_scope_however_deep(int depth)
+    {
+        // A live region, and the scope its content builds in.
+        var filled = new Signal<bool>(false);
+        Scope? inside = null;
+        App.Mount(new Lambda(() => Div(TemplateRuntime.RenderOr(
+            new Slot(() =>
+            {
+                inside = Scope.Current;
+                return When(() => filled.Value, () => El("b", Class("given")));
+            }),
+            () => Span(Class("default"))))), "#app");
+        var live = inside!.Region!;
+
+        // An unrelated effect `depth` scopes below a root. The root is then made to point at the live region, after
+        // the scopes below it were created, so only an implementation that walks up the chain could find it.
+        var unrelated = new Signal<int>(0);
+        var root = new Scope();
+        var deep = Nest(root, depth, unrelated, () => { });
+        root.Region = live;
+        var reads = Dom.Reads;
+
+        for (var i = 1; i <= 100; i++)
+        {
+            unrelated.Value = i;
+        }
+
+        // The update cost does not depend on the depth: the check never looked past the effect's own scope.
+        Assert.Equal(reads, Dom.Reads);
+        Assert.Equal(0, PendingChecks());
+
+        // Control: the same effect whose own scope is in the region is reported, with one host read per update.
+        deep.Region = live;
+        unrelated.Value = 101;
+        Assert.Equal(reads + 1, Dom.Reads);
+        Assert.Equal(1, Count("default"));
+    }
+
     [Fact]
     public void Scopes_deep_inside_nested_regions_find_each_region_once()
     {
