@@ -52,6 +52,9 @@ The `/signup` page in `samples/Counter` is the complete example.
   and the label, `FieldError` and `aria-describedby` use it. Inside `@if` or a component's content,
   write the label and `FieldError` after the input, as the field takes the id when the input is
   built. Inside `@foreach`, where every row would get the same id, each row's field keeps its own.
+  Two bound inputs that can be on the page together can't have the same written `id` (NWUI002):
+  only inputs in different branches of one `@if`/`else` chain can share one, as separate `@if`
+  blocks can both be true.
   A component's template is the same for each instance, so an `id` written there must be unique on
   the page: use the component once, or leave the `id` out. Without the property, and in C#, the
   field's id replaces the input's; set `field.Id` before the field is rendered;

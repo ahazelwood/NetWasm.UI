@@ -173,6 +173,7 @@ internal sealed class TemplateEmitter
         if (binding.ModelBinding)
         {
             // Without NetWasmUIModelBinding a template emits what it always did: the field's id replaces a written one.
+            CheckFieldIds(root);
             EmitFieldIds(root);
         }
         sb.Append("        return ");
@@ -851,6 +852,82 @@ internal sealed class TemplateEmitter
         foreach (var child in el.Children)
         {
             EmitFieldIds(child);
+        }
+    }
+
+    /// <summary>
+    /// A written id on a bound input becomes its field's id, so two such inputs that can be on the page together can't
+    /// share one: both fields, and their labels, would get it. Two inputs are apart only in different branches of one
+    /// <c>@if</c>/<c>else</c> chain; separate <c>@if</c> blocks can both be true. Inside <c>@foreach</c> the fields keep
+    /// generated ids, so rows are left out. Reported at the second input's <c>id</c>.
+    /// </summary>
+    private void CheckFieldIds(TNode root)
+    {
+        var seen = new Dictionary<string, List<(TIf If, int Branch)[]>>(System.StringComparer.Ordinal);
+        var path = new List<(TIf If, int Branch)>();
+        Visit(root);
+
+        void Visit(TNode node)
+        {
+            switch (node)
+            {
+                case TElement el:
+                    if (!el.IsComponent && el.Attributes.Exists(x => x.Name == "@bind" && x.Code is not null) && LiteralId(el) is { } id)
+                    {
+                        if (!seen.TryGetValue(id, out var others))
+                        {
+                            seen[id] = others = new List<(TIf If, int Branch)[]>();
+                        }
+
+                        foreach (var other in others)
+                        {
+                            if (!Apart(path, other))
+                            {
+                                var a = (el.Origin ?? el).Attributes.Find(x => x.Name == "id")!;
+                                throw Structure($"The id '{id}' is written on two inputs bound with '@bind' that can be on the page together. Each becomes its field's id, so it must be unique; for inputs shown one at a time, put them in the branches of one '@if'/'else'.", a.Start, a.Name.Length);
+                            }
+                        }
+
+                        others.Add(path.ToArray());
+                    }
+
+                    foreach (var child in el.Children)
+                    {
+                        Visit(child);
+                    }
+
+                    break;
+
+                case TIf chain:
+                    for (var i = 0; i < chain.Branches.Count; i++)
+                    {
+                        path.Add((chain, i));
+                        foreach (var child in chain.Branches[i].Body)
+                        {
+                            Visit(child);
+                        }
+
+                        path.RemoveAt(path.Count - 1);
+                    }
+
+                    break;
+            }
+        }
+
+        static bool Apart(List<(TIf If, int Branch)> a, (TIf If, int Branch)[] b)
+        {
+            foreach (var x in a)
+            {
+                foreach (var y in b)
+                {
+                    if (ReferenceEquals(x.If, y.If) && x.Branch != y.Branch)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 

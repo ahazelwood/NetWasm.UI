@@ -547,6 +547,41 @@ public class TypedBindTemplateTests : RendererTest
         Assert.Contains(".Id = \"名前-😀\\\"x\";", code);
     }
 
+    [Theory]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><p><input id=\"email\" @bind=\"Other\" /></p></div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" />@if (A) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><Card Title=\"t\"><input id=\"email\" @bind=\"Other\" /></Card></div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />}@if (B) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    [InlineData("<div>@if (A) {<p><input id=\"email\" @bind=\"Email\" />@if (B) {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<p>x</p>}@if (B) {<input id=\"email\" @bind=\"Other\" />} else {<p>y</p>}</div>")]
+    [InlineData("<div><Card Title=\"t\">@if (A) {<input id=\"email\" @bind=\"Email\" />}</Card>@if (A) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    public void One_written_id_on_two_bound_inputs_that_can_be_on_the_page_together_is_an_error(string markup)
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
+
+        Assert.Equal("NWUI002", r.Diagnostic!.Id);
+        Assert.Contains("'email'", r.Diagnostic.Message);
+        Assert.Equal(markup.LastIndexOf("id=", StringComparison.Ordinal), r.Diagnostic.Span.Start);
+
+        // Without model binding the written id isn't given to the field, so nothing changes there.
+        Assert.Null(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\").Diagnostic);
+    }
+
+    // The two are in different branches of one @if/else chain, the ids differ, only one input is bound, or the other
+    // is in @foreach rows, whose fields keep generated ids: no error.
+    [Theory]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else if (B) {<p>x</p>} else {<p><input id=\"email\" @bind=\"Other\" /></p>}</div>")]
+    [InlineData("<div>@if (A) {<p>@if (B) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
+    [InlineData("<div>@if (A) {<p><input id=\"email\" @bind=\"Email\" /></p>} else {<p>@if (B) {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><input id=\"Email\" @bind=\"Other\" /></div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><input id=\"email\" /></div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><ul>@foreach (var f in Fields) {<li><input id=\"email\" @bind=\"f\" /></li>}</ul></div>")]
+    public void One_written_id_that_is_not_on_two_bound_inputs_built_together_compiles(string markup)
+    {
+        Assert.Contains("__nwId", Compiled(markup, On));
+    }
+
     // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it, without a first pass.
     private static readonly BindSettings On = new(true, false, null);
 }
