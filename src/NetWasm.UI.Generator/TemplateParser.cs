@@ -620,6 +620,9 @@ internal sealed class TemplateParser
             throw Error("Expected '{' after '@switch (…)'.", System.Math.Min(pos, s.Length - 1));
         }
 
+        // The cases nest the generated C# like an @if block's branches do (see MaxCodeDepth). A nested switch
+        // parsed again comes from parsedSwitches above, so the counters move once per switch.
+        Enter(pos, 1, code: true);
         pos++;
         var bodyStart = pos;
         var scope = new SwitchScope();
@@ -640,6 +643,7 @@ internal sealed class TemplateParser
             throw Error("A '@switch' has more than one 'default' label.", defaults[1].Start, 7);
         }
 
+        Leave(code: true);
         node.Value = value;
         node.AnimateExit = animateExit;
         parsedSwitches[at] = (node, pos);
@@ -1423,7 +1427,7 @@ internal sealed class TemplateParser
         {
             throw new TemplateException(
                 "NWUI002",
-                $"Blocks and components are nested more than {MaxCodeDepth} levels deep (counting @if, @foreach, components and <template>); split it into components.",
+                $"Blocks and components are nested more than {MaxCodeDepth} levels deep (counting @if, @foreach, @switch, components and <template>); split it into components.",
                 start,
                 length);
         }
