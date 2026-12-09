@@ -55,7 +55,7 @@ public partial class SsrPage : global::NetWasm.UI.Component
 #line hidden
 ) ?? "")).Text(8, () => 
 #line 12 "/_/tests/NetWasm.UI.Tests/Templates/SsrPage.nwui"
-                      NetWasm.UI.Routing.Router.Current?.PathName
+                      NetWasm.UI.Routing.Router.Current?.PathName ?? ""
 #line hidden
 ).Text(9, () => 
 #line 13 "/_/tests/NetWasm.UI.Tests/Templates/SsrPage.nwui"

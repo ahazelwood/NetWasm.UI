@@ -18,6 +18,7 @@
 | [JavaScript interop](js-interop.md) | `[JSImport]`, `[JSExport]`, Promises, callbacks, wrapping JS libraries in components |
 | [Libraries and packages](libraries.md) | NuGet and .NET Standard packages, what fails at run time, your own component libraries, size |
 | [Embedding](embedding.md) | Several apps on one page, `createDomHost` options |
+| [Server-side rendering](ssr.md) | Rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration, transferred data (preview) |
 | [Publishing and size](deployment.md) | Release builds, what to deploy, hosting, caching, keeping the Wasm small |
 | [Security](security.md) | Content Security Policy, Trusted Types, XSS |
 | [Compatibility and versioning](compatibility.md) | Supported SDKs and browsers, the 0.x versioning policy |

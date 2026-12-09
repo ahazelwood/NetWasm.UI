@@ -79,6 +79,10 @@ an in-memory DOM, and writes the rendered HTML into the mount element. The brows
 content from the first response. When the app starts, it replaces the markup with its own live
 DOM:
 
+Prerendering is static: one HTML file per route, made at publish time. To render each request with
+its own data, and to have the client adopt the server's markup instead of replacing it, use
+[server-side rendering](ssr.md).
+
 ```xml
 <PropertyGroup>
   <NetWasmUIPrerender>true</NetWasmUIPrerender>

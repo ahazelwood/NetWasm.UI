@@ -1,0 +1,34 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- NetWasm server rendering of samples/Ssr: a wasi:http service component (run it with `wasmtime serve`) that renders
+       each page to HTML with NwUi.Server and serves Ssr.Client, whose published files are embedded in the component. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>Component</OutputType>
+    <NetWasmWorld>service</NetWasmWorld>
+    <RootNamespace>Ssr.Wasi</RootNamespace>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- The service world is in the command WIT package, not the structured-diagnostics one. -->
+    <NetWasmStructuredDiagnostics>false</NetWasmStructuredDiagnostics>
+    <IsPackable>false</IsPackable>
+    <SsrClientProject>..\Ssr.Client\Ssr.Client.csproj</SsrClientProject>
+    <SsrClientDir>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)client\$(Configuration)\</SsrClientDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" />
+    <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+  </ItemGroup>
+
+  <!-- Publishes the client and embeds its files as resources named by their URL path (index.html, browser/...). -->
+  <Target Name="SsrEmbedClient" BeforeTargets="PrepareForBuild">
+    <RemoveDir Directories="$(SsrClientDir)" />
+    <MSBuild Projects="$(SsrClientProject)" Targets="Restore" RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="$(SsrClientProject)" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Properties="Configuration=$(Configuration);PublishDir=$(SsrClientDir)" />
+    <ItemGroup>
+      <_SsrClientFile Include="$(SsrClientDir)**" Exclude="$(SsrClientDir)*.dll;$(SsrClientDir)*.pdb;$(SsrClientDir)*.json;$(SsrClientDir)**\*.method-symbols;$(SsrClientDir)**\*.d.mts" />
+      <EmbeddedResource Include="@(_SsrClientFile)"
+                        LogicalName="client/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))" />
+    </ItemGroup>
+  </Target>
+</Project>

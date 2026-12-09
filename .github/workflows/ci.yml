@@ -44,6 +44,9 @@ jobs:
       - name: Install Chromium for Playwright
         run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
 
+      - name: Install wasmtime (samples/Ssr's wasi:http server)
+        uses: bytecodealliance/actions/wasmtime/setup@v1
+
       - name: E2E tests (publishes samples/Counter and drives it in Chromium)
         run: dotnet test tests/NetWasm.UI.E2E --no-build
 
@@ -84,6 +87,9 @@ jobs:
       - name: Install ${{ matrix.browser }} for Playwright
         run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps ${{ matrix.browser }}
 
+      - name: Install wasmtime (samples/Ssr's wasi:http server)
+        uses: bytecodealliance/actions/wasmtime/setup@v1
+
       - name: E2E tests (${{ matrix.browser }})
         run: dotnet test tests/NetWasm.UI.E2E --no-build
 
@@ -105,7 +111,7 @@ jobs:
 
       - name: Pack
         run: |
-          for p in src/NetWasm.UI src/NetWasm.UI.Browser src/NetWasm.UI.AspNetCore src/NetWasm.UI.Testing src/NetWasm.UI.Workers tools/DevServer templates/NetWasm.UI.Templates; do
+          for p in src/NetWasm.UI src/NetWasm.UI.Browser src/NetWasm.UI.Server src/NetWasm.UI.AspNetCore src/NetWasm.UI.Testing src/NetWasm.UI.Workers tools/DevServer templates/NetWasm.UI.Templates; do
             dotnet pack "$p" -c Release -o "$RUNNER_TEMP/feed"
           done
           ls -l "$RUNNER_TEMP/feed"

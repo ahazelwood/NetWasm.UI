@@ -12,6 +12,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
   button, so a scope opened by a click lost focus on close there. It wins over the element focused
   before; when it is not set or returns null, focus goes back to that element as before.
+- Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md):
+  - New package NwUi.Server: `ServerRenderer.RenderAsync` renders a root to HTML on the server,
+    for `net10.0` (ASP.NET Core) and `net10.0-netwasm` (a wasi:http component). It waits for
+    pending resource loads and returns the transferred state with the HTML.
+  - NwUi.AspNetCore: `MapNetWasmUI(() => new AppRoot())` renders every page request into
+    `index.html`.
+  - Core: `Resource.Create(key, ...)` stores its value in `TransferState` on the server and reads it
+    on the client instead of loading again. `OnMount` and timers do not run on the server.
+  - NwUi.Browser: a `data-nwui-hydrate` mount target is hydrated. The client adopts the server's
+    nodes and attaches its listeners instead of replacing the page.
+  - samples/Ssr: one app served by ASP.NET Core and by a NetWasm wasi:http server
+    (`wasmtime serve`), with E2E tests against both.
 
 ### Changed
 

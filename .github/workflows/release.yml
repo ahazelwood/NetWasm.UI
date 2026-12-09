@@ -68,7 +68,7 @@ jobs:
 
       - name: Pack
         run: |
-          for p in src/NetWasm.UI src/NetWasm.UI.Browser src/NetWasm.UI.AspNetCore src/NetWasm.UI.Testing src/NetWasm.UI.Workers src/NetWasm.UI.Primitives tools/DevServer templates/NetWasm.UI.Templates; do
+          for p in src/NetWasm.UI src/NetWasm.UI.Browser src/NetWasm.UI.Server src/NetWasm.UI.AspNetCore src/NetWasm.UI.Testing src/NetWasm.UI.Workers src/NetWasm.UI.Primitives tools/DevServer templates/NetWasm.UI.Templates; do
             dotnet pack "$p" -c Release -p:Version=$VERSION -o "$RUNNER_TEMP/feed"
           done
           ls -l "$RUNNER_TEMP/feed"

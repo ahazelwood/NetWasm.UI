@@ -9,7 +9,7 @@
         }
     </ul>
     <input value="@Title" />
-    <p class="path">@(NetWasm.UI.Routing.Router.Current?.PathName)</p>
+    <p class="path">@(NetWasm.UI.Routing.Router.Current?.PathName ?? "")</p>
     <p class="user">@(user.Value ?? "loading")</p>
 </main>
 

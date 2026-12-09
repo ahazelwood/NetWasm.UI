@@ -40,6 +40,7 @@ flowchart LR
 | `src/NetWasm.UI` | Reactivity, renderer, components, `Html` API, router. Targets `net10.0-netwasm`, `net10.0` (tests, servers) and `netstandard2.1` (component libraries). Has no browser dependency. |
 | `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history and `dom.mjs`. `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
+| `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
 
 The core talks to the browser through `IDomHost` (`ApplyBatch`), so unit tests run on `net10.0`
 against `FakeDomHost`, an in-memory decoder of the same protocol.
@@ -191,6 +192,21 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
 5. **Injection.** The parent writes the HTML between the markers inside the mount element. It
    adds `data-nwui-prerender` to the element, and replaces `<title>`. Mount then replaces the
    prerendered children instead of appending to them.
+
+## Server rendering
+
+The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` resets the
+globals, installs `HtmlDomHost` as the renderer's host and a `MemoryHistory` router at the request path,
+and mounts the root. `HtmlDomHost` decodes the [render protocol](#render-protocol) into a small tree
+(`HtmlNode`, `HtmlText`) and parses `DefineTemplate` HTML with the same hole rules as `dom.mjs`.
+Resources count their loads in `ServerRendering.PendingLoads`. The render waits until that is zero (or
+the timeout), then serializes the tree and the values that keyed resources recorded in `TransferState`.
+Because the globals below are static, renders run one at a time, behind a semaphore.
+
+In the browser, `Mount` on a `data-nwui-hydrate` target builds the client tree detached and walks it
+against the server's nodes (`hydrate` in `dom.mjs`). Matching nodes are adopted: the renderer's node ids
+map to the server's nodes, and attributes, text and listeners move over. A node that does not match is
+replaced and counted in a console warning.
 
 ## Globals
 

@@ -4,11 +4,10 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>
-/// samples/Ssr: ASP.NET Core renders each page to HTML (with the quotes as transfer state) and the browser app
-/// hydrates it, adopting the server's DOM instead of building it again.
+/// samples/Ssr: a server renders each page to HTML (with the quotes as transfer state) and the browser app hydrates
+/// it, adopting the server's DOM instead of building it again. Runs against both servers below.
 /// </summary>
-[Collection(SsrCollection.Name)]
-public sealed class SsrTests : PageTest
+public abstract class SsrTests : PageTest
 {
     // Runs before the page's module scripts: remembers server-rendered nodes, and counts requests to the quotes API.
     private const string Probe = """
@@ -27,7 +26,7 @@ public sealed class SsrTests : PageTest
 
     private readonly List<string> warnings = new();
 
-    public SsrTests(SsrServerFixture app) : base(app)
+    protected SsrTests(AppServerFixture app) : base(app)
     {
     }
 
@@ -90,3 +89,11 @@ public sealed class SsrTests : PageTest
         Assert.Equal(1, await Page.EvaluateAsync<int>("() => window.__apiCalls"));
     }
 }
+
+/// <summary>Server rendering in ASP.NET Core (<c>MapNetWasmUI(root)</c>).</summary>
+[Collection(SsrCollection.Name)]
+public sealed class AspNetCoreSsrTests(SsrServerFixture app) : SsrTests(app);
+
+/// <summary>Server rendering in a NetWasm wasi:http component under wasmtime.</summary>
+[Collection(WasiSsrCollection.Name)]
+public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app);
