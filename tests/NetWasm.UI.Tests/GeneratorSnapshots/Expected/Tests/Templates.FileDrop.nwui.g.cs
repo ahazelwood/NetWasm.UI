@@ -70,11 +70,11 @@ new DropZone {
 #line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileDrop.nwui"
                     Browse
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "choose them" }),
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "choose them" })),
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileDrop.nwui"
                                                                                                             ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Drop images here, or" }) }.Render();
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Drop images here, or" })) }.Render();
     }
 
 #line 9 "/_/tests/NetWasm.UI.Tests/Templates/FileDrop.nwui"
