@@ -9,7 +9,7 @@ namespace NetWasm.UI.Tests;
 /// </summary>
 public partial class TemplateTests
 {
-    private static Predicate<FakeDomHost.FakeNode> HasClass(string cls) =>
+    private static Predicate<FakeDomHost.FakeNode> WithClass(string cls) =>
         n => n.Attributes.GetValueOrDefault("class")?.Split(' ').Contains(cls) == true;
 
     [Fact]
@@ -35,26 +35,26 @@ public partial class TemplateTests
         var first = Dom.QueryAll("section")[0];
 
         // Every slot is passed, but renders nothing: an @if that's false, an empty @foreach, a false @if with spaces.
-        Assert.Single(first.Descendants(), HasClass("default"));
-        Assert.Single(first.Descendants(), HasClass("empty"));
-        Assert.Single(first.Descendants(), HasClass("nothing"));
+        Assert.Single(first.Descendants(), WithClass("default"));
+        Assert.Single(first.Descendants(), WithClass("empty"));
+        Assert.Single(first.Descendants(), WithClass("nothing"));
 
         host.Title.Value = "Hello";
         host.Badges.Value = new[] { "new" };
 
-        Assert.DoesNotContain(first.Descendants(), HasClass("default"));
-        Assert.Single(first.Descendants(), HasClass("given"));
-        Assert.DoesNotContain(first.Descendants(), HasClass("empty"));
-        Assert.Equal("a new", string.Concat(Assert.Single(first.Descendants(), HasClass("badge")).Descendants().Select(n => n.Text)));
-        Assert.Single(first.Descendants(), HasClass("nothing"));
+        Assert.DoesNotContain(first.Descendants(), WithClass("default"));
+        Assert.Single(first.Descendants(), WithClass("given"));
+        Assert.DoesNotContain(first.Descendants(), WithClass("empty"));
+        Assert.Equal("a new", string.Concat(Assert.Single(first.Descendants(), WithClass("badge")).Descendants().Select(n => n.Text)));
+        Assert.Single(first.Descendants(), WithClass("nothing"));
 
         // Emptied again: the fallback comes back.
         host.Title.Value = null;
         host.ShowBody.Value = true;
 
-        Assert.Single(first.Descendants(), HasClass("default"));
-        Assert.DoesNotContain(first.Descendants(), HasClass("nothing"));
-        Assert.Single(first.Descendants(), HasClass("body"));
+        Assert.Single(first.Descendants(), WithClass("default"));
+        Assert.DoesNotContain(first.Descendants(), WithClass("nothing"));
+        Assert.Single(first.Descendants(), WithClass("body"));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public partial class TemplateTests
 
         var second = Dom.QueryAll("section")[1];
 
-        Assert.DoesNotContain(second.Descendants(), HasClass("nothing"));
+        Assert.DoesNotContain(second.Descendants(), WithClass("nothing"));
         Assert.Single(second.Descendants(), n => n.Tag == "span");
     }
 
@@ -91,12 +91,12 @@ public partial class TemplateTests
         var host = new FallbackRows();
         App.Mount(host, "#app");
         var list = Dom.Query("ol")!;
-        Assert.Equal(3, list.Descendants().Count(HasClass("default").Invoke));
+        Assert.Equal(3, list.Descendants().Count(WithClass("default").Invoke));
 
         // A row goes away while its fallback shows: the fallback's node is removed before it's released (the host
         // rejects a Remove for a released id, so this threw before).
         host.Rows.Value = new[] { "a", "c" };
-        Assert.Equal(2, list.Descendants().Count(HasClass("default").Invoke));
+        Assert.Equal(2, list.Descendants().Count(WithClass("default").Invoke));
 
         // The rest, at once, through the enclosing @if.
         host.ShowList.Value = false;
@@ -104,16 +104,16 @@ public partial class TemplateTests
 
         // And everything still works: a new list shows its fallbacks again, and they go when the headers fill in.
         host.ShowList.Value = true;
-        Assert.Equal(2, Dom.Query("ol")!.Descendants().Count(HasClass("default").Invoke));
+        Assert.Equal(2, Dom.Query("ol")!.Descendants().Count(WithClass("default").Invoke));
         host.Titled.Value = true;
-        Assert.DoesNotContain(Dom.Query("ol")!.Descendants(), HasClass("default"));
+        Assert.DoesNotContain(Dom.Query("ol")!.Descendants(), WithClass("default"));
     }
 
     [Fact]
     public void Unmounting_the_app_while_a_fallback_shows_tears_down_cleanly()
     {
         App.Mount(new FallbackRows(), "#app");
-        Assert.Equal(3, Dom.QueryAll("h3", HasClass("default").Invoke).Count);
+        Assert.Equal(3, Dom.QueryAll("h3", WithClass("default").Invoke).Count);
 
         // The whole app goes, with three fallbacks showing (this threw before).
         App.Unmount();
@@ -131,15 +131,15 @@ public partial class TemplateTests
         void AssertRows(params string[] order)
         {
             var rows = Dom.Query("ol")!.Children.Where(n => n.Kind == "element").ToList();
-            Assert.Equal(order.Select(r => "no row for " + r), rows.Select(li => string.Concat(Assert.Single(li.Descendants(), HasClass("empty")).Descendants().Select(t => t.Text))));
-            Assert.All(rows, li => Assert.Single(li.Descendants(), HasClass("default")));
+            Assert.Equal(order.Select(r => "no row for " + r), rows.Select(li => string.Concat(Assert.Single(li.Descendants(), WithClass("empty")).Descendants().Select(t => t.Text))));
+            Assert.All(rows, li => Assert.Single(li.Descendants(), WithClass("default")));
         }
 
         host.Rows.Value = new[] { "c", "a", "b" };
         AssertRows("c", "a", "b");
 
         host.Titled.Value = true;
-        Assert.DoesNotContain(Dom.Query("ol")!.Descendants(), HasClass("default"));
+        Assert.DoesNotContain(Dom.Query("ol")!.Descendants(), WithClass("default"));
         host.Rows.Value = new[] { "b", "c", "a" };
         host.Titled.Value = false;
         AssertRows("b", "c", "a");
@@ -154,13 +154,13 @@ public partial class TemplateTests
         var host = new FallbackRows();
         App.Mount(host, "#app");
         var leavingCard = Dom.QueryAll("section").Last();
-        Assert.DoesNotContain(leavingCard.Descendants(), HasClass("default"));
+        Assert.DoesNotContain(leavingCard.Descendants(), WithClass("default"));
 
         // inert and data-state="closed": how removeAnimated marks an element it keeps for its exit animation.
         host.Leaving.Value = true;
 
-        Assert.Single(leavingCard.Descendants(), HasClass("default"));
-        Assert.Single(leavingCard.Descendants(), HasClass("leaving"));
+        Assert.Single(leavingCard.Descendants(), WithClass("default"));
+        Assert.Single(leavingCard.Descendants(), WithClass("leaving"));
     }
 
     [Fact]
