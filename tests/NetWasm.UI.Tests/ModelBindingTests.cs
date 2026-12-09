@@ -308,6 +308,23 @@ public class ModelBindingTests : RendererTest
     }
 
     [Fact]
+    public void A_debounced_write_still_waiting_when_its_input_goes_away_is_not_made()
+    {
+        var show = new Signal<bool>(true);
+        var name = new Signal<string>("");
+        var after = 0;
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () =>
+            Input(Spread(Bind(name, new BindOptions { Debounce = 300, After = () => after++ })))))), "#app");
+
+        Type(Dom.Query("input")!, "Ada");
+        show.Value = false;
+        clock.Advance(300);
+
+        Assert.Equal("", name.Value);
+        Assert.Equal(0, after);
+    }
+
+    [Fact]
     public void A_commit_after_the_timer_wrote_does_not_write_or_run_after_again()
     {
         var name = new Signal<string>("");
