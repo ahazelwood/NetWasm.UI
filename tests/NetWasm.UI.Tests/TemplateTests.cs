@@ -267,6 +267,45 @@ public partial class TemplateTests : RendererTest
     }
 
     [Fact]
+    public void Splat_on_a_template_element_does_not_rewrite_its_static_class_and_style_when_the_attributes_add_none()
+    {
+        App.Mount(new Lambda(() => Div(
+            new StyledSplat(),
+            new StyledSplat { Attributes = [Attr("id", "x"), Attr("title", "t")] })), "#app");
+
+        var buttons = Dom.QueryAll("button");
+        Assert.Equal("<button class=\"btn\" style=\"color:red\" type=\"button\">x</button>", buttons[0].ToHtml());
+        Assert.Equal("<button class=\"btn\" id=\"x\" style=\"color:red\" title=\"t\" type=\"button\">x</button>", buttons[1].ToHtml());
+        Assert.Equal(2, Dom.Log.Count(l => l.Op == "SetAttribute"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "SetAttribute" && (l.Detail.Contains(" class=") || l.Detail.Contains(" style=")));
+    }
+
+    [Fact]
+    public void Splat_on_a_template_element_writes_its_static_class_and_style_once_joined_with_the_attributes()
+    {
+        var big = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(
+            new StyledSplat { Attributes = [Class("wide")] },
+            new StyledSplat { Attributes = [Attr("style", "margin:0"), Class("a"), Class("b")] },
+            new StyledSplat { Attributes = [Class(() => big.Value ? "big" : null)] })), "#app");
+
+        var buttons = Dom.QueryAll("button");
+        Assert.Equal("btn wide", buttons[0].Attributes["class"]);
+        Assert.Equal("color:red", buttons[0].Attributes["style"]);
+        Assert.Equal("btn a b", buttons[1].Attributes["class"]);
+        Assert.Equal("color:red;margin:0", buttons[1].Attributes["style"]);
+        Assert.Equal("btn big", buttons[2].Attributes["class"]);
+        Assert.Equal(
+            new[] { $"{buttons[0].Id} class='btn wide'", $"{buttons[1].Id} class='btn a b'", $"{buttons[1].Id} style='color:red;margin:0'", $"{buttons[2].Id} class='btn big'" },
+            Dom.Log.Where(l => l.Op == "SetAttribute").Select(l => l.Detail).OrderBy(d => d, StringComparer.Ordinal).ToArray());
+
+        Dom.Log.Clear();
+        big.Value = false;
+        Assert.Equal("btn", buttons[2].Attributes["class"]);
+        Assert.Equal(new[] { ("SetAttribute", $"{buttons[2].Id} class='btn'") }, Dom.Log.ToArray());
+    }
+
+    [Fact]
     public void Dashboard_components_render_links_and_context()
     {
         Router.Install(new MemoryHistory("/about"));
@@ -803,6 +842,20 @@ public partial class TemplateTests : RendererTest
 
         Assert.Contains(", __nwT1, 1, null, (global::NetWasm.UI.TemplateRow __nwRow, Item item) => { __nwRow.Text(0, 1, ", source);
         Assert.Contains("(global::NetWasm.UI.TemplateRow __nwRow, Item item, int __nwSlot, global::NetWasm.UI.DomEvent __nwEvent) => { switch (__nwSlot) { ", source);
+    }
+
+    [Fact]
+    public void A_static_class_given_twice_keeps_writing_the_joined_base_class()
+    {
+        // The markup keeps only the first class attribute, so the splat has to write its base class itself.
+        var twice = TemplateCompiler.Compile("C:\\p\\P.nwui", "<p CLASS=\"b\" class=\"a\" @attributes=\"Extra\">x</p>", "App", "C:\\p\\");
+        Assert.Null(twice.Diagnostic?.Message);
+        Assert.Contains("global::NetWasm.UI.Html.Splat(", twice.Source!);
+        Assert.DoesNotContain("global::NetWasm.UI.TemplateRuntime.Splat(", twice.Source!);
+
+        var once = TemplateCompiler.Compile("C:\\p\\P.nwui", "<p class=\"a\" @attributes=\"Extra\">x</p>", "App", "C:\\p\\");
+        Assert.Null(once.Diagnostic?.Message);
+        Assert.Contains("global::NetWasm.UI.TemplateRuntime.Splat(new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Splat(", once.Source!);
     }
 
     [Fact]

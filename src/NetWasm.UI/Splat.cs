@@ -16,10 +16,19 @@ internal sealed class Splat : IContent
     private readonly string? baseStyle;
     private readonly Attr? lastClass;
     private readonly bool copyListeners;
+    private readonly bool baseInMarkup;
 
     public Splat(Content[]? items, string? baseClass, string? baseStyle)
         : this(items, baseClass, baseStyle, null, copyListeners: true)
     {
+    }
+
+    // baseInMarkup: the element already has baseClass/baseStyle (a template's static class/style, cloned with its
+    // markup), so class/style is only written when the items add to it.
+    public Splat(Content[]? items, string? baseClass, string? baseStyle, bool baseInMarkup)
+        : this(items, baseClass, baseStyle, null, copyListeners: true)
+    {
+        this.baseInMarkup = baseInMarkup;
     }
 
     /// <param name="items">The attributes, listeners and other content to apply, in order.</param>
@@ -46,14 +55,15 @@ internal sealed class Splat : IContent
             (classes ??= new()).Add(lastClass);
         }
 
-        // Always written: hand-written code may not have put the base value on the element itself, and rewriting the
-        // value a template already put in the markup is harmless.
-        if (!string.IsNullOrEmpty(baseClass))
+        // Hand-written code may not have put the base value on the element itself, so it is written even when nothing
+        // is added to it. A template's base value is already in the markup: it is only written again, joined with
+        // what the items add, when they add something.
+        if (!string.IsNullOrEmpty(baseClass) && (classes is not null || !baseInMarkup))
         {
             (classes ??= new()).Insert(0, Attr.Static("class", baseClass!));
         }
 
-        if (!string.IsNullOrEmpty(baseStyle))
+        if (!string.IsNullOrEmpty(baseStyle) && (styles is not null || !baseInMarkup))
         {
             (styles ??= new()).Insert(0, Attr.Static("style", baseStyle!));
         }

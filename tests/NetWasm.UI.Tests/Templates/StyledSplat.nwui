@@ -1,0 +1,2 @@
+@* A static class and style in the markup, joined with the splatted ones only when there are any. *@
+<button class="btn" style="color:red" type="button" @attributes="Attributes">x</button>
