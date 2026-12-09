@@ -403,6 +403,11 @@ internal sealed class GenericComponent
         foreach (var p in file.Props)
         {
             Add(p.Name.Code, p.Type.Code, reactive: true);
+            if (p.Required)
+            {
+                // Otherwise set after the factory's 'new' (CS9035 in generated code): it must be an inferring attribute.
+                g.Required.Add(p.Name.Code);
+            }
         }
 
         foreach (var block in file.CodeBlocks)

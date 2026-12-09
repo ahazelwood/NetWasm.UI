@@ -210,6 +210,44 @@ public partial class TemplateTests
         Assert.Contains("required property 'Label'", result.Diagnostic!.Message);
     }
 
+    private const string Tagged = "@typeparam T\n@prop T Value;\n@prop required string Label;\n<b>@Label</b>\n";
+
+    [Fact]
+    public void A_required_template_prop_must_be_an_inferring_attribute()
+    {
+        // '@prop required' on a generic template: inference sets the other props after the factory's 'new', so a
+        // required one that isn't an inferring attribute must be an error at the tag, not CS9035 in generated code.
+        var tagged = GenericComponent.FromTemplate(TemplateParser.Parse(Tagged), "Tagged");
+        Assert.Contains("Label", tagged.Required);
+        Assert.DoesNotContain("Value", tagged.Required);
+
+        var (generator, output) = RunTagged("<div>\n  <Tagged Value=\"@n\" Label=\"x\" />\n</div>\n@code { int n; }\n");
+        var error = Assert.Single(generator, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("NWUI002", error.Id);
+        Assert.Contains("required property 'Label'", error.GetMessage());
+        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);   // the <Tagged> line in Host.nwui
+        Assert.DoesNotContain(output.GetDiagnostics(), d => d.Id == "CS9035");
+
+        // With explicit type arguments the same tag compiles: the object initializer sets Label.
+        var (explicitGenerator, explicitOutput) = RunTagged("<div>\n  <Tagged T=\"int\" Value=\"@n\" Label=\"x\" />\n</div>\n@code { int n; }\n");
+        Assert.DoesNotContain(explicitGenerator, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(explicitOutput.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    private static (IReadOnlyList<Diagnostic> Generator, Compilation Output) RunTagged(string host)
+    {
+        var compilation = CSharpCompilation.Create(
+            "T",
+            Array.Empty<SyntaxTree>(),
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            new[] { (AdditionalText)new InMemoryText(@"C:\p\Tagged.nwui", Tagged), new InMemoryText(@"C:\p\Host.nwui", host) });
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generator);
+        return (generator, output);
+    }
+
     [Theory]
     [InlineData("IReadOnlyList<TItem>", "global::System.Collections.Generic.IReadOnlyList<TItem>")]
     [InlineData("Signal<IReadOnlyList<TItem>?>", "global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<TItem>?>")]
