@@ -367,7 +367,7 @@ Template errors are reported with the position in the `.nwui` file:
 | Code | Meaning |
 |---|---|
 | `NWUI001` | syntax error |
-| `NWUI002` | structural error (for example, more than one root node) |
+| `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks, components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
 | `NWUI003` | unsupported construct |
 
 User C# is emitted under `#line`, so C# errors also point at the template, for example

@@ -16,8 +16,32 @@ internal sealed class TemplateParser
         @"^\s*(?<type>.+?)\s+(?<name>@?[A-Za-z_][A-Za-z0-9_]*)\s+in\s+(?<expr>[\s\S]+?)\s*$",
         RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// How deep the constructs that nest C# in the generated code may nest: <c>@if</c>/<c>else</c>/<c>@foreach</c>
+    /// blocks, components and <c>&lt;template&gt;</c> elements (slots, and native templates, whose content is
+    /// built in code). Each one is a lambda or call inside the one around it, and the C# compiler binding that
+    /// code is the tight bound: on a 1 MB stack it reports CS8078 for components nested about 100 deep and
+    /// overflows for <c>@if</c> blocks about 170 deep. Past it the template gets an NWUI002 error at the
+    /// element or block that went over. These levels count towards <see cref="MaxDepth"/> too.
+    /// </summary>
+    internal const int MaxCodeDepth = 64;
+
+    /// <summary>
+    /// How deep anything may nest: every element and block, including plain HTML/SVG elements. Static markup
+    /// doesn't nest the generated C# (it becomes one HTML string plus a flat list of holes), so deeply nested
+    /// <c>&lt;div&gt;</c>/<c>&lt;g&gt;</c> from pasted HTML or exported SVG is only bounded by the parser and
+    /// emitter recursing once or more per level. On a 1 MB stack the stack checks below trip at about 390
+    /// levels of <c>&lt;div&gt;</c> with a Debug build of the generator and about 680 with a Release build,
+    /// so 256 leaves room on both and turns anything deeper into an NWUI002 error instead of a stack overflow,
+    /// which can't be caught and takes the compiler down. <c>EnsureSufficientExecutionStack</c> in the parser
+    /// and emitter is the backstop for hosts with smaller stacks.
+    /// </summary>
+    internal const int MaxDepth = 256;
+
     private readonly string s;
     private int pos;
+    private int depth;
+    private int codeDepth;
 
     private TemplateParser(string text) => s = text;
 
@@ -32,6 +56,9 @@ internal sealed class TemplateParser
     /// <summary>Parses markup until EOF, a '}' (when <paramref name="inBlock"/>) or a closing tag.</summary>
     private void ParseNodes(List<TNode> nodes, TemplateFile? file, bool inBlock, TElement? closingTag)
     {
+        // Backstop after MaxDepth, for a host whose generator thread has a small stack: throws a
+        // catchable InsufficientExecutionStackException (reported by TemplateCompiler) instead of overflowing.
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         var text = new StringBuilder();
         var textStart = pos;
 
@@ -530,8 +557,10 @@ internal sealed class TemplateParser
             throw Error($"Expected '{{' after '{what}'.", System.Math.Min(pos, s.Length - 1));
         }
 
+        Enter(pos, 1, code: true);
         pos++;
         ParseNodes(body, null, inBlock: true, closingTag: null);
+        Leave(code: true);
         pos++; // '}'
     }
 
@@ -571,7 +600,12 @@ internal sealed class TemplateParser
             return element;
         }
 
+        // Components and <template> (a slot, or a native template whose content is built in code) nest the
+        // generated C#; other elements become part of one HTML string.
+        var code = element.IsComponent || string.Equals(element.Tag, "template", System.StringComparison.OrdinalIgnoreCase);
+        Enter(start, element.Tag.Length + 1, code);
         ParseNodes(element.Children, null, inBlock: false, closingTag: element);
+        Leave(code);
 
         // At "</"
         var closeStart = pos;
@@ -806,6 +840,38 @@ internal sealed class TemplateParser
         while (pos < s.Length && (s[pos] == ' ' || s[pos] == '\t'))
         {
             pos++;
+        }
+    }
+
+    // One more level of nesting, opened by the element or block at start; code is true for the constructs
+    // that also nest the generated C# (see MaxCodeDepth and MaxDepth).
+    private void Enter(int start, int length, bool code)
+    {
+        if (++depth > MaxDepth)
+        {
+            throw new TemplateException(
+                "NWUI002",
+                $"Markup is nested more than {MaxDepth} levels deep; split it into components.",
+                start,
+                length);
+        }
+
+        if (code && ++codeDepth > MaxCodeDepth)
+        {
+            throw new TemplateException(
+                "NWUI002",
+                $"Blocks and components are nested more than {MaxCodeDepth} levels deep (counting @if, @foreach, components and <template>); split it into components.",
+                start,
+                length);
+        }
+    }
+
+    private void Leave(bool code)
+    {
+        depth--;
+        if (code)
+        {
+            codeDepth--;
         }
     }
 
