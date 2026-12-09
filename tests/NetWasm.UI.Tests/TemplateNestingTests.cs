@@ -480,6 +480,20 @@ public class TemplateNestingTests
 
     [Theory]
     [InlineData("div", false)]
+    [InlineData("mixed", true)]
+    [InlineData("component", true)]
+    public void Looking_for_typed_literals_on_a_small_stack_finds_none_and_leaves_the_error_to_the_compile(string kind, bool code)
+    {
+        // Run for every template when model binding is on, before it is compiled; a stack check must not escape it.
+        var text = Nested(kind, code ? MaxCode : MaxTotal, code).Replace("<b>x</b>", "<Knobs Count=" + Q + "2" + Q + " />");
+
+        Assert.Contains("<Knobs", text);
+        Assert.True(OnThread(1024 * 1024, () => TemplateCompiler.HasTypedLiterals(text)));
+        Assert.False(OnThread(192 * 1024, () => TemplateCompiler.HasTypedLiterals(text)));
+    }
+
+    [Theory]
+    [InlineData("div", false)]
     [InlineData("dynamicdiv", false)]
     [InlineData("mixed", true)]
     [InlineData("component", true)]

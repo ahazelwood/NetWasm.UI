@@ -539,8 +539,8 @@ internal static class TemplateCompiler
 
     /// <summary>
     /// Whether a template gives a component property a literal value that may convert to the property's type
-    /// (<c>MaxFiles="2"</c>), so it needs the compilation. False for a template that doesn't parse: its error is reported
-    /// without it.
+    /// (<c>MaxFiles="2"</c>), so it needs the compilation. False for a template that doesn't parse, or that is nested too
+    /// deeply for the stack: its error is reported without it.
     /// </summary>
     public static bool HasTypedLiterals(string text)
     {
@@ -548,7 +548,7 @@ internal static class TemplateCompiler
         {
             return TemplateEmitter.HasTypedLiterals(TemplateParser.Parse(text).Nodes);
         }
-        catch (TemplateException)
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
             return false;
         }

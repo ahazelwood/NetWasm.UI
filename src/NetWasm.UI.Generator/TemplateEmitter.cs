@@ -1510,6 +1510,7 @@ internal sealed class TemplateEmitter
     /// </summary>
     internal static bool HasTypedLiterals(IEnumerable<TNode> nodes)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
         foreach (var node in nodes)
         {
             switch (node)
