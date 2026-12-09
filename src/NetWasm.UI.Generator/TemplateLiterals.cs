@@ -9,8 +9,10 @@ namespace NetWasm.UI.Generator;
 /// The type of a component property that a literal attribute value converts to, as in Blazor:
 /// <c>&lt;PopoverContent SideOffset="4" AvoidCollisions="true"&gt;</c> passes <c>4</c> and <c>true</c>, and
 /// <c>Placement="Bottom"</c> passes the enum member. The generator reads the property's type from the compilation (see
-/// <see cref="TemplateCompiler.CompileWithTypes"/>), so components from other assemblies work too, and a value that
-/// doesn't convert is a build error on the template line. Strings, and types not listed here, keep the text as it is.
+/// <see cref="TemplateCompiler.CompileWithTypes"/>, with declarations of the components written as templates), so
+/// components from other assemblies and <c>.nwui</c> components work too, and a value that doesn't convert is a build
+/// error on the template line. Strings, and types not listed here, keep the text as it is. Only with
+/// <c>NetWasmUIModelBinding</c> on: without it no template needs the compilation, and every literal is a string.
 /// </summary>
 internal sealed class LiteralType
 {

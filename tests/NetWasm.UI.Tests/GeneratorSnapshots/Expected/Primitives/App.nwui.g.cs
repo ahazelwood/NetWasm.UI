@@ -903,13 +903,17 @@ new Accordion {
 #line 148 "/_/samples/Primitives/App.nwui"
                                                                                   Collapsible
 #line hidden
- = true,
+ = 
 #line 148 "/_/samples/Primitives/App.nwui"
-                                                                                                     OnValueChange
+                                                                                                true
+#line hidden
+,
+#line 148 "/_/samples/Primitives/App.nwui"
+                                                                                                      OnValueChange
 #line hidden
  = 
 #line 148 "/_/samples/Primitives/App.nwui"
-                                                                                                                      v => AccordionLog.Value = v ?? "none"
+                                                                                                                       v => AccordionLog.Value = v ?? "none"
 #line hidden
 , Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "single-accordion"), global::NetWasm.UI.Html.Attr("class", "ui-accordion") },
 #line 149 "/_/samples/Primitives/App.nwui"
@@ -1019,13 +1023,17 @@ new Accordion {
 #line 167 "/_/samples/Primitives/App.nwui"
                                                                 Multiple
 #line hidden
- = true,
+ = 
 #line 167 "/_/samples/Primitives/App.nwui"
-                                                                                      Values
+                                                                           true
+#line hidden
+,
+#line 167 "/_/samples/Primitives/App.nwui"
+                                                                                       Values
 #line hidden
  = 
 #line 167 "/_/samples/Primitives/App.nwui"
-                                                                                              OpenSections
+                                                                                               OpenSections
 #line hidden
 , Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "multiple-accordion"), global::NetWasm.UI.Html.Attr("class", "ui-accordion") },
 #line 168 "/_/samples/Primitives/App.nwui"

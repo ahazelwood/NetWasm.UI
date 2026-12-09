@@ -113,7 +113,7 @@ input goes on to the trigger.
 
 ```razor
 <form @onsubmit="Order">
-    <Select Name="size" Required="true" @bind-Value="Size">
+    <Select Name="size" Required="@true" @bind-Value="Size">
         <SelectTrigger aria-label="Size"><SelectValue Placeholder="Pick a size" /></SelectTrigger>
         <SelectContent>
             <SelectItem Value="S" TextValue="Small">Small</SelectItem>

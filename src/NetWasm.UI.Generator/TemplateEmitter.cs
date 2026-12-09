@@ -3762,7 +3762,7 @@ internal sealed class BindSettings
 
     /// <summary>
     /// The second pass: the literal component property values (by attribute start) whose property has a literal type,
-    /// found in the first pass whether or not model binding is on.
+    /// found in the first pass (only with model binding on).
     /// </summary>
     public IReadOnlyDictionary<int, LiteralType>? Literals { get; }
 

@@ -105,10 +105,16 @@ using static NetWasm.UI.Html;
 - Spaces right inside a block's braces aren't content, so `@if (open) { <span>Open</span> }` and
   `@render(Header) { <h3>Untitled</h3> }` work on one line. An empty `@if`/`else` block
   (`@if (busy) { } else { <b>ready</b> }`) or `@foreach` body renders nothing.
-- A literal value on a component property takes the property's type, as in Blazor: `Step="2"`,
-  `Disabled="true"`, `Placement="Bottom"` (an enum member; `"Bold, Italic"` for flags). Numbers are
-  read in the invariant culture. A value that doesn't convert is a build error on the template
-  line. A property of any other type gets the text, and `Max="@max"` passes C#.
+- Literal attribute values are strings, so pass other types as code: `Step="@(2)"`, `Max="@max"`.
+  With `<NetWasmUIModelBinding>true</NetWasmUIModelBinding>`, a literal value on a component
+  property takes the property's type, as in Blazor: `Step="2"`, `Disabled="true"`,
+  `Placement="Bottom"` (an enum member; `"Bold, Italic"` for flags). This works for components
+  written in C# and as `.nwui` templates (their `@prop`s and the public properties of their
+  `@code`). Numbers are read in the invariant culture, with a `.` for decimals. A value that
+  doesn't convert is a build error on the template line. A property of any other type (a string,
+  a `char`, a class) gets the text. Templates that give a component such a value are compiled
+  with the C# compilation, like templates with `@bind`, so they compile again when C# code
+  changes.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
   rendered inside an `<svg>` needs an `<svg>` root (nested `<svg>` elements are valid SVG).
@@ -178,7 +184,7 @@ any `Prop<T>` property, also in hand-written C# components). The parent's `Level
 ```
 
 ```razor
-<Stepper Label="Guests (max @max)" Value="@guests" Max="@max" Step="2" />
+<Stepper Label="Guests (max @max)" Value="@guests" Max="@max" Step="@(2)" />
 ```
 
 Read a prop with `@Label`, in `@if (Max > 3)`, in `disabled="@(…)"` or as `Max.Value` inside a
@@ -203,7 +209,7 @@ On a component tag:
 
 | Written on the tag | Goes to |
 |---|---|
-| PascalCase name: `Variant="ghost"`, `Max="20"`, `Max="@max"` | the property of that name, as before |
+| PascalCase name: `Variant="ghost"`, `Max="@(20)"` | the property of that name, as before |
 | name that starts lowercase or contains `-`: `class`, `id`, `title`, `type`, `disabled`, `aria-*`, `data-*` | `Attributes` |
 | `@onclick`, `@onkeydown:preventDefault`, any `@on…` with its modifiers | `Attributes` |
 | `@attributes="expr"` | `Attributes` (the set is added in place, see [Forwarding](#forwarding)) |

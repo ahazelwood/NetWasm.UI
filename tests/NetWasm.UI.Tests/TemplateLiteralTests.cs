@@ -1,0 +1,266 @@
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+using NetWasm.UI.Generator;
+
+namespace NetWasm.UI.Tests;
+
+/// <summary>
+/// A literal value on a component property takes the property's type (<c>Count="2"</c>, <c>Shade="Green"</c>) with
+/// <c>NetWasmUIModelBinding</c> on, for components written in C# and as <c>.nwui</c> templates. Without the property, a
+/// literal is a string, as before.
+/// </summary>
+public class TemplateLiteralTests
+{
+    private const string LiteralComponent = """
+        namespace Lib
+        {
+            public enum Shade { Red, Green }
+            [System.Flags] public enum Style { None = 0, Bold = 1, Italic = 2 }
+        }
+
+        public sealed class Knobs : NetWasm.UI.Component
+        {
+            public int Count { get; set; }
+            public long Big { get; set; }
+            public byte Small { get; set; }
+            public double Ratio { get; set; }
+            public float Half { get; set; }
+            public decimal Price { get; set; }
+            public bool? Flag { get; set; }
+            public int? Maybe { get; set; }
+            public char Letter { get; set; }
+            public Lib.Shade Shade { get; set; }
+            public Lib.Shade? MaybeShade { get; set; }
+            public Lib.Style Style { get; set; }
+            public NetWasm.UI.Prop<int> Level { get; set; }
+            public string Title { get; set; } = "";
+            protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text("k");
+        }
+        """;
+
+    private sealed record Result(string Source, IReadOnlyList<Diagnostic> Template, IReadOnlyList<Diagnostic> CSharp);
+
+    private static Result Compile(string host, bool modelBinding = true, params (string Path, string Text)[] templates)
+    {
+        var compilation = CSharpCompilation.Create(
+            "T",
+            new[] { CSharpSyntaxTree.ParseText(LiteralComponent) },
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var texts = new List<AdditionalText> { new InMemoryText("C:\\p\\Host.nwui", host) };
+        texts.AddRange(templates.Select(t => (AdditionalText)new InMemoryText(t.Path, t.Text)));
+        var options = new Dictionary<string, string> { ["build_property.RootNamespace"] = "App", ["build_property.ProjectDir"] = "C:\\p\\" };
+        if (modelBinding)
+        {
+            options["build_property.NetWasmUIModelBinding"] = "true";
+        }
+
+        var driver = CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            texts,
+            optionsProvider: new Options(options));
+
+        var run = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
+        var hostTree = run.GetRunResult().GeneratedTrees.FirstOrDefault(t => t.FilePath.EndsWith("Host.nwui.g.cs", StringComparison.Ordinal));
+
+        // The #line lines that map each property name back to the template are dropped, so "Count = 2" reads as one.
+        var source = System.Text.RegularExpressions.Regex.Replace(hostTree?.ToString() ?? string.Empty, @"\s*#line[^\n]*\n\s*", " ");
+        return new Result(source, genDiagnostics, output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList());
+    }
+
+    [Fact]
+    public void Literal_values_take_the_property_type_with_model_binding_on()
+    {
+        var r = Compile(
+            "<div><Knobs Count=\"2\" Big=\"-3\" Small=\"255\" Ratio=\"0.5\" Half=\"1e3\" Price=\"1.25\" Flag=\"true\" Maybe=\"7\" "
+            + "Shade=\"Green\" MaybeShade=\"Red\" Style=\"Bold, Italic\" Level=\"4\" Title=\"Hello\" /></div>");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Count = 2", r.Source);
+        Assert.Contains("Big = (-3L)", r.Source);
+        Assert.Contains("Small = (byte)255", r.Source);
+        Assert.Contains("Ratio = 0.5d", r.Source);
+        Assert.Contains("Half = 1000f", r.Source);
+        Assert.Contains("Price = 1.25m", r.Source);
+        Assert.Contains("Flag = true", r.Source);
+        Assert.Contains("Maybe = 7", r.Source);
+        Assert.Contains("Shade = global::Lib.Shade.Green", r.Source);
+        Assert.Contains("MaybeShade = global::Lib.Shade.Red", r.Source);
+        Assert.Contains("Style = (global::Lib.Style.Bold | global::Lib.Style.Italic)", r.Source);
+        Assert.Contains("Level = 4", r.Source);
+        Assert.Contains("Title = \"Hello\"", r.Source);
+        Assert.DoesNotContain(TemplateEmitter.LiteralProbeMethod, r.Source);
+    }
+
+    [Fact]
+    public void Without_model_binding_a_literal_stays_a_string_as_before()
+    {
+        var off = Compile("<div><Knobs Count=\"2\" Title=\"Hello\" /></div>", modelBinding: false);
+
+        Assert.Empty(off.Template);
+        Assert.Contains("Count = \"2\"", off.Source);
+        Assert.Contains("Title = \"Hello\"", off.Source);
+        Assert.Equal("CS0029", Assert.Single(off.CSharp).Id);
+    }
+
+    [Fact]
+    public void Without_model_binding_a_template_is_compiled_without_the_compilation()
+    {
+        var input = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" /></div>", "App", "C:\\p\\", modelBinding: false, "", "", "", "");
+        var on = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" /></div>", "App", "C:\\p\\", modelBinding: true, "", "", "", "");
+        var plain = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs class=\"k\" Count=\"@(2)\" /></div>", "App", "C:\\p\\", modelBinding: true, "", "", "", "");
+
+        Assert.False(input.NeedsTypes);
+        Assert.True(on.NeedsTypes);
+        Assert.False(plain.NeedsTypes);
+    }
+
+    [Theory]
+    [InlineData("Count=\"two\"", "'Count' is an int: \"two\" isn't one.")]
+    [InlineData("Count=\"2147483648\"", "'Count' is an int: \"2147483648\" isn't one.")]
+    [InlineData("Small=\"256\"", "'Small' is a byte: \"256\" isn't one.")]
+    [InlineData("Small=\"-1\"", "'Small' is a byte: \"-1\" isn't one.")]
+    [InlineData("Ratio=\"1e400\"", "'Ratio' is a double: \"1e400\" isn't one.")]
+    [InlineData("Price=\"1,5\"", "'Price' is a decimal: \"1,5\" isn't one. Numbers are written as in C#, with a '.' for decimals.")]
+    [InlineData("Flag=\"yes\"", "'Flag' is a bool: \"yes\" isn't one. Use true or false.")]
+    [InlineData("Shade=\"Blue\"", "'Shade' is a Shade: \"Blue\" isn't one. Use one of: Red, Green.")]
+    [InlineData("Shade=\"green\"", "'Shade' is a Shade: \"green\" isn't one. Use one of: Red, Green.")]
+    public void A_literal_that_does_not_convert_is_a_template_error(string attribute, string message)
+    {
+        var r = Compile("<div>\n  <Knobs " + attribute + " />\n</div>");
+
+        var d = Assert.Single(r.Template);
+        Assert.Equal("NWUI001", d.Id);
+        Assert.StartsWith(message, d.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(1, d.Location.GetLineSpan().StartLinePosition.Line);
+        Assert.Equal(9, d.Location.GetLineSpan().StartLinePosition.Character);
+    }
+
+    [Theory]
+    [InlineData("Count=\"２\"")] // a full-width digit: not a C# number, so it stays text
+    [InlineData("Letter=\"x\"")] // char has no literal form here
+    [InlineData("Count=\"\"")]
+    [InlineData("Style=\"Bold,,Italic\"")] // not a list of names, so not taken for one
+    public void A_literal_with_no_literal_form_stays_text_for_the_compiler_to_report(string attribute)
+    {
+        var r = Compile("<div><Knobs " + attribute + " /></div>");
+
+        Assert.Empty(r.Template);
+        Assert.Equal("CS0029", Assert.Single(r.CSharp).Id);
+    }
+
+    [Fact]
+    public void A_literal_for_an_unknown_property_stays_text_for_the_compiler_to_report()
+    {
+        var r = Compile("<div><Knobs Missing=\"2\" /></div>");
+
+        Assert.Empty(r.Template);
+        Assert.Equal("CS0117", Assert.Single(r.CSharp).Id);
+    }
+
+    [Fact]
+    public void Props_of_a_template_component_take_their_type()
+    {
+        var r = Compile(
+            "<div><Stepper Step=\"2\" Tone=\"Green\" Wide=\"true\" Size=\"M\" Label=\"Guests\" /></div>",
+            modelBinding: true,
+            ("C:\\p\\Stepper.nwui", """
+                @using Lib
+                @prop int Step = 1;
+                @prop Shade Tone = Shade.Red;
+                @prop string Label = "";
+                <span>@Label @Step</span>
+                @code {
+                    public enum Sizes { S, M }
+                    public bool Wide { get; set; }
+                    public Sizes Size { get; set; }
+                }
+                """));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Step = 2", r.Source);
+        Assert.Contains("Tone = global::Lib.Shade.Green", r.Source);
+        Assert.Contains("Wide = true", r.Source);
+        Assert.Contains("Size = global::App.Stepper.Sizes.M", r.Source);
+        Assert.Contains("Label = \"Guests\"", r.Source);
+    }
+
+    [Fact]
+    public void Props_of_a_template_component_in_another_namespace_or_folder_take_their_type()
+    {
+        var r = Compile(
+            "@using App.Parts\n@using Other\n<div><Counter Start=\"3\" /><Gauge Max=\"9.5\" /></div>",
+            modelBinding: true,
+            ("C:\\p\\Parts\\Counter.nwui", "@prop int Start = 0;\n<b>@Start</b>"),
+            ("C:\\p\\Gauge.nwui", "@namespace Other\n@prop double Max = 1;\n<i>@Max</i>"));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Start = 3", r.Source);
+        Assert.Contains("Max = 9.5d", r.Source);
+    }
+
+    [Fact]
+    public void A_generic_template_component_and_one_that_renders_itself_take_their_type()
+    {
+        var r = Compile(
+            "<div><Tree Depth=\"2\" /><Pick TItem=\"string\" Max=\"3\" /></div>",
+            modelBinding: true,
+            ("C:\\p\\Tree.nwui", "@prop int Depth = 0;\n<ul>@if (Depth > 0) {<li><Tree Depth=\"0\" /></li>}</ul>"),
+            ("C:\\p\\Pick.nwui", "@typeparam TItem\n@prop int Max = 0;\n<p>@Max</p>"));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Depth = 2", r.Source);
+        Assert.Contains("Max = 3", r.Source);
+    }
+
+    [Fact]
+    public void A_template_component_that_does_not_parse_leaves_its_literals_as_text()
+    {
+        var r = Compile(
+            "<div><Broken Step=\"2\" /></div>",
+            modelBinding: true,
+            ("C:\\p\\Broken.nwui", "@prop int Step = 0;\n<div><p></div>"));
+
+        Assert.Contains("Step = \"2\"", r.Source);
+    }
+
+    private static List<MetadataReference> References()
+    {
+        var refs = new List<MetadataReference>();
+        foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
+        {
+            refs.Add(MetadataReference.CreateFromFile(path));
+        }
+
+        refs.Add(MetadataReference.CreateFromFile(typeof(Component).Assembly.Location));
+        return refs;
+    }
+
+    private sealed class InMemoryText(string path, string text) : AdditionalText
+    {
+        public override string Path => path;
+
+        public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
+    }
+
+    private sealed class Options(Dictionary<string, string> global) : AnalyzerConfigOptionsProvider
+    {
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new Values(global);
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Values(new());
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new Values(new());
+    }
+
+    private sealed class Values(Dictionary<string, string> values) : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value) => values.TryGetValue(key, out value);
+    }
+}

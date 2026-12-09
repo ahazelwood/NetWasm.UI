@@ -93,19 +93,7 @@ internal static class TemplateCompiler
         try
         {
             var file = TemplateParser.Parse(text);
-            string? ns;
-            if (file.Namespace is not null)
-            {
-                ns = file.Namespace.Code;
-            }
-            else
-            {
-                ns = rootNamespace;
-                foreach (var part in relativeDir.Split(new[] { '/', '\\' }, System.StringSplitOptions.RemoveEmptyEntries))
-                {
-                    ns = string.IsNullOrEmpty(ns) ? SafeIdentifier(part) : ns + "." + SafeIdentifier(part);
-                }
-            }
+            var ns = file.Namespace?.Code ?? NamespaceOf(relativeDir, rootNamespace);
 
             var reactive = new HashSet<string>(
                 (reactiveProps ?? string.Empty).Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries),
@@ -333,12 +321,15 @@ internal static class TemplateCompiler
     /// binding, which is right for those signals.
     /// </para>
     /// <para>
-    /// The same first pass finds the types of component properties given a literal value (<c>MaxFiles="2"</c>), with
-    /// model binding on or off, so the second pass writes the value as the property's type (see <see cref="LiteralType"/>).
-    /// A property it can't find (an unknown name, or one another generator adds) keeps the text.
+    /// The same first pass finds the types of component properties given a literal value (<c>MaxFiles="2"</c>), so the
+    /// second pass writes the value as the property's type (see <see cref="LiteralType"/>). The compilation doesn't hold
+    /// the generator's own output, so the properties of components written as <c>.nwui</c> templates come from
+    /// <paramref name="components"/>: a declaration of each other template's class with its <c>@prop</c>s and
+    /// <c>@code</c> properties. A property it can't find (an unknown name, or one another generator adds) keeps the
+    /// text.
     /// </para>
     /// </remarks>
-    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true)
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null)
     {
         var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null));
         if (probe.Source is null)
@@ -349,7 +340,8 @@ internal static class TemplateCompiler
 
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
         var tree = CSharpSyntaxTree.ParseText(probe.Source, options, cancellationToken: ct);
-        var model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
+        var withTemplates = components is null ? compilation : compilation.AddSyntaxTrees(components.TreesExcept(path, options, ct));
+        var model = withTemplates.AddSyntaxTrees(tree).GetSemanticModel(tree);
         var assigned = new HashSet<int>();
         var literals = new Dictionary<int, LiteralType>();
         foreach (var call in tree.GetRoot(ct).DescendantNodes().OfType<InvocationExpressionSyntax>())
@@ -560,6 +552,85 @@ internal static class TemplateCompiler
         {
             return false;
         }
+    }
+
+    // The namespace of a template without @namespace: the root namespace and the folders under the project.
+    private static string? NamespaceOf(string relativeDir, string? rootNamespace)
+    {
+        var ns = rootNamespace;
+        foreach (var part in relativeDir.Split(new[] { '/', '\\' }, System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            ns = string.IsNullOrEmpty(ns) ? SafeIdentifier(part) : ns + "." + SafeIdentifier(part);
+        }
+
+        return ns;
+    }
+
+    /// <summary>
+    /// A C# declaration of a template's class with its public properties (each <c>@prop</c>, and the public
+    /// properties and enums of its <c>@code</c>), for <see cref="CompileWithTypes"/> to find the type of a property
+    /// another template gives a literal value. Null for a template that doesn't parse.
+    /// </summary>
+    public static string? ComponentStubOf(string path, string text, string? rootNamespace, string? projectDir)
+    {
+        TemplateFile file;
+        try
+        {
+            file = TemplateParser.Parse(text);
+        }
+        catch (TemplateException)
+        {
+            return null;
+        }
+
+        var className = SafeIdentifier(FileStem(path));
+        var ns = file.Namespace?.Code ?? NamespaceOf(RelativeDirectory(path, projectDir), rootNamespace);
+        var sb = new StringBuilder();
+        foreach (var u in file.Usings)
+        {
+            sb.Append("using ").Append(u.Code).Append(";\n");
+        }
+
+        if (!string.IsNullOrEmpty(ns))
+        {
+            sb.Append("namespace ").Append(ns).Append(";\n");
+        }
+
+        sb.Append("public partial class ").Append(className);
+        if (file.TypeParams.Count > 0)
+        {
+            sb.Append('<').Append(string.Join(", ", file.TypeParams.Select(t => t.Name.Code))).Append('>');
+        }
+
+        sb.Append(" : global::NetWasm.UI.Component\n{\n");
+        foreach (var p in file.Props)
+        {
+            sb.Append("    public global::NetWasm.UI.Prop<").Append(p.Type.Code).Append("> ").Append(p.Name.Code).Append(" { get; set; }\n");
+        }
+
+        foreach (var block in file.CodeBlocks)
+        {
+            var tree = CSharpSyntaxTree.ParseText("class __C {" + block.Code + "\n}");
+            foreach (var member in tree.GetRoot().DescendantNodes())
+            {
+                if (member.Parent is not ClassDeclarationSyntax { Identifier.ValueText: "__C" })
+                {
+                    continue;
+                }
+
+                if (member is PropertyDeclarationSyntax prop && prop.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword)))
+                {
+                    sb.Append("    public ").Append(prop.Type.ToString()).Append(' ').Append(prop.Identifier.ValueText).Append(" { get; set; }\n");
+                }
+                else if (member is EnumDeclarationSyntax e)
+                {
+                    sb.Append("    ").Append(e.WithoutTrivia().ToString()).Append('\n');
+                }
+            }
+        }
+
+        sb.Append("}\n");
+        return sb.ToString();
     }
 
     /// <summary><c>Class.Prop</c> for every <c>@prop</c> and every <c>Prop&lt;T&gt;</c> property in <c>@code</c> of a template.</summary>
@@ -813,12 +884,20 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
         // property's type (see TemplateCompiler.CompileWithTypes); these compile again when C# code changes.
+        // The components written as templates, declared for that pass: the compilation doesn't hold their classes.
+        var components = sources
+            .Combine(options)
+            .Select(static (pair, _) => (pair.Left.Path, Stub: TemplateCompiler.ComponentStubOf(pair.Left.Path, pair.Left.Text, pair.Right.Namespace, pair.Right.ProjectDir)))
+            .Collect()
+            .Select(static (all, _) => new TemplateComponents(all));
+
         var typedTemplates = inputs
             .Where(static t => t.NeedsTypes)
             .Combine(context.CompilationProvider)
+            .Combine(components)
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
-                pair.Left.Path, pair.Left.Text, pair.Left.Namespace, pair.Left.ProjectDir, pair.Left.ReactiveProps, pair.Left.Constructors, pair.Left.Generics, pair.Left.Events,
-                pair.Right, ct, pair.Left.ModelBinding));
+                pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
+                pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -869,11 +948,13 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     public string Events { get; }
 
     /// <summary>
-    /// Whether the bound expressions' types are needed: with model binding on, for a template that may bind (a cheap
-    /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else).
+    /// Whether types from the compilation are needed, only with model binding on: for a template that may bind (a cheap
+    /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else), or that gives
+    /// a component property a literal value that may be a number, bool or enum member. Without the property, no template
+    /// needs the compilation, and literal values stay strings.
     /// </summary>
-    public bool NeedsTypes => needsTypes ??=
-        (ModelBinding && Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0) || TemplateCompiler.HasTypedLiterals(Text);
+    public bool NeedsTypes => needsTypes ??= ModelBinding
+        && (Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0 || TemplateCompiler.HasTypedLiterals(Text));
 
     private bool? needsTypes;
 
@@ -884,4 +965,66 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     public override bool Equals(object? obj) => Equals(obj as TemplateInput);
 
     public override int GetHashCode() => (Path.GetHashCode() * 397) ^ Text.GetHashCode();
+}
+
+/// <summary>
+/// The components written as <c>.nwui</c> templates, as C# declarations of their classes and properties (see
+/// <see cref="TemplateCompiler.ComponentStubOf"/>), compared by value so the pipeline can cache it. Parsed once for each
+/// set of parse options, and shared by the templates that need types.
+/// </summary>
+internal sealed class TemplateComponents : System.IEquatable<TemplateComponents>
+{
+    private readonly (string Path, string? Stub)[] stubs;
+
+    // The parsed declarations and the options they were parsed with, replaced as one reference.
+    private System.Tuple<CSharpParseOptions, SyntaxTree?[]>? parsed;
+
+    public TemplateComponents(System.Collections.Immutable.ImmutableArray<(string Path, string? Stub)> all) =>
+        stubs = all.OrderBy(s => s.Path, System.StringComparer.Ordinal).ToArray();
+
+    /// <summary>The declarations of every template but the one at <paramref name="path"/>, which declares its own class.</summary>
+    public IEnumerable<SyntaxTree> TreesExcept(string path, CSharpParseOptions options, System.Threading.CancellationToken ct)
+    {
+        var cache = parsed;
+        if (cache is null || !ReferenceEquals(cache.Item1, options))
+        {
+            var all = new SyntaxTree?[stubs.Length];
+            for (var i = 0; i < stubs.Length; i++)
+            {
+                all[i] = stubs[i].Stub is { } stub ? CSharpSyntaxTree.ParseText(stub, options, cancellationToken: ct) : null;
+            }
+
+            parsed = cache = System.Tuple.Create(options, all);
+        }
+
+        for (var i = 0; i < stubs.Length; i++)
+        {
+            if (cache.Item2[i] is { } tree && stubs[i].Path != path)
+            {
+                yield return tree;
+            }
+        }
+    }
+
+    public bool Equals(TemplateComponents? other)
+    {
+        if (other is null || other.stubs.Length != stubs.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < stubs.Length; i++)
+        {
+            if (stubs[i].Path != other.stubs[i].Path || stubs[i].Stub != other.stubs[i].Stub)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public override bool Equals(object? obj) => Equals(obj as TemplateComponents);
+
+    public override int GetHashCode() => stubs.Length;
 }
