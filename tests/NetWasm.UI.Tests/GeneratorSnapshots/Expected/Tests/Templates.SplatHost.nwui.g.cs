@@ -44,7 +44,7 @@ new IconButton {
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
                                                                       () => Icons.Value++
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0) } }).With(3, global::NetWasm.UI.Html.Splat(new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Splat(
+, (global::NetWasm.UI.Dom.ListenerFlags)0) } }).With(3, global::NetWasm.UI.TemplateRuntime.Splat(new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Splat(
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
                                    Extra
 #line hidden

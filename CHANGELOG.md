@@ -22,6 +22,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   `<Div>`) are now reported at the tag in the `.nwui` file rather than in the generated `.nwui.g.cs`.
   A closing tag that differs only in case (`<p>x</P>`) now says that tag names are case-sensitive,
   and a closing tag for a void element (`</br>`, `</link>`) says it has none (#119).
+- A template element with a static `class` or `style` and `@attributes` no longer writes that value
+  again when the attributes add no class or style: it is already in the markup. With 1,000 such
+  components that is 2,000 fewer `SetAttribute` ops (one per static `class` and `style`). When the
+  attributes do add one, it is still written once, joined with the static value. Generated code
+  calls the new `TemplateRuntime.Splat` for this; `Html.Splat` in code still always writes its
+  `baseClass`/`baseStyle` (#128).
 
 ### Fixed
 

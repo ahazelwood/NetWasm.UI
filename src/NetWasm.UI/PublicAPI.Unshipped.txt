@@ -1,3 +1,4 @@
 #nullable enable
 NetWasm.UI.Reactive.Computed<T>.Peek() -> T
 NetWasm.UI.Reactive.IReadOnlySignal<T>.Peek() -> T
+static NetWasm.UI.TemplateRuntime.Splat(NetWasm.UI.Content[]? attributes, string? baseClass, string? baseStyle) -> NetWasm.UI.Content

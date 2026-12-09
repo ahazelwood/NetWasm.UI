@@ -45,6 +45,15 @@ public static class TemplateRuntime
     /// <summary><c>@render(Slot, arg)</c>: builds a <see cref="Slot{T}"/> for <paramref name="arg"/>.</summary>
     public static Content Render<T>(Slot<T>? slot, T arg) => slot is null ? Html.Spread() : slot.With(arg);
 
+    /// <summary>
+    /// <c>@attributes</c> on a template element with a static <c>class</c> or <c>style</c>: like
+    /// <see cref="Html.Splat(Content[], string?, string?)"/>, but <paramref name="baseClass"/>/<paramref name="baseStyle"/>
+    /// are already in the element's markup, so they are only written again (joined with the attributes' values) when
+    /// the attributes add a class or style.
+    /// </summary>
+    public static Content Splat(Content[]? attributes, string? baseClass, string? baseStyle) =>
+        Content.Of(new UI.Splat(attributes, baseClass, baseStyle, baseInMarkup: true));
+
     /// <summary><c>@if / else if / else</c>: <paramref name="selector"/> returns the index of the branch to show (or -1 for none).</summary>
     public static Content Chain(Func<int> selector, params Func<Node>[] branches) => Chain(selector, branches, false);
 

@@ -627,7 +627,7 @@ internal sealed class TemplateEmitter
             calls.Add(() =>
             {
                 sb.Append(".With(").Append(hole.ToString(CultureInfo.InvariantCulture));
-                EmitAttributes(dynamic, null, baseClass, baseStyle);
+                EmitAttributes(dynamic, null, baseClass, baseStyle, baseInMarkup: BaseInMarkup(el, skip));
                 sb.Append(')');
             });
         }
@@ -776,15 +776,18 @@ internal sealed class TemplateEmitter
         }
     }
 
-    private void EmitAttributes(TElement el, TAttribute? skip, string? baseClass = null, string? baseStyle = null)
+    private void EmitAttributes(TElement el, TAttribute? skip, string? baseClass = null, string? baseStyle = null, bool baseInMarkup = false)
     {
         var handlers = new List<TAttribute>();
         var splat = HasSplat(el, skip);
         if (splat)
         {
             // With @attributes, the element's own attributes go through the splat so source order decides who wins.
+            // When the base class/style is the template's static one, already in the markup, the runtime skips
+            // writing it again if the splat adds nothing to it.
             Sep();
-            sb.Append(H).Append("Splat(new global::NetWasm.UI.Content[] { ");
+            sb.Append(baseInMarkup && (baseClass is not null || baseStyle is not null) ? R : H)
+                .Append("Splat(new global::NetWasm.UI.Content[] { ");
             noSep = true;
         }
 
@@ -845,6 +848,34 @@ internal sealed class TemplateEmitter
         }
 
         EmitHandlers(handlers);
+    }
+
+    /// <summary>
+    /// Whether the element's markup holds exactly the base class/style its splat joins: not when an attribute is
+    /// given twice (in any case), since the browser keeps only the first one in the markup.
+    /// </summary>
+    private static bool BaseInMarkup(TElement el, TAttribute? skip)
+    {
+        var classes = 0;
+        var styles = 0;
+        foreach (var a in el.Attributes)
+        {
+            if (a == skip || a.IsDirective)
+            {
+                continue;
+            }
+
+            if (string.Equals(a.Name, "class", System.StringComparison.OrdinalIgnoreCase))
+            {
+                classes++;
+            }
+            else if (string.Equals(a.Name, "style", System.StringComparison.OrdinalIgnoreCase))
+            {
+                styles++;
+            }
+        }
+
+        return classes <= 1 && styles <= 1;
     }
 
     private static bool HasSplat(TElement el, TAttribute? skip)
