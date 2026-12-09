@@ -534,6 +534,22 @@ public static class TemplateRuntime
     public static Content[] BindWeek(Model<DateTime> model, BindOptions? options = null) =>
         Binding.BindWeek(model, options);
 
+    /// <summary>
+    /// <c>@bind</c> on <c>&lt;input type="file"&gt;</c> to a string: the input's value (the browser gives the first
+    /// file's name, after a made-up folder: <c>C:\fakepath\name</c>), as without model binding.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
     /// <summary><c>@bind</c> on <c>&lt;input type="file"&gt;</c>: the file picked, or null.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Content[] BindFile(Model<BrowserFile?> model, BindOptions? options = null) =>

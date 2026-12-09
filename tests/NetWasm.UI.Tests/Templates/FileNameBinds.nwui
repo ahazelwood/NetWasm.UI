@@ -1,0 +1,15 @@
+@using NetWasm.UI.Forms
+@* @bind on a file input bound to a string (NetWasmUIModelBinding): the input's value, as without model binding. *@
+<section>
+    <input id="signal" type="file" @bind="Name" />
+    <input id="field" type="file" @bind="NameField" />
+    <input id="plain" type="file" @bind="Plain" />
+    <input id="after" type="file" @bind="Name" @bind:after="() => Changes++" />
+</section>
+
+@code {
+    public Signal<string> Name { get; } = new("");
+    public Field<string> NameField { get; } = new("");
+    public string Plain { get; set; } = "";
+    public int Changes { get; set; }
+}

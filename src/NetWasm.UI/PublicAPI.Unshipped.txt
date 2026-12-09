@@ -15,5 +15,8 @@ NetWasm.UI.DomEvent.FilesCut.get -> bool
 static NetWasm.UI.Binding.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFile?> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Binding.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Forms.Validators.Each<T>(NetWasm.UI.Forms.Validator<T>! validator) -> NetWasm.UI.Forms.Validator<System.Collections.Generic.IReadOnlyList<T>!>!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFile?> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!

@@ -469,6 +469,27 @@ public class FileBindingTests : RendererTest
         Assert.Contains("BindFile(", r.Source);
     }
 
+    // A file input bound to a string (FileNameBinds.nwui, built with NetWasmUIModelBinding on) compiles and binds the
+    // input's value, as it did before files had a binder of their own: a signal, a form field, a plain property, and a
+    // signal with @bind:after. The form field gives its input its own id, as without model binding.
+    [Fact]
+    public void Bind_on_a_file_input_to_a_string_binds_the_inputs_value_as_without_model_binding()
+    {
+        var view = new FileNameBinds();
+        App.Mount(view, "#app");
+        FakeDomHost.FakeNode Input(string id) => Dom.Query("input", n => n.Attributes.TryGetValue("id", out var v) && v == id)!;
+
+        Fire(Input("signal"), "input", @"C:\fakepath\a.txt");
+        Fire(Input(view.NameField.Id), "input", @"C:\fakepath\b.txt");
+        Fire(Input("plain"), "input", @"C:\fakepath\😀.txt");
+        Fire(Input("after"), "input", @"C:\fakepath\c.txt");
+
+        Assert.Equal(@"C:\fakepath\c.txt", view.Name.Value);
+        Assert.Equal(@"C:\fakepath\b.txt", view.NameField.Value);
+        Assert.Equal(@"C:\fakepath\😀.txt", view.Plain);
+        Assert.Equal(1, view.Changes);
+    }
+
     // ---- the DropZone primitive ----
 
     private (FakeDomHost.FakeNode Zone, FakeDomHost.FakeNode Button, FakeDomHost.FakeNode Input) MountZone(DropZone zone)
