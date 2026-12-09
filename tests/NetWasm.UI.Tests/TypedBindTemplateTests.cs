@@ -327,12 +327,62 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<input @bind.number=\"x\" />", "isn't needed")]
     [InlineData("<input @bind.lazy=\"x\" />", "@bind:event=\"change\"")]
     [InlineData("<input @bind=\"x\" @bind:trim />", "Modify")]
+    [InlineData("<input @bind.foo=\"x\" />", "Unknown binding modifier")]
+    // An option written without a value says what one looks like.
+    [InlineData("<input @bind=\"x\" @bind:event />", "e.g. @bind:event=\"change\"")]
+    [InlineData("<input @bind=\"x\" @bind:after />", "e.g. @bind:after=\"Save\"")]
+    [InlineData("<input @bind=\"x\" @bind:debounce />", "e.g. @bind:debounce=\"300\"")]
+    [InlineData("<input @bind=\"x\" @bind:format />", "e.g. @bind:format=\"N2\"")]
+    [InlineData("<input @bind=\"x\" @bind:culture />", "e.g. @bind:culture=\"Culture\"")]
+    [InlineData("<input @bind=\"x\" @bind:event=\"change\" @bind:event=\"input\" />", "given twice")]
     public void Bind_options_that_cannot_work_are_reported(string markup, string message)
     {
         var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
 
         Assert.NotNull(r.Diagnostic);
         Assert.Contains(message, r.Diagnostic!.Message);
+    }
+
+    // ---- the typed pass ----
+
+    [Fact]
+    public void The_typed_pass_reports_a_template_error_as_the_final_pass_would()
+    {
+        const string markup = "<div><input @bind=\"x\" @bind:delay=\"3\" /></div>";
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("T");
+
+        var typed = TemplateCompiler.CompileWithTypes("C:/p/T.nwui", markup, "App", "C:/p/", null, null, null, null, compilation, default);
+
+        Assert.Null(typed.Source);
+        Assert.Equal(TemplateCompiler.Compile("C:/p/T.nwui", markup, "App", "C:/p/", binding: On).Diagnostic, typed.Diagnostic);
+    }
+
+    [Fact]
+    public void The_typed_pass_passes_an_expression_of_unknown_type_as_it_is()
+    {
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("T");
+
+        var typed = TemplateCompiler.CompileWithTypes("C:/p/T.nwui", "<div><input @bind=\"Missing\" /></div>", "App", "C:/p/", null, null, null, null, compilation, default);
+
+        Assert.Null(typed.Diagnostic);
+        Assert.Contains("TemplateRuntime.Bind(Missing)", Code(typed.Source));
+    }
+
+    [Fact]
+    public void A_template_input_is_compared_by_value()
+    {
+        TemplateInput Input(string text = "<div></div>", bool binding = true, string generics = "", string events = "") =>
+            new("C:/p/T.nwui", text, "App", "C:/p/", binding, "", "", generics, events);
+
+        Assert.Equal(Input(), Input());
+        Assert.Equal(Input().GetHashCode(), Input().GetHashCode());
+        Assert.True(Input().Equals((object)Input()));
+        Assert.NotEqual(Input(), Input(text: "<p></p>"));
+        Assert.NotEqual(Input(), Input(binding: false));
+        Assert.NotEqual(Input(), Input(generics: "G"));
+        Assert.NotEqual(Input(), Input(events: "Picker.Choose"));
+        Assert.False(Input().Equals(null));
+        Assert.False(Input().Equals("text"));
     }
 
     // ---- the NetWasmUIModelBinding switch ----

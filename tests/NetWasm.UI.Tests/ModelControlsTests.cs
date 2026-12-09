@@ -579,6 +579,11 @@ public class ModelControlsTests : RendererTest
     [InlineData("9:05")]
     [InlineData("09:60")]
     [InlineData("09:05:00.1234")]
+    [InlineData("09:05:1")]
+    [InlineData("09:05:6x")]
+    [InlineData("09:05:60")]
+    [InlineData("09:05-10")]
+    [InlineData("0x:05")]
     public void A_time_that_is_not_one_leaves_the_model(string text)
     {
         var time = new Signal<TimeSpan>(TimeSpan.FromHours(1));
@@ -587,6 +592,35 @@ public class ModelControlsTests : RendererTest
         Fire(input, "input", text);
 
         Assert.Equal(TimeSpan.FromHours(1), time.Value);
+    }
+
+    [Fact]
+    public void BindMultiple_with_items_rejects_null_items_and_key()
+    {
+        var list = (Model<IReadOnlyList<Fruit>>)new Signal<IReadOnlyList<Fruit>>(Array.Empty<Fruit>());
+
+        Assert.Throws<ArgumentNullException>(() => BindMultiple(list, null!, f => f.Name));
+        Assert.Throws<ArgumentNullException>(() => BindMultiple(list, () => Fruits, null!));
+    }
+
+    [Fact]
+    public void BindOptions_keeps_its_AfterAsync()
+    {
+        Func<Task> save = () => Task.CompletedTask;
+
+        Assert.Same(save, new BindOptions { AfterAsync = save }.AfterAsync);
+        Assert.Null(new BindOptions().AfterAsync);
+    }
+
+    [Fact]
+    public void The_fake_host_reads_an_unbound_options_selected_state_from_its_property_or_attribute()
+    {
+        App.Mount(new Lambda(() => new Element("main",
+            Select(Option(Value("a"), "A"), Option(Value("b"), Attr("selected", ""), "B")),
+            Div(Option(Value("c"), Attr("selected", ""), "C")))), "#app");
+        var options = Dom.QueryAll("option");
+
+        Assert.Equal(new[] { false, true, true }, options.Select(o => o.IsSelected));
     }
 
     // ---- attribute values: ModelAttrStr (model binding) and AttrStr (everything else) ----
