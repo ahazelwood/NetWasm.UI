@@ -155,7 +155,8 @@ static method, and apply it with `Modify`. Several apply in the order given:
 
 ```csharp
 static ModelModifier<string> Trim() => new(v => v.Trim());
-static ModelModifier<string> MaxLength(int max) => new(v => v.Length <= max ? v : v[..max]);
+static ModelModifier<string> MaxLength(int max) => new(v => v.Length <= max ? v
+    : v[..(max > 0 && char.IsHighSurrogate(v[max - 1]) ? max - 1 : max)]); // never half an emoji
 
 Bind(((Model<string>)name).Modify(Trim(), MaxLength(40)))
 ```

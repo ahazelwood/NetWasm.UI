@@ -26,7 +26,8 @@ public class ModelBindingTests : RendererTest
         public static ModelModifier<string> Trim() => new(static v => v.Trim());
 
         public static ModelModifier<string> MaxLength(Prop<int> max) =>
-            new(v => v.Length <= max.Value ? v : v.Substring(0, max.Value));
+            new(v => v.Length <= max.Value ? v
+                : v[..(max.Value > 0 && char.IsHighSurrogate(v[max.Value - 1]) ? max.Value - 1 : max.Value)]);
     }
 
     private sealed class Person
@@ -176,6 +177,21 @@ public class ModelBindingTests : RendererTest
         limit.Value = 4;
         m.Value = "abcdef";
         Assert.Equal("abcd", s.Value);
+    }
+
+    [Theory]
+    [InlineData("ab\U0001F600cd", 3, "ab")]
+    [InlineData("ab\U0001F600cd", 4, "ab\U0001F600")]
+    [InlineData("\U0001F600", 1, "")]
+    [InlineData("café!", 4, "café")]
+    public void A_length_modifier_as_the_docs_write_it_never_keeps_half_a_surrogate_pair(string text, int max, string expected)
+    {
+        var s = new Signal<string>("");
+        var m = ((Model<string>)s).Modify(Mods.MaxLength(max));
+
+        m.Value = text;
+
+        Assert.Equal(expected, s.Value);
     }
 
     // ---- text ----
@@ -462,22 +478,6 @@ public class ModelBindingTests : RendererTest
     }
 
     [Theory]
-    [InlineData("2026-12-07T09:30", 2026, 12, 7, 9, 30, 0, 0)]
-    [InlineData("2026-12-07T09:30:15", 2026, 12, 7, 9, 30, 15, 0)]
-    [InlineData("2026-12-07T09:30:15.5", 2026, 12, 7, 9, 30, 15, 500)]
-    [InlineData("2024-02-29T23:59:59.123", 2024, 2, 29, 23, 59, 59, 123)]
-    public void DateTime_parses_the_datetime_local_forms(string text, int y, int mo, int d, int h, int mi, int s, int ms)
-    {
-        var when = new Signal<DateTime>(default);
-        var input = Mount(Spread(Bind(when)));
-
-        Type(input, text);
-
-        Assert.Equal(new DateTime(y, mo, d, h, mi, s, ms, DateTimeKind.Unspecified), when.Value);
-    }
-
-    [Theory]
-    [Theory]
     [InlineData("1,5")]
     [InlineData("1,000")]
     [InlineData("１２")]
@@ -510,6 +510,22 @@ public class ModelBindingTests : RendererTest
         Assert.Equal((decimal)expected, money.Value);
     }
 
+    [Theory]
+    [InlineData("2026-12-07T09:30", 2026, 12, 7, 9, 30, 0, 0)]
+    [InlineData("2026-12-07T09:30:15", 2026, 12, 7, 9, 30, 15, 0)]
+    [InlineData("2026-12-07T09:30:15.5", 2026, 12, 7, 9, 30, 15, 500)]
+    [InlineData("2024-02-29T23:59:59.123", 2024, 2, 29, 23, 59, 59, 123)]
+    public void DateTime_parses_the_datetime_local_forms(string text, int y, int mo, int d, int h, int mi, int s, int ms)
+    {
+        var when = new Signal<DateTime>(default);
+        var input = Mount(Spread(Bind(when)));
+
+        Type(input, text);
+
+        Assert.Equal(new DateTime(y, mo, d, h, mi, s, ms, DateTimeKind.Unspecified), when.Value);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("2026-13-07T09:30")]
     [InlineData("2023-02-29T09:30")]
