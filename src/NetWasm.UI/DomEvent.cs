@@ -101,9 +101,21 @@ public readonly struct DomEvent
     public bool RelatedInside { get; init; }
 
     /// <summary><c>event.newState</c> of <c>toggle</c>/<c>beforetoggle</c> (popover, <c>&lt;details&gt;</c>, dialog): <c>open</c> or <c>closed</c>.</summary>
-    public string NewState { get => newState ?? string.Empty; init => newState = value; }
+    public string NewState
+    {
+        get => newStateOrInput as string ?? (newStateOrInput as InputData)?.NewState ?? string.Empty;
+        init => newStateOrInput = newStateOrInput is InputData d ? d.Copy(value) : value;
+    }
 
-    private readonly string? newState;
+    // NewState, or the input data (IsComposing, Values) when the event has any. A browser event has one or the other
+    // (toggle events carry no input data), so the two share one reference and the struct every handler gets doesn't
+    // grow: Renderer.Dispatch captures it in a closure, so a larger struct is a larger allocation for every event. An
+    // event built in code with both keeps NewState in its InputData.
+    private readonly object? newStateOrInput;
+
+    // Decode sets the field directly, so an app that never sets NewState or the input data in code doesn't carry the
+    // code that combines them.
+    private object? State { init => newStateOrInput = value; }
 
     /// <summary>
     /// <c>event.pointerType</c> of <c>pointer*</c> events: <c>mouse</c>, <c>pen</c> or <c>touch</c>. Empty for other
@@ -119,8 +131,8 @@ public readonly struct DomEvent
     /// </summary>
     public bool IsComposing
     {
-        get => input is { } data && data.Read().Composing;
-        init => input = new InputData { Composing = value, Values = input?.Read().Values };
+        get => Input is { } data && data.Read().Composing;
+        init => Input = new InputData { Composing = value, Values = Input?.Read().Values };
     }
 
     /// <summary>
@@ -129,17 +141,28 @@ public readonly struct DomEvent
     /// </summary>
     public IReadOnlyList<string> Values
     {
-        get => input?.Read().Values ?? Array.Empty<string>();
-        init => input = new InputData { Composing = input is { } data && data.Read().Composing, Values = value };
+        get => Input?.Read().Values ?? Array.Empty<string>();
+        init => Input = new InputData { Composing = Input is { } data && data.Read().Composing, Values = value };
     }
 
     // IsComposing and Values: null for most events, as the browser sends them only for an IME composition and a
-    // <select multiple>. One reference, so the struct every handler gets grows by that much only. A decoded event keeps
-    // the payload and reads it when IsComposing or Values is first read, so the code that reads it is only in apps that
-    // read them (the binders, or a handler of the app's own).
-    private readonly InputData? input;
+    // <select multiple>. A decoded event keeps the payload and reads it when IsComposing or Values is first read, so the
+    // code that reads it is only in apps that read them (the binders, or a handler of the app's own). Setting it keeps
+    // the NewState set before.
+    private InputData? Input
+    {
+        get => newStateOrInput as InputData;
+        init
+        {
+            var state = newStateOrInput is InputData d ? d.NewState : newStateOrInput as string;
+            if (value is not null && state is { Length: > 0 })
+            {
+                value.NewState = state;
+            }
 
-    private InputData? Input { init => input = value; }
+            newStateOrInput = value ?? (object?)NewState;
+        }
+    }
 
     private sealed class InputData
     {
@@ -150,6 +173,14 @@ public readonly struct DomEvent
 
         // Null when the event has none, which Encode keeps apart from an empty list.
         public IReadOnlyList<string>? Values;
+
+        // The event's NewState, when it has one too (only an event built in code).
+        public string? NewState;
+
+        // This input data with another NewState, for an event copied with `with`. It copies the payload rather than
+        // reading it: Decode reaches this through NewState, so reading here would bring binding.mjs into every app.
+        public InputData Copy(string newState) =>
+            new() { Payload = Payload, At = At, Composing = Composing, Values = Values, NewState = newState };
 
         // u8 inputFlags, u32 count, str values[count]. Reads once; an event copied with its InputData reads the same.
         public InputData Read()
@@ -225,7 +256,7 @@ public readonly struct DomEvent
             if (pos < payload.Length)
             {
                 // Input data: read by IsComposing and Values when they are.
-                input = new InputData { Payload = payload, At = pos };
+                input = new InputData { Payload = payload, At = pos, NewState = newState };
             }
         }
 
@@ -242,9 +273,8 @@ public readonly struct DomEvent
         {
             TargetId = targetId,
             RelatedTargetId = relatedTargetId,
-            NewState = newState,
+            State = (object?)input ?? (newState.Length > 0 ? newState : null),
             PointerType = pointerType,
-            Input = input,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
         };
@@ -257,7 +287,7 @@ public readonly struct DomEvent
         var valueBytes = Encoding.UTF8.GetBytes(Value);
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
-        var values = input?.Read().Values;
+        var values = Input?.Read().Values;
         var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0));
         var valueList = new byte[values?.Count ?? 0][];
         var valuesLength = 0;

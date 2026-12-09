@@ -150,6 +150,49 @@ public class ModelControlsTests : RendererTest
     }
 
     [Fact]
+    public void NewState_and_input_data_set_in_any_order_are_all_kept()
+    {
+        var a = new DomEvent("toggle") { NewState = "open", IsComposing = true, Values = new[] { "a" } };
+        var b = new DomEvent("toggle") { Values = new[] { "a" }, NewState = "open", IsComposing = true };
+        var c = new DomEvent("toggle") { IsComposing = true, Values = new[] { "a" }, NewState = "open" };
+
+        foreach (var e in new[] { a, b, c })
+        {
+            Assert.Equal("open", e.NewState);
+            Assert.True(e.IsComposing);
+            Assert.Equal(new[] { "a" }, e.Values);
+        }
+    }
+
+    [Fact]
+    public void NewState_and_input_data_survive_encoding_and_copies()
+    {
+        var decoded = DomEvent.Decode("toggle", new DomEvent("toggle") { NewState = "closed", Values = new[] { "x", "😀" } }.Encode());
+        var reopened = decoded with { NewState = "open" };
+        var composing = decoded with { IsComposing = true };
+
+        Assert.Equal("closed", decoded.NewState);
+        Assert.Equal(new[] { "x", "😀" }, decoded.Values);
+        Assert.Equal("open", reopened.NewState);
+        Assert.Equal(new[] { "x", "😀" }, reopened.Values);
+        Assert.Equal("closed", composing.NewState);
+        Assert.True(composing.IsComposing);
+        Assert.False(decoded.IsComposing);
+    }
+
+    [Fact]
+    public void A_toggle_event_has_its_NewState_and_no_input_data()
+    {
+        var decoded = DomEvent.Decode("toggle", new DomEvent("toggle") { NewState = "open", PointerType = "pen" }.Encode());
+
+        Assert.Equal("open", decoded.NewState);
+        Assert.Equal("pen", decoded.PointerType);
+        Assert.False(decoded.IsComposing);
+        Assert.Empty(decoded.Values);
+        Assert.Equal(string.Empty, default(DomEvent).NewState);
+    }
+
+    [Fact]
     public void An_event_without_input_data_has_none()
     {
         var plain = new DomEvent("input", "x");
