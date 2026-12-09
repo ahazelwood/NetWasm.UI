@@ -95,6 +95,12 @@ internal sealed class TRender : TNode
 {
     public TRender(Directive code) => Code = code;
     public Directive Code { get; }
+
+    /// <summary>
+    /// <c>@render(Header) { … }</c>: content shown whenever the slot renders nothing (it isn't set, or nothing inside it
+    /// renders an element or text). Null when there is no block.
+    /// </summary>
+    public List<TNode>? Fallback { get; set; }
 }
 
 internal sealed class TElement : TNode

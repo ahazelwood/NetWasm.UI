@@ -1,1 +1,2 @@
 #nullable enable
+NetWasm.UI.Browser.BrowserDomHost.HasContent(int startId, int endId) -> bool

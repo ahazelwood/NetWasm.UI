@@ -1,0 +1,9 @@
+@* Uses Framed once with every slot set and once with none. *@
+<main>
+    <Framed Item="a">
+        <template slot="Header"><h3 class="given">Given</h3></template>
+        <template slot="Row" context="item"><li class="row">row @item</li></template>
+        <p class="body">Body</p>
+    </Framed>
+    <Framed Item="b" />
+</main>

@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
 {
     public sealed class FakeNode
     {
@@ -139,6 +139,47 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Like dom.mjs: an element or non-whitespace text between the two siblings. An element marked as leaving
+    /// (<c>inert</c> and <c>data-state="closed"</c>, as removeAnimated marks it while its exit animation runs) doesn't
+    /// count.
+    /// </summary>
+    public bool HasContent(int startId, int endId)
+    {
+        Reads++;
+        if (!Nodes.TryGetValue(startId, out var s) || !Nodes.TryGetValue(endId, out var e) || s.Parent is null || s.Parent != e.Parent)
+        {
+            return true;
+        }
+
+        var siblings = s.Parent.Children;
+        for (var i = siblings.IndexOf(s) + 1; i < siblings.Count && siblings[i] != e; i++)
+        {
+            var n = siblings[i];
+            var leaving = IsSet(n, "inert") && n.Attributes.GetValueOrDefault("data-state") == "closed";
+            if ((n.Kind == "element" && !leaving) || (n.Kind == "text" && !IsJsWhitespace(n.Text)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // JavaScript's String.prototype.trim() whitespace, which dom.mjs uses: char.IsWhiteSpace plus U+FEFF, minus U+0085.
+    private static bool IsJsWhitespace(string text)
+    {
+        foreach (var c in text)
+        {
+            if (!(c == '\uFEFF' || (c != '\u0085' && char.IsWhiteSpace(c))))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public Rect Viewport()

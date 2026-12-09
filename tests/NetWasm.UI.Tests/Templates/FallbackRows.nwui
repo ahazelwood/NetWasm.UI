@@ -1,0 +1,25 @@
+@* Rows whose passed header slot renders nothing, so each shows its fallback; removing a row (or the whole list)
+   tears a fallback down while it shows. The second header marks its element as leaving, as animate-exit does. *@
+<div>
+    @if (ShowList.Value) {
+        <ol>
+            @foreach (var r in Rows.Value) {
+                <li>
+                    <Framed Item="@r">
+                        <template slot="Header">@if (Titled.Value) { <h3 class="given">@r</h3> }</template>
+                    </Framed>
+                </li>
+            }
+        </ol>
+    }
+    <Framed Item="leaving">
+        <template slot="Header"><h3 class="leaving" inert="@Leaving.Value" data-state="@(Leaving.Value ? "closed" : "open")">Going</h3></template>
+    </Framed>
+</div>
+
+@code {
+    public NetWasm.UI.Reactive.Signal<System.Collections.Generic.IReadOnlyList<string>> Rows { get; } = new(new[] { "a", "b", "c" });
+    public NetWasm.UI.Reactive.Signal<bool> ShowList { get; } = new(true);
+    public NetWasm.UI.Reactive.Signal<bool> Titled { get; } = new(false);
+    public NetWasm.UI.Reactive.Signal<bool> Leaving { get; } = new(false);
+}

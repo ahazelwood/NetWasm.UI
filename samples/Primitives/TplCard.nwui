@@ -1,0 +1,8 @@
+@* A slot with fallback content: the default header shows while the parent's header renders nothing. *@
+<article @attributes="Attributes">
+    <header>@render(Header) { <i>Default header</i> }</header>
+</article>
+
+@code {
+    public Slot? Header { get; set; }
+}

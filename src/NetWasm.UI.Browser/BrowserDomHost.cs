@@ -9,7 +9,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries
 {
     private const string Module = "nwui.dom";
 
@@ -28,6 +28,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries
     [JSImport("contains", Module)]
     private static extern bool ContainsJs(int parentId, int childId);
 
+    [JSImport("hasContent", Module)]
+    private static extern bool HasContentJs(int startId, int endId);
+
     [JSImport("viewport", Module)]
     private static extern double[] ViewportJs();
 
@@ -43,6 +46,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries
     public bool Contains(int parentId, int childId) => ContainsJs(parentId, childId);
 
     public Rect Viewport() => Rect.FromArray(ViewportJs());
+
+    /// <summary>Whether an element or non-whitespace text lies between two sibling nodes (slot fallback content).</summary>
+    public bool HasContent(int startId, int endId) => HasContentJs(startId, endId);
 
     public void ApplyBatch(ReadOnlySpan<byte> ops) => ApplyBatchJs(ops);
 
