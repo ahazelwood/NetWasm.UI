@@ -146,6 +146,75 @@ public class SwitchEdgeCaseTests
         Assert.Null(result.Diagnostic?.Message);
     }
 
+    // ---- label and break forms the other tests don't reach ----
+
+    [Theory]
+    [InlineData("case : <p/>")]
+    [InlineData("case   : <p/>")]
+    [InlineData("case\t: <p/>")]
+    public void A_case_with_no_pattern_is_an_error_at_the_label(string body)
+    {
+        var result = Compile("<p>@switch (N) { " + body + " }</p>");
+
+        Assert.NotNull(result.Diagnostic);
+        Assert.Contains("Expected a pattern after 'case'", result.Diagnostic!.Message);
+        Assert.Equal("<p>@switch (N) { ".Length, result.Diagnostic.Span.Start);
+    }
+
+    [Theory]
+    [InlineData("case 1: x case : y", "\"x case : y \"")]           // no pattern mid-line: text
+    [InlineData("case 1: x defaultx: y", "\"x defaultx: y \"")]     // 'default' as part of a longer word
+    public void Label_words_without_a_label_mid_line_stay_text(string body, string text)
+    {
+        var result = Compile("<p>@switch (N) { " + body + " }</p>");
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains(text, result.Source);
+        Assert.Contains("return 0; default: return -1;", result.Source);   // one case only
+    }
+
+    [Theory]
+    [InlineData("case 1: x case int: y", "case int:")]
+    [InlineData("case 1: x case string: y", "case string:")]
+    [InlineData("case 1: x case int[]: y", "case int[]:")]
+    [InlineData("case 1: x case System.String: y", "case System.String:")]
+    public void A_type_pattern_mid_line_is_a_label(string body, string label)
+    {
+        var result = Compile("<p>@switch ((object)N) { " + body + " }</p>");
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains(label, result.Source);
+        Assert.Contains("\"x \"", result.Source);
+        Assert.Contains("\"y \"", result.Source);
+    }
+
+    [Theory]
+    [InlineData("case 1: <b/> break ; case 2: <i/>")]
+    [InlineData("case 1: x break ; case 2: y")]
+    [InlineData("case 1: x break\n ; case 2: y")]
+    public void Break_may_have_spaces_before_its_semicolon(string body)
+    {
+        var template = "<p>@switch (N) { " + body + " }</p>";
+        var result = Compile(template);
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains("case 2:", result.Source);
+        Assert.DoesNotContain("break", result.Source.Substring(result.Source.IndexOf("Chain(", System.StringComparison.Ordinal)).Replace("break;", string.Empty));
+        Assert.Empty(Errors(Page(template)));
+    }
+
+    [Theory]
+    [InlineData("case 1: @* c *@ }")]
+    [InlineData("case 1: <!-- c --> }")]
+    [InlineData("case 1:\n}")]
+    public void A_label_followed_only_by_a_comment_is_an_empty_case(string body)
+    {
+        var result = Compile("<p>@switch (N) { " + body.TrimEnd('}') + " }</p>");
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains("Text(\"\")", result.Source);
+    }
+
     private static List<Diagnostic> Errors(string page, string? csharp = null)
     {
         var compilation = CSharpCompilation.Create(
