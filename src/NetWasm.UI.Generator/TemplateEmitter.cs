@@ -283,6 +283,9 @@ internal sealed class TemplateEmitter
     /// <summary>Emits a node as Content (inside an element) or as a Node (root / branch body).</summary>
     private void EmitNode(TNode node, bool nodePosition)
     {
+        // The parser caps nesting (TemplateParser.MaxDepth); this catches a host whose generator thread has
+        // too small a stack even for that, as an InsufficientExecutionStackException TemplateCompiler reports.
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (node)
         {
             case TText t:
@@ -469,6 +472,7 @@ internal sealed class TemplateEmitter
     /// templates are SVG content too (<c>Template.Svg</c>).</param>
     private void BuildTemplate(TElement el, TAttribute? skip, bool isRoot, StringBuilder html, List<System.Action> calls, ref int holeCount, bool svg, RowParts? row = null)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
         var childSvg = (svg || string.Equals(el.Tag, "svg", System.StringComparison.OrdinalIgnoreCase))
             && !string.Equals(el.Tag, "foreignObject", System.StringComparison.OrdinalIgnoreCase);
         var refName = RefOf(el, "global::NetWasm.UI.Element");
