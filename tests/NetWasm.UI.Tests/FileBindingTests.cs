@@ -242,7 +242,7 @@ public class FileBindingTests : RendererTest
         var upload = form.Field<BrowserFile?>(null);
         var input = MountInput(BindFile(upload));
         Pick(input, File(1, "a.png", 1));
-        input.Properties["value"] = "C:\fakepath\a.png";
+        input.Properties["value"] = @"C:\fakepath\a.png";
 
         form.Reset();
 
