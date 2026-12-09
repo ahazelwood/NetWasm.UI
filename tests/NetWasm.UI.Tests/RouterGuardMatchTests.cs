@@ -257,7 +257,7 @@ public class RouterGuardMatchTests : RendererTest
     }
 
     [Fact]
-    public void A_redirect_loop_is_dropped_and_reported()
+    public async Task A_redirect_loop_is_dropped_and_reported()
     {
         var errors = new List<string>();
         App.OnError = e => errors.Add(e.Message);
@@ -274,7 +274,7 @@ public class RouterGuardMatchTests : RendererTest
 
             var done = router.NavigateAsync("/a");
 
-            Assert.False(done.Result);
+            Assert.False(await done);
             Assert.Equal(21, hops);                            // the first navigation and 20 redirects
             Assert.Equal("/", router.Path.Value);
             Assert.Equal("/", history.Path);
