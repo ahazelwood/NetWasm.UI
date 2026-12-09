@@ -31,7 +31,9 @@ internal sealed class Interval : IDisposable
             throw new ArgumentOutOfRangeException(nameof(milliseconds), "The interval must be positive.");
         }
 
-        var interval = new Interval(tick, milliseconds, Tracker.CurrentOwner);
+        // As for Html.After: started in an effect, the ticks belong to the scope that created the effect, so Use, Inject
+        // and error boundaries work from there (OnCleanup below refuses anywhere but a build or an effect).
+        var interval = new Interval(tick, milliseconds, Scope.ForLookup);
         Lifecycle.OnCleanup(interval.Dispose);
         Timers.Schedule(milliseconds, interval.elapsed);
         return interval;

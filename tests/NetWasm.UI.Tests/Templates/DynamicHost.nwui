@@ -1,0 +1,18 @@
+@* <DynamicComponent>: a method group chosen by a signal, attributes passed on, and a factory that can be null. *@
+<div>
+    <DynamicComponent Component="@(Editing.Value ? Edit : View)" class="pane" data-other="@Other" @onclick="() => Clicks.Value++" />
+    <DynamicComponent Component="@(Other.Value > 99 ? View : null)" />
+</div>
+
+@code {
+    public Signal<bool> Editing { get; } = new(false);
+    public Signal<int> Other { get; } = new(0);
+    public Signal<int> Clicks { get; } = new(0);
+
+    partial void OnInit() => Provide(TemplateTests.Theme, "dark");
+
+    // Read Other here too: a change re-evaluates the factory, but the same method group keeps the component.
+    private Component View() => new ViewPane { Text = "v" + Other.Peek() };
+
+    private Component Edit() => new EditPane();
+}

@@ -1,0 +1,26 @@
+@* Runtime template features: <DynamicComponent>, and Use in an event handler. *@
+<div id="template-body">
+    <p>
+        <button id="tpl-next" type="button" @onclick="() => Step.Value = (Step.Value + 1) % 4">Next step</button>
+        <button id="tpl-unrelated" type="button" @onclick="() => Unrelated.Value++">Unrelated @Unrelated</button>
+    </p>
+    @* Even and Odd are method groups: a new delegate each time, but equal ones, so only a step change rebuilds. *@
+    <DynamicComponent Component="@(Step.Value % 2 == 0 && Unrelated.Value >= 0 ? Even : Odd)" class="tpl-pane" />
+    @* Use in an event handler looks up the context from the scope that added the handler. *@
+    <button id="tpl-theme" type="button" @onclick="() => Theme.Value = Use(Accent)">Read the accent</button>
+    <output id="tpl-theme-out">@Theme</output>
+</div>
+
+@code {
+    private static readonly Context<string> Accent = new("Accent");
+
+    public Signal<int> Step { get; } = new(0);
+    public Signal<int> Unrelated { get; } = new(0);
+    public Signal<string> Theme { get; } = new("");
+
+    partial void OnInit() => Provide(Accent, "teal");
+
+    private Component Even() => new TplPane { Label = "even" };
+
+    private Component Odd() => new TplPane { Label = "odd" };
+}

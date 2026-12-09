@@ -1,0 +1,10 @@
+@* Shown by <DynamicComponent>; its own count shows whether it was kept or built again. *@
+<div class="tpl-pane-body" data-label="@Label" @attributes="Attributes">
+    <span class="tpl-label">@Label</span>
+    <button class="tpl-count" type="button" @onclick="() => Count.Value++">@Count</button>
+</div>
+
+@code {
+    public string Label { get; set; } = "";
+    private Signal<int> Count { get; } = new(0);
+}

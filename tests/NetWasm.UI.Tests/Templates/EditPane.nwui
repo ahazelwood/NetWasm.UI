@@ -1,0 +1,8 @@
+@* The other component <DynamicComponent> switches to; reads a context to show it is built where it is shown. *@
+<input class="edit" value="@Use(TemplateTests.Theme)" @attributes="Attributes" />
+
+@code {
+    public static int Built;
+
+    partial void OnInit() => Built++;
+}

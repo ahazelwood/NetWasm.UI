@@ -165,6 +165,21 @@ Ul(Each(items, i => i.Id, item =>
 - To change a list, assign a new list to the signal (`items.Value = newList`) or mutate and call
   `items.Touch()`.
 
+`DynamicComponent` shows a component chosen at run time:
+
+```csharp
+DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))
+
+Component Editor() => new DocEditor { Doc = doc };
+Component Viewer() => new DocViewer { Doc = doc };
+```
+
+- It builds a new component only when the returned `Func<Component>` changes. Delegates compare
+  by method and target, so method groups and lambdas that capture nothing or only `this` keep the
+  component when the outer lambda runs again for another reason.
+- The old component is disposed; null shows nothing. The attributes after the factory go to each
+  component's `Attributes`, as on a tag. In templates: `<DynamicComponent Component="@(…)" class="pane" />`.
+
 ### Exit animations
 
 `When(…).AnimateExit()` and `Each(…).AnimateExit()` (`@if (…) animate-exit` and
@@ -360,7 +375,8 @@ new Effect(() => { if (open.Value) dialog.ShowModal(); else dialog.Close(); });
 
 **Document and window listeners.** `OnDocument(event, handler, flags, within)` and
 `OnWindow(…)` listen outside the component and are removed with the current component or effect
-run. Inside an effect, that gives "listen only while open". With `within`, the handler gets
+run. Their handler looks up `Use` and `Inject` from that component, also when added from an effect,
+`OnMount` or an event handler. Inside an effect, that gives "listen only while open". With `within`, the handler gets
 `e.Inside` (the target is inside that element) and `e.RelatedInside`:
 
 ```csharp

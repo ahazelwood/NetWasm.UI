@@ -36,7 +36,8 @@ cache `browser/*.wasm` because NetWasm file names do not change between builds; 
 - Plain component properties are read once. Use `Prop<T>` (`@prop` in templates) or pass a
   `Signal<T>` for values that change. See [Props](components.md#props).
 - A list was mutated in place. Assign a new list or call `signal.Touch()`.
-- `Use(context)` was called inside a reactive lambda. Call it while building.
+- `Use(context)` was called inside a `Computed` or after an `await`, where there is no scope to
+  look in. Call it while building and keep the result.
 
 ## Build errors
 

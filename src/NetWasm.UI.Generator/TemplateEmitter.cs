@@ -1225,6 +1225,18 @@ internal sealed class TemplateEmitter
             return;
         }
 
+
+        if (el.Tag == "DynamicComponent")
+        {
+            if (nodePosition)
+            {
+                throw Structure("<DynamicComponent> cannot be the only content of a template or block; wrap it in an element.", el.Start, el.Tag.Length + 1);
+            }
+
+            EmitDynamic(el, skip);
+            return;
+        }
+
         var slots = SlotsOf(el);
         var typeArgAttrs = new List<TAttribute>();
         var typeArgs = TypeArgumentsOf(el, typeArgAttrs);
@@ -1862,6 +1874,66 @@ internal sealed class TemplateEmitter
 
         sb.Append(')');
     }
+
+    // ---- <DynamicComponent> ----
+
+    /// <summary>
+    /// <c>&lt;DynamicComponent Component="@factory" class="…" @onclick="…" /&gt;</c> becomes
+    /// <c>Html.DynamicComponent(() =&gt; factory, attributes…)</c>. The component's own properties are set in the factory;
+    /// the tag takes only HTML attributes and handlers, which go to the component's <c>Attributes</c>.
+    /// </summary>
+    private void EmitDynamic(TElement el, TAttribute? skip)
+    {
+        TAttribute? component = null;
+        var rest = new TElement(el.Tag) { Origin = el };
+        foreach (var a in el.Attributes)
+        {
+            if (a == skip)
+            {
+                continue;
+            }
+
+            if (a.Name == "Component")
+            {
+                component = a;
+                continue;
+            }
+
+            if (a.Name is "@ref" or "@bind" or "@key" || a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
+            {
+                throw Unsupported($"'{a.Name}' is not supported on <DynamicComponent>.", a.Start, a.Name.Length);
+            }
+
+            if (!a.IsDirective && !IsHtmlAttribute(a.Name))
+            {
+                throw Unsupported(
+                    $"'{a.Name}' is not an attribute of <DynamicComponent>: set the component's properties in its factory, e.g. Component=\"@(() => new Card {{ {a.Name} = … }})\".",
+                    a.Start,
+                    a.Name.Length);
+            }
+
+            rest.Attributes.Add(a);
+        }
+
+        if (component is null || !component.HasValue || component.Segments.Count != 1 || !component.Segments[0].IsCode)
+        {
+            throw Structure(
+                "<DynamicComponent> needs Component=\"@factory\": a Func<Component> (a method group or a lambda), or null to show nothing.",
+                component?.Start ?? el.Start,
+                component?.Name.Length ?? el.Tag.Length + 1);
+        }
+
+        if (Trim(el.Children).Count > 0)
+        {
+            throw Structure("<DynamicComponent> takes no child content; give the component its slots in the factory.", el.Start, el.Tag.Length + 1);
+        }
+
+        sb.Append(H).Append("DynamicComponent(() => ");
+        User(component.Segments[0]);
+        EmitAttributes(rest, null);
+        sb.Append(')');
+    }
+
 
     // ---- helpers ----
 

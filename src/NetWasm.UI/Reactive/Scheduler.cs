@@ -36,6 +36,9 @@ public static class Scheduler
 
     public static bool InBatch => depth > 0;
 
+    /// <summary>True in a batch or while a flush runs: work started now is part of that update.</summary>
+    internal static bool Updating => depth > 0 || flushing;
+
     internal static void Enqueue(Effect effect) => queue.Enqueue(effect);
 
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
@@ -95,6 +98,12 @@ public static class Scheduler
     private static void FlushCore()
     {
         flushing = true;
+
+        // Effects re-run here, possibly while an event handler or timer callback is running (Timers.Fire flushes before
+        // it restores its owner, and so does a Scheduler.Flush() in a handler). They must not look context or services
+        // up from that handler's scope, only from their own owner. An effect's first run keeps it (see Scope.ForLookup).
+        var handlerOwner = Tracker.HandlerOwner;
+        Tracker.HandlerOwner = null;
         try
         {
             // Effects may enqueue further effects; drain until stable. A Flushed handler may re-enter
@@ -129,6 +138,7 @@ public static class Scheduler
         {
             flushing = false;
             flushRequested = false;
+            Tracker.HandlerOwner = handlerOwner;
         }
 
         // OnMount callbacks: the DOM is up to date now. Each runs in its own batch so its writes

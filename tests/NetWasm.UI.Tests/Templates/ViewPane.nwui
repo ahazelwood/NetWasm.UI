@@ -1,0 +1,9 @@
+@* A component shown through <DynamicComponent>; counts how often it is built. *@
+<p class="view" @attributes="Attributes">view @Text</p>
+
+@code {
+    public static int Built;
+    public string Text { get; set; } = "";
+
+    partial void OnInit() => Built++;
+}

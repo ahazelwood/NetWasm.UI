@@ -12,9 +12,24 @@ See [Compatibility and versioning](docs/compatibility.md).
   to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
   button, so a scope opened by a click lost focus on close there. It wins over the element focused
   before; when it is not set or returns null, focus goes back to that element as before.
+- Templates: `<DynamicComponent Component="@(editing ? Editor : Viewer)" />` shows the component a
+  factory returns, and builds a new one only when the factory changes. HTML attributes, `@on…` and
+  `@attributes` on the tag go to the component. In C#: `Html.DynamicComponent(factory, …)` (#106).
+- `Provide(context, IReadOnlySignal<T>)` provides a value that changes: `Use` returns the signal's
+  current value, and reactive code that calls `Use` follows it (#106).
+- `TryUse(context, out value)` returns false instead of throwing when nothing was provided (#106).
 
 ### Changed
 
+- `Use` and `Inject` work in effects, reactive lambdas, event handlers, `OnMount`, timers and
+  `EventChannel` handlers, where they threw. They resolve from the scope the code belongs to: an
+  `EventChannel` handler from where it subscribed, not from the publisher, and a callback prop from
+  the component that invokes it. Inside a `Computed` and after an `await` they still throw (#106).
+- `SetInterval` started in an effect, and `OnWindow`, `OnDocument` and `OnResize` added from an
+  effect, `OnMount` or an event handler, run in that component's scope, so errors reach its error
+  boundary instead of `App.OnError` (#106).
+- An `EventChannel` subscription made in an event handler is removed once that handler's component
+  is gone (at the next message), instead of staying in the channel (#106).
 - samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
   E2E test covers it again in the browser: the content renders under the target, its bindings and
   handlers work, and it is removed with its owner (#80).

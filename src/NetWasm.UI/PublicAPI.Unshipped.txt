@@ -1,4 +1,9 @@
 #nullable enable
 NetWasm.UI.Reactive.Computed<T>.Peek() -> T
+NetWasm.UI.Reactive.Context<T>.Provide(NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
+NetWasm.UI.Reactive.Context<T>.TryUse(out T value) -> bool
 NetWasm.UI.Reactive.IReadOnlySignal<T>.Peek() -> T
 static NetWasm.UI.TemplateRuntime.Splat(NetWasm.UI.Content[]? attributes, string? baseClass, string? baseStyle) -> NetWasm.UI.Content
+static NetWasm.UI.Html.DynamicComponent(System.Func<System.Func<NetWasm.UI.Component!>?>! component, params NetWasm.UI.Content[]! attributes) -> NetWasm.UI.Fragment!
+static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
+static NetWasm.UI.Html.TryUse<T>(NetWasm.UI.Reactive.Context<T>! context, out T value) -> bool
