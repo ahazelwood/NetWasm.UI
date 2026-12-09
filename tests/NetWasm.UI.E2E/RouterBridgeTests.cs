@@ -68,4 +68,40 @@ public sealed class RouterBridgeTests : PageTest
 
         await warning;
     }
+
+    [Fact]
+    public async Task A_custom_history_without_positions_reports_none_and_ignores_go()
+    {
+        await OpenAsync("/");
+
+        var result = await WithDomAsync<int[]>("""
+            const moved = [];
+            const full = dom.createDomHost({ root: root(), history: fake({ position: () => 7, go: d => moved.push(d) }) });
+            const bare = dom.createDomHost({ root: root(), history: fake({}) });
+            full.historyGo(-2);
+            bare.historyGo(-2);                             // no go(): nothing to call
+            return [full.historyPosition(), bare.historyPosition(), moved.length, moved[0]];
+            """);
+
+        Assert.Equal([7, -1, 1, -2], result);           // -1: the router then puts a refused step back with a replace
+    }
+
+    [Fact]
+    public async Task BeforeUnload_stops_asking_once_there_is_nothing_to_lose()
+    {
+        await OpenAsync("/edit");
+        var dialogs = new List<string>();
+        Page.Dialog += async (_, dialog) =>
+        {
+            dialogs.Add(dialog.Type);
+            await dialog.DismissAsync();
+        };
+
+        await Page.Locator("#guard-dirty").CheckAsync();
+        await Page.Locator("#guard-dirty").UncheckAsync();   // the beforeunload listener is removed again
+        await Page.CloseAsync(new() { RunBeforeUnload = true });
+        await Task.Delay(500);
+
+        Assert.Empty(dialogs);
+    }
 }

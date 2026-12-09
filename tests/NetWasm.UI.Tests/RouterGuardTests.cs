@@ -545,7 +545,7 @@ public class RouterGuardTests : RendererTest
     }
 
     [Fact]
-    public void NavigateAsync_waits_for_async_guards_and_is_false_when_superseded()
+    public async Task NavigateAsync_waits_for_async_guards_and_is_false_when_superseded()
     {
         App.Mount(new Lambda(Shell), "#app");
         var answers = new List<TaskCompletionSource<bool>>();
@@ -559,17 +559,17 @@ public class RouterGuardTests : RendererTest
         var first = router.NavigateAsync("/todos");
         var second = router.NavigateAsync("/todos/2");
         Assert.True(first.IsCompleted);
-        Assert.False(first.Result);
+        Assert.False(await first);
         Assert.False(second.IsCompleted);
 
         answers[1].SetResult(true);
         Assert.True(second.IsCompleted);
-        Assert.True(second.Result);
+        Assert.True(await second);
 
         var third = router.NavigateAsync("/");
         answers[2].SetException(new InvalidOperationException("boom"));
         Assert.True(third.IsCompleted);
-        Assert.False(third.Result);
+        Assert.False(await third);
         Assert.Equal("/todos/2", router.Path.Value);
     }
 

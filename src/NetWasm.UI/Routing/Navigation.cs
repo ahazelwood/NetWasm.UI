@@ -185,6 +185,11 @@ internal sealed class NavigationPipeline
             try
             {
                 result = run.Guards[i](request);
+                if (pending != run)
+                {
+                    return false; // The guard started a navigation of its own, which replaced this one.
+                }
+
                 if (!result.IsCompleted && request.RedirectTo is null)
                 {
                     run.Done ??= new TaskCompletionSource<bool>();
@@ -213,8 +218,10 @@ internal sealed class NavigationPipeline
             }
         }
 
-        if (pending != run || Router.Current != router)
+        if (Router.Current != router)
         {
+            // Another router was installed while a guard waited: this navigation can't commit any more.
+            Finish(run, false);
             return false;
         }
 
@@ -275,13 +282,9 @@ internal sealed class NavigationPipeline
         run.Done?.TrySetResult(committed);
     }
 
+    // Refuse and Redirect run only for the pending run: Continue and Wait check that right before.
     private void Refuse(Run run)
     {
-        if (pending != run)
-        {
-            return;
-        }
-
         Finish(run, false);
         if (run.Request.Kind == NavigationKind.Traverse)
         {
@@ -291,11 +294,6 @@ internal sealed class NavigationPipeline
 
     private void Redirect(Run run)
     {
-        if (pending != run)
-        {
-            return;
-        }
-
         Finish(run, false);
         var request = run.Request;
         var to = request.RedirectTo!;
