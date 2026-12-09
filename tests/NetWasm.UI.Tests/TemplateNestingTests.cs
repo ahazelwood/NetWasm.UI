@@ -358,6 +358,22 @@ public class TemplateNestingTests
         }
     }
 
+    [Theory]
+    [InlineData("mixed", true)]
+    [InlineData("div", false)]
+    public void Props_and_type_parameters_are_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
+    {
+        // Within the limits, but deeper than a 192 KB stack takes: the stack check trips, and these must not throw.
+        var text = $"@typeparam T\n@prop string Title = {Q}{Q};\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
+
+        // On an ordinary stack the template parses, so both have something to report.
+        Assert.NotEmpty(OnThread(1024 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.NotNull(OnThread(1024 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
+
+        Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.Null(OnThread(192 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
+    }
+
     [Fact]
     public void The_generator_reports_too_deep_markup_against_the_template()
     {
