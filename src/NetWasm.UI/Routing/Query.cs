@@ -60,13 +60,9 @@ public readonly struct QueryValues
 
     public Enumerator GetEnumerator() => new(this);
 
+    /// <summary>The values plus <paramref name="value"/>; only called for a key already seen, so never on an empty one.</summary>
     internal QueryValues Add(string value)
     {
-        if (Count == 0)
-        {
-            return new QueryValues(value);
-        }
-
         var all = new string[Count + 1];
         for (var i = 0; i < Count; i++)
         {
@@ -240,14 +236,10 @@ internal static class QueryString
     /// <summary>The query of <paramref name="path"/> without <c>?</c> and the hash, or empty.</summary>
     public static string Of(string path)
     {
-        var q = path.IndexOf('?');
-        if (q < 0)
-        {
-            return string.Empty;
-        }
-
-        var h = path.IndexOf('#', q);
-        return h < 0 ? path.Substring(q + 1) : path.Substring(q + 1, h - q - 1);
+        var h = path.IndexOf('#');
+        var end = h < 0 ? path.Length : h;
+        var q = path.IndexOf('?', 0, end);
+        return q < 0 ? string.Empty : path.Substring(q + 1, end - q - 1);
     }
 
     /// <summary>Adds the pairs with a value to <paramref name="path"/>'s query, before any <c>#fragment</c>.</summary>
