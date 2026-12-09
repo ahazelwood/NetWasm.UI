@@ -6,6 +6,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- With `NetWasmUIModelBinding` on, a literal value on a component property takes the property's
+  type, as in Blazor: `Step="2"`, `Disabled="true"`, `Placement="Bottom"` (an enum member; `"Bold,
+  Italic"` for flags), also for `T?` and `Prop<T>`. This works for components written in C# and as
+  `.nwui` templates. Numbers are read in the invariant culture; a value that doesn't convert (`"two"`
+  for an `int`, `"256"` for a `byte`) is a build error on the template line. Without the property,
+  a literal value is a string, as before. See [Templates](docs/templates.md) (#100).
+
 ## [0.21.0] - 2026-12-11
 
 ### Added
