@@ -1552,6 +1552,13 @@ internal sealed class TemplateEmitter
                     }
 
                     break;
+                case TRender { Fallback: { } fallback }:
+                    if (HasTypedLiterals(fallback))
+                    {
+                        return true;
+                    }
+
+                    break;
             }
         }
 

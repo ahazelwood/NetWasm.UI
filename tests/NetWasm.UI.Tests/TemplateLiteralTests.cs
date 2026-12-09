@@ -93,6 +93,17 @@ public class TemplateLiteralTests
     }
 
     [Fact]
+    public void A_literal_in_a_slots_fallback_content_takes_the_property_type()
+    {
+        // The only literal is in the fallback, so this also checks the template is compiled with the types for it.
+        var r = Compile("<div>@render(Header) {<Knobs Count=\"2\" />}</div>");
+
+        Assert.Empty(r.Template);
+        Assert.Contains("Count = 2", r.Source);
+        Assert.True(TemplateCompiler.HasTypedLiterals("<div>@render(Header) {<Knobs Count=\"2\" />}</div>"));
+    }
+
+    [Fact]
     public void A_property_of_no_type_has_no_literal_form() => Assert.Null(LiteralType.Of(null));
 
     [Fact]
