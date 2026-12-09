@@ -30,6 +30,7 @@ public class UnknownComponentTests
     [InlineData("Navlink", "Did you mean <NavLink>?")]
     [InlineData("Errorboundary", "Did you mean <ErrorBoundary>?")]
     [InlineData("SUSPENSE", "Did you mean <Suspense>?")]
+    [InlineData("Dynamiccomponent", "Did you mean <DynamicComponent>?")]
     public void A_capitalized_tag_in_the_wrong_case_says_what_to_write(string tag, string hint)
     {
         var errors = Errors($"<div>\n  <p><{tag} /></p>\n</div>\n");
@@ -56,6 +57,19 @@ public class UnknownComponentTests
         Assert.Equal(Page, nwui.Location.GetLineSpan().Path);
         Assert.Equal("Article", template.Substring(nwui.Location.SourceSpan.Start, nwui.Location.SourceSpan.Length));
         AssertAtTag(nwui, line: 1, column: 5, length: 7);
+    }
+
+    [Fact]
+    public void A_misspelt_DynamicComponent_suggests_it_and_a_correct_one_gets_nothing()
+    {
+        var code = "\n@code {\n  NetWasm.UI.Component? Make() => null;\n}\n";
+
+        var misspelt = Errors("<div><DynamicComponnet Component=\"@Make\" /></div>" + code);
+        Assert.Equal(
+            "No component named 'DynamicComponnet' exists. Did you mean <DynamicComponent>?",
+            Assert.Single(misspelt, e => e.Id == "NWUI005").GetMessage());
+
+        Assert.Empty(Errors("<div><DynamicComponent Component=\"@Make\" /></div>" + code));
     }
 
     [Theory]

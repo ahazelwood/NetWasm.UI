@@ -27,7 +27,7 @@ public sealed class UnknownComponentAnalyzer : DiagnosticAnalyzer
         "NWUI005", "Unknown component", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     /// <summary>Tags the template emitter handles itself, plus built-in components.</summary>
-    private static readonly string[] BuiltIns = { "Link", "NavLink", "ErrorBoundary", "Suspense" };
+    private static readonly string[] BuiltIns = { "Link", "NavLink", "ErrorBoundary", "Suspense", "DynamicComponent" };
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(UnknownComponent);
 
