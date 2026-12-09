@@ -28,6 +28,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   attributes do add one, it is still written once, joined with the static value. Generated code
   calls the new `TemplateRuntime.Splat` for this; `Html.Splat` in code still always writes its
   `baseClass`/`baseStyle` (#128).
+- CI guards performance (#129): unit tests assert the exact render ops and one scheduler flush per
+  update for typical views, and budget the managed bytes allocated per signal write, effect run and
+  event dispatch; the size budget also covers the raw size of the Counter sample, with 1 %
+  headroom. See [Performance guards](CONTRIBUTING.md#performance-guards).
 
 ### Fixed
 

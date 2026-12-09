@@ -199,9 +199,10 @@ node tools/size-report/size-report.mjs bin/Release/net10.0-netwasm/publish --nam
 
 ### Size budget
 
-CI publishes `samples/Counter` with `Oz` and fails when it exceeds the limits in
+CI publishes `samples/Counter` with `Oz` and fails when its raw or Brotli size exceeds the limits in
 [`size-budget.json`](../size-budget.json). If a pull request grows the app on purpose, raise the
-budget in the same pull request and say why. `--write-budget` writes the current sizes plus 5 %.
+budget in the same pull request and say why. `--write-budget` writes the current sizes plus 1 %,
+rounded up to whole KiB.
 
 ## Hosting
 
