@@ -49,13 +49,11 @@ internal sealed class DynamicRegion : Fragment
             shown = next;
             Tracker.Untracked(() =>
             {
-                if (current is not null)
-                {
-                    current.Remove();
-                    branch!.Dispose();
-                    current = null;
-                    branch = null;
-                }
+                // Disposing the branch also disposes what the component made: its effects, cleanups and listeners.
+                current?.Remove();
+                branch?.Dispose();
+                current = null;
+                branch = null;
 
                 if (next is null)
                 {
@@ -65,16 +63,28 @@ internal sealed class DynamicRegion : Fragment
                 // The component is created inside the branch scope, so anything its constructor or property
                 // initializers create is disposed with it, and it sees the context of the place it's shown.
                 branch = new Scope(owner);
-                current = branch.Run(() =>
+                try
                 {
-                    var component = next();
-                    if (attributes.Length > 0)
+                    current = branch.Run(() =>
                     {
-                        component.Attributes = Join(component.Attributes, attributes);
-                    }
+                        var component = next();
+                        if (attributes.Length > 0)
+                        {
+                            component.Attributes = Join(component.Attributes, attributes);
+                        }
 
-                    return component.Render();
-                });
+                        return component.Render();
+                    });
+                }
+                catch
+                {
+                    // What the component made before it threw (effects, cleanups) goes now, not with the next choice.
+                    // The error itself goes on to the boundary.
+                    branch.Dispose();
+                    branch = null;
+                    throw;
+                }
+
                 Renderer.InsertBefore(anchor.Id, current.Id);
             });
         });
