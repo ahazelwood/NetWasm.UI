@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -252,6 +253,127 @@ public class UnknownComponentTests
         var errors = Errors("<div>\n  <Div>a</Div>\n  <Div>b</Div>\n  @if (Show) {\n    <p><Article /></p>\n  }\n</div>\n@code {\n  bool Show => true;\n}\n");
 
         Assert.Equal(new[] { 1, 2, 4 }, errors.Where(e => e.Id == "NWUI005").Select(e => e.Location.GetMappedLineSpan().StartLinePosition.Line).OrderBy(l => l));
+    }
+
+    [Theory]
+    // In an @foreach body, an @if/else branch, a component's content, a named slot and a slot with a parameter.
+    [InlineData("<ul>\n  @foreach (var i in Items) {\n    <li><Div>@i</Div></li>\n  }\n</ul>", 2, 9)]
+    [InlineData("<div>\n  @if (Items.Length > 0) {\n    <p>x</p>\n  } else {\n    <Strong>none</Strong>\n  }\n</div>", 4, 5)]
+    [InlineData("<div>\n  <Card>\n    <Aside>x</Aside>\n  </Card>\n</div>", 2, 5)]
+    [InlineData("<div>\n  <Card>\n    <template slot=\"Header\"><H1>t</H1></template>\n    <p>body</p>\n  </Card>\n</div>", 2, 29)]
+    [InlineData("<div>\n  <Card>\n    <template slot=\"Row\" context=\"item\"><Td>@item</Td></template>\n  </Card>\n</div>", 2, 41)]
+    public void Tags_inside_blocks_and_slots_are_reported_at_the_tag(string body, int line, int column)
+    {
+        // In the global namespace, so the template finds it without a @using.
+        var card = "public sealed class Card : NetWasm.UI.Component {"
+            + " public NetWasm.UI.Slot? ChildContent { get; set; } public NetWasm.UI.Slot? Header { get; set; } public NetWasm.UI.Slot<int>? Row { get; set; }"
+            + " protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"c\"); }";
+        var template = body + "\n@code {\n  int[] Items => new[] { 1 };\n}\n";
+
+        var errors = Errors(template, card);
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        var tag = template.Substring(nwui.Location.SourceSpan.Start, nwui.Location.SourceSpan.Length);
+        Assert.Equal($"<{tag}> is a component, because it starts with an upper-case letter, but no component named '{tag}' exists. For the HTML element, write <{tag.ToLowerInvariant()}>.", nwui.GetMessage());
+        AssertAtTag(nwui, line, column, tag.Length);
+        Assert.All(errors.Where(e => e.Id != "NWUI005"), e => Assert.Equal("CS0246", e.Id));
+    }
+
+    [Theory]
+    // System.Span<T>, System.Index and System.Range are framework types, so the C# error alone is reported.
+    [InlineData("Span")]
+    [InlineData("Index")]
+    [InlineData("Range")]
+    public void An_element_name_that_is_also_a_framework_type_is_left_to_CSharp(string tag)
+    {
+        var errors = Errors($"<div><{tag} /></div>");
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.NotEmpty(errors);
+    }
+
+    [Theory]
+    [InlineData("Datagrid")]
+    [InlineData("DATAGRID")]
+    [InlineData("DataGird")]
+    public void A_generic_component_written_wrong_is_suggested_by_its_name_without_type_arguments(string tag)
+    {
+        var csharp = "namespace App { public sealed class DataGrid<TItem> : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"g\"); } }";
+
+        var errors = Errors($"<div><{tag} TItem=\"int\" /></div>", csharp);
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        Assert.Contains("Did you mean <DataGrid>?", nwui.GetMessage());
+        Assert.DoesNotContain("<int>", nwui.GetMessage());
+        AssertAtTag(nwui, line: 0, column: 6, tag.Length);
+    }
+
+    [Fact]
+    public void A_wrong_case_component_from_another_namespace_is_suggested_with_or_without_its_using()
+    {
+        var csharp = "namespace Lib.Widgets { public sealed class Stepper : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"s\"); } }";
+
+        foreach (var template in new[] { "<div><STEPPER /></div>", "@using Lib.Widgets\n<div><STEPPER /></div>" })
+        {
+            var nwui = Assert.Single(Errors(template, csharp), e => e.Id == "NWUI005");
+            Assert.Equal("<STEPPER> is a component, because it starts with an upper-case letter, but no component named 'STEPPER' exists. Did you mean <Stepper>?", nwui.GetMessage());
+        }
+    }
+
+    [Theory]
+    // Non-ASCII upper-case letters start a component tag too (char.IsUpper), and compare ignoring case.
+    [InlineData("ÜBERSICHT", "<ÜBERSICHT> is a component, because it starts with an upper-case letter, but no component named 'ÜBERSICHT' exists. Did you mean <Übersicht>?")]
+    [InlineData("Übersict", "No component named 'Übersict' exists. Did you mean <Übersicht>?")]
+    [InlineData("ΚΆΡΤΑ", "<ΚΆΡΤΑ> is a component, because it starts with an upper-case letter, but no component named 'ΚΆΡΤΑ' exists. Did you mean <Κάρτα>?")]
+    public void Unicode_tag_names_are_compared_ignoring_case(string tag, string message)
+    {
+        var errors = Errors($"<div><{tag} /></div>", others: new[] { ("C:\\p\\Übersicht.nwui", "<b>u</b>"), ("C:\\p\\Κάρτα.nwui", "<b>k</b>") });
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        Assert.Equal(message, nwui.GetMessage());
+        AssertAtTag(nwui, line: 0, column: 6, tag.Length);
+    }
+
+    [Theory]
+    [InlineData("Ärger")]
+    [InlineData("Ωmega")]
+    public void A_Unicode_tag_with_nothing_near_gets_only_the_CSharp_error(string tag)
+    {
+        var errors = Errors($"<div><{tag} /></div>", others: ("C:\\p\\Stepper.nwui", "<b>s</b>"));
+
+        Assert.DoesNotContain(errors, e => e.Id == "NWUI005");
+        Assert.Contains(errors, e => e.Id == "CS0246");
+    }
+
+    [Fact]
+    public void An_upper_case_I_is_not_lowered_by_the_current_culture()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+            var nwui = Assert.Single(Errors("<div><INPUT /><IMG /></div>"), e => e.Id == "NWUI005" && e.GetMessage().Contains("<INPUT>"));
+            Assert.EndsWith("For the HTML element, write <input>.", nwui.GetMessage());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Theory]
+    // Columns count UTF-16 code units, like the C# error's: an emoji (a surrogate pair) is two.
+    [InlineData("<div>\r\n  <p>é <Div /></p>\r\n</div>\r\n", 1, 8)]
+    [InlineData("<div>\n\t<p>😀 <Div /></p>\n</div>\n", 1, 8)]
+    [InlineData("<div>\r\n  <p>\r\n    <Div\r\n      class=\"a\" />\r\n  </p>\r\n</div>\r\n", 2, 5)]
+    public void Positions_hold_with_CRLF_tabs_and_non_ASCII_text_before_the_tag(string template, int line, int column)
+    {
+        var errors = Errors(template);
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        AssertAtTag(nwui, line, column, length: 3);
+        Assert.Equal("Div", template.Substring(nwui.Location.SourceSpan.Start, nwui.Location.SourceSpan.Length));
+        Assert.Equal(nwui.Location.GetMappedLineSpan().Span, Assert.Single(errors, e => e.Id == "CS0246").Location.GetMappedLineSpan().Span);
     }
 
     private static void AssertAtTag(Diagnostic d, int line, int column, int length)
