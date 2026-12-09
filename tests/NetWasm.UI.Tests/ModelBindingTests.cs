@@ -98,6 +98,19 @@ public class ModelBindingTests : RendererTest
     }
 
     [Fact]
+    public void Models_and_binders_reject_null_arguments()
+    {
+        var model = (Model<int>)new Signal<int>(0);
+
+        Assert.Throws<ArgumentNullException>(() => (Model<int>)(Signal<int>)null!);
+        Assert.Throws<ArgumentNullException>(() => (Model<int>)(Field<int>)null!);
+        Assert.Throws<ArgumentNullException>(() => model.Map<string>(null!, _ => 0));
+        Assert.Throws<ArgumentNullException>(() => model.Map<string>(_ => "", null!));
+        Assert.Throws<ArgumentNullException>(() => model.Modify(null!));
+        Assert.Throws<ArgumentNullException>(() => BindRadio(model, (Func<int>)null!));
+    }
+
+    [Fact]
     public void A_default_model_says_it_is_empty_when_read_or_written()
     {
         Model<string> model = default;
@@ -550,6 +563,16 @@ public class ModelBindingTests : RendererTest
     [InlineData("2026-12-07T24:00")]
     [InlineData("2026-12-07T09:30:15.1234")]
     [InlineData("2026-12-07")]
+    [InlineData("20x6-12-07T09:30")]
+    [InlineData("2026-12-07T09:30:1")]
+    [InlineData("2026-12-07T09:30:6x")]
+    [InlineData("2026-12-07T09:30:60")]
+    [InlineData("2026-12-07T09:30-15")]
+    [InlineData("2026-12-07T09:30:15,5")]
+    [InlineData("2026-12-07T09:30:15.")]
+    [InlineData("2026-12-07T09:30:15.5x")]
+    [InlineData("2026-02-30T09:30")]
+    [InlineData("0000-01-01T00:00")]
     public void DateTime_rejects_other_text(string text)
     {
         var original = new DateTime(2000, 1, 2, 3, 4, 0);
@@ -654,6 +677,19 @@ public class ModelBindingTests : RendererTest
         Fire(boxes[0], new DomEvent("change", isChecked: false));
         Assert.Equal(new[] { "b" }, tags.Value);
         Assert.Equal(new[] { false, true }, boxes.Select(IsChecked));
+    }
+
+    [Fact]
+    public void BindIn_treats_a_null_list_as_empty()
+    {
+        var tags = new Signal<IReadOnlyList<string>>(null!);
+        var input = Mount(Spread(BindIn<string>(tags, "a")));
+
+        Assert.False(IsChecked(input));
+
+        Fire(input, new DomEvent("change", isChecked: true));
+
+        Assert.Equal(new[] { "a" }, tags.Value);
     }
 
     [Fact]
