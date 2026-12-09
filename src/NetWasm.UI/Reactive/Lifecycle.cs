@@ -26,10 +26,16 @@ public static class Lifecycle
     /// <summary>
     /// Runs <paramref name="callback"/> once, after the DOM ops of the current update have been applied
     /// by the host (so the nodes exist in the document). Skipped if the owning scope is disposed first.
-    /// Signal writes inside the callback are batched into one follow-up update.
+    /// Signal writes inside the callback are batched into one follow-up update. During a server render
+    /// (NwUi.Server) it is skipped: there is no document, and it runs in the browser once the page has hydrated.
     /// </summary>
     public static void OnMount(Action callback)
     {
+        if (ServerRendering.Active)
+        {
+            return;
+        }
+
         var scope = Tracker.CurrentOwner;
         Scheduler.AfterFlush(() =>
         {

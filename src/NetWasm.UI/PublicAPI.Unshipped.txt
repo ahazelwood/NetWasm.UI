@@ -2,3 +2,4 @@
 NetWasm.UI.Reactive.Computed<T>.Peek() -> T
 NetWasm.UI.Reactive.IReadOnlySignal<T>.Peek() -> T
 static NetWasm.UI.TemplateRuntime.Splat(NetWasm.UI.Content[]? attributes, string? baseClass, string? baseStyle) -> NetWasm.UI.Content
+static NetWasm.UI.Reactive.Resource.Create<T>(string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetcher, System.Func<T, string!>! serialize, System.Func<string!, T>! deserialize) -> NetWasm.UI.Reactive.Resource<T>!

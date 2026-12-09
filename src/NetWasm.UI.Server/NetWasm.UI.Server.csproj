@@ -1,0 +1,20 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0-netwasm: a NetWasm server (wasi:http, wasmtime serve); net10.0: ASP.NET Core (NwUi.AspNetCore). -->
+    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.Server</RootNamespace>
+    <PackageId>NwUi.Server</PackageId>
+    <Description>Preview: server-side rendering for NetWasm.UI. Renders a component tree to HTML on the server (ASP.NET Core or a NetWasm wasi:http service), with the data of keyed resources, for the browser app to hydrate.</Description>
+    <PackageTags>$(PackageTags);ssr;hydration</PackageTags>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-netwasm'">
+    <DefineConstants>$(DefineConstants);NETWASM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetWasm.UI.Tests" />
+  </ItemGroup>
+</Project>

@@ -30,6 +30,44 @@ public static class Resource
     public static Resource<T> Create<T>(Func<CancellationToken, Task<T>> fetcher) => new(() => fetcher);
 
     /// <summary>
+    /// A resource whose value is carried from a server render to the browser under <paramref name="key"/>, so a
+    /// hydrating page does not load it again. During a server render (NwUi.Server) the loaded value is written into
+    /// the page with <paramref name="serialize"/>; in the browser the first load reads it back with
+    /// <paramref name="deserialize"/> instead of calling <paramref name="fetcher"/>. <see cref="Resource{T}.Refetch"/>
+    /// and later loads call <paramref name="fetcher"/>. Without server state it is a plain
+    /// <see cref="Create{T}(Func{CancellationToken, Task{T}})"/>.
+    /// <code>
+    /// var users = Resource.Create("users", ct => api.GetUsersAsync(ct),
+    ///     v => JsonSerializer.Serialize(v, ApiJson.Default.UserArray),
+    ///     s => JsonSerializer.Deserialize(s, ApiJson.Default.UserArray)!);
+    /// </code>
+    /// The value is visible in the page source: never transfer secrets.
+    /// </summary>
+    /// <param name="key">Unique among the keyed resources of one page.</param>
+    /// <param name="fetcher">Loads the value.</param>
+    /// <param name="serialize">Turns the value into a string (JSON, typically with a source-generated context).</param>
+    /// <param name="deserialize">The inverse of <paramref name="serialize"/>.</param>
+    public static Resource<T> Create<T>(string key, Func<CancellationToken, Task<T>> fetcher, Func<T, string> serialize, Func<string, T> deserialize)
+    {
+        if (key is null)
+        {
+            throw new ArgumentNullException(nameof(key));
+        }
+
+        if (serialize is null)
+        {
+            throw new ArgumentNullException(nameof(serialize));
+        }
+
+        if (deserialize is null)
+        {
+            throw new ArgumentNullException(nameof(deserialize));
+        }
+
+        return new(() => fetcher, key, serialize, deserialize);
+    }
+
+    /// <summary>
     /// A resource that reloads whenever <paramref name="source"/> changes (it is read reactively).
     /// While the source is <c>null</c> nothing is loaded and the state is <see cref="ResourceState.Unresolved"/>.
     /// A load still running when the source changes is cancelled and its result ignored.
@@ -87,9 +125,29 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
     private T? latest;
     private Exception? error;
     private ResourceState state;
+    private readonly string? transferKey;
+    private readonly Func<T, string>? serialize;
+    private bool transferred;
 
-    internal Resource(Func<Func<CancellationToken, Task<T>>?> request)
+    internal Resource(Func<Func<CancellationToken, Task<T>>?> request, string? transferKey = null, Func<T, string>? serialize = null, Func<string, T>? deserialize = null)
     {
+        if (transferKey is not null && deserialize is not null && TransferState.TryTake(transferKey, out var text))
+        {
+            try
+            {
+                latest = deserialize(text);
+                transferred = true;
+            }
+            catch (Exception)
+            {
+                // Unreadable server state: load it as if there were none.
+                latest = default;
+            }
+        }
+
+        this.transferKey = transferKey;
+        this.serialize = serialize;
+
         if (Scope.Current is { } scope)
         {
             if (scope.TryGetContext(SuspenseRegistry.Key, out var registry))
@@ -200,6 +258,17 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
     private void Start(Func<CancellationToken, Task<T>>? next)
     {
         fetcher = next;
+        if (transferred)
+        {
+            // The first load: the value came with the server-rendered page.
+            transferred = false;
+            if (next is not null)
+            {
+                state = ResourceState.Ready;
+                return;
+            }
+        }
+
         Cancel();
         if (next is null)
         {
@@ -235,6 +304,7 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
 
         state = state == ResourceState.Ready || state == ResourceState.Refreshing ? ResourceState.Refreshing : ResourceState.Pending;
         version.Touch();
+        ServerRendering.LoadStarted();
         _ = Await(id, task);
     }
 
@@ -249,7 +319,14 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
             // Observed below through the task itself.
         }
 
-        Complete(id, task);
+        try
+        {
+            Complete(id, task);
+        }
+        finally
+        {
+            ServerRendering.LoadFinished();
+        }
     }
 
     private void Complete(int id, Task<T> task)
@@ -264,6 +341,11 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
         {
             latest = task.Result;
             error = null;
+            if (transferKey is not null && TransferState.Recording)
+            {
+                TransferState.Record(transferKey, serialize!(latest));
+            }
+
             Settle(ResourceState.Ready);
             return;
         }

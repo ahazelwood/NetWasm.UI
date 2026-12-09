@@ -27,6 +27,7 @@
     <Project Path="src/NetWasm.UI.Browser/NetWasm.UI.Browser.csproj" />
     <Project Path="src/NetWasm.UI.Generator/NetWasm.UI.Generator.csproj" />
     <Project Path="src/NetWasm.UI.Primitives/NetWasm.UI.Primitives.csproj" />
+    <Project Path="src/NetWasm.UI.Server/NetWasm.UI.Server.csproj" />
     <Project Path="src/NetWasm.UI.Testing/NetWasm.UI.Testing.csproj" />
     <Project Path="src/NetWasm.UI.Workers/NetWasm.UI.Workers.csproj" />
     <Project Path="src/NetWasm.UI.Workers.Generator/NetWasm.UI.Workers.Generator.csproj" />

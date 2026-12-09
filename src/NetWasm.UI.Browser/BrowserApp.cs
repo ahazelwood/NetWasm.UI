@@ -46,6 +46,8 @@ public static class BrowserApp
             Renderer.Initialize(host);
             host.Connect();
             Router.Install(new BrowserHistory(), basePath ?? BrowserHistory.DocumentBasePath());
+            // Values of keyed resources from a server render (NwUi.Server), so hydration does not load them again.
+            TransferState.Load(BrowserDomHost.ReadStateJs());
         }
     }
 

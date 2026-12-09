@@ -34,6 +34,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries
     [JSImport("nodeById", Module)]
     internal static extern JSObject? NodeById(int id);
 
+    [JSImport("readState", Module)]
+    internal static extern string ReadStateJs();
+
     private JSSubscription? subscription;
 
     public Rect GetRect(int id) => Rect.FromArray(GetRectJs(id));

@@ -1,0 +1,356 @@
+using System;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using NetWasm.UI.Dom;
+using NetWasm.UI.Reactive;
+using NetWasm.UI.Routing;
+
+namespace NetWasm.UI.Server;
+
+/// <summary>
+/// Preview. Renders a NetWasm.UI app to HTML on the server, for the browser app to hydrate: the page shows the
+/// content at once, and the app takes the server's DOM over when it starts instead of building its own. Works on
+/// .NET (ASP.NET Core, see <c>MapNetWasmUI</c> in NwUi.AspNetCore) and in a NetWasm wasi:http service.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The render runs the app's components as the browser does, with the router at <see cref="ServerRenderOptions.Path"/>.
+/// <c>OnMount</c> callbacks and timers do not run (they run in the browser). Resources do load; the render waits
+/// until they have (or <see cref="ServerRenderOptions.Timeout"/> passed), and the data of keyed resources
+/// (<c>Resource.Create(key, fetcher, serialize, deserialize)</c>) goes into the page, so the browser app starts with
+/// it instead of loading it again.
+/// </para>
+/// <para>
+/// NetWasm.UI's renderer is global (one app per Wasm instance), so renders in one process run one at a time.
+/// </para>
+/// </remarks>
+public static class ServerRenderer
+{
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    /// <summary>The attribute <see cref="InjectIntoPage"/> puts on the mount element; the browser app hydrates an element that has it.</summary>
+    public const string HydrateAttribute = "data-nwui-hydrate";
+
+    /// <summary>Renders the component <paramref name="root"/> creates and returns its HTML and transfer state.</summary>
+    /// <param name="root">Creates the root component. It is called for this render, after the router is set up.</param>
+    /// <param name="options">The request path, base path, services and timeout; null for the defaults.</param>
+    /// <param name="cancellationToken">Cancels waiting for the render's turn and for its resources.</param>
+    public static async Task<ServerRenderResult> RenderAsync(
+        Func<Component> root,
+        ServerRenderOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (root is null)
+        {
+            throw new ArgumentNullException(nameof(root));
+        }
+
+        options ??= new ServerRenderOptions();
+        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+#if NETWASM
+            // A wasi component runs on one thread; continuations come back on it.
+            return await RenderCore(root, options, cancellationToken);
+#else
+            // Resource continuations must not run in parallel with each other (the renderer is single-threaded), so
+            // the render runs on a context that runs its continuations one at a time.
+            return await SerialContext.Run(() => RenderCore(root, options, cancellationToken)).ConfigureAwait(false);
+#endif
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private static async Task<ServerRenderResult> RenderCore(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken)
+    {
+        var host = new HtmlDomHost();
+        ResetGlobals();
+        try
+        {
+            Timers.Schedule = static (_, _) => { };
+            Renderer.Initialize(host);
+            Router.Install(new MemoryHistory(string.IsNullOrEmpty(options.Path) ? "/" : options.Path), options.BasePath);
+            ServerRendering.Active = true;
+            TransferState.BeginRecording();
+            var idle = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ServerRendering.Idle = () => idle.TrySetResult(true);
+
+            var component = root() ?? throw new InvalidOperationException("The root factory returned null.");
+            if (options.Services is { } services)
+            {
+                App.Mount(component, "#app", services);
+            }
+            else
+            {
+                App.Mount(component, "#app");
+            }
+
+            var timedOut = false;
+            if (ServerRendering.PendingLoads > 0)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(options.Timeout);
+                var expired = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (timeout.Token.Register(() => expired.TrySetResult(true)))
+                {
+                    // A load that finishes can start others (a resource that depends on another), so wait until none is left.
+                    while (ServerRendering.PendingLoads > 0)
+                    {
+                        if (await Task.WhenAny(idle.Task, expired.Task) == expired.Task)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            timedOut = true;
+                            break;
+                        }
+
+                        idle = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    }
+                }
+            }
+
+            var html = host.Html();
+            var state = TransferState.EndRecording();
+            return new ServerRenderResult(html, state, timedOut);
+        }
+        finally
+        {
+            try
+            {
+                ServerRendering.Active = false;
+                App.Unmount();
+            }
+            catch
+            {
+                // The render's result (or its exception) is what counts; the next render starts from a reset.
+            }
+
+            ResetGlobals();
+        }
+    }
+
+    private static void ResetGlobals()
+    {
+        Router.Reset();
+        Renderer.Reset();
+        Scheduler.Reset();
+        ErrorHandling.Reset();
+        Timers.Reset();
+        TransferState.Reset();
+        ServerRendering.Reset();
+    }
+
+    /// <summary>
+    /// Puts a render into a page: the element with the id of <paramref name="selector"/> (<c>#app</c>) gets
+    /// <see cref="ServerRenderResult.Html"/> as its content and the <see cref="HydrateAttribute"/>, and the transfer
+    /// state goes into a <c>&lt;script type="application/json" id="nwui-state"&gt;</c> before <c>&lt;/body&gt;</c>.
+    /// </summary>
+    /// <param name="page">The page's HTML (index.html).</param>
+    /// <param name="result">The render.</param>
+    /// <param name="selector">An id selector (<c>#app</c>) for the element the app mounts into.</param>
+    /// <exception cref="ArgumentException">The selector is not an id selector, or the page has no such element.</exception>
+    public static string InjectIntoPage(string page, ServerRenderResult result, string selector = "#app")
+    {
+        if (page is null)
+        {
+            throw new ArgumentNullException(nameof(page));
+        }
+
+        if (result is null)
+        {
+            throw new ArgumentNullException(nameof(result));
+        }
+
+        if (selector is null || selector.Length < 2 || selector[0] != '#')
+        {
+            throw new ArgumentException("Use an id selector such as #app.", nameof(selector));
+        }
+
+        var id = selector.Substring(1);
+        var (start, openEnd, tag) = FindElementById(page, id);
+        if (start < 0)
+        {
+            throw new ArgumentException($"The page has no element with id=\"{id}\".", nameof(selector));
+        }
+
+        var close = FindClose(page, tag, openEnd);
+        if (close < 0)
+        {
+            throw new ArgumentException($"The element with id=\"{id}\" has no end tag.", nameof(selector));
+        }
+
+        var sb = new StringBuilder(page.Length + result.Html.Length + (result.State?.Length ?? 0) + 96);
+        // Before the tag's '>' (or "/>"): " data-nwui-hydrate".
+        var attrAt = page[openEnd - 2] == '/' ? openEnd - 2 : openEnd - 1;
+        sb.Append(page, 0, attrAt).Append(' ').Append(HydrateAttribute).Append(page, attrAt, openEnd - attrAt);
+        sb.Append(result.Html);
+        var rest = page.Substring(close);
+        if (result.State is { } state)
+        {
+            var script = "<script type=\"application/json\" id=\"" + TransferState.ElementId + "\">" + state + "</script>";
+            var body = HtmlTemplate.LastIndexOfAsciiIgnoreCase(rest, "</body");
+            rest = body < 0 ? rest + script : rest.Substring(0, body) + script + rest.Substring(body);
+        }
+
+        sb.Append(rest);
+        return sb.ToString();
+    }
+
+    // Finds the start tag with id="<id>": its start, the index after its '>', and its tag name.
+    private static (int Start, int OpenEnd, string Tag) FindElementById(string page, string id)
+    {
+        var i = 0;
+        while ((i = page.IndexOf('<', i)) >= 0)
+        {
+            if (string.CompareOrdinal(page, i, "<!--", 0, 4) == 0)
+            {
+                var endComment = page.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                if (endComment < 0)
+                {
+                    break;
+                }
+
+                i = endComment + 3;
+                continue;
+            }
+
+            var p = i + 1;
+            if (p >= page.Length || !IsAsciiLetter(page[p]))
+            {
+                i++;
+                continue;
+            }
+
+            var nameStart = p;
+            while (p < page.Length && !IsSpace(page[p]) && page[p] != '>' && page[p] != '/')
+            {
+                p++;
+            }
+
+            var tag = HtmlTemplate.ToLowerAscii(page.Substring(nameStart, p - nameStart));
+            var found = false;
+            while (p < page.Length && page[p] != '>')
+            {
+                if (IsSpace(page[p]) || page[p] == '/')
+                {
+                    p++;
+                    continue;
+                }
+
+                var attrStart = p;
+                while (p < page.Length && !IsSpace(page[p]) && page[p] != '>' && page[p] != '=' && page[p] != '/')
+                {
+                    p++;
+                }
+
+                var name = page.Substring(attrStart, p - attrStart);
+                string? value = null;
+                if (p < page.Length && page[p] == '=')
+                {
+                    p++;
+                    if (p < page.Length && page[p] is '"' or '\'')
+                    {
+                        var quote = page[p];
+                        var endQuote = page.IndexOf(quote, p + 1);
+                        if (endQuote < 0)
+                        {
+                            return (-1, -1, "");
+                        }
+
+                        value = page.Substring(p + 1, endQuote - p - 1);
+                        p = endQuote + 1;
+                    }
+                    else
+                    {
+                        var valueStart = p;
+                        while (p < page.Length && !IsSpace(page[p]) && page[p] != '>')
+                        {
+                            p++;
+                        }
+
+                        value = page.Substring(valueStart, p - valueStart);
+                    }
+                }
+
+                if (value == id && HtmlTemplate.EqualsAsciiIgnoreCase(name, "id"))
+                {
+                    found = true;
+                }
+            }
+
+            if (p >= page.Length)
+            {
+                break;
+            }
+
+            if (found)
+            {
+                return (i, p + 1, tag);
+            }
+
+            i = p + 1;
+        }
+
+        return (-1, -1, "");
+    }
+
+    // The index of the end tag that closes an element of `tag` whose content starts at `from`, counting nested ones.
+    private static int FindClose(string page, string tag, int from)
+    {
+        var depth = 1;
+        var i = from;
+        while ((i = page.IndexOf('<', i)) >= 0)
+        {
+            var isClose = i + 1 < page.Length && page[i + 1] == '/';
+            var nameAt = isClose ? i + 2 : i + 1;
+            if (MatchesAt(page, nameAt, tag))
+            {
+                var after = nameAt + tag.Length;
+                if (after < page.Length && (IsSpace(page[after]) || page[after] == '>' || page[after] == '/'))
+                {
+                    if (isClose)
+                    {
+                        if (--depth == 0)
+                        {
+                            return i;
+                        }
+                    }
+                    else
+                    {
+                        depth++;
+                    }
+                }
+            }
+
+            i++;
+        }
+
+        return -1;
+    }
+
+    private static bool MatchesAt(string s, int at, string lowerValue)
+    {
+        if (at + lowerValue.Length > s.Length)
+        {
+            return false;
+        }
+
+        for (var j = 0; j < lowerValue.Length; j++)
+        {
+            var c = s[at + j];
+            if ((c is >= 'A' and <= 'Z' ? (char)(c + 32) : c) != lowerValue[j])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+
+    private static bool IsAsciiLetter(char c) => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
+}
