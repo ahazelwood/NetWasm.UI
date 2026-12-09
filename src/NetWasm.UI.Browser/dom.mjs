@@ -205,21 +205,52 @@ function payloadFor(e, idKey, scope, within) {
   const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
-  const fields = [{ u8: flags }, button, x, y, key, value];
-  if (extended) {
-    fields.push(targetId, relatedId, newState);
-    if (pointerType !== "" || inputFlags !== 0) fields.push(pointerType);
-    if (inputFlags !== 0) {
-      fields.push({ u8: inputFlags }, values ? values.length : 0);
-      if (values) fields.push(...values);
-      if (files) fields.push(...files.fields);
-    }
+  // The input data, for the few events that have any (only with binding.mjs or files.mjs loaded): laid out field by
+  // field after the extended fields. Every other event is written directly, with no temporary fields.
+  let tail = null;
+  if (inputFlags !== 0) {
+    const fields = [{ u8: inputFlags }, values ? values.length : 0];
+    if (values) fields.push(...values);
+    if (files) fields.push(...files.fields);
+    tail = encodeRecord(fields);
   }
-  return encodeRecord(fields);
+
+  // Empty strings (most of them, for most events) skip the encoder and its Uint8Array.
+  const keyBytes = key === "" ? EMPTY : encoder.encode(key);
+  const valueBytes = value === "" ? EMPTY : encoder.encode(value);
+  const stateBytes = newState === "" ? EMPTY : encoder.encode(newState);
+  // pointerType is left out when empty, unless the input data follows it.
+  const pointer = pointerType !== "" || !!tail;
+  const pointerBytes = pointerType !== "" ? encoder.encode(pointerType) : EMPTY;
+  const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
+    + (extended ? 12 + stateBytes.length + (pointer ? 4 + pointerBytes.length : 0) : 0) + (tail ? tail.length : 0));
+  const view = new DataView(out.buffer);
+  let p = 0;
+  out[p++] = flags;
+  view.setInt32(p, button, true); p += 4;
+  view.setInt32(p, x, true); p += 4;
+  view.setInt32(p, y, true); p += 4;
+  view.setUint32(p, keyBytes.length, true); p += 4;
+  out.set(keyBytes, p); p += keyBytes.length;
+  view.setUint32(p, valueBytes.length, true); p += 4;
+  out.set(valueBytes, p); p += valueBytes.length;
+  if (extended) {
+    view.setInt32(p, targetId, true); p += 4;
+    view.setInt32(p, relatedId, true); p += 4;
+    view.setUint32(p, stateBytes.length, true); p += 4;
+    out.set(stateBytes, p); p += stateBytes.length;
+    if (pointer) {
+      view.setUint32(p, pointerBytes.length, true); p += 4;
+      out.set(pointerBytes, p); p += pointerBytes.length;
+    }
+    if (tail) out.set(tail, p);
+  }
+  return out;
 }
 
-// Lays out a record's fields in order (files.mjs gives its fields in the same form), little endian: a number as i32 (counts too, which are never negative), a string
-// as u32 length + UTF-8 bytes, { u8 } as one byte and { f64 } as a double.
+// Lays out the input data's fields in order (files.mjs gives its fields in the same form), little endian: a number as
+// i32 (counts too, which are never negative), a string as u32 length + UTF-8 bytes, { u8 } as one byte and { f64 } as a
+// double.
 function encodeRecord(fields) {
   const parts = fields.map(v => typeof v === "string" ? encoder.encode(v) : v);
   let size = 0;
