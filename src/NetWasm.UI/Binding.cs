@@ -326,7 +326,7 @@ public static class Binding
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     internal static bool ParseDecimal(string text, out decimal value) =>
-        decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     /// <summary>
     /// Binds one checkbox of a list to whether <paramref name="item"/> is in the model's list: checked while it is,
@@ -433,7 +433,7 @@ public static class Binding
     /// <inheritdoc cref="BindMultiple(Model{IReadOnlyList{int}}, BindOptions?)"/>
     public static Content[] BindMultiple(Model<IReadOnlyList<decimal>> list, BindOptions? options = null) =>
         MultipleBinding(list, static v => v.ToString(CultureInfo.InvariantCulture),
-            static (string text, out decimal value) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value),
+            static (string text, out decimal value) => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value),
             options);
 
     /// <summary>

@@ -35,6 +35,19 @@ public class ModelControlsTests : RendererTest
 
     private static DomEvent Composing(string type, string value) => new(type, value) { IsComposing = true };
 
+    [Theory]
+    [InlineData("1,5", false, 0)]
+    [InlineData("1,000", false, 0)]
+    [InlineData("12.5", true, 12.5)]
+    [InlineData("-3", true, -3)]
+    [InlineData("1e2", true, 100)]
+    public void Template_decimals_read_the_same_invariant_forms_as_doubles(string text, bool parses, double expected)
+    {
+        Assert.Equal(parses, NetWasm.UI.Binding.ParseDecimal(text, out var d));
+        Assert.Equal(parses, NetWasm.UI.Binding.ParseDouble(text, out _));
+        Assert.Equal((decimal)expected, parses ? d : 0m);
+    }
+
     // ---- the wire format ----
 
     [Fact]
