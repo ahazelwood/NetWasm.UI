@@ -21,7 +21,7 @@ public partial class GenericParent<TItem> : global::NetWasm.UI.Component where T
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, global::NetWasm.UI.TemplateRuntime.With(
+        return __nwT0.Clone().With(0, 
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/GenericParent.nwui"
      __nwInfer0
 #line hidden
@@ -29,11 +29,7 @@ public partial class GenericParent<TItem> : global::NetWasm.UI.Component where T
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/GenericParent.nwui"
                       Items
 #line hidden
-), __nwC => { __nwC.
-#line 5 "/_/tests/NetWasm.UI.Tests/Templates/GenericParent.nwui"
-                        Row
-#line hidden
- = new(global::NetWasm.UI.Content[] (
+, new(global::NetWasm.UI.Content[] (
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/GenericParent.nwui"
                                       item
 #line hidden
@@ -41,12 +37,12 @@ public partial class GenericParent<TItem> : global::NetWasm.UI.Component where T
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/GenericParent.nwui"
                                                 item
 #line hidden
-).Root }); })).Root;
+).Root }))).Root;
     }
 
     // Infers the type arguments of <DataList> at line 4.
-    private static DataList<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0) where __nwTItem : notnull
-        => new DataList<__nwTItem> { Items = __nwA0 };
+    private static DataList<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Slot<__nwTItem>? __nwR0) where __nwTItem : notnull
+        => new DataList<__nwTItem> { Items = __nwA0, Row = __nwR0 };
 
 #line 9 "/_/tests/NetWasm.UI.Tests/Templates/GenericParent.nwui"
        

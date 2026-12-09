@@ -21,7 +21,7 @@ public partial class InferHost : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, global::NetWasm.UI.TemplateRuntime.With(
+        return __nwT0.Clone().With(0, 
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
      __nwInfer0
 #line hidden
@@ -33,11 +33,7 @@ public partial class InferHost : global::NetWasm.UI.Component
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                                              Picked
 #line hidden
-), __nwC => { __nwC.
-#line 5 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
-                        Row
-#line hidden
- = new(global::NetWasm.UI.Content[] (
+, new(global::NetWasm.UI.Content[] (
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                                       name
 #line hidden
@@ -45,7 +41,7 @@ public partial class InferHost : global::NetWasm.UI.Component
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                                                 name
 #line hidden
-).Root }); }), global::NetWasm.UI.TemplateRuntime.With(
+).Root })), 
 #line 7 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
      __nwInfer1
 #line hidden
@@ -57,11 +53,7 @@ public partial class InferHost : global::NetWasm.UI.Component
 #line 7 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                    Numbers.Value
 #line hidden
-)), __nwC => { __nwC.
-#line 7 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
-                                  Separator
-#line hidden
- = "+"; }), 
+), "+"), 
 #line 8 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
      __nwInfer2
 #line hidden
@@ -73,7 +65,7 @@ public partial class InferHost : global::NetWasm.UI.Component
 #line 8 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                    Numbers.Value
 #line hidden
-)), global::NetWasm.UI.TemplateRuntime.With(
+)), 
 #line 9 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
      __nwInfer3
 #line hidden
@@ -85,11 +77,7 @@ public partial class InferHost : global::NetWasm.UI.Component
 #line 9 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                    Numbers
 #line hidden
-)), __nwC => { __nwC.
-#line 9 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
-                            Separator
-#line hidden
- = "-"; }), global::NetWasm.UI.TemplateRuntime.With(
+), "-"), 
 #line 10 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
      __nwInfer4
 #line hidden
@@ -101,19 +89,15 @@ public partial class InferHost : global::NetWasm.UI.Component
 #line 10 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                     Count
 #line hidden
-)), __nwC => { __nwC.
-#line 10 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
-                           Label
-#line hidden
- = "c:"; }), 
+), "c:"), 
 #line 11 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
      __nwInfer5
 #line hidden
-(global::NetWasm.UI.TemplateRuntime.SignalGetter
+(global::NetWasm.UI.TemplateRuntime.BoundSignal
 #line 11 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
            .Of
 #line hidden
-(() => 
+(
 #line 11 "/_/tests/NetWasm.UI.Tests/Templates/InferHost.nwui"
                          Count
 #line hidden
@@ -121,24 +105,24 @@ public partial class InferHost : global::NetWasm.UI.Component
     }
 
     // Infers the type arguments of <DataList> at line 4.
-    private static DataList<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1) where __nwTItem : notnull
-        => new DataList<__nwTItem> { Items = __nwA0, Selected = __nwA1 };
+    private static DataList<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1, global::NetWasm.UI.Slot<__nwTItem>? __nwR0) where __nwTItem : notnull
+        => new DataList<__nwTItem> { Items = __nwA0, Selected = __nwA1, Row = __nwR0 };
 
     // Infers the type arguments of <Pills> at line 7.
-    private static Pills<__nwT> __nwInfer1<__nwT>(global::System.Func<IReadOnlyList<__nwT>> __nwA0) where __nwT : notnull
-        => new Pills<__nwT> { Items = new global::NetWasm.UI.Prop<IReadOnlyList<__nwT>>(__nwA0) };
+    private static Pills<__nwT> __nwInfer1<__nwT>(global::System.Func<IReadOnlyList<__nwT>> __nwA0, string __nwR0) where __nwT : notnull
+        => new Pills<__nwT> { Items = new global::NetWasm.UI.Prop<IReadOnlyList<__nwT>>(__nwA0), Separator = __nwR0 };
 
     // Infers the type arguments of <Pills> at line 8.
     private static Pills<__nwT> __nwInfer2<__nwT>(global::System.Func<IReadOnlyList<__nwT>> __nwA0) where __nwT : notnull
         => new Pills<__nwT> { Items = new global::NetWasm.UI.Prop<IReadOnlyList<__nwT>>(__nwA0) };
 
     // Infers the type arguments of <Pills> at line 9.
-    private static Pills<__nwT> __nwInfer3<__nwT>(global::System.Func<IReadOnlyList<__nwT>> __nwA0) where __nwT : notnull
-        => new Pills<__nwT> { Items = new global::NetWasm.UI.Prop<IReadOnlyList<__nwT>>(__nwA0) };
+    private static Pills<__nwT> __nwInfer3<__nwT>(global::System.Func<IReadOnlyList<__nwT>> __nwA0, string __nwR0) where __nwT : notnull
+        => new Pills<__nwT> { Items = new global::NetWasm.UI.Prop<IReadOnlyList<__nwT>>(__nwA0), Separator = __nwR0 };
 
     // Infers the type arguments of <Chosen> at line 10.
-    private static Chosen<__nwT> __nwInfer4<__nwT>(global::System.Func<__nwT> __nwA0)
-        => new Chosen<__nwT> { Value = new global::NetWasm.UI.Prop<__nwT>(__nwA0) };
+    private static Chosen<__nwT> __nwInfer4<__nwT>(global::System.Func<__nwT> __nwA0, string __nwR0)
+        => new Chosen<__nwT> { Value = new global::NetWasm.UI.Prop<__nwT>(__nwA0), Label = __nwR0 };
 
     // Infers the type arguments of <Chosen> at line 11.
     private static Chosen<__nwT> __nwInfer5<__nwT>(global::System.Func<__nwT> __nwA0)

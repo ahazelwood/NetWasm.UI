@@ -18,3 +18,8 @@ static NetWasm.UI.TemplateRuntime.Getter.Of<T>(System.Func<T>! getter) -> System
 static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Prop<T>>! prop) -> System.Func<T>!
 static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<T>!>! signal) -> System.Func<T>!
 static NetWasm.UI.TemplateRuntime.With<T>(T! component, System.Action<T!>! init) -> T!
+NetWasm.UI.TemplateRuntime.BoundSignal
+NetWasm.UI.TemplateRuntime.BoundValue
+static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Prop<T> prop) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.BoundValue.Of<T>(T value) -> System.Func<T>!

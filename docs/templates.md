@@ -461,9 +461,11 @@ a generic method's:
   `Field`, arrays, tuples). A property of any other type, such as `Fruit<TItem>`, needs explicit
   type arguments.
 - The same goes for the type parameters' constraints.
-- `required` and `init`-only properties must be among the inferring attributes, because the
-  others (and slots) are set after the component is created. `@ref` on an inferred tag isn't
-  possible (the field needs its type).
+- That method also takes the tag's other attributes, events and slots, and sets them all in one
+  object initializer, as a tag with explicit type arguments does, so `required` and `init`-only
+  properties work the same. Only a property whose type can't be written in your file (above) is
+  set after the component is created, so such a property can't be `required` or `init`-only on an
+  inferred tag. `@ref` on an inferred tag isn't possible (the field needs its type).
 - Give all type arguments or none.
 - When inference isn't possible the error says why, and which attribute to add. A C# error on
   the generated call (such as CS0411, or a broken constraint) points at the tag.

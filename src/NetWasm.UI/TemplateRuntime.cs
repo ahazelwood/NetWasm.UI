@@ -120,6 +120,42 @@ public static class TemplateRuntime
         public static Func<T> Of<T>(Func<Prop<T>> prop) => () => prop().Value;
     }
 
+    /// <summary>
+    /// <c>@bind-Count="count"</c> on an inferred tag whose property is a <c>Prop&lt;X&gt;</c>: the template passes the
+    /// bound expression itself (<c>BoundSignal.Of(count)</c>), not a getter of it, and gets a getter of its value, as
+    /// the explicit tag's conversion to <c>Prop&lt;X&gt;</c> makes. This base class takes a plain value, which the
+    /// conversion keeps as it is; C# only looks here when no overload of <see cref="BoundSignal"/> applies.
+    /// </summary>
+    /// <remarks>
+    /// Apart from <see cref="Getter"/>, whose overloads take getters: a value overload there would also take a lambda,
+    /// which has a natural type, and move the error for a lambda returning a method group off the attribute.
+    /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public class BoundValue
+    {
+        private protected BoundValue()
+        {
+        }
+
+        /// <summary>A plain value: a getter that returns it.</summary>
+        public static Func<T> Of<T>(T value) => () => value;
+    }
+
+    /// <summary>See <see cref="BoundValue"/>: adds the overloads for a signal and a <see cref="Prop{T}"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public sealed class BoundSignal : BoundValue
+    {
+        private BoundSignal()
+        {
+        }
+
+        /// <summary>A signal: a getter of its value, as <c>Signal&lt;T&gt;</c>'s conversion to <c>Prop&lt;T&gt;</c> makes.</summary>
+        public static Func<T> Of<T>(IReadOnlySignal<T> signal) => () => signal.Value;
+
+        /// <summary>A template's own <c>@prop</c> passed on: a getter of its value.</summary>
+        public static Func<T> Of<T>(Prop<T> prop) => () => prop.Value;
+    }
+
     /// <summary><c>@if / else if / else</c>: <paramref name="selector"/> returns the index of the branch to show (or -1 for none).</summary>
     public static Content Chain(Func<int> selector, params Func<Node>[] branches) => Chain(selector, branches, false);
 

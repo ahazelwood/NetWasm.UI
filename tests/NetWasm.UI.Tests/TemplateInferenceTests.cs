@@ -58,6 +58,43 @@ public partial class TemplateTests
     }
 
     [Fact]
+    public void Bind_on_a_prop_passes_the_bound_expression_to_BoundSignal()
+    {
+        var result = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui",
+            "<div>\n  <Box @bind-Value=\"count\" />\n</div>",
+            "App",
+            "C:\\p\\",
+            genericComponents: new GenericComponent("Box", new[] { "T" }) { CanInfer = true, Props = { ["Value"] = new InferableProp("T", reactive: true) } }.Serialize());
+
+        Assert.Null(result.Diagnostic?.Message);
+        var source = result.Source!.Replace("\r\n", "\n");
+
+        // Of(count), not Of(() => count): no getter around the signal. .Of maps to the attribute (column 7).
+        Assert.Matches("global::NetWasm\\.UI\\.TemplateRuntime\\.BoundSignal\n#line 2 \"C:\\\\p\\\\Host.nwui\"\n {6}\\.Of\n#line hidden\n\\(\n", source);
+        Assert.DoesNotContain("SignalGetter", source);
+        Assert.Contains("{ Value = new global::NetWasm.UI.Prop<__nwT>(__nwA0) }", source);
+    }
+
+    [Fact]
+    public void BoundSignal_reads_a_signal_a_prop_or_a_plain_value()
+    {
+        var count = new Signal<int>(1);
+        var fromSignal = TemplateRuntime.BoundSignal.Of(count);
+        var fromReadOnly = TemplateRuntime.BoundSignal.Of((IReadOnlySignal<int>)count);
+        var fromProp = TemplateRuntime.BoundSignal.Of(new Prop<int>(() => count.Value * 10));
+        var fromValue = TemplateRuntime.BoundSignal.Of(7);
+
+        Assert.Equal((1, 1, 10, 7), (fromSignal(), fromReadOnly(), fromProp(), fromValue()));
+        count.Value = 2;
+        Assert.Equal((2, 2, 20, 7), (fromSignal(), fromReadOnly(), fromProp(), fromValue()));
+
+        // A signal goes to the signal overload (T is its value type), never to the base class's plain value.
+        Func<int> typed = TemplateRuntime.BoundSignal.Of(new Computed<int>(() => count.Value + 1));
+        Assert.Equal(3, typed());
+    }
+
+    [Fact]
     public void A_signal_getter_is_passed_through_SignalGetter_and_the_call_is_mapped_to_the_tag()
     {
         var result = TemplateCompiler.Compile(
@@ -117,9 +154,19 @@ public partial class TemplateTests
         Assert.Equal("NWUI002", result.Diagnostic!.Id);
         Assert.Contains(message, result.Diagnostic!.Message);
 
+        Assert.Contains("its type can't be written here", result.Diagnostic!.Message);
+
         // An init-only property that infers is set in the generated method's initializer: fine.
         var ok = TemplateCompiler.Compile("C:\\p\\Ok.nwui", "<div><Box Value=\"@v\" /></div>", "App", "C:\\p\\", genericComponents: box.Serialize());
         Assert.Null(ok.Diagnostic?.Message);
+
+        // So is one that doesn't, once its type is known: the factory takes it as a parameter.
+        box.Settable["Label"] = "string";
+        box.Settable["Footer"] = "global::NetWasm.UI.Slot?";
+        var known = TemplateCompiler.Compile("C:\\p\\Ok.nwui", template, "App", "C:\\p\\", genericComponents: box.Serialize());
+        Assert.Null(known.Diagnostic?.Message);
+        Assert.DoesNotContain("TemplateRuntime.With(", known.Source);
+        Assert.Matches(@"\{ Value = __nwA0, (Label|Footer) = __nwR0 \}", known.Source);
     }
 
     [Fact]
@@ -132,6 +179,107 @@ public partial class TemplateTests
 
         Assert.Equal(new[] { "Label" }, read.InitOnly);
         Assert.Empty(GenericComponent.ParseAll("Box\tT")["Box"].InitOnly);
+    }
+
+    [Fact]
+    public void An_inferred_tag_sets_events_attributes_and_required_props_through_its_factory()
+    {
+        var host = new GenericPickerHost();
+        App.Mount(host, "#app");
+
+        // The first tag passes Label, OnPick and class to __nwInfer0, the second Label and OnPick to __nwInfer1 and
+        // sets Note, whose type the factory can't name, afterwards.
+        var buttons = Dom.QueryAll("button");
+        Assert.Equal(2, buttons.Count);
+        Assert.Equal("n", string.Concat(buttons[0].Children.Select(c => c.Text)));
+        Assert.Equal("gp gp-a", buttons[0].Attributes["class"]);   // class="gp-a" reached Attributes
+        Assert.Equal("s!", string.Concat(buttons[1].Children.Select(c => c.Text)));
+
+        Fire(buttons[0], "click");
+        Assert.Equal(6, host.Count.Value);     // @onpick got Value (5), typed int by inference
+        Fire(buttons[1], "click");
+        Assert.Equal("aa", host.Name);          // ... and string here
+    }
+
+    [Fact]
+    public void Settable_lists_every_property_a_template_can_name_with_its_full_type()
+    {
+        const string text = "@typeparam T\n@prop T Value;\n@prop string Label;\n@event Action<T> Pick;\n@event Action? Done;\n<b />\n"
+            + "@code {\n public List<T> Items { get; set; } = new();\n public int Count { get; init; }\n public Foo Other { get; set; } = new();\n"
+            + " public string Hidden { get; private set; } = \"\";\n private int Mine { get; set; }\n public static int Shared { get; set; }\n}\n";
+        var g = GenericComponent.FromTemplate(TemplateParser.Parse(text), "Box");
+
+        Assert.Equal("global::NetWasm.UI.Prop<T>", g.Settable["Value"]);
+        Assert.Equal("global::NetWasm.UI.Prop<string>", g.Settable["Label"]);
+        Assert.Equal("global::System.Action<T>?", g.Settable["OnPick"]);
+        Assert.Equal("global::System.Action?", g.Settable["OnDone"]);           // already nullable: no second '?'
+        Assert.Equal("global::System.Collections.Generic.List<T>", g.Settable["Items"]);
+        Assert.Equal("int", g.Settable["Count"]);
+        Assert.Equal("global::NetWasm.UI.Content[]", g.Settable["Attributes"]);
+        Assert.DoesNotContain("Other", g.Settable.Keys);                        // a type the parent's file can't name
+        Assert.DoesNotContain("Hidden", g.Settable.Keys);
+        Assert.DoesNotContain("Mine", g.Settable.Keys);
+        Assert.DoesNotContain("Shared", g.Settable.Keys);
+        Assert.DoesNotContain("OnPick", g.Props.Keys);                          // events never infer
+    }
+
+    [Fact]
+    public void Settable_from_a_csharp_component_includes_its_base_classes()
+    {
+        const string extra = """
+
+            public class Base<T> : Leaf { public virtual T? Shadowed { get; set; } public string Note { private get; set; } = ""; }
+            public sealed class Derived<T> : Base<T> { public new int Shadowed { get; set; } }
+            """;
+        var compilation = CSharpCompilation.Create(
+            "T",
+            new[] { CSharpSyntaxTree.ParseText(InferComponents + extra) },
+            References(),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        var g = GenericComponent.FromSymbol(compilation.GetTypeByMetadataName("Derived`1")!);
+
+        Assert.Equal("int", g.Settable["Shadowed"]);                             // the most derived declaration wins
+        Assert.Equal("string", g.Settable["Note"]);                             // a public setter is enough
+        Assert.Equal("global::NetWasm.UI.Content[]", g.Settable["Attributes"]); // from Component
+    }
+
+    [Fact]
+    public void Settable_survives_serialization_and_merging()
+    {
+        var box = Box();
+        box.Settable["Label"] = "string";
+        box.Settable["Row"] = "global::NetWasm.UI.Slot<T>?";
+
+        var read = GenericComponent.ParseAll(box.Serialize())["Box"];
+        Assert.Equal(new Dictionary<string, string> { ["Label"] = "string", ["Row"] = "global::NetWasm.UI.Slot<T>?" }, read.Settable);
+
+        // A line written before Settable existed still reads, with none.
+        Assert.Empty(GenericComponent.ParseAll("Box\tT")["Box"].Settable);
+
+        // A template and a C# part of the same class: each side's properties are kept, the first one's type wins.
+        var other = Box();
+        other.Settable["Label"] = "int";
+        other.Settable["Extra"] = "bool";
+        var merged = GenericComponent.ParseAll(box.Serialize() + "\n" + other.Serialize())["Box"];
+        Assert.Equal("string", merged.Settable["Label"]);
+        Assert.Equal("bool", merged.Settable["Extra"]);
+        Assert.Equal(3, merged.Settable.Count);
+    }
+
+    [Fact]
+    public void A_property_the_factory_cant_name_is_set_after_construction()
+    {
+        var box = Box();
+        box.Settable["Label"] = "string";
+
+        var result = TemplateCompiler.Compile("C:\\p\\Late.nwui", "<div><Box Value=\"@v\" Label=\"x\" Other=\"@o\" class=\"c\" /></div>", "App", "C:\\p\\", genericComponents: box.Serialize());
+
+        Assert.Null(result.Diagnostic?.Message);
+        var source = result.Source!.Replace("\r\n", "\n");
+        Assert.Contains("TemplateRuntime.With(", source);
+        Assert.Contains("{ Value = __nwA0, Label = __nwR0 }", source);         // what it can name goes to the factory
+        Assert.Matches(@"__nwC\.\n#line [^\n]*\n\s*Other\n", source);             // the rest after it
+        Assert.Contains("__nwC.Attributes = new global::NetWasm.UI.Content[]", source);   // Attributes isn't Settable here
     }
 
     // A component with a plain T, a Prop<T>, a Func<T, string> and a Func<T>.
@@ -213,20 +361,27 @@ public partial class TemplateTests
     private const string Tagged = "@typeparam T\n@prop T Value;\n@prop required string Label;\n<b>@Label</b>\n";
 
     [Fact]
-    public void A_required_template_prop_must_be_an_inferring_attribute()
+    public void A_required_template_prop_is_set_by_the_factory_and_must_be_given()
     {
-        // '@prop required' on a generic template: inference sets the other props after the factory's 'new', so a
-        // required one that isn't an inferring attribute must be an error at the tag, not CS9035 in generated code.
+        // '@prop required' on a generic template: the factory's object initializer sets it, whether or not its
+        // attribute infers a type argument, so a tag that gives it compiles and one that leaves it out is NWUI002
+        // at the tag, not CS9035 in generated code.
         var tagged = GenericComponent.FromTemplate(TemplateParser.Parse(Tagged), "Tagged");
         Assert.Contains("Label", tagged.Required);
         Assert.DoesNotContain("Value", tagged.Required);
+        Assert.Equal("global::NetWasm.UI.Prop<string>", tagged.Settable["Label"]);
 
         var (generator, output) = RunTagged("<div>\n  <Tagged Value=\"@n\" Label=\"x\" />\n</div>\n@code { int n; }\n");
-        var error = Assert.Single(generator, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(generator, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(output.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(output.SyntaxTrees, t => t.ToString().Contains(", Label = __nwR0 };", StringComparison.Ordinal));
+
+        var (missing, missingOutput) = RunTagged("<div>\n  <Tagged Value=\"@n\" />\n</div>\n@code { int n; }\n");
+        var error = Assert.Single(missing, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal("NWUI002", error.Id);
         Assert.Contains("required property 'Label'", error.GetMessage());
         Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);   // the <Tagged> line in Host.nwui
-        Assert.DoesNotContain(output.GetDiagnostics(), d => d.Id == "CS9035");
+        Assert.DoesNotContain(missingOutput.GetDiagnostics(), d => d.Id == "CS9035");
 
         // With explicit type arguments the same tag compiles: the object initializer sets Label.
         var (explicitGenerator, explicitOutput) = RunTagged("<div>\n  <Tagged T=\"int\" Value=\"@n\" Label=\"x\" />\n</div>\n@code { int n; }\n");
@@ -414,7 +569,10 @@ public partial class TemplateTests
     [InlineData("<div><Tup V=\"@((str, 1))\" /></div>", "__nwInfer0<string>")]
     [InlineData("<div><Init V=\"@(1)\" M=\"x\" /></div>", "__nwInfer0<int>")]           // required + init V infers; M is settable
     [InlineData("<div><p>x</p><Zero V=\"@(1)\" /></div>", "__nwInfer0<int>")]           // __nwT0 is also the static template's name
-    [InlineData("<Box Value=\"@(1)\" Label=\"r\" />", "__nwInfer0<int>")]                // the template's root
+    [InlineData("<Box Value=\"@(1)\" Label=\"r\" />", "__nwInfer0<int>")]
+    // Init-only and required properties, inferring or not, are all set in the factory's object initializer.
+    [InlineData("<div><Init V=\"@(1)\" L=\"x\" /></div>", "__nwInfer0<int>")]
+    [InlineData("<div><Init V=\"@(1)\" L=\"x\" M=\"y\" class=\"c\" /></div>", "__nwInfer0<int>")]                // the template's root
     [InlineData("<div><Box Value=\"@(1)\" class=\"c\" @onclick=\"() => {}\" /></div>", "__nwInfer0<int>")]
     public void Inferred_type_arguments_are_the_ones_an_explicit_tag_would_need(string template, string expected)
     {
@@ -496,8 +654,11 @@ public partial class TemplateTests
             new[] { "__nwInfer0<int>", "__nwInfer1<string>", "__nwInfer2<int>", "__nwInfer3<bool>", "__nwInfer4<int>", "__nwInfer5<NetWasm.UI.Reactive.Signal<int>>", "__nwInfer6<int>" },
             inferred.OrderBy(n => n, StringComparer.Ordinal));
 
-        // The nested slot's With lambda declares __nwC again, inside the outer one's: legal shadowing in C#.
-        Assert.True(Regex.Matches(source, "__nwC => ").Count >= 3);
+        // Every attribute and slot here has a type the factories can name, so all of them, the nested slots
+        // included, are arguments of the __nwInferN calls: no TemplateRuntime.With and no lambda after construction.
+        Assert.DoesNotContain("TemplateRuntime.With(", source);
+        Assert.Contains("Row = __nwR", source);
+        Assert.Contains("Note = __nwR", source);
     }
 
     [Theory]
@@ -533,7 +694,6 @@ public partial class TemplateTests
     [InlineData("<div><SlotOnly><template slot=\"Row\" context=\"r\">@r</template></SlotOnly></div>", "uses 'T'")]  // only a slot uses T
     [InlineData("<div><Box Plain=\"@new()\" /></div>", "uses 'T'")]
     [InlineData("<div><Box Plain=\"@((null))\" /></div>", "uses 'T'")]
-    [InlineData("<div><Init V=\"@(1)\" L=\"x\" /></div>", "property 'L' is init-only")]
     [InlineData("<div><Init M=\"x\" /></div>", "uses 'T'")]
     [InlineData("<div><Pair A=\"int\" First=\"@(1)\" Second=\"@str\" /></div>", "give all of its type arguments")]  // explicit mixed with inferred
     public void Template_errors_on_inferred_tags_point_at_the_tag(string template, string message)

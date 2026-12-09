@@ -62,14 +62,25 @@ internal sealed class GenericComponent
     /// <summary>The settable properties that mention a type parameter, by name.</summary>
     public Dictionary<string, InferableProp> Props { get; } = new(System.StringComparer.Ordinal);
 
-    /// <summary>C# <c>required</c> members: an inferred tag must give them all through inferring attributes.</summary>
+    /// <summary>
+    /// <c>required</c> members: an inferred tag must give them all, as attributes the generated method sets in its
+    /// object initializer (see <see cref="Settable"/>).
+    /// </summary>
     public HashSet<string> Required { get; } = new(System.StringComparer.Ordinal);
 
     /// <summary>
     /// Properties with an <c>init</c> accessor, of any type. An inferred tag can only set them in the generated
-    /// method's object initializer, so each must be one of its inferring properties (<see cref="Props"/>).
+    /// method's object initializer, so each must be inferring (<see cref="Props"/>) or have a known type (<see cref="Settable"/>).
     /// </summary>
     public HashSet<string> InitOnly { get; } = new(System.StringComparer.Ordinal);
+
+    /// <summary>
+    /// Every settable instance property whose type can be written in the parent's file, by name, with its full type
+    /// (a <c>Prop&lt;X&gt;</c> as such, unlike <see cref="Props"/>). An inferred tag passes each of its attributes and
+    /// slots to the generated method as a parameter of that type, so the method sets them all in its object
+    /// initializer, as an explicit tag does. A property missing here is set after construction instead.
+    /// </summary>
+    public Dictionary<string, string> Settable { get; } = new(System.StringComparer.Ordinal);
 
     /// <summary>One line: <c>Name\tT1\tT2</c>, then the inference data after a separator.</summary>
     public string Serialize()
@@ -89,8 +100,16 @@ internal sealed class GenericComponent
             first = false;
         }
 
-        // Added last, so that a line written without it still reads.
+        // Added last, so that a line written without them still reads.
         b.Append(Field).Append(string.Join("\t", new SortedSet<string>(InitOnly, System.StringComparer.Ordinal)));
+        b.Append(Field);
+        first = true;
+        foreach (var p in new SortedDictionary<string, string>(Settable, System.StringComparer.Ordinal))
+        {
+            b.Append(first ? string.Empty : Item.ToString()).Append(p.Key).Append(Part).Append(p.Value);
+            first = false;
+        }
+
         return b.ToString();
     }
 
@@ -156,6 +175,14 @@ internal sealed class GenericComponent
                 Props[p.Key] = p.Value;
             }
         }
+
+        foreach (var p in other.Settable)
+        {
+            if (!Settable.ContainsKey(p.Key))
+            {
+                Settable[p.Key] = p.Value;
+            }
+        }
     }
 
     private static GenericComponent Parse(string line)
@@ -188,6 +215,15 @@ internal sealed class GenericComponent
             foreach (var name in fields[5].Split(new[] { '\t' }, System.StringSplitOptions.RemoveEmptyEntries))
             {
                 g.InitOnly.Add(name);
+            }
+        }
+
+        if (fields.Length > 6)
+        {
+            foreach (var item in fields[6].Split(new[] { Item }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = item.Split(Part);
+                g.Settable[parts[0]] = parts[1];
             }
         }
 
@@ -271,6 +307,12 @@ internal sealed class GenericComponent
                 if (setter.IsInitOnly)
                 {
                     g.InitOnly.Add(p.Name);
+                }
+
+                // The most derived declaration wins, as for Props: the walk starts at the class itself.
+                if (!g.Settable.ContainsKey(p.Name))
+                {
+                    g.Settable[p.Name] = p.Type.ToDisplayString(Qualified);
                 }
 
                 if (g.Props.ContainsKey(p.Name) || !Mentions(p.Type, own))
@@ -400,13 +442,25 @@ internal sealed class GenericComponent
         }
 
         g.Constraints = constraints.ToString();
+
+        // Component's own settable property; for a C# component, FromSymbol walks the base classes instead.
+        g.Settable["Attributes"] = "global::NetWasm.UI.Content[]";
         foreach (var p in file.Props)
         {
             Add(p.Name.Code, p.Type.Code, reactive: true);
             if (p.Required)
             {
-                // Otherwise set after the factory's 'new' (CS9035 in generated code): it must be an inferring attribute.
+                // It must be set in the factory's object initializer (CS9035 in generated code otherwise).
                 g.Required.Add(p.Name.Code);
+            }
+        }
+
+        // '@event Action<T> Choose;' declares 'Action<T>? OnChoose', which a parent's @onchoose sets. Never inferred from.
+        foreach (var ev in file.Events)
+        {
+            if (Qualify(ev.Type.Code, own) is { } qualified)
+            {
+                g.Settable["On" + ev.Name.Code] = qualified.EndsWith("?", System.StringComparison.Ordinal) ? qualified : qualified + "?";
             }
         }
 
@@ -456,7 +510,18 @@ internal sealed class GenericComponent
 
         void Add(string name, string type, bool reactive)
         {
-            if (!g.Props.ContainsKey(name) && MentionsName(type, own) && Qualify(type, own) is { } qualified)
+            var qualified = Qualify(type, own);
+            if (qualified is null)
+            {
+                return;
+            }
+
+            if (!g.Settable.ContainsKey(name))
+            {
+                g.Settable[name] = reactive ? "global::NetWasm.UI.Prop<" + qualified + ">" : qualified;
+            }
+
+            if (!g.Props.ContainsKey(name) && MentionsName(type, own))
             {
                 g.Props[name] = new InferableProp(qualified, reactive);
             }

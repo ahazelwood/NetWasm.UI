@@ -34,7 +34,7 @@ public partial class PropForward : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
-        return __nwT0.Clone().With(0, global::NetWasm.UI.TemplateRuntime.With(
+        return __nwT0.Clone().With(0, 
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/PropForward.nwui"
      __nwInfer0
 #line hidden
@@ -46,16 +46,12 @@ public partial class PropForward : global::NetWasm.UI.Component
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/PropForward.nwui"
                     Level
 #line hidden
-)), __nwC => { __nwC.
-#line 4 "/_/tests/NetWasm.UI.Tests/Templates/PropForward.nwui"
-                           Label
-#line hidden
- = "f:"; })).Root;
+), "f:")).Root;
     }
 
     // Infers the type arguments of <Chosen> at line 4.
-    private static Chosen<__nwT> __nwInfer0<__nwT>(global::System.Func<__nwT> __nwA0)
-        => new Chosen<__nwT> { Value = new global::NetWasm.UI.Prop<__nwT>(__nwA0) };
+    private static Chosen<__nwT> __nwInfer0<__nwT>(global::System.Func<__nwT> __nwA0, string __nwR0)
+        => new Chosen<__nwT> { Value = new global::NetWasm.UI.Prop<__nwT>(__nwA0), Label = __nwR0 };
 
 #line default
 }

@@ -60,9 +60,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 - A generic component tag without type arguments infers them from its attributes, as C# infers a
   generic method's: `<ItemSelect Items="@fruits" @bind-Selected="picked">` is an
   `ItemSelect<Fruit>`. A `Prop<T>` given a signal or a template's own `@prop` infers `T` as the
-  value's type, as on a tag with explicit type arguments. `required` and `init`-only properties
-  must be set by inferring attributes (NWUI002 otherwise), and C# errors on the generated call
-  point at the tag. Tags with explicit type arguments generate the same code as before. See
+  value's type, as on a tag with explicit type arguments. The generated method sets the tag's
+  other attributes, events and slots in the same object initializer, so `required` and
+  `init`-only properties work as on an explicit tag, and C# errors on the generated call point at
+  the tag. Tags with explicit type arguments generate the same code as before. See
   [Type inference](docs/templates.md#type-inference) (#107).
 - Templates: `@event Action<string> Pick;` declares an event. It emits a property `OnPick`, and a
   parent sets it with `@onpick="…"` (any case). A public `On…` property of type `Action`,

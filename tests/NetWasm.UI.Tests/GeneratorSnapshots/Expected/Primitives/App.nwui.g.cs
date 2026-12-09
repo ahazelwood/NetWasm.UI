@@ -1610,7 +1610,7 @@ new SelectItem {
 #line 239 "/_/samples/Primitives/App.nwui"
                                        SizeSubmits.Value
 #line hidden
-).With(32, global::NetWasm.UI.TemplateRuntime.With(
+).With(32, 
 #line 243 "/_/samples/Primitives/App.nwui"
          __nwInfer0
 #line hidden
@@ -1630,19 +1630,7 @@ new SelectItem {
 #line 243 "/_/samples/Primitives/App.nwui"
                                                                                                                                      f => f.Name
 #line hidden
-), __nwC => { __nwC.
-#line 243 "/_/samples/Primitives/App.nwui"
-                                                           Label
-#line hidden
- = "Fruit"; __nwC.
-#line 243 "/_/samples/Primitives/App.nwui"
-                                                                         Placeholder
-#line hidden
- = "Pick a fruit"; __nwC.
-#line 244 "/_/samples/Primitives/App.nwui"
-                            Option
-#line hidden
- = new(global::NetWasm.UI.Content[] (
+, "Fruit", "Pick a fruit", new(global::NetWasm.UI.Content[] (
 #line 244 "/_/samples/Primitives/App.nwui"
                                              fruit
 #line hidden
@@ -1654,7 +1642,7 @@ new SelectItem {
 #line 244 "/_/samples/Primitives/App.nwui"
                                                                         fruit.Name
 #line hidden
-).Root }); })).Text(33, () => 
+).Root }))).Text(33, () => 
 #line 246 "/_/samples/Primitives/App.nwui"
                                          Fruit.Value?.Name ?? "none"
 #line hidden
@@ -2674,8 +2662,8 @@ new MenuItem {
     }
 
     // Infers the type arguments of <ItemSelect> at line 243.
-    private static ItemSelect<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1, global::System.Func<__nwTItem, string> __nwA2, global::System.Func<__nwTItem, string> __nwA3) where __nwTItem : notnull
-        => new ItemSelect<__nwTItem> { Items = __nwA0, Selected = __nwA1, KeyOf = __nwA2, TextOf = __nwA3 };
+    private static ItemSelect<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1, global::System.Func<__nwTItem, string> __nwA2, global::System.Func<__nwTItem, string> __nwA3, string? __nwR0, string __nwR1, global::NetWasm.UI.Slot<__nwTItem>? __nwR2) where __nwTItem : notnull
+        => new ItemSelect<__nwTItem> { Items = __nwA0, Selected = __nwA1, KeyOf = __nwA2, TextOf = __nwA3, Label = __nwR0, Placeholder = __nwR1, Option = __nwR2 };
 
 #line 471 "/_/samples/Primitives/App.nwui"
        
