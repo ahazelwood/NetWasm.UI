@@ -387,6 +387,46 @@ public partial class TemplateTests
         Assert.Equal(new[] { expected }, inferred);
     }
 
+    // Host members with nested generic and nullable types, for the theory below.
+    private const string NestedHostCode = """
+
+        @code {
+            public Signal<Dictionary<string, List<int?>>> dict = new(new());
+            public Signal<List<int?>> nlist = new(new());
+            public List<List<int>> lists = new();
+            public List<int?> plain = new();
+            public Signal<int?> sn = new(null);
+            public int? ni;
+            public string? ns;
+            public KeyValuePair<string, List<int>> kv;
+            public Signal<(int A, List<string?> B)> tup = new(default);
+        }
+        """;
+
+    [Theory]
+    // Nested generic arguments: the whole type is inferred, through a signal and through IReadOnlyList<T>.
+    [InlineData("<div><Box Value=\"@dict\" /></div>", "__nwInfer0<System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int?>>>")]
+    [InlineData("<div><PropList Items=\"@lists\" /></div>", "__nwInfer0<System.Collections.Generic.List<int>>")]
+    [InlineData("<div><Box Value=\"@(new List<Dictionary<int, string>>())\" /></div>", "__nwInfer0<System.Collections.Generic.List<System.Collections.Generic.Dictionary<int, string>>>")]
+    [InlineData("<div><Pair First=\"@kv\" Second=\"@(kv.Value)\" /></div>", "__nwInfer0<System.Collections.Generic.KeyValuePair<string, System.Collections.Generic.List<int>>, System.Collections.Generic.List<int>>")]
+    [InlineData("<div><Box Value=\"@tup\" /></div>", "__nwInfer0<(int A, System.Collections.Generic.List<string?> B)>")]
+    // Nullable arguments: a nullable value type stays nullable, in a signal, a list or a plain field.
+    [InlineData("<div><PropList Items=\"@nlist\" /></div>", "__nwInfer0<int?>")]
+    [InlineData("<div><PropList Items=\"@plain\" /></div>", "__nwInfer0<int?>")]
+    [InlineData("<div><Box Value=\"@sn\" /></div>", "__nwInfer0<int?>")]
+    [InlineData("<div><Box Value=\"@ni\" /></div>", "__nwInfer0<int?>")]
+    [InlineData("<div><Box @bind-Value=\"sn\" /></div>", "__nwInfer0<int?>")]
+    [InlineData("<div><Box Value=\"@ns\" /></div>", "__nwInfer0<string?>")]
+    [InlineData("<div><Keyed Items=\"@plain\" KeyOf=\"@(x => x ?? 0)\" /></div>", "__nwInfer0<int?, int>")]
+    public void Nested_generic_and_nullable_arguments_infer_the_whole_type(string template, string expected)
+    {
+        var (generator, errors, inferred, _) = CompileInferred(template, NestedHostCode);
+
+        Assert.Empty(generator);
+        Assert.Empty(errors);
+        Assert.Equal(new[] { expected }, inferred);
+    }
+
     [Fact]
     public void Inferred_tags_get_one_method_each_inside_blocks_slots_and_other_inferred_tags()
     {
