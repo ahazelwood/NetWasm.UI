@@ -1,0 +1,20 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The browser half of samples/Ssr: hydrates the HTML that Ssr.AspNetCore or Ssr.Wasi rendered. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <RootNamespace>Ssr.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <Content Include="wwwroot\**" CopyToPublishDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

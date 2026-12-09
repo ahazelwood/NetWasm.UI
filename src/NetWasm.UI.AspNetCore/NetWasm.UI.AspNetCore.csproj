@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\NetWasm.UI.Server\NetWasm.UI.Server.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Shared with the nwui-dev tool, so both dev servers watch and reload the same way. -->

@@ -114,7 +114,7 @@ public class AppServerFixture : IAsyncLifetime
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var a in new[] { "run", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch" })
+        foreach (var a in ServerArguments(port))
         {
             psi.ArgumentList.Add(a);
         }
@@ -138,6 +138,13 @@ public class AppServerFixture : IAsyncLifetime
         return $"http://localhost:{port}";
     }
 
+    /// <summary>The <c>dotnet</c> arguments that start the server on <paramref name="port"/>: the dev server for the sample.</summary>
+    protected virtual IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch"];
+
+    /// <summary>True for the server's output line that says it accepts requests.</summary>
+    protected virtual bool IsReadyLine(string line) => line.StartsWith("Listening:", StringComparison.Ordinal);
+
     private void OnLine(string? line, TaskCompletionSource ready)
     {
         if (line is null)
@@ -150,7 +157,7 @@ public class AppServerFixture : IAsyncLifetime
             log.AppendLine(line);
         }
 
-        if (line.StartsWith("Listening:", StringComparison.Ordinal))
+        if (IsReadyLine(line))
         {
             ready.TrySetResult();
         }
@@ -237,6 +244,30 @@ public sealed class TspServerFixture : AppServerFixture
         : base("Tsp")
     {
     }
+}
+
+/// <summary>
+/// Runs <c>samples/Ssr/Ssr.AspNetCore</c>: pages rendered to HTML by ASP.NET Core (NwUi.Server) and hydrated by the
+/// browser app.
+/// </summary>
+public sealed class SsrServerFixture : AppServerFixture
+{
+    public SsrServerFixture()
+        : base("Ssr")
+    {
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("samples", "Ssr", "Ssr.AspNetCore"), "--urls", $"http://localhost:{port}"];
+
+    protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
+}
+
+/// <summary>samples/Ssr runs its own ASP.NET Core server, apart from the dev-server samples.</summary>
+[CollectionDefinition(Name)]
+public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>
+{
+    public const string Name = "ssr";
 }
 
 [CollectionDefinition(Name)]

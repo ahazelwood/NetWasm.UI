@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- ASP.NET Core server rendering of samples/Ssr: every page is rendered to HTML on the server (MapNetWasmUI with
+       a root component) and hydrated by Ssr.Client, which is published into this app's client folder. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Ssr.AspNetCore</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <NetWasmUIClientProject>..\Ssr.Client\Ssr.Client.csproj</NetWasmUIClientProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.AspNetCore\NetWasm.UI.AspNetCore.csproj" />
+    <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+  </ItemGroup>
+  <!-- A package reference to NwUi.AspNetCore imports this file; a project reference does not. -->
+  <Import Project="..\..\..\src\NetWasm.UI.AspNetCore\build\NwUi.AspNetCore.targets" />
+</Project>

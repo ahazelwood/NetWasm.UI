@@ -1,0 +1,24 @@
+<section>
+    <h1>Quotes</h1>
+    @if (quotes.Error != null) {
+        <p class="error">Could not load: @(quotes.Error!.Message)</p>
+    } else if (quotes.Latest == null) {
+        <p id="loading">Loading…</p>
+    } else {
+        <ul id="quotes">
+            @foreach (var q in quotes.Latest ?? new string[0]) {
+                <li>@q</li>
+            }
+        </ul>
+    }
+</section>
+
+@inject IQuoteSource Source
+
+@code {
+    private Resource<string[]> quotes = null!;
+
+    // Keyed: the server writes the loaded quotes into the page, and the browser starts with them instead of fetching.
+    partial void OnInit() =>
+        quotes = Resource.Create("quotes", Source.GetQuotesAsync, QuoteStore.Serialize, QuoteStore.Deserialize);
+}
