@@ -268,6 +268,31 @@ public class TemplateNestingTests
     }
 
     [Fact]
+    public void A_native_template_counts_as_code_in_any_letter_case()
+    {
+        // HTML tag names ignore case, and the emitter builds any-case <template> content in code too.
+        AssertCompiles(Wrap("div", Repeat("<tEMPLATE><div>", MaxCode), Repeat("</div></tEMPLATE>", MaxCode)));
+
+        var text = Wrap("div", Repeat("<tEMPLATE><div>", MaxCode + 1), Repeat("</div></tEMPLATE>", MaxCode + 1));
+        AssertNestingError(text, CodeMessage, text.LastIndexOf("<tEMPLATE>", System.StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("textarea")]
+    [InlineData("title")]
+    [InlineData("script")]
+    [InlineData("style")]
+    public void Other_elements_whose_content_is_built_in_code_count_only_towards_the_total_limit(string tag)
+    {
+        // Like <template>, their children are added in code, but that code doesn't nest: the generated C# at the
+        // total limit compiles.
+        var text = Wrap("div", Repeat($"<{tag}>", MaxTotal - 2), Repeat($"</{tag}>", MaxTotal - 2)).Replace("<b>x</b>", "x");
+
+        AssertCompiles(text);
+        Assert.Empty(OnThread(1024 * 1024, () => CompileGenerated(text)));
+    }
+
+    [Fact]
     public void Blocks_under_deep_plain_markup_hit_the_total_limit()
     {
         // 250 plain elements, then blocks: the code counter is still low, the total one goes over.
@@ -278,6 +303,36 @@ public class TemplateNestingTests
 
         Assert.Equal("NWUI002", result.Diagnostic!.Id);
         Assert.Contains(TotalMessage, result.Diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("} else {")]
+    [InlineData("} else if (Flag) {")]
+    public void Else_branches_count_like_the_if_they_belong_to(string branch)
+    {
+        // Each level nests inside the else branch, not the if branch, so only the else's '{' carries the levels.
+        // (A branch can't hold just an @if, so each one sits in a <div>: 128 levels in all, well under the total limit.)
+        var open = Repeat($"<div>@if (Flag) {{\n<i>a</i>\n{branch}\n", MaxCode);
+        var close = Repeat("}\n</div>", MaxCode);
+
+        AssertCompiles(Wrap("div", open, close));
+
+        // One component under the 64 else levels is the 65th code level.
+        var text = Wrap("div", open + "<Box>", "</Box>" + close);
+        AssertNestingError(text, CodeMessage, text.IndexOf("<Box>", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_block_that_goes_over_the_total_limit_is_an_error_at_its_brace()
+    {
+        // The root plus 254 plain elements is 255 levels, so the block's '{' is level 256; one more element makes it 257.
+        var atLimit = Wrap("div", Repeat("<div>", MaxTotal - 2) + "@if (Flag) {\n", "}\n" + Repeat("</div>", MaxTotal - 2))
+            .Replace("<b>x</b>", "x");
+        AssertCompiles(atLimit);
+
+        var text = Wrap("div", Repeat("<div>", MaxTotal - 1) + "@if (Flag) {\n", "}\n" + Repeat("</div>", MaxTotal - 1))
+            .Replace("<b>x</b>", "x");
+        AssertNestingError(text, TotalMessage, text.IndexOf('{', text.IndexOf("@if", System.StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -345,6 +400,38 @@ public class TemplateNestingTests
         Assert.Null(result.Source);
         Assert.Equal("NWUI002", result.Diagnostic!.Id);
         Assert.Contains("too deeply to compile on this build host", result.Diagnostic.Message);
+    }
+
+    [Theory]
+    [InlineData("div", false)]
+    [InlineData("dynamicdiv", false)]
+    [InlineData("mixed", true)]
+    [InlineData("component", true)]
+    [InlineData("componenttext", true)]
+    public void The_emitter_checks_the_stack_too(string kind, bool code)
+    {
+        // Parsed on an ordinary stack and emitted on a small one, so only the emitter's own stack checks stand
+        // between the template and an overflow. Static markup recurses in BuildTemplate, components in EmitNode;
+        // "componenttext" has text, not an element, at the bottom, so the emitter never reaches BuildTemplate there.
+        var text = kind == "componenttext"
+            ? Nested("component", MaxCode, code).Replace("<b>x</b>", "x")
+            : Nested(kind, code ? MaxCode : MaxTotal, code);
+        var file = OnThread(1024 * 1024, () => TemplateParser.Parse(text));
+
+        var error = OnThread(192 * 1024, () =>
+        {
+            try
+            {
+                TemplateEmitter.Emit(file, text, "C:\\p\\Deep.nwui", "App", "Deep");
+                return null;
+            }
+            catch (System.InsufficientExecutionStackException ex)
+            {
+                return ex;
+            }
+        });
+
+        Assert.NotNull(error);
     }
 
     [Fact]
