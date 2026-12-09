@@ -854,11 +854,14 @@ internal sealed class TemplateEmitter
         }
     }
 
-    /// <summary>The element's <c>id</c> as written, when it is a literal; <c>null</c> otherwise.</summary>
+    /// <summary>
+    /// The element's <c>id</c> as written, when it is a literal; <c>null</c> otherwise, and for an empty or blank one,
+    /// which would give the label an empty <c>for</c>: the field keeps its own id then.
+    /// </summary>
     private string? LiteralId(TElement el)
     {
         var a = (el.Origin ?? el).Attributes.Find(x => x.Name == "id" && x.HasValue && IsLiteral(x));
-        return a is null ? null : LiteralValue(a);
+        return a is not null && LiteralValue(a) is { } id && id.Trim().Length > 0 ? id : null;
     }
 
     private static bool IsLiteral(TAttribute a)

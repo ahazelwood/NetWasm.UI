@@ -529,6 +529,24 @@ public class TypedBindTemplateTests : RendererTest
         Assert.DoesNotContain("__nwId", Compiled("<div><input id=\"@Id\" @bind=\"Email\" /></div>", On));
     }
 
+    // An empty or blank id would give the label an empty for and the error element "-error": the field keeps its own.
+    [Theory]
+    [InlineData("<div><input id=\"\" @bind=\"Email\" /></div>")]
+    [InlineData("<div><input id=\"  \" @bind=\"Email\" /></div>")]
+    [InlineData("<div>@if (A) {<input id=\"\" @bind=\"Email\" />}</div>")]
+    public void An_empty_written_id_is_not_given_to_the_field(string markup)
+    {
+        Assert.DoesNotContain("__nwId", Compiled(markup, On));
+    }
+
+    [Fact]
+    public void A_written_id_with_any_characters_is_given_to_the_field_as_written()
+    {
+        var code = Compiled("<div><input id=\"名前-😀&quot;x\" @bind=\"Email\" /></div>", On);
+
+        Assert.Contains(".Id = \"名前-😀\\\"x\";", code);
+    }
+
     // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it, without a first pass.
     private static readonly BindSettings On = new(true, false, null);
 }
