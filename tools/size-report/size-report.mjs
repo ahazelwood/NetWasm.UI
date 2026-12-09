@@ -3,9 +3,9 @@
 // usage: node tools/size-report/size-report.mjs <publish-dir> [--budget <file.json>] [--name <label>]
 //                                                [--markdown <file>] [--write-budget <file.json>]
 //
-// The budget is { "<name>": { "wasmBrotli": n, "totalBrotli": n } }: the Brotli size of the app's
-// .wasm and of all .wasm + .mjs + .js files. It fails (exit 1) when a size exceeds its budget.
-// --write-budget records the current sizes plus 5% headroom.
+// The budget is { "<name>": { "wasmRaw": n, "wasmBrotli": n, "totalRaw": n, "totalBrotli": n } }: the raw and
+// Brotli size of the app's .wasm and of all .wasm + .mjs + .js files. It fails (exit 1) when a size exceeds its budget.
+// --write-budget records the current sizes plus 1% headroom, rounded up to whole KiB.
 import { readdir, readFile, writeFile, appendFile } from "node:fs/promises";
 import { join, relative, extname } from "node:path";
 import { brotliCompressSync, gzipSync, constants } from "node:zlib";
@@ -43,7 +43,9 @@ for await (const path of files(dir)) {
 rows.sort((a, b) => b.brotli - a.brotli);
 const wasm = rows.filter(r => r.file.endsWith(".wasm"));
 const sizes = {
+  wasmRaw: wasm.reduce((s, r) => s + r.raw, 0),
   wasmBrotli: wasm.reduce((s, r) => s + r.brotli, 0),
+  totalRaw: rows.reduce((s, r) => s + r.raw, 0),
   totalBrotli: rows.reduce((s, r) => s + r.brotli, 0),
 };
 
@@ -52,7 +54,7 @@ const table = [
   "| File | Raw | gzip -9 | Brotli 11 |",
   "|---|---:|---:|---:|",
   ...rows.map(r => `| ${r.file} | ${r.raw} | ${r.gzip} | ${r.brotli} |`),
-  `| **Total** | ${rows.reduce((s, r) => s + r.raw, 0)} | ${rows.reduce((s, r) => s + r.gzip, 0)} | **${sizes.totalBrotli}** |`,
+  `| **Total** | ${sizes.totalRaw} | ${rows.reduce((s, r) => s + r.gzip, 0)} | **${sizes.totalBrotli}** |`,
   "",
 ];
 
@@ -82,7 +84,7 @@ const writeBudget = option("--write-budget");
 if (writeBudget) {
   let all = {};
   try { all = JSON.parse(await readFile(writeBudget, "utf8")); } catch { }
-  all[name] = Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, Math.ceil(v * 1.05 / 1024) * 1024]));
+  all[name] = Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, Math.ceil(v * 1.01 / 1024) * 1024]));
   await writeFile(writeBudget, JSON.stringify(all, null, 2) + "\n");
   console.log(`Wrote budget for '${name}' to ${writeBudget}.`);
 }

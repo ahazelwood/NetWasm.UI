@@ -55,15 +55,45 @@ npm test
 `llms.txt` and builds `llms-full.txt` from `README.md` and the guides in the order of
 `docs/README.md`. It needs Settings → Pages → Source = "GitHub Actions".
 
-### Size budget
+### Performance guards
 
-The `test` job fails when the Counter sample exceeds `size-budget.json`. If your change makes it
-bigger on purpose, update the budget in the same pull request and explain why:
+Speed and size come first in NetWasm.UI, and per-update costs creep in quietly: an extra DOM op
+per component, a delegate per effect run, a second flush per update. The guards below catch these
+in CI deterministically. Wall-clock benchmarks stay out of CI (they are too noisy on shared
+runners); run them by hand, see [Benchmarks](#benchmarks).
+
+When a guard fails, first check whether the extra cost is a mistake. If it is intended, update the
+expected value or budget **in the same pull request** and say why in the description.
+
+**Render ops and flushes** (`tests/NetWasm.UI.Tests/PerformanceGuardTests.cs`). Mounts and
+updates typical views against the fake DOM host and asserts the exact DOM ops per step, grouped
+and counted (for example `"InsertBefore x2"` for swapping two rows of a keyed list): a component
+mount/update with splatted attributes, a keyed list (`Each` and a template `For` with row events),
+a `When` toggle and an effect with a cleanup. Every update must also cause exactly one
+`Scheduler.Flushed` notification and at most one batch. The failure message prints the expected
+and actual ops; paste the actual string into the test if the change is intended.
+
+**Allocations** (same file). Measures managed bytes allocated per operation with
+`GC.GetAllocatedBytesForCurrentThread`, after 1,000 warm-up calls, taking the lowest of three
+rounds of 10,000 calls and rounding down to whole bytes, so JIT tiering and one-off runtime work
+aren't counted. The measured paths are a signal write that re-runs an effect, an effect run with
+a cleanup, a signal write that updates a DOM attribute, an event dispatch and a row event
+dispatch in a 100-row `For`. The DOM host is swapped for a no-op one while measuring, so only
+NetWasm.UI's own allocations count. Budgets are today's values with no slack: lower one when you
+make a path cheaper. The tests run in a non-parallel collection.
+
+**Size budget.** The `test` job publishes `samples/Counter` with `Oz` and fails when the raw or
+Brotli size of its `.wasm`, or of all its `.wasm`, `.mjs` and `.js` files together, exceeds
+[`size-budget.json`](size-budget.json). The sizes are in the job summary. The SDK is pinned in
+`global.json`, so the output is the same on every run; the budgets have about 1% headroom. To
+update them:
 
 ```powershell
 dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
 node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish --name Counter --write-budget size-budget.json
 ```
+
+`--write-budget` sets each budget to the current size plus 1%, rounded up to whole KiB.
 
 ### Generator snapshots
 
