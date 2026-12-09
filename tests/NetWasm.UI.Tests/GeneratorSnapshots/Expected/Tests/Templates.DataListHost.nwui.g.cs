@@ -53,11 +53,11 @@ new DataList<string> {
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/DataListHost.nwui"
                         Row
 #line hidden
- = new(
+ = new(global::NetWasm.UI.Content[] (
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/DataListHost.nwui"
                                       name
 #line hidden
- => new global::NetWasm.UI.Content[] { __nwT1.Clone().Text(1, () => 
+) => new global::NetWasm.UI.Content[] { __nwT1.Clone().Text(1, () => 
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/DataListHost.nwui"
                                                 name
 #line hidden

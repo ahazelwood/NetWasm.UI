@@ -116,15 +116,15 @@ new Frame {
 #line 8 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                         Actions
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(0, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(0, global::NetWasm.UI.Html.On("click", 
 #line 8 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                                                    () => Items.Value = Items.Value.Reverse().ToArray()
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root }),
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root })),
 #line 9 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(0, global::NetWasm.UI.TemplateRuntime.Rows(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(0, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 10 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                                   Items.Value
 #line hidden
@@ -184,7 +184,7 @@ new Pill<int> {
 #line 24 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
                                 Items.Value.Length
 #line hidden
-).Root }) }), (
+).Root })) }), (
 #line 26 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
             ChildContent
 #line hidden

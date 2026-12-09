@@ -63,7 +63,7 @@ new Select {
 #line 5 "/_/samples/Primitives/ItemSelect.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (5,6)-(5,18) 5 "/_/samples/Primitives/ItemSelect.nwui"
 new SelectTrigger {
 #line hidden
@@ -75,7 +75,7 @@ new SelectTrigger {
 #line 6 "/_/samples/Primitives/ItemSelect.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
 #line (6,10)-(6,20) 5 "/_/samples/Primitives/ItemSelect.nwui"
 new SelectValue {
 #line hidden
@@ -87,7 +87,7 @@ new SelectValue {
 #line 6 "/_/samples/Primitives/ItemSelect.nwui"
                                    Placeholder
 #line hidden
- } }) }, 
+ } })) }, 
 #line (8,6)-(8,18) 5 "/_/samples/Primitives/ItemSelect.nwui"
 new SelectContent {
 #line hidden
@@ -103,7 +103,7 @@ new SelectContent {
 #line 9 "/_/samples/Primitives/ItemSelect.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
 #line 9 "/_/samples/Primitives/ItemSelect.nwui"
                               Items
 #line hidden
@@ -131,11 +131,11 @@ new SelectItem {
 #line 10 "/_/samples/Primitives/ItemSelect.nwui"
                                                                        ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Render(
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Render(
 #line 10 "/_/samples/Primitives/ItemSelect.nwui"
                                                                                Option, item
 #line hidden
-) }) }.Render()) }) } }) }.Render();
+) })) }.Render()) })) } })) }.Render();
     }
 
 #line 15 "/_/samples/Primitives/ItemSelect.nwui"

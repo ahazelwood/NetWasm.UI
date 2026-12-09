@@ -37,11 +37,11 @@ new Card {
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().Text(1, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().Text(1, () => 
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                               Name
 #line hidden
-).Root, "and more" }) }).With(2, 
+).Root, "and more" })) }).With(2, 
 #line (7,6)-(7,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
 new Card {
 #line hidden
@@ -53,19 +53,19 @@ new Card {
 #line 8 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                         Header
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().Text(1, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().Text(1, () => 
 #line 8 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                                           Name
 #line hidden
-).Root }),
+).Root })),
 #line 9 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
         ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT3.Clone().With(0, global::NetWasm.UI.Html.When(() => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT3.Clone().With(0, global::NetWasm.UI.Html.When(() => 
 #line 10 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                  Open.Value
 #line hidden
-, () => __nwT4.Clone().Root)).Root }) }).With(3, 
+, () => __nwT4.Clone().Root)).Root })) }).With(3, 
 #line (15,6)-(15,9) 5 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
 new Card {
 #line hidden
@@ -89,11 +89,11 @@ new Card {
 #line 18 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT5.Clone().Text(1, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT5.Clone().Text(1, () => 
 #line 18 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"
                                       Name
 #line hidden
-).Root }) }.Render())).Root;
+).Root })) }.Render())).Root;
     }
 
 #line 23 "/_/tests/NetWasm.UI.Tests/Templates/CardHost.nwui"

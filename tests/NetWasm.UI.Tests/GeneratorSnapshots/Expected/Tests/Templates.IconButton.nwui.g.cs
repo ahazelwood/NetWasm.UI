@@ -36,7 +36,7 @@ new UiButton {
 #line 2 "/_/tests/NetWasm.UI.Tests/Templates/IconButton.nwui"
                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Root }) }.Render();
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().Root })) }.Render();
     }
 
 #line default

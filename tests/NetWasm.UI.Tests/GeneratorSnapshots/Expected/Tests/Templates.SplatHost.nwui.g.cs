@@ -32,7 +32,7 @@ new UiButton {
 #line 3 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
                                                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { "Save" }) }).With(2, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Save" })) }).With(2, 
 #line (4,6)-(4,15) 5 "/_/tests/NetWasm.UI.Tests/Templates/SplatHost.nwui"
 new IconButton {
 #line hidden

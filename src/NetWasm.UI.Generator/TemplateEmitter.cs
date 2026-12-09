@@ -1344,16 +1344,23 @@ internal sealed class TemplateEmitter
             sb.Append(any ? "," : string.Empty);
             any = true;
             User(new Directive(name, start));
+            // Slot and Slot<T> each have a Content[] and a Content constructor. A plain lambda would be bound
+            // against both, and since slots nest (a slot's content holds the next component's slot), the
+            // compiler would bind the innermost one 2^depth times: about 2x compile time per nesting level.
+            // So the lambda's delegate type is always pinned to the Content[] form.
             if (context is null)
             {
-                sb.Append(" = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] {");
+                // A cast picks the constructor at any language version.
+                sb.Append(" = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {");
             }
             else
             {
-                // Target-typed: the property's Slot<T> gives the lambda parameter its type.
-                sb.Append(" = new(");
+                // Target-typed: the property's Slot<T> gives the lambda parameter its type, which the
+                // emitter doesn't know, so it can't cast. An explicit return type (C# 10, like the
+                // file-scoped namespace above) rules out the Content constructor without binding the body.
+                sb.Append(" = new(global::NetWasm.UI.Content[] (");
                 User(context);
-                sb.Append(" => new global::NetWasm.UI.Content[] {");
+                sb.Append(") => new global::NetWasm.UI.Content[] {");
             }
 
             for (var i = 0; i < body.Count; i++)
@@ -1362,7 +1369,8 @@ internal sealed class TemplateEmitter
                 EmitNode(body[i], nodePosition: false);
             }
 
-            sb.Append(" })");
+            // Closes the array and the lambda; the plain form also closes the cast's parentheses.
+            sb.Append(context is null ? " }))" : " })");
         }
 
         sb.Append(any ? " }" : "}");

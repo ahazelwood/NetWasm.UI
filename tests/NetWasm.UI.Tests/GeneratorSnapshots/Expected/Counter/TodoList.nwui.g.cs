@@ -41,7 +41,7 @@ new Page {
 #line 2 "/_/samples/Counter/TodoList.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("submit", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("submit", 
 #line 2 "/_/samples/Counter/TodoList.nwui"
                      Add
 #line hidden
@@ -89,7 +89,7 @@ new Page {
 #line 15 "/_/samples/Counter/TodoList.nwui"
                                       ClearDone
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root }) }.Render();
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root })) }.Render();
     }
 
 #line 18 "/_/samples/Counter/TodoList.nwui"

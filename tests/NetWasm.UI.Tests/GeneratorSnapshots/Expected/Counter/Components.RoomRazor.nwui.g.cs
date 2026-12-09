@@ -34,15 +34,15 @@ new Panel {
 #line 3 "/_/samples/Counter/Components/RoomRazor.nwui"
                     Actions
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("click", 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("click", 
 #line 4 "/_/samples/Counter/Components/RoomRazor.nwui"
                                         Reset
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root }),
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Root })),
 #line 6 "/_/samples/Counter/Components/RoomRazor.nwui"
     ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(1, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(1, 
 #line (7,10)-(7,16) 5 "/_/samples/Counter/Components/RoomRazor.nwui"
 new Stepper {
 #line hidden
@@ -150,7 +150,7 @@ new Stepper {
 #line 15 "/_/samples/Counter/Components/RoomRazor.nwui"
                                                                   ExtrasTotal()
 #line hidden
-).Root }) }.Render();
+).Root })) }.Render();
     }
 
 #line 19 "/_/samples/Counter/Components/RoomRazor.nwui"
