@@ -70,11 +70,16 @@ public sealed class DropZone : Component
         string State() => over.Value && !Disabled.Value ? "over" : "idle";
 
         // Every way in ends here: a disabled zone ignores the files, and a batch over the limit is cut to it. Returns
-        // whether OnTooMany ran.
+        // whether OnTooMany ran. Files the zone doesn't pass on are released at once, not when the zone goes away.
         bool Take(IReadOnlyList<BrowserFile> files)
         {
             if (Disabled.Value || files.Count == 0)
             {
+                for (var i = 0; i < files.Count; i++)
+                {
+                    files[i].Release();
+                }
+
                 return false;
             }
 
@@ -83,9 +88,16 @@ public sealed class DropZone : Component
             if (files.Count > max)
             {
                 var first = new BrowserFile[max];
-                for (var i = 0; i < max; i++)
+                for (var i = 0; i < files.Count; i++)
                 {
-                    first[i] = files[i];
+                    if (i < max)
+                    {
+                        first[i] = files[i];
+                    }
+                    else
+                    {
+                        files[i].Release();
+                    }
                 }
 
                 files = first;

@@ -611,6 +611,43 @@ public class FileBindingTests : RendererTest
     }
 
     [Fact]
+    public void A_DropZone_releases_the_files_it_does_not_pass_on_and_keeps_the_rest()
+    {
+        var disabled = new Signal<bool>(true);
+        var taken = new List<BrowserFile>();
+        var show = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => new DropZone
+        {
+            AllowPaste = true,
+            MaxFiles = 2,
+            Disabled = new Prop<bool>(() => disabled.Value),
+            OnFiles = taken.AddRange,
+            Attributes = [Attr("data-testid", "zone")],
+        }.Render()))), "#app");
+        FakeDomHost.FakeNode Zone() => Dom.Query("div", n => n.Attributes.TryGetValue("data-testid", out var id) && id == "zone")!;
+
+        // Disabled: a dropped or pasted file is let go at once.
+        Fire(Zone(), new DomEvent("drop") { Files = new[] { File(51, "a", 1) } });
+        Fire(Zone(), new DomEvent("paste") { Files = new[] { File(52, "shot.png", 1) } });
+        Assert.Equal(new[] { 51, 52 }, Dom.ReleasedFiles);
+
+        // Over the limit: the extra files go, the files passed on stay until the app or the zone's scope lets them go.
+        disabled.Value = false;
+        Fire(Zone(), new DomEvent("drop") { Files = new[] { File(53, "b", 1), File(54, "c", 1), File(55, "d", 1), File(56, "e", 1) } });
+        Assert.Equal(new[] { 53, 54 }, taken.Select(f => f.Id));
+        Assert.Equal(new[] { 51, 52, 55, 56 }, Dom.ReleasedFiles);
+
+        // An empty drop or paste releases nothing and passes nothing on.
+        Fire(Zone(), new DomEvent("drop") { Files = Array.Empty<BrowserFile>() });
+        Fire(Zone(), new DomEvent("paste"));
+        Assert.Equal(2, taken.Count);
+        Assert.Equal(4, Dom.ReleasedFiles.Count);
+
+        show.Value = false;
+        Assert.Equal(new[] { 51, 52, 53, 54, 55, 56 }, Dom.ReleasedFiles.OrderBy(id => id));
+    }
+
+    [Fact]
     public void A_DropZone_in_a_template_takes_its_props_and_slots()
     {
         var view = new FileDrop();
