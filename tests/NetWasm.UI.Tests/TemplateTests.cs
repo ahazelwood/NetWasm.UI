@@ -666,6 +666,11 @@ public partial class TemplateTests : RendererTest
     [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"><Lister><template slot=\"Row\" context=\"q\"><b>@(r + q)</b></template></Lister></template></Lister>")]
     [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\"></template></Lister>")]
     [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"@class\"><b>@(@class)</b></template></Lister>")]
+    // Control flow inside slots, slots inside control flow, a non-ASCII context name and empty slot bodies.
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"r\">@if (r > 0) {<Box><b>@r</b></Box>} else {<i>none</i>}</template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Box>@foreach (var n in new[] { 1, 2 }) {<Lister><template slot=\"Row\" context=\"r\"><b>@(r + n)</b></template></Lister>}</Box>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Lister><template slot=\"Row\" context=\"größe\"><b>@(größe)</b></template></Lister>")]
+    [InlineData("public Slot<int>? Row { get; set; }", "<Box></Box><Box> </Box><Lister><template slot=\"Row\" context=\"r\"> </template></Lister>")]
     public void Context_slots_compile_against_every_slot_property_shape(string rowProperty, string markup)
     {
         // A component whose slot property is a custom class with only the Content[] constructor.
