@@ -294,4 +294,16 @@ public class ContextAfterBuildTests : RendererTest
 
         Assert.Equal("<div><span>o2</span><span>fixed</span></div>", Dom.Html);
     }
+
+    [Fact]
+    public void Provide_with_a_null_signal_throws()
+    {
+        var error = Assert.Throws<ArgumentNullException>(() => App.Mount(new Lambda(() =>
+        {
+            User.Provide((IReadOnlySignal<string>)null!);
+            return Div();
+        }), "#app"));
+
+        Assert.Equal("value", error.ParamName);
+    }
 }

@@ -208,4 +208,25 @@ public class DynamicComponentLifecycleTests : RendererTest
             App.OnError = null;
         }
     }
+
+    // A component that puts its Attributes on its root element.
+    private sealed class Splatted : Component
+    {
+        protected override Node Build() => El("p", Attributes);
+    }
+
+    [Fact]
+    public void Attributes_the_factory_sets_come_first_and_the_tags_win()
+    {
+        App.Mount(new Lambda(() => Div(DynamicComponent(
+            () => () => new Splatted { Attributes = new Content[] { Class("own"), Attr("title", "own"), Attr("data-own", "1") } },
+            Attr("title", "given"),
+            Attr("data-given", "1")))), "#app");
+
+        var p = Dom.Query("p")!;
+        Assert.Equal("own", p.Attributes["class"]);
+        Assert.Equal("given", p.Attributes["title"]);   // set by both: the tag's comes last
+        Assert.Equal("1", p.Attributes["data-own"]);
+        Assert.Equal("1", p.Attributes["data-given"]);
+    }
 }
