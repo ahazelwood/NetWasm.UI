@@ -20,8 +20,30 @@ habits do not apply.
   `System.Text.Json` and LINQ are built in; do not add `NetWasm.System.*` packages.
 - Packages are `NwUi.*`; namespaces are `NetWasm.UI.*`.
 
+<!--#if (ssr) -->
+## Server rendering
+
+- The pages, `AppRoot` and the API types live in `NetWasmApp.Shared`. The server renders every page
+  per request (`NetWasm.UI.Server`), and the client hydrates it: both must render the same markup.
+- Data a page shows on the first render comes from a keyed `Resource.Create("key", fetch,
+  serialize, deserialize)`: the server sends it with the page, and the browser starts with it.
+- Services differ per side: the server registers `WeatherStore`, the client `HttpWeatherApi`. Code
+  that only works in the browser (JS interop, `localStorage`) belongs in effects or event handlers.
+
+<!--#endif -->
 ## Commands
 
+<!--#if (aspnetcore) -->
 - `dotnet watch --project NetWasmApp.Server --no-hot-reload`: run the server and client with live
   reload.
+<!--#if (ssr) -->
+- `dotnet publish NetWasmApp.Server -c Release`: publish the server with the client.
+<!--#else -->
 - `dotnet publish NetWasmApp.Server -c Release`: publish the server with the prerendered client.
+<!--#endif -->
+<!--#else -->
+- `dotnet publish NetWasmApp.Server -c Release -o publish`, then
+  `wasmtime serve -Sp3 -Scli --addr 127.0.0.1:5180 publish/NetWasmApp.Server.wasm`: build the server
+  component with the client embedded, and run it. There is no live reload: publish again after a
+  change. Install wasmtime from https://wasmtime.dev.
+<!--#endif -->

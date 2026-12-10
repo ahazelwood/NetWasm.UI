@@ -68,7 +68,8 @@ using static NetWasm.UI.Html;
 | `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
 | `@ref="field"` | assigns the `Element` (or component) to a generated field |
 | `@if (c) { … } else if (c2) { … } else { … }` | `When(...)`; a chain shares one memoized selector |
-| `@if (c) animate-exit { … }`, `@foreach (…) animate-exit { … }` | `.AnimateExit()`: removed content keeps `data-state="closed"` until its CSS animation ends; see [Exit animations](components.md#exit-animations) |
+| `@switch (x) { case 1: <p>…</p> case 2 or 3: <p>…</p> default: <p>…</p> }` | the same selector as an `@if` chain, with C# `case` labels; see [`@switch`](#switch) |
+| `@if (c) animate-exit { … }`, `@foreach (…) animate-exit { … }`, `@switch (…) animate-exit { … }` | `.AnimateExit()`: removed content keeps `data-state="closed"` until its CSS animation ends; see [Exit animations](components.md#exit-animations) |
 | `@foreach (var x in items) { <li @key="x.Id">…</li> }` | a keyed list (see [Rows of an `@foreach`](#rows-of-an-foreach)); `items` may be a list expression or an `IReadOnlySignal<IReadOnlyList<T>>`; without `@key` the item itself is the key |
 | `<Badge Label="hi" Count="@n" />` | `new Badge { Label = "hi", Count = n }` (an uppercase tag is a component; constructor parameters are filled with `Inject<T>()`, see [constructor injection](services.md#constructor-injection)). A component is never a void element, so `<Input>` or `<Br>` needs `/>` or a closing tag; write the HTML element in lower case. Tag names are case-sensitive, so `<p>` is closed by `</p>`, not `</P>` |
 | `<Button Variant="ghost" class="w-4" aria-label="Save" @onclick="Save" />` | lowercase or dashed names and `@on…` handlers on a component tag go to `Attributes`; see [Attribute splatting](#attribute-splatting) |
@@ -97,10 +98,11 @@ using static NetWasm.UI.Html;
   [Reactive properties](reactivity.md#reactive-properties).
 - Whitespace follows JSX: text on one line is kept, multi-line text is trimmed per line and joined
   with single spaces, and whitespace-only lines disappear.
-- Each template, `@if`/`else` block and `@foreach` body must have exactly one root node. `@if` and
-  `@foreach` must sit inside an element.
+- Each template, `@if`/`else` block, `@switch` case and `@foreach` body must have exactly one root
+  node. `@if`, `@switch` and `@foreach` must sit inside an element.
 - Spaces right inside a block's braces aren't content, so `@if (open) { <span>Open</span> }` and
-  `@render(Header) { <h3>Untitled</h3> }` work on one line.
+  `@render(Header) { <h3>Untitled</h3> }` work on one line. An empty `@if`/`else` block
+  (`@if (busy) { } else { <b>ready</b> }`) or `@foreach` body renders nothing.
 - Literal attribute values are strings, so pass other types as code: `Step="@(2)"`, `Max="@max"`.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
@@ -390,6 +392,68 @@ Together they let a list, table or select leave the item markup to the parent:
 `samples/Primitives` builds a dialog, popover, tabs, select and data table this way; see
 [Building component libraries](components.md#building-component-libraries).
 
+## `@switch`
+
+```razor
+<div>
+    @switch (status.Value) {
+        case Status.Draft:
+            <span class="badge">Draft</span>
+        case Status.Review or Status.Approved:
+            <span class="badge info">In review</span>
+        case Status.Failed when retries.Value > 3:
+            <span class="badge error">Failed</span>
+        default:
+            <span class="badge">@status</span>
+    }
+</div>
+```
+
+- Labels are C#: constants, `or`/`and`/`not`, relational and type patterns, `when` clauses.
+  Labels in a row share the body after them. Spaces or tabs may come before the colon
+  (`case 1    :`, `default :`), so labels can be lined up in a column.
+- Each case has one root node, or none: an empty case (`case 0: break;`, or a label right
+  before the `}`) renders nothing. There is no fall-through, so `break;` is optional (accepted
+  for Razor habits), and labels in a row share the next body rather than an empty one.
+- Comments (`@* … *@`, `<!-- … -->`) can go anywhere between labels and cases.
+
+### Text bodies
+
+A case body can be plain text: `<p>@switch (n) { case 1: One case 2: Two default: Many }</p>`, on
+one line or several. Prose may contain the words of a label, so where a label stands decides
+whether it is one:
+
+- At the start of a body, right after markup, or first on a new line after text, a complete
+  label starts the next case: `case`, a C# pattern and `:`, or `default:`.
+- In the middle of a line of text (or after an `@expression`), `case …:` starts the next case only
+  when its pattern looks like code: a literal (`2`, `"a"`, `'c'`, `true`, `null`), a dotted or
+  generic name (`Color.Red`, `global::X`), a relational, parenthesised, property or list pattern
+  (`> 5`, `(A)`, `{ Length: 2 }`, `[1, ..]`), `var`, or a `when` clause. `not`, `and` and `or`
+  count only with such a part (`not null`, `> 0 and < 10`, `1 or 2`). Plain words, also joined by
+  `not`/`and`/`or`, are prose, so "In case of doubt: call us.", "That case closed: done.", "just
+  in case you or I: …" and "showcase:" stay text.
+- A `default:` in the middle of a line is the default label when the switch has no `default` in
+  one of the positions above, and of several such, only the last one is: `case 1: A default: B
+  default: C` shows "A default: B" for 1 and "C" otherwise. With a `default:` on a line of its
+  own, "the default: blue" in a body is text.
+- `break;` after text ends the case only when the switch's `}` or a label follows it, so "take a
+  break; then go" is text.
+- `@case` and `@default` are always labels. For text that would be read as a label ("see case 2:
+  details" in the middle of a line is one), put the text in an element
+  (`<span>see case 2: details</span>`) or write the whole body as code
+  (`@("see case 2: details")`). Text mixed with `@(…)` doesn't work here, because a case has one
+  root node.
+
+### Behaviour
+
+- It compiles to the selector an `@if … else if` chain uses: the switch runs once per change of
+  what it reads, and the shown case is only rebuilt when another case is selected. A value that
+  changes within the same case keeps the case, so read changing data inside it reactively.
+- A pattern variable (`case Circle c:`) is bound when its case is built; if the value later
+  changes to another `Circle`, `c` still holds the first one. Use it for data that's fixed while
+  the case is shown, such as a row's item.
+- A value that matches no case shows nothing.
+
 ## Dynamic components
 
 `<DynamicComponent>` shows a component chosen at run time (Vue's `<component :is>`):
@@ -420,7 +484,7 @@ Template errors are reported with the position in the `.nwui` file:
 | Code | Meaning |
 |---|---|
 | `NWUI001` | syntax error |
-| `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks, components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
+| `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
 | `NWUI003` | unsupported construct |
 | `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
 
@@ -453,5 +517,4 @@ and point at the `.nwui` line.
 
 ## Not supported yet
 
-- Control flow other than `@if`/`@foreach` (no `@switch`).
 - Type inference for generic components: pass each type argument (`TItem="Fruit"`).

@@ -8,6 +8,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- NwUi.Primitives: `ComboboxGroup` and `ComboboxGroupLabel` show combobox options under a heading
+  (`role="group"` labelled by its label). A group is hidden while none of its options are built, so
+  a filter can leave the groups in place; the keys move across groups. A combobox without groups
+  pays nothing for them (#94).
 - NwUi.Primitives: `FocusScope.ReturnFocus` (`Func<Element?>`) names the element to give focus back
   to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
   button, so a scope opened by a click lost focus on close there. It wins over the element focused
@@ -23,6 +27,36 @@ See [Compatibility and versioning](docs/compatibility.md).
   passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
   `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
   own. See [Fallback content](docs/templates.md#fallback-content).
+- Templates: `@switch (x) { case …: … default: … }` with C# `case` patterns, `when` clauses and
+  stacked labels; a case body is markup, text or a component, and `break;` is optional (#103).
+  `@if`, `else`, `@foreach` and `@switch` blocks can be written on one line
+  (`<p>@if (a) { <b>yes</b> } else { no }</p>`).
+- Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md):
+  - New package NwUi.Server: `ServerRenderer.RenderAsync` renders a root to HTML on the server,
+    for `net10.0` (ASP.NET Core) and `net10.0-netwasm` (a wasi:http component). It waits for
+    pending resource loads and returns the transferred state with the HTML.
+  - NwUi.AspNetCore: `MapNetWasmUI(() => new AppRoot())` renders every page request into
+    `index.html`.
+  - Core: `Resource.Create(key, ...)` stores its value in `TransferState` on the server and reads it
+    on the client instead of loading again. `OnMount` and timers do not run on the server.
+  - NwUi.Browser: a `data-nwui-hydrate` mount target is hydrated. The client adopts the server's
+    nodes and attaches its listeners instead of replacing the page. The hydration code is a separate
+    script that only server-rendered pages (inline) and hydrated prerendered pages
+    (`nwui.hydrate.js`) include, so other apps do not grow.
+  - `ServerRenderOptions.Timeout` (default 2 s) and `QueueTimeout` (default 1 s): a request that
+    waits longer than `QueueTimeout` for another render is not rendered (`Rendered` is false), and
+    `InjectIntoPage` returns the plain client page.
+  - Publish-time prerendering (`NetWasmUIPrerender`) can be hydrated too: with
+    `<NetWasmUIHydrate>true</NetWasmUIHydrate>` the app adopts the prerendered nodes instead of
+    replacing them, so focus and typed text survive startup. It writes `nwui.hydrate.js` (about
+    1 KB Brotli) next to the pages. Off by default: prerendered apps load nothing more.
+  - NwUi.Server: `NetWasmUIClientProject` in a NetWasm server publishes the client and embeds its
+    files in the component, as resources named `client/<path>`.
+  - samples/Ssr: one app served by ASP.NET Core and by a NetWasm wasi:http server
+    (`wasmtime serve`), with E2E tests against both.
+  - Template: `dotnet new netwasm-ui-hosted --ssr` renders every page on the server and hydrates
+    it, with the pages in the Shared project. `--server netwasm` creates a NetWasm wasi:http server
+    instead of ASP.NET Core, with or without `--ssr`.
 - `NWUI005` explains a capitalized tag that names no component, next to the C# error at the tag:
   `<Div>` says to write `<div>` (`<LinearGradient>`: `<linearGradient>`), `<Navlink>` suggests
   `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
@@ -62,6 +96,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   its `Content[]` return type, so a custom property type whose constructor takes, for example,
   `Func<T, IEnumerable<Content>>` no longer compiles (CS8934); make the property a `Slot<T>` or add
   a `Func<T, Content[]>` constructor. Slots without a context are unchanged.
+- Templates: a whitespace-only `@if`, `else` or `@foreach` body (`{ }`) renders nothing; it rendered
+  a single space before.
 
 ### Fixed
 
@@ -98,9 +134,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 - A template nested about 1,100 levels deep overflowed the stack and took the compiler down. The
   generator now limits nesting and reports `NWUI002` at the element or block that goes over, with
   "split it into components":
-  - `@if`/`else`/`@foreach` blocks, components and `<template>` (slots included) may nest 64 levels
-    deep: `Blocks and components are nested more than 64 levels deep (counting @if, @foreach,
-    components and <template>); split it into components.` Deeper nesting already failed in the C#
+  - `@if`/`else`/`@foreach`/`@switch` blocks, components and `<template>` (slots included) may nest
+    64 levels deep: `Blocks and components are nested more than 64 levels deep (counting @if,
+    @foreach, @switch, components and <template>); split it into components.` Deeper nesting already failed in the C#
     compiler (CS8078, or a stack overflow from about 170 `@if` blocks).
   - Everything, plain HTML and SVG elements included, may nest 256 levels deep: `Markup is nested
     more than 256 levels deep; split it into components.` Pasted HTML and exported SVG with deeply

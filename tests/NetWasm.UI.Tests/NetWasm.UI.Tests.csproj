@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" SetTargetFramework="TargetFramework=net10.0" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Testing\NetWasm.UI.Testing.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" SetTargetFramework="TargetFramework=net10.0" />
     <!-- netstandard2.1 component libraries (headless + theme), tested here as a library's own tests would. -->
     <ProjectReference Include="..\..\src\NetWasm.UI.Primitives\NetWasm.UI.Primitives.csproj" />
     <ProjectReference Include="..\..\samples\Primitives.Theme\Primitives.Theme.csproj" />

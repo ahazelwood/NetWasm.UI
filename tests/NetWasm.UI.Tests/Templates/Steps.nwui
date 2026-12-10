@@ -1,0 +1,31 @@
+@* @switch: stacked labels, patterns with 'when', a default, Razor's optional 'break;', and a switch in each row of a list. *@
+<div>
+    @switch (Step.Value) {
+        case 0:
+            <p class="first">first</p>
+        case 1:
+        case 2:
+            <p class="middle">middle @Step</p>
+            break;
+        case > 2 and < 9 when Loud.Value:
+            <p class="loud">loud</p>
+        default:
+            <p class="other">other</p>
+    }
+    <ul>
+        @foreach (var shape in Shapes) {
+            <li>
+                @switch (shape) {
+                    case StepCircle c: <b>circle @c.R</b>
+                    case StepSquare: <i>square</i>
+                }
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    public Signal<int> Step { get; } = new(0);
+    public Signal<bool> Loud { get; } = new(false);
+    public IReadOnlyList<object> Shapes { get; set; } = new object[] { new StepCircle(2), new StepSquare(), "neither" };
+}

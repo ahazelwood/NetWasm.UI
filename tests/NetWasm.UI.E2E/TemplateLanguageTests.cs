@@ -1,10 +1,11 @@
+using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
 /// <summary>
-/// Runtime template features in a real browser (the Template language section of samples/Primitives):
-/// &lt;DynamicComponent&gt; with delegate equality compiled by NetWasm, and Use in an event handler.
+/// Template language features in a real browser (the Template language section of samples/Primitives):
+/// @switch, &lt;DynamicComponent&gt; with delegate equality compiled by NetWasm, and Use in an event handler.
 /// </summary>
 [Collection(AppCollection.Name)]
 public sealed class TemplateLanguageTests : PageTest
@@ -17,6 +18,22 @@ public sealed class TemplateLanguageTests : PageTest
     {
         await Page.GotoAsync("/");
         await Page.Locator("#template-body").WaitForAsync();
+    }
+
+    [Fact]
+    public async Task Switch_shows_one_case_at_a_time()
+    {
+        await OpenAsync();
+        var shown = Page.Locator("#tpl-switch");
+        await Expect(shown).ToHaveTextAsync("zero");
+
+        await Page.ClickAsync("#tpl-next");
+        await Expect(shown).ToHaveTextAsync("one or two (1)");
+        await Page.ClickAsync("#tpl-next");
+        await Expect(shown).ToHaveTextAsync("one or two (2)");
+        await Page.ClickAsync("#tpl-next");
+        await Expect(shown).ToHaveTextAsync("other");
+        await Expect(shown.Locator("span")).ToHaveCountAsync(1);
     }
 
     [Fact]

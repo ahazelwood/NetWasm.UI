@@ -1,11 +1,21 @@
+#if (ssr)
+using NetWasmApp.Shared.Pages;
+#else
 using NetWasmApp.Client.Pages;
+#endif
 using NetWasm.UI;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
 
+#if (ssr)
+namespace NetWasmApp.Shared;
+
+/// <summary>The layout: header with navigation, routes and footer. The server renders it, and the client hydrates it.</summary>
+#else
 namespace NetWasmApp.Client;
 
 /// <summary>The layout: header with navigation, routes and footer.</summary>
+#endif
 public sealed class AppRoot : Component
 {
     protected override Node Build() =>
@@ -33,7 +43,11 @@ public sealed class AppRoot : Component
                 Class("site-footer"),
                 Div(
                     Class("container footer-inner"),
+#if (ssr)
+                    P("Rendered by ASP.NET Core, then hydrated by a NetWasm.UI client on the same origin."),
+#else
                     P("A NetWasm.UI client hosted by ASP.NET Core on the same origin."),
+#endif
                     P(
                         Class("footer-links"),
                         A(Href("https://github.com/matengo/NetWasm.UI"), "NetWasm.UI")))));

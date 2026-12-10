@@ -2,11 +2,11 @@
 //
 // Runs the published app in Node against an in-memory DOM: the bundled "nwui.dom" module picks up
 // globalThis.__nwuiPrerenderHost, records the render batches, and the mounted tree is serialized into the
-// mount element of the page. The browser shows that HTML at once; when the Wasm app starts it replaces it
-// (dom.mjs clears a mount target marked data-nwui-prerender).
+// mount element of the page. The browser shows that HTML at once; when the Wasm app starts it replaces it, or with
+// --hydrate hydrates it (nwui.hydrate.js adopts the nodes of the mount target, and replaces those that differ).
 //
 //   node prerender.mjs --dir <publish dir> --module browser/App.mjs --html index.html
-//                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html]
+//                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html] [--hydrate]
 //
 // Each route renders in its own Node process (a Wasm instance and its static state serve one route).
 
@@ -34,6 +34,12 @@ function parseArgs(argv) {
 
 const START = "<!--nwui:prerender-->";
 const END = "<!--/nwui:prerender-->";
+// With --hydrate, the hydration script the page gets with its content (see hydrate.js), between these markers. It is
+// written next to the page as a file, not inline, so a strict Content Security Policy ('self') allows it. Without it,
+// the app replaces the prerendered content, and the page loads nothing more.
+const HYDRATE_FILE = "nwui.hydrate.js";
+const HYDRATE_START = "<!--nwui:hydrate-->";
+const HYDRATE_END = "<!--/nwui:hydrate-->";
 
 function main(a) {
   const dir = resolve(a.dir ?? ".");
@@ -60,6 +66,9 @@ function main(a) {
 
   if (a.shell && a.shell !== true) writeFileSync(resolve(dir, a.shell), shell);
 
+  // A file from an earlier publish with --hydrate.
+  if (!a.hydrate) rmSync(resolve(dir, HYDRATE_FILE), { force: true });
+
   const work = mkdtempSync(join(tmpdir(), "nwui-prerender-"));
   try {
     for (const route of routes) {
@@ -79,7 +88,7 @@ function main(a) {
         continue;
       }
 
-      const html = inject(shell, r);
+      const html = inject(shell, r, a.hydrate ? base : null);
       if (html === null) {
         warn(`mount target '${r.selector}' not found in ${htmlPath} (only an empty element selected by #id is supported).`);
         continue;
@@ -88,6 +97,7 @@ function main(a) {
       const out = resolve(dir, route.output || defaultOutput(route.path, a.html ?? "index.html"));
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, html);
+      if (a.hydrate) writeFileSync(resolve(dir, HYDRATE_FILE), hydrateScript());
       console.log(`NetWasm.UI prerender: ${route.path} -> ${out} (${Buffer.byteLength(r.html)} bytes)`);
     }
   } finally {
@@ -105,10 +115,11 @@ function warn(message) {
 function strip(html) {
   return html
     .replace(/<!--nwui:prerender-->[\s\S]*?<!--\/nwui:prerender-->/g, "")
+    .replace(/<!--nwui:hydrate-->[\s\S]*?<!--\/nwui:hydrate-->/g, "")
     .replace(/\sdata-nwui-prerender(="[^"]*")?/g, "");
 }
 
-function inject(shell, r) {
+function inject(shell, r, base) {
   const m = /^#([\w-]+)$/.exec(r.selector);
   if (!m) return null;
   const open = new RegExp(`<([a-zA-Z][\\w-]*)((?:\\s[^>]*?)?\\sid=(["']?)${m[1]}\\3(?:[\\s/][^>]*)?)>(\\s*)</\\1>`);
@@ -119,7 +130,19 @@ function inject(shell, r) {
     + `<${tag}${attrs} data-nwui-prerender>${START}${r.html}${END}</${tag}>`
     + shell.slice(found.index + all.length);
   if (r.title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeText(r.title)}</title>`);
-  return html;
+  if (base === null) return html;
+  // A classic script before </body>: it runs before the app's module scripts, which are deferred.
+  const script = `${HYDRATE_START}<script src="${base}/${HYDRATE_FILE}"></script>${HYDRATE_END}`;
+  const body = html.toLowerCase().lastIndexOf("</body");
+  return body < 0 ? html + script : html.slice(0, body) + script + html.slice(body);
+}
+
+// hydrate.js (next to this file) without its comment lines and indentation, as NwUi.Server inlines it.
+let hydrateSource = null;
+function hydrateScript() {
+  hydrateSource ??= readFileSync(join(dirname(fileURLToPath(import.meta.url)), "hydrate.js"), "utf8")
+    .split("\n").map(l => l.trim()).filter(l => l !== "" && !l.startsWith("//")).join("\n");
+  return hydrateSource;
 }
 
 // "/" -> index.html, "/about" -> about.html, "/docs/intro" -> docs/intro.html: hosts such as GitHub Pages,
@@ -546,7 +569,18 @@ function serialize(n) {
   }
   s += ">";
   if (VOID.has(n.tag)) return s;
-  for (const c of n.children) s += serialize(c);
+  // As NwUi.Server's HtmlNode: the HTML parser joins adjacent text and drops empty text, so a <!--nw--> keeps the
+  // nodes apart for hydration (dom.mjs). <pre>, <textarea> and <listing> drop one leading newline.
+  const rawText = RAW_TEXT.has(n.tag) || n.tag === "textarea" || n.tag === "title";
+  const dropsNewline = n.tag === "pre" || n.tag === "textarea" || n.tag === "listing";
+  for (let i = 0; i < n.children.length; i++) {
+    const c = n.children[i];
+    if (c.type === 3) {
+      if (i === 0 && dropsNewline && c.data.startsWith("\n")) s += "\n";
+      if (!rawText && (c.data === "" || (i > 0 && n.children[i - 1].type === 3))) s += "<!--nw-->";
+    }
+    s += serialize(c);
+  }
   return s + `</${n.tag}>`;
 }
 

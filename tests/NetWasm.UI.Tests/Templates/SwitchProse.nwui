@@ -1,0 +1,36 @@
+@* @switch text bodies: prose that looks like a label stays text, the rules for 'default:', labels lined up in columns, and the escapes. *@
+<div>
+    <p class="doubt">@switch (N.Value) { case 1: In case of doubt: call us. case 2: That case closed: done. @default: showcase: yes }</p>
+    <p class="see">@switch (N.Value) { case 1: see case 2: details }</p>
+    <p class="escaped">@switch (N.Value) { case 1: <span>see case 2: details</span> case 2: @("see case 2: details") }</p>
+    <p class="other">@switch (N.Value) { case 1: One default: Other }</p>
+    <p class="last">@switch (N.Value) { case 1: A default: B default: C }</p>
+    <p class="firm">
+        @switch (N.Value) {
+            case 1:
+                the default: blue
+            default:
+                <b>firm</b>
+        }
+    </p>
+    <p class="spaced">@switch (N.Value) { case 1 : A case 2 : B default : C }</p>
+    <p class="aligned">
+        @switch (N.Value) {
+            case 1             : One
+            case 2	           : <b>two</b>
+            case int n when n > 8	:
+                <i>big @n</i>
+            default	   :	Some
+        }
+    </p>
+    <p class="glued">@switch (N.Value) { case 1: <b>one</b>@* c *@case 2: <i>two</i> }</p>
+    <p class="literal">@switch (N.Value) { case 1: "); throw null; // */ #line 1 \ &lt;b&gt; }</p>
+    <p class="emptycase">@switch (N.Value) { case 1: break; case 2: case 3: <b>two</b> case 4: }</p>
+    <p class="emptydefault">@switch (N.Value) { case 1: <b>one</b> default: }</p>
+    <ul class="none">@foreach (var x in Items) { }</ul>
+</div>
+
+@code {
+    public Signal<int> N { get; } = new(1);
+    public List<int> Items { get; } = new() { 1, 2 };
+}

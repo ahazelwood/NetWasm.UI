@@ -1,0 +1,31 @@
+@* @switch forms from the review of the first version: text case bodies, one-line 'break;', comments between labels, and an empty '@if' block. *@
+<div>
+    <p class="text">@switch (N.Value) { case 1: One case 2: Two @case 3: Three default: Many }</p>
+    <p class="lines">
+        @switch (N.Value) {
+            case 1:
+                One
+            case 2:
+                Two
+        }
+    </p>
+    <p class="break">@switch (N.Value) { case 1: <b>one</b> break; case 2: <i>two</i> break; }</p>
+    <p class="comments">
+        @switch (N.Value) {
+            @* before the first label *@
+            <!-- and an HTML one -->
+            case 1: @* between stacked labels *@ case 2:
+                <b>small</b>
+            @* between cases *@
+            default:
+                <i>big</i>
+        }
+    </p>
+    <p class="prose">@switch (N.Value) { case 1: just in case you wonder case 2: take a break; then go }</p>
+    <p class="empty">@if (Busy.Value) { } else { <b>ready</b> }</p>
+</div>
+
+@code {
+    public Signal<int> N { get; } = new(1);
+    public Signal<bool> Busy { get; } = new(false);
+}

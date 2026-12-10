@@ -18,11 +18,12 @@
 | [JavaScript interop](js-interop.md) | `[JSImport]`, `[JSExport]`, Promises, callbacks, wrapping JS libraries in components |
 | [Libraries and packages](libraries.md) | NuGet and .NET Standard packages, what fails at run time, your own component libraries, size |
 | [Embedding](embedding.md) | Several apps on one page, `createDomHost` options |
+| [Server-side rendering](ssr.md) | Rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration, transferred data (preview) |
 | [Publishing and size](deployment.md) | Release builds, what to deploy, hosting, caching, keeping the Wasm small |
 | [Security](security.md) | Content Security Policy, Trusted Types, XSS |
 | [Compatibility and versioning](compatibility.md) | Supported SDKs and browsers, the 0.x versioning policy |
 | [Architecture](architecture.md) | How rendering works: the binary op batch, `dom.mjs`, events |
-| [Benchmarks](benchmarks.md) | Comparison with SolidJS, React and Blazor WebAssembly |
+| [Benchmarks](benchmarks.md) | Keyed js-framework-benchmark results and local comparisons with SolidJS, React and Blazor WebAssembly |
 | [Troubleshooting](troubleshooting.md) | Common problems and known limitations |
 | [AI coding assistants](ai-assistants.md) | `AGENTS.md`, the agent skill, Context7, `llms.txt` and `llms-full.txt` |
 

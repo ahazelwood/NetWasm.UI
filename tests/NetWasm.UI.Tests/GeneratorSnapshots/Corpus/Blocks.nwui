@@ -1,0 +1,26 @@
+@* Snapshot corpus: @if/@else/@foreach blocks in their existing forms, including whitespace-only bodies, and text with label-like words. *@
+<section>
+    <p>@if (Busy) { } else {<b>ready</b>}</p>
+    <p>@if (Busy) {<i>busy</i>} else { }</p>
+    <ul>@foreach (var item in Items) { }</ul>
+    <ul>@foreach (var item in Items) {<li>@item</li>}</ul>
+    <p>@if (Busy) { Working } else { Idle }</p>
+    <p>@if (Busy) {Working}</p>
+    @if (Busy) {
+        <b>a</b>
+    } else {
+        <i>b</i>
+    }
+    @if (Busy) {
+        @* nothing yet *@
+        <span>x</span>
+    }
+    <div>case 1: text default: more break; here</div>
+    <div>@if (Busy) {<b>in case of doubt: ask</b>}</div>
+    <p>In any case: showcase default: yes</p>
+</section>
+
+@code {
+    public bool Busy { get; set; }
+    public string[] Items { get; set; } = [];
+}

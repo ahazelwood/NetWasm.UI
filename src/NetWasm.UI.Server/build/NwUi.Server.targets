@@ -1,0 +1,44 @@
+<Project>
+  <!-- NwUi.Server: embeds a NetWasm.UI client in a NetWasm server (a wasi:http component, net10.0-netwasm), which serves
+       the files from its own assembly. ASP.NET Core servers use NwUi.AspNetCore instead, which copies the client next to
+       the server.
+
+       NetWasmUIClientProject   the client's .csproj, relative to this project. It is published before every build, and
+                                its files become embedded resources named client/<path>: client/index.html,
+                                client/browser/<App>.mjs and so on. Read them with
+                                Assembly.GetManifestResourceStream("client/" + path).
+       NetWasmUIClientOptimization  the client's NetWasmOptimization. Default O0 in Debug, for faster builds. Empty in other
+                                configurations (the client's own setting, Oz by default).
+       NetWasmUIRestoreClient   restore the client first (default true). -->
+  <PropertyGroup>
+    <NetWasmUIClientOptimization Condition="'$(NetWasmUIClientOptimization)' == '' and '$(Configuration)' == 'Debug'">O0</NetWasmUIClientOptimization>
+    <NetWasmUIRestoreClient Condition="'$(NetWasmUIRestoreClient)' == ''">true</NetWasmUIRestoreClient>
+  </PropertyGroup>
+
+  <Target Name="NetWasmUIEmbedClient" BeforeTargets="PrepareForBuild"
+          Condition="'$(NetWasmUIClientProject)' != '' and '$(DesignTimeBuild)' != 'true' and $(TargetFramework.EndsWith('-netwasm'))">
+    <PropertyGroup>
+      <_NwUiClientProject>$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(NetWasmUIClientProject)))</_NwUiClientProject>
+      <_NwUiClientDir>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(BaseIntermediateOutputPath), 'nwui-client', $(Configuration)))</_NwUiClientDir>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_NwUiClientProject)')" Text="NetWasmUIClientProject '$(NetWasmUIClientProject)' does not exist." />
+    <!-- Start clean, so no stale hashed runtime chunks get embedded. -->
+    <RemoveDir Directories="$(_NwUiClientDir)" />
+    <MSBuild Projects="$(_NwUiClientProject)" Targets="Restore" RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())"
+             Condition="'$(NetWasmUIRestoreClient)' == 'true'" />
+    <MSBuild Projects="$(_NwUiClientProject)" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Properties="Configuration=$(Configuration);PublishDir=$(_NwUiClientDir)"
+             Condition="'$(NetWasmUIClientOptimization)' == ''" />
+    <MSBuild Projects="$(_NwUiClientProject)" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Properties="Configuration=$(Configuration);PublishDir=$(_NwUiClientDir);NetWasmOptimization=$(NetWasmUIClientOptimization)"
+             Condition="'$(NetWasmUIClientOptimization)' != ''" />
+    <!-- Not the client's build artifacts and debugging sidecars, which the browser never downloads. -->
+    <ItemGroup>
+      <_NwUiClientFile Include="$(_NwUiClientDir)**"
+                       Exclude="$(_NwUiClientDir)*.dll;$(_NwUiClientDir)*.pdb;$(_NwUiClientDir)*.json;$(_NwUiClientDir)**\*.method-symbols;$(_NwUiClientDir)**\*.d.mts" />
+      <EmbeddedResource Include="@(_NwUiClientFile)"
+                        LogicalName="client/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))" />
+    </ItemGroup>
+  </Target>
+</Project>

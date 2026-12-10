@@ -41,6 +41,10 @@ cd MyApp
 dotnet watch --project MyApp.Server --no-hot-reload
 ```
 
+Add `--ssr` to render every page on the server per request and hydrate it in the browser
+([server-side rendering](docs/ssr.md), preview). Add `--server netwasm` for a NetWasm wasi:http
+server instead of ASP.NET Core, run with `wasmtime serve`.
+
 Building a component library? `dotnet new netwasm-ui-lib -o MyUi` creates a headless library and its
 tests; see the [component library tutorial](docs/component-library-tutorial.md).
 
@@ -59,9 +63,10 @@ namespaces are `NetWasm.UI`.
 |---|---|---|
 | [`NwUi.Browser`](https://www.nuget.org/packages/NwUi.Browser) | The package an app references: the browser host and the `nwui.dom` module. It brings in `NwUi`. | `dotnet add package NwUi.Browser` |
 | [`NwUi`](https://www.nuget.org/packages/NwUi) | The core: signals, components, router, forms and the `.nwui` template compiler. | Comes with `NwUi.Browser`. |
-| [`NwUi.Templates`](https://www.nuget.org/packages/NwUi.Templates) | `dotnet new netwasm-ui`, `dotnet new netwasm-ui-hosted` (ASP.NET Core) and `dotnet new netwasm-ui-lib` (component library). | `dotnet new install NwUi.Templates` |
+| [`NwUi.Templates`](https://www.nuget.org/packages/NwUi.Templates) | `dotnet new netwasm-ui`, `dotnet new netwasm-ui-hosted` (ASP.NET Core or NetWasm server, optionally server-rendered) and `dotnet new netwasm-ui-lib` (component library). | `dotnet new install NwUi.Templates` |
 | [`NwUi.DevServer`](https://www.nuget.org/packages/NwUi.DevServer) | `dotnet nwui-dev`: publishes, serves (Brotli, SPA fallback) and live-reloads. | In the template. Otherwise `dotnet tool install --local NwUi.DevServer`. |
 | [`NwUi.AspNetCore`](https://www.nuget.org/packages/NwUi.AspNetCore) | Hosts the app in ASP.NET Core next to your API: `MapNetWasmUI()`, live reload and client publishing. See [ASP.NET Core](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin). | `dotnet add package NwUi.AspNetCore` (in the server). |
+| [`NwUi.Server`](https://www.nuget.org/packages/NwUi.Server) (preview) | Server-side rendering with hydration, in ASP.NET Core (through `NwUi.AspNetCore`) or a NetWasm wasi:http server. See [Server-side rendering](docs/ssr.md). | Comes with `NwUi.AspNetCore`. Otherwise `dotnet add package NwUi.Server`. |
 | [`NwUi.Workers`](https://www.nuget.org/packages/NwUi.Workers) (preview) | Typed C# Web Workers: a shared interface, `AddWorker<T>()` / `AddWorkerPool<T>()` and a source generator. See [Web Workers](docs/workers.md). | `dotnet add package NwUi.Workers` in the app, the worker and the contracts project. |
 | [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, compound tabs, popover, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
 | VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See below. |
@@ -138,7 +143,10 @@ public sealed class CounterView : Component
 - **Size:** the whole demo app (counter, todos, router, forms, nested components) is about
   **135 KB** with Brotli, Wasm and JavaScript together. CI fails a pull request that grows it
   past its [size budget](size-budget.json).
-- **Speed:** in a [js-framework-benchmark-style comparison](docs/benchmarks.md), DOM updates are
+- **Speed:** in a [keyed js-framework-benchmark snapshot](docs/benchmarks.md#js-framework-benchmark-snapshot),
+  NetWasm.UI 0.16.0 and Vue Vapor both scored 1.11 on weighted slowdown, versus 4.92 for Blazor
+  WebAssembly 11.0.0 (4.95 with AOT). In our separate
+  [repository benchmarks](docs/benchmarks.md#results), DOM updates are
   on par with SolidJS (0.85–1.07× its time; slowest when appending rows), and reactive and compute
   workloads are faster than Solid, most of them about 2× (up to 9× for compute). It is faster than
   React on every DOM case, and 3–36× faster than Blazor WebAssembly (interpreter) with a ~17×
@@ -149,7 +157,8 @@ public sealed class CounterView : Component
   [Startup preloading](docs/deployment.md#startup-preloading). With
   `NetWasmUIPrerender=true`, the first screen of each listed page is rendered into its HTML at
   publish time, so content shows before the Wasm has loaded. See
-  [Prerendering](docs/deployment.md#prerendering).
+  [Prerendering](docs/deployment.md#prerendering). [Server-side rendering](docs/ssr.md) (preview) renders each request
+  in ASP.NET Core or a NetWasm server, and the client hydrates the page instead of rendering it again.
 
 ## Requirements
 
@@ -216,6 +225,7 @@ Built something with NetWasm.UI? Open a pull request that adds it here.
 - [JavaScript interop](docs/js-interop.md): `[JSImport]`, callbacks, wrapping JS libraries
 - [Libraries and packages](docs/libraries.md): NuGet, .NET Standard and component libraries
 - [Embedding and several apps on one page](docs/embedding.md)
+- [Server-side rendering](docs/ssr.md): per request in ASP.NET Core or a NetWasm wasi:http server, with hydration (preview)
 - [Publishing and size](docs/deployment.md)
 - [Security](docs/security.md): Content Security Policy, Trusted Types, XSS
 - [Compatibility and versioning](docs/compatibility.md)
@@ -245,6 +255,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI`             | Core: reactivity, binary renderer, component/builder API, router, forms. Targets `net10.0-netwasm`, plus `net10.0` for tests. |
 | `src/NetWasm.UI.Browser`     | Browser host: `[JSImport]` bindings and the `dom.mjs` decoder. `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator`   | Roslyn source generator: `*.nwui` templates → `Component` partial classes. Ships inside the `NwUi` package. |
+| `src/NetWasm.UI.Server`      | `NwUi.Server`: server-side rendering to HTML for hydration (ASP.NET Core and NetWasm wasi:http). |
 | `src/NetWasm.UI.AspNetCore`  | `NwUi.AspNetCore`: hosting in ASP.NET Core, live reload and client publishing. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): disclosure, compound tabs, popover, focus scope. |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
@@ -253,6 +264,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `samples/Interop`            | `[JSImport]`, `JSObject`, callbacks and Promises: a JS library in a component. |
 | `samples/Primitives`         | Reference components for a component library: dialog, popover, tabs, disclosure, select, generic item select and data table. |
 | `samples/Primitives.Theme`   | A design system on top of `NwUi.Primitives`: wrapper components and a stylesheet asset. |
+| `samples/Ssr`                | Server rendering and hydration, with an ASP.NET Core server and a NetWasm wasi:http server (`wasmtime serve`). |
 | `samples/Tsp`                | Route optimizer (traveling salesman) in a pool of Web Workers; also on GitHub Pages at `/tsp/`. |
 | `samples/Hosted`             | ASP.NET Core server with a weather API hosting a prerendered client; uses only the NuGet packages. |
 | `site/`                      | The project website, built with NetWasm.UI and published to GitHub Pages. |
@@ -269,9 +281,8 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 - No reflection on NetWasm, so libraries that rely on it throw at run time. See
   [Libraries and packages](docs/libraries.md).
 - One app per Wasm module.
-- No server-side rendering (SSR) per request. Pages can be
-  [prerendered](docs/deployment.md#prerendering) at publish time, but the app replaces that
-  markup when it starts (no hydration yet), so handlers only work once the Wasm has loaded.
+- Server-side rendering is in preview. [Prerendered](docs/deployment.md#prerendering) and
+  [server-rendered](docs/ssr.md) pages are hydrated, but handlers only work once the Wasm has loaded.
 - No hash routing; the server must fall back to `index.html` for app routes.
 - No hot reload; live reload takes ~3 s and keeps simple signal values and form state.
 - `.nwui` has syntax highlighting but no IntelliSense. Control flow is only `@if`/`@foreach`,

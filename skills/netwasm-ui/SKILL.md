@@ -20,6 +20,7 @@ using an API this skill does not show.
 dotnet new install NwUi.Templates
 dotnet new netwasm-ui -o MyApp          # app: router, a C# component, .nwui pages, CSS
 dotnet new netwasm-ui-hosted -o MyApp   # client + ASP.NET Core server + shared library (.NET 11)
+                                        # --ssr: server rendering; --server netwasm: wasi:http server
 dotnet new netwasm-ui-lib -o MyUi       # headless component library with tests
 cd MyApp
 dotnet nwui-dev                         # http://localhost:8765, rebuilds and reloads on save
@@ -79,9 +80,10 @@ path. HTML with Razor-style `@`:
 
 Rules that cause most mistakes:
 
-- Every template, `@if`/`else` branch and `@foreach` body has **exactly one root node**, and
-  `@if`/`@foreach` must sit inside an element.
-- Only `@if`/`else if`/`else` and `@foreach` exist. There is no `@switch`, `@for` or `@while`.
+- Every template, `@if`/`else` branch, `@switch` case and `@foreach` body has **exactly one root
+  node**, and `@if`/`@switch`/`@foreach` must sit inside an element.
+- Only `@if`/`else if`/`else`, `@switch` (C# `case` labels, no fall-through, `break;` optional)
+  and `@foreach` exist. There is no `@for` or `@while`.
 - Create `Computed`, `Resource` and effects, and call `Use`/`Provide`/`OnMount`, in
   `partial void OnInit()`, not in field initializers.
 - An uppercase tag is a component: `<Badge Label="hi" Count="@n" />`. Literal attribute values

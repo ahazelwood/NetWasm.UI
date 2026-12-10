@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NetWasm.UI – SSR</title>
+  <link rel="icon" href="data:," />
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+    nav a { margin-right: 1rem; }
+    nav a.active { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <!-- The server renders the app into #app and marks it data-nwui-hydrate. -->
+  <div id="app"></div>
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>

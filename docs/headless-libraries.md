@@ -39,7 +39,7 @@ A typical stack has three packages:
 `Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectGroup`,
 `SelectLabel`, `SelectSeparator`), compound
 `Combobox` (`ComboboxLabel`, `ComboboxInput`, `ComboboxContent`, `ComboboxItem`,
-`ComboboxEmpty`), compound
+`ComboboxEmpty`, `ComboboxGroup`, `ComboboxGroupLabel`), compound
 `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
@@ -342,6 +342,7 @@ match it, right away or after fetching them.
 | `ComboboxContent` | `role="listbox"` in the top layer | `Side`, `Align`, `SideOffset`, `AlignOffset`, `CollisionPadding`, `AvoidCollisions` |
 | `ComboboxItem` | `role="option"` | `Value`, `TextValue`, `Disabled` |
 | `ComboboxEmpty` | a `<div>` shown while there are no options | |
+| `ComboboxGroup`, `ComboboxGroupLabel` | `role="group"`, labelled by its label; hidden while none of its options are built | |
 
 `OnValueChange` and `OnOpenChange` report what the user does, not changes made by the caller.
 
@@ -355,6 +356,11 @@ match it, right away or after fetching them.
   built in, and options that a keyed `@foreach` keeps while others come back after a filter
   change would stay ahead of them ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Keying
   by `(query, value)` builds every row again, in order, for each new query.
+- **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
+  heading. A group is hidden, with its label, while none of its options are built, so a filter can
+  leave every group in place and render only the matching options. Key the groups by the query
+  too, so that groups and options are built again in order. The keys move from one group into the
+  next and skip the labels. A combobox without groups pays nothing for them.
 - **Focus.** The focus stays in the input. The highlighted option is the input's
   `aria-activedescendant`, has `data-highlighted` and is scrolled into view when the list opens.
   A press on the list does not take the focus from the input.
@@ -392,7 +398,7 @@ usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/i
 cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
 also submits it, and PageUp and PageDown can scroll the page.
 
-Not in this version: multiple selection (chips), option groups and a command palette.
+Not in this version: multiple selection (chips) and a command palette.
 
 With `Name`, a native form reset puts the value and the input's text back to the ones the
 combobox started with, as for [Select](#select) (with the same limits). Without `Name` there is no

@@ -1,0 +1,28 @@
+@* Server rendering (ServerRendererTests): text next to text, empty text, a list, properties and a keyed resource. *@
+<main class="page">
+    <h1 title="@Title">@Title</h1>
+    <p class="pair">@(First)@(Second)</p>
+    <p class="empty">@Empty</p>
+    <ul>
+        @foreach (var item in Items) {
+            <li>@item</li>
+        }
+    </ul>
+    <input value="@Title" />
+    <p class="path">@(NetWasm.UI.Routing.Router.Current?.PathName ?? "")</p>
+    <p class="user">@(user.Value ?? "loading")</p>
+</main>
+
+@code {
+    private Resource<string> user = null!;
+
+    public static Func<CancellationToken, Task<string>> Loader { get; set; } = _ => Task.FromResult("ada");
+
+    public string Title { get; set; } = "Tom & \"Jerry\" <3";
+    public string First { get; set; } = "a";
+    public string Second { get; set; } = "b";
+    public string Empty { get; set; } = "";
+    public string[] Items { get; set; } = new[] { "one", "two" };
+
+    partial void OnInit() => user = Resource.Create("user", Loader, s => s, s => s);
+}
