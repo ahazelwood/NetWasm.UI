@@ -1504,6 +1504,9 @@ internal sealed class TemplateEmitter
     /// </summary>
     internal const string LiteralProbeMethod = "__NwUiLiteral";
 
+    /// <summary>The prefix of the generated methods that infer a generic tag's type arguments (<c>__nwInfer0</c>).</summary>
+    internal const string InferMethodPrefix = "__nwInfer";
+
     /// <summary>
     /// Whether the template has a component property with a literal value that could convert to the property's type
     /// (see <see cref="LiteralType.MayConvert"/>): such a template is compiled with the compilation, to find the types.
@@ -2526,7 +2529,7 @@ internal sealed class TemplateEmitter
         // Reserved now: a slot passed to this method may hold inferred tags of its own, which add theirs meanwhile.
         var index = factories.Count;
         factories.Add(string.Empty);
-        var name = "__nwInfer" + index.ToString(CultureInfo.InvariantCulture);
+        var name = InferMethodPrefix + index.ToString(CultureInfo.InvariantCulture);
 
         // Mapped to the tag, so that a CS0411 the checks above didn't foresee points at the template, not the .g.cs.
         User(new Directive(name, el.Start + 1));
@@ -2629,7 +2632,7 @@ internal sealed class TemplateEmitter
             return text;
         }
 
-        var name = "__nwInfer" + index.ToString(CultureInfo.InvariantCulture);
+        var name = InferMethodPrefix + index.ToString(CultureInfo.InvariantCulture);
         var typeArgs = "<" + string.Join(", ", System.Array.ConvertAll(generic.TypeParams, t => "__nw" + t)) + ">";
         var f = new StringBuilder();
         f.Append("\n    // Infers the type arguments of <").Append(el.Tag).Append("> at line ")

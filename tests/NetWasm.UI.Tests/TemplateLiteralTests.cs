@@ -21,6 +21,14 @@ public class TemplateLiteralTests
             [System.Flags] public enum Style { None = 0, Bold = 1, Italic = 2 }
         }
 
+        public sealed class Rows<TItem> : NetWasm.UI.Component
+        {
+            public System.Collections.Generic.IReadOnlyList<TItem> Items { get; set; } = System.Array.Empty<TItem>();
+            public int Count { get; set; }
+            public Lib.Shade Shade { get; set; }
+            protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text("r");
+        }
+
         public sealed class Knobs : NetWasm.UI.Component
         {
             public int Count { get; set; }
@@ -90,6 +98,27 @@ public class TemplateLiteralTests
         Assert.Empty(r.Template);
         Assert.Empty(r.CSharp);
         Assert.Contains("Count = 2", r.Source);
+    }
+
+    [Fact]
+    public void A_literal_on_a_generic_tag_with_inferred_type_arguments_takes_the_property_type()
+    {
+        // Items infers TItem; Count and Shade are passed to the generated inference method as parameters of their type.
+        var r = Compile("<div><Rows Items=\"@(new[] { 1, 2 })\" Count=\"2\" Shade=\"Green\" /></div>");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("2, global::Lib.Shade.Green)", r.Source);
+    }
+
+    [Fact]
+    public void A_literal_on_a_generic_tag_with_inferred_type_arguments_that_does_not_convert_is_an_error()
+    {
+        var r = Compile("<div><Rows Items=\"@(new[] { 1, 2 })\" Count=\"two\" /></div>");
+
+        var error = Assert.Single(r.Template);
+        Assert.Equal("NWUI001", error.Id);
+        Assert.Contains("'Count' is an int: \"two\" isn't one.", error.GetMessage());
     }
 
     [Fact]

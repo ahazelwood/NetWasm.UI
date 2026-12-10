@@ -346,15 +346,17 @@ internal static class TemplateCompiler
         var literals = new Dictionary<int, LiteralType>();
         foreach (var call in tree.GetRoot(ct).DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
-            // A literal component property value: the type of the property it is assigned to, in the object initializer.
+            // A literal component property value: the type of the property it is assigned to, in the object initializer,
+            // or of the parameter it is passed to, when a generic tag's type arguments are inferred (__nwInfer).
             if (call.Expression is IdentifierNameSyntax { Identifier.ValueText: TemplateEmitter.LiteralProbeMethod }
                 && call.ArgumentList.Arguments.Count == 2
-                && call.ArgumentList.Arguments[1].Expression is LiteralExpressionSyntax { Token.Value: int at }
-                && call.Parent is AssignmentExpressionSyntax assignment
-                && model.GetSymbolInfo(assignment.Left, ct).Symbol is IPropertySymbol property
-                && LiteralType.Of(property.Type) is { } literal)
+                && call.ArgumentList.Arguments[1].Expression is LiteralExpressionSyntax { Token.Value: int at })
             {
-                literals[at] = literal;
+                if (LiteralTargetType(call, model, ct) is { } target && LiteralType.Of(target) is { } literal)
+                {
+                    literals[at] = literal;
+                }
+
                 continue;
             }
 
@@ -535,6 +537,26 @@ internal static class TemplateCompiler
         }
 
         return result;
+    }
+
+    // The type a literal probe's value goes to: the property it is assigned to, or the parameter of the generated method
+    // it is passed to when a generic tag's type arguments are inferred. The probe gives a string, so that call doesn't
+    // bind in this pass: the method is looked up by name instead. Its literal parameters are written-out types, never
+    // a type parameter.
+    private static ITypeSymbol? LiteralTargetType(InvocationExpressionSyntax probe, SemanticModel model, System.Threading.CancellationToken ct)
+    {
+        if (probe.Parent is AssignmentExpressionSyntax assignment)
+        {
+            return (model.GetSymbolInfo(assignment.Left, ct).Symbol as IPropertySymbol)?.Type;
+        }
+
+        return probe.Parent is ArgumentSyntax { NameColon: null } argument
+            && argument.Parent is ArgumentListSyntax list
+            && list.Parent is InvocationExpressionSyntax { Expression: IdentifierNameSyntax name }
+            && name.Identifier.ValueText.StartsWith(TemplateEmitter.InferMethodPrefix, System.StringComparison.Ordinal)
+            && model.LookupSymbols(name.SpanStart, name: name.Identifier.ValueText).OfType<IMethodSymbol>().FirstOrDefault() is { } method
+                ? method.Parameters.ElementAtOrDefault(list.Arguments.IndexOf(argument))?.Type
+                : null;
     }
 
     /// <summary>
