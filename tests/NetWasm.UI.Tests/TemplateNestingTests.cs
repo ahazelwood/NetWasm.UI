@@ -149,7 +149,7 @@ public class TemplateNestingTests
     }
 
     /// <summary>Runs <paramref name="action"/> on a thread with a small stack, like a constrained build host.</summary>
-    private static T OnThread<T>(int stackBytes, System.Func<T> action)
+    internal static T OnThread<T>(int stackBytes, System.Func<T> action)
     {
         T result = default!;
         System.Exception? error = null;
@@ -565,6 +565,18 @@ public class TemplateNestingTests
         Assert.NotEmpty(OnSmallStack(() => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", shallow).ToList()));
         Assert.NotNull(OnSmallStack(() => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", shallow)));
         Assert.NotEmpty(OnSmallStack(() => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", shallow).ToList()));
+    }
+
+    [Theory]
+    [InlineData("mixed", true)]
+    [InlineData("div", false)]
+    public void A_component_stub_is_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
+    {
+        // Declared for the typing pass for every template when model binding is on; Compile reports the error.
+        var text = $"@prop int Step = 0;\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
+
+        Assert.Contains("Step", OnThread(1024 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
+        Assert.Null(OnThread(192 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
     }
 
     [Fact]

@@ -569,7 +569,8 @@ internal static class TemplateCompiler
     /// <summary>
     /// A C# declaration of a template's class with its public properties (each <c>@prop</c>, and the public
     /// properties and enums of its <c>@code</c>), for <see cref="CompileWithTypes"/> to find the type of a property
-    /// another template gives a literal value. Null for a template that doesn't parse.
+    /// another template gives a literal value. Null for a template that doesn't parse, or that is nested too deeply for
+    /// the stack: <see cref="Compile"/> reports its error.
     /// </summary>
     public static string? ComponentStubOf(string path, string text, string? rootNamespace, string? projectDir)
     {
@@ -578,7 +579,7 @@ internal static class TemplateCompiler
         {
             file = TemplateParser.Parse(text);
         }
-        catch (TemplateException)
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
             return null;
         }
@@ -773,6 +774,9 @@ internal static class TemplateCompiler
 [Generator(LanguageNames.CSharp)]
 public sealed class TemplateGenerator : IIncrementalGenerator
 {
+    /// <summary>The tracking name of the step that declares each template's class for the typing pass.</summary>
+    internal const string ComponentStubsStep = "NetWasmUI.ComponentStubs";
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var options = context.AnalyzerConfigOptionsProvider.Select(static (p, _) =>
@@ -884,10 +888,13 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
         // property's type (see TemplateCompiler.CompileWithTypes); these compile again when C# code changes.
-        // The components written as templates, declared for that pass: the compilation doesn't hold their classes.
+        // The components written as templates, declared for that pass: the compilation doesn't hold their classes. Only
+        // with model binding on: without it no template needs types, so no template is parsed for this.
         var components = sources
             .Combine(options)
+            .Where(static pair => pair.Right.ModelBinding)
             .Select(static (pair, _) => (pair.Left.Path, Stub: TemplateCompiler.ComponentStubOf(pair.Left.Path, pair.Left.Text, pair.Right.Namespace, pair.Right.ProjectDir)))
+            .WithTrackingName(ComponentStubsStep)
             .Collect()
             .Select(static (all, _) => new TemplateComponents(all));
 

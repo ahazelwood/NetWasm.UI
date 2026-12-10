@@ -282,6 +282,84 @@ public class TemplateLiteralTests
         Assert.Contains("Step = \"2\"", r.Source);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_template_too_deep_for_the_build_hosts_stack_is_its_own_error_and_the_others_still_compile(bool modelBinding)
+    {
+        // At the nesting limit, on a 192 KB stack the parser's stack check trips. Every step that parses the template
+        // must leave that to the compile's NWUI002, or the generator fails with CS8785 and no template is generated.
+        var deep = TemplateNestingTests.Nested("div", TemplateParser.MaxDepth, code: false).Replace("<b>x</b>", "<Knobs Count=\"2\" />");
+        var driver = Driver(modelBinding, track: false, ("C:\\p\\Deep.nwui", deep), ("C:\\p\\Other.nwui", "<p>hi</p>"));
+
+        var result = TemplateNestingTests.OnThread(192 * 1024, () => driver.RunGenerators(Compilation()).GetRunResult());
+
+        var error = Assert.Single(result.Diagnostics);
+        Assert.Equal("NWUI002", error.Id);
+        Assert.Contains("too deeply to compile on this build host", error.GetMessage());
+        Assert.Contains(result.GeneratedTrees, t => t.FilePath.EndsWith("Other.nwui.g.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void With_model_binding_each_template_is_declared_once_for_the_typing_pass()
+    {
+        // Without model binding no template needs types, so the step is filtered out before it parses anything. Roslyn's
+        // step tracking can't show that: it leaves out steps feeding a Combine whose other side is empty, run or not.
+        var templates = new[] { ("C:\\p\\Host.nwui", "<div><Dial Step=\"2\" /></div>"), ("C:\\p\\Dial.nwui", "@prop int Step = 0;\n<p>@Step</p>") };
+
+        var stubs = StubOutputs(Driver(modelBinding: true, track: true, templates).RunGenerators(Compilation()));
+
+        Assert.Equal(2, stubs.Count);
+        Assert.Contains(stubs, s => ((ValueTuple<string, string?>)s.Value).Item2?.Contains("Prop<int> Step") == true);
+    }
+
+    [Fact]
+    public void Without_model_binding_templates_stay_cached_through_a_csharp_edit()
+    {
+        var host = new InMemoryText("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" Title=\"Hello\" /></div>");
+        var driver = Driver(modelBinding: false, track: true, ("C:\\p\\Dial.nwui", "@prop int Step = 0;\n<p>@Step</p>"));
+        driver = driver.AddAdditionalTexts(System.Collections.Immutable.ImmutableArray.Create<AdditionalText>(host));
+        var compilation = Compilation();
+        driver = driver.RunGenerators(compilation);
+
+        // A C# edit: every template's output is reused.
+        driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("class Edited { }")));
+        var outputs = driver.GetRunResult().Results[0].TrackedOutputSteps.SelectMany(s => s.Value).SelectMany(s => s.Outputs).ToList();
+        Assert.NotEmpty(outputs);
+        Assert.All(outputs, o => Assert.Contains(o.Reason, new[] { IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged }));
+
+        // A template edit: compiled again, its literal still a string.
+        driver = driver.ReplaceAdditionalText(host, new InMemoryText(host.Path, "<div><Knobs Count=\"3\" /></div>")).RunGenerators(compilation);
+        Assert.Contains("\"3\"", driver.GetRunResult().GeneratedTrees.Single(t => t.FilePath.EndsWith("Host.nwui.g.cs", StringComparison.Ordinal)).ToString());
+    }
+
+    private static CSharpCompilation Compilation() => CSharpCompilation.Create(
+        "T",
+        new[] { CSharpSyntaxTree.ParseText(LiteralComponent) },
+        References(),
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+    private static GeneratorDriver Driver(bool modelBinding, bool track, params (string Path, string Text)[] templates)
+    {
+        var options = new Dictionary<string, string> { ["build_property.RootNamespace"] = "App", ["build_property.ProjectDir"] = "C:\\p\\" };
+        if (modelBinding)
+        {
+            options["build_property.NetWasmUIModelBinding"] = "true";
+        }
+
+        return CSharpGeneratorDriver.Create(
+            new[] { new TemplateGenerator().AsSourceGenerator() },
+            templates.Select(t => (AdditionalText)new InMemoryText(t.Path, t.Text)),
+            optionsProvider: new Options(options),
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: track));
+    }
+
+    // What the stub step produced in the last run: a declaration, or null, for each template.
+    private static List<(object Value, IncrementalStepRunReason Reason)> StubOutputs(GeneratorDriver driver) =>
+        driver.GetRunResult().Results[0].TrackedSteps.TryGetValue(TemplateGenerator.ComponentStubsStep, out var steps)
+            ? steps.SelectMany(s => s.Outputs).ToList()
+            : new();
+
     private static List<MetadataReference> References()
     {
         var refs = new List<MetadataReference>();
