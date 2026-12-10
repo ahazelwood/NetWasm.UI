@@ -1545,6 +1545,16 @@ internal sealed class TemplateEmitter
                     }
 
                     break;
+                case TSwitch cases:
+                    foreach (var c in cases.Cases)
+                    {
+                        if (HasTypedLiterals(c.Body))
+                        {
+                            return true;
+                        }
+                    }
+
+                    break;
                 case TForeach loop:
                     if (HasTypedLiterals(loop.Body))
                     {

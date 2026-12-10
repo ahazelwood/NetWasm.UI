@@ -93,6 +93,20 @@ public class TemplateLiteralTests
     }
 
     [Fact]
+    public void A_literal_in_a_switch_case_takes_the_property_type()
+    {
+        // The only literal is in the second case, so this also checks the template is compiled with the types for it.
+        const string Host = "<div>@switch (System.DateTime.Now.Second % 2) {\ncase 0: <p>even</p>\ncase 1: <Knobs Count=\"2\" />\n}</div>";
+
+        var r = Compile(Host);
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Count = 2", r.Source);
+        Assert.True(TemplateCompiler.HasTypedLiterals(Host));
+    }
+
+    [Fact]
     public void A_literal_in_a_slots_fallback_content_takes_the_property_type()
     {
         // The only literal is in the fallback, so this also checks the template is compiled with the types for it.
