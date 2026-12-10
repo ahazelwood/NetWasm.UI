@@ -40,6 +40,7 @@ flowchart LR
 | `src/NetWasm.UI` | Reactivity, renderer, components, `Html` API, router. Targets `net10.0-netwasm`, `net10.0` (tests, servers) and `netstandard2.1` (component libraries). Has no browser dependency. |
 | `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history and `dom.mjs`. `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
+| `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
 
 The core talks to the browser through `IDomHost` (`ApplyBatch`), so unit tests run on `net10.0`
 against `FakeDomHost`, an in-memory decoder of the same protocol.
@@ -76,7 +77,7 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | Remove / Release | id | `Remove` detaches but keeps the handle; `Release` drops it and its listeners |
 | ReleaseBlock | firstId, count | `Release` for the ids `firstId` to `firstId + count - 1`: the nodes of a template clone, or of several clones whose ids follow each other (a cleared list sends one) |
 | AddListener / RemoveListener | id, event, handlerId, flags | flags: 1 = preventDefault, 2 = stopPropagation, 4 = preventDefault only for a plain primary click, 8 = capture, 16 = passive (8 and 16 are never delegated) |
-| Mount | id, selector | `document.querySelector(selector).appendChild`; `replaceChildren` if the target has `data-nwui-prerender` |
+| Mount | id, selector | `document.querySelector(selector).appendChild`; hydrates if the target has `data-nwui-hydrate` or `data-nwui-prerender` |
 | Focus | id | |
 | FocusEdge | id, edge (u8: 0 = first, 1 = last) | focuses the first or last tabbable descendant (not disabled, not inert, visible), or the element itself if there is none |
 | DefineTemplate | templateId, html | parses the HTML into a `<template>` once and records the paths to its holes |
@@ -189,8 +190,24 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    lets timers, resolved promises and local fetches render. It then serializes the mounted
    children and the last `document.title`, and prints them as JSON.
 5. **Injection.** The parent writes the HTML between the markers inside the mount element. It
-   adds `data-nwui-prerender` to the element, and replaces `<title>`. Mount then replaces the
-   prerendered children instead of appending to them.
+   adds `data-nwui-prerender` to the element, and replaces `<title>`. Mount then hydrates the
+   prerendered children, as for [server rendering](#server-rendering). `serialize` writes the same
+   `<!--nw-->` text markers as `HtmlNode`.
+
+## Server rendering
+
+The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` resets the
+globals, installs `HtmlDomHost` as the renderer's host and a `MemoryHistory` router at the request path,
+and mounts the root. `HtmlDomHost` decodes the [render protocol](#render-protocol) into a small tree
+(`HtmlNode`, `HtmlText`) and parses `DefineTemplate` HTML with the same hole rules as `dom.mjs`.
+Resources count their loads in `ServerRendering.PendingLoads`. The render waits until that is zero (or
+the timeout), then serializes the tree and the values that keyed resources recorded in `TransferState`.
+Because the globals below are static, renders run one at a time, behind a semaphore.
+
+In the browser, `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target builds the client tree detached and walks it
+against the server's nodes (`hydrate` in `dom.mjs`). Matching nodes are adopted: the renderer's node ids
+map to the server's nodes, and attributes, text and listeners move over. A node that does not match is
+replaced and counted in a console warning.
 
 ## Globals
 

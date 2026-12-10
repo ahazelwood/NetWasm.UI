@@ -1,7 +1,7 @@
 <Project>
   <!-- Publish-time prerendering (opt-in): runs the published app in Node against an in-memory DOM and writes the
        rendered HTML into the mount element (#app) of index.html, so the page shows content before the Wasm has
-       loaded. When the app starts it replaces that HTML (dom.mjs clears a target marked data-nwui-prerender).
+       loaded. When the app starts it replaces that HTML, or with NetWasmUIHydrate=true adopts it (hydrates it).
        The prerendered markup is static: links work as normal links, handlers start working once the app runs.
        NetWasmUIPrerender=true            enables it.
        NetWasmUIPrerenderRoute items      extra routes, e.g. <NetWasmUIPrerenderRoute Include="/about" /> writes
@@ -9,6 +9,9 @@
        NetWasmUIPrerenderRoutes           the same as a ;-separated property, e.g. -p:NetWasmUIPrerenderRoutes="/about%3B/blog".
        NetWasmUIPrerenderHtml             the page to render into (default: index.html in the publish folder).
        NetWasmUIPrerenderBasePath         the path the site is served under (default: from <base href>, else "/").
+       NetWasmUIHydrate                   true: the app hydrates the prerendered HTML (keeps its nodes, focus and typed
+                                          text) instead of replacing it. Writes nwui.hydrate.js (~1 KB Brotli) next to
+                                          the pages, which load it. Default false: no extra file or request.
        NetWasmUIPrerenderShell            also writes the page without prerendered content, e.g. 404.html for an
                                           SPA fallback that must not show the home page first.
        NetWasmUIPrerenderExport           the [JSExport] that starts the app (default: start).
@@ -31,6 +34,7 @@
       <_NwUiPrerenderArgs>--dir &quot;$(PublishDir.TrimEnd('\/'))&quot; --module &quot;$(NetWasmUIPrerenderModule)&quot; --html &quot;$(NetWasmUIPrerenderHtml)&quot; --export &quot;$(NetWasmUIPrerenderExport)&quot; --routes &quot;$(_NwUiPrerenderRoutes)&quot;</_NwUiPrerenderArgs>
       <_NwUiPrerenderArgs Condition="'$(NetWasmUIPrerenderBasePath)' != ''">$(_NwUiPrerenderArgs) --base &quot;$(NetWasmUIPrerenderBasePath)&quot;</_NwUiPrerenderArgs>
       <_NwUiPrerenderArgs Condition="'$(NetWasmUIPrerenderShell)' != ''">$(_NwUiPrerenderArgs) --shell &quot;$(NetWasmUIPrerenderShell)&quot;</_NwUiPrerenderArgs>
+      <_NwUiPrerenderArgs Condition="'$(NetWasmUIHydrate)' == 'true'">$(_NwUiPrerenderArgs) --hydrate</_NwUiPrerenderArgs>
     </PropertyGroup>
     <Exec Command="&quot;$(NetWasmUIPrerenderNode)&quot; &quot;$(MSBuildThisFileDirectory)prerender.mjs&quot; $(_NwUiPrerenderArgs)"
           CustomWarningRegularExpression="^NetWasm\.UI prerender warning:"

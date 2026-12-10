@@ -27,6 +27,32 @@ See [Compatibility and versioning](docs/compatibility.md).
   stacked labels; a case body is markup, text or a component, and `break;` is optional (#103).
   `@if`, `else`, `@foreach` and `@switch` blocks can be written on one line
   (`<p>@if (a) { <b>yes</b> } else { no }</p>`).
+- Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md):
+  - New package NwUi.Server: `ServerRenderer.RenderAsync` renders a root to HTML on the server,
+    for `net10.0` (ASP.NET Core) and `net10.0-netwasm` (a wasi:http component). It waits for
+    pending resource loads and returns the transferred state with the HTML.
+  - NwUi.AspNetCore: `MapNetWasmUI(() => new AppRoot())` renders every page request into
+    `index.html`.
+  - Core: `Resource.Create(key, ...)` stores its value in `TransferState` on the server and reads it
+    on the client instead of loading again. `OnMount` and timers do not run on the server.
+  - NwUi.Browser: a `data-nwui-hydrate` mount target is hydrated. The client adopts the server's
+    nodes and attaches its listeners instead of replacing the page. The hydration code is a separate
+    script that only server-rendered pages (inline) and hydrated prerendered pages
+    (`nwui.hydrate.js`) include, so other apps do not grow.
+  - `ServerRenderOptions.Timeout` (default 2 s) and `QueueTimeout` (default 1 s): a request that
+    waits longer than `QueueTimeout` for another render is not rendered (`Rendered` is false), and
+    `InjectIntoPage` returns the plain client page.
+  - Publish-time prerendering (`NetWasmUIPrerender`) can be hydrated too: with
+    `<NetWasmUIHydrate>true</NetWasmUIHydrate>` the app adopts the prerendered nodes instead of
+    replacing them, so focus and typed text survive startup. It writes `nwui.hydrate.js` (about
+    1 KB Brotli) next to the pages. Off by default: prerendered apps load nothing more.
+  - NwUi.Server: `NetWasmUIClientProject` in a NetWasm server publishes the client and embeds its
+    files in the component, as resources named `client/<path>`.
+  - samples/Ssr: one app served by ASP.NET Core and by a NetWasm wasi:http server
+    (`wasmtime serve`), with E2E tests against both.
+  - Template: `dotnet new netwasm-ui-hosted --ssr` renders every page on the server and hydrates
+    it, with the pages in the Shared project. `--server netwasm` creates a NetWasm wasi:http server
+    instead of ASP.NET Core, with or without `--ssr`.
 
 ### Changed
 

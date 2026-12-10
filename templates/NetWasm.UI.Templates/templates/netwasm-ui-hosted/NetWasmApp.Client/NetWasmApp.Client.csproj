@@ -23,6 +23,7 @@
     <Content Include="wwwroot\**" CopyToPublishDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+<!--#if (!ssr) -->
   <!-- Publish-time prerendering: each route is rendered into its own page (index.html, counter.html, weather.html),
        which the server returns for that path, so content shows before the Wasm has loaded. Other paths get the bare
        shell.html and render once the Wasm has loaded. -->
@@ -34,4 +35,5 @@
   <ItemGroup>
     <NetWasmUIPrerenderRoute Include="/counter;/weather" />
   </ItemGroup>
+<!--#endif -->
 </Project>

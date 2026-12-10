@@ -1,0 +1,148 @@
+using System;
+using System.IO;
+#if (!ssr)
+using System.Linq;
+#endif
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+#if (!ssr)
+using System.Text.Json;
+using System.Text.Json.Serialization;
+#endif
+using System.Threading.Tasks;
+#if (ssr)
+using NetWasm.UI;
+using NetWasm.UI.Server;
+#endif
+using NetWasmApp.Shared;
+
+namespace NetWasmApp.Server;
+
+#if (ssr)
+/// <summary>
+/// The wasi:http handler: <c>/api/weatherforecast</c>, the client's files (embedded resources), and every other path
+/// rendered on the server — AppRoot from NetWasmApp.Shared, into #app of the client's index.html, with the data the
+/// page loaded. The browser app hydrates it.
+/// </summary>
+#else
+/// <summary>
+/// The wasi:http handler: <c>/api/weatherforecast</c>, the client's files (embedded resources), and a page for every
+/// other path. The client prerenders its routes (see NetWasmApp.Client.csproj), so /counter gets counter.html and shows
+/// content before the Wasm has loaded; other routes get the bare shell.html and render in the browser.
+/// </summary>
+#endif
+public static partial class ServiceExports
+{
+#if (ssr)
+    public static async partial Task<HttpResponseMessage> Handle(HttpRequestMessage request)
+#else
+    public static partial Task<HttpResponseMessage> Handle(HttpRequestMessage request) =>
+        Task.FromResult(Respond(request));
+
+    private static HttpResponseMessage Respond(HttpRequestMessage request)
+#endif
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == "/api/weatherforecast")
+        {
+#if (ssr)
+            return Text(ApiJson.Serialize(WeatherStore.Forecast()), "application/json");
+#else
+            return Text(JsonSerializer.Serialize(Forecast(), ServerJson.Default.WeatherForecastArray), "application/json");
+#endif
+        }
+
+        // Unknown API paths are 404s, not client routes.
+        if (path.StartsWith("/api/", StringComparison.Ordinal))
+        {
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        if (HasExtension(path))
+        {
+            var file = Resource(path.TrimStart('/'));
+            return file is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : File(file, ContentType(path));
+        }
+
+#if (ssr)
+        var result = await ServerRenderer.RenderAsync(
+            () => new AppRoot(),
+            new ServerRenderOptions
+            {
+                Path = request.RequestUri.PathAndQuery,
+                Services = new Services().Add<IWeatherApi>(new WeatherStore()),
+            });
+        return Text(ServerRenderer.InjectIntoPage(Page(), result), "text/html");
+#else
+        // A prerendered page for the route (/counter → counter.html), else the shell that renders in the browser.
+        var page = path == "/" ? Resource("index.html")
+            : Resource(path.Trim('/') + ".html") ?? Resource("shell.html") ?? Resource("index.html");
+        return page is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : File(page, "text/html");
+#endif
+    }
+
+#if (ssr)
+    private static string? page;
+
+    private static string Page()
+    {
+        if (page is null)
+        {
+            using var reader = new StreamReader(Resource("index.html")!, Encoding.UTF8);
+            page = reader.ReadToEnd();
+        }
+
+        return page;
+    }
+#else
+    private static readonly string[] Summaries =
+        ["Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"];
+
+    private static WeatherForecast[] Forecast() =>
+        Enumerable.Range(1, 5).Select(i => new WeatherForecast
+        {
+            Date = DateTime.UtcNow.Date.AddDays(i),
+            TemperatureC = Random.Shared.Next(-20, 55),
+            Summary = Summaries[Random.Shared.Next(Summaries.Length)],
+        }).ToArray();
+#endif
+
+    private static Stream? Resource(string name) =>
+        typeof(ServiceExports).Assembly.GetManifestResourceStream("client/" + name);
+
+    private static bool HasExtension(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        return path.IndexOf('.', slash + 1) >= 0;
+    }
+
+    private static string ContentType(string path) =>
+        path.EndsWith(".html", StringComparison.Ordinal) ? "text/html"
+        : path.EndsWith(".mjs", StringComparison.Ordinal) || path.EndsWith(".js", StringComparison.Ordinal) ? "text/javascript"
+        : path.EndsWith(".wasm", StringComparison.Ordinal) ? "application/wasm"
+        : path.EndsWith(".css", StringComparison.Ordinal) ? "text/css"
+        : path.EndsWith(".svg", StringComparison.Ordinal) ? "image/svg+xml"
+        : path.EndsWith(".json", StringComparison.Ordinal) ? "application/json"
+        : "application/octet-stream";
+
+    private static HttpResponseMessage File(Stream file, string mediaType)
+    {
+        var content = new StreamContent(file);
+        content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+    }
+
+    private static HttpResponseMessage Text(string text, string mediaType) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, mediaType) };
+}
+#if (!ssr)
+
+/// <summary>System.Text.Json source generation: NetWasm has no reflection-based serializer.</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(WeatherForecast[]))]
+internal sealed partial class ServerJson : JsonSerializerContext
+{
+}
+#endif

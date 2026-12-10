@@ -9,7 +9,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, ITransferStateSource
 {
     private const string Module = "nwui.dom";
 
@@ -36,6 +36,11 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries
 
     [JSImport("nodeById", Module)]
     internal static extern JSObject? NodeById(int id);
+
+    [JSImport("readState", Module)]
+    internal static extern string ReadStateJs();
+
+    string? ITransferStateSource.ReadState() => ReadStateJs();
 
     private JSSubscription? subscription;
 

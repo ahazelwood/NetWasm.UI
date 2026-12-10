@@ -1,0 +1,22 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- NetWasm server rendering of samples/Ssr: a wasi:http service component (run it with `wasmtime serve`) that renders
+       each page to HTML with NwUi.Server and serves Ssr.Client, whose published files are embedded in the component. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>Component</OutputType>
+    <NetWasmWorld>service</NetWasmWorld>
+    <RootNamespace>Ssr.Wasi</RootNamespace>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- The service world is in the command WIT package, not the structured-diagnostics one. -->
+    <NetWasmStructuredDiagnostics>false</NetWasmStructuredDiagnostics>
+    <IsPackable>false</IsPackable>
+    <!-- Publishes the client before each build and embeds its files as resources named client/<path>. -->
+    <NetWasmUIClientProject>..\Ssr.Client\Ssr.Client.csproj</NetWasmUIClientProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" />
+    <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+  </ItemGroup>
+  <!-- A package reference to NwUi.Server imports this file; a project reference does not. -->
+  <Import Project="..\..\..\src\NetWasm.UI.Server\build\NwUi.Server.targets" />
+</Project>

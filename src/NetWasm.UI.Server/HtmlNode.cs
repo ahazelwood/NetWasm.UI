@@ -1,0 +1,348 @@
+using System.Collections.Generic;
+using System.Text;
+
+namespace NetWasm.UI.Server;
+
+internal enum HtmlNodeKind : byte
+{
+    Element,
+    Text,
+    Comment,
+}
+
+/// <summary>A node of the server-side DOM that <see cref="HtmlDomHost"/> builds and serializes to HTML.</summary>
+internal sealed class HtmlNode
+{
+    public HtmlNode(HtmlNodeKind kind, string tag = "", string text = "", bool raw = false, bool svg = false)
+    {
+        Kind = kind;
+        Tag = tag;
+        Text = text;
+        Raw = raw;
+        Svg = svg;
+    }
+
+    public HtmlNodeKind Kind { get; }
+
+    public string Tag { get; }
+
+    public bool Svg { get; }
+
+    /// <summary>Text or comment data.</summary>
+    public string Text { get; set; }
+
+    /// <summary>True when <see cref="Text"/> is markup from a template (already escaped); false for text the app set.</summary>
+    public bool Raw { get; set; }
+
+    /// <summary>Attributes in the order set; values are escaped for a double-quoted attribute.</summary>
+    public List<KeyValuePair<string, string>>? Attributes { get; set; }
+
+    /// <summary>DOM properties (<c>value</c>, <c>checked</c>, ...) that serialize as attributes.</summary>
+    public Dictionary<string, object>? Properties { get; set; }
+
+    public List<HtmlNode>? Children { get; set; }
+
+    public HtmlNode? Parent { get; set; }
+
+    public void SetAttribute(string name, string escapedValue)
+    {
+        var list = Attributes ??= new List<KeyValuePair<string, string>>();
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i].Key == name)
+            {
+                list[i] = new KeyValuePair<string, string>(name, escapedValue);
+                return;
+            }
+        }
+
+        list.Add(new KeyValuePair<string, string>(name, escapedValue));
+    }
+
+    public void RemoveAttribute(string name)
+    {
+        var list = Attributes;
+        if (list is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i].Key == name)
+            {
+                list.RemoveAt(i);
+                return;
+            }
+        }
+    }
+
+    public string? GetAttribute(string name)
+    {
+        if (Attributes is { } list)
+        {
+            foreach (var pair in list)
+            {
+                if (pair.Key == name)
+                {
+                    return pair.Value;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public void Insert(HtmlNode child, HtmlNode? before)
+    {
+        child.Detach();
+        child.Parent = this;
+        var children = Children ??= new List<HtmlNode>();
+        if (before is null)
+        {
+            children.Add(child);
+        }
+        else
+        {
+            children.Insert(children.IndexOf(before), child);
+        }
+    }
+
+    public void Detach()
+    {
+        Parent?.Children!.Remove(this);
+        Parent = null;
+    }
+
+    public HtmlNode DeepClone(HtmlNode? parent, Dictionary<HtmlNode, HtmlNode>? map)
+    {
+        var copy = new HtmlNode(Kind, Tag, Text, Raw, Svg) { Parent = parent };
+        if (Attributes is { } attributes)
+        {
+            copy.Attributes = new List<KeyValuePair<string, string>>(attributes);
+        }
+
+        if (map is not null)
+        {
+            map[this] = copy;
+        }
+
+        if (Children is { } children)
+        {
+            var list = copy.Children = new List<HtmlNode>(children.Count);
+            foreach (var child in children)
+            {
+                list.Add(child.DeepClone(copy, map));
+            }
+        }
+
+        return copy;
+    }
+
+    // ---- serialization ----
+
+    public string ToHtml()
+    {
+        var sb = new StringBuilder();
+        Write(sb, null);
+        return sb.ToString();
+    }
+
+    internal void Write(StringBuilder sb, string? selectValue)
+    {
+        switch (Kind)
+        {
+            case HtmlNodeKind.Text:
+                // Template markup is written as is. A text node from the app inside <script>/<style> is the element's
+                // source, so it is not entity-escaped, but it must not end the element early.
+                if (Raw)
+                {
+                    sb.Append(Text);
+                }
+                else if (Parent is { } p && HtmlText.IsRawText(p))
+                {
+                    HtmlText.EscapeRawText(sb, Text, p.Tag);
+                }
+                else
+                {
+                    HtmlText.EscapeText(sb, Text);
+                }
+
+                return;
+            case HtmlNodeKind.Comment:
+                sb.Append("<!--").Append(Text).Append("-->");
+                return;
+        }
+
+        sb.Append('<').Append(Tag);
+        var value = Properties is { } props && props.TryGetValue("value", out var v) ? v as string : null;
+        var isTextArea = !Svg && Tag == "textarea";
+        if (Attributes is { } attributes)
+        {
+            foreach (var pair in attributes)
+            {
+                if (value is not null && pair.Key == "value" && !isTextArea)
+                {
+                    continue;
+                }
+
+                if (pair.Key == "selected" && selectValue is not null)
+                {
+                    continue;
+                }
+
+                if (ClearedByProperty(pair.Key))
+                {
+                    continue;
+                }
+
+                WriteAttribute(sb, pair.Key, pair.Value);
+            }
+        }
+
+        if (value is not null && !isTextArea && Tag != "select")
+        {
+            sb.Append(" value=\"");
+            HtmlText.EscapeAttribute(sb, value);
+            sb.Append('"');
+        }
+
+        if (Properties is { } properties)
+        {
+            foreach (var pair in properties)
+            {
+                if (pair.Value is true && HtmlText.BooleanAttribute(pair.Key) is { } name && GetAttribute(name) is null)
+                {
+                    sb.Append(' ').Append(name);
+                }
+            }
+        }
+
+        if (selectValue is not null && Tag == "option" && OptionValue() == selectValue)
+        {
+            sb.Append(" selected");
+        }
+
+        sb.Append('>');
+        if (!Svg && HtmlText.IsVoid(Tag))
+        {
+            return;
+        }
+
+        if (isTextArea && value is not null)
+        {
+            if (value.Length > 0 && value[0] == '\n')
+            {
+                sb.Append('\n');
+            }
+
+            HtmlText.EscapeText(sb, value);
+        }
+        else if (Children is { } children)
+        {
+            var childSelect = Tag == "select" ? value : Tag == "optgroup" ? selectValue : null;
+            WriteChildren(sb, children, childSelect);
+        }
+
+        sb.Append("</").Append(Tag).Append('>');
+    }
+
+    private void WriteChildren(StringBuilder sb, List<HtmlNode> children, string? selectValue)
+    {
+        // The HTML parser joins adjacent text and drops empty text; a <!--nw--> keeps the nodes apart for hydration.
+        // <pre> and <textarea> drop one leading newline.
+        if (HtmlText.IsRawText(this))
+        {
+            // Escaped as one text: an end tag split across nodes (template "<" then app "/style>") must not close it.
+            var source = new StringBuilder();
+            foreach (var child in children)
+            {
+                if (child.Kind == HtmlNodeKind.Text)
+                {
+                    source.Append(child.Text);
+                }
+                else
+                {
+                    child.Write(source, null);
+                }
+            }
+
+            HtmlText.EscapeRawText(sb, source.ToString(), Tag);
+            return;
+        }
+
+        var rawText = !Svg && (Tag == "textarea" || Tag == "title");
+        var dropsNewline = !Svg && (Tag == "pre" || Tag == "textarea" || Tag == "listing");
+        for (var i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            if (child.Kind == HtmlNodeKind.Text)
+            {
+                if (i == 0 && dropsNewline && child.Text.Length > 0 && child.Text[0] == '\n')
+                {
+                    sb.Append('\n');
+                }
+
+                if (!rawText && (child.Text.Length == 0 || (i > 0 && children[i - 1].Kind == HtmlNodeKind.Text)))
+                {
+                    sb.Append("<!--nw-->");
+                }
+            }
+
+            child.Write(sb, selectValue);
+        }
+    }
+
+    private string OptionValue()
+    {
+        if (Properties is { } props && props.TryGetValue("value", out var v) && v is string s)
+        {
+            return s;
+        }
+
+        if (GetAttribute("value") is { } attribute)
+        {
+            return HtmlText.Unescape(attribute);
+        }
+
+        var sb = new StringBuilder();
+        if (Children is { } children)
+        {
+            foreach (var child in children)
+            {
+                if (child.Kind == HtmlNodeKind.Text)
+                {
+                    sb.Append(child.Raw ? HtmlText.Unescape(child.Text) : child.Text);
+                }
+            }
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    // A boolean attribute from the template (<input checked>) that a property set to false turns off.
+    private bool ClearedByProperty(string attribute)
+    {
+        if (Properties is { } properties)
+        {
+            foreach (var pair in properties)
+            {
+                if (pair.Value is false && HtmlText.BooleanAttribute(pair.Key) == attribute)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static void WriteAttribute(StringBuilder sb, string name, string value)
+    {
+        sb.Append(' ').Append(name);
+        if (value.Length > 0)
+        {
+            sb.Append("=\"").Append(value).Append('"');
+        }
+    }
+}

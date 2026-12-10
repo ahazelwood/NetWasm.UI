@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <PackageId>NwUi.Templates</PackageId>
     <PackageType>Template</PackageType>
-    <Description>dotnet new templates for NetWasm.UI: `dotnet new netwasm-ui` creates a routed browser app with a component, a .nwui page and CSS; `dotnet new netwasm-ui-hosted` creates a client, an ASP.NET Core server and a shared library; `dotnet new netwasm-ui-lib` creates a headless component library with tests.</Description>
+    <Description>dotnet new templates for NetWasm.UI: `dotnet new netwasm-ui` creates a routed browser app with a component, a .nwui page and CSS; `dotnet new netwasm-ui-hosted` creates a client, a server (ASP.NET Core, or NetWasm wasi:http with --server netwasm) and a shared library, prerendered or server-rendered with --ssr; `dotnet new netwasm-ui-lib` creates a headless component library with tests.</Description>
     <PackageTags>$(PackageTags);dotnet-new;templates</PackageTags>
     <IsPackable>true</IsPackable>
     <IncludeContentInPack>true</IncludeContentInPack>

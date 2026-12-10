@@ -106,15 +106,17 @@ public class AppServerFixture : IAsyncLifetime
     private async Task<string> StartServerAsync()
     {
         var root = FindRepoRoot();
+        await PrepareAsync(root);
         var port = FreePort();
-        var psi = new ProcessStartInfo("dotnet")
+        var psi = new ProcessStartInfo(ServerFileName)
         {
             WorkingDirectory = root,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var a in new[] { "run", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch" })
+        NoNodeReuse(psi);
+        foreach (var a in ServerArguments(port))
         {
             psi.ArgumentList.Add(a);
         }
@@ -138,6 +140,19 @@ public class AppServerFixture : IAsyncLifetime
         return $"http://localhost:{port}";
     }
 
+    /// <summary>The server executable: <c>dotnet</c> unless overridden.</summary>
+    protected virtual string ServerFileName => "dotnet";
+
+    /// <summary>Runs before the server starts (e.g. to publish what it serves); <paramref name="root"/> is the repo root.</summary>
+    protected virtual Task PrepareAsync(string root) => Task.CompletedTask;
+
+    /// <summary>The <see cref="ServerFileName"/> arguments that start the server on <paramref name="port"/>: the dev server for the sample.</summary>
+    protected virtual IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch"];
+
+    /// <summary>True for the server's output line that says it accepts requests.</summary>
+    protected virtual bool IsReadyLine(string line) => line.StartsWith("Listening:", StringComparison.Ordinal);
+
     private void OnLine(string? line, TaskCompletionSource ready)
     {
         if (line is null)
@@ -150,7 +165,7 @@ public class AppServerFixture : IAsyncLifetime
             log.AppendLine(line);
         }
 
-        if (line.StartsWith("Listening:", StringComparison.Ordinal))
+        if (IsReadyLine(line))
         {
             ready.TrySetResult();
         }
@@ -169,6 +184,17 @@ public class AppServerFixture : IAsyncLifetime
         using var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
         return ((IPEndPoint)l.LocalEndpoint).Port;
+    }
+
+    /// <summary>
+    /// Keeps a build from leaving MSBuild nodes behind, or connecting to ones another fixture left: those are in the
+    /// process tree of the server that started them and die when it is killed, failing a build still using them
+    /// ("Child node exited prematurely").
+    /// </summary>
+    protected static void NoNodeReuse(ProcessStartInfo psi)
+    {
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
     }
 
     internal static string FindRepoRoot()
@@ -237,6 +263,95 @@ public sealed class TspServerFixture : AppServerFixture
         : base("Tsp")
     {
     }
+}
+
+/// <summary>
+/// Runs <c>samples/Ssr/Ssr.AspNetCore</c>: pages rendered to HTML by ASP.NET Core (NwUi.Server) and hydrated by the
+/// browser app.
+/// </summary>
+public sealed class SsrServerFixture : AppServerFixture
+{
+    public SsrServerFixture()
+        : base("Ssr")
+    {
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("samples", "Ssr", "Ssr.AspNetCore"), "--urls", $"http://localhost:{port}"];
+
+    protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Runs <c>samples/Ssr/Ssr.Wasi</c>: the same app rendered by a NetWasm wasi:http component under <c>wasmtime serve</c>
+/// (wasmtime from <c>WASMTIME</c>, the PATH or its default Windows install folder).
+/// </summary>
+public sealed class WasiSsrServerFixture : AppServerFixture
+{
+    private string component = string.Empty;
+
+    public WasiSsrServerFixture()
+        : base("Ssr")
+    {
+    }
+
+    protected override string ServerFileName => FindWasmtime();
+
+    protected override async Task PrepareAsync(string root)
+    {
+        var output = Path.Combine(root, "samples", "Ssr", "Ssr.Wasi", "bin", "e2e");
+        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
+        NoNodeReuse(psi);
+        foreach (var a in new[] { "publish", Path.Combine("samples", "Ssr", "Ssr.Wasi"), "-o", output })
+        {
+            psi.ArgumentList.Add(a);
+        }
+
+        using var publish = Process.Start(psi)!;
+        var stdout = publish.StandardOutput.ReadToEndAsync();
+        var stderr = publish.StandardError.ReadToEndAsync();
+        await publish.WaitForExitAsync();
+        if (publish.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Publishing Ssr.Wasi failed ({publish.ExitCode}).\n{await stdout}\n{await stderr}");
+        }
+
+        component = Path.Combine(output, "Ssr.Wasi.wasm");
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) =>
+        ["serve", "-Sp3", "-Scli", "--addr", $"127.0.0.1:{port}", component];
+
+    protected override bool IsReadyLine(string line) => line.StartsWith("Serving HTTP on", StringComparison.Ordinal);
+
+    private static string FindWasmtime()
+    {
+        if (Environment.GetEnvironmentVariable("WASMTIME") is { Length: > 0 } configured)
+        {
+            return configured;
+        }
+
+        var exe = OperatingSystem.IsWindows() ? "wasmtime.exe" : "wasmtime";
+        var candidates = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator)
+            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Wasmtime", "bin"))
+            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".wasmtime", "bin"));
+        return candidates.Select(d => Path.Combine(d, exe)).FirstOrDefault(File.Exists)
+            ?? throw new InvalidOperationException("wasmtime is not installed (https://wasmtime.dev); set WASMTIME to its path.");
+    }
+}
+
+/// <summary>samples/Ssr runs its own servers, apart from the dev-server samples.</summary>
+[CollectionDefinition(Name)]
+public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>
+{
+    public const string Name = "ssr";
+}
+
+/// <summary>samples/Ssr under wasmtime.</summary>
+[CollectionDefinition(Name)]
+public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>
+{
+    public const string Name = "ssr-wasi";
 }
 
 [CollectionDefinition(Name)]

@@ -1,0 +1,10 @@
+<section>
+    <h1>Counter</h1>
+    <p>The button works once the app has hydrated.</p>
+    <p id="count">@Count</p>
+    <button id="inc" @onclick="() => Count++">Click me</button>
+</section>
+
+@code {
+    [Reactive] private partial int Count { get; set; }
+}

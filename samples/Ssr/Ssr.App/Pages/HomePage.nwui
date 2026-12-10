@@ -1,0 +1,4 @@
+<section>
+    <h1>Server-rendered NetWasm.UI</h1>
+    <p>This page was rendered to HTML on the server and hydrated in the browser: the app took over the server's DOM instead of building it again.</p>
+</section>

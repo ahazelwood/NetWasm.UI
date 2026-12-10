@@ -1,0 +1,159 @@
+# Server-side rendering and hydration (preview)
+
+`NwUi.Server` renders your app to HTML on the server, for each request. The browser shows the page
+right away, before the Wasm has loaded, and works without JavaScript for reading and links. When
+the app starts, it *hydrates* the page: it adopts the server's DOM instead of building it again.
+The data the server loaded travels with the page, so the client does not fetch it a second time.
+
+The same package runs in two kinds of server:
+
+- **ASP.NET Core** (`net10.0`): `MapNetWasmUI(root)` from `NwUi.AspNetCore`.
+- **A NetWasm wasi:http component** (`net10.0-netwasm`): call `ServerRenderer` from your
+  `ServiceExports.Handle` and run the component with `wasmtime serve`, Spin or wasmCloud.
+
+[`samples/Ssr`](../samples/Ssr/) has one app with both servers.
+
+> [Prerendering](deployment.md#prerendering) renders a fixed list of routes once, at publish time,
+> without data. Server rendering runs per request (any route, current data). The client always
+> hydrates server-rendered pages; it hydrates prerendered pages when the client project sets
+> `<NetWasmUIHydrate>true</NetWasmUIHydrate>`, and otherwise replaces them.
+
+## Start from the template
+
+```shell
+dotnet new netwasm-ui-hosted -o MyApp --ssr                    # ASP.NET Core server (.NET 11)
+dotnet new netwasm-ui-hosted -o MyApp --ssr --server netwasm   # NetWasm wasi:http server
+```
+
+`--ssr` moves the pages and `AppRoot` into `MyApp.Shared` (`net10.0`, with `NwUi`), which both the
+server and the client reference. The weather page loads its data through `IWeatherApi`: the server
+registers `WeatherStore`, which reads the data directly, and the client `HttpWeatherApi`, which
+calls `/api/weatherforecast`. Its keyed resource sends the data with the page. Without `--ssr`, the
+template prerenders at publish time instead.
+
+With `--server netwasm`, run the server with:
+
+```shell
+dotnet publish MyApp.Server -c Release -o publish
+wasmtime serve -Sp3 -Scli --addr 127.0.0.1:5180 publish/MyApp.Server.wasm
+```
+
+## Project layout
+
+Put the app's components in a library that both the server and the client reference. Services
+that differ between the two (an API client in the browser, direct data access on the server) go
+behind an interface:
+
+```
+App/      netstandard2.1 (or net10.0-netwasm;net10.0): components, pages, IQuoteSource
+Client/   net10.0-netwasm: App.Mount(...) with an HttpClient-based IQuoteSource
+Server/   ASP.NET Core or a wasi:http component: renders App with a direct IQuoteSource
+```
+
+The client starts as usual. `App.Mount` hydrates when the mount element has `data-nwui-hydrate`,
+which the server sets, and mounts normally otherwise. The client needs no changes.
+
+## ASP.NET Core
+
+```csharp
+app.MapGet("/api/quotes", ...);   // map your API first
+app.MapNetWasmUI(
+    () => new AppRoot(),
+    configure: (http, options) =>
+        options.Services = new Services().Add<IQuoteSource>(new QuoteStore()));
+```
+
+Every extension-less path that no endpoint handles is rendered at its path and query, with
+`PathBase` as the router's base path, into the client's `shell.html` (else `index.html`). The
+rest works as in [ASP.NET Core with an API on the same origin](deployment.md#aspnet-core-with-an-api-on-the-same-origin):
+client publishing, client files and `UseNetWasmUIDevServer`.
+
+## Any other server: `ServerRenderer`
+
+```csharp
+var result = await ServerRenderer.RenderAsync(
+    () => new AppRoot(),
+    new ServerRenderOptions { Path = "/quotes", Services = services });
+string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount element: "#app"
+```
+
+- `RenderAsync` runs the components as the browser would, with the router at `Path`. It waits
+  until no resource is loading, or until `Timeout` (default 2 s) has passed. Then
+  `result.TimedOut` is true and the HTML shows the loading state, which the client completes.
+  If another render holds the server for longer than `QueueTimeout` (default 1 s), it does not
+  render: `result.Rendered` is false and `InjectIntoPage` returns the page unchanged, so the
+  browser renders it as a plain client page.
+- `InjectIntoPage` writes `result.Html` into the mount element, marks it `data-nwui-hydrate`, and
+  adds a small inline script that hydrates the page, then the data as
+  `<script type="application/json" id="nwui-state">`, before `</body>`. Pages that are not
+  server-rendered never load that code. With a Content Security Policy, allow the inline script
+  by its hash or with `'unsafe-inline'` in `script-src`.
+
+In a wasi:http component (`OutputType=Component`, `NetWasmWorld=service`), this is the whole page
+handler. See [`samples/Ssr/Ssr.Wasi`](../samples/Ssr/Ssr.Wasi/ServiceExports.cs), which also
+serves the client's files.
+
+A wasi:http component has no file system to serve from, so `NwUi.Server` can embed the client in
+it. Set `NetWasmUIClientProject` in the server project:
+
+```xml
+<NetWasmUIClientProject>..\Client\Client.csproj</NetWasmUIClientProject>
+```
+
+Each build of the server then publishes the client (`O0` in Debug, set
+`NetWasmUIClientOptimization` to change it) and embeds its files as resources named
+`client/<path>`: `GetManifestResourceStream("client/index.html")`. The client's build output
+(`.dll`, `.pdb` and `.json` at the top level) and debugging sidecars are left out: the browser never
+downloads them.
+
+## Data: keyed resources
+
+A `Resource` created with a key carries its value from the server to the client:
+
+```csharp
+quotes = Resource.Create("quotes", source.LoadAsync, QuoteStore.Serialize, QuoteStore.Deserialize);
+```
+
+On the server, the loaded value is serialized into the page. In the browser, the first load with
+that key reads it back instead of calling the fetcher, so the hydrated page makes no request for
+it. Each value is used once; later refetches and client-side navigation load as usual. The key
+must be unique among the keyed resources of a page. Use any string format: JSON with a
+source-generated context, or something smaller.
+
+Resources without a key load on the server too, and their values are rendered, but the client
+loads them again.
+
+## What runs on the server
+
+- Components, templates, signals, effects, `Resource`, `Suspense`, the router and services run as
+  in the browser.
+- `OnMount` callbacks do not run: there is no DOM. Start timers, observers and JS interop there.
+  `OnCleanup` and `OnInit` run.
+- Event handlers are not called. They are attached when the client hydrates.
+- Timers from `Html.After` and `Html.SetInterval` do not fire.
+
+## Hydration
+
+The client renders its tree, then walks it together with the server's DOM. Where the nodes match
+(same element names, in the same places), it keeps the server's node, updates its attributes and
+text, and moves its listeners there. Focus, scroll position and what the user has typed are kept.
+Where they differ, the client's node replaces the server's, and the console shows a warning with
+the number of nodes that did not match. Common causes:
+
+- the data changed between the server render and the client (for example a time, or a random
+  value),
+- the HTML parser restructured the markup (a `<div>` in a `<p>`, a `<tr>` outside `<tbody>`),
+- a component renders differently on the server, for example from a service that returns other data.
+
+The server writes `<!--nw-->` before a text node that HTML would merge with the text before it,
+or drop because it is empty, so that hydration can put it back.
+
+## Limitations (preview)
+
+- The response status is always 200; the not-found route also returns 200.
+- Renders run one at a time per process: the reactive runtime and the router are global. On
+  ASP.NET Core, concurrent requests wait for each other, up to `QueueTimeout`, and are then served
+  as plain client pages. Keep `Timeout` short if your data sources can be slow.
+- Streaming (sending the shell before the data) is not supported yet.
+- Only keyed resources are transferred. Other state, such as signals set in `OnInit` from a
+  service, must render the same on both sides.

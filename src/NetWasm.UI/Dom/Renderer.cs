@@ -30,6 +30,8 @@ public static class Renderer
 
     public static bool IsInitialized => host is not null;
 
+    internal static IDomHost? Host => host;
+
     /// <summary>Bumped by <see cref="Reset"/> so templates know they must be defined again for a new host.</summary>
     internal static int Generation { get; private set; }
 

@@ -11,3 +11,4 @@ static NetWasm.UI.TemplateRuntime.RenderOr(NetWasm.UI.Fragment? slot, System.Fun
 static NetWasm.UI.TemplateRuntime.RenderOr<T>(NetWasm.UI.Slot<T>? slot, T arg, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Content
 NetWasm.UI.Dom.IDomContentQueries
 NetWasm.UI.Dom.IDomContentQueries.HasContent(int startId, int endId) -> bool
+static NetWasm.UI.Reactive.Resource.Create<T>(string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetcher, System.Func<T, string!>! serialize, System.Func<string!, T>! deserialize) -> NetWasm.UI.Reactive.Resource<T>!
