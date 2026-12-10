@@ -25,7 +25,9 @@ A first visit downloads these files:
   bundled in);
 - `deployment.json`;
 - the raw adapter;
-- `<App>.wasm`.
+- `<App>.wasm`;
+- the JSON sidecars (`interop.json`, `runtime-layout.json`) and the type symbols
+  (`<App>.wasm.type-symbols`).
 
 ## Startup preloading
 
