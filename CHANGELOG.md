@@ -8,6 +8,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- NwUi.Primitives: compound `Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`,
+  `CommandSeparator`, `CommandEmpty`) and `CommandDialog`, a cmdk-style command menu (#96). The
+  focus stays in the input and the highlighted item is its `aria-activedescendant`. The built-in
+  filter is an ASCII case-insensitive contains on `Value` and `Keywords`; with `ShouldFilter="false"`
+  the caller filters. The shortcut that opens `CommandDialog` is up to the app. See
+  [Command](docs/headless-libraries.md#command).
 - NwUi.Primitives: `FocusScope.ReturnFocus` (`Func<Element?>`) names the element to give focus back
   to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
   button, so a scope opened by a click lost focus on close there. It wins over the element focused
