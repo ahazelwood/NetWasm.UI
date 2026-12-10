@@ -77,7 +77,7 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | Remove / Release | id | `Remove` detaches but keeps the handle; `Release` drops it and its listeners |
 | ReleaseBlock | firstId, count | `Release` for the ids `firstId` to `firstId + count - 1`: the nodes of a template clone, or of several clones whose ids follow each other (a cleared list sends one) |
 | AddListener / RemoveListener | id, event, handlerId, flags | flags: 1 = preventDefault, 2 = stopPropagation, 4 = preventDefault only for a plain primary click, 8 = capture, 16 = passive (8 and 16 are never delegated) |
-| Mount | id, selector | `document.querySelector(selector).appendChild`; `replaceChildren` if the target has `data-nwui-prerender` |
+| Mount | id, selector | `document.querySelector(selector).appendChild`; hydrates if the target has `data-nwui-hydrate` or `data-nwui-prerender` |
 | Focus | id | |
 | FocusEdge | id, edge (u8: 0 = first, 1 = last) | focuses the first or last tabbable descendant (not disabled, not inert, visible), or the element itself if there is none |
 | DefineTemplate | templateId, html | parses the HTML into a `<template>` once and records the paths to its holes |
@@ -190,8 +190,9 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    lets timers, resolved promises and local fetches render. It then serializes the mounted
    children and the last `document.title`, and prints them as JSON.
 5. **Injection.** The parent writes the HTML between the markers inside the mount element. It
-   adds `data-nwui-prerender` to the element, and replaces `<title>`. Mount then replaces the
-   prerendered children instead of appending to them.
+   adds `data-nwui-prerender` to the element, and replaces `<title>`. Mount then hydrates the
+   prerendered children, as for [server rendering](#server-rendering). `serialize` writes the same
+   `<!--nw-->` text markers as `HtmlNode`.
 
 ## Server rendering
 
@@ -203,7 +204,7 @@ Resources count their loads in `ServerRendering.PendingLoads`. The render waits 
 the timeout), then serializes the tree and the values that keyed resources recorded in `TransferState`.
 Because the globals below are static, renders run one at a time, behind a semaphore.
 
-In the browser, `Mount` on a `data-nwui-hydrate` target builds the client tree detached and walks it
+In the browser, `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target builds the client tree detached and walks it
 against the server's nodes (`hydrate` in `dom.mjs`). Matching nodes are adopted: the renderer's node ids
 map to the server's nodes, and attributes, text and listeners move over. A node that does not match is
 replaced and counted in a console warning.

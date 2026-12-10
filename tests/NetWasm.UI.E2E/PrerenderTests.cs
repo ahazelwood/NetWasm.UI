@@ -4,7 +4,7 @@ namespace NetWasm.UI.E2E;
 
 /// <summary>
 /// samples/Counter is published with NetWasmUIPrerender: /, /counter and /todos are in their HTML before the
-/// Wasm loads, and the app replaces that markup when it starts.
+/// Wasm loads, and the app hydrates that markup when it starts: it adopts the prerendered nodes instead of building them again.
 /// </summary>
 public sealed class PrerenderTests : PageTest
 {
@@ -32,13 +32,33 @@ public sealed class PrerenderTests : PageTest
     }
 
     [Fact]
-    public async Task The_app_replaces_the_prerendered_markup()
+    public async Task The_app_hydrates_the_prerendered_markup()
     {
+        var warnings = new List<string>();
+        Page.Console += (_, m) =>
+        {
+            if (m.Type == "warning")
+            {
+                warnings.Add(m.Text);
+            }
+        };
+        // Runs before the app's module: remembers prerendered nodes.
+        await Page.AddInitScriptAsync("""
+            document.addEventListener("readystatechange", () => {
+                if (document.readyState === "interactive") {
+                    window.__prerendered = { todo: document.querySelector("li.todo"), nav: document.querySelector("nav") };
+                }
+            });
+            """);
         await OpenAsync("/todos");
-        await Expect(Page.Locator("main")).ToHaveCountAsync(1);
         await Expect(Page.Locator("li.todo")).ToHaveCountAsync(3);
         Assert.DoesNotContain("nwui:prerender", await Page.InnerHTMLAsync("#app"));
+        Assert.True(await Page.EvaluateAsync<bool>(
+            "() => window.__prerendered.todo !== null && window.__prerendered.todo === document.querySelector('li.todo')"
+            + " && window.__prerendered.nav === document.querySelector('nav')"));
+        Assert.DoesNotContain(warnings, w => w.Contains("did not match", StringComparison.Ordinal));
 
+        // The adopted nodes are live: listeners and bindings work.
         await Page.FillAsync("#new-todo", "Prerendered");
         await Page.ClickAsync("#todos button[type=submit]");
         await Expect(Page.Locator("li.todo")).ToHaveCountAsync(4);

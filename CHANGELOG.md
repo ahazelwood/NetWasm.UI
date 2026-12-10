@@ -22,6 +22,8 @@ See [Compatibility and versioning](docs/compatibility.md).
     on the client instead of loading again. `OnMount` and timers do not run on the server.
   - NwUi.Browser: a `data-nwui-hydrate` mount target is hydrated. The client adopts the server's
     nodes and attaches its listeners instead of replacing the page.
+  - Publish-time prerendering (`NetWasmUIPrerender`) is hydrated too: the app adopts the
+    prerendered nodes instead of replacing them, so focus and typed text survive startup.
   - samples/Ssr: one app served by ASP.NET Core and by a NetWasm wasi:http server
     (`wasmtime serve`), with E2E tests against both.
 

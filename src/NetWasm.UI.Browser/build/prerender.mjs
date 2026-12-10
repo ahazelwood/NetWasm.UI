@@ -2,8 +2,8 @@
 //
 // Runs the published app in Node against an in-memory DOM: the bundled "nwui.dom" module picks up
 // globalThis.__nwuiPrerenderHost, records the render batches, and the mounted tree is serialized into the
-// mount element of the page. The browser shows that HTML at once; when the Wasm app starts it replaces it
-// (dom.mjs clears a mount target marked data-nwui-prerender).
+// mount element of the page. The browser shows that HTML at once; when the Wasm app starts it hydrates it
+// (dom.mjs adopts the nodes of a mount target marked data-nwui-prerender, and replaces those that differ).
 //
 //   node prerender.mjs --dir <publish dir> --module browser/App.mjs --html index.html
 //                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html]
@@ -534,7 +534,18 @@ function serialize(n) {
   }
   s += ">";
   if (VOID.has(n.tag)) return s;
-  for (const c of n.children) s += serialize(c);
+  // As NwUi.Server's HtmlNode: the HTML parser joins adjacent text and drops empty text, so a <!--nw--> keeps the
+  // nodes apart for hydration (dom.mjs). <pre>, <textarea> and <listing> drop one leading newline.
+  const rawText = RAW_TEXT.has(n.tag) || n.tag === "textarea" || n.tag === "title";
+  const dropsNewline = n.tag === "pre" || n.tag === "textarea" || n.tag === "listing";
+  for (let i = 0; i < n.children.length; i++) {
+    const c = n.children[i];
+    if (c.type === 3) {
+      if (i === 0 && dropsNewline && c.data.startsWith("\n")) s += "\n";
+      if (!rawText && (c.data === "" || (i > 0 && n.children[i - 1].type === 3))) s += "<!--nw-->";
+    }
+    s += serialize(c);
+  }
   return s + `</${n.tag}>`;
 }
 

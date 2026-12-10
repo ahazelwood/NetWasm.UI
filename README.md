@@ -274,9 +274,8 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 - No reflection on NetWasm, so libraries that rely on it throw at run time. See
   [Libraries and packages](docs/libraries.md).
 - One app per Wasm module.
-- No server-side rendering (SSR) per request. Pages can be
-  [prerendered](docs/deployment.md#prerendering) at publish time, but the app replaces that
-  markup when it starts (no hydration yet), so handlers only work once the Wasm has loaded.
+- Server-side rendering is in preview. [Prerendered](docs/deployment.md#prerendering) and
+  [server-rendered](docs/ssr.md) pages are hydrated, but handlers only work once the Wasm has loaded.
 - No hash routing; the server must fall back to `index.html` for app routes.
 - No hot reload; live reload takes ~3 s and keeps simple signal values and form state.
 - `.nwui` has syntax highlighting but no IntelliSense. Control flow is only `@if`/`@foreach`,

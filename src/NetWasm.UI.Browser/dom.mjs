@@ -286,8 +286,10 @@ export function createDomHost(options = {}) {
   const resized = new Map();
   // The event whose handler is running: a document/window listener added meanwhile must not see that same event.
   let dispatching = null;
-  // True until a server-rendered mount target (data-nwui-hydrate, from NwUi.Server) has been hydrated.
-  let hydrating = typeof root.querySelector === "function" && root.querySelector("[data-nwui-hydrate]") !== null;
+  // True until a server-rendered (data-nwui-hydrate, from NwUi.Server) or prerendered (data-nwui-prerender) mount
+  // target has been hydrated.
+  let hydrating = typeof root.querySelector === "function"
+    && root.querySelector("[data-nwui-hydrate],[data-nwui-prerender]") !== null;
   // Nodes the renderer built, by the server-rendered node that took their place when the page hydrated.
   /** @type {WeakMap<Node, Node>} */
   const adopted = new WeakMap();
@@ -688,8 +690,12 @@ export function createDomHost(options = {}) {
   function hydrate(n, target) {
     hydrating = false;
     target.removeAttribute("data-nwui-hydrate");
+    target.removeAttribute("data-nwui-prerender");
     let y = target.firstChild;
-    while (y && y.nodeType === 3 && y.data.trim() === "") y = y.nextSibling;
+    // Skips blank text and the <!--nwui:prerender--> that opens a prerendered page's content.
+    while (y && ((y.nodeType === 3 && y.data.trim() === "") || (y.nodeType === 8 && y.data === "nwui:prerender"))) {
+      y = y.nextSibling;
+    }
     if (!y || !sameKind(n, y) || n.nodeType !== 1) {
       target.replaceChildren(n);
       return n;
@@ -743,7 +749,7 @@ export function createDomHost(options = {}) {
       resizeObserver?.observe(a);
     }
     if (stats.mismatches > 0) {
-      console.warn(`NetWasm.UI: ${stats.mismatches} server-rendered node(s) did not match the client render and were replaced`);
+      console.warn(`NetWasm.UI: ${stats.mismatches} prerendered or server-rendered node(s) did not match the client render and were replaced`);
     }
     return y;
   }
@@ -918,18 +924,14 @@ export function createDomHost(options = {}) {
           const selector = r.str();
           const target = mountTarget(selector);
           if (!target) throw new Error(`NetWasm.UI: mount target '${selector}' not found`);
-          // Server-rendered HTML (NwUi.Server) is adopted; publish-time prerendered HTML (NetWasmUIPrerender) is
-          // replaced in the same task: no blank frame either way.
-          if (target.nodeType === 1 && target.hasAttribute("data-nwui-hydrate")) {
+          // Server-rendered (NwUi.Server) and publish-time prerendered (NetWasmUIPrerender) HTML is adopted: no
+          // blank frame, and the page keeps its DOM.
+          if (target.nodeType === 1
+            && (target.hasAttribute("data-nwui-hydrate") || target.hasAttribute("data-nwui-prerender"))) {
             mounted.add(hydrate(n, target));
             break;
           }
-          if (target.nodeType === 1 && target.hasAttribute("data-nwui-prerender")) {
-            target.removeAttribute("data-nwui-prerender");
-            target.replaceChildren(n);
-          } else {
-            target.appendChild(n);
-          }
+          target.appendChild(n);
           mounted.add(n);
           break;
         }
@@ -1063,6 +1065,12 @@ export function createDomHost(options = {}) {
     },
     devPut(state) { devCaptured = state; },
 
+    // The transfer state a server render (NwUi.Server) wrote into the page, or "" when there is none.
+    readState() {
+      if (typeof doc?.getElementById !== "function") return "";
+      return doc.getElementById("nwui-state")?.textContent ?? "";
+    },
+
     // Synchronous reads (NetWasm.UI.Dom.IDomQueries) and element handles (BrowserDom.GetHandle).
     // double[] results must be Float64Arrays: NetWasm rejects plain arrays.
     nodeById: id => node(id) ?? null,
@@ -1131,8 +1139,5 @@ export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
 export function viewport() { return host().viewport(); }
 
-// The transfer state a server render (NwUi.Server) wrote into the page, or "" when there is none.
-export function readState() {
-  if (typeof document === "undefined" || typeof document.getElementById !== "function") return "";
-  return document.getElementById("nwui-state")?.textContent ?? "";
-}
+// The prerender host has no transfer state.
+export function readState() { return host().readState?.() ?? ""; }

@@ -82,8 +82,8 @@ new generic instantiations, and `Uri.EscapeDataString`. See
   instance.
 - An exception thrown outside the framework (your own `JSImport` callbacks, timers) is not
   caught by an `ErrorBoundary`. See [Error handling](error-handling.md).
-- No hash routing, and no SSR per request. [Prerendering](deployment.md#prerendering) at
-  publish time is supported, but without hydration: the app replaces the prerendered markup.
+- No hash routing. [Server-side rendering](ssr.md) is in preview. Prerendered and server-rendered
+  pages are hydrated; a node that does not match the client render is replaced, with a console warning.
 - No hot reload: the dev server rebuilds (~3 s) and reloads the page. `int`/`bool`/`string`
   signals, form fields, focus and scroll are restored; lists and objects are not. See
   [Getting started](getting-started.md#developing).

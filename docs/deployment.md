@@ -104,9 +104,9 @@ its own data, and to have the client adopt the server's markup instead of replac
 `/about` from that file. If the app sets `document.title` while it renders, that title goes
 into the page as well.
 
-This is a snapshot, not hydration. Links work as plain links before the app starts, but event
-handlers do nothing until then, and the app re-creates the DOM rather than adopting it.
-Keep in mind:
+When the app starts, it hydrates the snapshot: it adopts the prerendered nodes instead of building
+them again, as with [server-side rendering](ssr.md#hydration). Links work as plain links before the
+app starts, but event handlers do nothing until then. Keep in mind:
 
 - **Render from initial state.** The snapshot is taken once rendering stops, after at most 3 s.
   Only file reads relative to the page succeed. Anything from `localStorage`, the user,
@@ -118,6 +118,8 @@ Keep in mind:
   `404.html`) for unknown paths. Without a shell, they get `index.html`, so the home page
   shows briefly before the router renders the deep link.
 - **Hide loading screens with CSS.** Use `body:has(#app > *) .loading { display: none; }`.
+- **Nodes that differ are replaced.** If the first client render differs from the snapshot (for
+  example data from `localStorage`), those nodes are replaced, and the console shows a warning.
 
 It needs Node with Wasm exception handling. By default, the build uses the Node that NetWasm
 bundles, and falls back to `node` on the `PATH` (22 or later).
@@ -168,14 +170,9 @@ depends on the HTML that reaches the browser.
 
 ### Current limits
 
-The app replaces the prerendered markup when it starts, rather than adopting it (hydration).
-This has two consequences:
-
 - Between first paint and the end of startup, the page is static.
-- Elements are created twice: once in the HTML and once by the app. Focus, scroll position
-  inside the mount and text typed into a prerendered input are lost.
-
-Hydration, where the app attaches to the existing nodes, is planned as the next step.
+- The snapshot is taken once, at publish time. For per-request HTML with data, use
+  [server-side rendering](ssr.md).
 
 ## Size
 
