@@ -325,6 +325,29 @@ public class UnknownComponentTests
         AssertAtTag(nwui, line: 0, column: 6, tag.Length);
     }
 
+    [Theory]
+    // No type argument: a correct tag would infer TItem from Items (#107), a wrong one names no type.
+    [InlineData("Datagrid")]
+    [InlineData("DataGird")]
+    public void A_wrong_generic_tag_that_would_infer_its_type_arguments_is_still_reported(string tag)
+    {
+        // In the global namespace, so the template finds it without a @using.
+        var csharp = "public sealed class DataGrid<TItem> : NetWasm.UI.Component {"
+            + " public System.Collections.Generic.IReadOnlyList<TItem> Items { get; set; } = System.Array.Empty<TItem>();"
+            + " protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text(\"g\"); }";
+        var code = "\n@code {\n  int[] Numbers => new[] { 1 };\n}\n";
+
+        var errors = Errors($"<div><{tag} Items=\"@Numbers\" /></div>" + code, csharp);
+
+        var nwui = Assert.Single(errors, e => e.Id == "NWUI005");
+        Assert.Contains("Did you mean <DataGrid>?", nwui.GetMessage());
+        AssertAtTag(nwui, line: 0, column: 6, tag.Length);
+        Assert.All(errors.Where(e => e.Id != "NWUI005"), e => Assert.Equal("CS0246", e.Id));
+
+        // The correct tag infers DataGrid<int> and compiles, with nothing reported.
+        Assert.Empty(Errors("<div><DataGrid Items=\"@Numbers\" /></div>" + code, csharp));
+    }
+
     [Fact]
     public void A_wrong_case_component_from_another_namespace_is_suggested_with_or_without_its_using()
     {
