@@ -1,0 +1,8 @@
+@* Required props: '@prop required' and a C# 'required' property; a parent that leaves one out doesn't compile. *@
+<h2 class="@("level-" + Level)">@Title</h2>
+
+@prop required string Title;
+
+@code {
+    public required int Level { get; set; }
+}

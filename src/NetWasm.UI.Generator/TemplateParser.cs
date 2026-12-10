@@ -375,6 +375,7 @@ internal sealed class TemplateParser
             case "namespace":
             case "prop":
             case "inject":
+            case "event":
             case "typeparam":
                 if (file is null)
                 {
@@ -394,7 +395,7 @@ internal sealed class TemplateParser
             case "do":
             case "functions":
             case "page":
-                throw new TemplateException("NWUI003", $"'@{keyword}' is not supported in .nwui templates (supported: @if, @foreach, @switch, @render, @code, @prop, @inject, @typeparam, @using, @namespace).", at, keyword.Length + 1);
+                throw new TemplateException("NWUI003", $"'@{keyword}' is not supported in .nwui templates (supported: @if, @foreach, @switch, @render, @code, @prop, @inject, @event, @typeparam, @using, @namespace).", at, keyword.Length + 1);
         }
 
         var exprEnd = CSharpScanner.ScanImplicit(s, pos);
@@ -443,7 +444,63 @@ internal sealed class TemplateParser
 
         if (keyword == "prop")
         {
-            file.Props.Add(ParseProp(value, pos, at, keyword));
+            // '@prop required string Title;' declares a C# required member: a parent must set it.
+            var required = value.StartsWith("required ", System.StringComparison.Ordinal);
+            if (required)
+            {
+                var rest = value.Substring(9).TrimStart();
+                var decl = ParseProp(rest, s.IndexOf(rest, pos, System.StringComparison.Ordinal), at, keyword);
+                if (decl.Default is not null)
+                {
+                    throw Error("A required '@prop' cannot have a default value: the parent always sets it.", decl.Default.Start, decl.Default.Code.Length);
+                }
+
+                file.Props.Add(new PropDecl(decl.Type, decl.Name, null, required: true));
+            }
+            else
+            {
+                file.Props.Add(ParseProp(value, pos, at, keyword));
+            }
+
+            pos = lineEnd;
+            return;
+        }
+
+        if (keyword == "event")
+        {
+            var decl = ParseProp(value, pos, at, keyword);
+            if (decl.Default is not null)
+            {
+                throw Error("'@event' cannot have a value; the parent sets the handler.", decl.Default.Start, decl.Default.Code.Length);
+            }
+
+            var name = decl.Name.Code;
+            if (name.Length > 2 && name.StartsWith("On", System.StringComparison.Ordinal) && char.IsUpper(name[2]))
+            {
+                throw Error($"Name the event without 'On': '@event {decl.Type.Code} {name.Substring(2)};' emits the property '{name}'.", decl.Name.Start, name.Length);
+            }
+
+            if (!char.IsUpper(name[0]))
+            {
+                throw Error($"Event names start with a capital letter, e.g. '@event {decl.Type.Code} {char.ToUpperInvariant(name[0])}{name.Substring(1)};'.", decl.Name.Start, name.Length);
+            }
+
+            // '@onclick' on a component tag is a DOM listener (modifiers, a DomEvent argument, handlers add up), so an
+            // event named after a DOM event could never be set from a template.
+            if (TemplateEmitter.IsDomEvent(name))
+            {
+                throw Error($"'{name}' is a DOM event: '@on{name.ToLowerInvariant()}' on a component tag listens for the DOM event, so this event couldn't be set from a template. Choose another name, one that says what happened in the component (e.g. 'Picked' or 'Dismissed').", decl.Name.Start, name.Length);
+            }
+
+            foreach (var e in file.Events)
+            {
+                if (e.Name.Code == name)
+                {
+                    throw Error($"Event '{name}' is declared more than once.", decl.Name.Start, name.Length);
+                }
+            }
+
+            file.Events.Add(new EventDecl(decl.Type, decl.Name));
             pos = lineEnd;
             return;
         }

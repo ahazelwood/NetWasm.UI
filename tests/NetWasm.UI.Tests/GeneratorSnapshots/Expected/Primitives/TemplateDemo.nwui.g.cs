@@ -12,7 +12,7 @@ namespace Primitives;
 
 public partial class TemplateDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><!--@--><output id=\"tpl-rated\"><!--$--></output><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output></div>");
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>zero</span>");
     private static readonly global::NetWasm.UI.Template __nwT2 = new("<span>one or two (<!--$-->)</span>");
     private static readonly global::NetWasm.UI.Template __nwT3 = new("<span>other</span>");
@@ -102,18 +102,34 @@ new TplCard {
 #line 23 "/_/samples/Primitives/TemplateDemo.nwui"
                                                   () => ExitHeader.Value = !ExitHeader.Value
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(12, global::NetWasm.UI.Html.On("click", 
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(12, 
+#line (24,6)-(24,14) 5 "/_/samples/Primitives/TemplateDemo.nwui"
+new TplRating {
+#line hidden
+
+#line 24 "/_/samples/Primitives/TemplateDemo.nwui"
+               OnRate
+#line hidden
+ = 
+#line 24 "/_/samples/Primitives/TemplateDemo.nwui"
+                        n => Rated.Value = n
+#line hidden
+ }).Text(13, () => 
 #line 25 "/_/samples/Primitives/TemplateDemo.nwui"
+                            Rated
+#line hidden
+).With(14, global::NetWasm.UI.Html.On("click", 
+#line 27 "/_/samples/Primitives/TemplateDemo.nwui"
                                                    () => Theme.Value = Use(Accent)
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(13, () => 
-#line 26 "/_/samples/Primitives/TemplateDemo.nwui"
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(15, () => 
+#line 28 "/_/samples/Primitives/TemplateDemo.nwui"
                                 Theme
 #line hidden
 ).Root;
     }
 
-#line 29 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 31 "/_/samples/Primitives/TemplateDemo.nwui"
        
     private static readonly Context<string> Accent = new("Accent");
 
@@ -122,6 +138,7 @@ new TplCard {
     public Signal<string> Theme { get; } = new("");
     public Signal<bool> LaterHeader { get; } = new(false);
     public Signal<bool> ExitHeader { get; } = new(true);
+    public Signal<int> Rated { get; } = new(0);
 
     partial void OnInit() => Provide(Accent, "teal");
 

@@ -20,7 +20,7 @@ namespace NetWasm.UI;
 /// running again (a conditional, a list, a text binding). The content is built in its own scope, which every scope
 /// created inside it records (<see cref="Scope.Region"/>), and <see cref="Effect.Reran"/> reports each effect that
 /// runs again; one whose owner is inside the content marks its region. An effect outside every region costs one field
-/// read, however deep its scope. After the flush, only marked regions ask the host (one call each) and show or remove their fallback, before
+/// read, however deep its scope, and once the last region is disposed the hook is cleared, so reruns cost nothing. After the flush, only marked regions ask the host (one call each) and show or remove their fallback, before
 /// the browser paints. So the cost follows what changed, not how many regions are shown.
 /// </para>
 /// <para>
@@ -44,6 +44,12 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     // (tests and dev reload reset it) is not live either: its node ids name nothing or another renderer's nodes, so it
     // must never ask the host about them. One field for both keeps the checks to one comparison.
     private int life = -1;
+
+    // How many regions of the current renderer generation are live. Effect.Reran is set while there is at least one
+    // and cleared when the last is disposed, so effect reruns stop paying for the hook once no region is left. A new
+    // renderer generation starts the count again; regions of an earlier one no longer count.
+    private static int live;
+    private static int liveGeneration = -1;
 
     public FallbackSlot(Fragment slot, Func<Node> fallback)
     {
@@ -69,6 +75,13 @@ internal sealed class FallbackSlot : Fragment, IDisposable
 
         owner?.Register(this);
         life = Renderer.Generation;
+        if (liveGeneration != life)
+        {
+            liveGeneration = life;
+            live = 0;
+        }
+
+        live++;
         Effect.Reran = MarkChanged;
 
         // The first answer needs the DOM, which exists after this build's flush.
@@ -77,6 +90,13 @@ internal sealed class FallbackSlot : Fragment, IDisposable
 
     public void Dispose()
     {
+        // Only a live region of the current generation counts, once: a second Dispose, or one from an earlier
+        // renderer, leaves the count alone.
+        if (life == Renderer.Generation && --live == 0)
+        {
+            Effect.Reran = null;
+        }
+
         life = -1;
         Hide();
     }

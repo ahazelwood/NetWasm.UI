@@ -12,3 +12,14 @@ static NetWasm.UI.TemplateRuntime.RenderOr<T>(NetWasm.UI.Slot<T>? slot, T arg, S
 NetWasm.UI.Dom.IDomContentQueries
 NetWasm.UI.Dom.IDomContentQueries.HasContent(int startId, int endId) -> bool
 static NetWasm.UI.Reactive.Resource.Create<T>(string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetcher, System.Func<T, string!>! serialize, System.Func<string!, T>! deserialize) -> NetWasm.UI.Reactive.Resource<T>!
+NetWasm.UI.TemplateRuntime.Getter
+NetWasm.UI.TemplateRuntime.SignalGetter
+static NetWasm.UI.TemplateRuntime.Getter.Of<T>(System.Func<T>! getter) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Prop<T>>! prop) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<T>!>! signal) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.With<T>(T! component, System.Action<T!>! init) -> T!
+NetWasm.UI.TemplateRuntime.BoundSignal
+NetWasm.UI.TemplateRuntime.BoundValue
+static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Prop<T> prop) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.BoundValue.Of<T>(T value) -> System.Func<T>!

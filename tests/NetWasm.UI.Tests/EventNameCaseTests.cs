@@ -88,12 +88,38 @@ public class EventNameCaseTests : RendererTest
         Assert.DoesNotContain("\"Click\"", result.Source);
     }
 
+    [Fact]
+    public void Newer_element_events_listen_for_their_lower_case_type_in_any_case()
+    {
+        var result = TemplateCompiler.Compile(@"C:\p\N.nwui", "<div><dialog @onCommand=\"A\" @onCOMMAND:preventDefault></dialog><canvas @onContextLost=\"A\" @onContextRestored=\"A\"></canvas><div @onPointerRawUpdate=\"A\" @onScrollSnapChange=\"A\" @onScrollSnapChanging=\"A\"></div></div>", "App", @"C:\p\");
+
+        Assert.Null(result.Diagnostic);
+        // The handler sits on its own '#line' lines; without them, the call carries :preventDefault (flag 1).
+        var compact = System.Text.RegularExpressions.Regex.Replace(
+            System.Text.RegularExpressions.Regex.Replace(result.Source!, "^#line.*$", string.Empty, System.Text.RegularExpressions.RegexOptions.Multiline),
+            "\\s+",
+            string.Empty);
+        Assert.Contains("On(\"command\",A,(global::NetWasm.UI.Dom.ListenerFlags)1)", compact);
+        foreach (var evt in new[] { "contextlost", "contextrestored", "pointerrawupdate", "scrollsnapchange", "scrollsnapchanging" })
+        {
+            Assert.Contains($"On(\"{evt}\"", result.Source);
+        }
+
+        Assert.DoesNotContain("\"Command\"", result.Source);
+    }
+
     [Theory]
     [InlineData("Click", "click")]
     [InlineData("DBLCLICK", "dblclick")]
     [InlineData("KeyDown", "keydown")]
     [InlineData("PointerDown", "pointerdown")]
     [InlineData("FocusOut", "focusout")]
+    [InlineData("Command", "command")]
+    [InlineData("ContextLost", "contextlost")]
+    [InlineData("CONTEXTRESTORED", "contextrestored")]
+    [InlineData("PointerRawUpdate", "pointerrawupdate")]
+    [InlineData("ScrollSnapChange", "scrollsnapchange")]
+    [InlineData("scrollSnapChanging", "scrollsnapchanging")]
     [InlineData("click", "click")]
     [InlineData("MyEvent", "MyEvent")]
     [InlineData("my-event", "my-event")]

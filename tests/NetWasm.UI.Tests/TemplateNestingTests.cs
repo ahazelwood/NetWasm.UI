@@ -436,20 +436,21 @@ public class TemplateNestingTests
     }
 
     [Fact]
-    public void Props_and_type_parameters_of_a_too_deep_template_are_skipped_quietly()
+    public void Props_type_parameters_and_events_of_a_too_deep_template_are_skipped_quietly()
     {
         // These read other templates for their props and @typeparam; Compile reports that file's error.
         foreach (var text in new[] { "@typeparam T\n" + Nested("div", MaxTotal + 1, code: false), "@typeparam T\n" + Nested("if", MaxCode + 1, code: true) })
         {
             Assert.Empty(TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text));
             Assert.Null(TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text));
+            Assert.Empty(TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text));
         }
     }
 
     [Theory]
     [InlineData("mixed", true)]
     [InlineData("div", false)]
-    public void Props_and_type_parameters_are_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
+    public void Props_type_parameters_and_events_are_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
     {
         // Within the limits, but deeper than a 192 KB stack takes: the stack check trips, and these must not throw.
         var text = $"@typeparam T\n@prop string Title = {Q}{Q};\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
@@ -460,6 +461,11 @@ public class TemplateNestingTests
 
         Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
         Assert.Null(OnThread(192 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
+
+        // The template's events (#105) too: on an ordinary stack at least the class itself ("Deep."), on a small
+        // one nothing, rather than an exception that would fail every template's output.
+        Assert.NotEmpty(OnThread(1024 * 1024, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
     }
 
     [Fact]
