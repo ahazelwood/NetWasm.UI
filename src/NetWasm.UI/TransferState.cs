@@ -18,6 +18,7 @@ internal static class TransferState
 {
     private static Dictionary<string, string>? incoming;
     private static Dictionary<string, string>? outgoing;
+    private static Func<string?>? source;
 
     /// <summary>The element id of the state script in a server-rendered page.</summary>
     internal const string ElementId = "nwui-state";
@@ -43,9 +44,16 @@ internal static class TransferState
         }
     }
 
+    /// <summary>
+    /// Sets where the browser host reads the page's state from. It is read on the first <see cref="TryTake"/>, so an app
+    /// without keyed resources never links the parser below.
+    /// </summary>
+    internal static void SetSource(Func<string?> read) => source = read;
+
     /// <summary>Loads the state a server rendered into the page. Malformed JSON is ignored (the client then loads the data itself).</summary>
     internal static void Load(string? json)
     {
+        source = null;
         incoming = null;
         if (json is null || json.Length == 0)
         {
@@ -65,6 +73,11 @@ internal static class TransferState
     /// <summary>Takes (and forgets) the value the server recorded for <paramref name="key"/>.</summary>
     internal static bool TryTake(string key, out string value)
     {
+        if (source is { } read)
+        {
+            Load(read());
+        }
+
         if (incoming is not null && incoming.TryGetValue(key, out var v))
         {
             incoming.Remove(key);
@@ -80,6 +93,7 @@ internal static class TransferState
     {
         incoming = null;
         outgoing = null;
+        source = null;
     }
 
     /// <summary>
