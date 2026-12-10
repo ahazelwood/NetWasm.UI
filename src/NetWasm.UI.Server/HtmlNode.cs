@@ -42,6 +42,9 @@ internal sealed class HtmlNode
 
     public List<HtmlNode>? Children { get; set; }
 
+    /// <summary>For a <c>&lt;select multiple&gt;</c>: the values set with <c>Op.SetSelectedValues</c>, if any.</summary>
+    public HashSet<string>? SelectedValues { get; set; }
+
     public HtmlNode? Parent { get; set; }
 
     public void SetAttribute(string name, string escapedValue)
@@ -148,7 +151,8 @@ internal sealed class HtmlNode
         return sb.ToString();
     }
 
-    internal void Write(StringBuilder sb, string? selectValue)
+    // selectValue and selectValues: the value, or the set of values, selected in the <select> this node is in, if set.
+    internal void Write(StringBuilder sb, string? selectValue, HashSet<string>? selectValues = null)
     {
         switch (Kind)
         {
@@ -186,7 +190,7 @@ internal sealed class HtmlNode
                     continue;
                 }
 
-                if (pair.Key == "selected" && selectValue is not null)
+                if (pair.Key == "selected" && (selectValue is not null || selectValues is not null))
                 {
                     continue;
                 }
@@ -218,7 +222,7 @@ internal sealed class HtmlNode
             }
         }
 
-        if (selectValue is not null && Tag == "option" && OptionValue() == selectValue)
+        if (Tag == "option" && (selectValue is not null ? OptionValue() == selectValue : selectValues?.Contains(OptionValue()) == true))
         {
             sb.Append(" selected");
         }
@@ -240,14 +244,16 @@ internal sealed class HtmlNode
         }
         else if (Children is { } children)
         {
-            var childSelect = Tag == "select" ? value : Tag == "optgroup" ? selectValue : null;
-            WriteChildren(sb, children, childSelect);
+            var select = Tag == "select";
+            var childValues = select ? SelectedValues : Tag == "optgroup" ? selectValues : null;
+            var childValue = childValues is not null ? null : select ? value : Tag == "optgroup" ? selectValue : null;
+            WriteChildren(sb, children, childValue, childValues);
         }
 
         sb.Append("</").Append(Tag).Append('>');
     }
 
-    private void WriteChildren(StringBuilder sb, List<HtmlNode> children, string? selectValue)
+    private void WriteChildren(StringBuilder sb, List<HtmlNode> children, string? selectValue, HashSet<string>? selectValues)
     {
         // The HTML parser joins adjacent text and drops empty text; a <!--nw--> keeps the nodes apart for hydration.
         // <pre> and <textarea> drop one leading newline.
@@ -289,7 +295,7 @@ internal sealed class HtmlNode
                 }
             }
 
-            child.Write(sb, selectValue);
+            child.Write(sb, selectValue, selectValues);
         }
     }
 

@@ -97,6 +97,16 @@ globalThis[Symbol.for("nwui.binding")] = {
     touched.add(n);
   },
 
+  // Hydration (hydrate.js) adopted the server-rendered select `a` in place of the client's `x`: `a` keeps x's value or
+  // selection and shows it, or when the user changed `a` before the app started (`user`), keeps the user's choice.
+  adopt(x, a, user) {
+    if (SELECTED in x) a[SELECTED] = user ? new Set(Array.from(a.selectedOptions, o => o.value)) : x[SELECTED];
+    else if (SELECT_VALUE in x) a[SELECT_VALUE] = user ? a.value : x[SELECT_VALUE];
+    else return;
+    selects = true;
+    if (!user) reapply(a);
+  },
+
   // The end of a batch: bound selects whose options changed show their value or selection again.
   flush() {
     if (touched.size) { for (const select of touched) reapply(select); touched.clear(); }

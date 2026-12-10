@@ -12,6 +12,12 @@ public class ServerRendererTests : IDisposable
         protected override Node Build() => build();
     }
 
+    private enum Size
+    {
+        Small,
+        Large,
+    }
+
     public void Dispose()
     {
         SsrPage.Loader = _ => Task.FromResult("ada");
@@ -129,6 +135,27 @@ public class ServerRendererTests : IDisposable
         Assert.Equal(
             "<div><input type=\"checkbox\" checked><textarea>\n\nhi &lt;b&gt;</textarea>" +
             "<select><option value=\"a\">A</option><option value=\"b\" selected>B</option></select></div>",
+            result.Html);
+    }
+
+    [Fact]
+    public async Task Bound_selects_write_their_selected_options_and_contenteditable_its_lines()
+    {
+        var one = new Signal<Size>(Size.Large);
+        var many = new Signal<IReadOnlyList<string>>(new[] { "a", "c" });
+        var text = new Signal<string>("one <b>\ntwo");
+        var result = await ServerRenderer.RenderAsync(() => new Lambda(() => Div(
+            Select(Spread(Binding.BindSelect<Size>(one)), Option(Attr("value", "Small"), Attr("selected", "")), Option(Attr("value", "Large"))),
+            Select(Attr("multiple", ""), Spread(Binding.BindMultiple(many)),
+                El("optgroup", Option(Attr("value", "a"), "A"), Option(Attr("value", "b"), Attr("selected", ""), "B")),
+                Option("c")),
+            Div(Attr("contenteditable", ""), Spread(Binding.BindText(text))))));
+
+        Assert.Equal(
+            "<div><select><option value=\"Small\"></option><option value=\"Large\" selected></option></select>" +
+            "<select multiple><optgroup><option value=\"a\" selected>A</option><option value=\"b\">B</option></optgroup>" +
+            "<option selected>c</option></select>" +
+            "<div contenteditable>one &lt;b&gt;<br>two</div></div>",
             result.Html);
     }
 

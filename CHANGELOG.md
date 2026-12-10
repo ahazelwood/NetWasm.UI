@@ -123,7 +123,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   [Embedding](docs/embedding.md)) must also pass `binding.mjs`
   (`$(NetWasmUIBindingModulePath)`) once the app binds. Counter (Oz, Brotli), which doesn't bind:
   `Counter.wasm` +5 B and `netwasm.page.mjs` +159 B, the hooks `dom.mjs` keeps for the module;
-  no change in the bytes allocated per event. See [Forms](docs/forms.md).
+  no change in the bytes allocated per event. Server rendering (NwUi.Server) writes a bound
+  select's selected options and a contenteditable element's lines, and hydration keeps a bound
+  select's value or selection (or the user's, if they changed it first). See [Forms](docs/forms.md).
 
 ### Changed
 
