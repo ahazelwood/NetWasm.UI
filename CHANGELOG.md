@@ -8,6 +8,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- NwUi.Primitives: `ComboboxGroup` and `ComboboxGroupLabel` show combobox options under a heading
+  (`role="group"` labelled by its label). A group is hidden while none of its options are built, so
+  a filter can leave the groups in place; the keys move across groups. A combobox without groups
+  pays nothing for them (#94).
 - NwUi.Primitives: `FocusScope.ReturnFocus` (`Func<Element?>`) names the element to give focus back
   to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
   button, so a scope opened by a click lost focus on close there. It wins over the element focused

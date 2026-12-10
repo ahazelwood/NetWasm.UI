@@ -429,4 +429,90 @@ public class ComboboxTests
         Assert.Equal("", form.Value);
         Assert.Equal(["Zig", ""], changes);
     }
+
+    // Languages in two groups, keyed by the query so each query builds the groups and their options in order.
+    private static Combobox NewGroupedCombobox(Signal<string> query, bool labels = true) => new()
+    {
+        Query = query,
+        ChildContent = new Slot(() => new Content[]
+        {
+            new ComboboxInput { Attributes = [Attr("aria-label", "Language")] },
+            new ComboboxContent
+            {
+                ChildContent = new Slot(() => new Content[]
+                {
+                    Each(
+                        () => new[] { ("Functional", new[] { "F#", "Haskell" }), ("Systems", new[] { "Go", "Rust" }) }.ToList(),
+                        g => (query.Value, g.Item1),
+                        g => new ComboboxGroup
+                        {
+                            Attributes = [Class(g.Item1)],
+                            ChildContent = new Slot(() => new Content[]
+                            {
+                                labels ? new ComboboxGroupLabel { ChildContent = new Slot(() => Text(g.Item1)) } : Spread(),
+                                Each(
+                                    () => g.Item2.Where(t => t.Contains(query.Value, StringComparison.OrdinalIgnoreCase)).ToList(),
+                                    t => t,
+                                    t => new ComboboxItem { Value = t }.Render()),
+                            }),
+                        }.Render()),
+                }),
+            },
+        }),
+    };
+
+    [Fact]
+    public void A_group_is_labelled_by_its_label_and_hidden_while_it_has_no_options()
+    {
+        var query = new Signal<string>("");
+        using var r = TestRenderer.Render(NewGroupedCombobox(query));
+        var input = r.Find("input[role=combobox]");
+        TestElement Group(string name) => r.Find("." + name);
+
+        var functional = Group("Functional");
+        Assert.Equal("group", functional.GetAttribute("role"));
+        var label = r.Find("#" + functional.GetAttribute("aria-labelledby"));
+        Assert.Equal("Functional", label.Text);
+        Assert.Null(label.GetAttribute("role"));
+        Assert.NotEqual(functional.GetAttribute("aria-labelledby"), Group("Systems").GetAttribute("aria-labelledby"));
+        Assert.False(functional.HasAttribute("hidden"));
+
+        // The keys move across the groups in order, and skip the labels.
+        r.Focus(input);
+        r.KeyDown(input, "ArrowDown");
+        Assert.Equal(["F#"], Highlighted(r));
+        r.KeyDown(input, "ArrowDown");
+        r.KeyDown(input, "ArrowDown");
+        Assert.Equal(["Go"], Highlighted(r));
+        r.KeyDown(input, "End");
+        Assert.Equal(["Rust"], Highlighted(r));
+
+        // A group the query filters out is hidden, with its label; it shows again with options.
+        r.Input(input, "r");
+        Assert.Equal(["Rust"], Options(r));
+        Assert.True(Group("Functional").HasAttribute("hidden"));
+        Assert.False(Group("Systems").HasAttribute("hidden"));
+        Assert.Equal(["Rust"], Highlighted(r));
+
+        r.Input(input, "a");
+        Assert.Equal(["Haskell"], Options(r));
+        Assert.False(Group("Functional").HasAttribute("hidden"));
+        Assert.True(Group("Systems").HasAttribute("hidden"));
+
+        r.Input(input, "");
+        Assert.Equal(["F#", "Haskell", "Go", "Rust"], Options(r));
+        Assert.False(Group("Systems").HasAttribute("hidden"));
+    }
+
+    [Fact]
+    public void A_group_without_a_label_has_no_aria_labelledby_and_a_label_outside_a_group_is_plain()
+    {
+        using (var r = TestRenderer.Render(NewGroupedCombobox(new Signal<string>(""), labels: false)))
+        {
+            Assert.False(r.Find(".Functional").HasAttribute("aria-labelledby"));
+        }
+
+        using var plain = TestRenderer.Render(new ComboboxGroupLabel { Attributes = [Class("heading")], ChildContent = new Slot(() => Text("Fruit")) });
+        Assert.Null(plain.Find(".heading").GetAttribute("id"));
+    }
 }
