@@ -66,6 +66,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Template: `dotnet new netwasm-ui-hosted --ssr` renders every page on the server and hydrates
     it, with the pages in the Shared project. `--server netwasm` creates a NetWasm wasi:http server
     instead of ASP.NET Core, with or without `--ssr`.
+- A generic component tag without type arguments infers them from its attributes, as C# infers a
+  generic method's: `<ItemSelect Items="@fruits" @bind-Selected="picked">` is an
+  `ItemSelect<Fruit>`. A `Prop<T>` given a signal or a template's own `@prop` infers `T` as the
+  value's type, as on a tag with explicit type arguments. The generated method sets the tag's
+  other attributes, events and slots in the same object initializer, so `required` and
+  `init`-only properties work as on an explicit tag, and C# errors on the generated call point at
+  the tag. Tags with explicit type arguments generate the same code as before. See
+  [Type inference](docs/templates.md#type-inference) (#107).
+- Templates: `@event Action<string> Pick;` declares an event. It emits a property `OnPick`, and a
+  parent sets it with `@onpick="…"` (any case). A public `On…` property of type `Action`,
+  `Action<…>` or `Func<…>` that the parent can set counts too, in a C# component or in `@code`.
+  A name that is a DOM event in any case (`Click`, `Select`, `Change`) is never a component event:
+  `@onclick` on a component tag stays a DOM listener, and `@event Action Click;` is an error (#105).
+- Warning `NWUI004` for `@onfoo` on a component of this project that declares no event `foo` when
+  `foo` isn't a DOM event either. `<WarningsAsErrors>` makes it an error (#105).
+- Templates: `@prop required string Title;` emits a C# `required` property, so a tag that leaves it
+  out fails with `CS9035`, reported at the tag in the `.nwui` file (#105).
 
 ### Changed
 
@@ -102,6 +119,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   a `Func<T, Content[]>` constructor. Slots without a context are unchanged.
 - Templates: a whitespace-only `@if`, `else` or `@foreach` body (`{ }`) renders nothing; it rendered
   a single space before.
+- `@on…` on an element also lower-cases `beforematch`, `command`, `contextlost`, `contextrestored`,
+  `cuechange`, `pointerrawupdate`, `scrollsnapchange`, `scrollsnapchanging`,
+  `securitypolicyviolation`, `selectstart` and `slotchange`, so `@onCommand` listens for `command`
+  (#105).
 
 ### Fixed
 
@@ -147,6 +168,7 @@ See [Compatibility and versioning](docs/compatibility.md).
     nested `<div>` or `<g>` count only towards this limit.
   - On a build host whose compiler thread has too small a stack even for that, the error is
     `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
+- `@prop bool Dense;` without a default emitted `{ get; set; };`, which fails with `CS1597` (#105).
 
 ## [0.20.0] - 2026-12-07
 

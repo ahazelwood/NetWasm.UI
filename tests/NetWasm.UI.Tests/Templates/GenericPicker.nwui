@@ -1,0 +1,11 @@
+@* A generic template whose inferred tag sets everything but Value through the factory: a declared event, a required
+   non-inferring prop and HTML attributes. Note's type isn't one the parent's file can name, so it is set late. *@
+@typeparam T
+@event Action<T> Pick;
+@prop required string Label;
+<button class="gp" @attributes="Attributes" @onclick="() => OnPick?.Invoke(Value)">@(Label.Value + Note)</button>
+
+@code {
+    public T Value { get; init; } = default!;
+    public System.Text.StringBuilder? Note { get; set; }
+}
