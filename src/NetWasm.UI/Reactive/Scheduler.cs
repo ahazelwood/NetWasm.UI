@@ -41,6 +41,21 @@ public static class Scheduler
 
     internal static void Enqueue(Effect effect) => queue.Enqueue(effect);
 
+    // Computations (selectors) that settle before the next effect runs: they read their sources only once every
+    // observer of those sources has been marked, and the effects they mark then join the queue.
+    private static Computation?[] first = new Computation?[4];
+    private static int firstCount;
+
+    internal static void EnqueueFirst(Computation computation)
+    {
+        if (firstCount == first.Length)
+        {
+            Array.Resize(ref first, firstCount * 2);
+        }
+
+        first[firstCount++] = computation;
+    }
+
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
     internal static void AfterFlush(Action action) => afterFlush.Enqueue(action);
 
@@ -112,14 +127,23 @@ public static class Scheduler
             do
             {
                 flushRequested = false;
-                while (queue.Count > 0)
+                while (firstCount > 0 || queue.Count > 0)
                 {
                     if (++guard > 100_000)
                     {
                         throw new InvalidOperationException("Reactive update cycle detected.");
                     }
 
-                    queue.Dequeue().Run();
+                    if (firstCount > 0)
+                    {
+                        var computation = first[--firstCount]!;
+                        first[firstCount] = null;
+                        computation.Settle();
+                    }
+                    else
+                    {
+                        queue.Dequeue().Run();
+                    }
                 }
 
                 foreach (var handler in flushed.ToArray())
@@ -132,7 +156,7 @@ public static class Scheduler
                     throw new InvalidOperationException("Reactive update cycle detected.");
                 }
             }
-            while (flushRequested || queue.Count > 0);
+            while (flushRequested || firstCount > 0 || queue.Count > 0);
         }
         finally
         {
@@ -197,6 +221,8 @@ public static class Scheduler
     internal static void Reset()
     {
         queue.Clear();
+        Array.Clear(first, 0, first.Length);
+        firstCount = 0;
         afterFlush.Clear();
         depth = 0;
         flushDepth = 0;
