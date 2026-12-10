@@ -330,17 +330,21 @@ public class TemplateLiteralTests
     [InlineData(true)]
     public void A_template_too_deep_for_the_build_hosts_stack_is_its_own_error_and_the_others_still_compile(bool modelBinding)
     {
-        // At the nesting limit, on a 192 KB stack the parser's stack check trips. Every step that parses the template
-        // must leave that to the compile's NWUI002, or the generator fails with CS8785 and no template is generated.
+        // At the nesting limit, on a 192 KB stack the parser's stack check trips (in Debug; Release frames may fit). Every
+        // step that parses the template must leave that to the compile's NWUI002, or the generator fails with CS8785 and
+        // no template is generated.
         var deep = TemplateNestingTests.Nested("div", TemplateParser.MaxDepth, code: false).Replace("<b>x</b>", "<Knobs Count=\"2\" />");
         var driver = Driver(modelBinding, track: false, ("C:\\p\\Deep.nwui", deep), ("C:\\p\\Other.nwui", "<p>hi</p>"));
 
         var result = TemplateNestingTests.OnThread(192 * 1024, () => driver.RunGenerators(Compilation()).GetRunResult());
 
-        var error = Assert.Single(result.Diagnostics);
-        Assert.Equal("NWUI002", error.Id);
-        Assert.Contains("too deeply to compile on this build host", error.GetMessage());
         Assert.Contains(result.GeneratedTrees, t => t.FilePath.EndsWith("Other.nwui.g.cs", StringComparison.Ordinal));
+        Assert.All(result.Diagnostics, d => Assert.Equal("NWUI002", d.Id));
+        if (!TemplateNestingTests.ParsesOn(192 * 1024, deep))
+        {
+            var error = Assert.Single(result.Diagnostics);
+            Assert.Contains("too deeply to compile on this build host", error.GetMessage());
+        }
     }
 
     [Fact]

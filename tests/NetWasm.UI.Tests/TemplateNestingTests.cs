@@ -148,6 +148,20 @@ public class TemplateNestingTests
         Assert.Equal(expectedStart, result.Diagnostic.Span.Start);
     }
 
+    /// <summary>Whether <paramref name="text"/> parses on a thread with a stack of <paramref name="stackBytes"/>.</summary>
+    internal static bool ParsesOn(int stackBytes, string text) => OnThread(stackBytes, () =>
+    {
+        try
+        {
+            TemplateParser.Parse(text);
+            return true;
+        }
+        catch (System.InsufficientExecutionStackException)
+        {
+            return false;
+        }
+    });
+
     /// <summary>Runs <paramref name="action"/> on a thread with a small stack, like a constrained build host.</summary>
     internal static T OnThread<T>(int stackBytes, System.Func<T> action)
     {
@@ -595,7 +609,14 @@ public class TemplateNestingTests
         var text = $"@prop int Step = 0;\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
 
         Assert.Contains("Step", OnThread(1024 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
-        Assert.Null(OnThread(192 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
+
+        // Whether the parse runs out of 192 KB depends on the frame sizes (Release, and methods the JIT has optimized by
+        // then, fit more); it must never throw, and a template that doesn't parse has no stub.
+        var stub = OnThread(192 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\"));
+        if (!ParsesOn(192 * 1024, text))
+        {
+            Assert.Null(stub);
+        }
     }
 
     [Fact]
