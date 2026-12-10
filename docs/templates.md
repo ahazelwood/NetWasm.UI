@@ -112,9 +112,11 @@ using static NetWasm.UI.Html;
   written in C# and as `.nwui` templates (their `@prop`s and the public properties of their
   `@code`). Numbers are read in the invariant culture, with a `.` for decimals. A value that
   doesn't convert is a build error on the template line. A property of any other type (a string,
-  a `char`, a class) gets the text. Templates that give a component such a value are compiled
-  with the C# compilation, like templates with `@bind`, so they compile again when C# code
-  changes.
+  a `char`, a class) gets the text. Before it knows the property's type, the build can't tell an
+  enum member from a string, so a template that gives a component a value that could be one of
+  these (a number, `true` or `false`, or any single word, `Title="Hello"` included) is compiled
+  with the C# compilation, like a template with `@bind`. Such a template compiles again on every
+  C# edit, so with the property on, nearly every template that uses components does.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
   rendered inside an `<svg>` needs an `<svg>` root (nested `<svg>` elements are valid SVG).

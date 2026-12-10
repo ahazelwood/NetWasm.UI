@@ -244,6 +244,11 @@ Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it alwa
   argument from the bound value (`<GEditor @bind-Value="P.Name" />` is a `GEditor<string>`).
 - `@bind:format="N2"` and `@bind:culture="Comma"` (a C# expression giving an `IFormatProvider`) use
   `BindFormatted` on text inputs and `<textarea>`; the format is literal text.
+- A literal value on a component property takes the property's type: `Step="2"`,
+  `Placement="Bottom"` (see [Templates](templates.md)). To find the type, a template that gives a
+  component a number, `true` or `false`, or any single word (`Title="Hello"` too) is compiled with
+  the C# compilation, like a template with `@bind`, and compiles again on every C# edit. With the
+  property on, that is nearly every template that uses components.
 
 ```html
 <input type="number" @bind="Quantity" />          @* Signal<int> *@
