@@ -37,13 +37,15 @@ See [Compatibility and versioning](docs/compatibility.md).
     on the client instead of loading again. `OnMount` and timers do not run on the server.
   - NwUi.Browser: a `data-nwui-hydrate` mount target is hydrated. The client adopts the server's
     nodes and attaches its listeners instead of replacing the page. The hydration code is a separate
-    script that only server-rendered pages (inline) and prerendered pages (`nwui.hydrate.js`)
-    include, so other apps do not grow.
+    script that only server-rendered pages (inline) and hydrated prerendered pages
+    (`nwui.hydrate.js`) include, so other apps do not grow.
   - `ServerRenderOptions.Timeout` (default 2 s) and `QueueTimeout` (default 1 s): a request that
     waits longer than `QueueTimeout` for another render is not rendered (`Rendered` is false), and
     `InjectIntoPage` returns the plain client page.
-  - Publish-time prerendering (`NetWasmUIPrerender`) is hydrated too: the app adopts the
-    prerendered nodes instead of replacing them, so focus and typed text survive startup.
+  - Publish-time prerendering (`NetWasmUIPrerender`) can be hydrated too: with
+    `<NetWasmUIHydrate>true</NetWasmUIHydrate>` the app adopts the prerendered nodes instead of
+    replacing them, so focus and typed text survive startup. It writes `nwui.hydrate.js` (about
+    1 KB Brotli) next to the pages. Off by default: prerendered apps load nothing more.
   - NwUi.Server: `NetWasmUIClientProject` in a NetWasm server publishes the client and embeds its
     files in the component, as resources named `client/<path>`.
   - samples/Ssr: one app served by ASP.NET Core and by a NetWasm wasi:http server

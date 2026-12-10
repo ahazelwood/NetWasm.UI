@@ -14,8 +14,9 @@ The same package runs in two kinds of server:
 [`samples/Ssr`](../samples/Ssr/) has one app with both servers.
 
 > [Prerendering](deployment.md#prerendering) renders a fixed list of routes once, at publish time,
-> without data. Server rendering runs per request (any route, current data). The client hydrates
-> both.
+> without data. Server rendering runs per request (any route, current data). The client always
+> hydrates server-rendered pages; it hydrates prerendered pages when the client project sets
+> `<NetWasmUIHydrate>true</NetWasmUIHydrate>`, and otherwise replaces them.
 
 ## Start from the template
 

@@ -77,7 +77,7 @@ Preloading shortens the wait, but the page is still empty until the Wasm has run
 prerendering, `dotnet publish` runs the published app once per listed route, in Node against
 an in-memory DOM, and writes the rendered HTML into the mount element. The browser shows that
 content from the first response. When the app starts, it replaces the markup with its own live
-DOM:
+DOM, or, with `NetWasmUIHydrate`, adopts it (see below):
 
 Prerendering is static: one HTML file per route, made at publish time. To render each request with
 its own data, and to have the client adopt the server's markup instead of replacing it, use
@@ -104,11 +104,14 @@ its own data, and to have the client adopt the server's markup instead of replac
 `/about` from that file. If the app sets `document.title` while it renders, that title goes
 into the page as well.
 
-When the app starts, it hydrates the snapshot: it adopts the prerendered nodes instead of building
-them again, as with [server-side rendering](ssr.md#hydration). Links work as plain links before the
-app starts, but event handlers do nothing until then. The hydration code is a small script,
-`nwui.hydrate.js` (about 1 KB Brotli), that prerendering writes next to the page and loads from it,
-so a Content Security Policy with `script-src 'self'` allows it. Keep in mind:
+When the app starts, it replaces the snapshot in one step, without a blank frame. Links work as
+plain links before the app starts, but event handlers do nothing until then, and the replacement
+loses focus and anything typed into the page. Set `NetWasmUIHydrate` to `true` to *hydrate* the
+snapshot instead: the app adopts the prerendered nodes instead of building them again, as with
+[server-side rendering](ssr.md#hydration), so focus and typed text survive startup. Prerendering
+then also writes `nwui.hydrate.js` (about 1 KB Brotli) next to the pages, and they load it. It's a
+file, not an inline script, so a Content Security Policy with `script-src 'self'` allows it.
+Without the property, nothing more is written or loaded. Keep in mind:
 
 - **Render from initial state.** The snapshot is taken once rendering stops, after at most 3 s.
   Only file reads relative to the page succeed. Anything from `localStorage`, the user,
@@ -120,7 +123,7 @@ so a Content Security Policy with `script-src 'self'` allows it. Keep in mind:
   `404.html`) for unknown paths. Without a shell, they get `index.html`, so the home page
   shows briefly before the router renders the deep link.
 - **Hide loading screens with CSS.** Use `body:has(#app > *) .loading { display: none; }`.
-- **Nodes that differ are replaced.** If the first client render differs from the snapshot (for
+- **Nodes that differ are replaced** when hydrating. If the first client render differs from the snapshot (for
   example data from `localStorage`), those nodes are replaced, and the console shows a warning.
 
 It needs Node with Wasm exception handling. By default, the build uses the Node that NetWasm
@@ -133,6 +136,7 @@ bundles, and falls back to `node` on the `PATH` (22 or later).
 | `NetWasmUIPrerenderRoutes` | | The same as a `;`-separated property, e.g. `-p:NetWasmUIPrerenderRoutes="/about%3B/blog"`. |
 | `NetWasmUIPrerenderHtml` | `index.html` | The page to render into (in the publish folder). |
 | `NetWasmUIPrerenderBasePath` | from `<base href>`, else `/` | The path the site is served under, for the rendered links. |
+| `NetWasmUIHydrate` | `false` | Set to `true` to hydrate the prerendered pages instead of replacing them. Adds `nwui.hydrate.js`. |
 | `NetWasmUIPrerenderShell` | | Also writes the page without prerendered content to this file. |
 | `NetWasmUIPrerenderExport` | `start` | The `[JSExport]` that starts the app. |
 | `NetWasmUIPrerenderModule` | `browser/<App>.mjs` | The app module. |

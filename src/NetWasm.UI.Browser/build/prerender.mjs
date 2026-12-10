@@ -2,11 +2,11 @@
 //
 // Runs the published app in Node against an in-memory DOM: the bundled "nwui.dom" module picks up
 // globalThis.__nwuiPrerenderHost, records the render batches, and the mounted tree is serialized into the
-// mount element of the page. The browser shows that HTML at once; when the Wasm app starts it hydrates it
-// (dom.mjs adopts the nodes of a mount target marked data-nwui-prerender, and replaces those that differ).
+// mount element of the page. The browser shows that HTML at once; when the Wasm app starts it replaces it, or with
+// --hydrate hydrates it (nwui.hydrate.js adopts the nodes of the mount target, and replaces those that differ).
 //
 //   node prerender.mjs --dir <publish dir> --module browser/App.mjs --html index.html
-//                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html]
+//                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html] [--hydrate]
 //
 // Each route renders in its own Node process (a Wasm instance and its static state serve one route).
 
@@ -34,8 +34,9 @@ function parseArgs(argv) {
 
 const START = "<!--nwui:prerender-->";
 const END = "<!--/nwui:prerender-->";
-// The hydration script the page gets with its content (see hydrate.js), between these markers. It is written next to
-// the page as a file, not inline, so a strict Content Security Policy ('self') allows it.
+// With --hydrate, the hydration script the page gets with its content (see hydrate.js), between these markers. It is
+// written next to the page as a file, not inline, so a strict Content Security Policy ('self') allows it. Without it,
+// the app replaces the prerendered content, and the page loads nothing more.
 const HYDRATE_FILE = "nwui.hydrate.js";
 const HYDRATE_START = "<!--nwui:hydrate-->";
 const HYDRATE_END = "<!--/nwui:hydrate-->";
@@ -65,6 +66,9 @@ function main(a) {
 
   if (a.shell && a.shell !== true) writeFileSync(resolve(dir, a.shell), shell);
 
+  // A file from an earlier publish with --hydrate.
+  if (!a.hydrate) rmSync(resolve(dir, HYDRATE_FILE), { force: true });
+
   const work = mkdtempSync(join(tmpdir(), "nwui-prerender-"));
   try {
     for (const route of routes) {
@@ -84,7 +88,7 @@ function main(a) {
         continue;
       }
 
-      const html = inject(shell, r, base);
+      const html = inject(shell, r, a.hydrate ? base : null);
       if (html === null) {
         warn(`mount target '${r.selector}' not found in ${htmlPath} (only an empty element selected by #id is supported).`);
         continue;
@@ -93,7 +97,7 @@ function main(a) {
       const out = resolve(dir, route.output || defaultOutput(route.path, a.html ?? "index.html"));
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, html);
-      writeFileSync(resolve(dir, HYDRATE_FILE), hydrateScript());
+      if (a.hydrate) writeFileSync(resolve(dir, HYDRATE_FILE), hydrateScript());
       console.log(`NetWasm.UI prerender: ${route.path} -> ${out} (${Buffer.byteLength(r.html)} bytes)`);
     }
   } finally {
@@ -126,6 +130,7 @@ function inject(shell, r, base) {
     + `<${tag}${attrs} data-nwui-prerender>${START}${r.html}${END}</${tag}>`
     + shell.slice(found.index + all.length);
   if (r.title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeText(r.title)}</title>`);
+  if (base === null) return html;
   // A classic script before </body>: it runs before the app's module scripts, which are deferred.
   const script = `${HYDRATE_START}<script src="${base}/${HYDRATE_FILE}"></script>${HYDRATE_END}`;
   const body = html.toLowerCase().lastIndexOf("</body");
