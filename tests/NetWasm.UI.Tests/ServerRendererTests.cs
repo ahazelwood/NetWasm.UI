@@ -44,6 +44,17 @@ public class ServerRendererTests : IDisposable
     }
 
     [Fact]
+    public async Task A_literal_on_a_component_prop_renders_as_its_type()
+    {
+        // The server and the browser run the same generated class, so hydration finds what the server wrote.
+        var result = await ServerRenderer.RenderAsync(() => new LiteralMeter());
+
+        Assert.Equal(
+            "<section><div class=\"meter high\" data-level=\"5\"><b>hot</b>: <!--nw-->5<em>hot</em><!----><!----><i class=\"snap\">5</i></div></section>",
+            result.Html);
+    }
+
+    [Fact]
     public async Task Waits_for_resources_and_writes_keyed_data_as_transfer_state()
     {
         SsrPage.Loader = async ct =>
