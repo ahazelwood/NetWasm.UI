@@ -8,6 +8,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- NwUi.Primitives: compound `Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`,
+  `CommandSeparator`, `CommandEmpty`) and `CommandDialog`, a cmdk-style command menu (#96). The
+  focus stays in the input and the highlighted item is its `aria-activedescendant`. The built-in
+  filter is an ASCII case-insensitive contains on `Value` and `Keywords`; with `ShouldFilter="false"`
+  the caller filters. The shortcut that opens `CommandDialog` is up to the app. See
+  [Command](docs/headless-libraries.md#command).
 - NwUi.Primitives: `MultiCombobox` picks several values from a filterable list and shows them as
   chips (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
   `MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
