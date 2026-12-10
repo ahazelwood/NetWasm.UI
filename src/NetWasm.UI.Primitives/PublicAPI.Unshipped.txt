@@ -1,4 +1,12 @@
 #nullable enable
+NetWasm.UI.Primitives.ComboboxGroup
+NetWasm.UI.Primitives.ComboboxGroup.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.ComboboxGroup.ChildContent.set -> void
+NetWasm.UI.Primitives.ComboboxGroup.ComboboxGroup() -> void
+NetWasm.UI.Primitives.ComboboxGroupLabel
+NetWasm.UI.Primitives.ComboboxGroupLabel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.ComboboxGroupLabel.ChildContent.set -> void
+NetWasm.UI.Primitives.ComboboxGroupLabel.ComboboxGroupLabel() -> void
 NetWasm.UI.Primitives.Command
 NetWasm.UI.Primitives.Command.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.Command.ChildContent.set -> void

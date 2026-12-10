@@ -314,7 +314,110 @@ public sealed class ComboboxItem : Component
 
         list.Register(item);
         OnCleanup(() => list.Unregister(item));
+
+        // Only a combobox with groups looks for one: without groups an option costs nothing more.
+        if (state.HasGroups && Use(ComboboxGroupState.Context) is { } group && group.Owner == state)
+        {
+            group.Add();
+            OnCleanup(group.Remove);
+        }
+
         return item.Element;
+    }
+}
+
+/// <summary>
+/// A group of options (<c>role="group"</c>) in the <see cref="ComboboxContent"/>, labelled by the
+/// <see cref="ComboboxGroupLabel"/> in it. It is <c>hidden</c> while none of its options are built, so a group the
+/// query filters out does not leave its heading behind.
+/// </summary>
+/// <remarks>
+/// The keys move through the options in the order they were built, across the groups (issue #91). Groups and options
+/// written in order are built in order. When the options are filtered, key the groups by the query too
+/// (<c>@key="(query, group.Name)"</c>), so each new query builds them, and their options, in order.
+/// </remarks>
+public sealed class ComboboxGroup : Component
+{
+    public Slot? ChildContent { get; set; }
+
+    protected override Node Build()
+    {
+        var state = Use(ComboboxState.Context);
+        state.HasGroups = true;
+        var group = new ComboboxGroupState(state, UseId("combobox-group") + "-label");
+        Provide(ComboboxGroupState.Context, group);
+        return Div(
+            Attr("role", "group"),
+            Attr("aria-labelledby", () => group.HasLabel.Value ? group.LabelId : null),
+            Attr("hidden", () => group.HasOptions.Value ? null : ""),
+            Splat(Attributes),
+            ChildContent is null ? Spread() : ChildContent);
+    }
+}
+
+/// <summary>
+/// The heading of a <see cref="ComboboxGroup"/>: the group's <c>aria-labelledby</c> points at it. It is not an option,
+/// so the keys skip it. (<see cref="ComboboxLabel"/> names the input.)
+/// </summary>
+public sealed class ComboboxGroupLabel : Component
+{
+    public Slot? ChildContent { get; set; }
+
+    protected override Node Build()
+    {
+        var group = Use(ComboboxGroupState.Context);
+        if (group is null)
+        {
+            return Div(Splat(Attributes), ChildContent is null ? Spread() : ChildContent);
+        }
+
+        group.HasLabel.Value = true;
+        OnCleanup(() => group.HasLabel.Value = false);
+        return Div(
+            Splat(Attributes),
+
+            // After the caller's attributes: the group's aria-labelledby points at this id.
+            Id(group.LabelId),
+            ChildContent is null ? Spread() : ChildContent);
+    }
+}
+
+internal sealed class ComboboxGroupState
+{
+    public static readonly Context<ComboboxGroupState?> Context = new("NetWasm.UI.Primitives.ComboboxGroup", null);
+
+    private int count;
+
+    public ComboboxGroupState(ComboboxState owner, string labelId)
+    {
+        Owner = owner;
+        LabelId = labelId;
+    }
+
+    /// <summary>The combobox the group is in: an option of a combobox nested in the group is not the group's.</summary>
+    public ComboboxState Owner { get; }
+
+    public string LabelId { get; }
+
+    public Signal<bool> HasLabel { get; } = new(false);
+
+    /// <summary>Whether any of the group's options are built. Written only when that changes.</summary>
+    public Signal<bool> HasOptions { get; } = new(false);
+
+    public void Add()
+    {
+        if (++count == 1)
+        {
+            HasOptions.Value = true;
+        }
+    }
+
+    public void Remove()
+    {
+        if (--count == 0)
+        {
+            HasOptions.Value = false;
+        }
     }
 }
 
@@ -395,6 +498,9 @@ internal sealed class ComboboxState
     public Listbox Listbox { get; } = new(focusOptions: false);
 
     public Element? Input { get; set; }
+
+    /// <summary>Set by the first <see cref="ComboboxGroup"/>; until then the options do not look for a group.</summary>
+    public bool HasGroups { get; set; }
 
     /// <summary>Read by the value bindings of the input and the form input; bumping it writes them again.</summary>
     public Signal<int> Rewrite { get; } = new(0);

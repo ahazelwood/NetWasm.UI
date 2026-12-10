@@ -1079,6 +1079,45 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Combobox_groups_hide_when_filtered_out_and_the_keys_move_across_them()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "City", Exact = true });
+        var list = Page.Locator("#" + await input.GetAttributeAsync("aria-controls"));
+        var highlighted = list.Locator("[role=option][data-highlighted]");
+        var europe = list.GetByRole(AriaRole.Group, new() { Name = "Europe", Exact = true });
+        var asia = list.GetByRole(AriaRole.Group, new() { Name = "Asia", Exact = true });
+
+        await input.FocusAsync();
+        await Page.Keyboard.TypeAsync("r");
+        await Page.Keyboard.PressAsync("Backspace");
+        await Expect(list.Locator("[role=option]")).ToHaveCountAsync(7);
+        await Expect(list.GetByRole(AriaRole.Group)).ToHaveCountAsync(3);
+        await Expect(europe.GetByRole(AriaRole.Option)).ToHaveTextAsync(["Berlin", "Paris", "Stockholm"]);
+
+        // The keys go from one group into the next and skip the headings.
+        await Expect(highlighted).ToHaveTextAsync("Berlin");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(highlighted).ToHaveTextAsync("Seoul");
+        await Expect(asia).ToBeVisibleAsync();
+
+        // A group with no match is hidden with its heading.
+        await input.FillAsync("to");
+        await Expect(list.Locator("[role=option]")).ToHaveTextAsync(["Stockholm", "Tokyo", "Toronto"]);
+        await input.FillAsync("ky");
+        await Expect(list.Locator("[role=option]")).ToHaveTextAsync(["Tokyo"]);
+        await Expect(europe).ToBeHiddenAsync();
+        await Expect(list.GetByText("Europe")).ToBeHiddenAsync();
+        await Expect(asia).ToBeVisibleAsync();
+        await Expect(highlighted).ToHaveTextAsync("Tokyo");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(input).ToHaveValueAsync("Tokyo");
+        await Expect(Page.Locator("#city-state")).ToHaveTextAsync("Tokyo");
+    }
+
+    [Fact]
     public async Task Combobox_with_async_options_takes_a_custom_value_into_the_form()
     {
         await OpenPrimitivesAsync();

@@ -264,6 +264,25 @@
         <span id="combobox-log">@ComboboxLog.Value</span>
         <button id="combobox-set" type="button" @onclick='() => Language.Value = "rs"'>Pick Rust</button>
 
+        @* Options in groups: a group the query filters out is hidden with its heading. The groups are keyed by the
+           query, so every query builds them and their options again in order. *@
+        <Combobox Query="@CityQuery" @bind-Value="City">
+            <ComboboxLabel>City</ComboboxLabel>
+            <ComboboxInput placeholder="Search cities" />
+            <ComboboxContent SideOffset="@(4.0)">
+                @foreach (var region in MatchingRegions.Value) {
+                    <ComboboxGroup @key="(CityQuery.Value, region.Name)">
+                        <ComboboxGroupLabel>@region.Name</ComboboxGroupLabel>
+                        @foreach (var city in region.Cities) {
+                            <ComboboxItem @key="city" Value="@city">@city</ComboboxItem>
+                        }
+                    </ComboboxGroup>
+                }
+                <ComboboxEmpty class="ui-combobox-empty">No city matches</ComboboxEmpty>
+            </ComboboxContent>
+        </Combobox>
+        <span id="city-state">@(string.IsNullOrEmpty(City.Value) ? "none" : City.Value)</span>
+
         @* The options arrive a moment after typing, as from a server; any text is accepted, and Name puts the value in
            the form. *@
         <form id="combobox-form" @onsubmit="SubmitFramework">
@@ -537,6 +556,19 @@
     public Signal<string> ComboboxLog { get; } = new("");
     public Computed<IReadOnlyList<Lang>> MatchingLanguages { get; private set; } = null!;
 
+    public sealed record Region(string Name, string[] Cities);
+
+    private static readonly Region[] Regions =
+    [
+        new("Europe", ["Berlin", "Paris", "Stockholm"]),
+        new("Asia", ["Seoul", "Tokyo"]),
+        new("Americas", ["Lima", "Toronto"]),
+    ];
+
+    public Signal<string> CityQuery { get; } = new("");
+    public Signal<string?> City { get; } = new(null);
+    public Computed<IReadOnlyList<Region>> MatchingRegions { get; private set; } = null!;
+
     public Signal<string> FrameworkQuery { get; } = new("");
     public Signal<IReadOnlyList<string>> FrameworkResults { get; } = new(Frameworks);
     public Signal<bool> FrameworkSearching { get; } = new(false);
@@ -550,6 +582,10 @@
     {
         MatchingLanguages = new Computed<IReadOnlyList<Lang>>(() =>
             Languages.Where(l => ContainsIgnoringCase(l.Text, LanguageQuery.Value)).ToArray());
+
+        // Every region, with the cities that match: a region with none is hidden by its ComboboxGroup.
+        MatchingRegions = new Computed<IReadOnlyList<Region>>(() =>
+            Regions.Select(r => r with { Cities = r.Cities.Where(c => ContainsIgnoringCase(c, CityQuery.Value)).ToArray() }).ToArray());
 
         // A pretend server search: the results for the query arrive 300 ms after the last keystroke.
         _ = new Effect(() =>
