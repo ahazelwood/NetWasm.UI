@@ -8,9 +8,10 @@
     </div>
 
     <h2>js-framework-benchmark snapshot</h2>
-    <p>NetWasm.UI 0.16.0 and Vue Vapor share the lowest reported weighted slowdown among these eight
+    <p>NetWasm.UI 0.16.0 and Vue Vapor share the lowest reported weighted slowdown     among these ten
        implementations: <strong>1.11</strong>. The score combines nine keyed table operations, each
-       relative to the fastest time for that operation. Lower is better.</p>
+           relative to the fastest time for that operation. Lower is better. Blazor WebAssembly 11.0.0,
+           the other C# framework, scored 4.92 (4.95 with AOT).</p>
     <div class="table-wrap">
         <table class="table bench">
             <thead>
@@ -25,11 +26,17 @@
                 <tr><th scope="row">Dioxus 0.7.2</th><td class="num">23.4 ± 0.1</td><td class="num">1.30</td></tr>
                 <tr><th scope="row">Leptos 0.7.0</th><td class="num">24.8 ± 0.1</td><td class="num">1.31</td></tr>
                 <tr><th scope="row">React Hooks 19.2.0</th><td class="num">24.6 ± 0.5</td><td class="num">1.56</td></tr>
+                <tr><th scope="row">Blazor WASM 11.0.0</th><td class="num">72.2 ± 1.2</td><td class="num">4.92</td></tr>
+                <tr><th scope="row">Blazor WASM AOT 11.0.0</th><td class="num">58.6 ± 1.4</td><td class="num">4.95</td></tr>
             </tbody>
         </table>
     </div>
     <p class="fine-print"><a href="https://github.com/matengo/NetWasm.UI/blob/main/docs/benchmarks.md#js-framework-benchmark-snapshot">All nine operations and the original snapshot</a> ·
         <a href="https://krausest.github.io/js-framework-benchmark/current.html">JavaScript Framework Benchmark — Interactive Results</a></p>
+    <p>These are DOM operations, and much of their time is the browser's own style, layout and paint,
+       which is the same for every framework. Code that runs in C# alone shows a bigger lead: in our
+       measurements below, sorting 100,000 strings takes 47.0 ms versus 113.0 ms in JavaScript (2.4×),
+       and a sieve up to 2 million takes 6.2 ms versus 57.5 ms (9.3×).</p>
 
     <h2>Repository benchmarks</h2>
     <p>Our Playwright runner measures NetWasm.UI, SolidJS, React and Blazor WebAssembly on the same app.
