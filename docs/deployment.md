@@ -106,7 +106,9 @@ into the page as well.
 
 When the app starts, it hydrates the snapshot: it adopts the prerendered nodes instead of building
 them again, as with [server-side rendering](ssr.md#hydration). Links work as plain links before the
-app starts, but event handlers do nothing until then. Keep in mind:
+app starts, but event handlers do nothing until then. The hydration code is a small inline script
+that prerendering adds to the page, so a Content Security Policy must allow it (by hash or
+`'unsafe-inline'`). Keep in mind:
 
 - **Render from initial state.** The snapshot is taken once rendering stops, after at most 3 s.
   Only file reads relative to the page succeed. Anything from `localStorage`, the user,

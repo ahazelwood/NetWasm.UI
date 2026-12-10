@@ -68,6 +68,54 @@ internal static class HtmlText
             .Replace("&nbsp;", "\u00a0").Replace("&amp;", "&");
     }
 
+    /// <summary>
+    /// Writes app text into a <c>script</c> or <c>style</c> element (<paramref name="tag"/>), whose content is source and
+    /// not entity-decoded: an end tag of the element (any case) becomes <c>&lt;\/tag</c>, so a value cannot close the
+    /// element and inject markup, and in a script <c>&lt;!--</c> becomes <c>&lt;\!--</c>.
+    /// </summary>
+    public static void EscapeRawText(StringBuilder sb, string text, string tag)
+    {
+        var script = tag == "script";
+        var start = 0;
+        for (var i = 0; i < text.Length - 1; i++)
+        {
+            if (text[i] != '<')
+            {
+                continue;
+            }
+
+            var next = text[i + 1];
+            var breaks = (next == '/' && StartsWithAsciiIgnoreCase(text, i + 2, tag))
+                || (script && next == '!' && i + 3 < text.Length && text[i + 2] == '-' && text[i + 3] == '-');
+            if (breaks)
+            {
+                sb.Append(text, start, i + 1 - start).Append('\\');
+                start = i + 1;
+            }
+        }
+
+        sb.Append(text, start, text.Length - start);
+    }
+
+    private static bool StartsWithAsciiIgnoreCase(string s, int at, string lower)
+    {
+        if (at + lower.Length > s.Length)
+        {
+            return false;
+        }
+
+        for (var j = 0; j < lower.Length; j++)
+        {
+            var c = s[at + j];
+            if ((c is >= 'A' and <= 'Z' ? (char)(c + 32) : c) != lower[j])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary><c>script</c> and <c>style</c>: their text is source, never escaped.</summary>
     public static bool IsRawText(HtmlNode element) =>
         element.Kind == HtmlNodeKind.Element && !element.Svg && (element.Tag == "script" || element.Tag == "style");

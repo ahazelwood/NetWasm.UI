@@ -77,10 +77,16 @@ string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount eleme
 ```
 
 - `RenderAsync` runs the components as the browser would, with the router at `Path`. It waits
-  until no resource is loading, or until `Timeout` (default 10 s) has passed. Then
+  until no resource is loading, or until `Timeout` (default 2 s) has passed. Then
   `result.TimedOut` is true and the HTML shows the loading state, which the client completes.
+  If another render holds the server for longer than `QueueTimeout` (default 1 s), it does not
+  render: `result.Rendered` is false and `InjectIntoPage` returns the page unchanged, so the
+  browser renders it as a plain client page.
 - `InjectIntoPage` writes `result.Html` into the mount element, marks it `data-nwui-hydrate`, and
-  adds the data as `<script type="application/json" id="nwui-state">` before `</body>`.
+  adds a small inline script that hydrates the page, then the data as
+  `<script type="application/json" id="nwui-state">`, before `</body>`. Pages that are not
+  server-rendered never load that code. With a Content Security Policy, allow the inline script
+  by its hash or with `'unsafe-inline'` in `script-src`.
 
 In a wasi:http component (`OutputType=Component`, `NetWasmWorld=service`), this is the whole page
 handler. See [`samples/Ssr/Ssr.Wasi`](../samples/Ssr/Ssr.Wasi/ServiceExports.cs), which also
@@ -145,8 +151,8 @@ or drop because it is empty, so that hydration can put it back.
 
 - The response status is always 200; the not-found route also returns 200.
 - Renders run one at a time per process: the reactive runtime and the router are global. On
-  ASP.NET Core, concurrent requests wait for each other. Keep `Timeout` short if your data sources
-  can be slow.
+  ASP.NET Core, concurrent requests wait for each other, up to `QueueTimeout`, and are then served
+  as plain client pages. Keep `Timeout` short if your data sources can be slow.
 - Streaming (sending the shell before the data) is not supported yet.
 - Only keyed resources are transferred. Other state, such as signals set in `OnInit` from a
   service, must render the same on both sides.

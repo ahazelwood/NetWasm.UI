@@ -4,11 +4,19 @@ using System.Text;
 
 namespace NetWasm.UI;
 
+/// <summary>A DOM host that can read the transfer state a server render wrote into the page.</summary>
+internal interface ITransferStateSource
+{
+    /// <summary>The page's transfer state JSON, or empty when there is none.</summary>
+    string? ReadState();
+}
+
 /// <summary>
 /// The values of keyed resources (<c>Resource.Create(key, ...)</c>) carried from a server render to the hydrating
 /// client, so the client does not load them again. The server records them and writes them into the page as one JSON
 /// object of strings (<c>&lt;script type="application/json" id="nwui-state"&gt;</c>); the browser host loads that
-/// object before the app mounts, and each value is taken once.
+/// object on the first <see cref="TryTake"/> (from the renderer's host, see <see cref="ITransferStateSource"/>), and each
+/// value is taken once.
 /// </summary>
 /// <remarks>
 /// The format is a flat object of string values, read and written here with ASCII loops so the client needs neither
@@ -18,7 +26,7 @@ internal static class TransferState
 {
     private static Dictionary<string, string>? incoming;
     private static Dictionary<string, string>? outgoing;
-    private static Func<string?>? source;
+    private static bool loaded;
 
     /// <summary>The element id of the state script in a server-rendered page.</summary>
     internal const string ElementId = "nwui-state";
@@ -44,16 +52,10 @@ internal static class TransferState
         }
     }
 
-    /// <summary>
-    /// Sets where the browser host reads the page's state from. It is read on the first <see cref="TryTake"/>, so an app
-    /// without keyed resources never links the parser below.
-    /// </summary>
-    internal static void SetSource(Func<string?> read) => source = read;
-
     /// <summary>Loads the state a server rendered into the page. Malformed JSON is ignored (the client then loads the data itself).</summary>
     internal static void Load(string? json)
     {
-        source = null;
+        loaded = true;
         incoming = null;
         if (json is null || json.Length == 0)
         {
@@ -73,9 +75,14 @@ internal static class TransferState
     /// <summary>Takes (and forgets) the value the server recorded for <paramref name="key"/>.</summary>
     internal static bool TryTake(string key, out string value)
     {
-        if (source is { } read)
+        // Read on first use, so an app without keyed resources never links the host's reader or the parser below.
+        if (!loaded)
         {
-            Load(read());
+            loaded = true;
+            if (Dom.Renderer.Host is ITransferStateSource host)
+            {
+                Load(host.ReadState());
+            }
         }
 
         if (incoming is not null && incoming.TryGetValue(key, out var v))
@@ -93,7 +100,7 @@ internal static class TransferState
     {
         incoming = null;
         outgoing = null;
-        source = null;
+        loaded = false;
     }
 
     /// <summary>

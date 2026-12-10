@@ -21,4 +21,8 @@
     <!-- NetWasmUIClientProject for NetWasm servers: embeds the client's published files. -->
     <None Include="build\NwUi.Server.targets" Pack="true" PackagePath="build" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The browser's hydration script, which InjectIntoPage puts in the page. -->
+    <EmbeddedResource Include="..\NetWasm.UI.Browser\build\hydrate.js" LogicalName="NetWasm.UI.Server.hydrate.js" />
+  </ItemGroup>
 </Project>

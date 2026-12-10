@@ -22,12 +22,17 @@ namespace NetWasm.UI.Server;
 /// it instead of loading it again.
 /// </para>
 /// <para>
-/// NetWasm.UI's renderer is global (one app per Wasm instance), so renders in one process run one at a time.
+/// NetWasm.UI's renderer is global (one app per Wasm instance), so renders in one process run one at a time. A
+/// render that waits longer than <see cref="ServerRenderOptions.QueueTimeout"/> for its turn is skipped
+/// (<see cref="ServerRenderResult.Rendered"/> is false), and the browser renders that page.
 /// </para>
 /// </remarks>
 public static class ServerRenderer
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    // hydrate.js (NwUi.Browser's hydration code): the browser app calls it when it mounts into a server-rendered element.
+    private static readonly Lazy<string> HydrateScript = new(LoadHydrateScript);
 
     /// <summary>The attribute <see cref="InjectIntoPage"/> puts on the mount element; the browser app hydrates an element that has it.</summary>
     public const string HydrateAttribute = "data-nwui-hydrate";
@@ -47,7 +52,11 @@ public static class ServerRenderer
         }
 
         options ??= new ServerRenderOptions();
-        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (!await Gate.WaitAsync(options.QueueTimeout, cancellationToken).ConfigureAwait(false))
+        {
+            return new ServerRenderResult(string.Empty, null, timedOut: false, rendered: false);
+        }
+
         try
         {
 #if NETWASM
@@ -132,6 +141,32 @@ public static class ServerRenderer
         }
     }
 
+    private static string LoadHydrateScript()
+    {
+        using var stream = typeof(ServerRenderer).Assembly.GetManifestResourceStream("NetWasm.UI.Server.hydrate.js")
+            ?? throw new InvalidOperationException("hydrate.js is not embedded.");
+        using var reader = new System.IO.StreamReader(stream);
+        return MinifyScript(reader.ReadToEnd());
+    }
+
+    // Drops whole-line // comments, indentation and blank lines; hydrate.js keeps every statement on lines of its own.
+    internal static string MinifyScript(string source)
+    {
+        var sb = new StringBuilder(source.Length);
+        foreach (var raw in source.Split('\n'))
+        {
+            var line = raw.Trim(' ', '\t', '\r');
+            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            sb.Append(line).Append('\n');
+        }
+
+        return sb.ToString();
+    }
+
     private static void ResetGlobals()
     {
         Router.Reset();
@@ -146,7 +181,9 @@ public static class ServerRenderer
     /// <summary>
     /// Puts a render into a page: the element with the id of <paramref name="selector"/> (<c>#app</c>) gets
     /// <see cref="ServerRenderResult.Html"/> as its content and the <see cref="HydrateAttribute"/>, and the transfer
-    /// state goes into a <c>&lt;script type="application/json" id="nwui-state"&gt;</c> before <c>&lt;/body&gt;</c>.
+    /// state goes into a <c>&lt;script type="application/json" id="nwui-state"&gt;</c> before <c>&lt;/body&gt;</c>, after
+    /// an inline script that hydrates the page (with a Content-Security-Policy, allow it by its hash or
+    /// <c>'unsafe-inline'</c>). A result that was not <see cref="ServerRenderResult.Rendered"/> leaves the page as it is.
     /// </summary>
     /// <param name="page">The page's HTML (index.html).</param>
     /// <param name="result">The render.</param>
@@ -169,6 +206,11 @@ public static class ServerRenderer
             throw new ArgumentException("Use an id selector such as #app.", nameof(selector));
         }
 
+        if (!result.Rendered)
+        {
+            return page;
+        }
+
         var id = selector.Substring(1);
         var (start, openEnd, tag) = FindElementById(page, id);
         if (start < 0)
@@ -188,12 +230,14 @@ public static class ServerRenderer
         sb.Append(page, 0, attrAt).Append(' ').Append(HydrateAttribute).Append(page, attrAt, openEnd - attrAt);
         sb.Append(result.Html);
         var rest = page.Substring(close);
+        var scripts = "<script>" + HydrateScript.Value + "</script>";
         if (result.State is { } state)
         {
-            var script = "<script type=\"application/json\" id=\"" + TransferState.ElementId + "\">" + state + "</script>";
-            var body = HtmlTemplate.LastIndexOfAsciiIgnoreCase(rest, "</body");
-            rest = body < 0 ? rest + script : rest.Substring(0, body) + script + rest.Substring(body);
+            scripts += "<script type=\"application/json\" id=\"" + TransferState.ElementId + "\">" + state + "</script>";
         }
+
+        var body = HtmlTemplate.LastIndexOfAsciiIgnoreCase(rest, "</body");
+        rest = body < 0 ? rest + scripts : rest.Substring(0, body) + scripts + rest.Substring(body);
 
         sb.Append(rest);
         return sb.ToString();

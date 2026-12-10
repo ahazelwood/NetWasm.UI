@@ -136,11 +136,65 @@ public class ServerRendererTests : IDisposable
 
         var html = ServerRenderer.InjectIntoPage(page, new ServerRenderResultBuilder("<p>hi</p>", "{\"a\":\"1\"}").Build());
 
+        var hydrate = html.IndexOf("<script>(function () {\n", StringComparison.Ordinal);
+        Assert.True(hydrate > 0);
+        Assert.Contains("globalThis.__nwuiHydrate = hydrate;", html);
+        Assert.DoesNotContain("\n//", html);
+        var scriptEnd = html.IndexOf("</script>", hydrate, StringComparison.Ordinal) + "</script>".Length;
         Assert.Equal(
             "<!DOCTYPE html><html><body><div id=\"app\" data-nwui-hydrate><p>hi</p></div><script src=\"main.js\"></script>" +
             "<script type=\"application/json\" id=\"nwui-state\">{\"a\":\"1\"}</script></BODY></html>",
-            html);
+            html.Remove(hydrate, scriptEnd - hydrate));
         Assert.Throws<ArgumentException>(() => ServerRenderer.InjectIntoPage(page, new ServerRenderResultBuilder("", null).Build(), "#missing"));
+    }
+
+    [Fact]
+    public async Task Text_in_script_and_style_cannot_end_the_element()
+    {
+        var result = await ServerRenderer.RenderAsync(() => new Lambda(() => Div(
+            El("style", Text(() => "a{}</STYLE><script>x()</script>")),
+            El("script", Text(() => "s = '<!--'; </Script >")))));
+
+        Assert.Equal(
+            "<div><style>a{}<\\/STYLE><script>x()</script></style><script>s = '<\\!--'; <\\/Script ></script></div>",
+            result.Html);
+    }
+
+    [Fact]
+    public async Task A_load_that_outlives_its_render_does_not_count_down_the_next()
+    {
+        var late = new TaskCompletionSource<string>();
+        SsrPage.Loader = _ => late.Task;
+        var first = await ServerRenderer.RenderAsync(() => new SsrPage(), new ServerRenderOptions { Timeout = TimeSpan.FromMilliseconds(30) });
+        Assert.True(first.TimedOut);
+
+        var slow = new TaskCompletionSource<string>();
+        SsrPage.Loader = _ => slow.Task;
+        var second = ServerRenderer.RenderAsync(() => new SsrPage());
+        await Task.Delay(30);
+        late.SetResult("late");
+        await Task.Delay(30);
+        Assert.False(second.IsCompleted);
+
+        slow.SetResult("bob");
+        var result = await second;
+        Assert.False(result.TimedOut);
+        Assert.Contains("<p class=\"user\">bob</p>", result.Html);
+    }
+
+    [Fact]
+    public async Task A_render_that_does_not_get_its_turn_leaves_the_page_to_the_browser()
+    {
+        var never = new TaskCompletionSource<string>();
+        SsrPage.Loader = _ => never.Task;
+        var busy = ServerRenderer.RenderAsync(() => new SsrPage(), new ServerRenderOptions { Timeout = TimeSpan.FromMilliseconds(500) });
+
+        var skipped = await ServerRenderer.RenderAsync(() => new SsrPage(), new ServerRenderOptions { QueueTimeout = TimeSpan.FromMilliseconds(20) });
+
+        Assert.False(skipped.Rendered);
+        const string page = "<body><div id=\"app\"></div></body>";
+        Assert.Equal(page, ServerRenderer.InjectIntoPage(page, skipped));
+        Assert.True((await busy).TimedOut);
     }
 
     private sealed class ServerRenderResultBuilder(string html, string? state)

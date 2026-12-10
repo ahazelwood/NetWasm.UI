@@ -262,7 +262,7 @@ export function createDomHost(options = {}) {
   // An element of a template clone that listens through the template (OP.TemplateListener): the listeners of
   // its hole, one object shared by every clone.
   const rowKey = Symbol("nwui.row");
-  // Properties the renderer sets while the page is still server-rendered HTML (see `hydrate`).
+  // Properties the renderer sets while the page is still server-rendered HTML (see hydrate.js).
   const propKey = Symbol("nwui.props");
 
   // Node ids are small integers that the renderer reuses once released, so an array indexes them without hashing
@@ -286,13 +286,8 @@ export function createDomHost(options = {}) {
   const resized = new Map();
   // The event whose handler is running: a document/window listener added meanwhile must not see that same event.
   let dispatching = null;
-  // True until a server-rendered (data-nwui-hydrate, from NwUi.Server) or prerendered (data-nwui-prerender) mount
-  // target has been hydrated.
-  let hydrating = typeof root.querySelector === "function"
-    && root.querySelector("[data-nwui-hydrate],[data-nwui-prerender]") !== null;
-  // Nodes the renderer built, by the server-rendered node that took their place when the page hydrated.
-  /** @type {WeakMap<Node, Node>} */
-  const adopted = new WeakMap();
+  // True until the first mount when the page has server-rendered or prerendered HTML: their hydrate.js is loaded.
+  let hydrating = typeof globalThis.__nwuiHydrate === "function";
 
   /** @type {((handlerId: number, payload: Uint8Array) => void) | null} */
   let dispatch = null;
@@ -539,10 +534,12 @@ export function createDomHost(options = {}) {
       if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
       if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
       settleEvent(e);
-      send(handlerId, payloadFor(e, idKey, null, within && (adopted.get(within) ?? within)), e);
+      send(handlerId, payloadFor(e, idKey, null, g.within), e);
     };
     target.addEventListener(event, fn, listenOptions(flags));
-    globals.set(handlerId, { target, event, fn, capture: !!(flags & FLAG_CAPTURE) });
+    // `within` is read per event: hydration moves it to the server-rendered node.
+    const g = { target, event, fn, capture: !!(flags & FLAG_CAPTURE), within };
+    globals.set(handlerId, g);
   }
 
   function observeResize(n, handlerId) {
@@ -616,142 +613,6 @@ export function createDomHost(options = {}) {
     if (selector === "") return root.nodeType === 9 ? root.body : root;
     if (root.nodeType === 1 && root.matches(selector)) return root;
     return root.querySelector(selector);
-  }
-
-  // ---- hydration ----
-  // A server render (NwUi.Server) puts the app's HTML in the mount target and marks it data-nwui-hydrate. The client
-  // builds its tree as usual (detached), and Mount then adopts the server's nodes in its place instead of inserting
-  // it: the page keeps its DOM (no flash, scroll position, focus and what the user typed so far are kept), and the
-  // renderer's ids, listeners and observers move to the adopted nodes. Where the two trees differ (data that changed
-  // since the render, markup the HTML parser restructures) the client's node replaces the server's, and a warning
-  // tells how many nodes did not match. The server writes <!--nw--> before a text node that HTML would merge with the
-  // one before it, or lose because it is empty.
-
-  function sameKind(x, y) {
-    if (x.nodeType !== y.nodeType) return false;
-    if (x.nodeType === 1) return x.localName === y.localName && x.namespaceURI === y.namespaceURI;
-    return x.nodeType === 3 || x.nodeType === 8;
-  }
-
-  function adoptNode(x, y, map, stats) {
-    map.set(x, y);
-    if (x.nodeType !== 1) {
-      if (y.data !== x.data) y.data = x.data;
-      return;
-    }
-    const ya = y.attributes;
-    for (let i = ya.length - 1; i >= 0; i--) {
-      const name = ya[i].name;
-      if (!x.hasAttribute(name)) y.removeAttribute(name);
-    }
-    const xa = x.attributes;
-    for (let i = 0; i < xa.length; i++) {
-      const a = xa[i];
-      if (y.getAttribute(a.name) !== a.value) y.setAttribute(a.name, a.value);
-    }
-    adoptChildren(x, y, map, stats);
-  }
-
-  function adoptChildren(x, y, map, stats) {
-    // x's children move into y when they do not match, so walk a copy.
-    const xs = Array.from(x.childNodes);
-    let yc = y.firstChild;
-    for (let i = 0; i < xs.length; i++) {
-      const xc = xs[i];
-      if (xc.nodeType === 3 && yc && yc.nodeType === 8 && yc.data === "nw") {
-        const marker = yc;
-        yc = yc.nextSibling;
-        marker.remove();
-        if (!yc || yc.nodeType !== 3) {
-          // An empty text node: HTML has no way to write one.
-          y.insertBefore(xc, yc);
-          continue;
-        }
-      }
-      if (!yc) {
-        y.appendChild(xc);
-        stats.mismatches++;
-        continue;
-      }
-      const next = yc.nextSibling;
-      if (sameKind(xc, yc)) adoptNode(xc, yc, map, stats);
-      else { y.replaceChild(xc, yc); stats.mismatches++; }
-      yc = next;
-    }
-    while (yc) {
-      const next = yc.nextSibling;
-      yc.remove();
-      stats.mismatches++;
-      yc = next;
-    }
-  }
-
-  // Mounts `n` into a server-rendered target: adopts the target's content and returns the node that is mounted.
-  function hydrate(n, target) {
-    hydrating = false;
-    target.removeAttribute("data-nwui-hydrate");
-    target.removeAttribute("data-nwui-prerender");
-    let y = target.firstChild;
-    // Skips blank text and the <!--nwui:prerender--> that opens a prerendered page's content.
-    while (y && ((y.nodeType === 3 && y.data.trim() === "") || (y.nodeType === 8 && y.data === "nwui:prerender"))) {
-      y = y.nextSibling;
-    }
-    if (!y || !sameKind(n, y) || n.nodeType !== 1) {
-      target.replaceChildren(n);
-      return n;
-    }
-    for (let s = target.firstChild; s;) {
-      const next = s.nextSibling;
-      if (s !== y) s.remove();
-      s = next;
-    }
-
-    const map = new Map();
-    const stats = { mismatches: 0 };
-    adoptNode(n, y, map, stats);
-
-    for (let i = 0; i < nodes.length; i++) {
-      const v = nodes[i];
-      if (v && typeof v === "object") {
-        const a = map.get(v);
-        if (a) nodes[i] = a;
-      }
-    }
-    for (const [x, a] of map) {
-      adopted.set(x, a);
-      if (x[idKey] !== undefined) a[idKey] = x[idKey];
-      if (x[key]) a[key] = x[key];
-      if (x[rowKey]) a[rowKey] = x[rowKey];
-      const props = x[propKey];
-      if (props) {
-        for (const name in props) {
-          // What the user typed or toggled before the app started wins over the rendered value.
-          if (name === "value" && a.value !== a.defaultValue) continue;
-          if (name === "checked" && a.checked !== a.defaultChecked) continue;
-          a[name] = props[name];
-        }
-      }
-    }
-    for (const l of listeners.values()) {
-      const a = map.get(l.node);
-      if (!a) continue;
-      l.node.removeEventListener(l.event, l.fn, l.capture);
-      a.addEventListener(l.event, l.fn, l.options);
-      const ids = nodeListeners.get(l.node);
-      if (ids) { nodeListeners.delete(l.node); nodeListeners.set(a, ids); }
-      l.node = a;
-    }
-    for (const [handlerId, r] of resized) {
-      const a = map.get(r);
-      if (!a) continue;
-      resized.set(handlerId, a);
-      resizeObserver?.unobserve(r);
-      resizeObserver?.observe(a);
-    }
-    if (stats.mismatches > 0) {
-      console.warn(`NetWasm.UI: ${stats.mismatches} prerendered or server-rendered node(s) did not match the client render and were replaced`);
-    }
-    return y;
   }
 
   // The browser compiles the loop below and what it calls for the shapes of the objects they see. A shape that
@@ -924,14 +785,23 @@ export function createDomHost(options = {}) {
           const selector = r.str();
           const target = mountTarget(selector);
           if (!target) throw new Error(`NetWasm.UI: mount target '${selector}' not found`);
-          // Server-rendered (NwUi.Server) and publish-time prerendered (NetWasmUIPrerender) HTML is adopted: no
-          // blank frame, and the page keeps its DOM.
+          // Server-rendered (NwUi.Server) and publish-time prerendered (NetWasmUIPrerender) HTML is adopted by their
+          // hydrate.js: no blank frame, and the page keeps its DOM. Without it, the content is replaced.
           if (target.nodeType === 1
             && (target.hasAttribute("data-nwui-hydrate") || target.hasAttribute("data-nwui-prerender"))) {
-            mounted.add(hydrate(n, target));
-            break;
+            const hydrate = hydrating && globalThis.__nwuiHydrate;
+            hydrating = false;
+            if (hydrate) {
+              mounted.add(hydrate(n, target,
+                { nodes, key, idKey, rowKey, propKey, listeners, nodeListeners, globals, resized, resizeObserver }));
+              break;
+            }
+            target.removeAttribute("data-nwui-hydrate");
+            target.removeAttribute("data-nwui-prerender");
+            target.replaceChildren(n);
+          } else {
+            target.appendChild(n);
           }
-          target.appendChild(n);
           mounted.add(n);
           break;
         }
@@ -1065,12 +935,6 @@ export function createDomHost(options = {}) {
     },
     devPut(state) { devCaptured = state; },
 
-    // The transfer state a server render (NwUi.Server) wrote into the page, or "" when there is none.
-    readState() {
-      if (typeof doc?.getElementById !== "function") return "";
-      return doc.getElementById("nwui-state")?.textContent ?? "";
-    },
-
     // Synchronous reads (NetWasm.UI.Dom.IDomQueries) and element handles (BrowserDom.GetHandle).
     // double[] results must be Float64Arrays: NetWasm rejects plain arrays.
     nodeById: id => node(id) ?? null,
@@ -1156,5 +1020,5 @@ export function contains(parentId, childId) { return host().contains(parentId, c
 export function hasContent(startId, endId) { return host().hasContent(startId, endId); }
 export function viewport() { return host().viewport(); }
 
-// The prerender host has no transfer state.
-export function readState() { return host().readState?.() ?? ""; }
+// The transfer state of a server-rendered page (hydrate.js), or "".
+export function readState() { return globalThis.__nwuiHydrate?.state?.() ?? ""; }

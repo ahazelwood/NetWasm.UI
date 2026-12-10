@@ -6,6 +6,8 @@ NetWasm.UI.Server.ServerRenderOptions.BasePath.get -> string?
 NetWasm.UI.Server.ServerRenderOptions.BasePath.set -> void
 NetWasm.UI.Server.ServerRenderOptions.Path.get -> string!
 NetWasm.UI.Server.ServerRenderOptions.Path.set -> void
+NetWasm.UI.Server.ServerRenderOptions.QueueTimeout.get -> System.TimeSpan
+NetWasm.UI.Server.ServerRenderOptions.QueueTimeout.set -> void
 NetWasm.UI.Server.ServerRenderOptions.ServerRenderOptions() -> void
 NetWasm.UI.Server.ServerRenderOptions.Services.get -> NetWasm.UI.Services?
 NetWasm.UI.Server.ServerRenderOptions.Services.set -> void
@@ -13,6 +15,7 @@ NetWasm.UI.Server.ServerRenderOptions.Timeout.get -> System.TimeSpan
 NetWasm.UI.Server.ServerRenderOptions.Timeout.set -> void
 NetWasm.UI.Server.ServerRenderResult
 NetWasm.UI.Server.ServerRenderResult.Html.get -> string!
+NetWasm.UI.Server.ServerRenderResult.Rendered.get -> bool
 NetWasm.UI.Server.ServerRenderResult.State.get -> string?
 NetWasm.UI.Server.ServerRenderResult.TimedOut.get -> bool
 static NetWasm.UI.Server.ServerRenderer.InjectIntoPage(string! page, NetWasm.UI.Server.ServerRenderResult! result, string! selector = "#app") -> string!

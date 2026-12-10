@@ -304,11 +304,10 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
 
         state = state == ResourceState.Ready || state == ResourceState.Refreshing ? ResourceState.Refreshing : ResourceState.Pending;
         version.Touch();
-        ServerRendering.LoadStarted();
-        _ = Await(id, task);
+        _ = Await(id, task, ServerRendering.LoadStarted());
     }
 
-    private async Task Await(int id, Task<T> task)
+    private async Task Await(int id, Task<T> task, int render)
     {
         try
         {
@@ -325,7 +324,7 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
         }
         finally
         {
-            ServerRendering.LoadFinished();
+            ServerRendering.LoadFinished(render);
         }
     }
 

@@ -11,23 +11,31 @@ internal static class ServerRendering
     /// <summary>True while a server render runs.</summary>
     internal static bool Active { get; set; }
 
-    /// <summary>Resource loads that have started and not finished.</summary>
+    /// <summary>Resource loads of the current render that have started and not finished.</summary>
     internal static int PendingLoads { get; private set; }
+
+    // Numbers the renders, so a load that outlives its render (after a timeout) does not count down the next. Tokens
+    // are generation + 1, never 0; no initializer, so the class has no static constructor.
+    private static int generation;
 
     /// <summary>Called when <see cref="PendingLoads"/> drops to zero during a server render.</summary>
     internal static Action? Idle { get; set; }
 
-    internal static void LoadStarted()
+    /// <summary>Counts a load that started; returns the token to pass to <see cref="LoadFinished"/> (0 outside a render).</summary>
+    internal static int LoadStarted()
     {
-        if (Active)
+        if (!Active)
         {
-            PendingLoads++;
+            return 0;
         }
+
+        PendingLoads++;
+        return generation + 1;
     }
 
-    internal static void LoadFinished()
+    internal static void LoadFinished(int render)
     {
-        if (Active && PendingLoads > 0 && --PendingLoads == 0)
+        if (render != 0 && render == generation + 1 && Active && PendingLoads > 0 && --PendingLoads == 0)
         {
             Idle?.Invoke();
         }
@@ -38,5 +46,9 @@ internal static class ServerRendering
         Active = false;
         PendingLoads = 0;
         Idle = null;
+        if (++generation == -1)
+        {
+            generation = 0;
+        }
     }
 }

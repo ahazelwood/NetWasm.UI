@@ -153,10 +153,15 @@ internal sealed class HtmlNode
         switch (Kind)
         {
             case HtmlNodeKind.Text:
-                // A text node from the app inside <script>/<style> is written as is (it is the element's source).
-                if (Raw || (Parent is { } p && HtmlText.IsRawText(p)))
+                // Template markup is written as is. A text node from the app inside <script>/<style> is the element's
+                // source, so it is not entity-escaped, but it must not end the element early.
+                if (Raw)
                 {
                     sb.Append(Text);
+                }
+                else if (Parent is { } p && HtmlText.IsRawText(p))
+                {
+                    HtmlText.EscapeRawText(sb, Text, p.Tag);
                 }
                 else
                 {

@@ -34,6 +34,9 @@ function parseArgs(argv) {
 
 const START = "<!--nwui:prerender-->";
 const END = "<!--/nwui:prerender-->";
+// The hydration script the page gets with its content (see hydrate.js), between these markers.
+const HYDRATE_START = "<!--nwui:hydrate-->";
+const HYDRATE_END = "<!--/nwui:hydrate-->";
 
 function main(a) {
   const dir = resolve(a.dir ?? ".");
@@ -105,6 +108,7 @@ function warn(message) {
 function strip(html) {
   return html
     .replace(/<!--nwui:prerender-->[\s\S]*?<!--\/nwui:prerender-->/g, "")
+    .replace(/<!--nwui:hydrate-->[\s\S]*?<!--\/nwui:hydrate-->/g, "")
     .replace(/\sdata-nwui-prerender(="[^"]*")?/g, "");
 }
 
@@ -119,7 +123,17 @@ function inject(shell, r) {
     + `<${tag}${attrs} data-nwui-prerender>${START}${r.html}${END}</${tag}>`
     + shell.slice(found.index + all.length);
   if (r.title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeText(r.title)}</title>`);
-  return html;
+  const script = `${HYDRATE_START}<script>${hydrateScript()}</script>${HYDRATE_END}`;
+  const body = html.toLowerCase().lastIndexOf("</body");
+  return body < 0 ? html + script : html.slice(0, body) + script + html.slice(body);
+}
+
+// hydrate.js (next to this file) without its comment lines and indentation, as NwUi.Server inlines it.
+let hydrateSource = null;
+function hydrateScript() {
+  hydrateSource ??= readFileSync(join(dirname(fileURLToPath(import.meta.url)), "hydrate.js"), "utf8")
+    .split("\n").map(l => l.trim()).filter(l => l !== "" && !l.startsWith("//")).join("\n");
+  return hydrateSource;
 }
 
 // "/" -> index.html, "/about" -> about.html, "/docs/intro" -> docs/intro.html: hosts such as GitHub Pages,
