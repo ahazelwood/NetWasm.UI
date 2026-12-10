@@ -106,9 +106,10 @@ See [Compatibility and versioning](docs/compatibility.md).
     module, `files.mjs` (`nwui.files`, `$(NetWasmUIFilesModulePath)`), bundled only into apps that
     read files; pages that supply their own modules must pass it once the app reads files. A file
     read in a handler is held by the browser until the handler's scope is disposed; a `DropZone`
-    releases at once the files it doesn't pass on. Counter (Oz, Brotli): `Counter.wasm` +8 B and
-    `netwasm.page.mjs` +212 B, for `dom.mjs` asking whether file support is loaded and laying out
-    input data; events without input data are encoded as before. See [Forms](docs/forms.md).
+    releases at once the files it doesn't pass on. Counter (Oz, Brotli): `Counter.wasm` 3 B smaller
+    (+190 B raw) and `netwasm.page.mjs` +231 B, for `dom.mjs` asking whether file support is loaded
+    and laying out input data; events without input data are encoded as before. See
+    [Forms](docs/forms.md).
 - Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md) (#135):
   - New package NwUi.Server: `ServerRenderer.RenderAsync` renders a root to HTML on the server,
     for `net10.0` (ASP.NET Core) and `net10.0-netwasm` (a wasi:http component). It waits for
