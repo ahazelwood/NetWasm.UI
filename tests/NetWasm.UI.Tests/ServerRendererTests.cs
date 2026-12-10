@@ -161,6 +161,18 @@ public class ServerRendererTests : IDisposable
     }
 
     [Fact]
+    public async Task An_end_tag_split_across_text_nodes_cannot_end_the_element()
+    {
+        var result = await ServerRenderer.RenderAsync(() => new Lambda(() => Div(
+            El("style", Text(() => "a{}<"), Text(() => "/style><img src=x onerror=alert(1)>")),
+            El("script", Text(() => "s = '<!-"), Text(() => "-'")))));
+
+        Assert.Equal(
+            "<div><style>a{}<\\/style><img src=x onerror=alert(1)></style><script>s = '<\\!--'</script></div>",
+            result.Html);
+    }
+
+    [Fact]
     public async Task A_load_that_outlives_its_render_does_not_count_down_the_next()
     {
         var late = new TaskCompletionSource<string>();

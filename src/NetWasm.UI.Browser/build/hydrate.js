@@ -26,6 +26,18 @@
     // attributes change: they reset defaultValue and defaultChecked.
     if ("defaultValue" in y && y.value !== y.defaultValue) s.typed.add(y);
     if ("defaultChecked" in y && y.checked !== y.defaultChecked) s.toggled.add(y);
+    if (y.localName === "select" && y.options) {
+      const picked = [];
+      let changed = false;
+      for (const o of y.options) {
+        if (o.selected !== o.defaultSelected) changed = true;
+        if (o.selected) picked.push(o);
+      }
+      if (changed) {
+        s.typed.add(y);
+        s.selects.set(y, picked);
+      }
+    }
     const ya = y.attributes;
     for (let i = ya.length - 1; i >= 0; i--) {
       const name = ya[i].name;
@@ -96,7 +108,7 @@
       c = next;
     }
 
-    const s = { map: new Map(), typed: new Set(), toggled: new Set(), mismatches: 0 };
+    const s = { map: new Map(), typed: new Set(), toggled: new Set(), selects: new Map(), mismatches: 0 };
     const map = s.map;
     adoptNode(n, y, s);
 
@@ -120,6 +132,10 @@
           a[name] = props[name];
         }
       }
+    }
+    // A select the user changed keeps the user's options, whatever the client set on them.
+    for (const [select, picked] of s.selects) {
+      for (const o of select.options) o.selected = picked.includes(o);
     }
     for (const l of h.listeners.values()) {
       const a = map.get(l.node);

@@ -251,7 +251,27 @@ internal sealed class HtmlNode
     {
         // The HTML parser joins adjacent text and drops empty text; a <!--nw--> keeps the nodes apart for hydration.
         // <pre> and <textarea> drop one leading newline.
-        var rawText = HtmlText.IsRawText(this) || (!Svg && (Tag == "textarea" || Tag == "title"));
+        if (HtmlText.IsRawText(this))
+        {
+            // Escaped as one text: an end tag split across nodes (template "<" then app "/style>") must not close it.
+            var source = new StringBuilder();
+            foreach (var child in children)
+            {
+                if (child.Kind == HtmlNodeKind.Text)
+                {
+                    source.Append(child.Text);
+                }
+                else
+                {
+                    child.Write(source, null);
+                }
+            }
+
+            HtmlText.EscapeRawText(sb, source.ToString(), Tag);
+            return;
+        }
+
+        var rawText = !Svg && (Tag == "textarea" || Tag == "title");
         var dropsNewline = !Svg && (Tag == "pre" || Tag == "textarea" || Tag == "listing");
         for (var i = 0; i < children.Count; i++)
         {

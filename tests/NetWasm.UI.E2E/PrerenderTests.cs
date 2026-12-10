@@ -93,6 +93,32 @@ public sealed class PrerenderTests : PageTest
         await Expect(Page.Locator("li.todo")).ToHaveCountAsync(4);
     }
 
+    [Fact]
+    public async Task Hydration_keeps_a_select_the_user_changed_before_the_app_started()
+    {
+        await Page.SetContentAsync(
+            "<div id=\"app\" data-nwui-hydrate><div><select id=\"s\"><option value=\"a\" selected>A</option><option value=\"b\">B</option></select>"
+            + "<select id=\"t\"><option value=\"a\" selected>A</option><option value=\"b\">B</option></select></div></div>");
+        await Page.SelectOptionAsync("#s", "b");
+        await Page.AddScriptTagAsync(new() { Path = Path.Combine(
+            AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "build", "hydrate.js") });
+
+        // The client renders the same markup and sets value = "a" on both selects, as a bound value would.
+        var values = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const n = document.createElement("div");
+                n.innerHTML = document.getElementById("app").firstChild.innerHTML;
+                for (const sel of n.querySelectorAll("select")) sel.__p = { value: "a" };
+                const h = { nodes: [], idKey: "__id", key: "__k", rowKey: "__r", propKey: "__p", listeners: new Map(),
+                    nodeListeners: new Map(), globals: new Map(), resized: new Map() };
+                globalThis.__nwuiHydrate(n, document.getElementById("app"), h);
+                return [document.getElementById("s").value, document.getElementById("t").value];
+            }
+            """);
+
+        Assert.Equal(new[] { "b", "a" }, values);
+    }
+
     // Runs before the app's module: remembers prerendered nodes.
     private const string RememberPrerenderedNodes = """
         document.addEventListener("readystatechange", () => {
