@@ -1143,6 +1143,85 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Command_filters_its_items_moves_with_the_keyboard_and_runs_them()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Commands", Exact = true });
+        var list = Page.GetByRole(AriaRole.Listbox, new() { Name = "Commands", Exact = true });
+        var shown = list.Locator("[role=option]:not([hidden])");
+        var highlighted = list.Locator("[role=option][data-highlighted]");
+        var log = Page.Locator("#command-log");
+        await Expect(input).ToHaveAttributeAsync("aria-expanded", "true");
+        await Expect(input).ToHaveAttributeAsync("aria-controls", (await list.GetAttributeAsync("id"))!);
+        await Expect(list.GetByRole(AriaRole.Group, new() { Name = "Suggestions" })).ToBeVisibleAsync();
+        await Expect(shown).ToHaveCountAsync(6);
+        await Expect(highlighted).ToHaveTextAsync("Calendar");
+
+        // The first enabled item is the input's active descendant; Calculator is disabled and skipped.
+        await input.FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(highlighted).ToHaveTextAsync("Search emoji");
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Expect(highlighted).ToHaveTextAsync("Profile ⌘P");
+        await Expect(input).ToHaveAttributeAsync("aria-activedescendant", (await highlighted.GetAttributeAsync("id"))!);
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(log).ToHaveTextAsync("[Profile]");
+        await Expect(input).ToBeFocusedAsync();
+
+        // Typing filters by value and keywords, case-insensitively; empty groups and the separator hide.
+        await input.FillAsync("SMIL");
+        await Expect(shown).ToHaveTextAsync(["Search emoji"]);
+        await Expect(list.GetByRole(AriaRole.Group, new() { Name = "Settings" })).ToBeHiddenAsync();
+        await Expect(list.Locator("[role=separator]")).ToBeHiddenAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(log).ToHaveTextAsync("[Profile][Search emoji]");
+
+        await input.FillAsync("zz");
+        await Expect(shown).ToHaveCountAsync(0);
+        await Expect(list.Locator(".ui-command-empty")).ToBeVisibleAsync();
+        await Expect(input).Not.ToHaveAttributeAsync("aria-activedescendant", new Regex("."));
+
+        // The pointer highlights and a click runs, while the focus stays in the input.
+        await input.FillAsync("");
+        await Expect(shown).ToHaveCountAsync(6);
+        var billing = list.GetByRole(AriaRole.Option, new() { Name = "Billing", Exact = true });
+        await billing.HoverAsync();
+        await Expect(billing).ToHaveAttributeAsync("data-highlighted", "");
+        await billing.ClickAsync();
+        await Expect(log).ToHaveTextAsync("[Profile][Search emoji][Billing]");
+        await Expect(input).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task Command_dialog_opens_with_the_apps_shortcut_and_closes_when_an_item_runs()
+    {
+        await OpenPrimitivesAsync();
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Command menu", Exact = true });
+        var input = dialog.GetByRole(AriaRole.Combobox, new() { Name = "Command menu", Exact = true });
+        await Expect(dialog).ToBeHiddenAsync();
+
+        await Page.Locator("body").ClickAsync(new() { Position = new() { X = 5, Y = 5 } });
+        await Page.Keyboard.PressAsync("Control+k");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(input).ToBeFocusedAsync();
+
+        await input.FillAsync("night");
+        await Expect(dialog.Locator("[role=option]:not([hidden])")).ToHaveTextAsync(["Dark theme"]);
+        await Expect(dialog.GetByRole(AriaRole.Group, new() { Name = "Navigation" })).ToBeHiddenAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(Page.Locator("#command-log")).ToHaveTextAsync("[Dark theme]");
+
+        // Opened again, the search starts empty; Escape closes it.
+        await Page.ClickAsync("#open-command-dialog");
+        await Expect(dialog).ToBeVisibleAsync();
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(dialog.Locator("[role=option]:not([hidden])")).ToHaveCountAsync(4);
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToBeHiddenAsync();
+    }
+
+    [Fact]
     public async Task MultiCombobox_toggles_options_from_the_keyboard_and_keeps_the_list_open()
     {
         await OpenPrimitivesAsync();

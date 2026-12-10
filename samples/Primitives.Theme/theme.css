@@ -76,6 +76,21 @@ input[role=combobox]:focus-visible { outline: 2px solid var(--ui-accent); outlin
 input[role=combobox][data-disabled] { cursor: not-allowed; opacity: .5; }
 .ui-combobox-empty { padding: .3rem .6rem; color: #777; }
 
+/* Command: the input (role=combobox, always expanded) sits above a listbox that is always shown. The items are options
+   in role=group sections whose heading (aria-hidden) sits just before the group; items, groups and separators that
+   the search filters out are [hidden]. The caller puts .ui-command on Command or .ui-command-dialog on CommandDialog. */
+:is(.ui-command, .ui-command-dialog) { flex-direction: column; width: min(28rem, 100%); background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+:is(.ui-command, .ui-command-dialog[open]) { display: flex; }
+.ui-command-dialog { padding: 0; }
+.ui-command-dialog > div { display: contents; }
+:is(.ui-command, .ui-command-dialog) input[role=combobox] { min-width: 0; margin: 0; border: 0; border-bottom: 1px solid var(--ui-border); border-radius: var(--ui-radius) var(--ui-radius) 0 0; }
+:is(.ui-command, .ui-command-dialog) [role=listbox] { max-height: 18rem; overflow-y: auto; padding: .25rem; }
+:is(.ui-command, .ui-command-dialog) [role=group] > [role=option] { padding: .3rem .6rem; font-size: inherit; font-weight: inherit; color: inherit; display: flex; justify-content: space-between; }
+:is(.ui-command, .ui-command-dialog) [role=presentation] > [aria-hidden=true] { padding: .3rem .6rem; font-size: .8em; font-weight: bold; color: #666; }
+:is(.ui-command, .ui-command-dialog) [role=separator] { height: 1px; margin: .25rem; background: var(--ui-border); }
+.ui-command-empty { padding: .6rem; text-align: center; color: #777; }
+:is(.ui-command, .ui-command-dialog) [hidden] { display: none; }
+
 /* MultiCombobox: the caller puts .ui-chips on MultiComboboxChips (the chips and the input in one box) and .ui-chip
    on each MultiComboboxChip; the remove button is a plain <button> inside the chip. */
 .ui-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-width: 16rem; padding: .2rem; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); cursor: text; }

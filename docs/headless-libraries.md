@@ -40,6 +40,8 @@ A typical stack has three packages:
 `SelectLabel`, `SelectSeparator`), compound
 `Combobox` (`ComboboxLabel`, `ComboboxInput`, `ComboboxContent`, `ComboboxItem`,
 `ComboboxEmpty`, `ComboboxGroup`, `ComboboxGroupLabel`), compound
+`Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`, `CommandSeparator`,
+`CommandEmpty`, `CommandDialog`), compound
 `MultiCombobox` (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
 `MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
 `MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel`), compound
@@ -401,8 +403,8 @@ usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/i
 cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
 also submits it, and PageUp and PageDown can scroll the page.
 
-Not in this version: a command palette. For multiple selection with chips, see
-[MultiCombobox](#multicombobox).
+Not in this version: a command palette (see [Command](#command)). For multiple selection with
+chips, see [MultiCombobox](#multicombobox).
 
 With `Name`, a native form reset puts the value and the input's text back to the ones the
 combobox started with, as for [Select](#select) (with the same limits). Without `Name` there is no
@@ -477,6 +479,74 @@ input to highlight the last chip). It needs the caret position in the input, whi
 cannot read yet; use Tab to reach a chip's remove button, or Backspace. The same keyboard limits
 as `Combobox` apply: Enter in a `<form>` also submits it, as the key's default action is not
 cancelled ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
+
+### Command
+
+A command menu in the style of [cmdk](https://cmdk.paco.me/): a search input above a list of
+commands that is always shown and filters as you type. Use it inline, or in a modal with
+`CommandDialog`.
+
+```razor
+<Command Label="Commands">
+    <CommandInput placeholder="Type a command or search…" />
+    <CommandList>
+        <CommandGroup Heading="Suggestions">
+            <CommandItem Value="Calendar" OnSelect="@Run">Calendar</CommandItem>
+            <CommandItem Value="Search emoji" Keywords="@(["smiley", "emoticon"])" OnSelect="@Run">Search emoji</CommandItem>
+            <CommandItem Value="Calculator" Disabled="true">Calculator</CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup Heading="Settings">
+            <CommandItem Value="Profile" OnSelect="@Run">Profile <kbd>⌘P</kbd></CommandItem>
+        </CommandGroup>
+        <CommandEmpty>No results found.</CommandEmpty>
+    </CommandList>
+</Command>
+```
+
+| Part | Renders | Props |
+|---|---|---|
+| `Command` | a `<div>` root | `Label`, `Search` (`Signal<string>`), `ShouldFilter` (default `true`) |
+| `CommandInput` | `<input role="combobox" aria-autocomplete="list" aria-expanded="true">` | any attribute, such as `placeholder` |
+| `CommandList` | `role="listbox"` | |
+| `CommandItem` | `role="option"` | `Value`, `Keywords`, `Disabled`, `OnSelect` (called with `Value`) |
+| `CommandGroup` | a `<div role="presentation">` with the heading (`aria-hidden`) and a `role="group"` it names | `Heading` |
+| `CommandSeparator` | `role="separator"` | `AlwaysRender` |
+| `CommandEmpty` | a `<div>` shown while no item matches | |
+| `CommandDialog` | a `Dialog` whose content is a `Command` | `Open`, `DefaultOpen`, `OnOpenChange`, `Label`, `Search`, `ShouldFilter` |
+
+- **Filtering.** An item is shown when its `Value` or one of its `Keywords` contains the search
+  (without leading and trailing spaces), ignoring ASCII case. It is a plain contains, without fuzzy
+  scoring or sorting,
+  and it folds only ASCII letters so the Unicode tables stay out of the Wasm. Items that do not
+  match get `hidden`, and so do groups with no item shown and, while there is a search, the
+  separators (unless `AlwaysRender`). The filter does not read the item's content text
+  ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
+  `Keywords`.
+- **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
+  matching items yourself, for example from a server. Key the rows by the search too
+  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): keyboard order is the order the
+  items were built in ([#91](https://github.com/matengo/NetWasm.UI/issues/91)).
+- **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
+  `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
+  goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown
+  also move, skipping disabled and hidden items. Enter or a click runs the item's `OnSelect`.
+  Moving the pointer over an item highlights it, and a press on the list does not take the focus
+  from the input. Keys with Ctrl, Meta or Alt are left alone.
+- **Dialog.** `CommandDialog` labels the dialog, input and list with `Label`, and Escape or a click
+  on the backdrop closes it. The shortcut that opens it (Ctrl+K or Cmd+K) is the app's job, for
+  example with `OnDocument("keydown", …)`. To close it when a command runs, set `Open` to `false`
+  in `OnSelect`.
+
+For styling: the highlighted item has `aria-selected="true"` and `data-highlighted`, and a disabled
+one `aria-disabled` and `data-disabled`. Hidden parts have the `hidden` attribute; if your CSS
+sets `display` on them, add `[hidden] { display: none }`. The ids of the input, list, items and
+headings are generated, as the ARIA references need them.
+
+The default action of the keys in the input is not cancelled
+([#78](https://github.com/matengo/NetWasm.UI/issues/78)): ArrowUp, ArrowDown, Home and End also
+move the caret in some browsers, Enter in a `<form>` also submits it, and the browser also sees
+the app's Ctrl+K. Not in this version: looping at the ends, fuzzy ranking and a loading state.
 
 ### Preview packages
 

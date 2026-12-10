@@ -302,6 +302,47 @@
         </form>
     </section>
 
+    <section id="command-demo">
+        <h2>Command</h2>
+        @* A command menu that filters itself: the items match their Value and Keywords. *@
+        <Command Label="Commands" class="ui-command" id="command-inline">
+            <CommandInput placeholder="Type a command or search…" />
+            <CommandList>
+                <CommandEmpty class="ui-command-empty">No results found.</CommandEmpty>
+                <CommandGroup Heading="Suggestions">
+                    <CommandItem Value="Calendar" OnSelect="@RunCommand">Calendar</CommandItem>
+                    <CommandItem Value="Search emoji" Keywords="@EmojiKeywords" OnSelect="@RunCommand">Search emoji</CommandItem>
+                    <CommandItem Value="Calculator" Disabled="@true" OnSelect="@RunCommand">Calculator</CommandItem>
+                </CommandGroup>
+                <CommandSeparator />
+                <CommandGroup Heading="Settings">
+                    <CommandItem Value="Profile" OnSelect="@RunCommand">Profile <kbd>⌘P</kbd></CommandItem>
+                    <CommandItem Value="Billing" OnSelect="@RunCommand">Billing</CommandItem>
+                    <CommandItem Value="Settings" OnSelect="@RunCommand">Settings</CommandItem>
+                </CommandGroup>
+            </CommandList>
+        </Command>
+        <span id="command-log">@CommandLog.Value</span>
+
+        @* The same in a modal dialog. Ctrl+K or Cmd+K opens it (the app's own document listener); running an item
+           closes it. *@
+        <button id="open-command-dialog" type="button" @onclick="() => CommandOpen.Value = true">Command menu (Ctrl+K)</button>
+        <CommandDialog @bind-Open="CommandOpen" Search="@CommandSearch" Label="Command menu" class="ui-command-dialog">
+            <CommandInput placeholder="Type a command or search…" />
+            <CommandList>
+                <CommandEmpty class="ui-command-empty">No results found.</CommandEmpty>
+                <CommandGroup Heading="Navigation">
+                    <CommandItem Value="Go to Home" OnSelect="@RunDialogCommand">Go to Home</CommandItem>
+                    <CommandItem Value="Go to Settings" OnSelect="@RunDialogCommand">Go to Settings</CommandItem>
+                </CommandGroup>
+                <CommandGroup Heading="Theme">
+                    <CommandItem Value="Light theme" Keywords="@LightKeywords" OnSelect="@RunDialogCommand">Light theme</CommandItem>
+                    <CommandItem Value="Dark theme" Keywords="@DarkKeywords" OnSelect="@RunDialogCommand">Dark theme</CommandItem>
+                </CommandGroup>
+            </CommandList>
+        </CommandDialog>
+    </section>
+
     <MultiComboboxDemo />
 
     <section id="table-demo">
@@ -561,9 +602,35 @@
                 FrameworkSearching.Value = false;
             });
         });
+
+        // The command menu's shortcut is the app's: Ctrl+K, or Cmd+K on a Mac.
+        _ = OnDocument("keydown", e =>
+        {
+            if ((e.Ctrl || e.Meta) && (e.Key == "k" || e.Key == "K"))
+            {
+                CommandOpen.Value = true;
+            }
+        });
     }
 
     private void SubmitFramework(DomEvent e) => FrameworkSubmitted.Value = "[" + Framework.Value + "]";
+
+    private static readonly string[] EmojiKeywords = ["smiley", "emoticon"];
+    private static readonly string[] LightKeywords = ["day", "bright"];
+    private static readonly string[] DarkKeywords = ["night", "dim"];
+
+    public Signal<string> CommandLog { get; } = new("");
+    public Signal<bool> CommandOpen { get; } = new(false);
+    public Signal<string> CommandSearch { get; } = new("");
+
+    private void RunCommand(string value) => CommandLog.Value += "[" + value + "]";
+
+    private void RunDialogCommand(string value)
+    {
+        RunCommand(value);
+        CommandOpen.Value = false;
+        CommandSearch.Value = "";
+    }
 
     // ASCII case folding: char.ToLowerInvariant and OrdinalIgnoreCase would pull the Unicode tables into the Wasm.
     private static bool ContainsIgnoringCase(string text, string query)

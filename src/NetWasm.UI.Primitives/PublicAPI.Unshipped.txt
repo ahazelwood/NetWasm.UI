@@ -7,6 +7,64 @@ NetWasm.UI.Primitives.ComboboxGroupLabel
 NetWasm.UI.Primitives.ComboboxGroupLabel.ChildContent.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.ComboboxGroupLabel.ChildContent.set -> void
 NetWasm.UI.Primitives.ComboboxGroupLabel.ComboboxGroupLabel() -> void
+NetWasm.UI.Primitives.Command
+NetWasm.UI.Primitives.Command.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.Command.ChildContent.set -> void
+NetWasm.UI.Primitives.Command.Command() -> void
+NetWasm.UI.Primitives.Command.Label.get -> string?
+NetWasm.UI.Primitives.Command.Label.set -> void
+NetWasm.UI.Primitives.Command.Search.get -> NetWasm.UI.Reactive.Signal<string!>?
+NetWasm.UI.Primitives.Command.Search.set -> void
+NetWasm.UI.Primitives.Command.ShouldFilter.get -> bool
+NetWasm.UI.Primitives.Command.ShouldFilter.set -> void
+NetWasm.UI.Primitives.CommandDialog
+NetWasm.UI.Primitives.CommandDialog.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.CommandDialog.ChildContent.set -> void
+NetWasm.UI.Primitives.CommandDialog.CommandDialog() -> void
+NetWasm.UI.Primitives.CommandDialog.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.CommandDialog.DefaultOpen.set -> void
+NetWasm.UI.Primitives.CommandDialog.Label.get -> string?
+NetWasm.UI.Primitives.CommandDialog.Label.set -> void
+NetWasm.UI.Primitives.CommandDialog.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.CommandDialog.OnOpenChange.set -> void
+NetWasm.UI.Primitives.CommandDialog.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.CommandDialog.Open.set -> void
+NetWasm.UI.Primitives.CommandDialog.Search.get -> NetWasm.UI.Reactive.Signal<string!>?
+NetWasm.UI.Primitives.CommandDialog.Search.set -> void
+NetWasm.UI.Primitives.CommandDialog.ShouldFilter.get -> bool
+NetWasm.UI.Primitives.CommandDialog.ShouldFilter.set -> void
+NetWasm.UI.Primitives.CommandEmpty
+NetWasm.UI.Primitives.CommandEmpty.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.CommandEmpty.ChildContent.set -> void
+NetWasm.UI.Primitives.CommandEmpty.CommandEmpty() -> void
+NetWasm.UI.Primitives.CommandGroup
+NetWasm.UI.Primitives.CommandGroup.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.CommandGroup.ChildContent.set -> void
+NetWasm.UI.Primitives.CommandGroup.CommandGroup() -> void
+NetWasm.UI.Primitives.CommandGroup.Heading.get -> string?
+NetWasm.UI.Primitives.CommandGroup.Heading.set -> void
+NetWasm.UI.Primitives.CommandInput
+NetWasm.UI.Primitives.CommandInput.CommandInput() -> void
+NetWasm.UI.Primitives.CommandItem
+NetWasm.UI.Primitives.CommandItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.CommandItem.ChildContent.set -> void
+NetWasm.UI.Primitives.CommandItem.CommandItem() -> void
+NetWasm.UI.Primitives.CommandItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.CommandItem.Disabled.set -> void
+NetWasm.UI.Primitives.CommandItem.Keywords.get -> System.Collections.Generic.IReadOnlyList<string!>?
+NetWasm.UI.Primitives.CommandItem.Keywords.set -> void
+NetWasm.UI.Primitives.CommandItem.OnSelect.get -> System.Action<string!>?
+NetWasm.UI.Primitives.CommandItem.OnSelect.set -> void
+NetWasm.UI.Primitives.CommandItem.Value.get -> string!
+NetWasm.UI.Primitives.CommandItem.Value.set -> void
+NetWasm.UI.Primitives.CommandList
+NetWasm.UI.Primitives.CommandList.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.CommandList.ChildContent.set -> void
+NetWasm.UI.Primitives.CommandList.CommandList() -> void
+NetWasm.UI.Primitives.CommandSeparator
+NetWasm.UI.Primitives.CommandSeparator.AlwaysRender.get -> bool
+NetWasm.UI.Primitives.CommandSeparator.AlwaysRender.set -> void
+NetWasm.UI.Primitives.CommandSeparator.CommandSeparator() -> void
 NetWasm.UI.Primitives.FocusScope.ReturnFocus.get -> System.Func<NetWasm.UI.Element?>?
 NetWasm.UI.Primitives.FocusScope.ReturnFocus.set -> void
 NetWasm.UI.Primitives.MultiCombobox
