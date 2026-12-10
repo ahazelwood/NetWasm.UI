@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -329,6 +330,14 @@ internal sealed class TemplateEmitter
                 }
 
                 EmitIf(i);
+                break;
+            case TSwitch w:
+                if (nodePosition)
+                {
+                    throw Structure("'@switch' cannot be the only content of a template or block; wrap it in an element.", w.Start, 7);
+                }
+
+                EmitSwitch(w);
                 break;
             case TForeach f:
                 if (nodePosition)
@@ -740,7 +749,7 @@ internal sealed class TemplateEmitter
     }
 
     private static bool IsInsertable(TNode node) =>
-        node is TRender or TIf or TForeach || node is TElement { IsComponent: true };
+        node is TRender or TIf or TForeach or TSwitch || node is TElement { IsComponent: true };
 
     private string LiteralValue(TAttribute a)
     {
@@ -1793,8 +1802,9 @@ internal sealed class TemplateEmitter
         var hasElse = false;
         foreach (var b in node.Branches)
         {
+            // An empty block ('@if (busy) { } else { … }') renders nothing: an empty text node stands in for it.
             bodies.Add(SingleRoot(b.Body, b.Condition is null ? "An 'else' block" : "An '@if' block", b.Start)
-                ?? throw Structure((b.Condition is null ? "An 'else' block" : "An '@if' block") + " must contain exactly one element.", b.Start, 2));
+                ?? new TText(string.Empty) { Start = b.Start });
             hasElse |= b.Condition is null;
         }
 
@@ -1843,10 +1853,108 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
+    /// <summary>
+    /// <c>@switch</c> becomes the same selector chain as <c>@if … else if</c>: a C# <c>switch</c> statement returns the
+    /// index of the case to show (-1 for none), evaluated once per change in one memoized selector, and each case is
+    /// a branch built while it is selected. A statement rather than a switch expression, so that the case labels are
+    /// C#'s own (patterns, <c>when</c> clauses, several labels per body) and an exhaustive switch needs no special
+    /// handling of <c>default</c>.
+    /// </summary>
+    private void EmitSwitch(TSwitch node)
+    {
+        var bodies = new List<TNode>();
+        foreach (var c in node.Cases)
+        {
+            // An empty case ('case 1: break;', or a label right before the '}') renders nothing, as an empty '@if' block
+            // does: an empty text node stands in for it. Labels in a row still share the next body (the parser stacks them).
+            bodies.Add(SingleRoot(c.Body, "A 'case' of '@switch'", c.Start) ?? new TText(string.Empty) { Start = c.Start });
+        }
+
+        sb.Append(R).Append(node.AnimateExit ? "AnimatedChain(() => { switch (" : "Chain(() => { switch (");
+        User(node.Value);
+        sb.Append(") {");
+        var hasDefault = false;
+        for (var i = 0; i < node.Cases.Count; i++)
+        {
+            var c = node.Cases[i];
+            foreach (var label in c.Labels)
+            {
+                // A pattern that ends in a line comment ('case 1 // one' with the ':' on the next line) would comment
+                // out the ':', so the colon goes on a line of its own then.
+                User(label, "case ", label.Code.Contains("//") ? "\n:" : ":", sb);
+            }
+
+            if (c.IsDefault)
+            {
+                sb.Append(" default:");
+                hasDefault = true;
+            }
+
+            sb.Append(" return ").Append(i.ToString(CultureInfo.InvariantCulture)).Append(';');
+        }
+
+        if (!hasDefault)
+        {
+            sb.Append(" default: return -1;");
+        }
+
+        sb.Append(" } }");
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            sb.Append(", () => ");
+            var c = node.Cases[i];
+            if (!c.IsDefault && c.Labels.Count == 1 && DeclaresVariables(c.Labels[0]) is { } match)
+            {
+                // 'case Circle c:': the body is its own lambda, so match again there to bring 'c' into scope. The
+                // branch is built when the case is selected, so the value still matches.
+                sb.Append('(');
+                User(node.Value);
+                sb.Append(") is");
+                User(match.Pattern);
+                if (match.When is not null)
+                {
+                    sb.Append(" && (");
+                    User(match.When);
+                    sb.Append(')');
+                }
+
+                sb.Append(" ? ");
+                EmitNode(bodies[i], nodePosition: true);
+                sb.Append(" : throw new global::System.InvalidOperationException(\"The value of '@switch' changed while its case was being built.\")");
+            }
+            else
+            {
+                EmitNode(bodies[i], nodePosition: true);
+            }
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// For a <c>case</c> label whose pattern declares variables (<c>Circle c</c>, <c>{ Name: var n }</c>): the pattern
+    /// and the <c>when</c> condition as separate pieces of user code; null when it declares none.
+    /// </summary>
+    private static (Directive Pattern, Directive? When)? DeclaresVariables(Directive label)
+    {
+        const string Prefix = "switch (x) { case ";
+        if (SyntaxFactory.ParseStatement(Prefix + label.Code + "\n: break; }") is not SwitchStatementSyntax { Sections.Count: 1 } statement
+            || statement.Sections[0].Labels.Count != 1
+            || statement.Sections[0].Labels[0] is not CasePatternSwitchLabelSyntax l
+            || !l.Pattern.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Any())
+        {
+            return null;
+        }
+
+        Directive Piece(Microsoft.CodeAnalysis.SyntaxNode n) => new(n.ToString(), label.Start + n.SpanStart - Prefix.Length);
+        return (Piece(l.Pattern), l.WhenClause is null ? null : Piece(l.WhenClause.Condition));
+    }
+
     private void EmitForeach(TForeach node)
     {
-        var body = SingleRoot(node.Body, "An '@foreach' block", node.Start)
-            ?? throw Structure("An '@foreach' block must contain exactly one element.", node.Start, 8);
+        // An empty body ('@foreach (var x in xs) { }') renders nothing per item, as an empty '@if' block does. Before
+        // spaces inside braces stopped being content, '{ }' compiled to a space per item; it must keep compiling.
+        var body = SingleRoot(node.Body, "An '@foreach' block", node.Start) ?? new TText(string.Empty) { Start = node.Start };
 
         TAttribute? key = null;
         if (body is TElement el)

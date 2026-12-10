@@ -1,8 +1,15 @@
-@* Template language: <DynamicComponent>, slot fallback content (the card's default header shows whenever the header slot renders nothing), and Use in an event handler. *@
+@* Template language: @switch, <DynamicComponent>, slot fallback content (the card's default header shows whenever the header slot renders nothing), and Use in an event handler. *@
 <div id="template-body">
     <p>
         <button id="tpl-next" type="button" @onclick="() => Step.Value = (Step.Value + 1) % 4">Next step</button>
         <button id="tpl-unrelated" type="button" @onclick="() => Unrelated.Value++">Unrelated @Unrelated</button>
+    </p>
+    <p id="tpl-switch">
+        @switch (Step.Value) {
+            case 0: <span>zero</span>
+            case 1 or 2: <span>one or two (@Step)</span>
+            default: <span>other</span>
+        }
     </p>
     @* Even and Odd are method groups: a new delegate each time, but equal ones, so only a step change rebuilds. *@
     <DynamicComponent Component="@(Step.Value % 2 == 0 && Unrelated.Value >= 0 ? Even : Odd)" class="tpl-pane" />

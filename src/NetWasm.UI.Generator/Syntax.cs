@@ -180,3 +180,28 @@ internal sealed class TForeach : TNode
     /// <summary><c>@foreach (…) animate-exit { … }</c>: removed items animate out (<c>For.AnimateExit</c>).</summary>
     public bool AnimateExit { get; set; }
 }
+
+/// <summary>
+/// <c>@switch (expr) { case A: &lt;x/&gt; case B or C: &lt;y/&gt; default: &lt;z/&gt; }</c>: one branch shown at a time, like an
+/// <c>@if</c> chain. Each case has one root node; consecutive labels share the next body.
+/// </summary>
+internal sealed class TSwitch : TNode
+{
+    public Directive Value { get; set; } = null!;
+    public List<SwitchCase> Cases { get; } = new();
+
+    /// <summary><c>@switch (…) animate-exit { … }</c>: branches animate out.</summary>
+    public bool AnimateExit { get; set; }
+}
+
+internal sealed class SwitchCase
+{
+    /// <summary>The patterns of the <c>case</c> labels (with any <c>when</c> clause); empty for <c>default</c> alone.</summary>
+    public List<Directive> Labels { get; } = new();
+
+    /// <summary>Whether a <c>default:</c> label leads to this body.</summary>
+    public bool IsDefault { get; set; }
+
+    public List<TNode> Body { get; } = new();
+    public int Start { get; set; }
+}

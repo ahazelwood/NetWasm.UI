@@ -12,10 +12,13 @@ namespace Primitives;
 
 public partial class TemplateDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<b>Given header</b>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<b>Later header</b>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<b class=\"tpl-exit\">Leaving header</b>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output></div>");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>zero</span>");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<span>one or two (<!--$-->)</span>");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<span>other</span>");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b>Given header</b>");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>Later header</b>");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<b class=\"tpl-exit\">Leaving header</b>");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
@@ -35,66 +38,82 @@ public partial class TemplateDemo : global::NetWasm.UI.Component
 #line 5 "/_/samples/Primitives/TemplateDemo.nwui"
                                                                                                Unrelated
 #line hidden
-).With(4, global::NetWasm.UI.Html.DynamicComponent(() => 
+).With(4, global::NetWasm.UI.TemplateRuntime.Chain(() => { switch (
 #line 8 "/_/samples/Primitives/TemplateDemo.nwui"
+                 Step.Value
+#line hidden
+) {
+#line 9 "/_/samples/Primitives/TemplateDemo.nwui"
+            case 0:
+#line hidden
+ return 0;
+#line 10 "/_/samples/Primitives/TemplateDemo.nwui"
+            case 1 or 2:
+#line hidden
+ return 1; default: return 2; } }, () => __nwT1.Clone().Root, () => __nwT2.Clone().Text(1, () => 
+#line 10 "/_/samples/Primitives/TemplateDemo.nwui"
+                                            Step
+#line hidden
+).Root, () => __nwT3.Clone().Root)).With(5, global::NetWasm.UI.Html.DynamicComponent(() => 
+#line 15 "/_/samples/Primitives/TemplateDemo.nwui"
                                    Step.Value % 2 == 0 && Unrelated.Value >= 0 ? Even : Odd
 #line hidden
-, global::NetWasm.UI.Html.Attr("class", "tpl-pane"))).With(5, 
-#line (9,6)-(9,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
+, global::NetWasm.UI.Html.Attr("class", "tpl-pane"))).With(6, 
+#line (16,6)-(16,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
 new TplCard {
 #line hidden
  Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "tpl-card-given") },
-#line 9 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 16 "/_/samples/Primitives/TemplateDemo.nwui"
                                                  Header
 #line hidden
- = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().Root })) }).With(6, 
-#line (10,6)-(10,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT4.Clone().Root })) }).With(7, 
+#line (17,6)-(17,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
 new TplCard {
 #line hidden
- Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "tpl-card-default") } }).With(7, 
-#line (12,6)-(12,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
+ Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "tpl-card-default") } }).With(8, 
+#line (19,6)-(19,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
 new TplCard {
 #line hidden
  Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "tpl-card-later") },
-#line 12 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 19 "/_/samples/Primitives/TemplateDemo.nwui"
                                                  Header
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.When(() => 
-#line 12 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 19 "/_/samples/Primitives/TemplateDemo.nwui"
                                                               LaterHeader.Value
 #line hidden
-, () => __nwT2.Clone().Root) })) }).With(8, global::NetWasm.UI.Html.On("click", 
-#line 13 "/_/samples/Primitives/TemplateDemo.nwui"
+, () => __nwT5.Clone().Root) })) }).With(9, global::NetWasm.UI.Html.On("click", 
+#line 20 "/_/samples/Primitives/TemplateDemo.nwui"
                                                    () => LaterHeader.Value = !LaterHeader.Value
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(9, 
-#line (15,6)-(15,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(10, 
+#line (22,6)-(22,12) 5 "/_/samples/Primitives/TemplateDemo.nwui"
 new TplCard {
 #line hidden
  Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "tpl-card-exit") },
-#line 15 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 22 "/_/samples/Primitives/TemplateDemo.nwui"
                                                 Header
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.When(() => 
-#line 15 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 22 "/_/samples/Primitives/TemplateDemo.nwui"
                                                              ExitHeader.Value
 #line hidden
-, () => __nwT3.Clone().Root).AnimateExit() })) }).With(10, global::NetWasm.UI.Html.On("click", 
-#line 16 "/_/samples/Primitives/TemplateDemo.nwui"
+, () => __nwT6.Clone().Root).AnimateExit() })) }).With(11, global::NetWasm.UI.Html.On("click", 
+#line 23 "/_/samples/Primitives/TemplateDemo.nwui"
                                                   () => ExitHeader.Value = !ExitHeader.Value
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(11, global::NetWasm.UI.Html.On("click", 
-#line 18 "/_/samples/Primitives/TemplateDemo.nwui"
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(12, global::NetWasm.UI.Html.On("click", 
+#line 25 "/_/samples/Primitives/TemplateDemo.nwui"
                                                    () => Theme.Value = Use(Accent)
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(12, () => 
-#line 19 "/_/samples/Primitives/TemplateDemo.nwui"
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(13, () => 
+#line 26 "/_/samples/Primitives/TemplateDemo.nwui"
                                 Theme
 #line hidden
 ).Root;
     }
 
-#line 22 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 29 "/_/samples/Primitives/TemplateDemo.nwui"
        
     private static readonly Context<string> Accent = new("Accent");
 

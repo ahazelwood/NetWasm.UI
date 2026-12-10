@@ -79,9 +79,10 @@ path. HTML with Razor-style `@`:
 
 Rules that cause most mistakes:
 
-- Every template, `@if`/`else` branch and `@foreach` body has **exactly one root node**, and
-  `@if`/`@foreach` must sit inside an element.
-- Only `@if`/`else if`/`else` and `@foreach` exist. There is no `@switch`, `@for` or `@while`.
+- Every template, `@if`/`else` branch, `@switch` case and `@foreach` body has **exactly one root
+  node**, and `@if`/`@switch`/`@foreach` must sit inside an element.
+- Only `@if`/`else if`/`else`, `@switch` (C# `case` labels, no fall-through, `break;` optional)
+  and `@foreach` exist. There is no `@for` or `@while`.
 - Create `Computed`, `Resource` and effects, and call `Use`/`Provide`/`OnMount`, in
   `partial void OnInit()`, not in field initializers.
 - An uppercase tag is a component: `<Badge Label="hi" Count="@n" />`. Literal attribute values

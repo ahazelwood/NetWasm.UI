@@ -17,7 +17,7 @@ public class TemplateNestingTests
     private const int MaxTotal = TemplateParser.MaxDepth;
     private const string Q = "\"";
 
-    private static readonly string CodeMessage = $"nested more than {MaxCode} levels deep (counting @if, @foreach, components and <template>)";
+    private static readonly string CodeMessage = $"nested more than {MaxCode} levels deep (counting @if, @foreach, @switch, components and <template>)";
     private static readonly string TotalMessage = $"Markup is nested more than {MaxTotal} levels deep";
 
     // Constructs that only nest plain elements: limited by MaxDepth alone.
@@ -26,7 +26,7 @@ public class TemplateNestingTests
     // Constructs that nest the generated C#: limited by MaxCodeDepth first.
     public static TheoryData<string> CodeConstructs => new()
     {
-        "if", "ifelse", "foreach", "component", "slot", "contextslot", "errorboundary", "suspense", "template", "mixed",
+        "if", "ifelse", "foreach", "switch", "component", "slot", "contextslot", "errorboundary", "suspense", "template", "mixed",
     };
 
     // One level of each construct, as (opening, closing) markup around the next level.
@@ -37,6 +37,7 @@ public class TemplateNestingTests
         "dynamicdiv" => ($"<div class={Q}@C{Q}>@C ", "</div>"),
         "if" => ("@if (Flag) {\n<div>", "</div>\n}\n"),
         "ifelse" => ("@if (Flag) {\n<div>", "</div>\n} else {\n<span>no</span>\n}\n"),
+        "switch" => ("@switch (Flag) {\ncase true:\n<div>", "</div>\ncase false: <i>f</i>\n}\n"),
         "foreach" => ($"@foreach (var a{i} in Items) {{\n<div>", "</div>\n}\n"),
         "component" => ("<Box>", "</Box>"),
         "slot" => ($"<Box><template slot={Q}ChildContent{Q}>", "</template></Box>"),
