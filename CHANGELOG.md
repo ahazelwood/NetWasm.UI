@@ -8,6 +8,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- NwUi.Primitives: `MultiCombobox` picks several values from a filterable list and shows them as
+  chips (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
+  `MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
+  `MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel`). `Values`
+  (`Signal<IReadOnlyList<string>>`), `DefaultValues` and `OnValuesChange`; picking toggles an option,
+  keeps the list open and empties the input; Backspace in an empty input removes the last value;
+  the listbox has `aria-multiselectable="true"`; with `Name`, one hidden input per value. A
+  component of its own, so `Combobox` pays nothing for it. Arrow keys between chips are not
+  supported yet (#95).
 - NwUi.Primitives: `ComboboxGroup` and `ComboboxGroupLabel` show combobox options under a heading
   (`role="group"` labelled by its label). A group is hidden while none of its options are built, so
   a filter can leave the groups in place; the keys move across groups. A combobox without groups

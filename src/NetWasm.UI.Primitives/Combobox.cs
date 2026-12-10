@@ -388,14 +388,17 @@ internal sealed class ComboboxGroupState
 
     private int count;
 
-    public ComboboxGroupState(ComboboxState owner, string labelId)
+    public ComboboxGroupState(object owner, string labelId)
     {
         Owner = owner;
         LabelId = labelId;
     }
 
-    /// <summary>The combobox the group is in: an option of a combobox nested in the group is not the group's.</summary>
-    public ComboboxState Owner { get; }
+    /// <summary>
+    /// The combobox (a ComboboxState or MultiComboboxState) the group is in: an option of a combobox nested in the
+    /// group is not the group's.
+    /// </summary>
+    public object Owner { get; }
 
     public string LabelId { get; }
 

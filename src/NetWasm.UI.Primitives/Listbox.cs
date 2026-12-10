@@ -225,14 +225,17 @@ internal static class HiddenFormInput
     //
     // rewrite is read by the value bindings (this input's, and the Combobox's text input, which a reset empties too):
     // bumping it writes the values again. reset puts the control's initial value back.
+    //
+    // Without a name (MultiCombobox, whose values go in inputs of their own) it is not submitted, and only notices a
+    // reset and takes part in validation.
     public static Element Render(
-        string name, bool required, Func<bool> disabled, Func<string?> value, Func<Element?> focusTarget,
+        string? name, bool required, Func<bool> disabled, Func<string?> value, Func<Element?> focusTarget,
         Signal<int> rewrite, Action reset)
     {
         // True from a check until the invalid event it may fire has been delivered (after the batch is applied).
         var checking = false;
         var input = Input(
-            Attr("name", name),
+            name is null ? Spread() : (Content)Attr("name", name),
             Attr("value", ResetMarker),
             Attr("pattern", ResetPattern),
             Attr("aria-hidden", "true"),
