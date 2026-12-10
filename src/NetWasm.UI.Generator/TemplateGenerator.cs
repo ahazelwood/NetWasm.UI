@@ -12,12 +12,13 @@ namespace NetWasm.UI.Generator;
 /// <summary>Result of compiling one template (equatable so the incremental pipeline can cache it).</summary>
 internal sealed class CompiledTemplate : System.IEquatable<CompiledTemplate>
 {
-    public CompiledTemplate(string path, string hintName, string? source, TemplateDiagnostic? diagnostic)
+    public CompiledTemplate(string path, string hintName, string? source, TemplateDiagnostic? diagnostic, IReadOnlyList<TemplateDiagnostic>? warnings = null)
     {
         Path = path;
         HintName = hintName;
         Source = source;
         Diagnostic = diagnostic;
+        Warnings = warnings ?? System.Array.Empty<TemplateDiagnostic>();
     }
 
     public string Path { get; }
@@ -25,8 +26,12 @@ internal sealed class CompiledTemplate : System.IEquatable<CompiledTemplate>
     public string? Source { get; }
     public TemplateDiagnostic? Diagnostic { get; }
 
+    /// <summary>Warnings found while emitting the template (reported besides the source).</summary>
+    public IReadOnlyList<TemplateDiagnostic> Warnings { get; }
+
     public bool Equals(CompiledTemplate? other) =>
-        other is not null && Path == other.Path && HintName == other.HintName && Source == other.Source && Equals(Diagnostic, other.Diagnostic);
+        other is not null && Path == other.Path && HintName == other.HintName && Source == other.Source && Equals(Diagnostic, other.Diagnostic)
+        && Warnings.SequenceEqual(other.Warnings);
 
     public override bool Equals(object? obj) => Equals(obj as CompiledTemplate);
 
@@ -67,7 +72,16 @@ internal static class TemplateCompiler
     public static readonly DiagnosticDescriptor UnsupportedError = new(
         "NWUI003", "Unsupported template feature", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null)
+    /// <summary>An <c>@on…</c> handler on a component tag that names neither a declared event nor a known DOM event.</summary>
+    public static readonly DiagnosticDescriptor UndeclaredEventWarning = new(
+        "NWUI004", "Component event not declared", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    /// <param name="componentEvents">
+    /// <c>Class.Event</c> entries separated by <c>|</c>: the events each component in the project declares (with
+    /// <c>@event</c>, or as an <c>On…</c> delegate property of a C# component). <c>Class.</c> alone marks a component
+    /// that declares none, so a tag of it can be checked too.
+    /// </param>
+    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null)
     {
         var className = SafeIdentifier(FileStem(path));
         var relativeDir = RelativeDirectory(path, projectDir);
@@ -97,38 +111,207 @@ internal static class TemplateCompiler
                 reactive.Add(p);
             }
 
-            var generics = ParseConstructors(genericComponents) ?? new Dictionary<string, string[]>(System.StringComparer.Ordinal);
-            if (GenericOf(file, className) is { } own)
+            var generics = GenericComponent.ParseAll(genericComponents);
+            if (file.TypeParams.Count > 0)
             {
-                generics[className] = own.Substring(className.Length + 1).Split('\t');
+                generics[className] = GenericComponent.FromTemplate(file, className);
             }
 
-            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics);
-            return new CompiledTemplate(path, hint, source, null);
+            var events = new HashSet<string>(
+                (componentEvents ?? string.Empty).Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries),
+                System.StringComparer.Ordinal);
+            foreach (var e in EventsOf(file, className))
+            {
+                events.Add(e);
+            }
+
+            var warnings = new List<TemplateException>();
+            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings);
+            List<TemplateDiagnostic>? found = null;
+            if (warnings.Count > 0)
+            {
+                var sourceText = SourceText.From(text);
+                found = new List<TemplateDiagnostic>();
+                foreach (var w in warnings)
+                {
+                    found.Add(ToTemplateDiagnostic(w, text, sourceText));
+                }
+            }
+
+            return new CompiledTemplate(path, hint, source, null, found);
         }
         catch (TemplateException ex)
         {
-            return Failed(ex.Id, ex.Message, ex.Start, ex.Length);
+            return new CompiledTemplate(path, hint, null, ToTemplateDiagnostic(ex, text, SourceText.From(text)));
         }
         catch (System.InsufficientExecutionStackException)
         {
             // The parser and emitter check the stack as they recurse (see TemplateParser.MaxDepth), so a
             // template nested deeper than this host's generator thread can take is an error, not a crash.
-            return Failed(
+            var ex = new TemplateException(
                 "NWUI002",
                 "Markup is nested too deeply to compile on this build host; split it into components.",
                 0,
                 1);
+            return new CompiledTemplate(path, hint, null, ToTemplateDiagnostic(ex, text, SourceText.From(text)));
+        }
+    }
+
+    private static TemplateDiagnostic ToTemplateDiagnostic(TemplateException ex, string text, SourceText source)
+    {
+        var start = System.Math.Max(0, System.Math.Min(ex.Start, text.Length));
+        var length = System.Math.Max(0, System.Math.Min(ex.Length, text.Length - start));
+        var span = new TextSpan(start, length);
+        return new TemplateDiagnostic(ex.Id, ex.Message, span, source.Lines.GetLinePositionSpan(span));
+    }
+
+    /// <summary>
+    /// <c>Class.Event</c> for each <c>@event</c> of a template, plus <c>Class.</c> so that a component declaring
+    /// none is still known (its tags can then be warned about undeclared events).
+    /// </summary>
+    public static IEnumerable<string> EventsOf(string path, string text)
+    {
+        try
+        {
+            return EventsOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
+        }
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
+        {
+            // Compile reports the error for this file.
+            return System.Array.Empty<string>();
+        }
+    }
+
+    private static List<string> EventsOf(TemplateFile file, string className)
+    {
+        var result = new List<string> { className + "." };
+        foreach (var e in file.Events)
+        {
+            result.Add(className + "." + e.Name.Code);
         }
 
-        CompiledTemplate Failed(string id, string message, int at, int span)
+        // On… delegate properties written in '@code' blocks count too, like those of a C# component: the generator's
+        // C# scan doesn't see them, since '@code' is only part of the template's text.
+        foreach (var block in file.CodeBlocks)
         {
-            var source = SourceText.From(text);
-            var start = System.Math.Max(0, System.Math.Min(at, text.Length));
-            var length = System.Math.Max(0, System.Math.Min(span, text.Length - start));
-            var textSpan = new TextSpan(start, length);
-            return new CompiledTemplate(path, hint, null, new TemplateDiagnostic(id, message, textSpan, source.Lines.GetLinePositionSpan(textSpan)));
+            var members = SyntaxFactory.ParseCompilationUnit("class __NwCode {" + block.Code + "\n}");
+            foreach (var property in members.DescendantNodes().OfType<PropertyDeclarationSyntax>())
+            {
+                if (property.Parent is ClassDeclarationSyntax { Identifier.ValueText: "__NwCode" } && EventName(property) is { } name)
+                {
+                    result.Add(className + "." + name);
+                }
+            }
         }
+
+        return result;
+    }
+
+    /// <summary>
+    /// For a property of a C# class that looks like a component event, <c>Class.Event</c> (see <see cref="EventName"/>).
+    /// Null otherwise. Decided from syntax alone, like <see cref="IsPropType"/>.
+    /// </summary>
+    public static string? EventOf(PropertyDeclarationSyntax property) =>
+        property.Parent is ClassDeclarationSyntax cls && EventName(property) is { } name
+            ? cls.Identifier.ValueText + "." + name
+            : null;
+
+    /// <summary>
+    /// The event name (without <c>On</c>) of a property that a parent's <c>@on…</c> can set: public, not static,
+    /// named <c>On</c> + an upper-case letter, of type <c>Action</c>, <c>Action&lt;…&gt;</c> or <c>Func&lt;…&gt;</c>
+    /// (optionally nullable or qualified), with a <c>set</c> or <c>init</c> the parent can use. Null otherwise.
+    /// </summary>
+    /// <remarks>
+    /// A name that is a DOM event in any case (<c>OnClick</c>) is not an event: <c>@onclick</c> on a component tag
+    /// stays a DOM listener, with its modifiers, its <c>DomEvent</c> argument and handlers that add up.
+    /// </remarks>
+    private static string? EventName(PropertyDeclarationSyntax property)
+    {
+        var name = property.Identifier.ValueText;
+        if (name.Length < 3 || !name.StartsWith("On", System.StringComparison.Ordinal) || !char.IsUpper(name[2])
+            || !property.Modifiers.Any(static m => m.IsKind(SyntaxKind.PublicKeyword))
+            || property.Modifiers.Any(static m => m.IsKind(SyntaxKind.StaticKeyword))
+            || TemplateEmitter.IsDomEvent(name.Substring(2))
+            || !HasPublicSetter(property))
+        {
+            return null;
+        }
+
+        var type = property.Type is NullableTypeSyntax n ? n.ElementType : property.Type;
+        var simple = type switch
+        {
+            QualifiedNameSyntax q => q.Right,
+            AliasQualifiedNameSyntax a => a.Name,
+            _ => type,
+        };
+        var delegateName = simple switch
+        {
+            IdentifierNameSyntax id => id.Identifier.ValueText,
+            GenericNameSyntax g => g.Identifier.ValueText,
+            _ => null,
+        };
+        return delegateName is "Action" || (delegateName is "Func" && simple is GenericNameSyntax)
+            ? name.Substring(2)
+            : null;
+    }
+
+    // A 'set' or 'init' accessor that a parent in this project can use: public (no modifier), 'internal' or
+    // 'protected internal'; not 'private', 'protected' or 'private protected'. The parent's object initializer
+    // assigns the property. Get-only and expression-bodied properties have none.
+    private static bool HasPublicSetter(PropertyDeclarationSyntax property)
+    {
+        if (property.AccessorList is null)
+        {
+            return false;
+        }
+
+        foreach (var accessor in property.AccessorList.Accessors)
+        {
+            if (!accessor.IsKind(SyntaxKind.SetAccessorDeclaration) && !accessor.IsKind(SyntaxKind.InitAccessorDeclaration))
+            {
+                continue;
+            }
+
+            var isPrivate = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.PrivateKeyword));
+            var isProtected = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.ProtectedKeyword));
+            var isInternal = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.InternalKeyword));
+            if (!isPrivate && (!isProtected || isInternal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// <c>Class.Event</c> for the <c>On…</c> event properties a component class inherits from base classes declared in
+    /// this project (the rule of <see cref="EventOf"/>, applied to each base class's declarations). Its own properties
+    /// are found from their syntax; base classes from other assemblies aren't looked at, like their components.
+    /// </summary>
+    public static IEnumerable<string> InheritedEventsOf(INamedTypeSymbol? type, System.Threading.CancellationToken ct)
+    {
+        var result = new List<string>();
+        for (var b = type?.BaseType; b is not null; b = b.BaseType)
+        {
+            foreach (var reference in b.OriginalDefinition.DeclaringSyntaxReferences)
+            {
+                if (reference.GetSyntax(ct) is not ClassDeclarationSyntax cls)
+                {
+                    continue;
+                }
+
+                foreach (var property in cls.Members.OfType<PropertyDeclarationSyntax>())
+                {
+                    if (EventName(property) is { } name)
+                    {
+                        result.Add(type!.Name + "." + name);
+                    }
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -178,7 +361,10 @@ internal static class TemplateCompiler
         return b.ToString();
     }
 
-    /// <summary>For a generic component class: its simple name, then its type parameter names, separated by tabs.</summary>
+    /// <summary>
+    /// For a generic component class: its simple name and type parameter names, separated by tabs, followed by what
+    /// a tag needs to infer them (see <see cref="GenericComponent"/>).
+    /// </summary>
     public static string? GenericComponentOf(INamedTypeSymbol? type)
     {
         if (type is null || type.IsAbstract || type.IsStatic || type.TypeParameters.Length == 0 || !MayBeComponent(type))
@@ -186,13 +372,7 @@ internal static class TemplateCompiler
             return null;
         }
 
-        var b = new StringBuilder(type.Name);
-        foreach (var t in type.TypeParameters)
-        {
-            b.Append('\t').Append(t.Name);
-        }
-
-        return b.ToString();
+        return GenericComponent.FromSymbol(type).Serialize();
     }
 
     /// <summary>The same for a template with <c>@typeparam</c>; null when it has none or doesn't parse.</summary>
@@ -200,29 +380,14 @@ internal static class TemplateCompiler
     {
         try
         {
-            return GenericOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
+            var file = TemplateParser.Parse(text);
+            return file.TypeParams.Count == 0 ? null : GenericComponent.FromTemplate(file, SafeIdentifier(FileStem(path))).Serialize();
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
             // Compile reports the error for this file.
             return null;
         }
-    }
-
-    private static string? GenericOf(TemplateFile file, string className)
-    {
-        if (file.TypeParams.Count == 0)
-        {
-            return null;
-        }
-
-        var b = new StringBuilder(className);
-        foreach (var (name, _) in file.TypeParams)
-        {
-            b.Append('\t').Append(name.Code);
-        }
-
-        return b.ToString();
     }
 
     /// <summary>
@@ -339,13 +504,15 @@ internal static class TemplateCompiler
         return name is GenericNameSyntax { Identifier.ValueText: "Prop", TypeArgumentList.Arguments.Count: 1 };
     }
 
-    public static Diagnostic ToDiagnostic(CompiledTemplate t)
+    public static Diagnostic ToDiagnostic(CompiledTemplate t) => ToDiagnostic(t, t.Diagnostic!);
+
+    public static Diagnostic ToDiagnostic(CompiledTemplate t, TemplateDiagnostic d)
     {
-        var d = t.Diagnostic!;
         var descriptor = d.Id switch
         {
             "NWUI002" => StructureError,
             "NWUI003" => UnsupportedError,
+            "NWUI004" => UndeclaredEventWarning,
             _ => ParseError,
         };
         return Diagnostic.Create(descriptor, Location.Create(t.Path, d.Span, d.Lines), d.Message);
@@ -480,14 +647,47 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             return string.Join("\n", all);
         });
 
+        // Declared component events: '@event' in templates and On… delegate properties of C# classes. A parent's
+        // '@onchoose' then sets the property OnChoose instead of listening for a DOM event.
+        var templateEvents = sources.SelectMany(static (t, _) => TemplateCompiler.EventsOf(t.Path, t.Text)).Collect();
+        var csharpEvents = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax } p && p.Identifier.ValueText.StartsWith("On", System.StringComparison.Ordinal),
+                static (ctx, _) => TemplateCompiler.EventOf((PropertyDeclarationSyntax)ctx.Node))
+            .Where(static e => e is not null)
+            .Collect();
+
+        // ... and those a class inherits from a base class of this project ('class Chooser : ChooserBase'), which the
+        // property scan above files under the base class only.
+        var inheritedEvents = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => TemplateCompiler.InheritedEventsOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct), ct))
+            .SelectMany(static (e, _) => e)
+            .Collect();
+        var events = templateEvents.Combine(csharpEvents).Combine(inheritedEvents).Select(static (p, _) =>
+        {
+            var all = new SortedSet<string>(p.Left.Left, System.StringComparer.Ordinal);
+            foreach (var e in p.Left.Right)
+            {
+                all.Add(e!);
+            }
+
+            foreach (var e in p.Right)
+            {
+                all.Add(e);
+            }
+
+            return string.Join("|", all);
+        });
+
         var templates = sources
             .Combine(options)
             .Combine(reactiveProps)
             .Combine(constructors)
             .Combine(generics)
+            .Combine(events)
             .Select(static (pair, _) => TemplateCompiler.Compile(
-                pair.Left.Left.Left.Left.Path, pair.Left.Left.Left.Left.Text, pair.Left.Left.Left.Right.Namespace, pair.Left.Left.Left.Right.ProjectDir,
-                pair.Left.Left.Right, pair.Left.Right, pair.Right));
+                pair.Left.Left.Left.Left.Left.Path, pair.Left.Left.Left.Left.Left.Text, pair.Left.Left.Left.Left.Right.Namespace, pair.Left.Left.Left.Left.Right.ProjectDir,
+                pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right));
 
         context.RegisterSourceOutput(templates, static (spc, t) =>
         {
@@ -495,6 +695,11 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             {
                 spc.ReportDiagnostic(TemplateCompiler.ToDiagnostic(t));
                 return;
+            }
+
+            foreach (var w in t.Warnings)
+            {
+                spc.ReportDiagnostic(TemplateCompiler.ToDiagnostic(t, w));
             }
 
             spc.AddSource(t.HintName, SourceText.From(t.Source!, Encoding.UTF8));

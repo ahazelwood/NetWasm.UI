@@ -1,0 +1,11 @@
+@* Inferred <GenericPicker> tags: T from Value; the rest goes to the factory, except Note, set after it. *@
+<div>
+    <GenericPicker Value="@Count.Value" Label="n" class="gp-a" @onpick="v => Count.Value = v + 1" />
+    <GenericPicker Value="@Name" Label="s" Note="@Extra" @onpick="v => Name = v + v" />
+</div>
+
+@code {
+    public Signal<int> Count { get; } = new(5);
+    public string Name { get; set; } = "a";
+    public System.Text.StringBuilder Extra { get; } = new("!");
+}

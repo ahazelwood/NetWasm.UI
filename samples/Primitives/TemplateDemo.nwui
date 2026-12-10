@@ -1,4 +1,4 @@
-@* Template language: @switch, <DynamicComponent>, slot fallback content (the card's default header shows whenever the header slot renders nothing), and Use in an event handler. *@
+@* Template language: @switch, <DynamicComponent>, slot fallback content (the card's default header shows whenever the header slot renders nothing), a declared event (TplRating's @event Rate, set by @onrate), and Use in an event handler. *@
 <div id="template-body">
     <p>
         <button id="tpl-next" type="button" @onclick="() => Step.Value = (Step.Value + 1) % 4">Next step</button>
@@ -21,6 +21,8 @@
     @* The header leaves with an exit animation: the fallback shows at once, while it fades out. *@
     <TplCard id="tpl-card-exit"><template slot="Header">@if (ExitHeader.Value) animate-exit { <b class="tpl-exit">Leaving header</b> }</template></TplCard>
     <button id="tpl-exit" type="button" @onclick="() => ExitHeader.Value = !ExitHeader.Value">Toggle the animated header</button>
+    <TplRating @onrate="n => Rated.Value = n" />
+    <output id="tpl-rated">@Rated</output>
     @* Use in an event handler looks up the context from the scope that added the handler. *@
     <button id="tpl-theme" type="button" @onclick="() => Theme.Value = Use(Accent)">Read the accent</button>
     <output id="tpl-theme-out">@Theme</output>
@@ -34,6 +36,7 @@
     public Signal<string> Theme { get; } = new("");
     public Signal<bool> LaterHeader { get; } = new(false);
     public Signal<bool> ExitHeader { get; } = new(true);
+    public Signal<int> Rated { get; } = new(0);
 
     partial void OnInit() => Provide(Accent, "teal");
 

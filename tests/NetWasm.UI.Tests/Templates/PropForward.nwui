@@ -1,0 +1,7 @@
+@* A template passing on its own @prop to an inferred tag: T is the prop's value type (int), not Prop<int>,
+   and the child follows the parent's signal through it. *@
+<div>
+    <Chosen Value="@Level" Label="f:" />
+</div>
+
+@prop int Level = 3;

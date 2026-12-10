@@ -1,0 +1,12 @@
+@* A declared event: a parent's @onrate sets OnRate. *@
+@using System
+@event Action<int> Rate;
+<div class="tpl-rating">
+    @foreach (var n in Stars) {
+        <button class="tpl-star" type="button" data-n="@n" @onclick="() => OnRate?.Invoke(n)">@n</button>
+    }
+</div>
+
+@code {
+    private static readonly int[] Stars = { 1, 2, 3 };
+}

@@ -1,0 +1,11 @@
+@* A generic template that infers a child's type argument from its own type parameter, with the same name. *@
+@typeparam TItem where TItem : notnull
+<section>
+    <DataList Items="@Items">
+        <template slot="Row" context="item"><i>@item</i></template>
+    </DataList>
+</section>
+
+@code {
+    public Signal<IReadOnlyList<TItem>> Items { get; set; } = new(new TItem[0]);
+}

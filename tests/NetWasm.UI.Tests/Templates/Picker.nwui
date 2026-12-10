@@ -1,0 +1,7 @@
+@* Declared events: a parent's @onpick sets OnPick, @oncleared sets OnCleared; other attributes go to Attributes. *@
+@event Action<string> Pick;
+@event Action Cleared;
+<div class="picker" @attributes="Attributes">
+    <button class="a" @onclick='() => OnPick?.Invoke("a")'>a</button>
+    <button class="clear" @onclick="() => OnCleared?.Invoke()">x</button>
+</div>
