@@ -304,6 +304,8 @@ function createPrerenderHost({ path, base }) {
           if (name === "value" && n.tag === "textarea") { n.children.length = 0; append(n, text(value)); }
           // A <select> has no value attribute: its option with that value is serialized as selected instead.
           else if (name === "value" && n.tag === "select") n.selectedValues = new Set([value]);
+          // A file input's value is the browser's (the file binders clear it): nothing to write.
+          else if (name === "value" && n.tag === "input" && n.attrs.get("type")?.value?.toLowerCase() === "file") { }
           else if (name === "value") setAttr(n, "value", value);
           else if (name === "className") setAttr(n, "class", value);
           else if (name === "textContent") { n.children.length = 0; append(n, text(value)); }
