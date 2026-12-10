@@ -17,4 +17,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NetWasm.UI.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- NetWasmUIClientProject for NetWasm servers: embeds the client's published files. -->
+    <None Include="build\NwUi.Server.targets" Pack="true" PackagePath="build" />
+  </ItemGroup>
 </Project>

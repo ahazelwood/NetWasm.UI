@@ -48,6 +48,10 @@ jobs:
             || { echo "::error::NetWasmApp.Client.csproj does not reference NwUi.Browser $VERSION"; exit 1; }
           grep -q "Include=\"NwUi.AspNetCore\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Server/NetWasmApp.Server.csproj \
             || { echo "::error::NetWasmApp.Server.csproj does not reference NwUi.AspNetCore $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi.Server\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Server.NetWasm/NetWasmApp.Server.csproj \
+            || { echo "::error::NetWasmApp.Server.NetWasm/NetWasmApp.Server.csproj does not reference NwUi.Server $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Shared/NetWasmApp.Shared.csproj \
+            || { echo "::error::NetWasmApp.Shared.csproj (--ssr) does not reference NwUi $VERSION"; exit 1; }
           LIB=templates/NetWasm.UI.Templates/templates/netwasm-ui-lib
           grep -q "Include=\"NwUi\" Version=\"$VERSION\"" $LIB/NetWasmLib/NetWasmLib.csproj \
             || { echo "::error::NetWasmLib.csproj does not reference NwUi $VERSION"; exit 1; }
@@ -93,6 +97,13 @@ jobs:
           dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config
           dotnet publish SmokeHosted.Server -c Release -o out
           test -f out/client/counter.html
+          cd "$RUNNER_TEMP"
+          dotnet new netwasm-ui-hosted -o SmokeWasiSsr --server netwasm --ssr --skipRestore
+          cd SmokeWasiSsr
+          dotnet new nugetconfig
+          dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config
+          dotnet publish SmokeWasiSsr.Server -c Release -o out
+          test -f out/SmokeWasiSsr.Server.wasm
           cd "$RUNNER_TEMP"
           dotnet new netwasm-ui-lib -o SmokeLib --skipRestore
           cd SmokeLib

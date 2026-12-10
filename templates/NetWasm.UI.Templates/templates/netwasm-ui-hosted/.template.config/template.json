@@ -3,13 +3,50 @@
   "author": "NetWasm.UI contributors",
   "classifications": [ "Web", "WebAssembly", "NetWasm", "SPA", "ASP.NET Core" ],
   "identity": "NetWasm.UI.HostedApp",
-  "name": "NetWasm.UI app hosted in ASP.NET Core",
-  "description": "A NetWasm.UI client served by an ASP.NET Core server with an API on the same origin, a shared class library, prerendering and live reload.",
+  "name": "NetWasm.UI app with a server",
+  "description": "A NetWasm.UI client served by an ASP.NET Core or NetWasm (wasi:http) server with an API on the same origin, and a shared class library. Prerendered at publish time, or rendered on the server per request with --ssr.",
   "shortName": "netwasm-ui-hosted",
   "sourceName": "NetWasmApp",
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "solution" },
   "symbols": {
+    "server": {
+      "type": "parameter",
+      "datatype": "choice",
+      "description": "The server that hosts the client and the API.",
+      "defaultValue": "aspnetcore",
+      "choices": [
+        { "choice": "aspnetcore", "description": "ASP.NET Core (net11.0), with live reload in development." },
+        { "choice": "netwasm", "description": "A NetWasm wasi:http component (net10.0-netwasm), run with wasmtime serve." }
+      ]
+    },
+    "ssr": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "Render every page on the server per request, with its data, and hydrate it in the browser (preview). The pages and the root component move to the Shared project, which both sides reference.",
+      "defaultValue": "false"
+    },
+    "aspnetcore": {
+      "type": "computed",
+      "value": "(server == \"aspnetcore\")"
+    },
+    "netwasmServer": {
+      "type": "computed",
+      "value": "(server == \"netwasm\")"
+    },
+    "serverDisplayName": {
+      "type": "generated",
+      "generator": "switch",
+      "datatype": "string",
+      "parameters": {
+        "evaluator": "C++",
+        "cases": [
+          { "condition": "(server == \"netwasm\")", "value": "NetWasm (wasi:http)" },
+          { "condition": "", "value": "ASP.NET Core" }
+        ]
+      },
+      "replaces": "ASP.NET Core"
+    },
     "skipRestore": {
       "type": "parameter",
       "datatype": "bool",
@@ -23,6 +60,37 @@
       "replaces": "5180"
     }
   },
+  "sources": [
+    {
+      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user", "NetWasmApp.Server.NetWasm/**", "ssr/**" ],
+      "modifiers": [
+        {
+          "condition": "(ssr)",
+          "exclude": [ "NetWasmApp.Client/AppRoot.cs", "NetWasmApp.Client/Pages/**" ]
+        },
+        {
+          "condition": "(netwasmServer)",
+          "exclude": [ "NetWasmApp.Server/**" ]
+        }
+      ]
+    },
+    {
+      "condition": "(ssr)",
+      "source": "./NetWasmApp.Client/",
+      "target": "./NetWasmApp.Shared/",
+      "include": [ "AppRoot.cs", "Pages/HomePage.nwui", "Pages/CounterPage.nwui" ]
+    },
+    {
+      "condition": "(ssr)",
+      "source": "./ssr/",
+      "target": "./NetWasmApp.Shared/"
+    },
+    {
+      "condition": "(netwasmServer)",
+      "source": "./NetWasmApp.Server.NetWasm/",
+      "target": "./NetWasmApp.Server/"
+    }
+  ],
   "primaryOutputs": [
     { "path": "NetWasmApp.Shared/NetWasmApp.Shared.csproj" },
     { "path": "NetWasmApp.Client/NetWasmApp.Client.csproj" },

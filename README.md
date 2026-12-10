@@ -41,6 +41,10 @@ cd MyApp
 dotnet watch --project MyApp.Server --no-hot-reload
 ```
 
+Add `--ssr` to render every page on the server per request and hydrate it in the browser
+([server-side rendering](docs/ssr.md), preview). Add `--server netwasm` for a NetWasm wasi:http
+server instead of ASP.NET Core, run with `wasmtime serve`.
+
 Building a component library? `dotnet new netwasm-ui-lib -o MyUi` creates a headless library and its
 tests; see the [component library tutorial](docs/component-library-tutorial.md).
 
@@ -59,7 +63,7 @@ namespaces are `NetWasm.UI`.
 |---|---|---|
 | [`NwUi.Browser`](https://www.nuget.org/packages/NwUi.Browser) | The package an app references: the browser host and the `nwui.dom` module. It brings in `NwUi`. | `dotnet add package NwUi.Browser` |
 | [`NwUi`](https://www.nuget.org/packages/NwUi) | The core: signals, components, router, forms and the `.nwui` template compiler. | Comes with `NwUi.Browser`. |
-| [`NwUi.Templates`](https://www.nuget.org/packages/NwUi.Templates) | `dotnet new netwasm-ui`, `dotnet new netwasm-ui-hosted` (ASP.NET Core) and `dotnet new netwasm-ui-lib` (component library). | `dotnet new install NwUi.Templates` |
+| [`NwUi.Templates`](https://www.nuget.org/packages/NwUi.Templates) | `dotnet new netwasm-ui`, `dotnet new netwasm-ui-hosted` (ASP.NET Core or NetWasm server, optionally server-rendered) and `dotnet new netwasm-ui-lib` (component library). | `dotnet new install NwUi.Templates` |
 | [`NwUi.DevServer`](https://www.nuget.org/packages/NwUi.DevServer) | `dotnet nwui-dev`: publishes, serves (Brotli, SPA fallback) and live-reloads. | In the template. Otherwise `dotnet tool install --local NwUi.DevServer`. |
 | [`NwUi.AspNetCore`](https://www.nuget.org/packages/NwUi.AspNetCore) | Hosts the app in ASP.NET Core next to your API: `MapNetWasmUI()`, live reload and client publishing. See [ASP.NET Core](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin). | `dotnet add package NwUi.AspNetCore` (in the server). |
 | [`NwUi.Server`](https://www.nuget.org/packages/NwUi.Server) (preview) | Server-side rendering with hydration, in ASP.NET Core (through `NwUi.AspNetCore`) or a NetWasm wasi:http server. See [Server-side rendering](docs/ssr.md). | Comes with `NwUi.AspNetCore`. Otherwise `dotnet add package NwUi.Server`. |

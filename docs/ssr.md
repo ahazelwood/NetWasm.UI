@@ -14,8 +14,28 @@ The same package runs in two kinds of server:
 [`samples/Ssr`](../samples/Ssr/) has one app with both servers.
 
 > [Prerendering](deployment.md#prerendering) renders a fixed list of routes once, at publish time,
-> and the client replaces that markup when it starts. Server rendering runs per request (any route,
-> current data), and the client keeps the markup.
+> without data. Server rendering runs per request (any route, current data). The client hydrates
+> both.
+
+## Start from the template
+
+```shell
+dotnet new netwasm-ui-hosted -o MyApp --ssr                    # ASP.NET Core server (.NET 11)
+dotnet new netwasm-ui-hosted -o MyApp --ssr --server netwasm   # NetWasm wasi:http server
+```
+
+`--ssr` moves the pages and `AppRoot` into `MyApp.Shared` (`net10.0`, with `NwUi`), which both the
+server and the client reference. The weather page loads its data through `IWeatherApi`: the server
+registers `WeatherStore`, which reads the data directly, and the client `HttpWeatherApi`, which
+calls `/api/weatherforecast`. Its keyed resource sends the data with the page. Without `--ssr`, the
+template prerenders at publish time instead.
+
+With `--server netwasm`, run the server with:
+
+```shell
+dotnet publish MyApp.Server -c Release -o publish
+wasmtime serve -Sp3 -Scli --addr 127.0.0.1:5180 publish/MyApp.Server.wasm
+```
 
 ## Project layout
 
@@ -64,7 +84,20 @@ string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount eleme
 
 In a wasi:http component (`OutputType=Component`, `NetWasmWorld=service`), this is the whole page
 handler. See [`samples/Ssr/Ssr.Wasi`](../samples/Ssr/Ssr.Wasi/ServiceExports.cs), which also
-embeds the client's published files in the component and serves them.
+serves the client's files.
+
+A wasi:http component has no file system to serve from, so `NwUi.Server` can embed the client in
+it. Set `NetWasmUIClientProject` in the server project:
+
+```xml
+<NetWasmUIClientProject>..\Client\Client.csproj</NetWasmUIClientProject>
+```
+
+Each build of the server then publishes the client (`O0` in Debug, set
+`NetWasmUIClientOptimization` to change it) and embeds its files as resources named
+`client/<path>`: `GetManifestResourceStream("client/index.html")`. The client's build output
+(`.dll`, `.pdb` and `.json` at the top level) and debugging sidecars are left out: the browser never
+downloads them.
 
 ## Data: keyed resources
 

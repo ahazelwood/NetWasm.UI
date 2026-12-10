@@ -13,7 +13,7 @@ dotnet nwui-dev        # http://localhost:8765, rebuild + reload on save
 `dotnet run` also works (NetWasm.Sdk's built-in server on http://localhost:5080), but it has no
 SPA fallback: reloading a deep link such as `/counter` returns 404 there.
 
-## Hosted in ASP.NET Core
+## With a server
 
 ```shell
 dotnet new netwasm-ui-hosted -o MyApp
@@ -27,6 +27,20 @@ This template needs the .NET 11 SDK. It creates three projects:
 - `MyApp.Server`: ASP.NET Core with the `/api/weatherforecast` API. It serves the client on the
   same origin, prerenders each route and live-reloads in development.
 - `MyApp.Shared`: types shared by both projects.
+
+Options:
+
+- `--ssr` (preview): the server renders every page per request, with its data, and the client
+  hydrates it. The pages and `AppRoot` move to `MyApp.Shared`, which both sides reference. Without
+  it, the client prerenders its routes at publish time.
+- `--server netwasm`: the server is a NetWasm wasi:http component instead of ASP.NET Core, with the
+  client embedded in it. It has no live reload. Run it with
+  [wasmtime](https://wasmtime.dev):
+
+  ```shell
+  dotnet publish MyApp.Server -c Release -o publish
+  wasmtime serve -Sp3 -Scli --addr 127.0.0.1:5180 publish/MyApp.Server.wasm
+  ```
 
 ## Component library
 

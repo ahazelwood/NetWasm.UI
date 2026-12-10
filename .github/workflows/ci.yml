@@ -158,6 +158,23 @@ jobs:
           test -f out/client/counter.html
           test -f out/client/browser/SmokeHosted.Client.wasm
 
+      - name: Hosted template variants smoke test (--ssr, --server netwasm)
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
+        run: |
+          cd "$RUNNER_TEMP"
+          # Server rendering in ASP.NET Core: the client is published without prerendered pages.
+          dotnet new netwasm-ui-hosted -o SmokeSsr --ssr --skipRestore
+          (cd SmokeSsr && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
+            && dotnet publish SmokeSsr.Server -c Release -o out && test -f out/client/browser/SmokeSsr.Client.wasm && test ! -f out/client/counter.html)
+          # A NetWasm wasi:http server, with the client embedded in the component; prerendered, then server-rendered.
+          for args in "SmokeWasi" "SmokeWasiSsr --ssr"; do
+            set -- $args
+            dotnet new netwasm-ui-hosted -o $1 --server netwasm $2 --skipRestore
+            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
+              && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm)
+          done
+
       - name: Library template smoke test (new → test → pack → use from an app)
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget-template

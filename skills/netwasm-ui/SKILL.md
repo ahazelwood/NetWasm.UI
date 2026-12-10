@@ -20,6 +20,7 @@ using an API this skill does not show.
 dotnet new install NwUi.Templates
 dotnet new netwasm-ui -o MyApp          # app: router, a C# component, .nwui pages, CSS
 dotnet new netwasm-ui-hosted -o MyApp   # client + ASP.NET Core server + shared library (.NET 11)
+                                        # --ssr: server rendering; --server netwasm: wasi:http server
 dotnet new netwasm-ui-lib -o MyUi       # headless component library with tests
 cd MyApp
 dotnet nwui-dev                         # http://localhost:8765, rebuilds and reloads on save

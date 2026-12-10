@@ -10,25 +10,13 @@
     <!-- The service world is in the command WIT package, not the structured-diagnostics one. -->
     <NetWasmStructuredDiagnostics>false</NetWasmStructuredDiagnostics>
     <IsPackable>false</IsPackable>
-    <SsrClientProject>..\Ssr.Client\Ssr.Client.csproj</SsrClientProject>
-    <SsrClientDir>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)client\$(Configuration)\</SsrClientDir>
+    <!-- Publishes the client before each build and embeds its files as resources named client/<path>. -->
+    <NetWasmUIClientProject>..\Ssr.Client\Ssr.Client.csproj</NetWasmUIClientProject>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" />
     <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
   </ItemGroup>
-
-  <!-- Publishes the client and embeds its files as resources named by their URL path (index.html, browser/...). -->
-  <Target Name="SsrEmbedClient" BeforeTargets="PrepareForBuild">
-    <RemoveDir Directories="$(SsrClientDir)" />
-    <MSBuild Projects="$(SsrClientProject)" Targets="Restore" RemoveProperties="TargetFramework;RuntimeIdentifier"
-             Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
-    <MSBuild Projects="$(SsrClientProject)" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier"
-             Properties="Configuration=$(Configuration);PublishDir=$(SsrClientDir)" />
-    <ItemGroup>
-      <_SsrClientFile Include="$(SsrClientDir)**" Exclude="$(SsrClientDir)*.dll;$(SsrClientDir)*.pdb;$(SsrClientDir)*.json;$(SsrClientDir)**\*.method-symbols;$(SsrClientDir)**\*.d.mts" />
-      <EmbeddedResource Include="@(_SsrClientFile)"
-                        LogicalName="client/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))" />
-    </ItemGroup>
-  </Target>
+  <!-- A package reference to NwUi.Server imports this file; a project reference does not. -->
+  <Import Project="..\..\..\src\NetWasm.UI.Server\build\NwUi.Server.targets" />
 </Project>

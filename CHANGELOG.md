@@ -24,8 +24,13 @@ See [Compatibility and versioning](docs/compatibility.md).
     nodes and attaches its listeners instead of replacing the page.
   - Publish-time prerendering (`NetWasmUIPrerender`) is hydrated too: the app adopts the
     prerendered nodes instead of replacing them, so focus and typed text survive startup.
+  - NwUi.Server: `NetWasmUIClientProject` in a NetWasm server publishes the client and embeds its
+    files in the component, as resources named `client/<path>`.
   - samples/Ssr: one app served by ASP.NET Core and by a NetWasm wasi:http server
     (`wasmtime serve`), with E2E tests against both.
+  - Template: `dotnet new netwasm-ui-hosted --ssr` renders every page on the server and hydrates
+    it, with the pages in the Shared project. `--server netwasm` creates a NetWasm wasi:http server
+    instead of ASP.NET Core, with or without `--ssr`.
 
 ### Changed
 
