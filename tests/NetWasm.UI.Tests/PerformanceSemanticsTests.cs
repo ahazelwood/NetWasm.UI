@@ -292,6 +292,33 @@ public class PerformanceSemanticsTests : RendererTest
     }
 
     [Fact]
+    public void Selectors_over_a_shared_computed_that_reads_another_computed_run_it_once_per_write()
+    {
+        var s = new Signal<int>(0);
+        var d = new Computed<int>(() => s.Value);
+        var cRuns = 0;
+        var c = new Computed<int>(() => { cRuns++; return d.Value + 1; });
+        var a = new Selector<int>(c);
+        var b = new Selector<int>(c);
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add("a" + a.Is(3)));
+        _ = new Effect(() => seen.Add("b" + b.Is(3)));
+        _ = new Effect(() => seen.Add("c" + c.Value));
+        cRuns = 0;
+        seen.Clear();
+
+        for (var i = 1; i <= 3; i++)
+        {
+            s.Value = i;
+        }
+
+        Assert.Equal(3, cRuns);
+        Assert.Equal(
+            new[] { "aFalse", "aTrue", "bFalse", "bTrue", "c2", "c3", "c4" },
+            seen.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
     public void Selector_answers_with_the_new_value_right_after_a_write_in_a_batch()
     {
         var source = new Signal<int>(1);

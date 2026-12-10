@@ -66,13 +66,29 @@ public static class Scheduler
     /// </summary>
     internal static void SettleFirst()
     {
-        while (FirstCount > 0)
+        // A selector's source may read another Computed while it settles; the loop below settles the rest.
+        if (settling)
         {
-            var computation = first[--FirstCount]!;
-            first[FirstCount] = null;
-            computation.Settle();
+            return;
+        }
+
+        settling = true;
+        try
+        {
+            while (FirstCount > 0)
+            {
+                var computation = first[--FirstCount]!;
+                first[FirstCount] = null;
+                computation.Settle();
+            }
+        }
+        finally
+        {
+            settling = false;
         }
     }
+
+    private static bool settling;
 
     public static void Batch(Action action)
     {
@@ -142,14 +158,15 @@ public static class Scheduler
             do
             {
                 flushRequested = false;
-                while (FirstCount > 0 || queue.Count > 0)
+                while (queue.Count > 0 || (FirstCount > 0 && !settling))
                 {
                     if (++guard > 100_000)
                     {
                         throw new InvalidOperationException("Reactive update cycle detected.");
                     }
 
-                    if (FirstCount > 0)
+                    // Inside a settle (a flush it started), the settle's own loop handles the rest.
+                    if (FirstCount > 0 && !settling)
                     {
                         SettleFirst();
                     }
@@ -169,7 +186,7 @@ public static class Scheduler
                     throw new InvalidOperationException("Reactive update cycle detected.");
                 }
             }
-            while (flushRequested || FirstCount > 0 || queue.Count > 0);
+            while (flushRequested || queue.Count > 0 || (FirstCount > 0 && !settling));
         }
         finally
         {
@@ -236,6 +253,7 @@ public static class Scheduler
         queue.Clear();
         Array.Clear(first, 0, first.Length);
         FirstCount = 0;
+        settling = false;
         afterFlush.Clear();
         depth = 0;
         flushDepth = 0;
