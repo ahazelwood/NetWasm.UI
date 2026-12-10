@@ -34,7 +34,9 @@ function parseArgs(argv) {
 
 const START = "<!--nwui:prerender-->";
 const END = "<!--/nwui:prerender-->";
-// The hydration script the page gets with its content (see hydrate.js), between these markers.
+// The hydration script the page gets with its content (see hydrate.js), between these markers. It is written next to
+// the page as a file, not inline, so a strict Content Security Policy ('self') allows it.
+const HYDRATE_FILE = "nwui.hydrate.js";
 const HYDRATE_START = "<!--nwui:hydrate-->";
 const HYDRATE_END = "<!--/nwui:hydrate-->";
 
@@ -82,7 +84,7 @@ function main(a) {
         continue;
       }
 
-      const html = inject(shell, r);
+      const html = inject(shell, r, base);
       if (html === null) {
         warn(`mount target '${r.selector}' not found in ${htmlPath} (only an empty element selected by #id is supported).`);
         continue;
@@ -91,6 +93,7 @@ function main(a) {
       const out = resolve(dir, route.output || defaultOutput(route.path, a.html ?? "index.html"));
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, html);
+      writeFileSync(resolve(dir, HYDRATE_FILE), hydrateScript());
       console.log(`NetWasm.UI prerender: ${route.path} -> ${out} (${Buffer.byteLength(r.html)} bytes)`);
     }
   } finally {
@@ -112,7 +115,7 @@ function strip(html) {
     .replace(/\sdata-nwui-prerender(="[^"]*")?/g, "");
 }
 
-function inject(shell, r) {
+function inject(shell, r, base) {
   const m = /^#([\w-]+)$/.exec(r.selector);
   if (!m) return null;
   const open = new RegExp(`<([a-zA-Z][\\w-]*)((?:\\s[^>]*?)?\\sid=(["']?)${m[1]}\\3(?:[\\s/][^>]*)?)>(\\s*)</\\1>`);
@@ -123,7 +126,8 @@ function inject(shell, r) {
     + `<${tag}${attrs} data-nwui-prerender>${START}${r.html}${END}</${tag}>`
     + shell.slice(found.index + all.length);
   if (r.title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeText(r.title)}</title>`);
-  const script = `${HYDRATE_START}<script>${hydrateScript()}</script>${HYDRATE_END}`;
+  // A classic script before </body>: it runs before the app's module scripts, which are deferred.
+  const script = `${HYDRATE_START}<script src="${base}/${HYDRATE_FILE}"></script>${HYDRATE_END}`;
   const body = html.toLowerCase().lastIndexOf("</body");
   return body < 0 ? html + script : html.slice(0, body) + script + html.slice(body);
 }

@@ -36,8 +36,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Core: `Resource.Create(key, ...)` stores its value in `TransferState` on the server and reads it
     on the client instead of loading again. `OnMount` and timers do not run on the server.
   - NwUi.Browser: a `data-nwui-hydrate` mount target is hydrated. The client adopts the server's
-    nodes and attaches its listeners instead of replacing the page. The hydration code is an inline
-    script that only server-rendered and prerendered pages include, so other apps do not grow.
+    nodes and attaches its listeners instead of replacing the page. The hydration code is a separate
+    script that only server-rendered pages (inline) and prerendered pages (`nwui.hydrate.js`)
+    include, so other apps do not grow.
   - `ServerRenderOptions.Timeout` (default 2 s) and `QueueTimeout` (default 1 s): a request that
     waits longer than `QueueTimeout` for another render is not rendered (`Rendered` is false), and
     `InjectIntoPage` returns the plain client page.

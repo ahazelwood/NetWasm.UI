@@ -1,7 +1,7 @@
 <Project>
   <!-- Publish-time prerendering (opt-in): runs the published app in Node against an in-memory DOM and writes the
        rendered HTML into the mount element (#app) of index.html, so the page shows content before the Wasm has
-       loaded. When the app starts it adopts that HTML (hydrate.js, which the page gets with it, hydrates a target
+       loaded. When the app starts it adopts that HTML (nwui.hydrate.js, written next to the page and loaded by it, hydrates a target
        marked data-nwui-prerender).
        The prerendered markup is static: links work as normal links, handlers start working once the app runs.
        NetWasmUIPrerender=true            enables it.
