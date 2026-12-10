@@ -160,6 +160,21 @@ public class ServerRendererTests : IDisposable
     }
 
     [Fact]
+    public async Task Bound_file_inputs_and_a_DropZone_render_as_markup()
+    {
+        var one = new Signal<BrowserFile?>(null);
+        var many = new Signal<IReadOnlyList<BrowserFile>>(Array.Empty<BrowserFile>());
+        var result = await ServerRenderer.RenderAsync(() => new Lambda(() => Div(
+            Input(Attr("type", "file"), Spread(Binding.BindFile(one))),
+            Input(Attr("type", "file"), Attr("multiple", ""), Spread(Binding.BindFile(many))),
+            new NetWasm.UI.Primitives.DropZone { Accept = "image/*", MaxFiles = 2 })));
+
+        Assert.False(result.TimedOut);
+        Assert.StartsWith("<div><input type=\"file\"><input type=\"file\" multiple>", result.Html);
+        Assert.Contains("accept=\"image/*\"", result.Html);
+    }
+
+    [Fact]
     public async Task Renders_run_one_at_a_time()
     {
         var renders = Enumerable.Range(0, 4).Select(i => ServerRenderer.RenderAsync(() => new SsrPage { Title = "t" + i }));
