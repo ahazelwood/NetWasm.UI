@@ -23,7 +23,7 @@
 | [Security](security.md) | Content Security Policy, Trusted Types, XSS |
 | [Compatibility and versioning](compatibility.md) | Supported SDKs and browsers, the 0.x versioning policy |
 | [Architecture](architecture.md) | How rendering works: the binary op batch, `dom.mjs`, events |
-| [Benchmarks](benchmarks.md) | Comparison with SolidJS, React and Blazor WebAssembly |
+| [Benchmarks](benchmarks.md) | Keyed js-framework-benchmark results and local comparisons with SolidJS, React and Blazor WebAssembly |
 | [Troubleshooting](troubleshooting.md) | Common problems and known limitations |
 | [AI coding assistants](ai-assistants.md) | `AGENTS.md`, the agent skill, Context7, `llms.txt` and `llms-full.txt` |
 
