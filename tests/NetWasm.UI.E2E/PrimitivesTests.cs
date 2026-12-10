@@ -1143,6 +1143,105 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task MultiCombobox_toggles_options_from_the_keyboard_and_keeps_the_list_open()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Languages", Exact = true });
+        var list = Page.Locator("#" + await input.GetAttributeAsync("aria-controls"));
+        var highlighted = list.Locator("[role=option][data-highlighted]");
+        var chips = Page.Locator("#multi-combobox-demo .ui-chip");
+        var state = Page.Locator("#multi-combobox-state");
+
+        await Expect(list).ToHaveAttributeAsync("aria-multiselectable", "true");
+        await Expect(chips).ToHaveTextAsync(["C#×"]);
+
+        await input.FocusAsync();
+        await Page.Keyboard.TypeAsync("ru");
+        await Expect(list).ToBeVisibleAsync();
+        await Expect(highlighted).ToHaveTextAsync("Rust");
+        await Page.Keyboard.PressAsync("Enter");
+
+        // The pick empties the input, keeps the list open on all options and the picked one highlighted.
+        await Expect(state).ToHaveTextAsync("cs,rs");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(list).ToBeVisibleAsync();
+        await Expect(list.Locator("[role=option]")).ToHaveCountAsync(8);
+        await Expect(highlighted).ToHaveTextAsync("Rust");
+        await Expect(list.Locator("[role=option][aria-selected=true]")).ToHaveTextAsync(["C#", "Rust"]);
+        await Expect(chips).ToHaveTextAsync(["C#×", "Rust×"]);
+
+        await Page.Keyboard.PressAsync("ArrowDown");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(state).ToHaveTextAsync("cs,rs,swift");
+
+        // Enter on a selected option takes it out again.
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(state).ToHaveTextAsync("cs,rs");
+
+        // Backspace in the empty input removes the last chip.
+        await Page.Keyboard.PressAsync("Backspace");
+        await Expect(state).ToHaveTextAsync("cs");
+        await Expect(chips).ToHaveTextAsync(["C#×"]);
+        await Expect(Page.Locator("#multi-combobox-log")).ToHaveTextAsync("[cs,rs][cs,rs,swift][cs,rs][cs]");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(input).ToHaveAttributeAsync("aria-expanded", "false");
+    }
+
+    [Fact]
+    public async Task MultiCombobox_picks_and_removes_with_the_pointer_and_submits_every_value()
+    {
+        await OpenPrimitivesAsync();
+        var input = Page.GetByRole(AriaRole.Combobox, new() { Name = "Languages", Exact = true });
+        var list = Page.Locator("#" + await input.GetAttributeAsync("aria-controls"));
+        var form = Page.Locator("#multi-combobox-form");
+        var state = Page.Locator("#multi-combobox-state");
+
+        await input.ClickAsync();
+        await Expect(list).ToBeVisibleAsync();
+        await list.GetByRole(AriaRole.Option, new() { Name = "Kotlin", Exact = true }).ClickAsync();
+        await list.GetByRole(AriaRole.Option, new() { Name = "TypeScript", Exact = true }).ClickAsync();
+        await Expect(state).ToHaveTextAsync("cs,kotlin,ts");
+        await Expect(list).ToBeVisibleAsync();
+        await Expect(input).ToBeFocusedAsync();
+        Assert.Equal(["cs", "kotlin", "ts"], await form.EvaluateAsync<string[]>("f => new FormData(f).getAll('langs')"));
+
+        // A press on a chip's text keeps the focus, the open list and the typed query.
+        await Page.Keyboard.TypeAsync("ko");
+        await Expect(list.Locator("[role=option]")).ToHaveTextAsync(["Kotlin"]);
+        await Page.Locator("#multi-combobox-demo .ui-chip").First.ClickAsync(new() { Position = new() { X = 4, Y = 4 } });
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(input).ToHaveValueAsync("ko");
+        await Expect(list).ToBeVisibleAsync();
+
+        // A press in the input itself still moves the caret.
+        await input.ClickAsync(new() { Position = new() { X = 1, Y = 5 } });
+        Assert.Equal(0, await input.EvaluateAsync<int>("i => i.selectionStart"));
+        await Page.Keyboard.PressAsync("End");
+        await Page.Keyboard.PressAsync("Backspace");
+        await Page.Keyboard.PressAsync("Backspace");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(state).ToHaveTextAsync("cs,kotlin,ts");
+
+        // A chip's remove button takes its value out and leaves the focus in the input.
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Remove Kotlin", Exact = true }).ClickAsync();
+        await Expect(state).ToHaveTextAsync("cs,ts");
+        await Expect(input).ToBeFocusedAsync();
+        Assert.Equal(["cs", "ts"], await form.EvaluateAsync<string[]>("f => new FormData(f).getAll('langs')"));
+
+        await Page.ClickAsync("#multi-combobox-submit");
+        await Expect(Page.Locator("#multi-combobox-submitted")).ToHaveTextAsync("[cs,ts]");
+        await Expect(list).ToBeHiddenAsync();
+
+        // A form reset puts the start values back; the hidden input is written a tick later, so wait for it.
+        await Page.ClickAsync("#multi-combobox-reset");
+        await Expect(state).ToHaveTextAsync("cs");
+        Assert.Equal(["cs"], await form.EvaluateAsync<string[]>("f => new FormData(f).getAll('langs')"));
+    }
+
+    [Fact]
     public async Task Select_and_combobox_go_back_to_their_start_value_on_a_form_reset()
     {
         await OpenPrimitivesAsync();
