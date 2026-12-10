@@ -224,6 +224,24 @@ public static class Html
 
     // ---- control flow ----
 
+    /// <summary>
+    /// Shows the component <paramref name="component"/> returns, and builds a new one when it returns a different
+    /// factory (Vue's <c>&lt;component :is&gt;</c>). Null shows nothing. <paramref name="attributes"/> (classes,
+    /// handlers and other attributes) are added to the component's <see cref="Component.Attributes"/>; set its own
+    /// properties inside the factory.
+    /// <code>
+    /// DynamicComponent(() =&gt; editing.Value ? Editor : Viewer, Class("panel"))
+    /// Component Editor() =&gt; new Editor { Doc = doc };
+    /// </code>
+    /// </summary>
+    /// <remarks>
+    /// Factories are compared with delegate equality (same method, same target), so method groups and lambdas that
+    /// capture nothing or only <c>this</c> rebuild only when the choice changes. The old component is disposed, with
+    /// its state, before the new one is built.
+    /// </remarks>
+    public static Fragment DynamicComponent(Func<Func<Component>?> component, params Content[] attributes) =>
+        new DynamicRegion(component, attributes);
+
     public static Show When(Func<bool> condition, Func<Node> render, Func<Node>? otherwise = null) =>
         new(condition, render, otherwise);
 
@@ -256,8 +274,25 @@ public static class Html
         return scope.Run(render);
     }
 
-    /// <summary>The nearest provided value of <paramref name="context"/>. Call while building, not inside a reactive lambda.</summary>
+    /// <summary>
+    /// Provides the current value of <paramref name="value"/> to everything built after this call in the current
+    /// component and its descendants, so the provider can replace the value itself later. A <c>Use</c> in reactive
+    /// code follows the signal; see <see cref="Context{T}.Provide(IReadOnlySignal{T})"/>.
+    /// </summary>
+    public static void Provide<T>(Context<T> context, IReadOnlySignal<T> value) => context.Provide(value);
+
+    /// <summary>
+    /// The nearest provided value of <paramref name="context"/>. Call while building, or inside an effect, reactive
+    /// lambda or event handler created while building.
+    /// </summary>
     public static T Use<T>(Context<T> context) => context.Use();
+
+    /// <summary>
+    /// Like <see cref="Use{T}"/>, but returns whether an ancestor provided a value instead of throwing (like
+    /// <see cref="TryInject{T}"/>). When nothing was provided, <paramref name="value"/> is the context's default, or
+    /// <c>default(T)</c>.
+    /// </summary>
+    public static bool TryUse<T>(Context<T> context, out T value) => context.TryUse(out value);
 
     /// <summary>
     /// Makes <paramref name="services"/> available to everything built after this call in the current component
@@ -279,8 +314,8 @@ public static class Html
     }
 
     /// <summary>
-    /// The nearest <typeparamref name="T"/> service (see <see cref="Services"/>). Call while building, not inside a
-    /// reactive lambda or event handler: keep the result in a field or local and use that later.
+    /// The nearest <typeparamref name="T"/> service (see <see cref="Services"/>). Call while building, or inside an
+    /// effect, reactive lambda or event handler created while building; each looks from the scope it belongs to.
     /// </summary>
     public static T Inject<T>()
     {
@@ -291,7 +326,7 @@ public static class Html
 
         throw new InvalidOperationException(
             "No service of the requested type is registered. Register it with Services.Add/AddLazy (passed to BrowserApp.Start or Provide) " +
-            "and call Inject while building a component, not inside a reactive lambda or event handler.");
+            "and call Inject while building a component, in an effect or in an event handler.");
     }
 
     /// <summary>Like <see cref="Inject{T}"/>, but returns false instead of throwing when no <typeparamref name="T"/> service is registered.</summary>

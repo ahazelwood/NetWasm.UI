@@ -1,0 +1,6 @@
+@* A component that renders nothing at all while Show is false (no wrapper element): its fallback test case. *@
+<span>@if (Show.Value) { <i class="inner">inner</i> }</span>
+
+@code {
+    public NetWasm.UI.Reactive.Signal<bool> Show { get; set; } = new(false);
+}

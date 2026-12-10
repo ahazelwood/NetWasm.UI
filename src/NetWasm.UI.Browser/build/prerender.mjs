@@ -289,6 +289,7 @@ function createPrerenderHost({ path, base }) {
           const name = r.str().toLowerCase();
           const on = r.u8() !== 0;
           if (BOOLEAN_PROPS.has(name)) { if (on) setAttr(n, name, ""); else n.attrs.delete(name); }
+          else if (name === "inert") n.inert = on;   // not serialized; only hasContent reads it
           break;
         }
         case 9: {
@@ -384,6 +385,17 @@ function createPrerenderHost({ path, base }) {
     getRect: () => new Float64Array(4),
     activeElementId: () => 0,
     contains: () => false,
+    // Slot fallback content asks this after the build: the same rules as dom.mjs's hasContent (elements and
+    // non-whitespace text count, comments don't, nor an element leaving through animate-exit).
+    hasContent(startId, endId) {
+      const s = nodes.get(startId), e = nodes.get(endId), p = s?.parent;
+      if (!p || p !== e?.parent) return true;
+      for (let i = p.children.indexOf(s) + 1; i < p.children.length && p.children[i] !== e; i++) {
+        const n = p.children[i];
+        if (n.type === 3 ? n.data.trim() : n.type === 1 && !((n.inert || n.attrs.has("inert")) && n.attrs.get("data-state")?.value === "closed")) return true;
+      }
+      return false;
+    },
     viewport: () => new Float64Array(4),
     dispose() {},
   });

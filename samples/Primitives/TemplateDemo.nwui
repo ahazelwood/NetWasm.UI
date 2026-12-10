@@ -1,0 +1,43 @@
+@* Template language: @switch, <DynamicComponent>, slot fallback content (the card's default header shows whenever the header slot renders nothing), and Use in an event handler. *@
+<div id="template-body">
+    <p>
+        <button id="tpl-next" type="button" @onclick="() => Step.Value = (Step.Value + 1) % 4">Next step</button>
+        <button id="tpl-unrelated" type="button" @onclick="() => Unrelated.Value++">Unrelated @Unrelated</button>
+    </p>
+    <p id="tpl-switch">
+        @switch (Step.Value) {
+            case 0: <span>zero</span>
+            case 1 or 2: <span>one or two (@Step)</span>
+            default: <span>other</span>
+        }
+    </p>
+    @* Even and Odd are method groups: a new delegate each time, but equal ones, so only a step change rebuilds. *@
+    <DynamicComponent Component="@(Step.Value % 2 == 0 && Unrelated.Value >= 0 ? Even : Odd)" class="tpl-pane" />
+    <TplCard id="tpl-card-given"><template slot="Header"><b>Given header</b></template></TplCard>
+    <TplCard id="tpl-card-default" />
+    @* Passed, but empty until the button shows the header: the fallback shows meanwhile. *@
+    <TplCard id="tpl-card-later"><template slot="Header">@if (LaterHeader.Value) { <b>Later header</b> }</template></TplCard>
+    <button id="tpl-later" type="button" @onclick="() => LaterHeader.Value = !LaterHeader.Value">Toggle the header</button>
+    @* The header leaves with an exit animation: the fallback shows at once, while it fades out. *@
+    <TplCard id="tpl-card-exit"><template slot="Header">@if (ExitHeader.Value) animate-exit { <b class="tpl-exit">Leaving header</b> }</template></TplCard>
+    <button id="tpl-exit" type="button" @onclick="() => ExitHeader.Value = !ExitHeader.Value">Toggle the animated header</button>
+    @* Use in an event handler looks up the context from the scope that added the handler. *@
+    <button id="tpl-theme" type="button" @onclick="() => Theme.Value = Use(Accent)">Read the accent</button>
+    <output id="tpl-theme-out">@Theme</output>
+</div>
+
+@code {
+    private static readonly Context<string> Accent = new("Accent");
+
+    public Signal<int> Step { get; } = new(0);
+    public Signal<int> Unrelated { get; } = new(0);
+    public Signal<string> Theme { get; } = new("");
+    public Signal<bool> LaterHeader { get; } = new(false);
+    public Signal<bool> ExitHeader { get; } = new(true);
+
+    partial void OnInit() => Provide(Accent, "teal");
+
+    private Component Even() => new TplPane { Label = "even" };
+
+    private Component Odd() => new TplPane { Label = "odd" };
+}

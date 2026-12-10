@@ -12,6 +12,10 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The hasContent cases FakeDomHost answers in the unit tests; SlotFallbackTests asks dom.mjs the same. -->
+    <Compile Include="..\NetWasm.UI.Tests\HasContentCases.cs" Link="HasContentCases.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Build order only: the fixture launches the dev server with `dotnet run`. -->
     <ProjectReference Include="..\..\tools\DevServer\DevServer.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

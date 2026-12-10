@@ -1,0 +1,21 @@
+@* Passed slots that render nothing: an @if that's false, an empty @foreach, whitespace. A child component always has a root element, so it counts as content even when that element is empty. *@
+<main>
+    <Framed Item="a">
+        <template slot="Header">
+            @if (Title.Value is not null) { <h3 class="given">@Title</h3> }
+        </template>
+        <template slot="Row" context="item">
+            @foreach (var b in Badges.Value) { <li class="badge">@item @b</li> }
+        </template>
+        @if (ShowBody.Value) { <p class="body">Body</p> }
+    </Framed>
+    <Framed Item="b">
+        <Empty />
+    </Framed>
+</main>
+
+@code {
+    public NetWasm.UI.Reactive.Signal<string?> Title { get; } = new(null);
+    public NetWasm.UI.Reactive.Signal<System.Collections.Generic.IReadOnlyList<string>> Badges { get; } = new(System.Array.Empty<string>());
+    public NetWasm.UI.Reactive.Signal<bool> ShowBody { get; } = new(false);
+}

@@ -12,6 +12,21 @@ See [Compatibility and versioning](docs/compatibility.md).
   to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
   button, so a scope opened by a click lost focus on close there. It wins over the element focused
   before; when it is not set or returns null, focus goes back to that element as before.
+- Templates: `<DynamicComponent Component="@(editing ? Editor : Viewer)" />` shows the component a
+  factory returns, and builds a new one only when the factory changes. HTML attributes, `@on…` and
+  `@attributes` on the tag go to the component. In C#: `Html.DynamicComponent(factory, …)` (#106).
+- `Provide(context, IReadOnlySignal<T>)` provides a value that changes: `Use` returns the signal's
+  current value, and reactive code that calls `Use` follows it (#106).
+- `TryUse(context, out value)` returns false instead of throwing when nothing was provided (#106).
+- Templates: fallback content for slots, `@render(Header) { <h3>Untitled</h3> }` and
+  `@render(Cell, row) { … }`. The block shows whenever the slot renders nothing: not passed, or
+  passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
+  `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
+  own. See [Fallback content](docs/templates.md#fallback-content).
+- Templates: `@switch (x) { case …: … default: … }` with C# `case` patterns, `when` clauses and
+  stacked labels; a case body is markup, text or a component, and `break;` is optional (#103).
+  `@if`, `else`, `@foreach` and `@switch` blocks can be written on one line
+  (`<p>@if (a) { <b>yes</b> } else { no }</p>`).
 - Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md):
   - New package NwUi.Server: `ServerRenderer.RenderAsync` renders a root to HTML on the server,
     for `net10.0` (ASP.NET Core) and `net10.0-netwasm` (a wasi:http component). It waits for
@@ -34,6 +49,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `Use` and `Inject` work in effects, reactive lambdas, event handlers, `OnMount`, timers and
+  `EventChannel` handlers, where they threw. They resolve from the scope the code belongs to: an
+  `EventChannel` handler from where it subscribed, not from the publisher, and a callback prop from
+  the component that invokes it. Inside a `Computed` and after an `await` they still throw (#106).
+- `SetInterval` started in an effect, and `OnWindow`, `OnDocument` and `OnResize` added from an
+  effect, `OnMount` or an event handler, run in that component's scope, so errors reach its error
+  boundary instead of `App.OnError` (#106).
+- An `EventChannel` subscription made in an event handler is removed once that handler's component
+  is gone (at the next message), instead of staying in the channel (#106).
 - samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
   E2E test covers it again in the browser: the content renders under the target, its bindings and
   handlers work, and it is removed with its owner (#80).
@@ -56,6 +80,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   its `Content[]` return type, so a custom property type whose constructor takes, for example,
   `Func<T, IEnumerable<Content>>` no longer compiles (CS8934); make the property a `Slot<T>` or add
   a `Func<T, Content[]>` constructor. Slots without a context are unchanged.
+- Templates: a whitespace-only `@if`, `else` or `@foreach` body (`{ }`) renders nothing; it rendered
+  a single space before.
 
 ### Fixed
 
@@ -89,6 +115,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   nested 20 deep took about 30 s to build. The generated code now picks the `Content[]`
   constructor itself, so compile time grows linearly with nesting. Generated code changes, but
   it calls the same constructors as before (#114).
+- A template nested about 1,100 levels deep overflowed the stack and took the compiler down. The
+  generator now limits nesting and reports `NWUI002` at the element or block that goes over, with
+  "split it into components":
+  - `@if`/`else`/`@foreach`/`@switch` blocks, components and `<template>` (slots included) may nest
+    64 levels deep: `Blocks and components are nested more than 64 levels deep (counting @if,
+    @foreach, @switch, components and <template>); split it into components.` Deeper nesting already failed in the C#
+    compiler (CS8078, or a stack overflow from about 170 `@if` blocks).
+  - Everything, plain HTML and SVG elements included, may nest 256 levels deep: `Markup is nested
+    more than 256 levels deep; split it into components.` Pasted HTML and exported SVG with deeply
+    nested `<div>` or `<g>` count only towards this limit.
+  - On a build host whose compiler thread has too small a stack even for that, the error is
+    `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
 
 ## [0.20.0] - 2026-12-07
 

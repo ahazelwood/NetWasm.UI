@@ -219,9 +219,10 @@ protected override Node Build()
 
 ## Rules and pitfalls
 
-- Call `Inject` while building (in `Build`, `OnInit` or a branch builder), not inside a reactive
-  lambda, an event handler or after an `await`. Keep the result in a local or field and use that
-  later. Outside a build there is no current scope, so `Inject` throws.
+- Call `Inject` while building (in `Build`, `OnInit` or a branch builder), in a reactive lambda or
+  effect created there, in an event handler or in `OnMount`. Each looks from the scope it was
+  created in. Inside a `Computed` or after an `await` there is no scope, so `Inject` throws: keep
+  the result in a local or field and use that.
 - Services are plain objects. Put `Signal`s in them for state that the UI should follow.
 - `Context<T>` is still the right tool when you want a default value or several values of the
   same type under different keys.

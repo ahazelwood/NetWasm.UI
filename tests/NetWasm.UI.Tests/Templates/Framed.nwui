@@ -1,0 +1,15 @@
+@* Slot fallback content: each block shows whenever its slot renders nothing. *@
+<section>
+    <header>@render(Header) { <h3 class="default">Untitled</h3> }</header>
+    <ul>@render(Row, Item) { <li class="empty">no row for @Item</li> }</ul>
+    @render(ChildContent) {
+        <p class="nothing">Nothing here.</p>
+    }
+</section>
+
+@code {
+    public Slot? Header { get; set; }
+    public Slot<string>? Row { get; set; }
+    public string Item { get; set; } = "x";
+    public Slot? ChildContent { get; set; }
+}

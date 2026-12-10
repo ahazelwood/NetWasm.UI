@@ -108,11 +108,26 @@ internal static class TemplateCompiler
         }
         catch (TemplateException ex)
         {
+            return Failed(ex.Id, ex.Message, ex.Start, ex.Length);
+        }
+        catch (System.InsufficientExecutionStackException)
+        {
+            // The parser and emitter check the stack as they recurse (see TemplateParser.MaxDepth), so a
+            // template nested deeper than this host's generator thread can take is an error, not a crash.
+            return Failed(
+                "NWUI002",
+                "Markup is nested too deeply to compile on this build host; split it into components.",
+                0,
+                1);
+        }
+
+        CompiledTemplate Failed(string id, string message, int at, int span)
+        {
             var source = SourceText.From(text);
-            var start = System.Math.Max(0, System.Math.Min(ex.Start, text.Length));
-            var length = System.Math.Max(0, System.Math.Min(ex.Length, text.Length - start));
-            var span = new TextSpan(start, length);
-            return new CompiledTemplate(path, hint, null, new TemplateDiagnostic(ex.Id, ex.Message, span, source.Lines.GetLinePositionSpan(span)));
+            var start = System.Math.Max(0, System.Math.Min(at, text.Length));
+            var length = System.Math.Max(0, System.Math.Min(span, text.Length - start));
+            var textSpan = new TextSpan(start, length);
+            return new CompiledTemplate(path, hint, null, new TemplateDiagnostic(id, message, textSpan, source.Lines.GetLinePositionSpan(textSpan)));
         }
     }
 
@@ -187,8 +202,9 @@ internal static class TemplateCompiler
         {
             return GenericOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
         }
-        catch (TemplateException)
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
+            // Compile reports the error for this file.
             return null;
         }
     }
@@ -279,8 +295,9 @@ internal static class TemplateCompiler
         {
             file = TemplateParser.Parse(text);
         }
-        catch (TemplateException)
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
+            // Compile reports the error for this file.
             return System.Array.Empty<string>();
         }
 

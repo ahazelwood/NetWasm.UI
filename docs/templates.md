@@ -57,6 +57,7 @@ using static NetWasm.UI.Html;
 | `@name`, `@a.b(c)[0]`, `@(x + 1)` | reactive text `Text(() => expr)`; a `Signal`/`Computed` prints (and tracks) its value |
 | `@render(expr)` | any `Content` (node, component, fragment) inserted as-is |
 | `@render(Row, item)` | a `Slot<T>` rendered with an argument (`Row.With(item)`); an unset slot renders nothing. See [Generic components](#generic-components-and-slots-with-parameters) |
+| `@render(Header) { <h3>Untitled</h3> }`, `@render(Row, item) { … }` | the slot, or the block whenever the slot renders nothing (not passed, or passed but empty). See [Fallback content](#fallback-content) |
 | `class="a @b"`, `title="@x"` | static `Attr`, or reactive `Attr(name, () => …)` when it contains `@`; a `bool` value is written `"true"`/`"false"` (for `aria-*` and `data-*`) |
 | `disabled="@cond"` (also `checked`, `hidden`, `readonly`, `required`, `selected`, `multiple`, `autofocus`, `open`, `inert`, `novalidate`, `formnovalidate`, `default`, `playsinline`, `nomodule`) | toggled attribute / `checked` property |
 | `value="…"` | the `value` property (`Value(...)`) |
@@ -67,7 +68,8 @@ using static NetWasm.UI.Html;
 | `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
 | `@ref="field"` | assigns the `Element` (or component) to a generated field |
 | `@if (c) { … } else if (c2) { … } else { … }` | `When(...)`; a chain shares one memoized selector |
-| `@if (c) animate-exit { … }`, `@foreach (…) animate-exit { … }` | `.AnimateExit()`: removed content keeps `data-state="closed"` until its CSS animation ends; see [Exit animations](components.md#exit-animations) |
+| `@switch (x) { case 1: <p>…</p> case 2 or 3: <p>…</p> default: <p>…</p> }` | the same selector as an `@if` chain, with C# `case` labels; see [`@switch`](#switch) |
+| `@if (c) animate-exit { … }`, `@foreach (…) animate-exit { … }`, `@switch (…) animate-exit { … }` | `.AnimateExit()`: removed content keeps `data-state="closed"` until its CSS animation ends; see [Exit animations](components.md#exit-animations) |
 | `@foreach (var x in items) { <li @key="x.Id">…</li> }` | a keyed list (see [Rows of an `@foreach`](#rows-of-an-foreach)); `items` may be a list expression or an `IReadOnlySignal<IReadOnlyList<T>>`; without `@key` the item itself is the key |
 | `<Badge Label="hi" Count="@n" />` | `new Badge { Label = "hi", Count = n }` (an uppercase tag is a component; constructor parameters are filled with `Inject<T>()`, see [constructor injection](services.md#constructor-injection)). A component is never a void element, so `<Input>` or `<Br>` needs `/>` or a closing tag; write the HTML element in lower case. Tag names are case-sensitive, so `<p>` is closed by `</p>`, not `</P>` |
 | `<Button Variant="ghost" class="w-4" aria-label="Save" @onclick="Save" />` | lowercase or dashed names and `@on…` handlers on a component tag go to `Attributes`; see [Attribute splatting](#attribute-splatting) |
@@ -78,6 +80,7 @@ using static NetWasm.UI.Html;
 | `<ItemSelect TItem="Fruit" …>` | `new ItemSelect<Fruit> { … }`: a generic component needs each type argument as an attribute |
 | `@typeparam TItem where TItem : notnull` | makes the template's class generic (`ItemSelect<TItem>`); repeat for more type parameters |
 | `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it |
+| `<DynamicComponent Component="@(editing ? Editor : Viewer)" class="pane" />` | `DynamicComponent(() => …, Class("pane"))`: shows the component a `Func<Component>` returns, and a new one when the factory changes; see [Dynamic components](#dynamic-components) |
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
@@ -95,8 +98,11 @@ using static NetWasm.UI.Html;
   [Reactive properties](reactivity.md#reactive-properties).
 - Whitespace follows JSX: text on one line is kept, multi-line text is trimmed per line and joined
   with single spaces, and whitespace-only lines disappear.
-- Each template, `@if`/`else` block and `@foreach` body must have exactly one root node. `@if` and
-  `@foreach` must sit inside an element.
+- Each template, `@if`/`else` block, `@switch` case and `@foreach` body must have exactly one root
+  node. `@if`, `@switch` and `@foreach` must sit inside an element.
+- Spaces right inside a block's braces aren't content, so `@if (open) { <span>Open</span> }` and
+  `@render(Header) { <h3>Untitled</h3> }` work on one line. An empty `@if`/`else` block
+  (`@if (busy) { } else { <b>ready</b> }`) or `@foreach` body renders nothing.
 - Literal attribute values are strings, so pass other types as code: `Step="@(2)"`, `Max="@max"`.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
@@ -312,6 +318,32 @@ place it with `@render(ChildContent)`. An unset slot renders nothing.
 The content is built where the component renders it, so it belongs to the component's scope (and
 is torn down with it) while still reading the parent's signals.
 
+### Fallback content
+
+A block after `@render(…)` is shown whenever the slot renders nothing, Vue's default slot content:
+
+```razor
+<header>@render(Header) { <h3>Untitled</h3> }</header>
+<td>@render(Cell, row) { <span>@row</span> }</td>
+```
+
+- "Renders nothing" means the parent didn't pass the slot, or passed content that currently shows
+  no element and no text other than whitespace: an `@if` that's false, an `@foreach` over an empty
+  list, or just spaces. When the content fills in, the fallback goes; when it empties, it comes
+  back. The passed content stays built meanwhile, so its state is kept.
+- Content leaving through `animate-exit` already counts as gone: the fallback shows as soon as the
+  exit animation starts, next to the content that is fading out. (It's told apart by `inert` together
+  with `data-state="closed"`, as the exit animation marks it, so content of your own marked that way
+  counts as gone too.) Other hidden elements, such as `display: none` or `hidden`, count as content.
+- A child component counts as content even when it looks empty, because it always renders its
+  root element.
+- Like an `@if` block, the block has one root (an element, or text). It's built only while shown,
+  in a scope of its own. An exception thrown while building it goes to the nearest error boundary.
+- The check runs after updates that touched the slot's content, one DOM read per such slot, so a
+  page with many slots doesn't pay for the ones that didn't change. A prerendered page shows the
+  fallback of a passed-but-empty slot once the app starts.
+- The `{` must be on the same line as `@render(…)`; on the next line it is text.
+
 `samples/Counter/Components` shows nesting: `Panel.nwui` (slots) and `Stepper.nwui` (`@prop`,
 two-way `Signal<int>`) are templates, `ProgressBar.cs` is a C# component, and `RoomRazor.nwui` /
 `RoomCode.cs` build the same UI from them, once as a template and once in C#.
@@ -360,6 +392,91 @@ Together they let a list, table or select leave the item markup to the parent:
 `samples/Primitives` builds a dialog, popover, tabs, select and data table this way; see
 [Building component libraries](components.md#building-component-libraries).
 
+## `@switch`
+
+```razor
+<div>
+    @switch (status.Value) {
+        case Status.Draft:
+            <span class="badge">Draft</span>
+        case Status.Review or Status.Approved:
+            <span class="badge info">In review</span>
+        case Status.Failed when retries.Value > 3:
+            <span class="badge error">Failed</span>
+        default:
+            <span class="badge">@status</span>
+    }
+</div>
+```
+
+- Labels are C#: constants, `or`/`and`/`not`, relational and type patterns, `when` clauses.
+  Labels in a row share the body after them. Spaces or tabs may come before the colon
+  (`case 1    :`, `default :`), so labels can be lined up in a column.
+- Each case has one root node, or none: an empty case (`case 0: break;`, or a label right
+  before the `}`) renders nothing. There is no fall-through, so `break;` is optional (accepted
+  for Razor habits), and labels in a row share the next body rather than an empty one.
+- Comments (`@* … *@`, `<!-- … -->`) can go anywhere between labels and cases.
+
+### Text bodies
+
+A case body can be plain text: `<p>@switch (n) { case 1: One case 2: Two default: Many }</p>`, on
+one line or several. Prose may contain the words of a label, so where a label stands decides
+whether it is one:
+
+- At the start of a body, right after markup, or first on a new line after text, a complete
+  label starts the next case: `case`, a C# pattern and `:`, or `default:`.
+- In the middle of a line of text (or after an `@expression`), `case …:` starts the next case only
+  when its pattern looks like code: a literal (`2`, `"a"`, `'c'`, `true`, `null`), a dotted or
+  generic name (`Color.Red`, `global::X`), a relational, parenthesised, property or list pattern
+  (`> 5`, `(A)`, `{ Length: 2 }`, `[1, ..]`), `var`, or a `when` clause. `not`, `and` and `or`
+  count only with such a part (`not null`, `> 0 and < 10`, `1 or 2`). Plain words, also joined by
+  `not`/`and`/`or`, are prose, so "In case of doubt: call us.", "That case closed: done.", "just
+  in case you or I: …" and "showcase:" stay text.
+- A `default:` in the middle of a line is the default label when the switch has no `default` in
+  one of the positions above, and of several such, only the last one is: `case 1: A default: B
+  default: C` shows "A default: B" for 1 and "C" otherwise. With a `default:` on a line of its
+  own, "the default: blue" in a body is text.
+- `break;` after text ends the case only when the switch's `}` or a label follows it, so "take a
+  break; then go" is text.
+- `@case` and `@default` are always labels. For text that would be read as a label ("see case 2:
+  details" in the middle of a line is one), put the text in an element
+  (`<span>see case 2: details</span>`) or write the whole body as code
+  (`@("see case 2: details")`). Text mixed with `@(…)` doesn't work here, because a case has one
+  root node.
+
+### Behaviour
+
+- It compiles to the selector an `@if … else if` chain uses: the switch runs once per change of
+  what it reads, and the shown case is only rebuilt when another case is selected. A value that
+  changes within the same case keeps the case, so read changing data inside it reactively.
+- A pattern variable (`case Circle c:`) is bound when its case is built; if the value later
+  changes to another `Circle`, `c` still holds the first one. Use it for data that's fixed while
+  the case is shown, such as a row's item.
+- A value that matches no case shows nothing.
+
+## Dynamic components
+
+`<DynamicComponent>` shows a component chosen at run time (Vue's `<component :is>`):
+
+```razor
+<DynamicComponent Component="@(editing.Value ? Editor : Viewer)" class="pane" />
+
+@code {
+    private Component Editor() => new DocEditor { Doc = doc };
+    private Component Viewer() => new DocViewer { Doc = doc };
+}
+```
+
+- `Component` is a `Func<Component>?`: a method group or a lambda. Null shows nothing.
+- The component is built again only when the factory changes. Factories are compared like
+  delegates are (same method, same target), so a method group or a lambda that captures nothing
+  or only `this` keeps the component even when the expression runs again for another reason.
+- The old component is disposed with its state; the new one is built in the place of
+  `<DynamicComponent>`, so it sees the context provided there.
+- Set the component's properties in the factory. The tag takes only HTML attributes, `@on…`
+  handlers and `@attributes`, which go to the component's `Attributes`.
+- In C#: `DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))`.
+
 ## Errors
 
 Template errors are reported with the position in the `.nwui` file:
@@ -367,7 +484,7 @@ Template errors are reported with the position in the `.nwui` file:
 | Code | Meaning |
 |---|---|
 | `NWUI001` | syntax error |
-| `NWUI002` | structural error (for example, more than one root node) |
+| `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
 | `NWUI003` | unsupported construct |
 
 User C# is emitted under `#line`, so C# errors also point at the template, for example
@@ -399,5 +516,4 @@ and point at the `.nwui` line.
 
 ## Not supported yet
 
-- Control flow other than `@if`/`@foreach` (no `@switch`).
 - Type inference for generic components: pass each type argument (`TItem="Fruit"`).

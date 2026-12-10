@@ -23,27 +23,8 @@ internal static class Timers
         callback();
     }
 
-    /// <summary>
-    /// Runs a timer callback as one batched, untracked update. Timers it starts belong to <paramref name="owner"/>,
-    /// and an exception goes to the nearest error boundary of <paramref name="owner"/>.
-    /// </summary>
-    internal static void Fire(Action action, Scope? owner)
-    {
-        var previous = Tracker.HandlerOwner;
-        Tracker.HandlerOwner = owner;
-        try
-        {
-            Scheduler.Batch(() => Tracker.Untracked(action));
-        }
-        catch (Exception ex)
-        {
-            ErrorHandling.Report(ex, owner);
-        }
-        finally
-        {
-            Tracker.HandlerOwner = previous;
-        }
-    }
+    /// <summary>Runs a timer callback (see <see cref="Lifecycle.Invoke"/>): timers it starts belong to <paramref name="owner"/>.</summary>
+    internal static void Fire(Action action, Scope? owner) => Lifecycle.Invoke(action, owner);
 }
 
 /// <summary>A one-shot timer. Created by <c>Html.After</c>.</summary>

@@ -10,6 +10,9 @@
     table { border-collapse: collapse; width: 100%; }
     th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid #eee; }
     tr[aria-selected=true] { background: #eef; }
+    /* Slot fallback demo: the leaving header fades out slowly, so the fallback is seen to show while it leaves. */
+    .tpl-exit[data-state=closed] { animation: tpl-exit 1.5s forwards; }
+    @keyframes tpl-exit { to { opacity: 0; } }
   </style>
 </head>
 <body>

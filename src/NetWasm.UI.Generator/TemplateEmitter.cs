@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -283,6 +284,9 @@ internal sealed class TemplateEmitter
     /// <summary>Emits a node as Content (inside an element) or as a Node (root / branch body).</summary>
     private void EmitNode(TNode node, bool nodePosition)
     {
+        // The parser caps nesting (TemplateParser.MaxDepth); this catches a host whose generator thread has
+        // too small a stack even for that, as an InsufficientExecutionStackException TemplateCompiler reports.
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         switch (node)
         {
             case TText t:
@@ -294,6 +298,19 @@ internal sealed class TemplateEmitter
                 User(x.Code);
                 sb.Append(')');
                 break;
+            case TRender { Fallback: { } fallback } r:
+            {
+                // @render(Header) { … }: the block shows whenever the slot renders nothing. Like an @if block it has one
+                // root, which the runtime inserts and removes as the slot's content empties and fills.
+                var root = SingleRoot(fallback, "A '@render' fallback block", r.Start)
+                    ?? throw Structure("A '@render' fallback block must contain exactly one element.", r.Start, 7);
+                sb.Append(R).Append("RenderOr(");
+                User(r.Code);
+                sb.Append(", () => ");
+                EmitNode(root, nodePosition: true);
+                sb.Append(')');
+                break;
+            }
             case TRender r:
                 // @render(Cell, row) renders a Slot<T> with an argument; without the call it would be a tuple.
                 sb.Append(CSharpScanner.ScanUntil(r.Code.Code, 0, ',') >= 0 ? R + "Render(" : "(");
@@ -313,6 +330,14 @@ internal sealed class TemplateEmitter
                 }
 
                 EmitIf(i);
+                break;
+            case TSwitch w:
+                if (nodePosition)
+                {
+                    throw Structure("'@switch' cannot be the only content of a template or block; wrap it in an element.", w.Start, 7);
+                }
+
+                EmitSwitch(w);
                 break;
             case TForeach f:
                 if (nodePosition)
@@ -469,6 +494,7 @@ internal sealed class TemplateEmitter
     /// templates are SVG content too (<c>Template.Svg</c>).</param>
     private void BuildTemplate(TElement el, TAttribute? skip, bool isRoot, StringBuilder html, List<System.Action> calls, ref int holeCount, bool svg, RowParts? row = null)
     {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
         var childSvg = (svg || string.Equals(el.Tag, "svg", System.StringComparison.OrdinalIgnoreCase))
             && !string.Equals(el.Tag, "foreignObject", System.StringComparison.OrdinalIgnoreCase);
         var refName = RefOf(el, "global::NetWasm.UI.Element");
@@ -723,7 +749,7 @@ internal sealed class TemplateEmitter
     }
 
     private static bool IsInsertable(TNode node) =>
-        node is TRender or TIf or TForeach || node is TElement { IsComponent: true };
+        node is TRender or TIf or TForeach or TSwitch || node is TElement { IsComponent: true };
 
     private string LiteralValue(TAttribute a)
     {
@@ -1218,6 +1244,18 @@ internal sealed class TemplateEmitter
             }
 
             EmitSuspense(el);
+            return;
+        }
+
+
+        if (el.Tag == "DynamicComponent")
+        {
+            if (nodePosition)
+            {
+                throw Structure("<DynamicComponent> cannot be the only content of a template or block; wrap it in an element.", el.Start, el.Tag.Length + 1);
+            }
+
+            EmitDynamic(el, skip);
             return;
         }
 
@@ -1764,8 +1802,9 @@ internal sealed class TemplateEmitter
         var hasElse = false;
         foreach (var b in node.Branches)
         {
+            // An empty block ('@if (busy) { } else { … }') renders nothing: an empty text node stands in for it.
             bodies.Add(SingleRoot(b.Body, b.Condition is null ? "An 'else' block" : "An '@if' block", b.Start)
-                ?? throw Structure((b.Condition is null ? "An 'else' block" : "An '@if' block") + " must contain exactly one element.", b.Start, 2));
+                ?? new TText(string.Empty) { Start = b.Start });
             hasElse |= b.Condition is null;
         }
 
@@ -1814,10 +1853,108 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
+    /// <summary>
+    /// <c>@switch</c> becomes the same selector chain as <c>@if … else if</c>: a C# <c>switch</c> statement returns the
+    /// index of the case to show (-1 for none), evaluated once per change in one memoized selector, and each case is
+    /// a branch built while it is selected. A statement rather than a switch expression, so that the case labels are
+    /// C#'s own (patterns, <c>when</c> clauses, several labels per body) and an exhaustive switch needs no special
+    /// handling of <c>default</c>.
+    /// </summary>
+    private void EmitSwitch(TSwitch node)
+    {
+        var bodies = new List<TNode>();
+        foreach (var c in node.Cases)
+        {
+            // An empty case ('case 1: break;', or a label right before the '}') renders nothing, as an empty '@if' block
+            // does: an empty text node stands in for it. Labels in a row still share the next body (the parser stacks them).
+            bodies.Add(SingleRoot(c.Body, "A 'case' of '@switch'", c.Start) ?? new TText(string.Empty) { Start = c.Start });
+        }
+
+        sb.Append(R).Append(node.AnimateExit ? "AnimatedChain(() => { switch (" : "Chain(() => { switch (");
+        User(node.Value);
+        sb.Append(") {");
+        var hasDefault = false;
+        for (var i = 0; i < node.Cases.Count; i++)
+        {
+            var c = node.Cases[i];
+            foreach (var label in c.Labels)
+            {
+                // A pattern that ends in a line comment ('case 1 // one' with the ':' on the next line) would comment
+                // out the ':', so the colon goes on a line of its own then.
+                User(label, "case ", label.Code.Contains("//") ? "\n:" : ":", sb);
+            }
+
+            if (c.IsDefault)
+            {
+                sb.Append(" default:");
+                hasDefault = true;
+            }
+
+            sb.Append(" return ").Append(i.ToString(CultureInfo.InvariantCulture)).Append(';');
+        }
+
+        if (!hasDefault)
+        {
+            sb.Append(" default: return -1;");
+        }
+
+        sb.Append(" } }");
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            sb.Append(", () => ");
+            var c = node.Cases[i];
+            if (!c.IsDefault && c.Labels.Count == 1 && DeclaresVariables(c.Labels[0]) is { } match)
+            {
+                // 'case Circle c:': the body is its own lambda, so match again there to bring 'c' into scope. The
+                // branch is built when the case is selected, so the value still matches.
+                sb.Append('(');
+                User(node.Value);
+                sb.Append(") is");
+                User(match.Pattern);
+                if (match.When is not null)
+                {
+                    sb.Append(" && (");
+                    User(match.When);
+                    sb.Append(')');
+                }
+
+                sb.Append(" ? ");
+                EmitNode(bodies[i], nodePosition: true);
+                sb.Append(" : throw new global::System.InvalidOperationException(\"The value of '@switch' changed while its case was being built.\")");
+            }
+            else
+            {
+                EmitNode(bodies[i], nodePosition: true);
+            }
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// For a <c>case</c> label whose pattern declares variables (<c>Circle c</c>, <c>{ Name: var n }</c>): the pattern
+    /// and the <c>when</c> condition as separate pieces of user code; null when it declares none.
+    /// </summary>
+    private static (Directive Pattern, Directive? When)? DeclaresVariables(Directive label)
+    {
+        const string Prefix = "switch (x) { case ";
+        if (SyntaxFactory.ParseStatement(Prefix + label.Code + "\n: break; }") is not SwitchStatementSyntax { Sections.Count: 1 } statement
+            || statement.Sections[0].Labels.Count != 1
+            || statement.Sections[0].Labels[0] is not CasePatternSwitchLabelSyntax l
+            || !l.Pattern.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Any())
+        {
+            return null;
+        }
+
+        Directive Piece(Microsoft.CodeAnalysis.SyntaxNode n) => new(n.ToString(), label.Start + n.SpanStart - Prefix.Length);
+        return (Piece(l.Pattern), l.WhenClause is null ? null : Piece(l.WhenClause.Condition));
+    }
+
     private void EmitForeach(TForeach node)
     {
-        var body = SingleRoot(node.Body, "An '@foreach' block", node.Start)
-            ?? throw Structure("An '@foreach' block must contain exactly one element.", node.Start, 8);
+        // An empty body ('@foreach (var x in xs) { }') renders nothing per item, as an empty '@if' block does. Before
+        // spaces inside braces stopped being content, '{ }' compiled to a space per item; it must keep compiling.
+        var body = SingleRoot(node.Body, "An '@foreach' block", node.Start) ?? new TText(string.Empty) { Start = node.Start };
 
         TAttribute? key = null;
         if (body is TElement el)
@@ -1858,6 +1995,66 @@ internal sealed class TemplateEmitter
 
         sb.Append(')');
     }
+
+    // ---- <DynamicComponent> ----
+
+    /// <summary>
+    /// <c>&lt;DynamicComponent Component="@factory" class="…" @onclick="…" /&gt;</c> becomes
+    /// <c>Html.DynamicComponent(() =&gt; factory, attributes…)</c>. The component's own properties are set in the factory;
+    /// the tag takes only HTML attributes and handlers, which go to the component's <c>Attributes</c>.
+    /// </summary>
+    private void EmitDynamic(TElement el, TAttribute? skip)
+    {
+        TAttribute? component = null;
+        var rest = new TElement(el.Tag) { Origin = el };
+        foreach (var a in el.Attributes)
+        {
+            if (a == skip)
+            {
+                continue;
+            }
+
+            if (a.Name == "Component")
+            {
+                component = a;
+                continue;
+            }
+
+            if (a.Name is "@ref" or "@bind" or "@key" || a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
+            {
+                throw Unsupported($"'{a.Name}' is not supported on <DynamicComponent>.", a.Start, a.Name.Length);
+            }
+
+            if (!a.IsDirective && !IsHtmlAttribute(a.Name))
+            {
+                throw Unsupported(
+                    $"'{a.Name}' is not an attribute of <DynamicComponent>: set the component's properties in its factory, e.g. Component=\"@(() => new Card {{ {a.Name} = … }})\".",
+                    a.Start,
+                    a.Name.Length);
+            }
+
+            rest.Attributes.Add(a);
+        }
+
+        if (component is null || !component.HasValue || component.Segments.Count != 1 || !component.Segments[0].IsCode)
+        {
+            throw Structure(
+                "<DynamicComponent> needs Component=\"@factory\": a Func<Component> (a method group or a lambda), or null to show nothing.",
+                component?.Start ?? el.Start,
+                component?.Name.Length ?? el.Tag.Length + 1);
+        }
+
+        if (Trim(el.Children).Count > 0)
+        {
+            throw Structure("<DynamicComponent> takes no child content; give the component its slots in the factory.", el.Start, el.Tag.Length + 1);
+        }
+
+        sb.Append(H).Append("DynamicComponent(() => ");
+        User(component.Segments[0]);
+        EmitAttributes(rest, null);
+        sb.Append(')');
+    }
+
 
     // ---- helpers ----
 
