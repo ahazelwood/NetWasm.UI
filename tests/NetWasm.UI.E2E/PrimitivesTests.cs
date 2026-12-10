@@ -1208,6 +1208,23 @@ public sealed class PrimitivesTests : PageTest
         await Expect(input).ToBeFocusedAsync();
         Assert.Equal(["cs", "kotlin", "ts"], await form.EvaluateAsync<string[]>("f => new FormData(f).getAll('langs')"));
 
+        // A press on a chip's text keeps the focus, the open list and the typed query.
+        await Page.Keyboard.TypeAsync("ko");
+        await Expect(list.Locator("[role=option]")).ToHaveTextAsync(["Kotlin"]);
+        await Page.Locator("#multi-combobox-demo .ui-chip").First.ClickAsync(new() { Position = new() { X = 4, Y = 4 } });
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(input).ToHaveValueAsync("ko");
+        await Expect(list).ToBeVisibleAsync();
+
+        // A press in the input itself still moves the caret.
+        await input.ClickAsync(new() { Position = new() { X = 1, Y = 5 } });
+        Assert.Equal(0, await input.EvaluateAsync<int>("i => i.selectionStart"));
+        await Page.Keyboard.PressAsync("End");
+        await Page.Keyboard.PressAsync("Backspace");
+        await Page.Keyboard.PressAsync("Backspace");
+        await Expect(input).ToHaveValueAsync("");
+        await Expect(state).ToHaveTextAsync("cs,kotlin,ts");
+
         // A chip's remove button takes its value out and leaves the focus in the input.
         await Page.GetByRole(AriaRole.Button, new() { Name = "Remove Kotlin", Exact = true }).ClickAsync();
         await Expect(state).ToHaveTextAsync("cs,ts");

@@ -129,7 +129,8 @@ public sealed class MultiComboboxLabel : Component
 
 /// <summary>
 /// A container for the <see cref="MultiComboboxChip"/>s and, typically, the <see cref="MultiComboboxInput"/> after
-/// them, styled as one field. A click on it puts the focus in the input. It has <c>data-disabled</c>.
+/// them, styled as one field. A press on it does not take the focus from the input, and a click puts the focus in
+/// the input. It has <c>data-disabled</c>.
 /// </summary>
 public sealed class MultiComboboxChips : Component
 {
@@ -141,6 +142,10 @@ public sealed class MultiComboboxChips : Component
         return Div(
             Attr("data-disabled", () => state.Disabled() ? "" : null),
             Splat(Attributes),
+
+            // A press on the chips must not blur the input (that closes the list and empties the query); the
+            // input stops its own mousedown from getting here, so the caret still moves.
+            On("mousedown", () => { }, ListenerFlags.PreventDefault),
             OnClick(() =>
             {
                 if (!state.Disabled())
@@ -246,6 +251,9 @@ public sealed class MultiComboboxInput : Component
             OnInput(state.OnInput),
             OnKeyDown(state.OnKeyDown),
             On("focusout", state.OnFocusOut),
+
+            // Keeps the MultiComboboxChips' mousedown cancel off the input, so a press still moves the caret.
+            On("mousedown", () => { }, ListenerFlags.StopPropagation),
             OnClick(() => state.SetOpen(true, MultiComboboxState.HighlightFirst)));
 
         state.Input = input;
