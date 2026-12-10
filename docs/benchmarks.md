@@ -1,6 +1,39 @@
 # Benchmarks
 
+## js-framework-benchmark snapshot
+
+In this snapshot of the **keyed CPU results**, NetWasm.UI 0.16.0 and Vue Vapor both scored
+**1.11** to two decimal places, the lowest weighted slowdown among the eight implementations
+shown. That does not mean they tied on every operation: NetWasm.UI created 1,000 rows in
+20.4 ms versus Vue Vapor's 21.4 ms, while selecting a row took 3.1 ms versus 2.5 ms.
+
+| Keyed operation | NetWasm.UI 0.16.0 | Vue Vapor 3.6.0-rc.5 | Solid 1.9.3 | Svelte 5.42.1 | Vue 3.5.39 | Dioxus 0.7.2 | Leptos 0.7.0 | React Hooks 19.2.0 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Create 1,000 rows | 20.4 ± 0.2 | 21.4 ± 0.1 | 21.1 ± 0.2 | 21.7 ± 0.1 | 23.7 ± 0.1 | 23.4 ± 0.1 | 24.8 ± 0.1 | 24.6 ± 0.5 |
+| Replace 1,000 rows | 22.7 ± 0.1 | 22.7 ± 0.2 | 23.1 ± 0.1 | 24.4 ± 0.3 | 26.1 ± 0.2 | 26.9 ± 0.1 | 28.6 ± 0.1 | 28.4 ± 0.3 |
+| Update every 10th row | 10.3 ± 0.3 | 10.2 ± 0.2 | 10.1 ± 0.2 | 10.6 ± 0.2 | 12.4 ± 0.2 | 11.6 ± 0.3 | 11.3 ± 0.3 | 14.1 ± 0.3 |
+| Select a row | 3.1 ± 0.2 | 2.5 ± 0.2 | 3.1 ± 0.2 | 4.8 ± 0.2 | 3.6 ± 0.1 | 3.0 ± 0.2 | 3.0 ± 0.1 | 5.5 ± 0.1 |
+| Swap two rows | 12.3 ± 0.2 | 12.6 ± 0.6 | 12.3 ± 0.6 | 12.8 ± 0.3 | 13.0 ± 0.5 | 14.3 ± 0.3 | 12.2 ± 0.2 | 87.4 ± 0.7 |
+| Remove one row | 10.0 ± 0.1 | 10.3 ± 0.2 | 10.2 ± 0.1 | 10.4 ± 0.2 | 12.4 ± 0.1 | 10.9 ± 0.1 | 10.2 ± 0.1 | 11.2 ± 0.2 |
+| Create 10,000 rows | 219.9 ± 0.4 | 222.2 ± 0.4 | 220.8 ± 0.7 | 223.3 ± 0.3 | 241.7 ± 0.7 | 259.3 ± 0.4 | 261.9 ± 0.7 | 341.6 ± 1.3 |
+| Append 1,000 to 1,000 rows | 24.3 ± 0.2 | 25.2 ± 0.2 | 24.5 ± 0.2 | 24.8 ± 0.1 | 26.5 ± 0.3 | 27.4 ± 0.3 | 28.5 ± 0.2 | 28.0 ± 0.1 |
+| Clear 1,000 rows | 9.3 ± 0.2 | 9.2 ± 0.2 | 10.9 ± 0.5 | 10.3 ± 0.2 | 12.0 ± 0.3 | 15.2 ± 0.3 | 14.9 ± 0.4 | 16.4 ± 0.2 |
+| **Weighted slowdown** | **1.11** | **1.11** | **1.14** | **1.18** | **1.29** | **1.30** | **1.31** | **1.56** |
+
+Operation times are medians in milliseconds, shown with 95% confidence intervals. The last row is a ratio,
+not a duration: the benchmark divides each time by the fastest time for that operation,
+then takes the [weighted geometric mean](https://github.com/krausest/js-framework-benchmark/wiki/Computation-of-the-weighted-geometric-mean).
+Lower is better in both cases.
+
+See the [original snapshot](images/js-framework-benchmark-keyed.png) for the per-operation
+slowdowns and CPU throttling settings. For current runs and other frameworks, open
+[JavaScript Framework Benchmark — Interactive Results](https://krausest.github.io/js-framework-benchmark/current.html).
+
+## Repository benchmarks
+
 `benchmarks/` compares NetWasm.UI with SolidJS, React and Blazor WebAssembly on the same app.
+It uses a separate runner and timing method; compare its columns with each other, not with
+the snapshot above.
 
 | Folder | What |
 |---|---|

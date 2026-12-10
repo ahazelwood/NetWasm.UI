@@ -138,7 +138,9 @@ public sealed class CounterView : Component
 - **Size:** the whole demo app (counter, todos, router, forms, nested components) is about
   **135 KB** with Brotli, Wasm and JavaScript together. CI fails a pull request that grows it
   past its [size budget](size-budget.json).
-- **Speed:** in a [js-framework-benchmark-style comparison](docs/benchmarks.md), DOM updates are
+- **Speed:** in a [keyed js-framework-benchmark snapshot](docs/benchmarks.md#js-framework-benchmark-snapshot),
+  NetWasm.UI 0.16.0 and Vue Vapor both scored 1.11 on weighted slowdown. In our separate
+  [repository benchmarks](docs/benchmarks.md#results), DOM updates are
   on par with SolidJS (0.85–1.07× its time; slowest when appending rows), and reactive and compute
   workloads are faster than Solid, most of them about 2× (up to 9× for compute). It is faster than
   React on every DOM case, and 3–36× faster than Blazor WebAssembly (interpreter) with a ~17×

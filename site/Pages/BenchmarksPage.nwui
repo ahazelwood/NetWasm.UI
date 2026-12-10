@@ -3,11 +3,37 @@
     <div class="section-head">
         <p class="eyebrow">Benchmarks</p>
         <h1>Measured, not promised.</h1>
-        <p class="lead">The js-framework-benchmark "keyed" table app and DOM-free reactive workloads,
-           implemented in NetWasm.UI, SolidJS, React and Blazor WebAssembly and driven by the same
-           Playwright runner. Medians in ms, lower is better; the fastest in each row is highlighted.</p>
+        <p class="lead">See how NetWasm.UI compares on keyed table updates in js-framework-benchmark,
+           then explore reactive workloads, startup time and download size in our own measurements.</p>
     </div>
 
+    <h2>js-framework-benchmark snapshot</h2>
+    <p>NetWasm.UI 0.16.0 and Vue Vapor share the lowest reported weighted slowdown among these eight
+       implementations: <strong>1.11</strong>. The score combines nine keyed table operations, each
+       relative to the fastest time for that operation. Lower is better.</p>
+    <div class="table-wrap">
+        <table class="table bench">
+            <thead>
+                <tr><th>Implementation</th><th>Create 1,000 rows (ms ± 95% CI)</th><th>Weighted slowdown</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">NetWasm.UI 0.16.0</th><td class="num">20.4 ± 0.2</td><td class="num best">1.11</td></tr>
+                <tr><th scope="row">Vue Vapor 3.6.0-rc.5</th><td class="num">21.4 ± 0.1</td><td class="num best">1.11</td></tr>
+                <tr><th scope="row">Solid 1.9.3</th><td class="num">21.1 ± 0.2</td><td class="num">1.14</td></tr>
+                <tr><th scope="row">Svelte 5.42.1</th><td class="num">21.7 ± 0.1</td><td class="num">1.18</td></tr>
+                <tr><th scope="row">Vue 3.5.39</th><td class="num">23.7 ± 0.1</td><td class="num">1.29</td></tr>
+                <tr><th scope="row">Dioxus 0.7.2</th><td class="num">23.4 ± 0.1</td><td class="num">1.30</td></tr>
+                <tr><th scope="row">Leptos 0.7.0</th><td class="num">24.8 ± 0.1</td><td class="num">1.31</td></tr>
+                <tr><th scope="row">React Hooks 19.2.0</th><td class="num">24.6 ± 0.5</td><td class="num">1.56</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="fine-print"><a href="https://github.com/matengo/NetWasm.UI/blob/main/docs/benchmarks.md#js-framework-benchmark-snapshot">All nine operations and the original snapshot</a> ·
+        <a href="https://krausest.github.io/js-framework-benchmark/current.html">JavaScript Framework Benchmark — Interactive Results</a></p>
+
+    <h2>Repository benchmarks</h2>
+    <p>Our Playwright runner measures NetWasm.UI, SolidJS, React and Blazor WebAssembly on the same app.
+       Its timings are not directly comparable with the snapshot above. The fastest value in each row is highlighted.</p>
     <div class="table-wrap">
         <table class="table bench">
             <thead>
