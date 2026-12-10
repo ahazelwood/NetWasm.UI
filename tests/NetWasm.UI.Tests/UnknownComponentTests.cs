@@ -270,8 +270,11 @@ public class UnknownComponentTests
     }
 
     [Theory]
-    // In an @foreach body, an @if/else branch, a component's content, a named slot and a slot with a parameter.
+    // In an @foreach body, an @if/else branch, an @switch case, a one-line @if, a component's content, a named slot
+    // and a slot with a parameter.
     [InlineData("<ul>\n  @foreach (var i in Items) {\n    <li><Div>@i</Div></li>\n  }\n</ul>", 2, 9)]
+    [InlineData("<div>\n  @switch (Items.Length) {\n    case 1: <Em>one</Em>\n    default: <p>x</p>\n  }\n</div>", 2, 13)]
+    [InlineData("<p>@if (Items.Length > 0) { <Em>yes</Em> } else { no }</p>", 0, 29)]
     [InlineData("<div>\n  @if (Items.Length > 0) {\n    <p>x</p>\n  } else {\n    <Strong>none</Strong>\n  }\n</div>", 4, 5)]
     [InlineData("<div>\n  <Card>\n    <Aside>x</Aside>\n  </Card>\n</div>", 2, 5)]
     [InlineData("<div>\n  <Card>\n    <template slot=\"Header\"><H1>t</H1></template>\n    <p>body</p>\n  </Card>\n</div>", 2, 29)]
