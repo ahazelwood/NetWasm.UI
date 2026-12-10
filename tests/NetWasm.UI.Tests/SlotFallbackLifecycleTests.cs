@@ -672,4 +672,99 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
 
         Assert.Equal(1, runs);
     }
+
+    // ---- the rerun hook lives only as long as some region ----
+
+    // A passed slot like Region's, which also hands back the region (the content's scope records it).
+    private static Content CapturedRegion(Signal<bool> filled, string fallbackClass, Action<IDisposable> captured) =>
+        TemplateRuntime.RenderOr(
+            new Slot(() =>
+            {
+                captured((IDisposable)Scope.Current!.Region!);
+                return When(() => filled.Value, () => El("b", Class("given")));
+            }),
+            () => Span(Class(fallbackClass)));
+
+    [Fact]
+    public void The_rerun_hook_is_set_while_a_region_is_live_and_cleared_when_the_last_one_goes()
+    {
+        var firstShown = new Signal<bool>(true);
+        var secondShown = new Signal<bool>(true);
+        var firstFilled = new Signal<bool>(true);
+        var secondFilled = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(
+            When(() => firstShown.Value, () => Section(Region(firstFilled, () => Span(Class("first-default"))))),
+            When(() => secondShown.Value, () => Section(Region(secondFilled, () => Span(Class("second-default"))))))), "#app");
+        Assert.NotNull(Effect.Reran);
+
+        // One region goes: the other still needs the hook, and still follows its content.
+        firstShown.Value = false;
+        Assert.NotNull(Effect.Reran);
+        secondFilled.Value = false;
+        Assert.Equal(1, Count("second-default"));
+
+        // The last region goes: effect reruns stop paying for the hook.
+        secondShown.Value = false;
+        Assert.Null(Effect.Reran);
+        var reads = Dom.Reads;
+        secondFilled.Value = true;
+        firstFilled.Value = false;
+        Assert.Equal(reads, Dom.Reads);
+        Assert.Equal(0, PendingChecks());
+
+        // A region shown again sets it again and works as before.
+        secondShown.Value = true;
+        Assert.NotNull(Effect.Reran);
+        Assert.Equal(1, Count("given"));
+        secondFilled.Value = false;
+        Assert.Equal(1, Count("second-default"));
+        Assert.Equal(0, Count("given"));
+
+        App.Unmount();
+        Assert.Null(Effect.Reran);
+    }
+
+    [Fact]
+    public void Disposing_a_region_twice_does_not_clear_the_hook_another_region_needs()
+    {
+        IDisposable? first = null;
+        var firstFilled = new Signal<bool>(true);
+        var secondFilled = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(
+            CapturedRegion(firstFilled, "first-default", r => first = r),
+            Section(Region(secondFilled, () => Span(Class("second-default")))))), "#app");
+
+        // The first region is disposed twice (its owner disposing it again must not count twice).
+        first!.Dispose();
+        first.Dispose();
+        Assert.NotNull(Effect.Reran);
+
+        secondFilled.Value = false;
+        Assert.Equal(1, Count("second-default"));
+
+        App.Unmount();
+        Assert.Null(Effect.Reran);
+    }
+
+    [Fact]
+    public void A_region_of_an_earlier_renderer_disposed_later_does_not_clear_the_current_ones_hook()
+    {
+        // A region built on this renderer, then a new renderer (as tests and dev reload do) with a region of its own.
+        IDisposable? old = null;
+        App.Mount(new Lambda(() => Div(CapturedRegion(new Signal<bool>(true), "old-default", r => old = r))), "#app");
+        Renderer.Reset();
+        var host = new FakeDomHost();
+        Renderer.Initialize(host);
+        var filled = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(Region(filled, () => Span(Class("default"))))), "#app");
+
+        // The old region goes late: it no longer counts, so the new region keeps the hook and keeps working.
+        old!.Dispose();
+        Assert.NotNull(Effect.Reran);
+        filled.Value = false;
+        Assert.Contains("class=\"default\"", host.Html);
+
+        App.Unmount();
+        Assert.Null(Effect.Reran);
+    }
 }

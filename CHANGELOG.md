@@ -35,7 +35,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   `@render(Cell, row) { … }`. The block shows whenever the slot renders nothing: not passed, or
   passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
   `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
-  own. See [Fallback content](docs/templates.md#fallback-content).
+  own, and effect reruns cost nothing once no fallback region is shown. See
+  [Fallback content](docs/templates.md#fallback-content).
 - Templates: `@switch (x) { case …: … default: … }` with C# `case` patterns, `when` clauses and
   stacked labels; a case body is markup, text or a component, and `break;` is optional (#103).
   `@if`, `else`, `@foreach` and `@switch` blocks can be written on one line
