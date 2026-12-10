@@ -115,6 +115,7 @@ public class AppServerFixture : IAsyncLifetime
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        NoNodeReuse(psi);
         foreach (var a in ServerArguments(port))
         {
             psi.ArgumentList.Add(a);
@@ -183,6 +184,17 @@ public class AppServerFixture : IAsyncLifetime
         using var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
         return ((IPEndPoint)l.LocalEndpoint).Port;
+    }
+
+    /// <summary>
+    /// Keeps a build from leaving MSBuild nodes behind, or connecting to ones another fixture left: those are in the
+    /// process tree of the server that started them and die when it is killed, failing a build still using them
+    /// ("Child node exited prematurely").
+    /// </summary>
+    protected static void NoNodeReuse(ProcessStartInfo psi)
+    {
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
     }
 
     internal static string FindRepoRoot()
@@ -289,6 +301,7 @@ public sealed class WasiSsrServerFixture : AppServerFixture
     {
         var output = Path.Combine(root, "samples", "Ssr", "Ssr.Wasi", "bin", "e2e");
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
+        NoNodeReuse(psi);
         foreach (var a in new[] { "publish", Path.Combine("samples", "Ssr", "Ssr.Wasi"), "-o", output })
         {
             psi.ArgumentList.Add(a);
