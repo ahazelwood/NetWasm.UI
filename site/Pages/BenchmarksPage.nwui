@@ -8,10 +8,10 @@
     </div>
 
     <h2>js-framework-benchmark snapshot</h2>
-    <p>NetWasm.UI 0.16.0 and Vue Vapor share the lowest reported weighted slowdown     among these ten
+    <p>NetWasm.UI 0.16.0 and Vue Vapor share the lowest reported weighted slowdown among these ten
        implementations: <strong>1.11</strong>. The score combines nine keyed table operations, each
-           relative to the fastest time for that operation. Lower is better. Blazor WebAssembly 11.0.0,
-           the other C# framework, scored 4.92 (4.95 with AOT).</p>
+       relative to the fastest time for that operation. Lower is better. Blazor WebAssembly 11.0.0,
+       the other C# framework, scored 4.92 (4.95 with AOT).</p>
     <div class="table-wrap">
         <table class="table bench">
             <thead>

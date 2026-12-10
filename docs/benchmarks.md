@@ -7,8 +7,8 @@ In this snapshot of the **keyed CPU results**, NetWasm.UI 0.16.0 and Vue Vapor b
 shown. That does not mean they tied on every operation: NetWasm.UI created 1,000 rows in
 20.4 ms versus Vue Vapor's 21.4 ms, while selecting a row took 3.1 ms versus 2.5 ms.
 
-The other two C# implementations are Blazor WebAssembly 11.0.0, which scored 4.92 in its
-default build and 4.95 with AOT compilation. For example, selecting a row took 3.1 ms in
+The other C# framework, Blazor WebAssembly 11.0.0, scored 4.92 in its default build and 4.95
+with AOT compilation. For example, selecting a row took 3.1 ms in
 NetWasm.UI versus 82.0 ms in Blazor and 83.1 ms in Blazor AOT.
 
 These operations update the DOM of a table, and the timings include the browser's own style,
