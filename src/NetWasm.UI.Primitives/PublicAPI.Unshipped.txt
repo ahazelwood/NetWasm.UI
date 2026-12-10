@@ -67,3 +67,85 @@ NetWasm.UI.Primitives.CommandSeparator.AlwaysRender.set -> void
 NetWasm.UI.Primitives.CommandSeparator.CommandSeparator() -> void
 NetWasm.UI.Primitives.FocusScope.ReturnFocus.get -> System.Func<NetWasm.UI.Element?>?
 NetWasm.UI.Primitives.FocusScope.ReturnFocus.set -> void
+NetWasm.UI.Primitives.MultiCombobox
+NetWasm.UI.Primitives.MultiCombobox.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiCombobox.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiCombobox.DefaultOpen.get -> bool
+NetWasm.UI.Primitives.MultiCombobox.DefaultOpen.set -> void
+NetWasm.UI.Primitives.MultiCombobox.DefaultValues.get -> System.Collections.Generic.IReadOnlyList<string!>?
+NetWasm.UI.Primitives.MultiCombobox.DefaultValues.set -> void
+NetWasm.UI.Primitives.MultiCombobox.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.MultiCombobox.Disabled.set -> void
+NetWasm.UI.Primitives.MultiCombobox.MultiCombobox() -> void
+NetWasm.UI.Primitives.MultiCombobox.Name.get -> string?
+NetWasm.UI.Primitives.MultiCombobox.Name.set -> void
+NetWasm.UI.Primitives.MultiCombobox.OnOpenChange.get -> System.Action<bool>?
+NetWasm.UI.Primitives.MultiCombobox.OnOpenChange.set -> void
+NetWasm.UI.Primitives.MultiCombobox.OnValuesChange.get -> System.Action<System.Collections.Generic.IReadOnlyList<string!>!>?
+NetWasm.UI.Primitives.MultiCombobox.OnValuesChange.set -> void
+NetWasm.UI.Primitives.MultiCombobox.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
+NetWasm.UI.Primitives.MultiCombobox.Open.set -> void
+NetWasm.UI.Primitives.MultiCombobox.Query.get -> NetWasm.UI.Reactive.Signal<string!>?
+NetWasm.UI.Primitives.MultiCombobox.Query.set -> void
+NetWasm.UI.Primitives.MultiCombobox.Required.get -> bool
+NetWasm.UI.Primitives.MultiCombobox.Required.set -> void
+NetWasm.UI.Primitives.MultiCombobox.Values.get -> NetWasm.UI.Reactive.Signal<System.Collections.Generic.IReadOnlyList<string!>!>?
+NetWasm.UI.Primitives.MultiCombobox.Values.set -> void
+NetWasm.UI.Primitives.MultiComboboxChip
+NetWasm.UI.Primitives.MultiComboboxChip.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxChip.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxChip.MultiComboboxChip() -> void
+NetWasm.UI.Primitives.MultiComboboxChip.Value.get -> string!
+NetWasm.UI.Primitives.MultiComboboxChip.Value.set -> void
+NetWasm.UI.Primitives.MultiComboboxChipRemove
+NetWasm.UI.Primitives.MultiComboboxChipRemove.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxChipRemove.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxChipRemove.MultiComboboxChipRemove() -> void
+NetWasm.UI.Primitives.MultiComboboxChips
+NetWasm.UI.Primitives.MultiComboboxChips.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxChips.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxChips.MultiComboboxChips() -> void
+NetWasm.UI.Primitives.MultiComboboxContent
+NetWasm.UI.Primitives.MultiComboboxContent.Align.get -> string!
+NetWasm.UI.Primitives.MultiComboboxContent.Align.set -> void
+NetWasm.UI.Primitives.MultiComboboxContent.AlignOffset.get -> double
+NetWasm.UI.Primitives.MultiComboboxContent.AlignOffset.set -> void
+NetWasm.UI.Primitives.MultiComboboxContent.AvoidCollisions.get -> bool
+NetWasm.UI.Primitives.MultiComboboxContent.AvoidCollisions.set -> void
+NetWasm.UI.Primitives.MultiComboboxContent.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxContent.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxContent.CollisionPadding.get -> double
+NetWasm.UI.Primitives.MultiComboboxContent.CollisionPadding.set -> void
+NetWasm.UI.Primitives.MultiComboboxContent.MultiComboboxContent() -> void
+NetWasm.UI.Primitives.MultiComboboxContent.Side.get -> string!
+NetWasm.UI.Primitives.MultiComboboxContent.Side.set -> void
+NetWasm.UI.Primitives.MultiComboboxContent.SideOffset.get -> double
+NetWasm.UI.Primitives.MultiComboboxContent.SideOffset.set -> void
+NetWasm.UI.Primitives.MultiComboboxEmpty
+NetWasm.UI.Primitives.MultiComboboxEmpty.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxEmpty.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxEmpty.MultiComboboxEmpty() -> void
+NetWasm.UI.Primitives.MultiComboboxGroup
+NetWasm.UI.Primitives.MultiComboboxGroup.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxGroup.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxGroup.MultiComboboxGroup() -> void
+NetWasm.UI.Primitives.MultiComboboxGroupLabel
+NetWasm.UI.Primitives.MultiComboboxGroupLabel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxGroupLabel.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxGroupLabel.MultiComboboxGroupLabel() -> void
+NetWasm.UI.Primitives.MultiComboboxInput
+NetWasm.UI.Primitives.MultiComboboxInput.MultiComboboxInput() -> void
+NetWasm.UI.Primitives.MultiComboboxItem
+NetWasm.UI.Primitives.MultiComboboxItem.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxItem.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxItem.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.MultiComboboxItem.Disabled.set -> void
+NetWasm.UI.Primitives.MultiComboboxItem.MultiComboboxItem() -> void
+NetWasm.UI.Primitives.MultiComboboxItem.TextValue.get -> string?
+NetWasm.UI.Primitives.MultiComboboxItem.TextValue.set -> void
+NetWasm.UI.Primitives.MultiComboboxItem.Value.get -> string!
+NetWasm.UI.Primitives.MultiComboboxItem.Value.set -> void
+NetWasm.UI.Primitives.MultiComboboxLabel
+NetWasm.UI.Primitives.MultiComboboxLabel.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.MultiComboboxLabel.ChildContent.set -> void
+NetWasm.UI.Primitives.MultiComboboxLabel.MultiComboboxLabel() -> void

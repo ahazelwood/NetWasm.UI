@@ -1,0 +1,95 @@
+@* MultiCombobox: picking an option toggles it and keeps the list open; the caller renders a chip per value and
+   filters the options by the query. The rows are keyed by the query, so every query builds them again in order. *@
+@using System.Linq
+@using NetWasm.UI.Primitives
+<section id="multi-combobox-demo">
+    <h2>MultiCombobox</h2>
+    <form id="multi-combobox-form" @onsubmit="Submit">
+        <MultiCombobox Query="@Query" @bind-Values="Langs" Name="langs" OnValuesChange="@(v => Log.Value += "[" + string.Join(",", v) + "]")">
+            <MultiComboboxLabel>Languages</MultiComboboxLabel>
+            <MultiComboboxChips class="ui-chips">
+                @foreach (var value in Langs.Value) {
+                    <MultiComboboxChip @key="value" Value="@value" class="ui-chip">
+                        @TextOf(value)
+                        <MultiComboboxChipRemove aria-label="@("Remove " + TextOf(value))">×</MultiComboboxChipRemove>
+                    </MultiComboboxChip>
+                }
+                <MultiComboboxInput placeholder="Add a language" />
+            </MultiComboboxChips>
+            <MultiComboboxContent SideOffset="@(4.0)">
+                @foreach (var lang in Matching.Value) {
+                    <MultiComboboxItem @key="(Query.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</MultiComboboxItem>
+                }
+                <MultiComboboxEmpty class="ui-combobox-empty">No language matches</MultiComboboxEmpty>
+            </MultiComboboxContent>
+        </MultiCombobox>
+        <button id="multi-combobox-submit" type="submit">Use</button>
+        <button id="multi-combobox-reset" type="reset">Reset</button>
+    </form>
+    <span id="multi-combobox-state">@(Langs.Value.Count == 0 ? "none" : string.Join(",", Langs.Value))</span>
+    <span id="multi-combobox-log">@Log.Value</span>
+    <span id="multi-combobox-submitted">@Submitted.Value</span>
+</section>
+
+@code {
+    public sealed record Lang(string Value, string Text, bool Disabled = false);
+
+    private static readonly Lang[] Languages =
+    [
+        new("cs", "C#"),
+        new("elixir", "Elixir"),
+        new("fs", "F#"),
+        new("haskell", "Haskell", Disabled: true),
+        new("kotlin", "Kotlin"),
+        new("rs", "Rust"),
+        new("swift", "Swift"),
+        new("ts", "TypeScript"),
+    ];
+
+    public Signal<string> Query { get; } = new("");
+    public Signal<IReadOnlyList<string>> Langs { get; } = new(new[] { "cs" });
+    public Signal<string> Log { get; } = new("");
+    public Signal<string> Submitted { get; } = new("");
+    public Computed<IReadOnlyList<Lang>> Matching { get; private set; } = null!;
+
+    partial void OnInit() =>
+        Matching = new Computed<IReadOnlyList<Lang>>(() => Languages.Where(l => ContainsIgnoringCase(l.Text, Query.Value)).ToArray());
+
+    private static string TextOf(string value)
+    {
+        foreach (var lang in Languages)
+        {
+            if (lang.Value == value)
+            {
+                return lang.Text;
+            }
+        }
+
+        return value;
+    }
+
+    // What the form submits: every hidden input named "langs".
+    private void Submit(DomEvent e) => Submitted.Value = "[" + string.Join(",", Langs.Value) + "]";
+
+    // ASCII case folding: char.ToLowerInvariant and OrdinalIgnoreCase would pull the Unicode tables into the Wasm.
+    private static bool ContainsIgnoringCase(string text, string query)
+    {
+        for (var start = 0; start + query.Length <= text.Length; start++)
+        {
+            var i = 0;
+            while (i < query.Length && Fold(text[start + i]) == Fold(query[i]))
+            {
+                i++;
+            }
+
+            if (i == query.Length)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static char Fold(char c) => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+}

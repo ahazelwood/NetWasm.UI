@@ -42,6 +42,9 @@ A typical stack has three packages:
 `ComboboxEmpty`, `ComboboxGroup`, `ComboboxGroupLabel`), compound
 `Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`, `CommandSeparator`,
 `CommandEmpty`, `CommandDialog`), compound
+`MultiCombobox` (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
+`MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
+`MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel`), compound
 `Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
@@ -400,11 +403,82 @@ usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/i
 cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
 also submits it, and PageUp and PageDown can scroll the page.
 
-Not in this version: multiple selection (chips). For a command palette, see [Command](#command).
+Not in this version: a command palette (see [Command](#command)). For multiple selection with
+chips, see [MultiCombobox](#multicombobox).
 
 With `Name`, a native form reset puts the value and the input's text back to the ones the
 combobox started with, as for [Select](#select) (with the same limits). Without `Name` there is no
 hidden input, so a reset empties the text input but leaves the value alone.
+
+### MultiCombobox
+
+`MultiCombobox` is a combobox that picks several values, shown as chips next to the input. It is a
+component of its own, not a mode of [Combobox](#combobox), so an app with single-select
+comboboxes only pays nothing for values and chips. The caller filters the options by the query, as
+for `Combobox`, and renders a chip per value:
+
+```razor
+<MultiCombobox Query="@LanguageQuery" @bind-Values="Languages" Name="langs">
+    <MultiComboboxLabel>Languages</MultiComboboxLabel>
+    <MultiComboboxChips>
+        @foreach (var value in Languages.Value) {
+            <MultiComboboxChip @key="value" Value="@value">
+                @TextOf(value)
+                <MultiComboboxChipRemove aria-label="@("Remove " + TextOf(value))">×</MultiComboboxChipRemove>
+            </MultiComboboxChip>
+        }
+        <MultiComboboxInput placeholder="Add a language" />
+    </MultiComboboxChips>
+    <MultiComboboxContent SideOffset="@(4.0)">
+        @foreach (var lang in MatchingLanguages.Value) {
+            <MultiComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text">@lang.Text</MultiComboboxItem>
+        }
+        <MultiComboboxEmpty>No language matches</MultiComboboxEmpty>
+    </MultiComboboxContent>
+</MultiCombobox>
+```
+
+| Part | Renders | Props |
+|---|---|---|
+| `MultiCombobox` | a `display:contents` root | `Values` (`Signal<IReadOnlyList<string>>`), `DefaultValues`, `OnValuesChange`, `Query` (`Signal<string>`), `Open`, `DefaultOpen`, `OnOpenChange`, `Disabled`, `Required`, `Name` |
+| `MultiComboboxLabel` | `<label for>` the input; it also labels the list | |
+| `MultiComboboxChips` | a `<div>` around the chips and the input; a click on it focuses the input | |
+| `MultiComboboxChip` | a `<div data-value>` for one value | `Value` |
+| `MultiComboboxChipRemove` | a `<button type="button">` in a chip that removes its value | |
+| `MultiComboboxInput` | `<input role="combobox" aria-autocomplete="list">` | any attribute, such as `placeholder` |
+| `MultiComboboxContent` | `role="listbox" aria-multiselectable="true"` in the top layer | `Side`, `Align`, `SideOffset`, `AlignOffset`, `CollisionPadding`, `AvoidCollisions` |
+| `MultiComboboxItem` | `role="option"` | `Value`, `TextValue`, `Disabled` |
+| `MultiComboboxEmpty` | a `<div>` shown while there are no options | |
+| `MultiComboboxGroup`, `MultiComboboxGroupLabel` | `role="group"`, labelled by its label; hidden while none of its options are built | |
+
+It behaves like `Combobox` (filtering, keying the rows by the query, groups, focus, the keys in the
+list, labelling), except:
+
+- **Picking toggles.** Enter or a click on an option adds its value, or removes it when it is
+  already selected. The list stays open, the input and `Query` are emptied, and the picked option
+  stays highlighted. Values are unique and kept in the order they were picked.
+- **Removing.** Backspace in an empty input removes the last value. A `MultiComboboxChipRemove`
+  removes its chip's value and leaves the focus in the input; it is a plain button, so it is in
+  the tab order.
+- **Leaving.** Escape closes the list, and a second Escape empties the input (the values stay).
+  When the input loses the focus, the list closes and the input is emptied; nothing is committed.
+- **Values.** Uncontrolled, it keeps its own values, starting from `DefaultValues`. Controlled, the
+  caller passes `Values` (`@bind-Values`) and owns it, which is usual, as the caller renders the
+  chips from it. `OnValuesChange` reports the values after the user changed them.
+- **Forms.** With `Name`, one hidden `<input>` per value, all with that name, so the form submits
+  every value (`FormData.getAll(name)`). With `Required`, the input has `aria-required` and no
+  value blocks the submit. A native form reset puts back the values it started with.
+
+For styling: the root, the input and the list have `data-state` (`open` or `closed`); the root,
+the input, `MultiComboboxChips` and each chip have `data-disabled`; each option has
+`aria-selected`, `data-state` (`checked` or `unchecked`), `data-highlighted` and `data-disabled`.
+The list is placed like [`SelectContent`](#select).
+
+Not in this version: moving between the chips with the arrow keys (ArrowLeft at the start of the
+input to highlight the last chip). It needs the caret position in the input, which a component
+cannot read yet; use Tab to reach a chip's remove button, or Backspace. The same keyboard limits
+as `Combobox` apply: Enter in a `<form>` also submits it, as the key's default action is not
+cancelled ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
 
 ### Command
 

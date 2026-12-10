@@ -91,6 +91,16 @@ input[role=combobox][data-disabled] { cursor: not-allowed; opacity: .5; }
 .ui-command-empty { padding: .6rem; text-align: center; color: #777; }
 :is(.ui-command, .ui-command-dialog) [hidden] { display: none; }
 
+/* MultiCombobox: the caller puts .ui-chips on MultiComboboxChips (the chips and the input in one box) and .ui-chip
+   on each MultiComboboxChip; the remove button is a plain <button> inside the chip. */
+.ui-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-width: 16rem; padding: .2rem; background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); cursor: text; }
+.ui-chips:focus-within { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.ui-chips[data-disabled] { cursor: not-allowed; opacity: .5; }
+.ui-chips input[role=combobox] { flex: 1; min-width: 6rem; border: 0; outline: none; }
+.ui-chip { display: inline-flex; align-items: center; gap: .2rem; padding: .1rem .2rem .1rem .5rem; background: var(--ui-selected); border-radius: calc(var(--ui-radius) - .1rem); }
+.ui-chip > button { padding: 0 .3rem; font: inherit; line-height: 1; color: inherit; background: none; border: 0; border-radius: calc(var(--ui-radius) - .2rem); cursor: pointer; }
+.ui-chip > button:hover, .ui-chip > button:focus-visible { background: var(--ui-border); }
+
 /* Tabs: selected by role and aria-selected, which the headless Tab sets. */
 [role=tablist] { display: flex; gap: .25rem; border-bottom: 1px solid var(--ui-border); }
 [role=tablist][aria-orientation=vertical] { flex-direction: column; border-bottom: 0; border-right: 1px solid var(--ui-border); }
