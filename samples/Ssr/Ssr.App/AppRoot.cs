@@ -14,11 +14,13 @@ public sealed class AppRoot : Component
             Nav(
                 NavLink("/", "active", "Home"),
                 NavLink("/counter", "active", "Counter"),
-                NavLink("/quotes", "active", "Quotes")),
+                NavLink("/quotes", "active", "Quotes"),
+                NavLink("/form", "active", "Form")),
             Main(
                 Routes(
                     () => P(Class("not-found"), "Nothing lives at ", Code(Text(() => Router.Current!.PathName)), "."),
                     Route("/", () => new HomePage().Render()),
                     Route("/counter", () => new CounterPage().Render()),
-                    Route("/quotes", () => new QuotesPage().Render()))));
+                    Route("/quotes", () => new QuotesPage().Render()),
+                    Route("/form", () => new FormPage().Render()))));
 }
