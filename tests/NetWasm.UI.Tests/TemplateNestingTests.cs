@@ -17,6 +17,11 @@ public class TemplateNestingTests
     private const int MaxTotal = TemplateParser.MaxDepth;
     private const string Q = "\"";
 
+    // A stack on which the stack checks trip for any template. At 192 KB they trip at the nesting limits only until
+    // the JIT optimizes the generator: optimized frames are small enough that the deepest allowed template fits, so
+    // whether these tests passed depended on which tests had run first. (Windows reserves stacks in 64 KB steps.)
+    private const int SmallStack = 128 * 1024;
+
     private static readonly string CodeMessage = $"nested more than {MaxCode} levels deep (counting @if, @foreach, @switch, components and <template>)";
     private static readonly string TotalMessage = $"Markup is nested more than {MaxTotal} levels deep";
 
@@ -396,7 +401,7 @@ public class TemplateNestingTests
         // The limits are sized for ordinary stacks; on a far smaller one the stack checks trip first.
         var text = Nested(kind, code ? MaxCode : MaxTotal, code);
 
-        var result = OnThread(192 * 1024, () => Compile(text));
+        var result = OnThread(SmallStack, () => Compile(text));
 
         Assert.Null(result.Source);
         Assert.Equal("NWUI002", result.Diagnostic!.Id);
@@ -419,7 +424,7 @@ public class TemplateNestingTests
             : Nested(kind, code ? MaxCode : MaxTotal, code);
         var file = OnThread(1024 * 1024, () => TemplateParser.Parse(text));
 
-        var error = OnThread(192 * 1024, () =>
+        var error = OnThread(SmallStack, () =>
         {
             try
             {
@@ -452,20 +457,20 @@ public class TemplateNestingTests
     [InlineData("div", false)]
     public void Props_type_parameters_and_events_are_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
     {
-        // Within the limits, but deeper than a 192 KB stack takes: the stack check trips, and these must not throw.
+        // Within the limits, on a stack too small for them: the stack check trips, and these must not throw.
         var text = $"@typeparam T\n@prop string Title = {Q}{Q};\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
 
         // On an ordinary stack the template parses, so both have something to report.
         Assert.NotEmpty(OnThread(1024 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
         Assert.NotNull(OnThread(1024 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
 
-        Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
-        Assert.Null(OnThread(192 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
+        Assert.Empty(OnThread(SmallStack, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.Null(OnThread(SmallStack, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
 
         // The template's events (#105) too: on an ordinary stack at least the class itself ("Deep."), on a small
         // one nothing, rather than an exception that would fail every template's output.
         Assert.NotEmpty(OnThread(1024 * 1024, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
-        Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.Empty(OnThread(SmallStack, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
     }
 
     [Fact]
