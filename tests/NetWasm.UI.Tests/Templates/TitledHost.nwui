@@ -1,0 +1,5 @@
+<div><Titled Title="@Name" Level="@(2)" /></div>
+
+@code {
+    public Signal<string> Name { get; } = new("Ada");
+}

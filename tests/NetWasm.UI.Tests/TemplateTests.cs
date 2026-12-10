@@ -906,8 +906,9 @@ public partial class TemplateTests : RendererTest
         Assert.Empty(genDiagnostics);
         Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         var source = Assert.Single(run.GetRunResult().GeneratedTrees).ToString();
-        Assert.Contains("new One(global::NetWasm.UI.Html.Inject<global::Lib.Api.IClock>()) {", source);
-        Assert.Contains("new Both {", source);
+        // The tag name is mapped to the template (#line), so compare the code without line directives and spaces.
+        Assert.Contains(Compact("new One(global::NetWasm.UI.Html.Inject<global::Lib.Api.IClock>()) {"), Compact(source));
+        Assert.Contains(Compact("new Both {"), Compact(source));
     }
 
     [Fact]
@@ -978,7 +979,7 @@ public partial class TemplateTests : RendererTest
         // What is not a plain binding or a delegated handler stays content of each row.
         Assert.Contains("global::NetWasm.UI.Html.Bind(", source);
         Assert.Contains("global::NetWasm.UI.Html.On(\"focus\", ", source);
-        Assert.Contains("new Badge {", source);
+        Assert.Contains(Compact("new Badge {"), Compact(source));
         Assert.DoesNotContain("TemplateRuntime.Each(", source);
     }
 

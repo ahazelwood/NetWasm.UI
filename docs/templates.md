@@ -86,6 +86,8 @@ using static NetWasm.UI.Html;
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
 | `@code { … }`, `@using X`, `@namespace X` | class members, usings, namespace |
 | `@prop int Level = 1;` | a reactive prop: `public Prop<int> Level { get; set; } = 1;` |
+| `@prop required string Title;` | a reactive prop the parent must set: `public required Prop<string> Title { get; set; }`; see [Required props](#required-props) |
+| `@event Action<Item> Choose;` | an event: `public Action<Item>? OnChoose { get; set; }`, which a parent sets with `@onchoose="…"`; see [Declared events](#declared-events) |
 | `@inject IWeatherApi Weather` | a field set from `Inject<IWeatherApi>()` before `OnInit`; see [Services and DI](services.md) |
 | `@* … *@`, `<!-- … -->`, `@@`, `&amp; &times; &minus; &#65;` | comments, a literal `@`, decoded entities (common named ones plus numeric; an unknown `&name;` is an error) |
 
@@ -258,7 +260,48 @@ the same:
 
 Handlers add up: if the component's template also has `@onclick` on that element, both run. The
 event is a DOM event; for a value the component computes (a selected item, a validated date),
-declare an `Action<T>` property instead (`OnSelect="@(item => …)"`).
+declare an event (below).
+
+### Declared events
+
+`@event Type Name;` declares an event the component raises: a property `OnName` of that delegate
+type. A parent's `@onname="…"` (any case) then sets the property instead of listening for a DOM
+event:
+
+```razor
+@* ColorPicker.nwui *@
+@using System
+@event Action<string> Pick;
+<div class="swatches">
+    @foreach (var color in Colors) {
+        <button style="background: @color" @onclick="() => OnPick?.Invoke(color)"></button>
+    }
+</div>
+```
+
+```razor
+<ColorPicker @onpick="c => accent.Value = c" class="compact" />
+@* the same as OnPick="@(c => accent.Value = c)"; class still goes to Attributes *@
+```
+
+- The handler must match the delegate type: `@onpick="c => …"` for an `Action<string>`.
+- `Action` needs `@using System` in a project without implicit usings.
+- A public `On…` property whose type is `Action`, `Action<…>` or `Func<…>` and that the parent can
+  set (a `set` or `init` that is public, `internal` or `protected internal`) counts as a declared
+  event too, so `@onopenchange="…"` sets `OnOpenChange`. That holds for C# components (including
+  properties inherited from a base class in the same project) and for properties in a template's
+  `@code` block.
+- A name that is a DOM event in any case is never a component event: `@onclick` on a component tag
+  stays a DOM listener (modifiers, a `DomEvent` argument, handlers that add up), even when the
+  component has an `OnClick` property. `@event Action Click;` is an error; pick another name.
+- Modifiers such as `:preventDefault` are for DOM events; on a declared event they're an error.
+- `@onfoo` on a component of this project that declares no event `foo`, where `foo` is not a DOM
+  event either, gets warning `NWUI004`: the handler would wait for a DOM event that never fires.
+  A name that can't be a C# name, such as `@onsl-change`, is taken as a custom DOM event and isn't
+  warned about.
+  Components from other assemblies aren't checked, and their `@on…` handlers stay DOM listeners.
+  To make it fail the build, add `<WarningsAsErrors>$(WarningsAsErrors);NWUI004</WarningsAsErrors>`
+  to the project (or `<NoWarn>` to silence it).
 
 ### Forwarding
 
@@ -510,6 +553,12 @@ whether it is one:
   handlers and `@attributes`, which go to the component's `Attributes`.
 - In C#: `DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))`.
 
+## Required props
+
+A prop the parent must give: `@prop required string Title;`, or C#'s `required` on a property
+(`public required int Level { get; set; }`). Tags compile to object initializers, so a tag that
+leaves it out fails with C#'s `CS9035`, pointing at the tag. A required `@prop` has no default.
+
 ## Errors
 
 Template errors are reported with the position in the `.nwui` file:
@@ -519,6 +568,7 @@ Template errors are reported with the position in the `.nwui` file:
 | `NWUI001` | syntax error |
 | `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
 | `NWUI003` | unsupported construct |
+| `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event |
 
 User C# is emitted under `#line`, so C# errors also point at the template, for example
 `CounterView.nwui(3,69): error CS0103`.
