@@ -100,6 +100,49 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void Written_ids_in_switch_cases_become_field_ids_while_their_case_is_shown()
+    {
+        var view = new SwitchBinds();
+        using var r = TestRenderer.Render(view);
+
+        // A field case: the written id is the field's, the label after the input gets it, and the value binds.
+        Assert.Equal("name", view.Name.Id);
+        Assert.Equal("name", r.Find("label.lf").GetAttribute("for"));
+        r.Input(r.Find("#name"), "Ada");
+        Assert.Equal("Ada", view.Name.Value);
+
+        // A signal case: the old input is gone, the new one binds both ways.
+        view.Mode.Value = "signal";
+        Assert.Empty(r.FindAll("#name"));
+        r.Input(r.Find("#text"), "typed");
+        Assert.Equal("typed", view.Text.Value);
+        view.Text.Value = "outside";
+        Assert.Equal("outside", r.Find("#text").Value);
+
+        // Another case writes the same id on another field: that field takes it.
+        view.Mode.Value = "same";
+        Assert.Equal("name", view.Other.Id);
+        Assert.Single(r.FindAll("#name"));
+        r.Input(r.Find("#name"), "Grace");
+        Assert.Equal("Grace", view.Other.Value);
+        Assert.Equal("Ada", view.Name.Value);
+
+        // Rows of a @foreach in a case keep their own ids.
+        view.Mode.Value = "rows";
+        var rows = r.FindAll("li input");
+        Assert.Equal(2, rows.Count);
+        Assert.NotEqual(rows[0].GetAttribute("id"), rows[1].GetAttribute("id"));
+        Assert.Empty(r.FindAll("#row"));
+        r.Input(rows[1], "second");
+        Assert.Equal("second", view.Rows[1].Value);
+
+        // Back to the field case: the input is built again with the field's value and id.
+        view.Mode.Value = "field";
+        Assert.Equal("Ada", r.Find("#name").Value);
+        Assert.Equal("name", r.Find("label.lf").GetAttribute("for"));
+    }
+
+    [Fact]
     public void The_written_id_replaces_one_set_in_OnInit()
     {
         var view = new FieldIds();

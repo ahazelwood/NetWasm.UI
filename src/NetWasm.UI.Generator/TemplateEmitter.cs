@@ -859,13 +859,15 @@ internal sealed class TemplateEmitter
     /// <summary>
     /// A written id on a bound input becomes its field's id, so two such inputs that can be on the page together can't
     /// share one: both fields, and their labels, would get it. Two inputs are apart only in different branches of one
-    /// <c>@if</c>/<c>else</c> chain; separate <c>@if</c> blocks can both be true. Inside <c>@foreach</c> the fields keep
-    /// generated ids, so rows are left out. Reported at the second input's <c>id</c>.
+    /// <c>@if</c>/<c>else</c> chain or different cases of one <c>@switch</c>; separate <c>@if</c> blocks can both be
+    /// true. Inside <c>@foreach</c> the fields keep generated ids, so rows are left out. Reported at the second input's
+    /// <c>id</c>.
     /// </summary>
     private void CheckFieldIds(TNode root)
     {
-        var seen = new Dictionary<string, List<(TIf If, int Branch)[]>>(System.StringComparer.Ordinal);
-        var path = new List<(TIf If, int Branch)>();
+        // A branch is the index of an @if branch or a @switch case in its chain (TIf or TSwitch).
+        var seen = new Dictionary<string, List<(TNode Chain, int Branch)[]>>(System.StringComparer.Ordinal);
+        var path = new List<(TNode Chain, int Branch)>();
         Visit(root);
 
         void Visit(TNode node)
@@ -878,7 +880,7 @@ internal sealed class TemplateEmitter
                     {
                         if (!seen.TryGetValue(id, out var others))
                         {
-                            seen[id] = others = new List<(TIf If, int Branch)[]>();
+                            seen[id] = others = new List<(TNode Chain, int Branch)[]>();
                         }
 
                         foreach (var other in others)
@@ -914,6 +916,20 @@ internal sealed class TemplateEmitter
 
                     break;
 
+                case TSwitch cases:
+                    for (var i = 0; i < cases.Cases.Count; i++)
+                    {
+                        path.Add((cases, i));
+                        foreach (var child in cases.Cases[i].Body)
+                        {
+                            Visit(child);
+                        }
+
+                        path.RemoveAt(path.Count - 1);
+                    }
+
+                    break;
+
                 case TRender { Fallback: { } fallback }:
                     // Shown when the slot renders nothing, next to everything else in the template.
                     foreach (var child in fallback)
@@ -925,13 +941,13 @@ internal sealed class TemplateEmitter
             }
         }
 
-        static bool Apart(List<(TIf If, int Branch)> a, (TIf If, int Branch)[] b)
+        static bool Apart(List<(TNode Chain, int Branch)> a, (TNode Chain, int Branch)[] b)
         {
             foreach (var x in a)
             {
                 foreach (var y in b)
                 {
-                    if (ReferenceEquals(x.If, y.If) && x.Branch != y.Branch)
+                    if (ReferenceEquals(x.Chain, y.Chain) && x.Branch != y.Branch)
                     {
                         return true;
                     }

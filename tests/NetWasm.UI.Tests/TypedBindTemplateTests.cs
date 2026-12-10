@@ -559,6 +559,10 @@ public class TypedBindTemplateTests : RendererTest
     // A slot's fallback content shows next to the rest of the template.
     [InlineData("<div><input id=\"email\" @bind=\"Email\" />@render(Header) {<p><input id=\"email\" @bind=\"Other\" /></p>}</div>")]
     [InlineData("<div>@render(Header) {<input id=\"email\" @bind=\"Email\" />}@render(Footer) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    // A @switch case is built next to the rest of the template, and next to the cases of another @switch.
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" />@switch (M) { case 1: <input id=\"email\" @bind=\"Other\" /> }</div>")]
+    [InlineData("<div>@switch (M) { case 1: <input id=\"email\" @bind=\"Email\" /> }@switch (N) { case 1: <input id=\"email\" @bind=\"Other\" /> }</div>")]
+    [InlineData("<div>@switch (M) { case 1: <p><input id=\"email\" @bind=\"Email\" />@if (A) {<input id=\"email\" @bind=\"Other\" />}</p> }</div>")]
     public void One_written_id_on_two_bound_inputs_that_can_be_on_the_page_together_is_an_error(string markup)
     {
         var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
@@ -571,7 +575,7 @@ public class TypedBindTemplateTests : RendererTest
         Assert.Null(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\").Diagnostic);
     }
 
-    // The two are in different branches of one @if/else chain, the ids differ, only one input is bound, or the other
+    // The two are in different branches of one @if/else chain or cases of one @switch, the ids differ, only one input is bound, or the other
     // is in @foreach rows, whose fields keep generated ids: no error.
     [Theory]
     [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</div>")]
@@ -580,6 +584,9 @@ public class TypedBindTemplateTests : RendererTest
     [InlineData("<div>@if (A) {<p><input id=\"email\" @bind=\"Email\" /></p>} else {<p>@if (B) {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
     [InlineData("<div><input id=\"email\" @bind=\"Email\" /><input id=\"Email\" @bind=\"Other\" /></div>")]
     [InlineData("<div><input id=\"email\" @bind=\"Email\" /><input id=\"email\" /></div>")]
+    [InlineData("<div>@switch (M) { case 1: <input id=\"email\" @bind=\"Email\" /> case 2: case 3: <p><input id=\"email\" @bind=\"Other\" /></p> }</div>")]
+    [InlineData("<div>@switch (M) { case 1: <p>x</p> default: <p>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</p> }</div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<p>@switch (M) { case 1: <input id=\"email\" @bind=\"Other\" /> }</p>}</div>")]
     [InlineData("<div><input id=\"email\" @bind=\"Email\" /><ul>@foreach (var f in Fields) {<li><input id=\"email\" @bind=\"f\" /></li>}</ul></div>")]
     public void One_written_id_that_is_not_on_two_bound_inputs_built_together_compiles(string markup)
     {

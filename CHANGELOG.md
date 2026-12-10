@@ -131,7 +131,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   `aria-describedby` use it. It replaces an id set on the field in `OnInit`. Inside `@foreach` the
   field keeps the id it generates, so rows don't share one; an id written in a component's template
   must be unique on the page, so use such a component once or leave the id out. Two bound inputs
-  that can be on the page together with the same written id are an error (NWUI002). Without the
+  that can be on the page together with the same written id are an error (NWUI002); inputs in
+  different branches of one `@if`/`else` or cases of one `@switch` can share one. Without the
   property, the field's id is generated as before. See [Forms](docs/forms.md).
 
 ### Changed
