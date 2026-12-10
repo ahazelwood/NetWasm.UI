@@ -53,8 +53,8 @@ against `FakeDomHost`, an in-memory decoder of the same protocol.
   down Check without running anything. Before a computation runs it refreshes its sources in
   order; it re-runs only if one of them changed, otherwise it goes back to Clean. A `Computed<T>`
   recomputes on read and only propagates if its value changed. A `Selector` is told the same way
-  but reads its source in the flush, before the next effect runs (or earlier if `Is` is asked
-  meanwhile), so every observer of a shared `Computed` is marked before the selector pulls it.
+  but reads its source in the flush, before the next effect runs (or earlier if `Is` or a
+  `Computed` is read meanwhile), so every observer of a shared `Computed` is marked before the selector pulls it.
 - `Effect` re-runs are queued on the `Scheduler`. At batch depth 0 the queue is flushed and the
   `Renderer` ships one batch to the host; `OnMount` callbacks run after that, in their own batch.
 - A `Scope` owns disposables (effects, nested scopes, components). Scopes form a tree that

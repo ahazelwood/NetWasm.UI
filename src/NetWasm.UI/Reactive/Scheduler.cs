@@ -44,20 +44,35 @@ public static class Scheduler
     // Computations (selectors) that settle before the next effect runs: they read their sources only once every
     // observer of those sources has been marked, and the effects they mark then join the queue.
     private static Computation?[] first = new Computation?[4];
-    private static int firstCount;
+    // Read by Computed: a cached value may depend on a selector key that is about to change.
+    internal static int FirstCount;
 
     internal static void EnqueueFirst(Computation computation)
     {
-        if (firstCount == first.Length)
+        if (FirstCount == first.Length)
         {
-            Array.Resize(ref first, firstCount * 2);
+            Array.Resize(ref first, FirstCount * 2);
         }
 
-        first[firstCount++] = computation;
+        first[FirstCount++] = computation;
     }
 
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
     internal static void AfterFlush(Action action) => afterFlush.Enqueue(action);
+
+    /// <summary>
+    /// Settles the computations queued with <see cref="EnqueueFirst"/>. Called only once the write that queued them
+    /// has marked all its observers: before an effect runs, and when a <see cref="Computed{T}"/> is read.
+    /// </summary>
+    internal static void SettleFirst()
+    {
+        while (FirstCount > 0)
+        {
+            var computation = first[--FirstCount]!;
+            first[FirstCount] = null;
+            computation.Settle();
+        }
+    }
 
     public static void Batch(Action action)
     {
@@ -127,18 +142,16 @@ public static class Scheduler
             do
             {
                 flushRequested = false;
-                while (firstCount > 0 || queue.Count > 0)
+                while (FirstCount > 0 || queue.Count > 0)
                 {
                     if (++guard > 100_000)
                     {
                         throw new InvalidOperationException("Reactive update cycle detected.");
                     }
 
-                    if (firstCount > 0)
+                    if (FirstCount > 0)
                     {
-                        var computation = first[--firstCount]!;
-                        first[firstCount] = null;
-                        computation.Settle();
+                        SettleFirst();
                     }
                     else
                     {
@@ -156,7 +169,7 @@ public static class Scheduler
                     throw new InvalidOperationException("Reactive update cycle detected.");
                 }
             }
-            while (flushRequested || firstCount > 0 || queue.Count > 0);
+            while (flushRequested || FirstCount > 0 || queue.Count > 0);
         }
         finally
         {
@@ -222,7 +235,7 @@ public static class Scheduler
     {
         queue.Clear();
         Array.Clear(first, 0, first.Length);
-        firstCount = 0;
+        FirstCount = 0;
         afterFlush.Clear();
         depth = 0;
         flushDepth = 0;

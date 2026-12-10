@@ -272,6 +272,26 @@ public class PerformanceSemanticsTests : RendererTest
     }
 
     [Fact]
+    public void Computed_over_a_selector_is_current_when_read_in_the_batch_that_moved_the_selection()
+    {
+        var sel = new Signal<int>(1);
+        var isSel = new Selector<int>(sel);
+        var rowClass = new Computed<string>(() => isSel.Is(2) ? "on" : "off");
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add(rowClass.Value));
+        string? inBatch = null;
+
+        Scheduler.Batch(() =>
+        {
+            sel.Value = 2;
+            inBatch = rowClass.Value;
+        });
+
+        Assert.Equal("on", inBatch);
+        Assert.Equal(new[] { "off", "on" }, seen);
+    }
+
+    [Fact]
     public void Selector_answers_with_the_new_value_right_after_a_write_in_a_batch()
     {
         var source = new Signal<int>(1);
