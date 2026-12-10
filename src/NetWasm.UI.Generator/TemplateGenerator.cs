@@ -111,10 +111,10 @@ internal static class TemplateCompiler
                 reactive.Add(p);
             }
 
-            var generics = ParseConstructors(genericComponents) ?? new Dictionary<string, string[]>(System.StringComparer.Ordinal);
-            if (GenericOf(file, className) is { } own)
+            var generics = GenericComponent.ParseAll(genericComponents);
+            if (file.TypeParams.Count > 0)
             {
-                generics[className] = own.Substring(className.Length + 1).Split('\t');
+                generics[className] = GenericComponent.FromTemplate(file, className);
             }
 
             var events = new HashSet<string>(
@@ -361,7 +361,10 @@ internal static class TemplateCompiler
         return b.ToString();
     }
 
-    /// <summary>For a generic component class: its simple name, then its type parameter names, separated by tabs.</summary>
+    /// <summary>
+    /// For a generic component class: its simple name and type parameter names, separated by tabs, followed by what
+    /// a tag needs to infer them (see <see cref="GenericComponent"/>).
+    /// </summary>
     public static string? GenericComponentOf(INamedTypeSymbol? type)
     {
         if (type is null || type.IsAbstract || type.IsStatic || type.TypeParameters.Length == 0 || !MayBeComponent(type))
@@ -369,13 +372,7 @@ internal static class TemplateCompiler
             return null;
         }
 
-        var b = new StringBuilder(type.Name);
-        foreach (var t in type.TypeParameters)
-        {
-            b.Append('\t').Append(t.Name);
-        }
-
-        return b.ToString();
+        return GenericComponent.FromSymbol(type).Serialize();
     }
 
     /// <summary>The same for a template with <c>@typeparam</c>; null when it has none or doesn't parse.</summary>
@@ -383,29 +380,14 @@ internal static class TemplateCompiler
     {
         try
         {
-            return GenericOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
+            var file = TemplateParser.Parse(text);
+            return file.TypeParams.Count == 0 ? null : GenericComponent.FromTemplate(file, SafeIdentifier(FileStem(path))).Serialize();
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
             // Compile reports the error for this file.
             return null;
         }
-    }
-
-    private static string? GenericOf(TemplateFile file, string className)
-    {
-        if (file.TypeParams.Count == 0)
-        {
-            return null;
-        }
-
-        var b = new StringBuilder(className);
-        foreach (var (name, _) in file.TypeParams)
-        {
-            b.Append('\t').Append(name.Code);
-        }
-
-        return b.ToString();
     }
 
     /// <summary>

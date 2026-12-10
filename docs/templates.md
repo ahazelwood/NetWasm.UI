@@ -77,7 +77,7 @@ using static NetWasm.UI.Html;
 | `<Card>…</Card>` | `new Card { ChildContent = new Slot(() => …) }`; place it inside `Card` with `@render(ChildContent)` |
 | `<Card><template slot="Header">…</template>…</Card>` | a named slot: `Header = new Slot(() => …)`; the rest still goes to `ChildContent` |
 | `<template slot="Row" context="item">…</template>` | a slot with a parameter: `Row = new(item => …)` for a `Slot<T>` property |
-| `<ItemSelect TItem="Fruit" …>` | `new ItemSelect<Fruit> { … }`: a generic component needs each type argument as an attribute |
+| `<ItemSelect TItem="Fruit" …>`, `<ItemSelect Items="@fruits" …>` | `new ItemSelect<Fruit> { … }`: give each type argument as an attribute, or none to infer them from the other attributes; see [Type inference](#type-inference) |
 | `@typeparam TItem where TItem : notnull` | makes the template's class generic (`ItemSelect<TItem>`); repeat for more type parameters |
 | `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it |
 | `<DynamicComponent Component="@(editing ? Editor : Viewer)" class="pane" />` | `DynamicComponent(() => …, Class("pane"))`: shows the component a `Func<Component>` returns, and a new one when the factory changes; see [Dynamic components](#dynamic-components) |
@@ -419,9 +419,9 @@ Together they let a list, table or select leave the item markup to the parent:
 </ItemSelect>
 ```
 
-- **Type arguments are explicit.** Write `TItem="Fruit"` (the literal text is the C# type) for
-  each type parameter; there is no inference from the other attributes yet. Generic components
-  written in C# (`class Table<T> : Component`) work the same way.
+- **Type arguments** are given as attributes (`TItem="Fruit"`, the literal text is the C# type),
+  or left out to be inferred; see [Type inference](#type-inference). Generic components written
+  in C# (`class Table<T> : Component`) work the same way.
 - **`context="name"`** names the slot's parameter inside the `<template>`. Without `context`, the
   property must be a plain `Slot`.
 - **`@render(Option, item)`** renders the slot with an argument. In C#, use `Option?.With(item)`.
@@ -434,6 +434,41 @@ Together they let a list, table or select leave the item markup to the parent:
 
 `samples/Primitives` builds a dialog, popover, tabs, select and data table this way; see
 [Building component libraries](components.md#building-component-libraries).
+
+### Type inference
+
+A tag that gives none of the type arguments infers them from its other attributes, as C# infers
+a generic method's:
+
+```razor
+<ItemSelect Items="@fruits" @bind-Selected="picked">…</ItemSelect>   @* ItemSelect<Fruit> *@
+```
+
+- An attribute takes part when its property's type uses a type parameter (`Items` is a
+  `Signal<IReadOnlyList<TItem>>`, `Selected` a `Signal<TItem?>`), including `@bind-` and `Prop<T>`
+  props. Together they must use every type parameter, counting only what C# can infer from: a
+  lambda (`KeyOf="@(f => f.Name)"`) gives a `Func`'s return type but not its parameters (even
+  with explicit parameter types), and `@null`, `@default` or `@new(…)` give nothing. Such
+  attributes still work when another one fixes the type parameter.
+- A `Prop<T>` given a signal (`Value="@count"`, or `@bind-Value="count"`) or a template's own
+  `@prop` (`Value="@Level"`) infers `T` as its value's type, as on a tag with explicit type
+  arguments. A `Prop` of a signal type (`Prop<IReadOnlySignal<T>>`) takes the signal itself.
+- The generator calls a generic method it adds to your class, because C# infers type arguments for
+  methods but not for `new`. That method is written in your template's file, so the property
+  types must make sense there: for a C# component any type works; for a template component, only
+  types built from the type parameters, predefined types and well-known generic types (lists,
+  dictionaries, `Func`, `Action`, `Signal`, `IReadOnlySignal`, `Computed`, `Prop`, `Slot`,
+  `Field`, arrays, tuples). A property of any other type, such as `Fruit<TItem>`, needs explicit
+  type arguments.
+- The same goes for the type parameters' constraints.
+- That method also takes the tag's other attributes, events and slots, and sets them all in one
+  object initializer, as a tag with explicit type arguments does, so `required` and `init`-only
+  properties work the same. Only a property whose type can't be written in your file (above) is
+  set after the component is created, so such a property can't be `required` or `init`-only on an
+  inferred tag. `@ref` on an inferred tag isn't possible (the field needs its type).
+- Give all type arguments or none.
+- When inference isn't possible the error says why, and which attribute to add. A C# error on
+  the generated call (such as CS0411, or a broken constraint) points at the tag.
 
 ## `@switch`
 
@@ -563,7 +598,3 @@ npm test                            # grammar tests
 
 There is no IntelliSense or go-to-definition inside templates yet. C# errors show up in the build
 and point at the `.nwui` line.
-
-## Not supported yet
-
-- Type inference for generic components: pass each type argument (`TItem="Fruit"`).

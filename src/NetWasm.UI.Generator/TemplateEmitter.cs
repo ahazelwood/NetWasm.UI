@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -34,9 +35,11 @@ internal sealed class TemplateEmitter
     private readonly string path;
     private readonly ISet<string> reactiveProps;
     private readonly IReadOnlyDictionary<string, string[]>? injectedConstructors;
-    private readonly IReadOnlyDictionary<string, string[]>? genericComponents;
     private readonly ISet<string> componentEvents;
     private readonly List<TemplateException> warnings;
+    private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
+    // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
+    private readonly List<string> factories = new();
     private readonly StringBuilder sb = new();
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
@@ -112,7 +115,7 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
-    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, string[]>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings)
+    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings)
     {
         this.genericComponents = genericComponents;
         this.componentEvents = componentEvents ?? new HashSet<string>();
@@ -125,10 +128,10 @@ internal sealed class TemplateEmitter
 
     /// <param name="reactiveProps"><c>Component.Prop</c> names whose type is <c>Prop&lt;T&gt;</c>; the parent passes those as getters.</param>
     /// <param name="injectedConstructors">Component simple name to constructor parameter types; a tag fills them with <c>Inject&lt;T&gt;()</c>.</param>
-    /// <param name="genericComponents">Generic component simple name to its type parameter names; a tag gives them as <c>TItem="Type"</c>.</param>
+    /// <param name="genericComponents">Generic component simple name to its type parameters; a tag gives them as <c>TItem="Type"</c>, or leaves them to be inferred.</param>
     /// <param name="componentEvents"><c>Class.Event</c> for the events components declare, and <c>Class.</c> for every known component.</param>
     /// <param name="warnings">Receives warnings (<c>NWUI004</c>); errors are thrown.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, string[]>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null)
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings);
         return e.EmitFile(file, ns, className);
@@ -266,6 +269,10 @@ internal sealed class TemplateEmitter
         header.Append("\n    /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>\n");
         header.Append("    partial void OnInit();\n\n");
         header.Append(body);
+        foreach (var factory in factories)
+        {
+            header.Append(factory);
+        }
 
         lineHidden = true;
         foreach (var block in file.CodeBlocks)
@@ -1291,184 +1298,301 @@ internal sealed class TemplateEmitter
 
         var slots = SlotsOf(el);
         var typeArgAttrs = new List<TAttribute>();
-        var typeArgs = TypeArgumentsOf(el, typeArgAttrs);
-        var refName = RefOf(el, el.Tag + typeArgs);
+        var typeArgs = TypeArgumentsOf(el, typeArgAttrs, out var generic);
+
+        // No type arguments on a generic tag: infer them from the attributes (see BeginInferred).
+        List<InferredArg>? inferred = null;
+        if (typeArgs is null)
+        {
+            inferred = PlanInference(el, generic!, skip, slots);
+            foreach (var a in el.Attributes)
+            {
+                if (a.Name == "@ref")
+                {
+                    throw Structure($"'@ref' on <{el.Tag}> needs its type arguments, to type the field: add {TypeArgumentHint(generic!)}.", a.Start, a.Name.Length);
+                }
+            }
+        }
+
+        var refName = inferred is null ? RefOf(el, el.Tag + typeArgs) : null;
         if (refName is not null)
         {
             sb.Append('(').Append(refName).Append(" = ");
         }
 
-        // The type name maps to the tag, so a C# error about it (no such component, CS0246; a required prop left out, CS9035) points at the template rather than
-        // at the generated file. A span #line maps column 5 of the next line, after "new ", to the tag name.
-        var (tagLine, tagColumn) = lines.Position((el.Origin ?? el).TagStart);
-        sb.Append("\n#line (").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + 1).ToString(CultureInfo.InvariantCulture))
-            .Append(")-(").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + el.Tag.Length).ToString(CultureInfo.InvariantCulture))
-            .Append(") 5 \"").Append(path).Append("\"\n");
-        lineHidden = false;
-        sb.Append("new ").Append(el.Tag).Append(typeArgs);
-        var dot = el.Tag.LastIndexOf('.');
-        if (injectedConstructors is not null && injectedConstructors.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var parameters))
+        var any = false;
+
+        // The tag's other attributes and slots. An explicit tag sets them in its object initializer ("Title = …,"). An
+        // inferred tag passes them to the generated method as well, as parameters typed like their properties
+        // (GenericComponent.Settable), so that the method sets everything in one object initializer too and the tag
+        // costs what an explicit one does. Only a property whose type can't be written in this file is set after
+        // construction, in the body of the lambda that TemplateRuntime.With runs on the instance ("__nwC.Title = …;").
+        var rest = inferred is null ? null : new List<(string Prop, string Type)>();
+        var late = false;
+
+        // The property an attribute sets other than through inference, or null for one that sets none.
+        string? RestProp(TAttribute a)
         {
-            sb.Append('(');
-            for (var i = 0; i < parameters.Length; i++)
+            if (a == skip || a.Name == "@ref" || typeArgAttrs.Contains(a) || (inferred is not null && inferred.Exists(i => i.Attribute == a)))
             {
-                sb.Append(i == 0 ? string.Empty : ", ").Append("global::NetWasm.UI.Html.Inject<").Append(parameters[i]).Append(">()");
+                return null;
             }
 
-            sb.Append(')');
+            return a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? a.Name.Substring(6)
+                : a.IsDirective && a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3 && DeclaredEvent(el.Tag, EventOf(a)) is { } declared ? "On" + declared
+                : a.IsDirective || IsHtmlAttribute(a.Name) ? "Attributes"
+                : a.Name;
         }
 
-        sb.Append(" {");
-        Hidden();
-        var any = false;
-        var html = new List<TAttribute>();
-        foreach (var a in el.Attributes)
+        // Whether this pass emits the property: an explicit tag has one pass; an inferred tag passes the properties
+        // with a known type to the method first, then sets the others late.
+        bool InPass(string prop) => inferred is null || generic!.Settable.ContainsKey(prop) != late;
+
+        void Assign(Directive name)
         {
-            if (a == skip || a.Name == "@ref" || typeArgAttrs.Contains(a))
+            if (inferred is null)
             {
-                continue;
-            }
-
-            if (a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
-            {
-                // @bind-Value="signal" hands the component the signal itself, so it can read and write it.
-                var prop = a.Name.Substring(6);
-                if (prop.Length == 0 || !CSharpScanner.IsIdentStart(prop[0]) || CSharpScanner.ScanIdent(prop, 0) != prop.Length || a.Code is null)
-                {
-                    throw Parse("'@bind-' on a component needs a property name and a value, e.g. @bind-Value=\"name\".", a.Start, a.Name.Length);
-                }
-
                 sb.Append(any ? "," : string.Empty);
-                any = true;
-                User(new Directive(prop, a.Start + 6));
+                User(name);
                 sb.Append(" = ");
-                User(a.Code);
-                continue;
+            }
+            else if (!late)
+            {
+                rest!.Add((name.Code, generic!.Settable[name.Code]));
+                sb.Append(", ");
+            }
+            else
+            {
+                sb.Append(" __nwC.");
+                User(name);
+                sb.Append(" = ");
             }
 
-            if (a.IsDirective)
+            any = true;
+        }
+
+        void EndAssign()
+        {
+            if (late)
             {
-                var isHandler = a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3;
-                if (a.Name != "@attributes" && !isHandler)
+                sb.Append(';');
+            }
+        }
+
+        void EmitRest()
+        {
+            var html = new List<TAttribute>();
+            foreach (var a in el.Attributes)
+            {
+                if (RestProp(a) is not { } restProp || !InPass(restProp))
                 {
-                    throw Unsupported($"'{a.Name}' is not supported on components (supported: @attributes, @bind-<Prop>, @ref, @on<event>).", a.Start, a.Name.Length);
-                }
-
-                if (isHandler && DeclaredEvent(el.Tag, EventOf(a)) is { } declared)
-                {
-                    // '@onchoose="Pick"' on a component that declares the event Choose sets its OnChoose property.
-                    if (a.Name.IndexOf(':') >= 0)
-                    {
-                        throw Unsupported($"'{a.Name}': event modifiers apply to DOM events, and '{EventOf(a)}' is an event of <{el.Tag}>.", a.Start, a.Name.Length);
-                    }
-
-                    if (a.Code is null)
-                    {
-                        throw Parse($"'{a.Name}' needs a handler, e.g. {a.Name}=\"Pick\".", a.Start, a.Name.Length);
-                    }
-
-                    sb.Append(any ? "," : string.Empty);
-                    any = true;
-                    User(new Directive("On" + declared, a.Start));
-                    sb.Append(" = ");
-                    User(a.Code);
                     continue;
                 }
 
-                if (isHandler && a.Name.IndexOf(':') < 0)
+                if (a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
                 {
-                    WarnIfUndeclared(el, a);
+                    // @bind-Value="signal" hands the component the signal itself, so it can read and write it.
+                    var prop = a.Name.Substring(6);
+                    if (prop.Length == 0 || !CSharpScanner.IsIdentStart(prop[0]) || CSharpScanner.ScanIdent(prop, 0) != prop.Length || a.Code is null)
+                    {
+                        throw Parse("'@bind-' on a component needs a property name and a value, e.g. @bind-Value=\"name\".", a.Start, a.Name.Length);
+                    }
+
+                    Assign(new Directive(prop, a.Start + 6));
+                    User(a.Code);
+                    EndAssign();
+                    continue;
                 }
 
-                html.Add(a);
-                continue;
-            }
-
-            if (IsHtmlAttribute(a.Name))
-            {
-                html.Add(a);
-                continue;
-            }
-
-            sb.Append(any ? "," : string.Empty);
-            any = true;
-            User(new Directive(a.Name, a.Start));
-            sb.Append(" = ");
-            if (IsReactiveProp(el.Tag, a.Name))
-            {
-                EmitReactivePropValue(a);
-            }
-            else
-            {
-                EmitPropValue(a);
-            }
-        }
-
-        if (html.Count > 0)
-        {
-            sb.Append(any ? "," : string.Empty);
-            any = true;
-            sb.Append(" Attributes = new global::NetWasm.UI.Content[] { ");
-            noSep = true;
-            var handlers = new List<TAttribute>();
-            foreach (var a in html)
-            {
-                if (a.Name == "@attributes")
+                if (a.IsDirective)
                 {
-                    Sep();
-                    EmitSplatExpression(a);
+                    var isHandler = a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3;
+                    if (a.Name != "@attributes" && !isHandler)
+                    {
+                        throw Unsupported($"'{a.Name}' is not supported on components (supported: @attributes, @bind-<Prop>, @ref, @on<event>).", a.Start, a.Name.Length);
+                    }
+
+                    if (isHandler && DeclaredEvent(el.Tag, EventOf(a)) is { } declared)
+                    {
+                        // '@onchoose="Pick"' on a component that declares the event Choose sets its OnChoose property.
+                        if (a.Name.IndexOf(':') >= 0)
+                        {
+                            throw Unsupported($"'{a.Name}': event modifiers apply to DOM events, and '{EventOf(a)}' is an event of <{el.Tag}>.", a.Start, a.Name.Length);
+                        }
+
+                        if (a.Code is null)
+                        {
+                            throw Parse($"'{a.Name}' needs a handler, e.g. {a.Name}=\"Pick\".", a.Start, a.Name.Length);
+                        }
+
+                        Assign(new Directive("On" + declared, a.Start));
+                        User(a.Code);
+                        EndAssign();
+                        continue;
+                    }
+
+                    if (isHandler && a.Name.IndexOf(':') < 0)
+                    {
+                        WarnIfUndeclared(el, a);
+                    }
+
+                    html.Add(a);
+                    continue;
                 }
-                else if (a.IsDirective)
+
+                if (IsHtmlAttribute(a.Name))
                 {
-                    handlers.Add(a);
+                    html.Add(a);
+                    continue;
+                }
+
+                Assign(new Directive(a.Name, a.Start));
+                if (IsReactiveProp(el.Tag, a.Name))
+                {
+                    EmitReactivePropValue(a);
                 }
                 else
                 {
-                    Sep();
-                    EmitAttribute(a);
+                    EmitPropValue(a);
                 }
+
+                EndAssign();
             }
 
-            EmitHandlers(handlers);
-            noSep = false;
-            sb.Append(" }");
+            if (html.Count > 0)
+            {
+                if (inferred is null)
+                {
+                    sb.Append(any ? ", Attributes = new global::NetWasm.UI.Content[] { " : " Attributes = new global::NetWasm.UI.Content[] { ");
+                }
+                else if (!late)
+                {
+                    rest!.Add(("Attributes", generic!.Settable["Attributes"]));
+                    sb.Append(", new global::NetWasm.UI.Content[] { ");
+                }
+                else
+                {
+                    sb.Append(" __nwC.Attributes = new global::NetWasm.UI.Content[] { ");
+                }
+
+                any = true;
+                noSep = true;
+                var handlers = new List<TAttribute>();
+                foreach (var a in html)
+                {
+                    if (a.Name == "@attributes")
+                    {
+                        Sep();
+                        EmitSplatExpression(a);
+                    }
+                    else if (a.IsDirective)
+                    {
+                        handlers.Add(a);
+                    }
+                    else
+                    {
+                        Sep();
+                        EmitAttribute(a);
+                    }
+                }
+
+                EmitHandlers(handlers);
+                noSep = false;
+                sb.Append(late ? " };" : " }");
+            }
+
+            foreach (var (name, start, context, body) in slots)
+            {
+                if (!InPass(name))
+                {
+                    continue;
+                }
+
+                Assign(new Directive(name, start));
+                // Slot and Slot<T> each have a Content[] and a Content constructor. A plain lambda would be bound
+                // against both, and since slots nest (a slot's content holds the next component's slot), the
+                // compiler would bind the innermost one 2^depth times: about 2x compile time per nesting level.
+                // So the lambda's delegate type is always pinned to the Content[] form.
+                if (context is null)
+                {
+                    // A cast picks the constructor at any language version.
+                    sb.Append("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {");
+                }
+                else
+                {
+                    // Target-typed: the property's Slot<T> gives the lambda parameter its type, which the
+                    // emitter doesn't know, so it can't cast. An explicit return type (C# 10, like the
+                    // file-scoped namespace above) rules out the Content constructor without binding the body.
+                    sb.Append("new(global::NetWasm.UI.Content[] (");
+                    User(context);
+                    sb.Append(") => new global::NetWasm.UI.Content[] {");
+                }
+
+                for (var i = 0; i < body.Count; i++)
+                {
+                    sb.Append(i == 0 ? " " : ", ");
+                    EmitNode(body[i], nodePosition: false);
+                }
+
+                // Closes the array and the lambda; the plain form also closes the cast's parentheses.
+                sb.Append(context is null ? " }))" : " })");
+                EndAssign();
+            }
         }
 
-        foreach (var (name, start, context, body) in slots)
+        if (inferred is null)
         {
-            sb.Append(any ? "," : string.Empty);
-            any = true;
-            User(new Directive(name, start));
-            // Slot and Slot<T> each have a Content[] and a Content constructor. A plain lambda would be bound
-            // against both, and since slots nest (a slot's content holds the next component's slot), the
-            // compiler would bind the innermost one 2^depth times: about 2x compile time per nesting level.
-            // So the lambda's delegate type is always pinned to the Content[] form.
-            if (context is null)
+            // The type name maps to the tag, so a C# error about it (no such component) points at the template rather than
+            // at the generated file. A span #line maps column 5 of the next line, after "new ", to the tag name.
+            var (tagLine, tagColumn) = lines.Position((el.Origin ?? el).TagStart);
+            sb.Append("\n#line (").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + 1).ToString(CultureInfo.InvariantCulture))
+                .Append(")-(").Append((tagLine + 1).ToString(CultureInfo.InvariantCulture)).Append(',').Append((tagColumn + el.Tag.Length).ToString(CultureInfo.InvariantCulture))
+                .Append(") 5 \"").Append(path).Append("\"\n");
+            lineHidden = false;
+            sb.Append("new ").Append(el.Tag).Append(typeArgs);
+            var dot = el.Tag.LastIndexOf('.');
+            if (injectedConstructors is not null && injectedConstructors.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var parameters))
             {
-                // A cast picks the constructor at any language version.
-                sb.Append(" = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {");
-            }
-            else
-            {
-                // Target-typed: the property's Slot<T> gives the lambda parameter its type, which the
-                // emitter doesn't know, so it can't cast. An explicit return type (C# 10, like the
-                // file-scoped namespace above) rules out the Content constructor without binding the body.
-                sb.Append(" = new(global::NetWasm.UI.Content[] (");
-                User(context);
-                sb.Append(") => new global::NetWasm.UI.Content[] {");
+                sb.Append('(');
+                for (var i = 0; i < parameters.Length; i++)
+                {
+                    sb.Append(i == 0 ? string.Empty : ", ").Append("global::NetWasm.UI.Html.Inject<").Append(parameters[i]).Append(">()");
+                }
+
+                sb.Append(')');
             }
 
-            for (var i = 0; i < body.Count; i++)
+            sb.Append(" {");
+            Hidden();
+            EmitRest();
+            sb.Append(any ? " }" : "}");
+        }
+        else
+        {
+            // Anything set late (a property whose type the method can't name) needs the With lambda.
+            var hasLate = slots.Exists(slot => !generic!.Settable.ContainsKey(slot.Name));
+            foreach (var a in el.Attributes)
             {
-                sb.Append(i == 0 ? " " : ", ");
-                EmitNode(body[i], nodePosition: false);
+                hasLate |= RestProp(a) is { } p && !generic!.Settable.ContainsKey(p);
             }
 
-            // Closes the array and the lambda; the plain form also closes the cast's parentheses.
-            sb.Append(context is null ? " }))" : " })");
+            if (hasLate)
+            {
+                sb.Append(R).Append("With(");
+            }
+
+            var factory = BeginInferred(el, generic!, inferred);
+            EmitRest();
+            EndInferred(el, generic!, inferred, factory, rest!);
+            if (hasLate)
+            {
+                sb.Append(", __nwC => {");
+                late = true;
+                EmitRest();
+                sb.Append(" })");
+            }
         }
 
-        sb.Append(any ? " }" : "}");
         if (refName is not null)
         {
             sb.Append(')');
@@ -1478,6 +1602,438 @@ internal sealed class TemplateEmitter
         {
             sb.Append(".Render()");
         }
+    }
+
+    // ---- generic type inference ----
+
+    /// <summary>An attribute of an inferred tag that is passed to the generated generic method.</summary>
+    private sealed class InferredArg
+    {
+        public InferredArg(TAttribute attribute, string prop, InferableProp info, bool bind)
+        {
+            Attribute = attribute;
+            Prop = prop;
+            Info = info;
+            Bind = bind;
+        }
+
+        public TAttribute Attribute { get; }
+        public string Prop { get; }
+        public InferableProp Info { get; }
+        public bool Bind { get; }
+
+        /// <summary>
+        /// A <c>Prop&lt;X&gt;</c> given an <c>@expr</c> or <c>@bind-</c>: passed as a getter, so the method takes
+        /// <c>Func&lt;X&gt;</c>. (A literal or a bare attribute is a plain value.)
+        /// </summary>
+        public bool Getter => Info.Reactive && (Bind || (Attribute.HasValue && !IsLiteral(Attribute)));
+
+        /// <summary>
+        /// A <c>Prop&lt;X&gt;</c> given <c>@bind-</c> with an expression that has a type: passed as
+        /// <c>TemplateRuntime.BoundSignal.Of(expr)</c>, which reads the signal or <c>Prop</c> it is given, rather than
+        /// <c>Of(() =&gt; expr)</c>. Not for a <c>Prop</c> of a signal or a <c>Prop</c>, where the explicit tag keeps the value as it is.
+        /// </summary>
+        public bool BoundProp => Bind && Info.Reactive && Kind == InferenceKind.Typed && !IsSignalOrPropType(Info.Type);
+
+        /// <summary>The attribute's C# expression, or null for a literal, a bare attribute or text mixed with code.</summary>
+        public string? Code => Bind ? Attribute.Code?.Code
+            : Attribute.HasValue && Attribute.Segments.Count == 1 && Attribute.Segments[0].IsCode ? Attribute.Segments[0].Text : null;
+
+        /// <summary>What C# can learn from the argument: see <see cref="InferenceKindOf"/>.</summary>
+        public InferenceKind Kind => Code is { } code ? InferenceKindOf(code) : InferenceKind.Typed;
+    }
+
+    /// <summary>What C# method type inference can learn from an argument expression.</summary>
+    private enum InferenceKind
+    {
+        /// <summary>An expression with a type (a variable, a call, a literal): every position of the parameter type.</summary>
+        Typed,
+
+        /// <summary>An implicitly typed lambda: only a <c>Func</c>'s return type; its parameters take their types from it.</summary>
+        Lambda,
+
+        /// <summary><c>null</c>, <c>default</c> or a target-typed <c>new(…)</c>: nothing.</summary>
+        Nothing,
+    }
+
+    /// <summary>
+    /// Classifies an attribute expression for <see cref="PlanInference"/>. Text-based (the generator has no semantic
+    /// model): a lambda is <c>x =&gt;</c>, <c>(x, y) =&gt;</c>, <c>async</c>/<c>static</c> forms or <c>delegate</c>, after
+    /// outer parentheses are removed. A lambda with explicit parameter types would infer more; it's counted as a
+    /// lambda, which only errs on the side of asking for the type arguments.
+    /// </summary>
+    private static InferenceKind InferenceKindOf(string code)
+    {
+        var c = StripOuterParens(code);
+        if (c is "null" or "default" || Regex.IsMatch(c, @"^new\s*\("))
+        {
+            return InferenceKind.Nothing;
+        }
+
+        return Regex.IsMatch(c, @"^(?:(?:async|static)\s+)*(?:[A-Za-z_]\w*|\([^()]*\))\s*=>") || Regex.IsMatch(c, @"^(?:(?:async|static)\s+)*delegate\b")
+            ? InferenceKind.Lambda
+            : InferenceKind.Typed;
+    }
+
+    /// <summary>
+    /// The expression without the parentheses around all of it, and trimmed: <c>((x =&gt; x))</c> → <c>x =&gt; x</c>,
+    /// while <c>(a) + (b)</c> and <c>(x) =&gt; x</c> stay as they are. One pass pairs the parentheses first, so that
+    /// deep nesting (<c>((((…))))</c> in a long attribute) costs linear time rather than a rescan per level.
+    /// </summary>
+    internal static string StripOuterParens(string code)
+    {
+        var c = code.Trim();
+        var match = new int[c.Length];
+        var open = new Stack<int>();
+        for (var i = 0; i < c.Length; i++)
+        {
+            match[i] = -1;
+            if (c[i] == '(')
+            {
+                open.Push(i);
+            }
+            else if (c[i] == ')' && open.Count > 0)
+            {
+                match[open.Pop()] = i;
+            }
+        }
+
+        var lo = 0;
+        var hi = c.Length - 1;
+        while (lo < hi && c[lo] == '(' && match[lo] == hi)
+        {
+            lo++;
+            hi--;
+            while (lo <= hi && char.IsWhiteSpace(c[lo]))
+            {
+                lo++;
+            }
+
+            while (hi >= lo && char.IsWhiteSpace(c[hi]))
+            {
+                hi--;
+            }
+        }
+
+        return c.Substring(lo, hi - lo + 1);
+    }
+
+    /// <summary>
+    /// A <c>Prop&lt;X&gt;</c>'s <c>X</c> that is itself a signal or a <c>Prop</c> (<c>Prop&lt;IReadOnlySignal&lt;T&gt;&gt;</c>).
+    /// Text-based, so a user's own <c>IReadOnlySignal</c> type isn't recognised (its tag gets CS0411 at the tag and
+    /// needs its type arguments).
+    /// </summary>
+    private static bool IsSignalOrPropType(string type) =>
+        Regex.IsMatch(type, @"^global::NetWasm\.UI\.(?:Reactive\.(?:Signal|IReadOnlySignal|Computed)|Prop)<");
+
+    /// <summary>
+    /// The part of an inferring argument's parameter type that C# can fix type parameters from: all of it for a typed
+    /// expression, a <c>Func</c>'s return type for a lambda, and none for <c>null</c> or <c>new(…)</c>. A getter
+    /// (<c>Func&lt;X&gt;</c> wrapping the expression) learns all of <c>X</c> only when the expression has a type.
+    /// </summary>
+    private static string? InferablePart(InferredArg arg)
+    {
+        switch (arg.Kind)
+        {
+            case InferenceKind.Typed:
+                return arg.Info.Type;
+            case InferenceKind.Lambda when !arg.Getter:
+                const string Func = "global::System.Func<";
+                // A nullable Func (Func<TItem, string>? Format) infers the same: the annotation doesn't take part.
+                var type = arg.Info.Type.EndsWith("?", System.StringComparison.Ordinal) ? arg.Info.Type.Substring(0, arg.Info.Type.Length - 1) : arg.Info.Type;
+                if (!type.StartsWith(Func, System.StringComparison.Ordinal) || !type.EndsWith(">", System.StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                // The last top-level type argument: Func<TItem, string> → string.
+                var args = type.Substring(Func.Length, type.Length - Func.Length - 1);
+                var depth = 0;
+                var last = 0;
+                for (var i = 0; i < args.Length; i++)
+                {
+                    switch (args[i])
+                    {
+                        case '<' or '(' or '[':
+                            depth++;
+                            break;
+                        case '>' or ')' or ']':
+                            depth--;
+                            break;
+                        case ',' when depth == 0:
+                            last = i + 1;
+                            break;
+                    }
+                }
+
+                return args.Substring(last);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// The attributes a generic tag without type arguments infers them from: those whose property type mentions a
+    /// type parameter. Throws when they don't cover every type parameter (counting only the positions C# can infer
+    /// from: see <see cref="InferablePart"/>), when a required property isn't set when the component is created, or
+    /// when an <c>init</c>-only one is set after it: an inferred tag sets an attribute or slot after construction only
+    /// when the generated method can't name its property's type (<see cref="GenericComponent.Settable"/>).
+    /// </summary>
+    private List<InferredArg> PlanInference(TElement el, GenericComponent generic, TAttribute? skip, List<(string Name, int Start, Directive? Context, List<TNode> Body)> slots)
+    {
+        var plan = new List<InferredArg>();
+        var covered = new HashSet<string>(System.StringComparer.Ordinal);
+        string? reason = null;
+        if (!generic.CanInfer)
+        {
+            reason = "a constraint of its type parameters names a type this template can't see";
+        }
+        else
+        {
+            foreach (var a in el.Attributes)
+            {
+                if (a == skip)
+                {
+                    continue;
+                }
+
+                var bind = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal);
+                var prop = bind ? a.Name.Substring(6) : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
+                if (prop is null || !generic.Props.TryGetValue(prop, out var info) || (bind && a.Code is null))
+                {
+                    continue;
+                }
+
+                var arg = new InferredArg(a, prop, info, bind);
+                plan.Add(arg);
+
+                // Only positions C# can fix a type parameter from count: KeyOf="@(f => f.Name)" doesn't fix TItem
+                // in Func<TItem, string>, and Value="@null" fixes nothing. Such an argument still goes to the method
+                // and takes its type once another argument has fixed the type parameter.
+                if (InferablePart(arg) is { } part)
+                {
+                    foreach (var t in generic.TypeParams)
+                    {
+                        if (Regex.IsMatch(part, @"\b" + Regex.Escape(t) + @"\b"))
+                        {
+                            covered.Add(t);
+                        }
+                    }
+                }
+            }
+
+            foreach (var t in generic.TypeParams)
+            {
+                if (!covered.Contains(t))
+                {
+                    reason = generic.Props.Count == 0
+                        ? "none of its properties is known to use them"
+                        : $"no attribute here sets a property that uses '{t}' ({string.Join(", ", new SortedSet<string>(generic.Props.Keys, System.StringComparer.Ordinal))})";
+                    break;
+                }
+            }
+
+            // What the tag sets in the method's object initializer: the inferring attributes, and the other attributes and
+            // slots whose property type the method can name. The rest is set after construction (TemplateRuntime.With),
+            // which neither a required nor an init-only property allows (CS9035 or CS8852 in generated code).
+            var atCreation = new HashSet<string>(System.StringComparer.Ordinal);
+            var later = new List<string>();
+            foreach (var p in plan)
+            {
+                atCreation.Add(p.Prop);
+            }
+
+            foreach (var a in el.Attributes)
+            {
+                var name = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? a.Name.Substring(6)
+                    : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
+                if (a != skip && name is not null && !plan.Exists(p => p.Attribute == a))
+                {
+                    (generic.Settable.ContainsKey(name) ? (ICollection<string>)atCreation : later).Add(name);
+                }
+            }
+
+            foreach (var slot in slots)
+            {
+                (generic.Settable.ContainsKey(slot.Name) ? (ICollection<string>)atCreation : later).Add(slot.Name);
+            }
+
+            if (reason is null)
+            {
+                foreach (var r in new SortedSet<string>(generic.Required, System.StringComparer.Ordinal))
+                {
+                    if (!atCreation.Contains(r))
+                    {
+                        reason = $"its required property '{r}' must be set when it's created";
+                        break;
+                    }
+                }
+            }
+
+            if (reason is null)
+            {
+                foreach (var name in later)
+                {
+                    if (generic.InitOnly.Contains(name))
+                    {
+                        reason = $"its property '{name}' is init-only, and its type can't be written here, so an inferred tag sets it after it's created";
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (reason is not null)
+        {
+            throw Structure($"<{el.Tag}> is generic; give its type arguments: {TypeArgumentHint(generic)}. They can't be inferred here: {reason}.", el.Start, el.Tag.Length + 1);
+        }
+
+        return plan;
+    }
+
+    private static string TypeArgumentHint(GenericComponent generic) =>
+        string.Join(", ", System.Array.ConvertAll(generic.TypeParams, n => n + "=\"…\""));
+
+    /// <summary>
+    /// Emits <c>__nwInferN(args</c> for the inferring attributes and reserves the generic method it calls (see
+    /// <see cref="EndInferred"/>, which adds it once the tag's other attributes and slots have been passed too):
+    /// <code>
+    /// private static DataList&lt;__nwTItem&gt; __nwInfer0&lt;__nwTItem&gt;(Signal&lt;IReadOnlyList&lt;__nwTItem&gt;&gt; __nwA0, string __nwR0) where __nwTItem : notnull
+    ///     =&gt; new DataList&lt;__nwTItem&gt; { Items = __nwA0, Label = __nwR0 };
+    /// </code>
+    /// C# infers the method's type arguments from the arguments, which <c>new DataList&lt;?&gt;</c> can't. The type
+    /// parameters are renamed so that they can't clash with a generic parent's own. A <c>Prop&lt;X&gt;</c> given an
+    /// <c>@expr</c> is passed as <c>TemplateRuntime.SignalGetter.Of(() =&gt; expr)</c>, a <c>Func</c> of the
+    /// expression's type or, for a signal, of its value's type; the method wraps it in <c>new Prop&lt;X&gt;(…)</c>. A
+    /// <c>Prop&lt;X&gt;</c> given <c>@bind-</c> is passed as <c>TemplateRuntime.BoundSignal.Of(expr)</c>, a getter of the
+    /// signal's (or <c>Prop</c>'s) value, without a lambda around the expression. The method name is mapped to the tag with <c>#line</c>, so a C#
+    /// error on the call points at the template. Returns the method's index.
+    /// </summary>
+    private int BeginInferred(TElement el, GenericComponent generic, List<InferredArg> plan)
+    {
+        // Reserved now: a slot passed to this method may hold inferred tags of its own, which add theirs meanwhile.
+        var index = factories.Count;
+        factories.Add(string.Empty);
+        var name = "__nwInfer" + index.ToString(CultureInfo.InvariantCulture);
+
+        // Mapped to the tag, so that a CS0411 the checks above didn't foresee points at the template, not the .g.cs.
+        User(new Directive(name, el.Start + 1));
+        sb.Append('(');
+        for (var i = 0; i < plan.Count; i++)
+        {
+            sb.Append(i == 0 ? string.Empty : ", ");
+            var a = plan[i].Attribute;
+            if (plan[i].BoundProp)
+            {
+                // @bind-Value="count": BoundSignal.Of(count) reads the signal (or Prop) itself, as the explicit tag's
+                // conversion does, rather than through a lambda that re-reads the expression. ".Of" is mapped to the
+                // attribute: an expression that is neither gets its error there.
+                sb.Append(R).Append("BoundSignal");
+                User(new Directive("Of", a.Start), ".", string.Empty, sb);
+                sb.Append('(');
+                User(a.Code!);
+                sb.Append(')');
+            }
+            else if (plan[i].Getter && plan[i].Kind == InferenceKind.Typed && !IsSignalOrPropType(plan[i].Info.Type))
+            {
+                // SignalGetter.Of: a getter of a signal or a Prop gives Func<value type>, like new Prop<X>(() => signal)
+                // does on an explicit tag; anything else stays Func<expression type> (see TemplateRuntime.Getter).
+                // Not for a Prop<Signal<T>> (or Prop<Prop<T>>): there the explicit tag keeps the signal itself, as
+                // the plain getter below does.
+                // ".Of" is mapped to the attribute: an expression with no type (a method group) gets CS0411 on Of,
+                // which would otherwise land under #line hidden, at no useful place.
+                sb.Append(R).Append("SignalGetter");
+                User(new Directive("Of", a.Start), ".", string.Empty, sb);
+                sb.Append("(() => ");
+                if (plan[i].Bind)
+                {
+                    User(a.Code!);
+                }
+                else
+                {
+                    EmitPropValue(a);
+                }
+
+                sb.Append(')');
+            }
+            else if (plan[i].Getter)
+            {
+                // A lambda or null: no type of its own, so nothing to look through; it takes Func<X> once X is fixed.
+                // Or a Prop whose value type is itself a signal or a Prop: Func<X> matches the expression's own type.
+                sb.Append("() => ");
+                if (plan[i].Bind)
+                {
+                    User(a.Code!);
+                }
+                else
+                {
+                    EmitPropValue(a);
+                }
+            }
+            else if (plan[i].Bind)
+            {
+                User(a.Code!);
+            }
+            else
+            {
+                EmitPropValue(a);
+            }
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    /// Closes the call <see cref="BeginInferred"/> opened, after the tag's other attributes and slots were passed as
+    /// <paramref name="rest"/>, and adds the method: the inferring parameters, then one per other property.
+    /// </summary>
+    private void EndInferred(TElement el, GenericComponent generic, List<InferredArg> plan, int index, List<(string Prop, string Type)> rest)
+    {
+        string Rename(string text)
+        {
+            foreach (var t in generic.TypeParams)
+            {
+                text = Regex.Replace(text, @"\b" + Regex.Escape(t) + @"\b", "__nw" + t);
+            }
+
+            return text;
+        }
+
+        var name = "__nwInfer" + index.ToString(CultureInfo.InvariantCulture);
+        var typeArgs = "<" + string.Join(", ", System.Array.ConvertAll(generic.TypeParams, t => "__nw" + t)) + ">";
+        var f = new StringBuilder();
+        f.Append("\n    // Infers the type arguments of <").Append(el.Tag).Append("> at line ")
+            .Append((lines.Position(el.Start).Line + 1).ToString(CultureInfo.InvariantCulture)).Append(".\n");
+        f.Append("    private static ").Append(el.Tag).Append(typeArgs).Append(' ').Append(name).Append(typeArgs).Append('(');
+        for (var i = 0; i < plan.Count; i++)
+        {
+            var type = Rename(plan[i].Info.Type);
+            f.Append(i == 0 ? string.Empty : ", ")
+                .Append(plan[i].Getter ? "global::System.Func<" + type + ">" : type)
+                .Append(" __nwA").Append(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        for (var i = 0; i < rest.Count; i++)
+        {
+            f.Append(", ").Append(Rename(rest[i].Type)).Append(" __nwR").Append(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        f.Append(')').Append(Rename(generic.Constraints)).Append("\n        => new ").Append(el.Tag).Append(typeArgs).Append(" {");
+        for (var i = 0; i < plan.Count; i++)
+        {
+            var arg = "__nwA" + i.ToString(CultureInfo.InvariantCulture);
+            f.Append(i == 0 ? " " : ", ").Append(plan[i].Prop).Append(" = ")
+                .Append(plan[i].Getter ? "new global::NetWasm.UI.Prop<" + Rename(plan[i].Info.Type) + ">(" + arg + ")" : arg);
+        }
+
+        for (var i = 0; i < rest.Count; i++)
+        {
+            f.Append(", ").Append(rest[i].Prop).Append(" = __nwR").Append(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        f.Append(" };\n");
+        factories[index] = f.ToString();
+        sb.Append(')');
     }
 
     // ---- component events ----
@@ -1564,16 +2120,19 @@ internal sealed class TemplateEmitter
 
     /// <summary>
     /// <c>&lt;Name&lt;Type&gt;&gt;</c> for a generic component: its type parameters come from attributes with their names
-    /// (<c>&lt;DataTable TItem="Person"&gt;</c>), which are added to <paramref name="used"/>. Empty for other components.
+    /// (<c>&lt;DataTable TItem="Person"&gt;</c>), which are added to <paramref name="used"/>. Empty for other components,
+    /// and null for a generic one whose tag gives none of them, so that they are inferred.
     /// </summary>
-    private string TypeArgumentsOf(TElement el, List<TAttribute> used)
+    private string? TypeArgumentsOf(TElement el, List<TAttribute> used, out GenericComponent? generic)
     {
         var dot = el.Tag.LastIndexOf('.');
-        if (genericComponents is null || !genericComponents.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out var names))
+        generic = null;
+        if (genericComponents is null || !genericComponents.TryGetValue(dot < 0 ? el.Tag : el.Tag.Substring(dot + 1), out generic))
         {
             return string.Empty;
         }
 
+        var names = generic.TypeParams;
         var result = new StringBuilder("<");
         for (var i = 0; i < names.Length; i++)
         {
@@ -1588,8 +2147,12 @@ internal sealed class TemplateEmitter
 
             if (found is null)
             {
-                var all = string.Join(", ", System.Array.ConvertAll(names, n => n + "=\"…\""));
-                throw Structure($"<{el.Tag}> is generic; give its type arguments: {all}.", el.Start, el.Tag.Length + 1);
+                if (used.Count == 0 && i == 0 && !HasAnyTypeArgument(el, names))
+                {
+                    return null;
+                }
+
+                throw Structure($"<{el.Tag}> is generic; give all of its type arguments ({TypeArgumentHint(generic)}), or none to infer them.", el.Start, el.Tag.Length + 1);
             }
 
             if (!found.HasValue || found.Segments.Count != 1 || found.Segments[0].IsCode || found.Segments[0].Text.Trim().Length == 0)
@@ -1602,6 +2165,19 @@ internal sealed class TemplateEmitter
         }
 
         return result.Append('>').ToString();
+    }
+
+    private static bool HasAnyTypeArgument(TElement el, string[] names)
+    {
+        foreach (var a in el.Attributes)
+        {
+            if (System.Array.IndexOf(names, a.Name) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
