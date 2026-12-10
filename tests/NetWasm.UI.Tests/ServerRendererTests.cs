@@ -85,6 +85,22 @@ public class ServerRendererTests : IDisposable
     }
 
     [Fact]
+    public async Task Generic_tags_without_type_arguments_render_on_the_server()
+    {
+        // An inferred tag is built by a generated generic method instead of `new`. The server must render it as the
+        // client builds it, so a hydrating client adopts these nodes.
+        var result = await ServerRenderer.RenderAsync(() => new InferHost());
+
+        // The same text as the client's tests for InferHost show, so the inferred type arguments are the same.
+        Assert.Equal(
+            "<div><ul role=\"listbox\" aria-busy=\"false\">" +
+            "<li aria-selected=\"false\"><b>Ada</b></li><li aria-selected=\"true\"><b>Bo</b></li><!----></ul>" +
+            "<span class=\"pills\">1+2</span><span class=\"pills\">1,2</span><span class=\"pills\">1-2</span>" +
+            "<span class=\"chosen\">c:Int32=5</span><span class=\"chosen\">Int32=5</span></div>",
+            result.Html);
+    }
+
+    [Fact]
     public async Task OnMount_callbacks_and_timers_do_not_run_on_the_server()
     {
         var mounted = false;

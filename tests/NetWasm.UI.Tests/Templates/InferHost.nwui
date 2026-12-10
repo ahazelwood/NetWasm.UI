@@ -1,0 +1,19 @@
+@* Generic tags without type arguments: inferred from Items (a template's Signal, a C# component's Prop) and @bind-.
+   A Prop<T> given a signal (or @bind- on it) infers T as the signal's value type, not the signal's type. *@
+<div>
+    <DataList Items="@Names" @bind-Selected="Picked">
+        <template slot="Row" context="name"><b>@name</b></template>
+    </DataList>
+    <Pills Items="@Numbers.Value" Separator="+" />
+    <Pills Items="@Numbers.Value" />
+    <Pills Items="@Numbers" Separator="-" />
+    <Chosen Value="@Count" Label="c:" />
+    <Chosen @bind-Value="Count" />
+</div>
+
+@code {
+    public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "Ada", "Bo" });
+    public Signal<string?> Picked { get; } = new("Bo");
+    public Signal<IReadOnlyList<int>> Numbers { get; } = new(new[] { 1, 2 });
+    public Signal<int> Count { get; } = new(5);
+}

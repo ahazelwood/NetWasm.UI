@@ -1,0 +1,29 @@
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace NetWasm.UI.E2E;
+
+/// <summary>
+/// Generic type inference in a real browser: samples/Primitives writes <c>&lt;ItemSelect Items="@Fruits" …&gt;</c>
+/// without <c>TItem</c>, so the tag is built by a generated generic method that NetWasm compiles.
+/// </summary>
+[Collection(AppCollection.Name)]
+public sealed class TemplateInferenceTests : PageTest
+{
+    public TemplateInferenceTests(PrimitivesServerFixture app) : base(app)
+    {
+    }
+
+    [Fact]
+    public async Task An_inferred_generic_select_still_selects()
+    {
+        await Page.GotoAsync("/");
+        await Page.Locator("#app main h1").WaitForAsync();
+        await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: none");
+
+        await Page.Locator("#select-demo [aria-label='Fruit']").ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = "Banana" }).ClickAsync();
+
+        await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: Banana");
+    }
+}

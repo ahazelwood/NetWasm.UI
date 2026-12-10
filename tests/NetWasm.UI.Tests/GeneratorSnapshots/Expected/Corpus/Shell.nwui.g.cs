@@ -51,7 +51,7 @@ public partial class Shell : global::NetWasm.UI.Component
 #line 30 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"
            Dense
 #line hidden
-    { get; set; };
+    { get; set; }
 
     public global::NetWasm.UI.Prop<
 #line 31 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"

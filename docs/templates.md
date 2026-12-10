@@ -77,7 +77,7 @@ using static NetWasm.UI.Html;
 | `<Card>…</Card>` | `new Card { ChildContent = new Slot(() => …) }`; place it inside `Card` with `@render(ChildContent)` |
 | `<Card><template slot="Header">…</template>…</Card>` | a named slot: `Header = new Slot(() => …)`; the rest still goes to `ChildContent` |
 | `<template slot="Row" context="item">…</template>` | a slot with a parameter: `Row = new(item => …)` for a `Slot<T>` property |
-| `<ItemSelect TItem="Fruit" …>` | `new ItemSelect<Fruit> { … }`: a generic component needs each type argument as an attribute |
+| `<ItemSelect TItem="Fruit" …>`, `<ItemSelect Items="@fruits" …>` | `new ItemSelect<Fruit> { … }`: give each type argument as an attribute, or none to infer them from the other attributes; see [Type inference](#type-inference) |
 | `@typeparam TItem where TItem : notnull` | makes the template's class generic (`ItemSelect<TItem>`); repeat for more type parameters |
 | `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it |
 | `<DynamicComponent Component="@(editing ? Editor : Viewer)" class="pane" />` | `DynamicComponent(() => …, Class("pane"))`: shows the component a `Func<Component>` returns, and a new one when the factory changes; see [Dynamic components](#dynamic-components) |
@@ -86,6 +86,8 @@ using static NetWasm.UI.Html;
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
 | `@code { … }`, `@using X`, `@namespace X` | class members, usings, namespace |
 | `@prop int Level = 1;` | a reactive prop: `public Prop<int> Level { get; set; } = 1;` |
+| `@prop required string Title;` | a reactive prop the parent must set: `public required Prop<string> Title { get; set; }`; see [Required props](#required-props) |
+| `@event Action<Item> Choose;` | an event: `public Action<Item>? OnChoose { get; set; }`, which a parent sets with `@onchoose="…"`; see [Declared events](#declared-events) |
 | `@inject IWeatherApi Weather` | a field set from `Inject<IWeatherApi>()` before `OnInit`; see [Services and DI](services.md) |
 | `@* … *@`, `<!-- … -->`, `@@`, `&amp; &times; &minus; &#65;` | comments, a literal `@`, decoded entities (common named ones plus numeric; an unknown `&name;` is an error) |
 
@@ -258,7 +260,48 @@ the same:
 
 Handlers add up: if the component's template also has `@onclick` on that element, both run. The
 event is a DOM event; for a value the component computes (a selected item, a validated date),
-declare an `Action<T>` property instead (`OnSelect="@(item => …)"`).
+declare an event (below).
+
+### Declared events
+
+`@event Type Name;` declares an event the component raises: a property `OnName` of that delegate
+type. A parent's `@onname="…"` (any case) then sets the property instead of listening for a DOM
+event:
+
+```razor
+@* ColorPicker.nwui *@
+@using System
+@event Action<string> Pick;
+<div class="swatches">
+    @foreach (var color in Colors) {
+        <button style="background: @color" @onclick="() => OnPick?.Invoke(color)"></button>
+    }
+</div>
+```
+
+```razor
+<ColorPicker @onpick="c => accent.Value = c" class="compact" />
+@* the same as OnPick="@(c => accent.Value = c)"; class still goes to Attributes *@
+```
+
+- The handler must match the delegate type: `@onpick="c => …"` for an `Action<string>`.
+- `Action` needs `@using System` in a project without implicit usings.
+- A public `On…` property whose type is `Action`, `Action<…>` or `Func<…>` and that the parent can
+  set (a `set` or `init` that is public, `internal` or `protected internal`) counts as a declared
+  event too, so `@onopenchange="…"` sets `OnOpenChange`. That holds for C# components (including
+  properties inherited from a base class in the same project) and for properties in a template's
+  `@code` block.
+- A name that is a DOM event in any case is never a component event: `@onclick` on a component tag
+  stays a DOM listener (modifiers, a `DomEvent` argument, handlers that add up), even when the
+  component has an `OnClick` property. `@event Action Click;` is an error; pick another name.
+- Modifiers such as `:preventDefault` are for DOM events; on a declared event they're an error.
+- `@onfoo` on a component of this project that declares no event `foo`, where `foo` is not a DOM
+  event either, gets warning `NWUI004`: the handler would wait for a DOM event that never fires.
+  A name that can't be a C# name, such as `@onsl-change`, is taken as a custom DOM event and isn't
+  warned about.
+  Components from other assemblies aren't checked, and their `@on…` handlers stay DOM listeners.
+  To make it fail the build, add `<WarningsAsErrors>$(WarningsAsErrors);NWUI004</WarningsAsErrors>`
+  to the project (or `<NoWarn>` to silence it).
 
 ### Forwarding
 
@@ -376,9 +419,9 @@ Together they let a list, table or select leave the item markup to the parent:
 </ItemSelect>
 ```
 
-- **Type arguments are explicit.** Write `TItem="Fruit"` (the literal text is the C# type) for
-  each type parameter; there is no inference from the other attributes yet. Generic components
-  written in C# (`class Table<T> : Component`) work the same way.
+- **Type arguments** are given as attributes (`TItem="Fruit"`, the literal text is the C# type),
+  or left out to be inferred; see [Type inference](#type-inference). Generic components written
+  in C# (`class Table<T> : Component`) work the same way.
 - **`context="name"`** names the slot's parameter inside the `<template>`. Without `context`, the
   property must be a plain `Slot`.
 - **`@render(Option, item)`** renders the slot with an argument. In C#, use `Option?.With(item)`.
@@ -391,6 +434,41 @@ Together they let a list, table or select leave the item markup to the parent:
 
 `samples/Primitives` builds a dialog, popover, tabs, select and data table this way; see
 [Building component libraries](components.md#building-component-libraries).
+
+### Type inference
+
+A tag that gives none of the type arguments infers them from its other attributes, as C# infers
+a generic method's:
+
+```razor
+<ItemSelect Items="@fruits" @bind-Selected="picked">…</ItemSelect>   @* ItemSelect<Fruit> *@
+```
+
+- An attribute takes part when its property's type uses a type parameter (`Items` is a
+  `Signal<IReadOnlyList<TItem>>`, `Selected` a `Signal<TItem?>`), including `@bind-` and `Prop<T>`
+  props. Together they must use every type parameter, counting only what C# can infer from: a
+  lambda (`KeyOf="@(f => f.Name)"`) gives a `Func`'s return type but not its parameters (even
+  with explicit parameter types), and `@null`, `@default` or `@new(…)` give nothing. Such
+  attributes still work when another one fixes the type parameter.
+- A `Prop<T>` given a signal (`Value="@count"`, or `@bind-Value="count"`) or a template's own
+  `@prop` (`Value="@Level"`) infers `T` as its value's type, as on a tag with explicit type
+  arguments. A `Prop` of a signal type (`Prop<IReadOnlySignal<T>>`) takes the signal itself.
+- The generator calls a generic method it adds to your class, because C# infers type arguments for
+  methods but not for `new`. That method is written in your template's file, so the property
+  types must make sense there: for a C# component any type works; for a template component, only
+  types built from the type parameters, predefined types and well-known generic types (lists,
+  dictionaries, `Func`, `Action`, `Signal`, `IReadOnlySignal`, `Computed`, `Prop`, `Slot`,
+  `Field`, arrays, tuples). A property of any other type, such as `Fruit<TItem>`, needs explicit
+  type arguments.
+- The same goes for the type parameters' constraints.
+- That method also takes the tag's other attributes, events and slots, and sets them all in one
+  object initializer, as a tag with explicit type arguments does, so `required` and `init`-only
+  properties work the same. Only a property whose type can't be written in your file (above) is
+  set after the component is created, so such a property can't be `required` or `init`-only on an
+  inferred tag. `@ref` on an inferred tag isn't possible (the field needs its type).
+- Give all type arguments or none.
+- When inference isn't possible the error says why, and which attribute to add. A C# error on
+  the generated call (such as CS0411, or a broken constraint) points at the tag.
 
 ## `@switch`
 
@@ -477,6 +555,12 @@ whether it is one:
   handlers and `@attributes`, which go to the component's `Attributes`.
 - In C#: `DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))`.
 
+## Required props
+
+A prop the parent must give: `@prop required string Title;`, or C#'s `required` on a property
+(`public required int Level { get; set; }`). Tags compile to object initializers, so a tag that
+leaves it out fails with C#'s `CS9035`, pointing at the tag. A required `@prop` has no default.
+
 ## Errors
 
 Template errors are reported with the position in the `.nwui` file:
@@ -486,6 +570,7 @@ Template errors are reported with the position in the `.nwui` file:
 | `NWUI001` | syntax error |
 | `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
 | `NWUI003` | unsupported construct |
+| `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event |
 | `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
 
 User C# is emitted under `#line`, so C# errors also point at the template, for example
@@ -514,7 +599,3 @@ npm test                            # grammar tests
 
 There is no IntelliSense or go-to-definition inside templates yet. C# errors show up in the build
 and point at the `.nwui` line.
-
-## Not supported yet
-
-- Type inference for generic components: pass each type argument (`TItem="Fruit"`).

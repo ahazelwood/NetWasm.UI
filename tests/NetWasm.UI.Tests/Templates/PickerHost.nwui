@@ -1,0 +1,10 @@
+@* Uses Picker's declared events next to a DOM click on its root. *@
+<div>
+    <Picker @onpick="s => Picked.Value = s" @onCleared="() => Picked.Value = null" class="p" @onclick="() => Clicks.Value++" />
+    <Picker OnPick="@(s => Picked.Value = s + s)" id="second" />
+</div>
+
+@code {
+    public Signal<string?> Picked { get; } = new(null);
+    public Signal<int> Clicks { get; } = new(0);
+}
