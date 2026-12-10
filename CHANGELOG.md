@@ -90,6 +90,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   `foo` isn't a DOM event either. `<WarningsAsErrors>` makes it an error (#105).
 - Templates: `@prop required string Title;` emits a C# `required` property, so a tag that leaves it
   out fails with `CS9035`, reported at the tag in the `.nwui` file (#105).
+- `NWUI005` explains a capitalized tag that names no component, next to the C# error at the tag:
+  `<Div>` says to write `<div>` (`<LinearGradient>`: `<linearGradient>`), `<Navlink>` suggests
+  `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
+  already fails because C# found no type for the tag, and never when any type or alias of that name
+  exists, so a missing `@using` is still reported by C# alone.
 
 ### Changed
 

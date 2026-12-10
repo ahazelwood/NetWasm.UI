@@ -571,6 +571,7 @@ Template errors are reported with the position in the `.nwui` file:
 | `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
 | `NWUI003` | unsupported construct |
 | `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event |
+| `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
 
 User C# is emitted under `#line`, so C# errors also point at the template, for example
 `CounterView.nwui(3,69): error CS0103`.
