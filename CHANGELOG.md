@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
 ### Added
 
 - Templates:

@@ -1,2 +1,1 @@
 #nullable enable
-static Microsoft.AspNetCore.Builder.NetWasmUIWebApplicationExtensions.MapNetWasmUI(this Microsoft.AspNetCore.Builder.WebApplication! app, System.Func<NetWasm.UI.Component!>! root, string! clientPath = "client", System.Action<Microsoft.AspNetCore.Http.HttpContext!, NetWasm.UI.Server.ServerRenderOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
