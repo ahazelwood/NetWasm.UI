@@ -15,9 +15,6 @@ internal sealed class GlobalListener : IDisposable
     // The component's or row's scope this registration was added to, so disposing it early takes it out again.
     private Scope? lifetimeOwner;
 
-    // Set when the listener can outlive the scope it runs in (see Track).
-    private UI.Listener? listener;
-
     private GlobalListener()
     {
     }
@@ -39,12 +36,13 @@ internal sealed class GlobalListener : IDisposable
 
         // The handler runs in the scope it was added from (for Use, Inject and error boundaries), as for Html.After: the
         // component being built, the scope that created the running effect, or the running handler's or OnMount's scope.
-        var listener = outlives
-            ? new UI.Listener(eventName, e => { result.Track(); handler(e); }, flags)
+        UI.Listener? listener = null;
+        listener = outlives
+            ? new UI.Listener(eventName, e => { Track(listener!); handler(e); }, flags)
             : new UI.Listener(eventName, handler, flags);
-        listener.Owner = Scope.ForLookup;
+        listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
         result.handlerId = Renderer.AddGlobalListener(target, listener, flags, within?.Id ?? 0);
-        result.Own(owner, outlives ? listener : null);
+        result.Own(owner);
         return result;
     }
 
@@ -62,12 +60,13 @@ internal sealed class GlobalListener : IDisposable
 
         var result = new GlobalListener();
         var owner = result.LifetimeOwner(out var outlives);
-        var listener = new UI.Listener("resize", outlives
-            ? () => { result.Track(); handler(element.GetRect()); }
+        UI.Listener? listener = null;
+        listener = new UI.Listener("resize", outlives
+            ? () => { Track(listener!); handler(element.GetRect()); }
             : () => handler(element.GetRect()));
-        listener.Owner = Scope.ForLookup;
+        listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
         result.handlerId = Renderer.ObserveResize(element.Id, listener);
-        result.Own(owner, outlives ? listener : null);
+        result.Own(owner);
         return result;
     }
 
@@ -95,7 +94,7 @@ internal sealed class GlobalListener : IDisposable
     /// <see cref="LifetimeOwner"/>): it goes when they do. Added with none of them, the caller
     /// disposes it.
     /// </summary>
-    private void Own(Scope? owner, UI.Listener? outliving)
+    private void Own(Scope? owner)
     {
         if (owner is null)
         {
@@ -111,7 +110,6 @@ internal sealed class GlobalListener : IDisposable
         }
         else
         {
-            listener = outliving;
             lifetimeOwner = owner;
             owner.Register(this);
         }
@@ -122,12 +120,17 @@ internal sealed class GlobalListener : IDisposable
     /// button's branch hidden by that same click): once that branch is gone, the listener runs in the nearest scope
     /// still there, so <c>Use</c>, <c>Inject</c>, timers it starts and its errors go there rather than nowhere.
     /// </summary>
-    private void Track()
+    /// <remarks>
+    /// Only for a listener added from an event handler (its owner is that handler's scope, never null) and owned by a
+    /// scope above it, which is there while the listener is: <see cref="Scope.Live"/> finds that one at the latest.
+    /// </remarks>
+    private static void Track(UI.Listener listener)
     {
-        if (listener is { Owner: { IsDisposed: true } gone } l)
+        var scope = listener.Owner!;
+        if (scope.IsDisposed)
         {
-            l.Owner = gone.Live;
-            Tracker.HandlerOwner = l.Owner;
+            listener.Owner = scope.Live;
+            Tracker.HandlerOwner = listener.Owner;
         }
     }
 
@@ -143,6 +146,5 @@ internal sealed class GlobalListener : IDisposable
         // handler again and again does not grow the scope.
         lifetimeOwner?.Unregister(this);
         lifetimeOwner = null;
-        listener = null;
     }
 }
