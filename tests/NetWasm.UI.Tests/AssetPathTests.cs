@@ -127,6 +127,24 @@ public class AssetPathTests
             var generated = Read("build/MyLib.targets").Replace('\\', '/');
             Assert.Contains("AssetPath=\"theme.css\"", generated, StringComparison.Ordinal);
             Assert.Contains("<Import Project=\"$(MSBuildThisFileDirectory)MyLib.package.targets\" Condition=\"Exists('$(MSBuildThisFileDirectory)MyLib.package.targets')\" />", generated, StringComparison.Ordinal);
+
+            // NuGet imports buildTransitive/MyLib.targets: the library's targets are found from there too.
+            var consumer = Path.Combine(dir, "consumer");
+            Directory.CreateDirectory(consumer);
+            File.WriteAllText(Path.Combine(consumer, "App.csproj"), $$"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <RestoreSources>{{Path.Combine(dir, "out")}}</RestoreSources>
+                    <RestorePackagesPath>{{Path.Combine(dir, "packages")}}</RestorePackagesPath>
+                  </PropertyGroup>
+                  <ItemGroup><PackageReference Include="MyLib" Version="1.0.0" /></ItemGroup>
+                </Project>
+                """);
+            Run(consumer, "restore");
+            var values = Run(consumer, "msbuild", "-getProperty:MyLibProps", "-getProperty:MyLibTargets");
+            Assert.Contains("\"MyLibProps\": \"1\"", values, StringComparison.Ordinal);
+            Assert.Contains("\"MyLibTargets\": \"1\"", values, StringComparison.Ordinal);
         }
         finally
         {

@@ -84,7 +84,12 @@
          assets added by NwUiComputeOwnAssetsDependsOn are packed too. -->
     <PropertyGroup>
       <_NwUiAssetTargetsFile>$(IntermediateOutputPath)nwui\$(_NwUiAssetPackage).targets</_NwUiAssetTargetsFile>
-      <_NwUiOwnTargetsImport Condition="'@(_NwUiOwnPackageTargets)' != ''">;  &lt;Import Project=&quot;%24(MSBuildThisFileDirectory)$(_NwUiAssetPackage).package.targets&quot; Condition=&quot;Exists('%24(MSBuildThisFileDirectory)$(_NwUiAssetPackage).package.targets')&quot; /&gt;</_NwUiOwnTargetsImport>
+      <_NwUiOwnTargets>%24(MSBuildThisFileDirectory)$(_NwUiAssetPackage).package.targets</_NwUiOwnTargets>
+      <_NwUiOwnBuildTargets>%24(MSBuildThisFileDirectory)..\build\$(_NwUiAssetPackage).package.targets</_NwUiOwnBuildTargets>
+      <!-- NuGet imports buildTransitive\<PackageId>.targets, when there is one, instead of build\, so the generated file
+           there falls back to the library's build\ targets. They then reach apps that use the library through another
+           package, as its assets do. -->
+      <_NwUiOwnTargetsImport Condition="'@(_NwUiOwnPackageTargets)' != ''">;  &lt;Import Project=&quot;$(_NwUiOwnTargets)&quot; Condition=&quot;Exists('$(_NwUiOwnTargets)')&quot; /&gt;;  &lt;Import Project=&quot;$(_NwUiOwnBuildTargets)&quot; Condition=&quot;!Exists('$(_NwUiOwnTargets)') and Exists('$(_NwUiOwnBuildTargets)')&quot; /&gt;</_NwUiOwnTargetsImport>
     </PropertyGroup>
     <ItemGroup Condition="'@(_NwUiOwnAsset)' != ''">
       <_NwUiAssetLine Include="@(_NwUiOwnAsset->'    &lt;NwUiPackageAsset Include=&quot;%24(MSBuildThisFileDirectory)..\nwui-assets\%(AssetPath)&quot; Package=&quot;$(_NwUiAssetPackage)&quot; AssetPath=&quot;%(AssetPath)&quot; Module=&quot;%(Module)&quot; /&gt;')" />

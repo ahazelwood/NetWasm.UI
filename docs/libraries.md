@@ -192,7 +192,8 @@ The package contains `lib/netstandard2.1/MyUi.dll` and, if the library has `NwUi
 under `nwui-assets/` and a generated `build/` and `buildTransitive/MyUi.targets` that declare
 them. If the library packs its own `build/MyUi.targets` as well (for example to use the
 [template hooks](templates.md#hooks-for-packages)), it is packed as `MyUi.package.targets` and the
-generated file imports it, so both work; `build/MyUi.props` is packed as it is. `NwUi` becomes a
+generated file imports it, so both work. Like the assets, those targets then also reach apps that
+use the library through another package. `build/MyUi.props` is packed as it is. `NwUi` becomes a
 dependency of the package. An app that uses the library still references
 `NwUi.Browser` itself, which brings the template compiler and the browser renderer.
 
