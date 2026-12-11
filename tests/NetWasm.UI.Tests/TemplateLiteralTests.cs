@@ -29,6 +29,14 @@ public class TemplateLiteralTests
             protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text("r");
         }
 
+        public sealed class Editor<TValue> : NetWasm.UI.Component
+        {
+            public NetWasm.UI.Model<TValue> Value { get; set; }
+            public int Count { get; set; }
+            public Lib.Shade Shade { get; set; }
+            protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text("e");
+        }
+
         public sealed class Knobs : NetWasm.UI.Component
         {
             public int Count { get; set; }
@@ -119,6 +127,26 @@ public class TemplateLiteralTests
         Assert.Empty(r.Template);
         Assert.Empty(r.CSharp);
         Assert.Contains("2, global::Lib.Shade.Green)", r.Source);
+    }
+
+    [Fact]
+    public void A_literal_next_to_a_bind_on_a_generic_tag_with_inferred_type_arguments_takes_the_property_type()
+    {
+        // #158 passes the bound value to the inference method as a Model<T>; the literals beside it keep their types.
+        var r = Compile(
+            "<div><Editor @bind-Value=\"Person.Name\" Count=\"2\" Shade=\"Green\" /><Editor @bind-Value=\"Nick\" Count=\"3\" /></div>\n"
+            + "@code {\n"
+            + "    public sealed class Person_ { public string Name { get; set; } = \"Ada\"; }\n"
+            + "    public Person_ Person { get; } = new();\n"
+            + "    public NetWasm.UI.Reactive.Signal<string> Nick { get; } = new(\"ace\");\n"
+            + "}");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        var code = System.Text.RegularExpressions.Regex.Replace(r.Source, @"\s+", "");
+        Assert.Contains("__nwInfer0(global::NetWasm.UI.TemplateRuntime.Assign(()=>Person.Name,__nwuiValue=>Person.Name=__nwuiValue),2,global::Lib.Shade.Green)", code);
+        Assert.Contains("__nwInfer1(global::NetWasm.UI.TemplateRuntime.ModelOf(Nick),3)", code);
+        Assert.Contains("__nwInfer0<__nwTValue>(global::NetWasm.UI.Model<__nwTValue>__nwA0,int__nwR0,global::Lib.Shade__nwR1)", code);
     }
 
     [Fact]
