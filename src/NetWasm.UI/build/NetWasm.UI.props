@@ -9,6 +9,9 @@
     <!-- NetWasmUITemplateBlocks: ';'-separated tags of top-level blocks that a package owns (docs/templates.md#package-owned-blocks).
          A listed block beside the root element is left out of the component; the package reads it from the .nwui file. -->
     <CompilerVisibleProperty Include="NetWasmUITemplateBlocks" />
+    <!-- NwUiElementAttribute metadata on a .nwui item: an attribute ('name' or 'name="value"') that a package puts on
+         every element of that template (docs/templates.md#an-attribute-on-every-element). -->
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="NwUiElementAttribute" />
   </ItemGroup>
   <!-- Debug builds keep signal values across dev-server reloads (DevReload); NetWasmUIDevState=true/false overrides. -->
   <ItemGroup>

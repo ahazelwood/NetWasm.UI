@@ -1,0 +1,24 @@
+@* Snapshot corpus (hooks): NwUiElementAttribute="nw-k3x9a0qe" puts the attribute on every element: in the static
+   HTML (the root, children, blocks and rows) and on the <a> that <Link> and <NavLink> create. Components get none. *@
+<nav class="scoped" title="@Title">
+    <Link href="/home">Home</Link>
+    <NavLink href="/docs" activeClass="on">Docs</NavLink>
+    <ul>
+        @foreach (var item in Items) {
+            <li class="item" @onclick="() => Picked = item">@item</li>
+        }
+    </ul>
+    @if (Picked is not null) {
+        <p>Picked <b>@Picked</b></p>
+    }
+    <svg viewBox="0 0 2 2"><circle cx="1" cy="1" r="1" /></svg>
+    <DocsOnly Text="inside" />
+    <input disabled />
+</nav>
+
+@prop string Title = "";
+
+@code {
+    public string[] Items { get; set; } = [];
+    public string? Picked { get; set; }
+}

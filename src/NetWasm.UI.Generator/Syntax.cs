@@ -40,6 +40,93 @@ internal sealed class TemplateFile
     public List<TemplateBlock> Blocks { get; } = new();
 }
 
+/// <summary>
+/// <c>NwUiElementAttribute</c> metadata on a <c>.nwui</c> file: an attribute (<c>name</c> or <c>name="value"</c>) that a
+/// package puts on every element of that template, in its static HTML and on the elements <c>&lt;Link&gt;</c> and
+/// <c>&lt;NavLink&gt;</c> create.
+/// </summary>
+internal sealed class ElementAttribute
+{
+    private ElementAttribute(string name, string? value)
+    {
+        Name = name;
+        Value = value;
+    }
+
+    public string Name { get; }
+
+    /// <summary>The value; null for a bare attribute.</summary>
+    public string? Value { get; }
+
+    /// <summary>The attribute as it is written in the static HTML.</summary>
+    public string Html => Value is null ? Name : Name + "=\"" + Value + "\"";
+
+    /// <summary>
+    /// Reads <c>name</c>, <c>name=value</c>, <c>name="value"</c> or <c>name='value'</c>; null when
+    /// <paramref name="text"/> is null or blank (the feature is off). The name is an HTML attribute name; the value is
+    /// plain text without quotes, <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c> or line breaks, so it needs no escaping.
+    /// </summary>
+    public static ElementAttribute? Parse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var t = text!.Trim();
+        var eq = t.IndexOf('=');
+        var name = (eq < 0 ? t : t.Substring(0, eq)).Trim();
+        string? value = null;
+        if (eq >= 0)
+        {
+            value = t.Substring(eq + 1).Trim();
+            if (value.Length >= 2 && (value[0] is '"' or '\'') && value[value.Length - 1] == value[0])
+            {
+                value = value.Substring(1, value.Length - 2);
+            }
+        }
+
+        if (!IsName(name))
+        {
+            throw Invalid(text, $"'{name}' is not an attribute name");
+        }
+
+        if (value is not null)
+        {
+            foreach (var c in value)
+            {
+                if (c is '"' or '\'' or '&' or '<' or '>' || char.IsControl(c))
+                {
+                    throw Invalid(text, "the value can't contain quotes, '&', '<', '>' or line breaks");
+                }
+            }
+        }
+
+        return new ElementAttribute(name, value);
+    }
+
+    private static bool IsName(string name)
+    {
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] is '_' or ':'))
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (!(char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static TemplateException Invalid(string text, string why) =>
+        new("NWUI003", $"NwUiElementAttribute=\"{text}\" on this template is not a valid attribute: {why}. Use 'name' or 'name=\"value\"'.", 0, 0);
+}
+
 /// <summary>A top-level block owned by a package (<c>&lt;docs&gt;…&lt;/docs&gt;</c>): its tag, attributes and raw text.</summary>
 internal sealed class TemplateBlock
 {

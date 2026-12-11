@@ -126,6 +126,9 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
+    // NwUiElementAttribute: put on every element of the template; null (the default) for none.
+    private ElementAttribute? elementAttribute;
+
     private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding, ISet<string>? componentProps)
     {
         this.genericComponents = genericComponents;
@@ -145,10 +148,12 @@ internal sealed class TemplateEmitter
     /// <param name="componentEvents"><c>Class.Event</c> for the events components declare, and <c>Class.</c> for every known component.</param>
     /// <param name="warnings">Receives warnings (<c>NWUI004</c>); errors are thrown.</param>
     /// <param name="binding">Model binding settings; <see cref="BindSettings.Off"/> when <c>null</c>.</param>
+    /// <param name="elementAttribute">An attribute for every element of the template (<c>NwUiElementAttribute</c>), or null.</param>
     /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null)
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, ElementAttribute? elementAttribute = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
+        e.elementAttribute = elementAttribute;
         return e.EmitFile(file, ns, className);
     }
 
@@ -634,6 +639,11 @@ internal sealed class TemplateEmitter
         if (!isRoot && needsHole)
         {
             html.Append(" $");
+        }
+
+        if (elementAttribute is not null)
+        {
+            html.Append(' ').Append(elementAttribute.Html);
         }
 
         foreach (var a in statics)
@@ -3210,6 +3220,18 @@ internal sealed class TemplateEmitter
         }
 
         var rest = new TElement(el.Tag);
+        if (elementAttribute is not null)
+        {
+            // The <a> is built in code, not cloned from a template, so the attribute is set like a literal one.
+            var attribute = new TAttribute(elementAttribute.Name, el.Start) { HasValue = elementAttribute.Value is not null };
+            if (elementAttribute.Value is not null)
+            {
+                attribute.Segments.Add(new Segment(false, elementAttribute.Value, el.Start));
+            }
+
+            rest.Attributes.Add(attribute);
+        }
+
         foreach (var a in el.Attributes)
         {
             if (a != href && a != active && a != skip)
