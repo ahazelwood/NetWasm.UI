@@ -81,15 +81,12 @@ internal sealed class GlobalListener : IDisposable
     private Scope? LifetimeOwner(out bool outlives)
     {
         outlives = false;
-        if (Tracker.Current is Effect || Tracker.CurrentOwner is not null || Tracker.HandlerOwner is not { } handlerScope)
+        if (Tracker.Current is Effect || Tracker.CurrentOwner is not null || Scope.HandlerLifetime is not { } owner)
         {
             return null;
         }
 
-        // OnMount runs for the scope that called it, a branch's included, as part of building it: what it adds goes with
-        // that scope. An event handler's additions go with its component or row.
-        var owner = Lifecycle.Mounting == handlerScope ? handlerScope : handlerScope.LifetimeOwner;
-        outlives = owner != handlerScope && !owner.IsDisposed;
+        outlives = owner != Tracker.HandlerOwner && !owner.IsDisposed;
         return owner;
     }
 

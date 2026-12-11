@@ -364,7 +364,8 @@ public static class Html
     /// event handler; an exception goes to the nearest <c>ErrorBoundary</c>). Dispose the returned handle to cancel it,
     /// for example to restart a hover delay. Started while building a component or inside an Effect, it is cancelled
     /// when the component/branch is torn down or the effect runs again. Started from an event handler or another
-    /// timer, it is skipped if that handler's component has been removed by the time it fires.
+    /// timer, it is skipped if that handler's component (or list row) has been removed by the time it fires, not if
+    /// only the branch the handler's element is in has; started from <c>OnMount</c>, if the scope that called it has.
     /// </summary>
     public static IDisposable After(int milliseconds, Action action) => OneShotTimer.Start(milliseconds, action);
 

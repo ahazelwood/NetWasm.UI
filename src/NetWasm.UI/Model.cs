@@ -199,7 +199,8 @@ public sealed class BindOptions
 
             // As with AfterAsync: the timer is referenced only when an app sets Debounce, so the timer code isn't
             // in apps that bind without it.
-            Delay = value > 0 ? Html.After : null;
+            // A pending write belongs to its element: it is not made once the input is gone.
+            Delay = value > 0 ? OneShotTimer.ForElement : null;
         }
     }
 

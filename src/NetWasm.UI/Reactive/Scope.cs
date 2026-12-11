@@ -85,6 +85,21 @@ public sealed class Scope : IDisposable
         }
     }
 
+    /// <summary>
+    /// What ends work that the running code starts and no build or effect run owns (a timer, a channel subscription, a
+    /// document listener): from an event handler, or a timer or channel callback, the component or list row of its
+    /// scope (<see cref="LifetimeOwner"/>), so the work outlives a branch the handler hides; from <c>OnMount</c>, the
+    /// scope that called it, as when building. Null outside all of these. Callers check for a build or effect first.
+    /// </summary>
+    internal static Scope? HandlerLifetime
+    {
+        get
+        {
+            var handler = Tracker.HandlerOwner;
+            return handler is null || Lifecycle.Mounting == handler ? handler : handler.LifetimeOwner;
+        }
+    }
+
     /// <summary>This scope, or its nearest ancestor that is not disposed (null if none).</summary>
     internal Scope? Live
     {

@@ -30,16 +30,26 @@ internal static class Timers
 /// <summary>A one-shot timer. Created by <c>Html.After</c>.</summary>
 internal sealed class OneShotTimer : IDisposable
 {
+    // The scope the callback runs in, and the one whose disposal skips it (see Start).
     private readonly Scope? owner;
+    private readonly Scope? lifetime;
     private Action? action;
 
-    private OneShotTimer(Action action, Scope? owner)
+    private OneShotTimer(Action action, Scope? owner, Scope? lifetime)
     {
         this.action = action;
         this.owner = owner;
+        this.lifetime = lifetime;
     }
 
-    internal static OneShotTimer Start(int milliseconds, Action action)
+    /// <summary>
+    /// As <c>Html.After</c>, but started from an event handler it is skipped once that handler's own scope is gone,
+    /// with the element the handler is on, rather than when its component is: a debounced <c>@bind</c> write still
+    /// waiting when its input goes away is not made.
+    /// </summary>
+    internal static IDisposable ForElement(int milliseconds, Action action) => Start(milliseconds, action, element: true);
+
+    internal static OneShotTimer Start(int milliseconds, Action action, bool element = false)
     {
         if (action is null)
         {
@@ -52,10 +62,13 @@ internal sealed class OneShotTimer : IDisposable
         }
 
         // While building or in an effect, the scope or effect run cancels it. From an event handler or another timer
-        // callback, it is skipped when that handler's scope is gone by the time it fires.
+        // callback, it is skipped when that handler's component or row is gone by the time it fires, not when the branch
+        // the handler's element is in is (a button that hides itself and starts a timer), see Scope.HandlerLifetime.
         var effect = Tracker.Current as Effect;
-        var timer = new OneShotTimer(action, Tracker.CurrentOwner ?? effect?.Owner ?? Tracker.HandlerOwner);
-        if (effect is not null || Tracker.CurrentOwner is not null)
+        var owner = Tracker.CurrentOwner ?? effect?.Owner ?? Tracker.HandlerOwner;
+        var owned = effect is not null || Tracker.CurrentOwner is not null;
+        var timer = new OneShotTimer(action, owner, owned || element ? owner : Scope.HandlerLifetime);
+        if (owned)
         {
             Lifecycle.OnCleanup(timer.Dispose);
         }
@@ -71,9 +84,10 @@ internal sealed class OneShotTimer : IDisposable
     {
         var a = action;
         action = null;
-        if (a is not null && owner is not { IsDisposed: true })
+        if (a is not null && lifetime is not { IsDisposed: true })
         {
-            Timers.Fire(a, owner);
+            // Its branch may be gone: it runs in the nearest scope still there, for Use, Inject and error boundaries.
+            Timers.Fire(a, owner is { IsDisposed: true } gone ? gone.Live : owner);
         }
     }
 }

@@ -47,6 +47,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   with the component or branch that called it. One added in `OnMount` stayed after its component was
   gone, although the docs said it was removed with it, and one added from an event handler had to be
   disposed by hand. Disposing it sooner still removes it at once.
+- A timer (`After`) or channel subscription (`EventChannel.Subscribe`) started from an event handler
+  is now skipped or ended when that handler's component, or `@foreach` row, goes, as the docs said,
+  rather than with the `@if` branch the handler's element is in: a handler that hid its own branch
+  lost them at once. Once that branch is gone, they run in the component, for `Use`, `Inject` and
+  error boundaries. One started from `OnMount` goes with the component or branch that called it. A
+  debounced `@bind` write still waiting when its input goes away is still not made.
 
 ## [0.21.0] - 2026-12-11
 
