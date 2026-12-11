@@ -604,7 +604,8 @@ A package lists the tags it owns in `NetWasmUITemplateBlocks`, adding to what is
 
 A listed block beside the root element is left out of the component: it isn't rendered, and its
 content is raw text up to `</docs>`, not template code. The package reads it from the `.nwui` file.
-Tags are case-sensitive. Only top-level elements are blocks; a `<docs>` inside the root is an
+Tags ignore case, as in HTML: listing `style` takes `<style>`, `<STYLE>` and `<Style>`, closed by
+`</style>` in any case. Only top-level elements are blocks; a `<docs>` inside the root is an
 ordinary element. A template that is only a listed block compiles as before, with the block as its
 root. A tag that no package lists is the usual `NWUI002` (more than one root node).
 

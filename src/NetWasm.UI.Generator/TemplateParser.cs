@@ -94,7 +94,8 @@ internal sealed class TemplateParser
     }
 
     /// <summary>
-    /// The tag names of <c>NetWasmUITemplateBlocks</c> (case-sensitive), separated by <c>;</c>, <c>,</c> or whitespace: the
+    /// The tag names of <c>NetWasmUITemplateBlocks</c>, matched ignoring case as in HTML (<c>style</c> lists
+    /// <c>&lt;style&gt;</c>, <c>&lt;STYLE&gt;</c> and <c>&lt;Style&gt;</c>), separated by <c>;</c>, <c>,</c> or whitespace: the
     /// build passes the list with <c>,</c>, since <c>;</c> starts a comment in the <c>.editorconfig</c> the compiler reads
     /// it from. Null when there are none.
     /// </summary>
@@ -105,7 +106,7 @@ internal sealed class TemplateParser
             return null;
         }
 
-        var tags = new HashSet<string>(System.StringComparer.Ordinal);
+        var tags = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
         foreach (var part in blocks!.Split(new[] { ';', ',', ' ', '\t', '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries))
         {
             var tag = part.Trim();
@@ -1473,7 +1474,7 @@ internal sealed class TemplateParser
 
     /// <summary>
     /// A top-level <c>&lt;tag …&gt;…&lt;/tag&gt;</c> (or <c>&lt;tag … /&gt;</c>) whose tag a package listed. Its content is
-    /// raw text up to the first <c>&lt;/tag</c>, as for <c>&lt;style&gt;</c> in HTML, so <c>@</c> and <c>{</c> in it are
+    /// raw text up to the first <c>&lt;/tag</c> in any case, as for <c>&lt;style&gt;</c> in HTML, so <c>@</c> and <c>{</c> in it are
     /// not template code. Attributes are names with optional quoted or unquoted literal values.
     /// </summary>
     private TemplateBlock ParseBlock(string tag)
@@ -1551,11 +1552,11 @@ internal sealed class TemplateParser
 
         var contentStart = pos;
         var closing = "</" + tag;
-        var close = s.IndexOf(closing, pos, System.StringComparison.Ordinal);
+        var close = s.IndexOf(closing, pos, System.StringComparison.OrdinalIgnoreCase);
         while (close >= 0 && ScanTagName(close + 2) != close + closing.Length)
         {
             // '</docs-extra' doesn't close <docs>.
-            close = s.IndexOf(closing, close + 1, System.StringComparison.Ordinal);
+            close = s.IndexOf(closing, close + 1, System.StringComparison.OrdinalIgnoreCase);
         }
 
         if (close < 0)

@@ -18,7 +18,7 @@ public class TemplateBlockTests
     [InlineData("")]
     [InlineData(" ; ")]
     [InlineData("i18n")]
-    [InlineData("Docs")]
+    [InlineData("doc")]
     public void A_block_whose_tag_is_not_listed_is_NWUI002(string? blocks)
     {
         var result = Compile(Root + "\n<docs>Shows a title.</docs>\n", blocks);
@@ -58,6 +58,22 @@ public class TemplateBlockTests
         Assert.Equal(string.Empty, file.Blocks[2].Content);
         Assert.Equal(text.Length, file.Blocks[2].End);
         Assert.Null(Compile(text, "docs;i18n").Diagnostic);
+    }
+
+    [Theory]
+    [InlineData("style", "<style>.a { }</style>")]
+    [InlineData("style", "<STYLE>.a { }</STYLE>")]
+    [InlineData("style", "<Style>.a { }</Style>")]
+    [InlineData("style", "<Style>.a { }</style>")]
+    [InlineData("Style", "<style>.a { }</STYLE >")]
+    [InlineData("STYLE", "<sTyLe media=\"print\">.a { }</StYlE>")]
+    public void Block_tags_ignore_case_as_in_HTML(string blocks, string block)
+    {
+        var file = TemplateParser.Parse(Root + block, blocks);
+
+        Assert.Equal(".a { }", Assert.Single(file.Blocks).Content);
+        Assert.Equal(block.Substring(1, 5), file.Blocks[0].Tag); // as written in the template
+        Assert.Equal(Compile(Root).Source, Compile(Root + block, blocks).Source);
     }
 
     [Fact]
