@@ -179,7 +179,7 @@ public readonly struct DomEvent
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
         var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0;
         var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
-            + (extended ? 4 * 4 + stateBytes.Length + pointerBytes.Length : 0)];
+            + (extended ? 4 * 3 + stateBytes.Length + (pointerBytes.Length != 0 ? 4 + pointerBytes.Length : 0) : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -199,8 +199,13 @@ public readonly struct DomEvent
             WriteInt(bytes, ref pos, stateBytes.Length);
             Array.Copy(stateBytes, 0, bytes, pos, stateBytes.Length);
             pos += stateBytes.Length;
-            WriteInt(bytes, ref pos, pointerBytes.Length);
-            Array.Copy(pointerBytes, 0, bytes, pos, pointerBytes.Length);
+
+            // Like the browser host: pointerType only when set; Decode reads it only when bytes remain.
+            if (pointerBytes.Length != 0)
+            {
+                WriteInt(bytes, ref pos, pointerBytes.Length);
+                Array.Copy(pointerBytes, 0, bytes, pos, pointerBytes.Length);
+            }
         }
 
         return bytes;

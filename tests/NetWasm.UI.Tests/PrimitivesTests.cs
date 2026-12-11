@@ -264,9 +264,10 @@ public class PrimitivesTests : RendererTest
         Assert.Equal("touch", d.PointerType);
         Assert.Equal(0, d.TargetId);
 
-        // A payload from before PointerType ends right after newState.
-        var full = new DomEvent("toggle") { NewState = "open" }.Encode();
-        var old = DomEvent.Decode("toggle", full.AsSpan(0, full.Length - 4).ToArray());
+        // Without a pointer type the payload ends right after newState (no empty length), as from older hosts.
+        var toggle = new DomEvent("toggle") { NewState = "open" }.Encode();
+        Assert.Equal(1 + 12 + 4 + 4 + 12 + 4, toggle.Length);
+        var old = DomEvent.Decode("toggle", toggle);
         Assert.Equal("open", old.NewState);
         Assert.Equal("", old.PointerType);
         Assert.Equal("", default(DomEvent).PointerType);
