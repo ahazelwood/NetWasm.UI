@@ -37,6 +37,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   written. Templates and libraries are read for them only while some template uses `@bind-`,
   and libraries again only when the project's references change; the project's C# components
   are read a class at a time, as their events are, so an edit elsewhere doesn't rebuild the set.
+- `RouteOutlet`, a public abstract class with the page lifecycle behind `Routes`: `GetRoutes`,
+  `Match`, `BuildPage`, `InsertPage` and `RemovePage` can be overridden, and `ShownRoute`,
+  `ShownParams`, `Page` and `Outer` tell what an outlet shows and where it's nested. `Routes`
+  now derives from it; it is still a sealed `Fragment`. An outlet, `Routes` included, is shown in
+  one place at a time: showing the same one in a second place while the first is still there
+  throws, and once the first place is gone it can be shown again and builds its page afresh. See
+  "Custom outlets" in docs/routing.md (#109).
 
 ### Fixed
 

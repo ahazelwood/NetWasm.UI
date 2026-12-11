@@ -79,6 +79,45 @@ the prefix.
 - A navigation to a new page scrolls to the top, unless the path has a `#fragment`. Back and
   forward leave the scroll position to the browser.
 
+## Custom outlets
+
+`Routes` is built on `RouteOutlet`, an abstract class that holds the page lifecycle. Derive from it to
+change one step, for example to wrap each page in an error boundary, or to start an enter animation
+when a page is inserted. Nesting works the same as for `Routes`: a `Routes` built in a prefix route's
+page matches the rest of the path.
+
+| Override | Called | Default |
+|---|---|---|
+| `GetRoutes()` (required) | To match; inside an effect, so signals it reads are tracked | — |
+| `Match(routes, path, out parameters, out rest)` | For the path relative to the outlet | The first route that matches |
+| `BuildPage(route, parameters)` | In the new page's scope; `route` is null when nothing matches | `route.Render(parameters)`, or nothing |
+| `InsertPage(page)` | When a page is built | Inserts it at the outlet's place |
+| `RemovePage(page)` | Before a page's scope is disposed | `page.Remove()` |
+
+`ShownRoute`, `ShownParams`, `Page` and `Outer` tell what the outlet shows and where it's nested.
+A page is rebuilt when the matched route or its parameters change, as with `Routes`.
+
+`RemovePage` must take the page out of the DOM before it returns: the page's scope is disposed right
+after, which releases the page, so an exit animation isn't possible there yet. An outlet is shown in
+one place at a time; once that place is gone, it can be shown again and starts afresh.
+
+```csharp
+// Wraps each page in an error boundary: a page that throws shows a message, and the rest of the app keeps working.
+sealed class SafeRoutes : RouteOutlet
+{
+    private readonly Route[] routes;
+
+    public SafeRoutes(params Route[] routes) => this.routes = routes;
+
+    protected override IReadOnlyList<Route> GetRoutes() => routes;
+
+    protected override Node? BuildPage(Route? route, RouteParams p) =>
+        Div(Class("page"), ErrorBoundary(
+            () => base.BuildPage(route, p) ?? P("Not found"),
+            error => P("This page failed: " + error.Message)));
+}
+```
+
 ## Hosting and base path
 
 `BrowserApp.Start` installs the browser router. The server must return `index.html` for every

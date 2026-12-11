@@ -20,3 +20,15 @@ static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFi
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+NetWasm.UI.Routing.RouteOutlet
+NetWasm.UI.Routing.RouteOutlet.Outer.get -> NetWasm.UI.Routing.RouteOutlet?
+NetWasm.UI.Routing.RouteOutlet.Page.get -> NetWasm.UI.Node?
+NetWasm.UI.Routing.RouteOutlet.RouteOutlet() -> void
+NetWasm.UI.Routing.RouteOutlet.ShownParams.get -> NetWasm.UI.Routing.RouteParams?
+NetWasm.UI.Routing.RouteOutlet.ShownRoute.get -> NetWasm.UI.Routing.Route?
+abstract NetWasm.UI.Routing.RouteOutlet.GetRoutes() -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!
+override sealed NetWasm.UI.Routing.RouteOutlet.Apply(NetWasm.UI.Element! parent) -> void
+virtual NetWasm.UI.Routing.RouteOutlet.BuildPage(NetWasm.UI.Routing.Route? route, NetWasm.UI.Routing.RouteParams! parameters) -> NetWasm.UI.Node?
+virtual NetWasm.UI.Routing.RouteOutlet.InsertPage(NetWasm.UI.Node! page) -> void
+virtual NetWasm.UI.Routing.RouteOutlet.Match(System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>! routes, string! path, out NetWasm.UI.Routing.RouteParams! parameters, out string! rest) -> NetWasm.UI.Routing.Route?
+virtual NetWasm.UI.Routing.RouteOutlet.RemovePage(NetWasm.UI.Node! page) -> void
