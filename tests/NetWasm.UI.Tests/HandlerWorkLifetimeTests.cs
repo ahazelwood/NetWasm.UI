@@ -328,3 +328,64 @@ public class HandlerWorkLifetimeTests : RendererTest
         Assert.False(channel.HasSubscribers);
     }
 }
+
+/// <summary><see cref="Scope.LifetimeOwner"/> and <see cref="Scope.Live"/> on their own.</summary>
+public class ScopeLifetimeTests
+{
+    [Fact]
+    public void The_lifetime_owner_is_the_nearest_component_or_row_scope_from_this_one_up()
+    {
+        var root = new Scope((Scope?)null);
+        var component = new Scope(root);
+        component.OwnHandlerWork();
+        var branch = new Scope(component);
+        var row = Scope.ForRow(branch);
+        var rowBranch = new Scope(row);
+
+        Assert.Same(component, branch.LifetimeOwner);
+        Assert.Same(component, component.LifetimeOwner);
+        Assert.Same(row, rowBranch.LifetimeOwner);
+        Assert.Same(row, row.LifetimeOwner);
+    }
+
+    [Fact]
+    public void Without_a_component_or_row_scope_the_lifetime_owner_is_the_topmost()
+    {
+        var root = new Scope((Scope?)null);
+        var branch = new Scope(new Scope(root));
+
+        Assert.Same(root, branch.LifetimeOwner);
+        Assert.Same(root, root.LifetimeOwner);
+    }
+
+    [Fact]
+    public void A_row_scope_is_detached_from_its_list()
+    {
+        var list = new Scope((Scope?)null);
+        var row = Scope.ForRow(list);
+
+        list.Dispose();
+
+        Assert.False(row.IsDisposed);
+        Assert.Same(list, row.Parent);
+    }
+
+    [Fact]
+    public void Live_is_the_scope_itself_or_its_nearest_ancestor_not_disposed()
+    {
+        var root = new Scope((Scope?)null);
+        var middle = new Scope(root);
+        var leaf = new Scope(middle);
+
+        Assert.Same(leaf, leaf.Live);
+
+        leaf.Dispose();
+        Assert.Same(middle, leaf.Live);
+
+        middle.Dispose();
+        Assert.Same(root, leaf.Live);
+
+        root.Dispose();
+        Assert.Null(leaf.Live);
+    }
+}
