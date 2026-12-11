@@ -22,6 +22,9 @@
       <_NwUiFetchPreload Include="$(PublishDir)browser\deployment.json" />
       <_NwUiFetchPreload Include="$(PublishDir)browser\*.wasm;$(PublishDir)browser\*.raw-adapter.mjs" />
       <_NwUiFetchPreload Include="$(PublishDir)browser\*.json" Exclude="$(PublishDir)browser\deployment.json" />
+      <!-- The runtime reads the type symbols at startup, after the module chain: without a hint they cost one more
+           round-trip on the critical path. -->
+      <_NwUiFetchPreload Include="$(PublishDir)browser\*.wasm.type-symbols" />
       <!-- netwasm.runtime.worker.*.mjs only runs inside Web Workers, so the page never loads it. -->
       <_NwUiModulePreload Include="$(PublishDir)browser\*.mjs" Exclude="$(PublishDir)browser\*.raw-adapter.mjs;$(PublishDir)browser\netwasm.runtime.worker.*.mjs" />
     </ItemGroup>
