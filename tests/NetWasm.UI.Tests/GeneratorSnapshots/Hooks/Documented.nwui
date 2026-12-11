@@ -1,0 +1,14 @@
+@* Snapshot corpus (hooks): blocks a package owns ('docs' and 'style' are listed) beside the root element. Their
+   content is raw text, not template code, and they are not part of the component. *@
+<docs>
+  A card with a title. Use it as <Documented Title="@name" />; braces { } are fine here.
+</docs>
+<section class="documented">
+    <h2>@Title</h2>
+    <style>p { color: gray; }</style>
+</section>
+<style scoped lang="scss">
+  .documented { h2 { margin: 0; } }
+</style>
+
+@prop string Title = "";

@@ -87,16 +87,17 @@ internal static class TemplateCompiler
     /// </param>
     /// <param name="componentProps">
     /// <c>Class.Prop</c> entries separated by <c>|</c>: the properties a parent can set on each component of the project
-    /// and of referenced libraries, so that <c>@bind-open</c> sets <c>Open</c> (see <see cref="PropertiesOf(string, string)"/>).
+    /// and of referenced libraries, so that <c>@bind-open</c> sets <c>Open</c> (see <see cref="PropertiesOf(string, string, string)"/>).
     /// </param>
-    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null)
+    /// <param name="templateBlocks"><c>NetWasmUITemplateBlocks</c>: the top-level block tags packages own (see <see cref="TemplateParser.Parse(string, string)"/>).</param>
+    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null)
     {
         var className = SafeIdentifier(FileStem(path));
         var relativeDir = RelativeDirectory(path, projectDir);
         var hint = Sanitize(relativeDir.Length == 0 ? className : relativeDir.Replace('\\', '.').Replace('/', '.') + "." + className) + ".nwui.g.cs";
         try
         {
-            var file = TemplateParser.Parse(text);
+            var file = TemplateParser.Parse(text, templateBlocks);
             var ns = file.Namespace?.Code ?? NamespaceOf(relativeDir, rootNamespace);
 
             var reactive = new HashSet<string>(
@@ -170,11 +171,11 @@ internal static class TemplateCompiler
     /// <c>Class.Event</c> for each <c>@event</c> of a template, plus <c>Class.</c> so that a component declaring
     /// none is still known (its tags can then be warned about undeclared events).
     /// </summary>
-    public static IEnumerable<string> EventsOf(string path, string text)
+    public static IEnumerable<string> EventsOf(string path, string text, string? templateBlocks = null)
     {
         try
         {
-            return EventsOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
+            return EventsOf(TemplateParser.Parse(text, templateBlocks), SafeIdentifier(FileStem(path)));
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
@@ -338,9 +339,9 @@ internal static class TemplateCompiler
     /// text.
     /// </para>
     /// </remarks>
-    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null)
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null)
     {
-        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps);
+        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks);
         if (probe.Source is null)
         {
             // A template error: report it as the final pass would.
@@ -383,7 +384,7 @@ internal static class TemplateCompiler
             }
         }
 
-        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps);
+        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps, templateBlocks);
     }
 
     /// <summary>
@@ -472,11 +473,11 @@ internal static class TemplateCompiler
     }
 
     /// <summary>The same for a template with <c>@typeparam</c>; null when it has none or doesn't parse.</summary>
-    public static string? GenericComponentOf(string path, string text)
+    public static string? GenericComponentOf(string path, string text, string? templateBlocks = null)
     {
         try
         {
-            var file = TemplateParser.Parse(text);
+            var file = TemplateParser.Parse(text, templateBlocks);
             return file.TypeParams.Count == 0 ? null : GenericComponent.FromTemplate(file, SafeIdentifier(FileStem(path))).Serialize();
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
@@ -573,11 +574,11 @@ internal static class TemplateCompiler
     /// (<c>MaxFiles="2"</c>), so it needs the compilation. False for a template that doesn't parse, or that is nested too
     /// deeply for the stack: its error is reported without it.
     /// </summary>
-    public static bool HasTypedLiterals(string text)
+    public static bool HasTypedLiterals(string text, string? templateBlocks = null)
     {
         try
         {
-            return TemplateEmitter.HasTypedLiterals(TemplateParser.Parse(text).Nodes);
+            return TemplateEmitter.HasTypedLiterals(TemplateParser.Parse(text, templateBlocks).Nodes);
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
@@ -603,12 +604,12 @@ internal static class TemplateCompiler
     /// another template gives a literal value. Null for a template that doesn't parse, or that is nested too deeply for
     /// the stack: <see cref="Compile"/> reports its error.
     /// </summary>
-    public static string? ComponentStubOf(string path, string text, string? rootNamespace, string? projectDir)
+    public static string? ComponentStubOf(string path, string text, string? rootNamespace, string? projectDir, string? templateBlocks = null)
     {
         TemplateFile file;
         try
         {
-            file = TemplateParser.Parse(text);
+            file = TemplateParser.Parse(text, templateBlocks);
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
@@ -671,11 +672,11 @@ internal static class TemplateCompiler
     /// among them without case (<c>@bind-open</c> sets <c>Open</c>). Private helpers aren't listed, so editing one
     /// changes nothing other templates compile from.
     /// </summary>
-    public static IEnumerable<string> PropertiesOf(string path, string text)
+    public static IEnumerable<string> PropertiesOf(string path, string text, string? templateBlocks = null)
     {
         try
         {
-            return PropertiesOf(TemplateParser.Parse(text), SafeIdentifier(FileStem(path)));
+            return PropertiesOf(TemplateParser.Parse(text, templateBlocks), SafeIdentifier(FileStem(path)));
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
@@ -816,12 +817,12 @@ internal static class TemplateCompiler
     }
 
     /// <summary><c>Class.Prop</c> for every <c>@prop</c> and every <c>Prop&lt;T&gt;</c> property in <c>@code</c> of a template.</summary>
-    public static IEnumerable<string> PropsOf(string path, string text)
+    public static IEnumerable<string> PropsOf(string path, string text, string? templateBlocks = null)
     {
         TemplateFile file;
         try
         {
-            file = TemplateParser.Parse(text);
+            file = TemplateParser.Parse(text, templateBlocks);
         }
         catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
         {
@@ -971,13 +972,23 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             return (Namespace: ns, ProjectDir: dir, ModelBinding: string.Equals(modelBinding, "true", System.StringComparison.OrdinalIgnoreCase));
         });
 
+        // <NetWasmUITemplateBlocks>: tags of top-level blocks that packages own (a styles package lists 'style'). A
+        // listed block beside the root element is left out of the component; unset, such a block is NWUI002 as before.
+        var templateBlocks = context.AnalyzerConfigOptionsProvider.Select(static (p, _) =>
+        {
+            p.GlobalOptions.TryGetValue("build_property.NetWasmUITemplateBlocks", out var blocks);
+            var tags = TemplateParser.BlockTags(blocks);
+            return tags is null ? null : string.Join(";", new SortedSet<string>(tags, System.StringComparer.Ordinal));
+        });
+
         var sources = context.AdditionalTextsProvider
             .Where(static t => t.Path.EndsWith(".nwui", System.StringComparison.OrdinalIgnoreCase))
-            .Select(static (t, ct) => (t.Path, Text: t.GetText(ct)?.ToString() ?? string.Empty));
+            .Combine(templateBlocks)
+            .Select(static (pair, ct) => (pair.Left.Path, Text: pair.Left.GetText(ct)?.ToString() ?? string.Empty, Blocks: pair.Right));
 
         // Which component props are Prop<T> (from .nwui files and hand-written C# components):
         // parents pass those as getters. Kept as one sorted string so the pipeline can compare it cheaply.
-        var templateProps = sources.SelectMany(static (t, _) => TemplateCompiler.PropsOf(t.Path, t.Text)).Collect();
+        var templateProps = sources.SelectMany(static (t, _) => TemplateCompiler.PropsOf(t.Path, t.Text, t.Blocks)).Collect();
         var csharpProps = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax } p && TemplateCompiler.IsPropType(p.Type),
                 static (ctx, _) => ((ClassDeclarationSyntax)ctx.Node.Parent!).Identifier.ValueText + "." + ((PropertyDeclarationSyntax)ctx.Node).Identifier.ValueText)
@@ -998,7 +1009,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (all, _) => string.Join("\n", new SortedSet<string>(all!, System.StringComparer.Ordinal)));
 
         // Generic components: a tag gives their type arguments as TItem="Type".
-        var templateGenerics = sources.Select(static (t, _) => TemplateCompiler.GenericComponentOf(t.Path, t.Text)).Collect();
+        var templateGenerics = sources.Select(static (t, _) => TemplateCompiler.GenericComponentOf(t.Path, t.Text, t.Blocks)).Collect();
         var csharpGenerics = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is ClassDeclarationSyntax { TypeParameterList: not null },
                 static (ctx, ct) => TemplateCompiler.GenericComponentOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
@@ -1019,7 +1030,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
 
         // Declared component events: '@event' in templates and On… delegate properties of C# classes. A parent's
         // '@onchoose' then sets the property OnChoose instead of listening for a DOM event.
-        var templateEvents = sources.SelectMany(static (t, _) => TemplateCompiler.EventsOf(t.Path, t.Text)).Collect();
+        var templateEvents = sources.SelectMany(static (t, _) => TemplateCompiler.EventsOf(t.Path, t.Text, t.Blocks)).Collect();
         var csharpEvents = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax } p && p.Identifier.ValueText.StartsWith("On", System.StringComparison.Ordinal),
                 static (ctx, _) => TemplateCompiler.EventOf((PropertyDeclarationSyntax)ctx.Node))
@@ -1057,7 +1068,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (all, _) => all.Contains(true))
             .WithTrackingName(TemplateCompiler.BindsPropsStep);
         var templateProperties = sources.Combine(bindsProps)
-            .SelectMany(static (p, _) => p.Right ? TemplateCompiler.PropertiesOf(p.Left.Path, p.Left.Text) : System.Array.Empty<string>())
+            .SelectMany(static (p, _) => p.Right ? TemplateCompiler.PropertiesOf(p.Left.Path, p.Left.Text, p.Left.Blocks) : System.Array.Empty<string>())
             .Collect();
 
         // This project's C# components, one class at a time as for inherited events: an edit elsewhere gives each class
@@ -1099,14 +1110,15 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Combine(properties)
             .Select(static (pair, _) => new TemplateInput(
                 pair.Left.Left.Left.Left.Left.Left.Path, pair.Left.Left.Left.Left.Left.Left.Text, pair.Left.Left.Left.Left.Left.Right.Namespace, pair.Left.Left.Left.Left.Left.Right.ProjectDir,
-                pair.Left.Left.Left.Left.Left.Right.ModelBinding, pair.Left.Left.Left.Left.Right, pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right));
+                pair.Left.Left.Left.Left.Left.Right.ModelBinding, pair.Left.Left.Left.Left.Right, pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right,
+                pair.Left.Left.Left.Left.Left.Left.Blocks));
 
         // Most templates compile from their text alone, and stay cached while C# code changes.
         var templates = inputs
             .Where(static t => !t.NeedsTypes)
             .Select(static (t, _) => TemplateCompiler.Compile(
                 t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
-                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props));
+                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks));
 
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
@@ -1116,7 +1128,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         var components = sources
             .Combine(options)
             .Where(static pair => pair.Right.ModelBinding)
-            .Select(static (pair, _) => (pair.Left.Path, Stub: TemplateCompiler.ComponentStubOf(pair.Left.Path, pair.Left.Text, pair.Right.Namespace, pair.Right.ProjectDir)))
+            .Select(static (pair, _) => (pair.Left.Path, Stub: TemplateCompiler.ComponentStubOf(pair.Left.Path, pair.Left.Text, pair.Right.Namespace, pair.Right.ProjectDir, pair.Left.Blocks)))
             .WithTrackingName(ComponentStubsStep)
             .Collect()
             .Select(static (all, _) => new TemplateComponents(all));
@@ -1128,7 +1140,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
                 pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
                 pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right,
-                pair.Left.Left.Props));
+                pair.Left.Left.Props, pair.Left.Left.Blocks));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -1200,7 +1212,7 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
 /// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>
 internal sealed class TemplateInput : System.IEquatable<TemplateInput>
 {
-    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props)
+    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null)
     {
         Path = path;
         Text = text;
@@ -1212,6 +1224,7 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
         Generics = generics;
         Events = events;
         Props = props;
+        Blocks = blocks;
     }
 
     public string Path { get; }
@@ -1225,6 +1238,9 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     public string Events { get; }
     public string Props { get; }
 
+    /// <summary><c>NetWasmUITemplateBlocks</c>, normalized (sorted, <c>;</c>-separated); null when unset.</summary>
+    public string? Blocks { get; }
+
     /// <summary>
     /// Whether types from the compilation are needed, only with model binding on: for a template that may bind (a cheap
     /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else), or that gives
@@ -1232,13 +1248,14 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     /// needs the compilation, and literal values stay strings.
     /// </summary>
     public bool NeedsTypes => needsTypes ??= ModelBinding
-        && (Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0 || TemplateCompiler.HasTypedLiterals(Text));
+        && (Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0 || TemplateCompiler.HasTypedLiterals(Text, Blocks));
 
     private bool? needsTypes;
 
     public bool Equals(TemplateInput? other) =>
         other is not null && Path == other.Path && Text == other.Text && Namespace == other.Namespace && ProjectDir == other.ProjectDir
-        && ModelBinding == other.ModelBinding && ReactiveProps == other.ReactiveProps && Constructors == other.Constructors && Generics == other.Generics && Events == other.Events && Props == other.Props;
+        && ModelBinding == other.ModelBinding && ReactiveProps == other.ReactiveProps && Constructors == other.Constructors && Generics == other.Generics && Events == other.Events && Props == other.Props
+        && Blocks == other.Blocks;
 
     public override bool Equals(object? obj) => Equals(obj as TemplateInput);
 

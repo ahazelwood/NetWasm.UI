@@ -6,6 +6,9 @@
     <!-- NetWasmUIModelBinding=true: @bind on any assignable expression, typed binders chosen by element and value,
          and @bind: options. Off by default for now; with it off, @bind compiles as it did before. -->
     <CompilerVisibleProperty Include="NetWasmUIModelBinding" />
+    <!-- NetWasmUITemplateBlocks: ';'-separated tags of top-level blocks that a package owns (docs/templates.md#package-owned-blocks).
+         A listed block beside the root element is left out of the component; the package reads it from the .nwui file. -->
+    <CompilerVisibleProperty Include="NetWasmUITemplateBlocks" />
   </ItemGroup>
   <!-- Debug builds keep signal values across dev-server reloads (DevReload); NetWasmUIDevState=true/false overrides. -->
   <ItemGroup>

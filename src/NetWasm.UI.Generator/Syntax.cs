@@ -32,6 +32,42 @@ internal sealed class TemplateFile
     /// <summary><c>@typeparam TItem [where TItem : …]</c>: the name and the optional constraint clause.</summary>
     public List<(Directive Name, Directive? Constraint)> TypeParams { get; } = new();
     public List<TNode> Nodes { get; } = new();
+
+    /// <summary>
+    /// Top-level blocks beside the root element whose tag a package listed in <c>NetWasmUITemplateBlocks</c>. They are
+    /// not part of the component: the package that listed the tag reads them from the <c>.nwui</c> file.
+    /// </summary>
+    public List<TemplateBlock> Blocks { get; } = new();
+}
+
+/// <summary>A top-level block owned by a package (<c>&lt;docs&gt;…&lt;/docs&gt;</c>): its tag, attributes and raw text.</summary>
+internal sealed class TemplateBlock
+{
+    public TemplateBlock(string tag, int start, int end, string content, int contentStart)
+    {
+        Tag = tag;
+        Start = start;
+        End = end;
+        Content = content;
+        ContentStart = contentStart;
+    }
+
+    public string Tag { get; }
+
+    /// <summary>Offset of the <c>&lt;</c> of the start tag in the template.</summary>
+    public int Start { get; }
+
+    /// <summary>Offset just after the end tag (or after <c>/&gt;</c> for an empty block).</summary>
+    public int End { get; }
+
+    /// <summary>The text between the start and end tags, unchanged: not template code.</summary>
+    public string Content { get; }
+
+    /// <summary>Offset of <see cref="Content"/> in the template.</summary>
+    public int ContentStart { get; }
+
+    /// <summary>Attributes as written: name, value (null for a bare attribute) and offset of the name.</summary>
+    public List<(string Name, string? Value, int Start)> Attributes { get; } = new();
 }
 
 /// <summary><c>@inject Type Name</c></summary>

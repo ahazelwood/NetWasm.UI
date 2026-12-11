@@ -54,14 +54,64 @@ internal sealed class TemplateParser
     private int colonFrom = int.MaxValue;
     private int colonAt = -1;
 
-    private TemplateParser(string text) => s = text;
+    // Tags of the top-level blocks packages own (NetWasmUITemplateBlocks); null when none are listed.
+    private readonly ISet<string>? blockTags;
 
-    public static TemplateFile Parse(string text)
+    private TemplateParser(string text, ISet<string>? blockTags)
     {
-        var parser = new TemplateParser(text);
+        s = text;
+        this.blockTags = blockTags;
+    }
+
+    public static TemplateFile Parse(string text) => Parse(text, (ISet<string>?)null);
+
+    /// <param name="blocks">
+    /// <c>NetWasmUITemplateBlocks</c>: tag names separated by <c>;</c>. A top-level element with one of these tags,
+    /// beside the root element, is a <see cref="TemplateBlock"/>: raw text left out of the component. Null or empty:
+    /// none, as before.
+    /// </param>
+    public static TemplateFile Parse(string text, string? blocks) => Parse(text, BlockTags(blocks));
+
+    private static TemplateFile Parse(string text, ISet<string>? blockTags)
+    {
+        var file = ParseOnce(text, blockTags);
+        if (file.Blocks.Count > 0 && file.Nodes.TrueForAll(static n => n is TText t && string.IsNullOrWhiteSpace(t.Raw)))
+        {
+            // Only blocks and no root element: the template compiles as it did before the tag was listed, so a
+            // template that is a single <docs> element stays one.
+            file = ParseOnce(text, null);
+        }
+
+        return file;
+    }
+
+    private static TemplateFile ParseOnce(string text, ISet<string>? blockTags)
+    {
+        var parser = new TemplateParser(text, blockTags);
         var file = new TemplateFile();
         parser.ParseNodes(file.Nodes, file, inBlock: false, closingTag: null);
         return file;
+    }
+
+    /// <summary>The tag names of <c>NetWasmUITemplateBlocks</c> (<c>;</c>-separated, case-sensitive); null when there are none.</summary>
+    internal static ISet<string>? BlockTags(string? blocks)
+    {
+        if (string.IsNullOrWhiteSpace(blocks))
+        {
+            return null;
+        }
+
+        var tags = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var part in blocks!.Split(';'))
+        {
+            var tag = part.Trim();
+            if (tag.Length > 0)
+            {
+                tags.Add(tag);
+            }
+        }
+
+        return tags.Count > 0 ? tags : null;
     }
 
     /// <summary>
@@ -149,6 +199,13 @@ internal sealed class TemplateParser
                 if (pos + 1 < s.Length && char.IsLetter(s[pos + 1]))
                 {
                     FlushText();
+                    if (file is not null && blockTags is not null && BlockTagAt(pos) is { } tag)
+                    {
+                        // A top-level block a package owns: raw text, not markup, and not part of the component.
+                        file.Blocks.Add(ParseBlock(tag));
+                        continue;
+                    }
+
                     nodes.Add(ParseElement(file));
                     continue;
                 }
@@ -1400,6 +1457,120 @@ internal sealed class TemplateParser
         {
             attr.Segments.Add(new Segment(false, literal.ToString(), literalStart));
         }
+    }
+
+    /// <summary>The tag at <paramref name="at"/> (a <c>&lt;</c>) when it is one of <see cref="blockTags"/>; null otherwise.</summary>
+    private string? BlockTagAt(int at)
+    {
+        var end = ScanTagName(at + 1);
+        var tag = s.Substring(at + 1, end - at - 1);
+        return blockTags!.Contains(tag) ? tag : null;
+    }
+
+    /// <summary>
+    /// A top-level <c>&lt;tag …&gt;…&lt;/tag&gt;</c> (or <c>&lt;tag … /&gt;</c>) whose tag a package listed. Its content is
+    /// raw text up to the first <c>&lt;/tag</c>, as for <c>&lt;style&gt;</c> in HTML, so <c>@</c> and <c>{</c> in it are
+    /// not template code. Attributes are names with optional quoted or unquoted literal values.
+    /// </summary>
+    private TemplateBlock ParseBlock(string tag)
+    {
+        var start = pos;
+        var tagLength = tag.Length + 1;
+        pos += tagLength;
+        var attributes = new List<(string Name, string? Value, int Start)>();
+        while (true)
+        {
+            SkipWhitespace();
+            if (pos >= s.Length)
+            {
+                throw Error($"Unterminated start tag <{tag}>.", start, tagLength);
+            }
+
+            if (s[pos] == '>')
+            {
+                pos++;
+                break;
+            }
+
+            if (StartsWith("/>"))
+            {
+                pos += 2;
+                var empty = new TemplateBlock(tag, start, pos, string.Empty, pos);
+                empty.Attributes.AddRange(attributes);
+                return empty;
+            }
+
+            var nameStart = pos;
+            while (pos < s.Length && !char.IsWhiteSpace(s[pos]) && s[pos] is not ('=' or '>' or '/' or '"' or '\''))
+            {
+                pos++;
+            }
+
+            if (pos == nameStart)
+            {
+                throw Error($"Unexpected '{s[pos]}' in <{tag}>.", pos, 1);
+            }
+
+            var name = s.Substring(nameStart, pos - nameStart);
+            string? value = null;
+            SkipWhitespace();
+            if (pos < s.Length && s[pos] == '=')
+            {
+                pos++;
+                SkipWhitespace();
+                if (pos < s.Length && s[pos] is '"' or '\'')
+                {
+                    var quote = s[pos];
+                    var end = s.IndexOf(quote, pos + 1);
+                    if (end < 0)
+                    {
+                        throw Error($"Unterminated value of '{name}' in <{tag}>.", nameStart, name.Length);
+                    }
+
+                    value = s.Substring(pos + 1, end - pos - 1);
+                    pos = end + 1;
+                }
+                else
+                {
+                    var valueStart = pos;
+                    while (pos < s.Length && !char.IsWhiteSpace(s[pos]) && s[pos] != '>')
+                    {
+                        pos++;
+                    }
+
+                    value = s.Substring(valueStart, pos - valueStart);
+                }
+            }
+
+            attributes.Add((name, value, nameStart));
+        }
+
+        var contentStart = pos;
+        var closing = "</" + tag;
+        var close = s.IndexOf(closing, pos, System.StringComparison.Ordinal);
+        while (close >= 0 && ScanTagName(close + 2) != close + closing.Length)
+        {
+            // '</docs-extra' doesn't close <docs>.
+            close = s.IndexOf(closing, close + 1, System.StringComparison.Ordinal);
+        }
+
+        if (close < 0)
+        {
+            throw Error($"<{tag}> is never closed: add '</{tag}>'.", start, tagLength);
+        }
+
+        var content = s.Substring(contentStart, close - contentStart);
+        pos = close + closing.Length;
+        SkipWhitespace();
+        if (pos >= s.Length || s[pos] != '>')
+        {
+            throw Error($"Expected '>' to end '</{tag}'.", close, closing.Length);
+        }
+
+        pos++;
+        var block = new TemplateBlock(tag, start, pos, content, contentStart);
+        block.Attributes.AddRange(attributes);
+        return block;
     }
 
     private int ScanTagName(int i)
