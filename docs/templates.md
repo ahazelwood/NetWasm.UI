@@ -577,17 +577,18 @@ leaves it out fails with C#'s `CS9035`, pointing at the tag. A required `@prop` 
 
 ## Hooks for packages
 
-Two template features are off unless a package's build files turn them on. Templates that don't
-use them compile to the same code as before. They are generic: the compiler doesn't know what a
-package uses them for.
+A package can extend `.nwui` templates: own a top-level block (a `<style>`, `<docs>` or `<i18n>`
+beside the root element), and put attributes on every element of a template. Using such a package
+takes nothing but the package reference; it turns the hooks on from its own build files. Without
+one, templates compile to the same code as before. The hooks are generic: the compiler doesn't
+know what a package uses them for, and several packages can use them in the same project.
 
 ### Package-owned blocks
 
-A package can own a top-level block, an element beside the root element whose tag it lists in
-`NetWasmUITemplateBlocks` (`;`-separated, case-sensitive):
+A package lists the tags it owns in `NetWasmUITemplateBlocks`, adding to what is already there:
 
 ```xml
-<!-- In the package's build/<PackageId>.props -->
+<!-- build/<PackageId>.props -->
 <PropertyGroup>
   <NetWasmUITemplateBlocks>$(NetWasmUITemplateBlocks);docs</NetWasmUITemplateBlocks>
 </PropertyGroup>
@@ -601,31 +602,54 @@ A package can own a top-level block, an element beside the root element whose ta
 </docs>
 ```
 
-The block is left out of the component: it isn't rendered, and its content is raw text up to
-`</docs>`, not template code. The package reads it from the `.nwui` file. Only top-level elements
-are blocks; a `<docs>` inside the root is an ordinary element. A template that is only a listed
-block, with no other root, compiles as before, with the block as its root. A tag that no package
-lists is the usual `NWUI002` (more than one root node).
+A listed block beside the root element is left out of the component: it isn't rendered, and its
+content is raw text up to `</docs>`, not template code. The package reads it from the `.nwui` file.
+Tags are case-sensitive. Only top-level elements are blocks; a `<docs>` inside the root is an
+ordinary element. A template that is only a listed block compiles as before, with the block as its
+root. A tag that no package lists is the usual `NWUI002` (more than one root node).
 
-### An attribute on every element
+### Attributes on every element
 
-A package can put an attribute on every element of one template by setting `NwUiElementAttribute`
-metadata on its `.nwui` item, for instance from a target that runs before `CoreCompile`:
+A package puts attributes on every element of a template with `NwUiElementAttributes` metadata on
+its `.nwui` item. They are written as in HTML and separated by spaces, so each package appends its
+own:
 
 ```xml
+<!-- build/<PackageId>.targets: at evaluation … -->
 <ItemGroup>
-  <AdditionalFiles Update="Card.nwui" NwUiElementAttribute="data-component=&quot;Card&quot;" />
+  <AdditionalFiles Update="**/*.nwui"
+                   NwUiElementAttributes="%(NwUiElementAttributes) data-component=&quot;%(Filename)&quot;" />
 </ItemGroup>
 ```
 
-The value is `name` or `name="value"`. The attribute goes on every element of the template's
-markup and on the `<a>` that `<Link>` and `<NavLink>` create, but not on components, which render
-their own templates. The value is plain text: quotes, `&`, `<`, `>` and line breaks are an
-`NWUI003` error. Unset or blank, the template is unchanged.
+The attributes go on every element of the template's markup and on the `<a>` that `<Link>` and
+`<NavLink>` create, but not on components, which render their own templates. Values are plain
+text: quotes, `&`, `<`, `>`, `;`, `#` and line breaks, or a name given twice, are an `NWUI003`
+error. Blank, the template is unchanged.
 
-A package can check that the compiler supports these hooks in its `.targets`: `NetWasm.UI.props`
-adds `NetWasmUITemplateBlocks` to `CompilerVisibleProperty` and `NwUiElementAttribute` to
-`CompilerVisibleItemMetadata`, so the package doesn't add them itself.
+### From a target
+
+A package that computes its settings during the build (a hash of the template, say) lists a target
+in `NwUiPrepareTemplatesDependsOn`. It runs just before the compiler's settings are written, and
+can add to both `NetWasmUITemplateBlocks` and `NwUiElementAttributes`:
+
+```xml
+<!-- build/<PackageId>.targets -->
+<PropertyGroup>
+  <NwUiPrepareTemplatesDependsOn>$(NwUiPrepareTemplatesDependsOn);MyPackageScope</NwUiPrepareTemplatesDependsOn>
+</PropertyGroup>
+<Target Name="MyPackageScope">
+  <ItemGroup>
+    <AdditionalFiles Condition="'%(Extension)' == '.nwui'">
+      <NwUiElementAttributes>%(NwUiElementAttributes) my-scope</NwUiElementAttributes>
+    </AdditionalFiles>
+  </ItemGroup>
+</Target>
+```
+
+A package can check that its `NwUi` has these hooks with `'$(NetWasmUIHooksVersion)' != ''` in its
+`.targets`, and keep working without them otherwise. Its asset can be a generated file at a path of
+its own; see [Libraries](libraries.md#stylesheets-scripts-and-fonts).
 
 ## Errors
 
