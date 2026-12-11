@@ -81,6 +81,16 @@ public class TemplateLiteralTests
     }
 
     [Fact]
+    public void A_false_literal_is_false()
+    {
+        var r = Compile("<div><Knobs Flag=\"false\" /></div>");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Flag = false", r.Source);
+    }
+
+    [Fact]
     public void A_short_literal_is_cast_and_a_negative_one_parenthesized()
     {
         var r = Compile("<div><Knobs Tiny=\"-2\" /></div>");
@@ -219,6 +229,11 @@ public class TemplateLiteralTests
     [InlineData("Small=\"256\"", "'Small' is a byte: \"256\" isn't one.")]
     [InlineData("Small=\"-1\"", "'Small' is a byte: \"-1\" isn't one.")]
     [InlineData("Ratio=\"1e400\"", "'Ratio' is a double: \"1e400\" isn't one.")]
+    [InlineData("Tiny=\"40000\"", "'Tiny' is a short: \"40000\" isn't one.")]
+    [InlineData("Big=\"9223372036854775808\"", "'Big' is a long: \"9223372036854775808\" isn't one.")]
+    [InlineData("Half=\"1e40\"", "'Half' is a float: \"1e40\" isn't one.")] // infinite as a float
+    [InlineData("Half=\"NaN\"", "'Half' is a float: \"NaN\" isn't one.")]
+    [InlineData("Ratio=\"NaN\"", "'Ratio' is a double: \"NaN\" isn't one.")]
     [InlineData("Price=\"1,5\"", "'Price' is a decimal: \"1,5\" isn't one. Numbers are written as in C#, with a '.' for decimals.")]
     [InlineData("Flag=\"yes\"", "'Flag' is a bool: \"yes\" isn't one. Use true or false.")]
     [InlineData("Shade=\"Blue\"", "'Shade' is a Shade: \"Blue\" isn't one. Use one of: Red, Green.")]
@@ -297,6 +312,15 @@ public class TemplateLiteralTests
         Assert.Empty(r.CSharp);
         Assert.Contains("Start = 3", r.Source);
         Assert.Contains("Max = 9.5d", r.Source);
+    }
+
+    [Fact]
+    public void Without_a_root_namespace_a_template_components_declaration_takes_its_folders_namespace()
+    {
+        const string Dial = "@prop int Step = 0;\n<p>@Step</p>";
+
+        Assert.Contains("namespace Parts.Knobs;", TemplateCompiler.ComponentStubOf("C:\\p\\Parts\\Knobs\\Dial.nwui", Dial, null, "C:\\p\\"));
+        Assert.DoesNotContain("namespace", TemplateCompiler.ComponentStubOf("C:\\p\\Dial.nwui", Dial, null, "C:\\p\\"));
     }
 
     [Fact]
