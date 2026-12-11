@@ -87,10 +87,14 @@ new generic instantiations, and `Uri.EscapeDataString`. See
   instance.
 - An exception thrown outside the framework (your own `JSImport` callbacks, timers) is not
   caught by an `ErrorBoundary`. See [Error handling](error-handling.md).
-- No hash routing. [Server-side rendering](ssr.md) is in preview. Prerendered and server-rendered
-  pages are hydrated; a node that does not match the client render is replaced, with a console warning.
+- No hash routing. [Server-side rendering](ssr.md) is in preview. Server-rendered pages are
+  hydrated, and prerendered pages are when `NetWasmUIHydrate` is on; a node that does not match the
+  client render is replaced, with a console warning.
 - No hot reload: the dev server rebuilds (~3 s) and reloads the page. `int`/`bool`/`string`
   signals, form fields, focus and scroll are restored; lists and objects are not. See
   [Getting started](getting-started.md#developing).
 - `.nwui` editor support is syntax highlighting only (VS Code). Control flow is only
-  `@if`/`@foreach`.
+  `@if`/`@switch`/`@foreach`.
+- With `NetWasmUIModelBinding` on, `@bind-` on the attribute a generic component's type arguments
+  are inferred from fails with `CS0411`; write the type argument on the tag. See
+  [Forms](forms.md#binding-any-value-with-modelt).

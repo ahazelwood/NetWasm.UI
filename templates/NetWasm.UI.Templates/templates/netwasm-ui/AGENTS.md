@@ -12,7 +12,7 @@ habits do not apply.
 - `Build()` and `.nwui` markup run once. Only reads inside lambdas (`Text(() => …)`, `When`,
   `Each`) or `@expr` in a template update. A `signal.Value` read in `Build` or `OnInit` is a
   snapshot.
-- In `.nwui` templates, only `@if` and `@foreach` exist. Each template, branch and loop body has
+- In `.nwui` templates, only `@if`, `@switch` and `@foreach` exist. Each template, branch and loop body has
   exactly one root node. Create `Computed`, `Resource` and effects in `partial void OnInit()`.
 - Use `@prop Type Name = default;` (`Prop<T>`) for component inputs that change; plain properties
   are read once. Lists mutated in place need `signal.Touch()`.
