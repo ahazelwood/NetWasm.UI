@@ -24,6 +24,22 @@ public partial class FileNameBinds : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
+
+#line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+                             if ((object)(Name) is global::NetWasm.UI.Forms.FormField __nwId0) __nwId0.Id = "signal";
+#line hidden
+
+#line 5 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+                            if ((object)(NameField) is global::NetWasm.UI.Forms.FormField __nwId1) __nwId1.Id = "field";
+#line hidden
+
+#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+                            if ((object)(Plain) is global::NetWasm.UI.Forms.FormField __nwId2) __nwId2.Id = "plain";
+#line hidden
+
+#line 7 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+                            if ((object)(Name) is global::NetWasm.UI.Forms.FormField __nwId3) __nwId3.Id = "after";
+#line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                           Name

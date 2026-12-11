@@ -106,6 +106,14 @@ public partial class TypedBindDemo : global::NetWasm.UI.Component
 #line 81 "/_/samples/Primitives/TypedBindDemo.nwui"
                                             if ((object)(Day2) is global::NetWasm.UI.Forms.FormField __nwId17) __nwId17.Id = "mb-day";
 #line hidden
+
+#line 88 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                if ((object)(Uploads) is global::NetWasm.UI.Forms.FormField __nwId18) __nwId18.Id = "mb-files";
+#line hidden
+
+#line 90 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                                  if ((object)(Folder) is global::NetWasm.UI.Forms.FormField __nwId19) __nwId19.Id = "mb-folder";
+#line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
 #line 8 "/_/samples/Primitives/TypedBindDemo.nwui"
                                                                Quantity
