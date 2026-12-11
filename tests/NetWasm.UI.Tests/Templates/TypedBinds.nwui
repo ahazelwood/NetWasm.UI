@@ -1,0 +1,69 @@
+@* @bind on values that aren't strings: the element decides the binder, the bound type decides the overload. *@
+<section>
+    <input id="count" type="number" @bind="Count" />
+    <input id="price" type="number" @bind="Price" />
+    <input id="day" type="date" @bind="Day" />
+    <input id="at" type="time" @bind="At" />
+    <input id="when" type="datetime-local" @bind="When" />
+    <input type="number" @bind="Age" />
+    <input id="name" @bind="Name" />
+    <input id="trimmed" @bind="Trimmed" />
+    <select id="size" @bind="Size">
+        @foreach (var s in Sizes)
+        {
+            <option value="@s">@s</option>
+        }
+    </select>
+    <select id="numbers" multiple @bind="Numbers">
+        @foreach (var n in AllNumbers)
+        {
+            <option value="@n">@n</option>
+        }
+    </select>
+    <select id="dates" multiple @bind="Dates">
+        @foreach (var d in AllDates)
+        {
+            <option value="@d">@d.ToString("d MMM")</option>
+        }
+    </select>
+    <input id="on-change" @bind="Committed" @bind:event="change" />
+    <input id="saved" type="number" @bind="Saved" @bind:after="() => SaveCount++" />
+    <input id="query" @bind="Query" @bind:debounce="300" @bind:after="Search" />
+    <select id="yes-no" @bind="Agreed">
+        <option value="false">No</option>
+        <option value="true">Yes</option>
+    </select>
+    <input id="plan-a" type="radio" name="plan" value="a" @bind="Plan" @bind:after="() => SaveCount++" />
+    <input id="plan-b" type="radio" name="plan" value="b" @bind="Plan" @bind:after="() => SaveCount++" />
+    <select id="tags" multiple @bind="Tags" @bind:after="() => SaveCount++">
+        <option>red</option>
+        <option value="g">green</option>
+    </select>
+</section>
+
+@code {
+    public Signal<int> Count { get; } = new(3);
+    public Signal<decimal> Price { get; } = new(9.95m);
+    public Signal<DateTime> Day { get; } = new(new DateTime(2024, 2, 29));
+    public Signal<TimeSpan> At { get; } = new(new TimeSpan(9, 30, 0));
+    public Signal<DateTime> When { get; } = new(new DateTime(2026, 12, 7, 18, 0, 0));
+    public Signal<string> Name { get; } = new("Ada");
+    public NetWasm.UI.Forms.Field<int> Age { get; } = new(30);
+    public Signal<string> Raw { get; } = new("");
+    public Model<string> Trimmed => ((Model<string>)Raw).Modify(new ModelModifier<string>(static v => v.Trim()));
+    public Signal<double> Size { get; } = new(1.5);
+    public double[] Sizes { get; } = { 1, 1.5, 2.25 };
+    public Signal<IReadOnlyList<long>> Numbers { get; } = new(new long[] { 2, 9007199254740993 });
+    public long[] AllNumbers { get; } = { 1, 2, 9007199254740993 };
+    public Signal<IReadOnlyList<DateTime>> Dates { get; } = new(new[] { new DateTime(2026, 12, 25) });
+    public DateTime[] AllDates { get; } = { new DateTime(2026, 12, 24), new DateTime(2026, 12, 25), new DateTime(2026, 12, 31, 23, 59, 30) };
+    public Signal<string> Committed { get; } = new("");
+    public Signal<int> Saved { get; } = new(0);
+    public int SaveCount { get; set; }
+    public Signal<string> Query { get; } = new("");
+    public List<string> Searches { get; } = new();
+    public void Search() => Searches.Add(Query.Value);
+    public Signal<bool> Agreed { get; } = new(true);
+    public Signal<string> Plan { get; } = new("a");
+    public Signal<IReadOnlyList<string>> Tags { get; } = new(new[] { "red" });
+}

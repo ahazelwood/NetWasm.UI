@@ -38,7 +38,7 @@ flowchart LR
 | Project | Role |
 |---|---|
 | `src/NetWasm.UI` | Reactivity, renderer, components, `Html` API, router. Targets `net10.0-netwasm`, `net10.0` (tests, servers) and `netstandard2.1` (component libraries). Has no browser dependency. |
-| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history and `dom.mjs`. `net10.0-netwasm` only. |
+| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, and `binding.mjs` (model binding support, bundled only into apps that bind). `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
 | `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
 
@@ -52,7 +52,9 @@ against `FakeDomHost`, an in-memory decoder of the same protocol.
 - Propagation is push-pull. A changed signal marks its observers Dirty and everything further
   down Check without running anything. Before a computation runs it refreshes its sources in
   order; it re-runs only if one of them changed, otherwise it goes back to Clean. A `Computed<T>`
-  recomputes on read and only propagates if its value changed. A `Selector` stays eager.
+  recomputes on read and only propagates if its value changed. A `Selector` is told the same way
+  but reads its source in the flush, before the next effect runs (or earlier if `Is` or a
+  `Computed` is read meanwhile), so every observer of a shared `Computed` is marked before the selector pulls it.
 - `Effect` re-runs are queued on the `Scheduler`. At batch depth 0 the queue is flushed and the
   `Renderer` ships one batch to the host; `OnMount` callbacks run after that, in their own batch.
 - A `Scope` owns disposables (effects, nested scopes, components). Scopes form a tree that

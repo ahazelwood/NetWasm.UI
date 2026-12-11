@@ -137,6 +137,14 @@
     for (const [select, picked] of s.selects) {
       for (const o of select.options) o.selected = picked.includes(o);
     }
+    // A bound select (model binding, binding.mjs) keeps its value or selection on the adopted node: the bound one, or
+    // the user's when the user changed it.
+    const binding = globalThis[Symbol.for("nwui.binding")];
+    if (binding) {
+      for (const [x, a] of map) {
+        if (x.localName === "select") binding.adopt(x, a, s.typed.has(a));
+      }
+    }
     for (const l of h.listeners.values()) {
       const a = map.get(l.node);
       if (!a) continue;

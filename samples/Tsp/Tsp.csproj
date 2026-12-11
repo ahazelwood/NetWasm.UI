@@ -29,6 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
     <Content Include="index.html;app.mjs;tsp.css" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -405,6 +405,23 @@ public class TemplateNestingTests
 
     [Theory]
     [InlineData("div", false)]
+    [InlineData("mixed", true)]
+    public void Bound_inputs_with_written_ids_at_the_limit_compile_and_a_small_stack_gets_an_error(string kind, bool code)
+    {
+        // With model binding on, the field id passes walk the whole tree before the emitter does; they check the stack too.
+        var text = Nested(kind, code ? MaxCode : MaxTotal, code).Replace("<b>x</b>", "<input id=" + Q + "a" + Q + " @bind=" + Q + "x" + Q + " />");
+        var binding = new BindSettings(true, false, null);
+        CompiledTemplate On(int stack) => OnThread(stack, () => TemplateCompiler.Compile("C:/p/Deep.nwui", text, "App", "C:/p/", binding: binding));
+
+        Assert.Contains("<input", text);
+        Assert.Null(On(1024 * 1024).Diagnostic);
+        var small = On(192 * 1024);
+        Assert.Null(small.Source);
+        Assert.Contains("too deeply to compile on this build host", small.Diagnostic!.Message);
+    }
+
+    [Theory]
+    [InlineData("div", false)]
     [InlineData("dynamicdiv", false)]
     [InlineData("mixed", true)]
     [InlineData("component", true)]

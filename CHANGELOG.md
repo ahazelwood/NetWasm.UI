@@ -95,6 +95,45 @@ See [Compatibility and versioning](docs/compatibility.md).
   `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
   already fails because C# found no type for the tag, and never when any type or alias of that name
   exists, so a missing `@using` is still reported by C# alone.
+- Model binding in code, part 1 (#84): `Model<T>` (a get/set pair, made implicitly from a
+  `Signal<T>` or a `Field<T>`, with `Map` to convert and `Modify` to add modifiers),
+  `ModelModifier<T>` (a value modifier such as trim or upper-case, written by the app, applied on
+  the way into the model and optionally on the way out),
+  `BindOptions` (`Event`, `Debounce`, `After`) and the `Binding` class with `Bind` (string, bool,
+  numbers, `DateTime`), `BindRadio` (a fixed value or a `Func<T>`) and `BindIn` (a checkbox in a
+  list). They are opt-in: they come into scope with `using static NetWasm.UI.Binding;`, and
+  `Html.Bind*` is unchanged. A debounced write is written once, and a change to the model from
+  elsewhere cancels a pending one. Apps that don't use them carry none of it (Counter's size is
+  unchanged). See [Forms](docs/forms.md).
+- Model binding in templates and for every form control, part 2 (#84), opt-in with
+  `<NetWasmUIModelBinding>true</NetWasmUIModelBinding>`. With it on, `@bind` binds any assignable
+  value (a property, a field, a list item) and not only a signal or form field, takes
+  `@bind:format`, `@bind:culture` and an async `@bind:after`, and picks a typed binder for the
+  element: `BindSelect`, `BindMultiple` (a `<select multiple>`), `BindText` (contenteditable, which
+  keeps line breaks), `BindFormatted`, `BindDate`, `BindTime`, `BindMonth`, `BindWeek`, typed
+  radio buttons and checkboxes bound to a list, with enums, `DateOnly` and `TimeOnly`. The same
+  binders are on `Binding` for code. `BindOptions.AfterAsync` runs after the write; when it fails
+  and no `ErrorBoundary` or `App.OnError` handles it, the error is written to the console.
+  `DomEvent.IsComposing` (IME composition) and `DomEvent.Values` (a `<select multiple>`'s
+  selection) are new, and so is `Op.SetSelectedValues`. Without the property, templates generate
+  the same code as before, and `Html.Bind*` and `TemplateRuntime.AttrStr` are unchanged.
+  The browser side is a new module, `binding.mjs` (`nwui.binding`), bundled only into apps that
+  use these binders or read `IsComposing`/`Values`. Pages that supply their own modules
+  (`NetWasmUIAddDomModule=false`, or one host per instance as in
+  [Embedding](docs/embedding.md)) must also pass `binding.mjs`
+  (`$(NetWasmUIBindingModulePath)`) once the app binds. Counter (Oz, Brotli), which doesn't bind:
+  `Counter.wasm` +2 B and `netwasm.page.mjs` +151 B, the hooks `dom.mjs` keeps for the module;
+  no change in the bytes allocated per event. Server rendering (NwUi.Server) writes a bound
+  select's selected options and a contenteditable element's lines, and hydration keeps a bound
+  select's value or selection (or the user's, if they changed it first). See [Forms](docs/forms.md).
+- With `NetWasmUIModelBinding` on, an `id` written on an input bound to a form field
+  (`<input id="email" @bind="Email" />`) becomes the field's id, so its label, error element and
+  `aria-describedby` use it. It replaces an id set on the field in `OnInit`. Inside `@foreach` the
+  field keeps the id it generates, so rows don't share one; an id written in a component's template
+  must be unique on the page, so use such a component once or leave the id out. Two bound inputs
+  that can be on the page together with the same written id are an error (NWUI002); inputs in
+  different branches of one `@if`/`else` or cases of one `@switch` can share one. Without the
+  property, the field's id is generated as before. See [Forms](docs/forms.md).
 
 ### Changed
 
@@ -142,6 +181,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- A `Selector` over a `Computed` no longer reads the computed while its change is still being
+  passed on, so effects on the same computed that were told after the selector re-run as they should
+  (they could keep a stale value, depending on the order they were created in). The selector now
+  reads its source in the flush, before the next effect runs, or when `Is` or a `Computed` is read
+  first. Several
+  writes in one batch now re-run only the readers of the key before and the key after the batch, and
+  none if the value ends up where it started. NwUi.Primitives: `Command` drops the effect and signal
+  it used to work around this (#140).
 - An `OnMount` cycle (a callback whose writes mount something whose callback undoes them, and so on)
   now throws `InvalidOperationException("OnMount cycle detected.")` instead of overflowing the stack.
   Callbacks queued by a callback's writes now run in the same loop, in the same order as before, not
@@ -185,6 +232,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   - On a build host whose compiler thread has too small a stack even for that, the error is
     `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
 - `@prop bool Dense;` without a default emitted `{ get; set; };`, which fails with `CS1597` (#105).
+- Startup preloading now also preloads `<App>.wasm.type-symbols`. The runtime fetches it at startup, but
+  it was missing from the hints, so its request started only after the module chain had loaded and the
+  app waited one more round-trip for it. Served over HTTP/1.1, the Counter sample now renders 13–16%
+  sooner on broadband and 4G; over HTTP/2 the Wasm download usually hid the extra request.
 
 ## [0.20.0] - 2026-12-07
 

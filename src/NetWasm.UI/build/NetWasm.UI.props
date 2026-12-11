@@ -3,6 +3,9 @@
   <ItemGroup Condition="'$(NetWasmUIEnableTemplates)' != 'false'">
     <AdditionalFiles Include="**\*.nwui" Exclude="$(DefaultItemExcludes);bin\**;obj\**" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+    <!-- NetWasmUIModelBinding=true: @bind on any assignable expression, typed binders chosen by element and value,
+         and @bind: options. Off by default for now; with it off, @bind compiles as it did before. -->
+    <CompilerVisibleProperty Include="NetWasmUIModelBinding" />
   </ItemGroup>
   <!-- Debug builds keep signal values across dev-server reloads (DevReload); NetWasmUIDevState=true/false overrides. -->
   <ItemGroup>

@@ -80,6 +80,150 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void An_id_written_on_an_input_bound_to_a_field_becomes_the_field_id()
+    {
+        var view = new FieldIds();
+        using var r = TestRenderer.Render(view);
+        var email = r.Find("#email");
+
+        // The field takes the id, so the label above the input points at it.
+        Assert.Equal("email", view.Email.Id);
+        Assert.Equal("email", r.Find("label").GetAttribute("for"));
+
+        // The error message and aria-describedby follow it.
+        view.Form.Submit(() => { });
+        Assert.Equal("email-error", r.Find(".field-error").GetAttribute("id"));
+        Assert.Equal("email-error", email.GetAttribute("aria-describedby"));
+
+        // A signal keeps its id.
+        Assert.Equal("draft", r.Find("#draft").GetAttribute("id"));
+    }
+
+    [Fact]
+    public void Written_ids_in_switch_cases_become_field_ids_while_their_case_is_shown()
+    {
+        var view = new SwitchBinds();
+        using var r = TestRenderer.Render(view);
+
+        // A field case: the written id is the field's, the label after the input gets it, and the value binds.
+        Assert.Equal("name", view.Name.Id);
+        Assert.Equal("name", r.Find("label.lf").GetAttribute("for"));
+        r.Input(r.Find("#name"), "Ada");
+        Assert.Equal("Ada", view.Name.Value);
+
+        // A signal case: the old input is gone, the new one binds both ways.
+        view.Mode.Value = "signal";
+        Assert.Empty(r.FindAll("#name"));
+        r.Input(r.Find("#text"), "typed");
+        Assert.Equal("typed", view.Text.Value);
+        view.Text.Value = "outside";
+        Assert.Equal("outside", r.Find("#text").Value);
+
+        // Another case writes the same id on another field: that field takes it.
+        view.Mode.Value = "same";
+        Assert.Equal("name", view.Other.Id);
+        Assert.Single(r.FindAll("#name"));
+        r.Input(r.Find("#name"), "Grace");
+        Assert.Equal("Grace", view.Other.Value);
+        Assert.Equal("Ada", view.Name.Value);
+
+        // Rows of a @foreach in a case keep their own ids.
+        view.Mode.Value = "rows";
+        var rows = r.FindAll("li input");
+        Assert.Equal(2, rows.Count);
+        Assert.NotEqual(rows[0].GetAttribute("id"), rows[1].GetAttribute("id"));
+        Assert.Empty(r.FindAll("#row"));
+        r.Input(rows[1], "second");
+        Assert.Equal("second", view.Rows[1].Value);
+
+        // Back to the field case: the input is built again with the field's value and id.
+        view.Mode.Value = "field";
+        Assert.Equal("Ada", r.Find("#name").Value);
+        Assert.Equal("name", r.Find("label.lf").GetAttribute("for"));
+    }
+
+    [Fact]
+    public void The_written_id_replaces_one_set_in_OnInit()
+    {
+        var view = new FieldIds();
+        using var r = TestRenderer.Render(view);
+
+        Assert.Equal("email", view.Email.Id);
+        Assert.Empty(r.FindAll("#set-in-on-init"));
+    }
+
+    [Fact]
+    public void An_id_that_isnt_literal_is_the_inputs_and_the_field_keeps_its_own()
+    {
+        var view = new FieldIds();
+        using var r = TestRenderer.Render(view);
+
+        // Only a literal id is given to the field; the field's id, set as the input is bound, is the input's.
+        Assert.NotEqual("dyn", view.Dynamic.Id);
+        Assert.Equal(view.Dynamic.Id, r.Find(".dynamic").GetAttribute("id"));
+    }
+
+    [Fact]
+    public void Inside_if_and_a_components_content_the_written_id_is_the_fields()
+    {
+        var view = new FieldIds();
+        using var r = TestRenderer.Render(view);
+
+        Assert.Equal("nick", view.Nick.Id);
+        Assert.Equal("nick", r.Find("label.nick").GetAttribute("for"));
+        Assert.Equal("city", view.City.Id);
+        Assert.Single(r.FindAll("#city"));
+    }
+
+    [Fact]
+    public void Inside_foreach_each_rows_field_keeps_an_id_of_its_own()
+    {
+        var view = new FieldIds();
+        using var r = TestRenderer.Render(view);
+
+        foreach (var (fields, written, rows) in new[]
+        {
+            (view.Extra, "extra", ".extra"),
+            (view.More, "more", ".more"),
+            (view.Notes, "note", ".note"),
+            (view.Carded, "carded", ".card"),
+        })
+        {
+            Assert.NotEqual(fields[0].Id, fields[1].Id);
+            Assert.Empty(r.FindAll("#" + written));
+            for (var i = 0; i < fields.Count; i++)
+            {
+                Assert.NotEqual(written, fields[i].Id);
+                Assert.Single(r.FindAll("#" + fields[i].Id));
+            }
+        }
+
+        // Each row's label points at its own input.
+        var extraRows = r.FindAll(".extra");
+        Assert.Equal(2, extraRows.Count);
+        for (var i = 0; i < extraRows.Count; i++)
+        {
+            Assert.Equal(view.Extra[i].Id, extraRows[i].Find("label").GetAttribute("for"));
+            Assert.Equal(view.Extra[i].Id, extraRows[i].Find("input").GetAttribute("id"));
+        }
+
+        var moreRows = r.FindAll(".more");
+        for (var i = 0; i < moreRows.Count; i++)
+        {
+            Assert.Equal(view.More[i].Id, moreRows[i].Find("label").GetAttribute("for"));
+        }
+    }
+
+    [Fact]
+    public void A_component_used_twice_gives_both_inputs_the_id_its_template_writes()
+    {
+        // Documented in docs/forms.md: an id written in a component's template must be unique on the page.
+        using var r = TestRenderer.Render(new EmailInputs());
+
+        Assert.Equal(2, r.FindAll("#email-input").Count);
+    }
+
+    [Fact]
     public void Finds_and_clicks_through_a_generated_component()
     {
         using var r = TestRenderer.Render(new Clicker());

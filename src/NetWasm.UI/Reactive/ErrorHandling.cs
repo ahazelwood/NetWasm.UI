@@ -45,6 +45,23 @@ internal static class ErrorHandling
         }
     }
 
+    /// <summary>
+    /// Writes an error that nothing handled and nothing can rethrow, such as one from an async <c>@bind:after</c> that
+    /// fails after its handler has returned, to the console (standard error, which the browser shows as an error).
+    /// One line, with the type and message of each inner exception: the browser shows each line as its own error, and
+    /// a stack trace there names only numbered methods.
+    /// </summary>
+    internal static void Unobserved(Exception error)
+    {
+        var text = "Unhandled exception: " + error.GetType().FullName + ": " + error.Message;
+        for (var inner = error.InnerException; inner is not null; inner = inner.InnerException)
+        {
+            text += " ---> " + inner.GetType().FullName + ": " + inner.Message;
+        }
+
+        Console.Error.WriteLine(text);
+    }
+
     internal static void Reset()
     {
         pending = null;
