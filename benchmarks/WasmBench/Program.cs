@@ -26,6 +26,11 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "reactive")
+        {
+            return Reactive(args);
+        }
+
         if (args.Length > 0)
         {
             filter = args[0];
@@ -54,6 +59,29 @@ public static class Program
         return 0;
     }
 
+    // "reactive [workload filter] [runs]": the DOM-free workloads of ReactiveBench, in the same line format
+    // (the batch column is 0) followed by the checksum.
+    private static int Reactive(string[] args)
+    {
+        if (args.Length > 1)
+        {
+            filter = args[1];
+        }
+
+        if (args.Length > 2)
+        {
+            runs = int.Parse(args[2], CultureInfo.InvariantCulture);
+        }
+
+        foreach (var name in new[] { "deep", "broad", "diamond", "create", "cached", "writes", "sort", "sieve" })
+        {
+            var checksum = 0;
+            Case(name, () => { }, () => checksum = ReactiveBench.Run(name), batched: false, suffix: () => "\t" + checksum.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return 0;
+    }
+
     // One user action: its effects run and its render batch is flushed before the next one.
     private static void Do(Action action) => Scheduler.Batch(action);
 
@@ -68,7 +96,7 @@ public static class Program
         }
     }
 
-    private static void Case(string name, Action prepare, Action measured)
+    private static void Case(string name, Action prepare, Action measured, bool batched = true, Func<string>? suffix = null)
     {
         if (name.IndexOf(filter, StringComparison.Ordinal) < 0)
         {
@@ -87,7 +115,15 @@ public static class Program
             var collectionsBefore = GC.CollectionCount(0);
             var batchBefore = Host.Bytes;
             var start = Stopwatch.GetTimestamp();
-            Do(measured);
+            if (batched)
+            {
+                Do(measured);
+            }
+            else
+            {
+                measured();
+            }
+
             times[i] = Stopwatch.GetTimestamp() - start;
             allocated = GC.GetTotalAllocatedBytes() - bytesBefore;
             collections = GC.CollectionCount(0) - collectionsBefore;
@@ -99,7 +135,7 @@ public static class Program
         Console.WriteLine(
             name + "\t" + Microseconds(times[runs / 2]) + "\t" + Microseconds(times[0]) + "\t" + Microseconds(first) +
             "\t" + allocated.ToString(CultureInfo.InvariantCulture) + "\t" + collections.ToString(CultureInfo.InvariantCulture) +
-            "\t" + batch.ToString(CultureInfo.InvariantCulture));
+            "\t" + batch.ToString(CultureInfo.InvariantCulture) + suffix?.Invoke());
     }
 
     private static string Microseconds(long ticks) =>

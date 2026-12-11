@@ -90,12 +90,20 @@ times repeat within about 1 %, and the bytes allocated and the batch size are ex
 dotnet publish benchmarks/WasmBench -c Release -p:NetWasmOptimization=Oz
 wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.wasm       # all cases
 wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.wasm create 50  # filter, runs
+wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.wasm reactive "" 25  # DOM-free workloads
 ```
 
 It runs the cases of the browser runner from the same starting state. Each line is the case, the
 median and the fastest time in microseconds, the time of the first run, and per run the bytes
 allocated, the collections and the bytes of render batch. Use it for changes to the reactive core,
 the renderer and the template compiler; changes to `dom.mjs` still need the browser.
+
+`reactive` runs the DOM-free workloads of `ReactiveBench.cs` instead (batch bytes are 0, the
+checksum is appended). Two of them time the hottest paths on their own: `cached` reads an
+unchanged `Computed` a million times and `writes` writes a signal with one effect 100,000 times.
+`cached` is sensitive to whether NetWasm inlines `Computed<T>.Value`: one extra branch in the
+getter once made it three times slower (6 ns per read), so keep the getter's fast path to a
+single test and move everything else into a method it calls.
 
 ## Method
 

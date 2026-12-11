@@ -28,10 +28,9 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     {
         get
         {
-            SettleSelectors();
-            if (State != Clean)
+            if ((State | Tracker.PendingSettles) != 0)
             {
-                Update();
+                CatchUp();
             }
 
             // Tracked after updating, so the reader is not told about a change it is reading right now.
@@ -46,22 +45,29 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     /// </summary>
     public T Peek()
     {
-        SettleSelectors();
-        if (State != Clean)
+        if ((State | Tracker.PendingSettles) != 0)
         {
-            Update();
+            CatchUp();
         }
 
         return value;
     }
 
+    // The slow path of Value and Peek, kept out of them so the getter stays small enough to be inlined: one test of
+    // State (Clean is 0) and of the pending selectors decides that a cached read needs nothing else.
+    //
     // A selector whose source changed tells the readers of the old and new key only when it settles (see Selector).
     // Settle it first, so a value computed from Is() before the flush (say, in a handler) is not stale.
-    private static void SettleSelectors()
+    private void CatchUp()
     {
-        if (Scheduler.FirstCount > 0)
+        if (Tracker.PendingSettles != 0)
         {
             Scheduler.SettleFirst();
+        }
+
+        if (State != Clean)
+        {
+            Update();
         }
     }
 
