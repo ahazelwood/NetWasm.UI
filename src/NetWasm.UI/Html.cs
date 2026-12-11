@@ -210,6 +210,14 @@ public static class Html
     /// </summary>
     public static Content[] FieldAttributes(FormField field) => FieldBinding(field, 0);
 
+    // The id first, then the value binding, then touched on blur and the aria attributes.
+    internal static Content[] FieldBinding(FormField field, Content[] binding)
+    {
+        var content = FieldBinding(field, binding.Length);
+        binding.CopyTo(content, 1);
+        return content;
+    }
+
     // The id first, then `binding` slots (1..binding) the caller fills with the value binding, then touched on blur and
     // the aria attributes. One array, filled in place: no params array to copy from.
     private static Content[] FieldBinding(FormField field, int binding)

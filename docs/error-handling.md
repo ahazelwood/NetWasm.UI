@@ -60,7 +60,8 @@ Rules:
 | An event handler | The boundary around the element with the listener |
 | An `OnMount` callback | The boundary around the component that registered it |
 | A `SetInterval` tick or an `After` callback | The boundary around the component that started the timer |
-| An `OnCleanup` callback or effect cleanup | `App.OnError` (the boundary may already be gone) |
+| An effect's cleanup (`OnCleanup` inside an effect) | The boundary around where the effect was created; the next one out when that boundary goes away with the effect |
+| An `OnCleanup` callback registered while building | `App.OnError` (the boundary may already be gone) |
 | The fallback itself | The next boundary out |
 | The initial `App.Mount` with no boundary | `App.OnError` |
 
@@ -85,7 +86,9 @@ BrowserApp.Start(new AppRoot());
 handler.
 
 Without a hook, the first unhandled error is rethrown after the update has been flushed to the
-DOM. The page stays consistent and the error shows up in the browser console.
+DOM. The page stays consistent and the error shows up in the browser console. An async `@bind:after`
+(`BindOptions.AfterAsync`) that fails once its handler has returned has nothing to rethrow into, so
+its error is written to the console as one line: `Unhandled exception: <type>: <message>`.
 
 ## Size
 

@@ -131,14 +131,13 @@ public class RadioBindTests : RendererTest
     [Fact]
     public void Bind_on_other_inputs_still_uses_Bind()
     {
-        var text = TemplateCompiler.Compile("C:\\p\\T.nwui", "<input @bind=\"x\" />", "App", "C:\\p\\");
-        var check = TemplateCompiler.Compile("C:\\p\\C.nwui", "<input type=\"checkbox\" @bind=\"x\" />", "App", "C:\\p\\");
-        var dynamic = TemplateCompiler.Compile("C:\\p\\D.nwui", "<input type=\"@t\" value=\"a\" @bind=\"x\" />", "App", "C:\\p\\");
+        var text = TemplateCompiler.Compile("C:\\p\\T.nwui", "<input @bind=\"x\" />", "App", "C:\\p\\", binding: On);
+        var dynamic = TemplateCompiler.Compile("C:\\p\\D.nwui", "<input type=\"@t\" value=\"a\" @bind=\"x\" />", "App", "C:\\p\\", binding: On);
 
-        foreach (var r in new[] { text, check, dynamic })
+        foreach (var r in new[] { text, dynamic })
         {
             Assert.Null(r.Diagnostic);
-            Assert.Contains("Html.Bind(x)", Code(r.Source));
+            Assert.Contains("TemplateRuntime.Bind(x)", Code(r.Source));
             Assert.DoesNotContain("BindRadio", r.Source);
         }
     }
@@ -146,13 +145,24 @@ public class RadioBindTests : RendererTest
     [Fact]
     public void Bind_on_a_radio_button_passes_its_value_attribute()
     {
-        var literal = TemplateCompiler.Compile("C:\\p\\R.nwui", "<input type=\"radio\" value=\"a&amp;b\" @bind=\"x\" />", "App", "C:\\p\\");
-        var code = TemplateCompiler.Compile("C:\\p\\S.nwui", "<input type=\"radio\" value=\"@v\" @bind=\"x\" />", "App", "C:\\p\\");
+        var literal = TemplateCompiler.Compile("C:\\p\\R.nwui", "<input type=\"radio\" value=\"a&amp;b\" @bind=\"x\" />", "App", "C:\\p\\", binding: On);
+        var code = TemplateCompiler.Compile("C:\\p\\S.nwui", "<input type=\"radio\" value=\"@v\" @bind=\"x\" />", "App", "C:\\p\\", binding: On);
 
-        Assert.Contains("Html.BindRadio(x,()=>\"a&b\")", Code(literal.Source));
-        Assert.Contains("Html.BindRadio(x,()=>(", Code(code.Source));
+        Assert.Contains("TemplateRuntime.BindRadio(x,()=>\"a&b\")", Code(literal.Source));
+        Assert.Contains("TemplateRuntime.BindRadio(x,()=>(", Code(code.Source));
         Assert.Contains("AttrStr(v)", Code(code.Source));
     }
+
+    [Fact]
+    public void Without_model_binding_a_radio_button_uses_the_Html_binder_as_before()
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\R.nwui", "<input type=\"radio\" value=\"a\" @bind=\"x\" />", "App", "C:\\p\\");
+
+        Assert.Contains("global::NetWasm.UI.Html.BindRadio(x,()=>\"a\")", Code(r.Source));
+    }
+
+    // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it.
+    private static readonly BindSettings On = new(true, false, null);
 
     /// <summary>The generated source without <c>#line</c> directives and whitespace, for matching emitted calls.</summary>
     private static string Code(string? source)

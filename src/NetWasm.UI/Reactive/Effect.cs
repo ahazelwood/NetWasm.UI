@@ -54,9 +54,10 @@ public class Effect : Computation
         cleanups = null;
         for (var i = list.Count - 1; i >= 0; i--)
         {
-            // Untracked, errors reported, and with no event handler's scope: the effect may be disposed from another
-            // component's handler, and its cleanups must not look context or services up there.
-            Lifecycle.Invoke(list[i], null);
+            // Untracked, and with no event handler's scope: the effect may be disposed from another component's
+            // handler, and its cleanups must not look context or services up there. Errors go to the effect's own
+            // boundary, as errors from its runs do (one being disposed with the effect passes them further out).
+            Lifecycle.Invoke(list[i], null, owner);
         }
     }
 

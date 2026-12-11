@@ -10,9 +10,16 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, ITransferStateSource
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, ITransferStateSource, IBindingHost
 {
     private const string Module = "nwui.dom";
+
+    // Model binding support (binding.mjs). Only this call imports from it, and only an app that binds reaches it, so
+    // the build bundles the module into such apps only (see IBindingHost).
+    private const string BindingModule = "nwui.binding";
+
+    [JSImport("useBinding", BindingModule)]
+    private static extern void UseBindingJs();
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
@@ -65,6 +72,8 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
     }
 
     public void ApplyBatch(ReadOnlySpan<byte> ops) => ApplyBatchJs(ops);
+
+    void IBindingHost.UseBinding() => UseBindingJs();
 
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()

@@ -119,6 +119,56 @@ public sealed class PrerenderTests : PageTest
         Assert.Equal(new[] { "b", "a" }, values);
     }
 
+    [Fact]
+    public async Task Hydration_keeps_the_value_and_selection_of_bound_selects()
+    {
+        // As the server writes them: the bound value and selection are the options marked selected.
+        await Page.SetContentAsync(
+            "<div id=\"app\" data-nwui-hydrate><div><select id=\"s\"><option value=\"a\">A</option><option value=\"b\" selected>B</option></select>"
+            + "<select id=\"m\" multiple><option value=\"a\" selected>A</option><option value=\"b\">B</option><option value=\"c\" selected>C</option></select>"
+            + "<select id=\"u\" multiple><option value=\"a\" selected>A</option><option value=\"b\">B</option></select></div></div>");
+        await Page.SelectOptionAsync("#u", "b");
+        var root = AppServerFixture.FindRepoRoot();
+        await Page.AddScriptTagAsync(new() { Path = Path.Combine(root, "src", "NetWasm.UI.Browser", "binding.mjs"), Type = "module" });
+        await Page.AddScriptTagAsync(new() { Path = Path.Combine(root, "src", "NetWasm.UI.Browser", "build", "hydrate.js") });
+
+        // The client renders the options without selected attributes and binds the selects as dom.mjs would.
+        var values = await Page.EvaluateAsync<string[]>("""
+            () => {
+                const b = globalThis[Symbol.for("nwui.binding")];
+                const reader = values => { let i = 0; return { i32: () => values.length, str: () => values[i++] }; };
+                const n = document.createElement("div");
+                n.innerHTML = document.getElementById("app").firstChild.innerHTML.replaceAll(" selected=\"\"", "");
+                const [s, m, u] = n.querySelectorAll("select");
+                s.value = "b";
+                s.__p = { value: "b" };
+                b.value(s, "b");
+                b.select(m, reader(["a", "c"]));
+                b.select(u, reader(["a"]));
+                b.flush();
+                const h = { nodes: [], idKey: "__id", key: "__k", rowKey: "__r", propKey: "__p", listeners: new Map(),
+                    nodeListeners: new Map(), globals: new Map(), resized: new Map() };
+                globalThis.__nwuiHydrate(n, document.getElementById("app"), h);
+                const picked = id => Array.from(document.getElementById(id).selectedOptions, o => o.value).join();
+                const before = [document.getElementById("s").value, picked("m"), picked("u")];
+
+                // Options that arrive later show the bound selection again.
+                const am = document.getElementById("m");
+                am.replaceChildren();
+                for (const v of ["a", "b", "c"]) {
+                    const o = document.createElement("option");
+                    o.value = v;
+                    am.appendChild(o);
+                    b.touch(o);
+                }
+                b.flush();
+                return [...before, picked("m")];
+            }
+            """);
+
+        Assert.Equal(new[] { "b", "a,c", "b", "a,c" }, values);
+    }
+
     // Runs before the app's module: remembers prerendered nodes.
     private const string RememberPrerenderedNodes = """
         document.addEventListener("readystatechange", () => {

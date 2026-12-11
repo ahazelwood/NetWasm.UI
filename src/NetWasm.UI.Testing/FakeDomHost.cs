@@ -28,6 +28,41 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
         public List<FakeNode> Children { get; } = new();
         public FakeNode? Parent { get; set; }
 
+        /// <summary>For a <c>&lt;select multiple&gt;</c>: the values last set with Op.SetSelectedValues, if any.</summary>
+        public HashSet<string>? SelectedValues { get; set; }
+
+        /// <summary>
+        /// For an <c>&lt;option&gt;</c>: whether it is selected, as the browser would show it. A select's
+        /// <see cref="SelectedValues"/> decide when they were set, whenever the option was added; else its
+        /// <c>selected</c> property or attribute.
+        /// </summary>
+        public bool IsSelected
+        {
+            get
+            {
+                for (var n = Parent; n is not null; n = n.Parent)
+                {
+                    if (n.Tag == "select")
+                    {
+                        if (n.SelectedValues is { } values)
+                        {
+                            return values.Contains(OptionValue);
+                        }
+
+                        break;
+                    }
+                }
+
+                return Properties.TryGetValue("selected", out var p) ? p is true : Attributes.ContainsKey("selected");
+            }
+        }
+
+        /// <summary>For an <c>&lt;option&gt;</c>: its <c>value</c> property or attribute, else its text.</summary>
+        public string OptionValue =>
+            Properties.TryGetValue("value", out var v) ? (string)v
+            : Attributes.TryGetValue("value", out var a) ? a
+            : string.Concat(Descendants().Where(d => d.Kind == "text").Select(d => d.Text)).Trim();
+
         public IEnumerable<FakeNode> Descendants()
         {
             foreach (var child in Children)
@@ -294,6 +329,20 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
                     var value = ops[pos++] != 0;
                     Nodes[id].Properties[name] = value;
                     Log.Add(("SetBoolProperty", $"{id} {name}={value}"));
+                    break;
+                }
+                case Op.SetSelectedValues:
+                {
+                    var id = ReadInt(ops, ref pos);
+                    var count = ReadInt(ops, ref pos);
+                    var values = new HashSet<string>();
+                    for (var i = 0; i < count; i++)
+                    {
+                        values.Add(ReadString(ops, ref pos));
+                    }
+
+                    Nodes[id].SelectedValues = values;
+                    Log.Add(("SetSelectedValues", $"{id} [{string.Join(", ", values)}]"));
                     break;
                 }
                 case Op.AppendChild:

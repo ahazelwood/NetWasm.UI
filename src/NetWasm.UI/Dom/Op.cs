@@ -42,6 +42,8 @@ public enum Op : byte
                           // itself when it has none)
     CreateSvgElement = 30, // id, tag           (an element in the SVG namespace)
     DefineSvgTemplate = 31, // templateId, html (DefineTemplate for SVG content: parsed as if inside an <svg> element)
+    SetSelectedValues = 32, // id, count, value…  (a <select multiple>: the options with these values are selected,
+                            // now and when options are added or change later in the batch)
 }
 
 /// <summary>The target of <see cref="Op.AddGlobalListener"/>.</summary>

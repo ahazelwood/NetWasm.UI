@@ -210,4 +210,66 @@ public class ErrorBoundaryTests : RendererTest
         Assert.Equal("cleanup", seen);
         Assert.Equal("<div><!----></div>", Dom.Html);
     }
+
+    // An effect that throws from its cleanup once its signal has changed.
+    private static Node ThrowingCleanup(Signal<int> trigger) => new Lambda(() =>
+    {
+        _ = new Effect(() =>
+        {
+            if (trigger.Value > 0)
+            {
+                return;
+            }
+
+            OnCleanup(() => throw new InvalidOperationException("cleanup"));
+        });
+        return Span("x");
+    }).Render();
+
+    [Fact]
+    public void Error_in_effect_cleanup_before_a_rerun_goes_to_the_effects_boundary()
+    {
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        var trigger = new Signal<int>(0);
+        App.Mount(new Lambda(() => Div(ErrorBoundary(() => ThrowingCleanup(trigger), Fallback))), "#app");
+
+        trigger.Value = 1;
+
+        Assert.Null(global);
+        Assert.Equal("<div><p>Error: cleanup</p><!----></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void Error_in_effect_cleanup_when_its_content_goes_goes_to_the_boundary_around_it()
+    {
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        var show = new Signal<bool>(true);
+        var trigger = new Signal<int>(0);
+        App.Mount(new Lambda(() => Div(ErrorBoundary(
+            () => Section(When(() => show.Value, () => ThrowingCleanup(trigger))),
+            Fallback))), "#app");
+
+        show.Value = false;
+
+        Assert.Null(global);
+        Assert.Equal("<div><p>Error: cleanup</p><!----></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void Error_in_effect_cleanup_when_its_boundary_goes_goes_further_out()
+    {
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        var show = new Signal<bool>(true);
+        var trigger = new Signal<int>(0);
+        App.Mount(new Lambda(() => Div(When(() => show.Value,
+            () => Span(ErrorBoundary(() => ThrowingCleanup(trigger), Fallback))))), "#app");
+
+        show.Value = false;
+
+        Assert.Equal("cleanup", global);
+        Assert.Equal("<div><!----></div>", Dom.Html);
+    }
 }

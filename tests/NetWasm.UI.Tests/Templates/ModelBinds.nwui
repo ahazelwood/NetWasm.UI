@@ -1,0 +1,92 @@
+@using System
+@using System.Collections.Generic
+@using System.Globalization
+@using System.Threading.Tasks
+@* Model binding (NetWasmUIModelBinding): @bind on plain properties and @foreach rows, a component's Model<T>,
+   @bind:format and @bind:culture, enums, an async @bind:after and a typed form field. *@
+<section>
+    <input id="name" @bind="Person.Name" />
+    <input id="age" type="number" @bind="Person.Age" />
+    @foreach (var row in Rows)
+    {
+        <input class="row" @bind="row.Title" />
+    }
+    <input id="first-row" @bind="Rows[0].Title" />
+    <ModelEditor @bind-Value="Person.Name" />
+    <ModelEditor @bind-Value="Nick" />
+    <input id="price" @bind="Price" @bind:format="N2" />
+    <input id="comma" @bind="Amount" @bind:culture="Comma" />
+    <input id="due" @bind="Due" @bind:format="dd/MM/yyyy" @bind:event="change" />
+    <select id="color" @bind="Color">
+        <option value="@Shade.Red">Red</option>
+        <option value="@Shade.Green">Green</option>
+        <option value="@Shade.Blue">Blue</option>
+    </select>
+    <select id="colors" multiple @bind="Colors">
+        <option value="Red">Red</option>
+        <option value="Green">Green</option>
+        <option value="Blue">Blue</option>
+    </select>
+    @foreach (var s in new[] { Shade.Red, Shade.Green, Shade.Blue })
+    {
+        <span>
+            <input type="radio" name="shade" class="shade" value="@s" @bind="Picked" />
+            <input type="checkbox" class="shades" value="@s" @bind="Shades" />
+        </span>
+    }
+    <input id="draft" @bind="Draft" @bind:after="SaveAsync" />
+    <input type="number" @bind="Quantity" />
+    <input id="day" type="date" @bind="Day" />
+    <input id="at" type="time" @bind="At" />
+    <time id="day-attr" datetime="@Day.Value">@Day.Value.Day</time>
+</section>
+
+@code {
+    public enum Shade { Red, Green, Blue }
+
+    public sealed class Person_
+    {
+        public string Name { get; set; } = "Ada";
+        public int Age { get; set; } = 36;
+    }
+
+    public sealed class Row
+    {
+        public string Title { get; set; } = "";
+    }
+
+    // Plain C# values, not signals: @bind reads and assigns them through a model.
+    public Person_ Person { get; } = new();
+    public List<Row> Rows { get; } = new() { new Row { Title = "one" }, new Row { Title = "two" } };
+    public Signal<string> Nick { get; } = new("ace");
+
+    public Signal<decimal> Price { get; } = new(1234.5m);
+    public Signal<double> Amount { get; } = new(2.5);
+    public NumberFormatInfo Comma { get; } = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
+    public Signal<DateTime> Due { get; } = new(new DateTime(2026, 12, 7));
+
+    public Signal<Shade> Color { get; } = new(Shade.Green);
+    public Signal<IReadOnlyList<Shade>> Colors { get; } = new(new[] { Shade.Blue });
+    public Signal<Shade> Picked { get; } = new(Shade.Red);
+    public Signal<IReadOnlyList<Shade>> Shades { get; } = new(Array.Empty<Shade>());
+
+    public Signal<string> Draft { get; } = new("");
+    public TaskCompletionSource<bool>? Saving { get; set; }
+    public int Saves { get; set; }
+
+    private Task SaveAsync()
+    {
+        Saves++;
+        Saving = new TaskCompletionSource<bool>();
+        return Saving.Task;
+    }
+
+    // A typed form field binds like a signal of its type, with the field's id, touched and ARIA state.
+    public Form Order { get; } = new();
+    public Field<int> Quantity => quantity ??= Order.Field(1, Validators.Must<int>(n => n >= 1 && n <= 10, "1 to 10"));
+    private Field<int>? quantity;
+
+    // DateOnly and TimeOnly, in the .NET builds of the library.
+    public Signal<DateOnly> Day { get; } = new(new DateOnly(2026, 12, 7));
+    public Signal<TimeOnly> At { get; } = new(new TimeOnly(9, 30));
+}

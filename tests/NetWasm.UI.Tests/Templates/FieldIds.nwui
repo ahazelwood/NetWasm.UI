@@ -1,0 +1,71 @@
+@* With NetWasmUIModelBinding, an id written on an input bound to a form field becomes the field's id, so the label
+   above the input, the error message and the ARIA attributes all use it; inside @if and a component's content too.
+   Inside @foreach every row would get the same id, so each row's field keeps its own: in rows, in an @if in a row, in
+   rows inside a component's content and in a component per row. An input bound to a signal keeps its id. *@
+<form novalidate>
+    <label for="@Email.Id">E-mail</label>
+    <input id="email" @bind="Email" />
+    @render(FieldError(Email))
+    <input id="draft" @bind="Draft" />
+    <input id="@DynamicId" class="dynamic" @bind="Dynamic" />
+    <section>
+        @if (Shown) {
+            <span><input id="nick" @bind="Nick" /><label class="nick" for="@Nick.Id">Nick</label></span>
+        }
+    </section>
+    <Card Title="In content">
+        <input id="city" @bind="City" />
+    </Card>
+    <div>
+        @foreach (var field in Extra) {
+            <p class="extra"><label for="@field.Id">Extra</label><input id="extra" @bind="field" /></p>
+        }
+    </div>
+    <ul>
+        @foreach (var field in More) {
+            <li class="more">
+                @if (Shown) {
+                    <span><input id="more" @bind="field" /><label for="@field.Id">More</label></span>
+                }
+            </li>
+        }
+    </ul>
+    <Card Title="Rows in content">
+        @foreach (var field in Notes) {
+            <p class="note"><input id="note" @bind="field" /></p>
+        }
+    </Card>
+    <div>
+        @foreach (var field in Carded) {
+            <Card Title="A card per row"><input class="carded" id="carded" @bind="field" /></Card>
+        }
+    </div>
+</form>
+
+@code {
+    public Form Form { get; } = new();
+    public Field<string> Email { get; private set; } = null!;
+    public Signal<string> Draft { get; } = new("");
+    public string DynamicId { get; } = "dyn";
+    public Field<string> Dynamic { get; private set; } = null!;
+    public bool Shown { get; } = true;
+    public Field<string> Nick { get; private set; } = null!;
+    public Field<string> City { get; private set; } = null!;
+    public List<Field<string>> Extra { get; private set; } = null!;
+    public List<Field<string>> More { get; private set; } = null!;
+    public List<Field<string>> Notes { get; private set; } = null!;
+    public List<Field<string>> Carded { get; private set; } = null!;
+
+    partial void OnInit()
+    {
+        Email = Form.Field("", Validators.Must<string>(s => s.Length > 0, "Required"));
+        Email.Id = "set-in-on-init";
+        Dynamic = Form.Field("");
+        Nick = Form.Field("");
+        City = Form.Field("");
+        Extra = new List<Field<string>> { Form.Field(""), Form.Field("") };
+        More = new List<Field<string>> { Form.Field(""), Form.Field("") };
+        Notes = new List<Field<string>> { Form.Field(""), Form.Field("") };
+        Carded = new List<Field<string>> { Form.Field(""), Form.Field("") };
+    }
+}

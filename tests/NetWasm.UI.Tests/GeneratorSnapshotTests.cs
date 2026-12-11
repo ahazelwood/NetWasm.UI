@@ -43,7 +43,33 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         new("Template.netwasm-ui-hosted", "templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client", "NetWasmApp.Client"),
         new("Tests", "tests/NetWasm.UI.Tests", "NetWasm.UI.Tests", TemplateDir: "Templates", ExcludeDir: "GeneratorSnapshots"),
         new("Corpus", "tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus", "Snapshots"),
+
+        // The templates written for model binding (NetWasmUIModelBinding, which their projects set), with the property
+        // on. The corpora above run without it and skip the templates that need it, so every other template is checked
+        // on the default path.
+        new("Primitives.ModelBinding", "samples/Primitives", "Primitives", ModelBinding: true),
+        new("Tests.ModelBinding", "tests/NetWasm.UI.Tests", "NetWasm.UI.Tests", TemplateDir: "Templates", ExcludeDir: "GeneratorSnapshots", ModelBinding: true),
     ];
+
+    /// <summary>
+    /// The templates (paths from the project directory) written for model binding: a <see cref="Corpus.ModelBinding"/>
+    /// corpus snapshots only them. A corpus without model binding skips the ones that need it
+    /// (<see cref="ModelBindingTemplate.Needed"/>) and snapshots the others as usual.
+    /// </summary>
+    private static readonly Dictionary<string, ModelBindingTemplate[]> ModelBindingTemplates = new(StringComparer.Ordinal)
+    {
+        ["samples/Primitives"] = [new("TypedBindDemo.nwui")],
+        ["tests/NetWasm.UI.Tests"] =
+        [
+            new("Templates/EmailInput.nwui", Needed: false),
+            new("Templates/EmailInputs.nwui", Needed: false),
+            new("Templates/FieldIds.nwui", Needed: false),
+            new("Templates/InputBinds.nwui"),
+            new("Templates/SwitchBinds.nwui", Needed: false),
+            new("Templates/ModelBinds.nwui"),
+            new("Templates/TypedBinds.nwui"),
+        ],
+    };
 
     public static TheoryData<string> CorpusNames()
     {
@@ -168,12 +194,18 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         // The same properties the build makes visible (CompilerVisibleProperty): no other options, so every
-        // opt-in feature is off.
-        var options = new Options(new Dictionary<string, string>
+        // opt-in feature is off, except model binding in a ModelBinding corpus.
+        var properties = new Dictionary<string, string>
         {
             ["build_property.RootNamespace"] = corpus.RootNamespace,
             ["build_property.ProjectDir"] = "/_/" + corpus.ProjectDir + "/",
-        });
+        };
+        if (corpus.ModelBinding)
+        {
+            properties["build_property.NetWasmUIModelBinding"] = "true";
+        }
+
+        var options = new Options(properties);
         var driver = CSharpGeneratorDriver.Create(
             new[] { new TemplateGenerator().AsSourceGenerator() },
             templates,
@@ -181,15 +213,32 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             options);
         var result = driver.RunGenerators(compilation).GetRunResult().Results.Single();
 
+        // Templates outside this corpus (see ModelBindingTemplates), by virtual path and by the hint name of their code.
+        var listed = ModelBindingTemplates.TryGetValue(corpus.ProjectDir, out var list) ? list : [];
+        Assert.True(!corpus.ModelBinding || listed.Length > 0, $"'{corpus.Name}' turns model binding on but lists no template.");
+        var missing = listed.Where(o => templates.All(t => t.Path != PathOf(o))).Select(o => o.Path).ToList();
+        Assert.True(missing.Count == 0, $"{nameof(ModelBindingTemplates)} lists templates that '{corpus.Name}' doesn't have: {string.Join(", ", missing)}");
+        var skipped = corpus.ModelBinding
+            ? templates.Select(t => t.Path).Where(p => listed.All(o => p != PathOf(o))).ToHashSet(StringComparer.Ordinal)
+            : listed.Where(o => o.Needed).Select(PathOf).ToHashSet(StringComparer.Ordinal);
+        string PathOf(ModelBindingTemplate t) => $"/_/{corpus.ProjectDir}/{t.Path}";
+        var skippedHints = skipped
+            .Select(p => p[$"/_/{corpus.ProjectDir}/".Length..].Replace('/', '.') + ".g.cs")
+            .ToHashSet(StringComparer.Ordinal);
+
         Assert.Null(result.Exception);
+        var diagnostics = result.Diagnostics.Where(d => !skipped.Contains(d.Location.GetLineSpan().Path)).ToList();
         Assert.True(
-            result.Diagnostics.IsEmpty,
-            $"The generator reported diagnostics for '{corpus.Name}':\n{string.Join("\n", result.Diagnostics)}");
+            diagnostics.Count == 0,
+            $"The generator reported diagnostics for '{corpus.Name}':\n{string.Join("\n", diagnostics)}");
 
         var generated = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var s in result.GeneratedSources)
         {
-            generated.Add(s.HintName, Normalize(s.SourceText.ToString()));
+            if (!skippedHints.Contains(s.HintName))
+            {
+                generated.Add(s.HintName, Normalize(s.SourceText.ToString()));
+            }
         }
 
         return generated;
@@ -406,7 +455,10 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         return ops;
     }
 
-    private sealed record Corpus(string Name, string ProjectDir, string RootNamespace, string? TemplateDir = null, string? ExcludeDir = null);
+    private sealed record Corpus(string Name, string ProjectDir, string RootNamespace, string? TemplateDir = null, string? ExcludeDir = null, bool ModelBinding = false);
+
+    /// <summary>A template written for model binding; <paramref name="Needed"/> when it doesn't compile without it.</summary>
+    private sealed record ModelBindingTemplate(string Path, bool Needed = true);
 
     private sealed class InMemoryText(string path, string text) : AdditionalText
     {

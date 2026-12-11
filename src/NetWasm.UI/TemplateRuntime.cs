@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI;
@@ -37,6 +38,28 @@ public static class TemplateRuntime
         if (typeof(T) == typeof(bool)) return (bool)(object)value! ? "true" : "false";
         if (typeof(T) == typeof(bool?)) return value is null ? null : (bool)(object)value ? "true" : "false";
         return Str(value);
+    }
+
+    /// <summary>
+    /// <see cref="AttrStr{T}"/> for templates built with <c>NetWasmUIModelBinding</c>: also writes a
+    /// <see cref="DateTime"/> in the <c>yyyy-MM-ddTHH:mm</c> form of <c>datetime-local</c> inputs and
+    /// <c>&lt;time datetime&gt;</c> (and a <c>DateOnly</c> or <c>TimeOnly</c> in the forms of <c>date</c> and
+    /// <c>time</c> inputs), which the binders read back, instead of a culture's form. Without the property,
+    /// templates keep <see cref="AttrStr{T}"/>, so their attributes don't change.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static string? ModelAttrStr<T>(T value)
+    {
+        if (typeof(T) == typeof(DateTime)) return ValueText.FormatDateTime((DateTime)(object)value!);
+        if (typeof(T) == typeof(DateTime?)) return value is null ? null : ValueText.FormatDateTime((DateTime)(object)value);
+#if NET6_0_OR_GREATER
+        // The forms date and time inputs use, which BindDate and BindTime read back.
+        if (typeof(T) == typeof(DateOnly)) return ValueText.FormatDate((DateOnly)(object)value!);
+        if (typeof(T) == typeof(TimeOnly)) return ValueText.FormatTime((TimeOnly)(object)value!);
+        if (typeof(T) == typeof(DateOnly?)) return value is null ? null : ValueText.FormatDate((DateOnly)(object)value);
+        if (typeof(T) == typeof(TimeOnly?)) return value is null ? null : ValueText.FormatTime((TimeOnly)(object)value);
+#endif
+        return AttrStr(value);
     }
 
     /// <summary><c>@render(expr)</c> with one argument: the content as-is.</summary>
@@ -252,4 +275,407 @@ public static class TemplateRuntime
     public static For<T, T> Each<T>(Func<IReadOnlySignal<IReadOnlyList<T>>> items, Func<T, Node> render)
         where T : notnull =>
         new(() => items().Value, static x => x, render, keyIsItem: true);
+
+    // ---- @bind ----
+    // The generator emits Bind, BindCheckbox, BindRadio, BindSelect, BindMultiple, BindDate, BindTime, BindMonth,
+    // BindWeek or BindText by element, with a BindOptions when the element has @bind:event, @bind:after or
+    // @bind:debounce; overload resolution picks by the bound expression's type. A Signal<string|bool> or
+    // Field<string|bool> without options keeps the Html binder it had, so existing templates behave as they did;
+    // anything else goes to the Binding class. A value attribute (radio buttons, checkbox lists) is text, read
+    // through a function because it may change, and parsed in the invariant culture.
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Signal<bool> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Field<bool> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<bool> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<int> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<long> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<double> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<decimal> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] Bind(Model<DateTime> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    /// <summary><c>@bind</c> on a checkbox: a <c>bool</c>, or a list that the checkbox's <c>value</c> is in or not.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Signal<bool> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Field<bool> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<bool> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Signal<bool> signal, Func<string> value) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Field<bool> field, Func<string> value) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<bool> model, Func<string> value, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<IReadOnlyList<string>> list, Func<string> value, BindOptions? options = null) =>
+        Binding.InText(list, value, Binding.ParseString, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<IReadOnlyList<int>> list, Func<string> value, BindOptions? options = null) =>
+        Binding.InText(list, value, Binding.ParseInt, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<IReadOnlyList<long>> list, Func<string> value, BindOptions? options = null) =>
+        Binding.InText(list, value, Binding.ParseLong, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<IReadOnlyList<double>> list, Func<string> value, BindOptions? options = null) =>
+        Binding.InText(list, value, Binding.ParseDouble, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<IReadOnlyList<decimal>> list, Func<string> value, BindOptions? options = null) =>
+        Binding.InText(list, value, Binding.ParseDecimal, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox(Model<IReadOnlyList<DateTime>> list, Func<string> value, BindOptions? options = null) =>
+        Binding.InText(list, value, ValueText.TryParseDateTime, options);
+
+    /// <summary><c>@bind</c> on a radio button: checked while the model, as text, is the button's <c>value</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Signal<string> signal, Func<string> value) =>
+        Html.BindRadio(signal, value);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<string> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => v ?? string.Empty, Binding.ParseString, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<bool> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => v ? "true" : "false", Binding.ParseBool, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<int> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => Str(v)!, Binding.ParseInt, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<long> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => Str(v)!, Binding.ParseLong, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<double> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => Str(v)!, Binding.ParseDouble, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<decimal> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => Str(v)!, Binding.ParseDecimal, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio(Model<DateTime> model, Func<string> value, BindOptions? options = null) =>
+        Binding.RadioText(model, value, static v => ValueText.FormatDateTime(v), ValueText.TryParseDateTime, options);
+
+    /// <summary><c>@bind</c> on a <c>&lt;select&gt;</c>: like <c>Bind</c>, and a <c>bool</c> as <c>"true"</c> or <c>"false"</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Signal<string> signal)
+    {
+        // Html.Bind doesn't bring the browser's select support (it binds inputs in apps without model binding).
+        Dom.Renderer.UseBinding();
+        return Html.Bind(signal);
+    }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Field<string> field)
+    {
+        Dom.Renderer.UseBinding();
+        return Html.Bind(field);
+    }
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<int> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<long> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<double> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<decimal> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<DateTime> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect(Model<bool> model, BindOptions? options = null) =>
+        Binding.BindSelect(model, static () => Bools, static b => b ? "true" : "false", options);
+
+    private static readonly bool[] Bools = { false, true };
+
+    /// <summary><c>@bind</c> on <c>&lt;input type="date"&gt;</c>: a string keeps the input's own text.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindDate(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindDate(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindDate(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindDate(Model<DateTime> model, BindOptions? options = null) =>
+        Binding.BindDate(model, options);
+
+    /// <summary><c>@bind</c> on <c>&lt;input type="time"&gt;</c>: a string keeps the input's own text.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindTime(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindTime(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindTime(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindTime(Model<TimeSpan> model, BindOptions? options = null) =>
+        Binding.BindTime(model, options);
+
+#if NET6_0_OR_GREATER
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindDate(Model<DateOnly> model, BindOptions? options = null) =>
+        Binding.BindDate(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindTime(Model<TimeOnly> model, BindOptions? options = null) =>
+        Binding.BindTime(model, options);
+#endif
+
+    /// <summary><c>@bind</c> on <c>&lt;input type="month"&gt;</c>: a string keeps the input's own text.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMonth(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMonth(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMonth(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMonth(Model<DateTime> model, BindOptions? options = null) =>
+        Binding.BindMonth(model, options);
+
+    /// <summary><c>@bind</c> on <c>&lt;input type="week"&gt;</c>: a string keeps the input's own text.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindWeek(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindWeek(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindWeek(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindWeek(Model<DateTime> model, BindOptions? options = null) =>
+        Binding.BindWeek(model, options);
+
+    /// <summary><c>@bind</c> on a <c>contenteditable</c> element: its text.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindText(Model<string> model, BindOptions? options = null) =>
+        Binding.BindText(model, options);
+
+    /// <summary><c>@bind</c> on <c>&lt;select multiple&gt;</c>: a list of strings, numbers or dates.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple(Model<IReadOnlyList<string>> list, BindOptions? options = null) =>
+        Binding.BindMultiple(list, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple(Model<IReadOnlyList<int>> list, BindOptions? options = null) =>
+        Binding.BindMultiple(list, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple(Model<IReadOnlyList<long>> list, BindOptions? options = null) =>
+        Binding.BindMultiple(list, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple(Model<IReadOnlyList<double>> list, BindOptions? options = null) =>
+        Binding.BindMultiple(list, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple(Model<IReadOnlyList<decimal>> list, BindOptions? options = null) =>
+        Binding.BindMultiple(list, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple(Model<IReadOnlyList<DateTime>> list, BindOptions? options = null) =>
+        Binding.BindMultiple(list, options);
+
+    // ---- @bind:format and @bind:culture, on text inputs and textareas ----
+
+    /// <summary><c>@bind</c> with <c>@bind:format</c> or <c>@bind:culture</c>: a number or date in that format and culture.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFormatted(Model<int> model, string? format, IFormatProvider? culture, BindOptions? options = null) =>
+        Binding.BindFormatted(model, format, culture, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFormatted(Model<long> model, string? format, IFormatProvider? culture, BindOptions? options = null) =>
+        Binding.BindFormatted(model, format, culture, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFormatted(Model<double> model, string? format, IFormatProvider? culture, BindOptions? options = null) =>
+        Binding.BindFormatted(model, format, culture, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFormatted(Model<decimal> model, string? format, IFormatProvider? culture, BindOptions? options = null) =>
+        Binding.BindFormatted(model, format, culture, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFormatted(Model<DateTime> model, string? format, IFormatProvider? culture, BindOptions? options = null) =>
+        Binding.BindFormatted(model, format, culture, options);
+
+    // ---- enums, by member name: the text value="@Color.Red" writes ----
+    // Generic methods don't infer T through Model<T>'s conversions from Signal<T> and Field<T>, so each binder has
+    // an overload for each. The Enum constraint keeps them out of the way of the string and number overloads above.
+
+    /// <summary><c>@bind</c> on a <c>&lt;select&gt;</c> of an enum.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect<T>(Signal<T> signal, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.BindSelect<T>(signal, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect<T>(Field<T> field, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.BindSelect<T>(field, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindSelect<T>(Model<T> model, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.BindSelect(model, options);
+
+    /// <summary><c>@bind</c> on a <c>&lt;select multiple&gt;</c> of an enum.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple<T>(Signal<IReadOnlyList<T>> signal, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.BindMultiple<T>(signal, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple<T>(Field<IReadOnlyList<T>> field, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.BindMultiple<T>(field, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindMultiple<T>(Model<IReadOnlyList<T>> list, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.BindMultiple(list, options);
+
+    /// <summary><c>@bind</c> on a radio button of an enum: checked while the model's name is the button's <c>value</c>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio<T>(Signal<T> signal, Func<string> value, BindOptions? options = null)
+        where T : struct, Enum =>
+        BindRadio((Model<T>)signal, value, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio<T>(Field<T> field, Func<string> value, BindOptions? options = null)
+        where T : struct, Enum =>
+        BindRadio((Model<T>)field, value, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindRadio<T>(Model<T> model, Func<string> value, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.RadioText(model, value, static v => v.ToString(), Binding.ParseEnum, options);
+
+    /// <summary><c>@bind</c> on a checkbox with a <c>value</c>, of a list of an enum.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox<T>(Signal<IReadOnlyList<T>> signal, Func<string> value, BindOptions? options = null)
+        where T : struct, Enum =>
+        BindCheckbox((Model<IReadOnlyList<T>>)signal, value, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox<T>(Field<IReadOnlyList<T>> field, Func<string> value, BindOptions? options = null)
+        where T : struct, Enum =>
+        BindCheckbox((Model<IReadOnlyList<T>>)field, value, options);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindCheckbox<T>(Model<IReadOnlyList<T>> list, Func<string> value, BindOptions? options = null)
+        where T : struct, Enum =>
+        Binding.InText(list, value, Binding.ParseEnum, options);
+
+    // ---- @bind on any assignable expression ----
+
+    /// <summary>
+    /// <c>@bind="form.Name"</c>, with model binding on: a model that reads the expression and assigns it. The
+    /// generator emits <c>Assign(() =&gt; expr, v =&gt; expr = v)</c>; <typeparamref name="T"/> comes from the getter.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Model<T> Assign<T>(Func<T> get, Action<T> set) => new(get, set);
+
+    // ---- @bind:after ----
+
+    /// <summary><c>@bind:after</c> with a method or lambda that returns nothing: run as it is.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action After(Action after) => after;
+
+    /// <summary>
+    /// <c>@bind:after</c> with an async method or lambda: started after the write; a failure goes to the nearest
+    /// <see cref="ErrorBoundary"/>, as with <see cref="BindOptions.AfterAsync"/>. Kept out of <see cref="BindOptions"/>'s
+    /// initializer so the generator can emit one form for both kinds of method.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action After(Func<System.Threading.Tasks.Task> after) =>
+        after is null ? throw new ArgumentNullException(nameof(after)) : () => AsyncAfter.Start(after);
 }
