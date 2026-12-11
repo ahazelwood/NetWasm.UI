@@ -1,4 +1,4 @@
-@* Snapshot corpus (hooks): NwUiElementAttribute="nw-k3x9a0qe" puts the attribute on every element: in the static
+@* Snapshot corpus (hooks): NwUiElementAttributes="nw-k3x9a0qe" puts the attribute on every element: in the static
    HTML (the root, children, blocks and rows) and on the <a> that <Link> and <NavLink> create. Components get none. *@
 <nav class="scoped" title="@Title">
     <Link href="/home">Home</Link>

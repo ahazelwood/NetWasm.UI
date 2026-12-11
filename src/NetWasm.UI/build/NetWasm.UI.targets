@@ -11,6 +11,18 @@
        stylesheets from index.html (NwUi.Browser, NetWasmUIInjectAssets=false to opt out). The library's pack
        puts the files under nwui-assets/ and generates buildTransitive/<PackageId>.targets declaring them. -->
 
+  <!-- Hooks for packages that extend .nwui templates (docs/templates.md#hooks-for-packages). NwUiPrepareTemplates runs
+       just before the compiler's .editorconfig is written, which is where the template compiler reads its settings from:
+       targets listed in NwUiPrepareTemplatesDependsOn run first, so a package can add tags to NetWasmUITemplateBlocks or
+       set NwUiElementAttributes on .nwui items from a target (say, after computing a hash), not only at evaluation.
+       The block list goes to the compiler as _NetWasmUITemplateBlocks with ',' for ';', which starts a comment there. -->
+  <Target Name="NwUiPrepareTemplates" BeforeTargets="GenerateMSBuildEditorConfigFileCore"
+          DependsOnTargets="$(NwUiPrepareTemplatesDependsOn)">
+    <PropertyGroup>
+      <_NetWasmUITemplateBlocks>$(NetWasmUITemplateBlocks.Replace(';', ','))</_NetWasmUITemplateBlocks>
+    </PropertyGroup>
+  </Target>
+
   <PropertyGroup>
     <_NwUiAssetsTargetsImported>true</_NwUiAssetsTargetsImported>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_NwUiPackAssets</TargetsForTfmSpecificContentInPackage>

@@ -6,13 +6,25 @@
     <!-- NetWasmUIModelBinding=true: @bind on any assignable expression, typed binders chosen by element and value,
          and @bind: options. Off by default for now; with it off, @bind compiles as it did before. -->
     <CompilerVisibleProperty Include="NetWasmUIModelBinding" />
-    <!-- NetWasmUITemplateBlocks: ';'-separated tags of top-level blocks that a package owns (docs/templates.md#package-owned-blocks).
-         A listed block beside the root element is left out of the component; the package reads it from the .nwui file. -->
-    <CompilerVisibleProperty Include="NetWasmUITemplateBlocks" />
-    <!-- NwUiElementAttribute metadata on a .nwui item: an attribute ('name' or 'name="value"') that a package puts on
-         every element of that template (docs/templates.md#an-attribute-on-every-element). -->
-    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="NwUiElementAttribute" />
+    <!-- NetWasmUITemplateBlocks: ';'-separated tags of top-level blocks that packages own (docs/templates.md#package-owned-blocks).
+         A listed block beside the root element is left out of the component; the package reads it from the .nwui file.
+         NetWasm.UI.targets passes it to the compiler as _NetWasmUITemplateBlocks. -->
+    <CompilerVisibleProperty Include="_NetWasmUITemplateBlocks" />
+    <!-- NwUiElementAttributes metadata on a .nwui item: attributes, written as in HTML and separated by spaces, that packages
+         put on every element of that template (docs/templates.md#attributes-on-every-element). -->
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="NwUiElementAttributes" />
   </ItemGroup>
+  <!-- Empty by default, so a package can append to it from a target ('%(NwUiElementAttributes) data-x') on any item. -->
+  <ItemDefinitionGroup Condition="'$(NetWasmUIEnableTemplates)' != 'false'">
+    <AdditionalFiles>
+      <NwUiElementAttributes />
+    </AdditionalFiles>
+  </ItemDefinitionGroup>
+  <!-- The hooks packages build on (docs/templates.md#hooks-for-packages): template blocks, element attributes, asset paths
+       and NwUiComputeOwnAssetsDependsOn. A package's .targets checks this to use them; later hooks raise the number. -->
+  <PropertyGroup>
+    <NetWasmUIHooksVersion>1</NetWasmUIHooksVersion>
+  </PropertyGroup>
   <!-- Debug builds keep signal values across dev-server reloads (DevReload); NetWasmUIDevState=true/false overrides. -->
   <ItemGroup>
     <CompilerVisibleProperty Include="Configuration;NetWasmUIDevState" />

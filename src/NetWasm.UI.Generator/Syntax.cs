@@ -41,9 +41,8 @@ internal sealed class TemplateFile
 }
 
 /// <summary>
-/// <c>NwUiElementAttribute</c> metadata on a <c>.nwui</c> file: an attribute (<c>name</c> or <c>name="value"</c>) that a
-/// package puts on every element of that template, in its static HTML and on the elements <c>&lt;Link&gt;</c> and
-/// <c>&lt;NavLink&gt;</c> create.
+/// One attribute of the <c>NwUiElementAttributes</c> metadata on a <c>.nwui</c> file: attributes that packages put on every
+/// element of that template, in its static HTML and on the elements <c>&lt;Link&gt;</c> and <c>&lt;NavLink&gt;</c> create.
 /// </summary>
 internal sealed class ElementAttribute
 {
@@ -62,47 +61,93 @@ internal sealed class ElementAttribute
     public string Html => Value is null ? Name : Name + "=\"" + Value + "\"";
 
     /// <summary>
-    /// Reads <c>name</c>, <c>name=value</c>, <c>name="value"</c> or <c>name='value'</c>; null when
-    /// <paramref name="text"/> is null or blank (the feature is off). The name is an HTML attribute name; the value is
-    /// plain text without quotes, <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c> or line breaks, so it needs no escaping.
+    /// Reads the attributes as they are written in HTML, separated by whitespace: <c>name</c>, <c>name=value</c>,
+    /// <c>name="value"</c> or <c>name='value'</c>, so that each package can add its own
+    /// (<c>%(NwUiElementAttributes) data-x</c>). Empty when <paramref name="text"/> is null or blank (the feature is
+    /// off). Names are HTML attribute names, each at most once; values are plain text without quotes, <c>&amp;</c>,
+    /// <c>&lt;</c>, <c>&gt;</c>, <c>;</c>, <c>#</c> or line breaks, so they need no escaping and survive the
+    /// <c>.editorconfig</c> the compiler reads them from (where <c>;</c> and <c>#</c> start a comment).
     /// </summary>
-    public static ElementAttribute? Parse(string? text)
+    public static IReadOnlyList<ElementAttribute> ParseList(string? text)
     {
+        var result = new List<ElementAttribute>();
         if (string.IsNullOrWhiteSpace(text))
         {
-            return null;
+            return result;
         }
 
-        var t = text!.Trim();
-        var eq = t.IndexOf('=');
-        var name = (eq < 0 ? t : t.Substring(0, eq)).Trim();
-        string? value = null;
-        if (eq >= 0)
+        var t = text!;
+        var i = 0;
+        while (true)
         {
-            value = t.Substring(eq + 1).Trim();
-            if (value.Length >= 2 && (value[0] is '"' or '\'') && value[value.Length - 1] == value[0])
+            while (i < t.Length && char.IsWhiteSpace(t[i]))
             {
-                value = value.Substring(1, value.Length - 2);
+                i++;
             }
-        }
 
-        if (!IsName(name))
-        {
-            throw Invalid(text, $"'{name}' is not an attribute name");
-        }
-
-        if (value is not null)
-        {
-            foreach (var c in value)
+            if (i >= t.Length)
             {
-                if (c is '"' or '\'' or '&' or '<' or '>' || char.IsControl(c))
+                return result;
+            }
+
+            var nameStart = i;
+            while (i < t.Length && !char.IsWhiteSpace(t[i]) && t[i] != '=')
+            {
+                i++;
+            }
+
+            var name = t.Substring(nameStart, i - nameStart);
+            if (!IsName(name))
+            {
+                throw Invalid(t, $"'{name}' is not an attribute name");
+            }
+
+            string? value = null;
+            if (i < t.Length && t[i] == '=')
+            {
+                i++;
+                if (i < t.Length && t[i] is '"' or '\'')
                 {
-                    throw Invalid(text, "the value can't contain quotes, '&', '<', '>' or line breaks");
+                    var quote = t[i];
+                    var end = t.IndexOf(quote, i + 1);
+                    if (end < 0)
+                    {
+                        throw Invalid(t, $"the value of '{name}' has no closing quote");
+                    }
+
+                    value = t.Substring(i + 1, end - i - 1);
+                    i = end + 1;
+                }
+                else
+                {
+                    var valueStart = i;
+                    while (i < t.Length && !char.IsWhiteSpace(t[i]))
+                    {
+                        i++;
+                    }
+
+                    value = t.Substring(valueStart, i - valueStart);
+                }
+
+                foreach (var c in value)
+                {
+                    if (c is '"' or '\'' or '&' or '<' or '>' or ';' or '#' || char.IsControl(c))
+                    {
+                        throw Invalid(t, $"the value of '{name}' can't contain quotes, '&', '<', '>', ';', '#' or line breaks");
+                    }
                 }
             }
-        }
 
-        return new ElementAttribute(name, value);
+            foreach (var a in result)
+            {
+                if (a.Name == name)
+                {
+                    throw Invalid(t, $"'{name}' is given twice");
+                }
+            }
+
+            result.Add(new ElementAttribute(name, value));
+        }
     }
 
     private static bool IsName(string name)
@@ -124,7 +169,7 @@ internal sealed class ElementAttribute
     }
 
     private static TemplateException Invalid(string text, string why) =>
-        new("NWUI003", $"NwUiElementAttribute=\"{text}\" on this template is not a valid attribute: {why}. Use 'name' or 'name=\"value\"'.", 0, 0);
+        new("NWUI003", $"NwUiElementAttributes=\"{text}\" on this template is not valid: {why}. Write attributes as in HTML, separated by spaces: 'name' or 'name=\"value\"'.", 0, 0);
 }
 
 /// <summary>A top-level block owned by a package (<c>&lt;docs&gt;…&lt;/docs&gt;</c>): its tag, attributes and raw text.</summary>

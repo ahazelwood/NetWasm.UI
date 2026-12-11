@@ -93,7 +93,11 @@ internal sealed class TemplateParser
         return file;
     }
 
-    /// <summary>The tag names of <c>NetWasmUITemplateBlocks</c> (<c>;</c>-separated, case-sensitive); null when there are none.</summary>
+    /// <summary>
+    /// The tag names of <c>NetWasmUITemplateBlocks</c> (case-sensitive), separated by <c>;</c>, <c>,</c> or whitespace: the
+    /// build passes the list with <c>,</c>, since <c>;</c> starts a comment in the <c>.editorconfig</c> the compiler reads
+    /// it from. Null when there are none.
+    /// </summary>
     internal static ISet<string>? BlockTags(string? blocks)
     {
         if (string.IsNullOrWhiteSpace(blocks))
@@ -102,7 +106,7 @@ internal sealed class TemplateParser
         }
 
         var tags = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var part in blocks!.Split(';'))
+        foreach (var part in blocks!.Split(new[] { ';', ',', ' ', '\t', '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries))
         {
             var tag = part.Trim();
             if (tag.Length > 0)

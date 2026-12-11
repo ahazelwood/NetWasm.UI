@@ -51,11 +51,11 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         new("Tests.ModelBinding", "tests/NetWasm.UI.Tests", "NetWasm.UI.Tests", TemplateDir: "Templates", ExcludeDir: "GeneratorSnapshots", ModelBinding: true),
 
         // The hooks packages turn on (docs/templates.md#hooks-for-packages): blocks a package owns (NetWasmUITemplateBlocks)
-        // and an attribute on every element of one template (NwUiElementAttribute metadata).
+        // and attributes on every element of one template (NwUiElementAttributes metadata).
         new("Hooks", "tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks", "Hooks", TemplateBlocks: "docs;style", ElementAttributes: new Dictionary<string, string>
         {
             ["Scoped.nwui"] = "nw-k3x9a0qe",
-            ["Tagged.nwui"] = "data-component=\"Tagged\"",
+            ["Tagged.nwui"] = "data-component=\"Tagged\" data-theme=dark",
         }),
     ];
 
@@ -166,7 +166,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
 
     /// <summary>
     /// With the hooks turned on but not used (block tags listed, no template has such a block, and blank
-    /// <c>NwUiElementAttribute</c> metadata on every file), every corpus generates exactly its snapshots: a package
+    /// <c>NwUiElementAttributes</c> metadata on every file), every corpus generates exactly its snapshots: a package
     /// that lists a tag or leaves the metadata empty changes nothing for other templates.
     /// </summary>
     [Theory]
@@ -245,10 +245,11 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
 
         if (corpus.TemplateBlocks is not null)
         {
-            properties["build_property.NetWasmUITemplateBlocks"] = corpus.TemplateBlocks;
+            // As NetWasm.UI.targets passes it: ',' for ';', which starts a comment in the compiler's .editorconfig.
+            properties["build_property._NetWasmUITemplateBlocks"] = corpus.TemplateBlocks.Replace(';', ',');
         }
 
-        // NwUiElementAttribute metadata by file, as the build passes it (CompilerVisibleItemMetadata); "*" for every file.
+        // NwUiElementAttributes metadata by file, as the build passes it (CompilerVisibleItemMetadata); "*" for every file.
         var metadata = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var (file, value) in corpus.ElementAttributes ?? new Dictionary<string, string>())
         {
@@ -256,7 +257,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             foreach (var path in paths)
             {
                 Assert.Contains(templates, t => t.Path == path);
-                metadata[path] = new() { ["build_metadata.AdditionalFiles.NwUiElementAttribute"] = value };
+                metadata[path] = new() { ["build_metadata.AdditionalFiles.NwUiElementAttributes"] = value };
             }
         }
 
@@ -512,7 +513,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
 
     /// <param name="TemplateBlocks">The <c>NetWasmUITemplateBlocks</c> property; unset when null.</param>
     /// <param name="ElementAttributes">
-    /// <c>NwUiElementAttribute</c> metadata by template path (from the project directory, or <c>*</c> for all); none when null.
+    /// <c>NwUiElementAttributes</c> metadata by template path (from the project directory, or <c>*</c> for all); none when null.
     /// </param>
     private sealed record Corpus(string Name, string ProjectDir, string RootNamespace, string? TemplateDir = null, string? ExcludeDir = null, bool ModelBinding = false, string? TemplateBlocks = null, Dictionary<string, string>? ElementAttributes = null);
 

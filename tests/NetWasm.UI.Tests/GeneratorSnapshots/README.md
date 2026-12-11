@@ -15,7 +15,7 @@ Templates written for model binding (`NetWasmUIModelBinding`) are listed in
 `ModelBindingTemplates`. `Primitives.ModelBinding` and `Tests.ModelBinding` snapshot only them,
 with the property on; the corpora without it skip the ones that don't compile without it.
 `Hooks/` holds templates for the package hooks (docs/templates.md#hooks-for-packages): the `Hooks`
-corpus lists block tags and sets `NwUiElementAttribute` on some files. Every other corpus is also
+corpus lists block tags and sets `NwUiElementAttributes` on some files. Every other corpus is also
 generated with block tags listed and blank metadata, and must still match its snapshots.
 Paths are written as `/_/<path from the repo root>` and line endings as LF, so the output is the
 same on every machine.

@@ -32,6 +32,8 @@ public class TemplateBlockTests
     [InlineData("docs")]
     [InlineData("style;docs")]
     [InlineData(" docs ;; i18n")]
+    [InlineData(",docs")] // as NetWasm.UI.targets passes '$(NetWasmUITemplateBlocks);docs' to the compiler
+    [InlineData("style,docs,i18n")]
     public void A_listed_block_is_left_out_of_the_component(string blocks)
     {
         var result = Compile(Root + "\n<docs lang=\"md\">\n  Shows @Title { in a card }.\n</docs>\n", blocks);

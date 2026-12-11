@@ -12,18 +12,18 @@ namespace Hooks;
 
 public partial class Tagged : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p data-component=\"Tagged\" class=\"tagged\"><!--$--></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p data-component=\"Tagged\" data-theme=\"dark\" class=\"tagged\"><!--$--></p>");
 
     public global::NetWasm.UI.Prop<
-#line 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
+#line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
       string
 #line hidden
     >
-#line 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
+#line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
              Text
 #line hidden
     { get; set; } =
-#line 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
+#line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
                     ""
 #line hidden
 ;
@@ -35,7 +35,7 @@ public partial class Tagged : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(1, () => 
-#line 3 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
+#line 4 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"
                    Text
 #line hidden
 ).Root;

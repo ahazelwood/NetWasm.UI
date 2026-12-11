@@ -90,15 +90,15 @@ internal static class TemplateCompiler
     /// and of referenced libraries, so that <c>@bind-open</c> sets <c>Open</c> (see <see cref="PropertiesOf(string, string, string)"/>).
     /// </param>
     /// <param name="templateBlocks"><c>NetWasmUITemplateBlocks</c>: the top-level block tags packages own (see <see cref="TemplateParser.Parse(string, string)"/>).</param>
-    /// <param name="elementAttribute"><c>NwUiElementAttribute</c> metadata of the file: an attribute for every element (see <see cref="ElementAttribute.Parse"/>).</param>
-    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null, string? elementAttribute = null)
+    /// <param name="elementAttributes"><c>NwUiElementAttributes</c> metadata of the file: attributes for every element (see <see cref="ElementAttribute.ParseList"/>).</param>
+    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null)
     {
         var className = SafeIdentifier(FileStem(path));
         var relativeDir = RelativeDirectory(path, projectDir);
         var hint = Sanitize(relativeDir.Length == 0 ? className : relativeDir.Replace('\\', '.').Replace('/', '.') + "." + className) + ".nwui.g.cs";
         try
         {
-            var attribute = ElementAttribute.Parse(elementAttribute);
+            var attributes = ElementAttribute.ParseList(elementAttributes);
             var file = TemplateParser.Parse(text, templateBlocks);
             var ns = file.Namespace?.Code ?? NamespaceOf(relativeDir, rootNamespace);
 
@@ -130,7 +130,7 @@ internal static class TemplateCompiler
             props.UnionWith(PropertiesOf(file, className));
 
             var warnings = new List<TemplateException>();
-            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding, props, attribute);
+            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding, props, attributes);
             List<TemplateDiagnostic>? found = null;
             if (warnings.Count > 0)
             {
@@ -341,9 +341,9 @@ internal static class TemplateCompiler
     /// text.
     /// </para>
     /// </remarks>
-    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttribute = null)
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null)
     {
-        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttribute);
+        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttributes);
         if (probe.Source is null)
         {
             // A template error: report it as the final pass would.
@@ -386,7 +386,7 @@ internal static class TemplateCompiler
             }
         }
 
-        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps, templateBlocks, elementAttribute);
+        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps, templateBlocks, elementAttributes);
     }
 
     /// <summary>
@@ -978,19 +978,22 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         // listed block beside the root element is left out of the component; unset, such a block is NWUI002 as before.
         var templateBlocks = context.AnalyzerConfigOptionsProvider.Select(static (p, _) =>
         {
+            // NetWasm.UI.targets passes NetWasmUITemplateBlocks as _NetWasmUITemplateBlocks, with ',' for ';' (which starts a
+            // comment in the .editorconfig the compiler reads). A project that makes the property itself visible works too.
+            p.GlobalOptions.TryGetValue("build_property._NetWasmUITemplateBlocks", out var passed);
             p.GlobalOptions.TryGetValue("build_property.NetWasmUITemplateBlocks", out var blocks);
-            var tags = TemplateParser.BlockTags(blocks);
+            var tags = TemplateParser.BlockTags(passed + "," + blocks);
             return tags is null ? null : string.Join(";", new SortedSet<string>(tags, System.StringComparer.Ordinal));
         });
 
-        // NwUiElementAttribute metadata on a .nwui AdditionalFile (CompilerVisibleItemMetadata): an attribute a package
-        // puts on every element of that template. Unset or blank, the template compiles as before.
+        // NwUiElementAttributes metadata on a .nwui AdditionalFile (CompilerVisibleItemMetadata): attributes packages put on
+        // every element of that template, each package adding its own. Unset or blank, the template compiles as before.
         var sources = context.AdditionalTextsProvider
             .Where(static t => t.Path.EndsWith(".nwui", System.StringComparison.OrdinalIgnoreCase))
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Select(static (pair, ct) =>
             {
-                pair.Right.GetOptions(pair.Left).TryGetValue("build_metadata.AdditionalFiles.NwUiElementAttribute", out var attribute);
+                pair.Right.GetOptions(pair.Left).TryGetValue("build_metadata.AdditionalFiles.NwUiElementAttributes", out var attribute);
                 return (pair.Left.Path, Text: pair.Left.GetText(ct)?.ToString() ?? string.Empty, Attribute: string.IsNullOrWhiteSpace(attribute) ? null : attribute!.Trim());
             })
             .Combine(templateBlocks)
@@ -1128,7 +1131,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Where(static t => !t.NeedsTypes)
             .Select(static (t, _) => TemplateCompiler.Compile(
                 t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
-                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttribute));
+                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttributes));
 
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
@@ -1150,7 +1153,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
                 pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
                 pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right,
-                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttribute));
+                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -1222,7 +1225,7 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
 /// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>
 internal sealed class TemplateInput : System.IEquatable<TemplateInput>
 {
-    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null, string? elementAttribute = null)
+    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null, string? elementAttributes = null)
     {
         Path = path;
         Text = text;
@@ -1235,7 +1238,7 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
         Events = events;
         Props = props;
         Blocks = blocks;
-        ElementAttribute = elementAttribute;
+        ElementAttributes = elementAttributes;
     }
 
     public string Path { get; }
@@ -1252,8 +1255,8 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     /// <summary><c>NetWasmUITemplateBlocks</c>, normalized (sorted, <c>;</c>-separated); null when unset.</summary>
     public string? Blocks { get; }
 
-    /// <summary>The file's <c>NwUiElementAttribute</c> metadata, trimmed; null when unset or blank.</summary>
-    public string? ElementAttribute { get; }
+    /// <summary>The file's <c>NwUiElementAttributes</c> metadata, trimmed; null when unset or blank.</summary>
+    public string? ElementAttributes { get; }
 
     /// <summary>
     /// Whether types from the compilation are needed, only with model binding on: for a template that may bind (a cheap
@@ -1269,7 +1272,7 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     public bool Equals(TemplateInput? other) =>
         other is not null && Path == other.Path && Text == other.Text && Namespace == other.Namespace && ProjectDir == other.ProjectDir
         && ModelBinding == other.ModelBinding && ReactiveProps == other.ReactiveProps && Constructors == other.Constructors && Generics == other.Generics && Events == other.Events && Props == other.Props
-        && Blocks == other.Blocks && ElementAttribute == other.ElementAttribute;
+        && Blocks == other.Blocks && ElementAttributes == other.ElementAttributes;
 
     public override bool Equals(object? obj) => Equals(obj as TemplateInput);
 
