@@ -150,10 +150,19 @@ instance a file a build step generates under `obj/`:
 ```
 
 The app then serves it at `_content/MyComponents/MyComponents.styles.css`, and the package holds it
-at `nwui-assets/MyComponents.styles.css`. Declare the item outside any target, in the project file
-or in a package's build files: an app collects a referenced library's assets by calling
-`GetNwUiAssets` on it alone, so an item added by a target isn't seen. The file itself can be
-written by a target during the library's build.
+at `nwui-assets/MyComponents.styles.css`.
+
+Declare the item in the project file or a package's build files. To add it from a target instead,
+list the target in `NwUiComputeOwnAssetsDependsOn`, which runs before the assets are computed:
+
+```xml
+<PropertyGroup>
+  <NwUiComputeOwnAssetsDependsOn>$(NwUiComputeOwnAssetsDependsOn);AddMyStyles</NwUiComputeOwnAssetsDependsOn>
+</PropertyGroup>
+```
+
+An item added by any other target isn't seen: an app collects a referenced library's assets by
+calling `GetNwUiAssets` on it alone.
 
 An app with `NwUi.Browser` links the stylesheets from its `index.html` (in the project folder or
 in `wwwroot`) at build time: the links go before the page's first stylesheet, in reference order,
