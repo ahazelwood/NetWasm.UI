@@ -440,6 +440,61 @@ public class TypedBindTemplateTests : RendererTest
         Assert.Contains("Value=__NwUiProbe(count," + markup.IndexOf("@bind-Value", StringComparison.Ordinal) + ")", code);
     }
 
+    // ---- @bind- on a generic tag that infers its type arguments from it (#92 follow-up) ----
+
+    private const string Inferred = "<div><GEditor @bind-Value=\"P.Name\" /></div>";
+
+    private static readonly int InferredAt = Inferred.IndexOf("@bind-Value", StringComparison.Ordinal);
+
+    private static string CompiledInferred(BindSettings? binding)
+    {
+        var r = TemplateCompiler.Compile(
+            "C:\\p\\T.nwui",
+            Inferred,
+            "App",
+            "C:\\p\\",
+            genericComponents: new GenericComponent("GEditor", new[] { "TValue" })
+            {
+                CanInfer = true,
+                Props = { ["Value"] = new InferableProp("global::NetWasm.UI.Model<TValue>", reactive: false) },
+            }.Serialize(),
+            binding: binding);
+        Assert.Null(r.Diagnostic?.Message);
+        return Code(r.Source);
+    }
+
+    [Fact]
+    public void An_inferred_tag_passes_an_assigned_bound_value_as_a_model()
+    {
+        var code = CompiledInferred(new BindSettings(true, false, new[] { InferredAt }));
+
+        Assert.Contains("__nwInfer0(global::NetWasm.UI.TemplateRuntime.Assign(()=>P.Name,__nwuiValue=>P.Name=__nwuiValue))", code);
+        Assert.Contains("GEditor<__nwTValue>__nwInfer0<__nwTValue>(global::NetWasm.UI.Model<__nwTValue>__nwA0)", code);
+    }
+
+    [Fact]
+    public void An_inferred_tag_passes_a_bound_signal_or_field_through_ModelOf()
+    {
+        // Not assigned: the first pass found a signal, field or model, which C# can't infer TValue from as it is.
+        Assert.Contains("__nwInfer0(global::NetWasm.UI.TemplateRuntime.ModelOf(P.Name))", CompiledInferred(On));
+    }
+
+    [Fact]
+    public void An_inferred_tags_bound_value_is_probed_in_the_first_pass()
+    {
+        Assert.Contains("__nwInfer0(__NwUiProbe(P.Name," + InferredAt + "))", CompiledInferred(new BindSettings(true, true, null)));
+    }
+
+    [Fact]
+    public void Without_model_binding_an_inferred_tag_passes_the_bound_value_as_before()
+    {
+        var code = CompiledInferred(null);
+
+        Assert.Contains("__nwInfer0(P.Name)", code);
+        Assert.DoesNotContain("ModelOf", code);
+        Assert.DoesNotContain("Assign(", code);
+    }
+
     // Every way the generator writes an attribute value: a plain attribute, value, text around the expression, an
     // attribute of a @foreach row, and a radio button's value.
     [Theory]

@@ -98,6 +98,3 @@ new generic instantiations, and `Uri.EscapeDataString`. See
   [Getting started](getting-started.md#developing).
 - `.nwui` editor support is syntax highlighting only (VS Code). Control flow is only
   `@if`/`@switch`/`@foreach`.
-- With `NetWasmUIModelBinding` on, `@bind-` on the attribute a generic component's type arguments
-  are inferred from fails with `CS0411`; write the type argument on the tag. See
-  [Forms](forms.md#binding-any-value-with-modelt).

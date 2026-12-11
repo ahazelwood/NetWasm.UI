@@ -664,6 +664,22 @@ public static class TemplateRuntime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Model<T> Assign<T>(Func<T> get, Action<T> set) => new(get, set);
 
+    /// <summary>
+    /// <c>@bind-Value="name"</c>, with model binding on, on a generic tag that infers its type arguments from a
+    /// <see cref="Model{T}"/> property: C# infers nothing through the implicit conversions to <see cref="Model{T}"/>,
+    /// so the generator passes a signal, form field or model through <c>ModelOf(name)</c>, which has its type.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Model<T> ModelOf<T>(Model<T> model) => model;
+
+    /// <inheritdoc cref="ModelOf{T}(Model{T})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Model<T> ModelOf<T>(Signal<T> signal) => signal;
+
+    /// <inheritdoc cref="ModelOf{T}(Model{T})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Model<T> ModelOf<T>(Field<T> field) => field;
+
     // ---- @bind:after ----
 
     /// <summary><c>@bind:after</c> with a method or lambda that returns nothing: run as it is.</summary>

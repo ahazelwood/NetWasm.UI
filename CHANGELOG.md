@@ -6,11 +6,6 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
-**Known limitation:** with `NetWasmUIModelBinding` on, `@bind-` on the attribute a generic
-component's type arguments are inferred from fails with `CS0411`
-(`<GEditor @bind-Value="P.Name" />` where `Value` is a `Model<TValue>`). Write the type argument
-(`<GEditor TValue="string" @bind-Value="P.Name" />`) until the follow-up to #92 lands.
-
 ### Added
 
 - Templates:
@@ -214,6 +209,11 @@ component's type arguments are inferred from fails with `CS0411`
 
 ### Fixed
 
+- Templates: with `NetWasmUIModelBinding` on, `@bind-Value="P.Name"` on a generic component tag
+  whose type arguments are inferred from it (`<GEditor @bind-Value="P.Name" />` where `Value` is a
+  `Model<TValue>`) no longer fails with `CS0411`. A plain value, a signal or a form field is passed
+  as a `Model<T>` and `TValue` is inferred from its type, as with the type argument written on the
+  tag. Output with model binding off is unchanged (follow-up to #92).
 - NwUi.Server: a `NetWasmUIClientProject` WASI server whose solution has a build dependency on the
   client (as the hosted template's `--server netwasm` solution does) no longer fails with
   `NWSDK021` on NetWasm.Sdk 0.16.1, which collects the client's JavaScript modules (`nwui.dom`,

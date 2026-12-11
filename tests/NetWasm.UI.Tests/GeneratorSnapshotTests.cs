@@ -64,6 +64,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             new("Templates/EmailInput.nwui", Needed: false),
             new("Templates/EmailInputs.nwui", Needed: false),
             new("Templates/FieldIds.nwui", Needed: false),
+            new("Templates/GenericModelBinds.nwui"),
             new("Templates/InputBinds.nwui"),
             new("Templates/SwitchBinds.nwui", Needed: false),
             new("Templates/ModelBinds.nwui"),
