@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -20,7 +21,7 @@ namespace NetWasm.UI;
 /// running again (a conditional, a list, a text binding). The content is built in its own scope, which every scope
 /// created inside it records (<see cref="Scope.Region"/>), and <see cref="Effect.Reran"/> reports each effect that
 /// runs again; one whose owner is inside the content marks its region. An effect outside every region costs one field
-/// read, however deep its scope, and once the last region is disposed the hook is cleared, so reruns cost nothing. After the flush, only marked regions ask the host (one call each) and show or remove their fallback, before
+/// read, however deep its scope, and once the last region is disposed the hook is cleared, so reruns cost nothing. After the flush, the marked regions ask the host, all in one call, and show or remove their fallback, before
 /// the browser paints. So the cost follows what changed, not how many regions are shown.
 /// </para>
 /// <para>
@@ -39,7 +40,6 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     private Anchor? end;
     private Scope? fallbackScope;
     private Node? shown;
-    private bool isDirty;
     // While live, the renderer generation this region was built for; -1 once disposed. A region of an earlier renderer
     // (tests and dev reload reset it) is not live either: its node ids name nothing or another renderer's nodes, so it
     // must never ask the host about them. One field for both keeps the checks to one comparison.
@@ -116,36 +116,182 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         }
     }
 
-    // The check runs after the flush as an OnMount callback of the slot's owner, which gives it what it needs: it is
-    // skipped once the owner is gone, runs untracked (the fallback's reads must not subscribe whatever computation was
-    // running when the flush began), and an exception (the fallback throwing while building, or the host read) goes
-    // to the owner's error boundary without stopping the other regions' checks.
+    // Checks run in rounds after the flush: every region marked since the last round is asked about in one host call
+    // (one Wasm→JS crossing however many regions changed), then each shows or removes its fallback. A round is one
+    // after-flush callback, queued by the first mark; regions marked while a round runs (the enclosing regions of one
+    // whose fallback changed) go to the next round, so nesting settles one level per round.
+    private const byte Clean = 0;
+    private const byte Pending = 1;    // in `pending`, waiting for the next round
+    private const byte Answered = 2;   // in this round's batch, with its answer in `answers`
+
+    private static List<FallbackSlot> pending = new();
+    private static List<FallbackSlot> batch = new();
+    private static int[] anchors = new int[16];
+    private static bool[] answers = new bool[8];
+    private static int batchCount;
+    private static bool roundQueued;
+    private static bool queried;
+    private static readonly Action checkRound = CheckRound;
+    private static readonly Action queryHost = QueryHost;
+
+    private byte state;
+    private bool answer;
+    private Action? settle;
+
     private void MarkDirty()
     {
-        if (!isDirty)
-        {
-            isDirty = true;
-            var previous = Tracker.CurrentOwner;
-            Tracker.CurrentOwner = owner;
-            Lifecycle.OnMount(Check);
-            Tracker.CurrentOwner = previous;
-        }
-    }
-
-    // Showing or removing a fallback changes the DOM around enclosing regions, so Check marks those, and their checks
-    // run next. It settles: a region's fallback goes before its start anchor, outside its own content, so its answer
-    // never depends on its own fallback and marks only go outwards, one check per level of nesting. (Only app code can
-    // loop, e.g. a fallback whose OnMount fills the slot and whose cleanup empties it again, like any OnMount that
-    // undoes itself.)
-    private void Check()
-    {
-        isDirty = false;
-        if (start is null || end is null || life != Renderer.Generation)
+        if (state == Pending)
         {
             return;
         }
 
-        if (Renderer.HasContent(start.Id, end.Id))
+        // Answered (asked in the round that is running, not settled yet): something it contains changed after the
+        // host answered, so the answer is stale; it is asked again next round instead.
+        state = Pending;
+        if (ServerRendering.Active)
+        {
+            // No document; the region checks itself once the page has hydrated in the browser.
+            return;
+        }
+
+        pending.Add(this);
+        if (!roundQueued)
+        {
+            roundQueued = true;
+            Scheduler.AfterFlush(checkRound);
+        }
+    }
+
+    private static void CheckRound()
+    {
+        roundQueued = false;
+        (batch, pending) = (pending, batch);
+        var generation = Renderer.Generation;
+        var count = 0;
+        for (var i = 0; i < batch.Count; i++)
+        {
+            var region = batch[i];
+            // Skipped once its owner is gone, as an OnMount callback is, and once it is disposed or of an earlier
+            // renderer: its node ids name nothing or another renderer's nodes.
+            if (region.state != Pending || region.life != generation || region.start is null || region.end is null || region.owner is { IsDisposed: true })
+            {
+                if (region.state == Pending)
+                {
+                    region.state = Clean;
+                }
+
+                continue;
+            }
+
+            region.state = Answered;
+            batch[count++] = region;
+        }
+
+        batch.RemoveRange(count, batch.Count - count);
+        if (count == 0)
+        {
+            return;
+        }
+
+        if (answers.Length < count)
+        {
+            answers = new bool[Math.Max(count, answers.Length * 2)];
+            anchors = new int[answers.Length * 2];
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            anchors[2 * i] = batch[i].start!.Id;
+            anchors[(2 * i) + 1] = batch[i].end!.Id;
+        }
+
+        var next = 0;
+        try
+        {
+            // Untracked, with an error going to the first region's boundary; if the host read fails, no region changes.
+            batchCount = count;
+            queried = false;
+            Lifecycle.Invoke(queryHost, batch[0].owner);
+            if (!queried)
+            {
+                return;
+            }
+
+            while (next < count)
+            {
+                var region = batch[next++];
+                // Marked again (stale), or disposed by an earlier region's fallback in this round.
+                if (region.state != Answered)
+                {
+                    continue;
+                }
+
+                region.state = Clean;
+                if (region.life != Renderer.Generation)
+                {
+                    continue;
+                }
+
+                region.answer = answers[next - 1];
+                // With the slot's owner as the handler owner, untracked (the fallback's reads must not subscribe
+                // whatever computation was running when the flush began), and an exception (the fallback throwing
+                // while building) goes to the owner's error boundary without stopping the other regions.
+                Lifecycle.Invoke(region.settle ??= region.Settle, region.owner);
+            }
+        }
+        finally
+        {
+            // An error handler that rethrew (App.OnError) stops the loop: the regions not settled yet are asked again
+            // in the next round. A failed host read leaves the batch as it was: nothing is asked again until it changes.
+            for (var i = next; i < count; i++)
+            {
+                var region = batch[i];
+                if (region.state == Answered)
+                {
+                    region.state = Clean;
+                    if (queried)
+                    {
+                        region.MarkDirty();
+                    }
+                }
+            }
+
+            batch.Clear();
+        }
+    }
+
+    private static void QueryHost()
+    {
+        Renderer.HasContent(anchors.AsSpan(0, 2 * batchCount), answers.AsSpan(0, batchCount));
+        queried = true;
+    }
+
+    /// <summary>Forgets queued checks along with the scheduler's after-flush queue. Intended for tests.</summary>
+    internal static void ResetChecks()
+    {
+        foreach (var region in pending)
+        {
+            region.state = Clean;
+        }
+
+        foreach (var region in batch)
+        {
+            region.state = Clean;
+        }
+
+        pending.Clear();
+        batch.Clear();
+        roundQueued = false;
+    }
+
+    // Showing or removing a fallback changes the DOM around enclosing regions, so Settle marks those, and they are
+    // checked next round. It settles: a region's fallback goes before its start anchor, outside its own content, so
+    // its answer never depends on its own fallback and marks only go outwards, one round per level of nesting. (Only
+    // app code can loop, e.g. a fallback whose OnMount fills the slot and whose cleanup empties it again, like any
+    // OnMount that undoes itself.)
+    private void Settle()
+    {
+        if (answer)
         {
             if (shown is not null)
             {
@@ -173,7 +319,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
                 }
             }
 
-            Renderer.InsertBefore(start.Id, shown.Id);
+            Renderer.InsertBefore(start!.Id, shown.Id);
             MarkChanged(owner);
         }
     }

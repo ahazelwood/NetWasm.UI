@@ -253,6 +253,7 @@ public static class Scheduler
         Tracker.PendingSettles = 0;
         settling = false;
         afterFlush.Clear();
+        FallbackSlot.ResetChecks();
         depth = 0;
         flushDepth = 0;
         flushing = false;

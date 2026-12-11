@@ -256,6 +256,29 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
     // ---- nesting ----
 
     [Fact]
+    public void An_outer_region_asked_in_the_same_round_never_builds_its_fallback_when_the_inner_fallback_fills_it()
+    {
+        // Emptying the inner content marks both regions in one round; the host answers "empty" for both before the
+        // inner fallback goes in. The outer answer is stale by then: it is asked again next round, not acted on.
+        var filled = new Signal<bool>(true);
+        var outerBuilds = 0;
+        App.Mount(new Lambda(() => Div(TemplateRuntime.RenderOr(
+            new Slot(() => Region(filled, () => Span(Class("inner")))),
+            () =>
+            {
+                outerBuilds++;
+                return Span(Class("outer"));
+            }))), "#app");
+        var reads = Dom.Reads;
+
+        filled.Value = false;
+
+        Assert.Equal((1, 0, 0), (Count("inner"), Count("outer"), outerBuilds));
+        Assert.Equal(reads + 2, Dom.Reads);
+        Assert.Equal(0, PendingChecks());
+    }
+
+    [Fact]
     public void A_region_forwarded_into_another_shows_one_fallback_at_a_time()
     {
         // Slot forwarding: the outer region's content is the inner region, with no element in between, so the inner
@@ -595,10 +618,10 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
 
         Assert.Same(outer, t.Region);
 
-        // An effect 100 scopes deep that changes nothing in the DOM still marks its regions: one read each.
+        // An effect 100 scopes deep that changes nothing in the DOM still marks both its regions: one read for both.
         var reads = Dom.Reads;
         innerTick.Value = 1;
-        Assert.Equal(reads + 2, Dom.Reads);
+        Assert.Equal(reads + 1, Dom.Reads);
         reads = Dom.Reads;
         outerTick.Value = 1;
         Assert.Equal(reads + 1, Dom.Reads);

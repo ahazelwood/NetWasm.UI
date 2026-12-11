@@ -70,7 +70,8 @@ expected value or budget **in the same pull request** and say why in the descrip
 updates typical views against the fake DOM host and asserts the exact DOM ops per step, grouped
 and counted (for example `"InsertBefore x2"` for swapping two rows of a keyed list): a component
 mount/update with splatted attributes, a keyed list (`Each` and a template `For` with row events),
-a `When` toggle and an effect with a cleanup. Every update must also cause exactly one
+a `When` toggle and an effect with a cleanup. An update that changes the content of 100 slot
+fallback regions must ask the host once (one check round for all of them). Every update must also cause exactly one
 `Scheduler.Flushed` notification and at most one batch. The failure message prints the expected
 and actual ops; paste the actual string into the test if the change is intended.
 
@@ -79,7 +80,8 @@ and actual ops; paste the actual string into the test if the change is intended.
 rounds of 10,000 calls and rounding down to whole bytes, so JIT tiering and one-off runtime work
 aren't counted. The measured paths are a signal write that re-runs an effect, an effect run with
 a cleanup, a signal write that updates a DOM attribute, an event dispatch and a row event
-dispatch in a 100-row `For`. The DOM host is swapped for a no-op one while measuring, so only
+dispatch in a 100-row `For`, and a signal write that re-runs an effect in each of 100 slot fallback
+regions. The DOM host is swapped for a no-op one while measuring, so only
 NetWasm.UI's own allocations count. Budgets are today's values with no slack: lower one when you
 make a path cheaper. The tests run in a non-parallel collection.
 

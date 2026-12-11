@@ -39,12 +39,13 @@ public interface IDomQueries
 public interface IDomContentQueries
 {
     /// <summary>
-    /// True when an element, or text that isn't only whitespace, lies between the sibling nodes
-    /// <paramref name="startId"/> and <paramref name="endId"/>. Comments (the anchors of empty conditionals, lists and
-    /// components) don't count, nor does an element leaving through an exit animation (<c>inert</c> and
-    /// <c>data-state="closed"</c>). True when either node doesn't exist or they aren't siblings.
+    /// For each pair of node ids in <paramref name="anchors"/> (start, end, start, end, …), sets the matching entry of
+    /// <paramref name="results"/> to true when an element, or text that isn't only whitespace, lies between the two
+    /// sibling nodes. Comments (the anchors of empty conditionals, lists and components) don't count, nor does an
+    /// element leaving through an exit animation (<c>inert</c> and <c>data-state="closed"</c>). True when either node
+    /// doesn't exist or they aren't siblings. All regions that changed in an update are asked in one call.
     /// </summary>
-    bool HasContent(int startId, int endId);
+    void HasContent(ReadOnlySpan<int> anchors, Span<bool> results);
 }
 
 /// <summary>A rectangle in CSS pixels, relative to the viewport.</summary>

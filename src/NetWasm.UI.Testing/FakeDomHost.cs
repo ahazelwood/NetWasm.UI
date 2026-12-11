@@ -144,11 +144,26 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries
     /// <summary>
     /// Like dom.mjs: an element or non-whitespace text between the two siblings. An element marked as leaving
     /// (<c>inert</c> and <c>data-state="closed"</c>, as removeAnimated marks it while its exit animation runs) doesn't
-    /// count.
+    /// count. Counts as one read.
     /// </summary>
     public bool HasContent(int startId, int endId)
     {
         Reads++;
+        return ContentBetween(startId, endId);
+    }
+
+    /// <summary>The batch form the renderer uses: one read for all pairs, as dom.mjs answers it in one call.</summary>
+    public void HasContent(ReadOnlySpan<int> anchors, Span<bool> results)
+    {
+        Reads++;
+        for (var i = 0; i < results.Length; i++)
+        {
+            results[i] = ContentBetween(anchors[2 * i], anchors[(2 * i) + 1]);
+        }
+    }
+
+    private bool ContentBetween(int startId, int endId)
+    {
         if (!Nodes.TryGetValue(startId, out var s) || !Nodes.TryGetValue(endId, out var e) || s.Parent is null || s.Parent != e.Parent)
         {
             return true;

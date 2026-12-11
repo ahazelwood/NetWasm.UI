@@ -1017,7 +1017,13 @@ export function nodeById(id) { return host().nodeById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
-export function hasContent(startId, endId) { return host().hasContent(startId, endId); }
+// A batch: (start, end) int32 pairs in, one byte per pair out (1 = content). One call per check round, not per region.
+export function hasContent(anchors) {
+  const h = host(), v = new DataView(anchors.buffer, anchors.byteOffset, anchors.byteLength);
+  const out = new Uint8Array(anchors.byteLength >> 3);
+  for (let i = 0; i < out.length; i++) out[i] = h.hasContent(v.getInt32(i * 8, true), v.getInt32(i * 8 + 4, true)) ? 1 : 0;
+  return out;
+}
 export function viewport() { return host().viewport(); }
 
 // The transfer state of a server-rendered page (hydrate.js), or "".

@@ -1,2 +1,2 @@
 #nullable enable
-NetWasm.UI.Browser.BrowserDomHost.HasContent(int startId, int endId) -> bool
+NetWasm.UI.Browser.BrowserDomHost.HasContent(System.ReadOnlySpan<int> anchors, System.Span<bool> results) -> void
