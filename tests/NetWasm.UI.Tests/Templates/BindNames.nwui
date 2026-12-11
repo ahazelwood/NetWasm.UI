@@ -1,0 +1,21 @@
+@using System.Collections.Generic
+@using NetWasm.UI.Primitives
+@* @bind-Prop names match the component's property without case, as HTML attribute names do: a library component's
+   (Dialog), this project's C# component's (ModelEditor) and template's (DataList, with explicit or inferred TItem). *@
+<div>
+    <Dialog @bind-open="IsOpen">
+        <DialogTrigger class="open-dialog">Edit</DialogTrigger>
+        <DialogContent>Hi</DialogContent>
+    </Dialog>
+    <ModelEditor @bind-value="Nick" />
+    <DataList TItem="string" Items="@Names" @bind-SELECTED="Picked" />
+    <DataList Items="@Names" @bind-selected="Inferred" />
+</div>
+
+@code {
+    public Signal<bool> IsOpen { get; } = new(false);
+    public Signal<string> Nick { get; } = new("ace");
+    public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "Ada", "Bo" });
+    public Signal<string?> Picked { get; } = new("Bo");
+    public Signal<string?> Inferred { get; } = new("Ada");
+}
