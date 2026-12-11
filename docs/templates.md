@@ -79,7 +79,7 @@ using static NetWasm.UI.Html;
 | `<template slot="Row" context="item">…</template>` | a slot with a parameter: `Row = new(item => …)` for a `Slot<T>` property |
 | `<ItemSelect TItem="Fruit" …>`, `<ItemSelect Items="@fruits" …>` | `new ItemSelect<Fruit> { … }`: give each type argument as an attribute, or none to infer them from the other attributes; see [Type inference](#type-inference) |
 | `@typeparam TItem where TItem : notnull` | makes the template's class generic (`ItemSelect<TItem>`); repeat for more type parameters |
-| `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it |
+| `<Dialog @bind-Open="isOpen" />` | `Open = isOpen`: shares the parent's `Signal<T>` with a `Signal<T>` property, so both sides read and write it. The name matches the property in any case (`@bind-open` sets `Open`) on components of your project and of libraries it references; on any other, it's kept as written |
 | `<DynamicComponent Component="@(editing ? Editor : Viewer)" class="pane" />` | `DynamicComponent(() => …, Class("pane"))`: shows the component a `Func<Component>` returns, and a new one when the factory changes; see [Dynamic components](#dynamic-components) |
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
@@ -464,6 +464,9 @@ a generic method's:
 - A `Prop<T>` given a signal (`Value="@count"`, or `@bind-Value="count"`) or a template's own
   `@prop` (`Value="@Level"`) infers `T` as its value's type, as on a tag with explicit type
   arguments. A `Prop` of a signal type (`Prop<IReadOnlySignal<T>>`) takes the signal itself.
+- A `Model<T>` given `@bind-` infers `T` from the signal, form field or model it is given
+  (`@bind-Value="name"` with a `Signal<string>` makes it a `string`), and, with
+  [model binding](forms.md#binding-any-value-with-modelt), from a plain property.
 - The generator calls a generic method it adds to your class, because C# infers type arguments for
   methods but not for `new`. That method is written in your template's file, so the property
   types must make sense there: for a C# component any type works; for a template component, only

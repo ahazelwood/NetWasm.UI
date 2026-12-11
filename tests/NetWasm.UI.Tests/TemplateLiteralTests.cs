@@ -242,9 +242,9 @@ public class TemplateLiteralTests
     [Fact]
     public void Without_model_binding_a_template_is_compiled_without_the_compilation()
     {
-        var input = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" /></div>", "App", "C:\\p\\", modelBinding: false, "", "", "", "");
-        var on = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" /></div>", "App", "C:\\p\\", modelBinding: true, "", "", "", "");
-        var plain = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs class=\"k\" Count=\"@(2)\" /></div>", "App", "C:\\p\\", modelBinding: true, "", "", "", "");
+        var input = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" /></div>", "App", "C:\\p\\", modelBinding: false, "", "", "", "", "");
+        var on = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs Count=\"2\" /></div>", "App", "C:\\p\\", modelBinding: true, "", "", "", "", "");
+        var plain = new TemplateInput("C:\\p\\Host.nwui", "<div><Knobs class=\"k\" Count=\"@(2)\" /></div>", "App", "C:\\p\\", modelBinding: true, "", "", "", "", "");
 
         Assert.False(input.NeedsTypes);
         Assert.True(on.NeedsTypes);

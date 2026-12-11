@@ -61,6 +61,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         ["samples/Primitives"] = [new("TypedBindDemo.nwui")],
         ["tests/NetWasm.UI.Tests"] =
         [
+            new("Templates/BindNames.nwui", Needed: false),
             new("Templates/EmailInput.nwui", Needed: false),
             new("Templates/EmailInputs.nwui", Needed: false),
             new("Templates/FieldIds.nwui", Needed: false),
@@ -69,6 +70,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             new("Templates/InputBinds.nwui"),
             new("Templates/SwitchBinds.nwui", Needed: false),
             new("Templates/ModelBinds.nwui"),
+            new("Templates/ModelForward.nwui", Needed: false),
             new("Templates/TypedBinds.nwui"),
         ],
     };

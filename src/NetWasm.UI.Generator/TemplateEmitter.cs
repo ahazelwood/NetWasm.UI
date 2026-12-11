@@ -36,6 +36,7 @@ internal sealed class TemplateEmitter
     private readonly ISet<string> reactiveProps;
     private readonly IReadOnlyDictionary<string, string[]>? injectedConstructors;
     private readonly ISet<string> componentEvents;
+    private readonly ISet<string> componentProps;
     private readonly List<TemplateException> warnings;
     private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
     // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
@@ -125,10 +126,11 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
-    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding)
+    private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding, ISet<string>? componentProps)
     {
         this.genericComponents = genericComponents;
         this.componentEvents = componentEvents ?? new HashSet<string>();
+        this.componentProps = componentProps ?? new HashSet<string>();
         this.warnings = warnings ?? new List<TemplateException>();
         this.binding = binding;
         lines = new LineMap(text);
@@ -143,9 +145,10 @@ internal sealed class TemplateEmitter
     /// <param name="componentEvents"><c>Class.Event</c> for the events components declare, and <c>Class.</c> for every known component.</param>
     /// <param name="warnings">Receives warnings (<c>NWUI004</c>); errors are thrown.</param>
     /// <param name="binding">Model binding settings; <see cref="BindSettings.Off"/> when <c>null</c>.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null)
+    /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null)
     {
-        var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off);
+        var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
         return e.EmitFile(file, ns, className);
     }
 
@@ -1945,7 +1948,7 @@ internal sealed class TemplateEmitter
                 return null;
             }
 
-            return a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? a.Name.Substring(6)
+            return a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? BindProp(el, a)
                 : a.IsDirective && a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3 && DeclaredEvent(el.Tag, EventOf(a)) is { } declared ? "On" + declared
                 : a.IsDirective || IsHtmlAttribute(a.Name) ? "Attributes"
                 : a.Name;
@@ -2000,7 +2003,7 @@ internal sealed class TemplateEmitter
                 {
                     // @bind-Value="x" hands the component x itself (a signal, field or model), so it can read and write it;
                     // with model binding, any other assignable value goes as a Model<T> over it (EmitBindTarget).
-                    var prop = a.Name.Substring(6);
+                    var prop = BindProp(el, a);
                     if (prop.Length == 0 || !CSharpScanner.IsIdentStart(prop[0]) || CSharpScanner.ScanIdent(prop, 0) != prop.Length || a.Code is null)
                     {
                         throw Parse("'@bind-' on a component needs a property name and a value, e.g. @bind-Value=\"name\".", a.Start, a.Name.Length);
@@ -2334,6 +2337,10 @@ internal sealed class TemplateEmitter
         return c.Substring(lo, hi - lo + 1);
     }
 
+    /// <summary>An <see cref="InferableProp.Type"/> that is a <c>Model&lt;X&gt;</c>: passed through <c>TemplateRuntime.ModelOf</c>.</summary>
+    private static bool IsModelType(string type) =>
+        type.StartsWith("global::NetWasm.UI.Model<", System.StringComparison.Ordinal);
+
     /// <summary>
     /// A <c>Prop&lt;X&gt;</c>'s <c>X</c> that is itself a signal or a <c>Prop</c> (<c>Prop&lt;IReadOnlySignal&lt;T&gt;&gt;</c>).
     /// Text-based, so a user's own <c>IReadOnlySignal</c> type isn't recognised (its tag gets CS0411 at the tag and
@@ -2414,7 +2421,7 @@ internal sealed class TemplateEmitter
                 }
 
                 var bind = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal);
-                var prop = bind ? a.Name.Substring(6) : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
+                var prop = bind ? BindProp(el, a) : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
                 if (prop is null || !generic.Props.TryGetValue(prop, out var info) || (bind && a.Code is null))
                 {
                     continue;
@@ -2461,7 +2468,7 @@ internal sealed class TemplateEmitter
 
             foreach (var a in el.Attributes)
             {
-                var name = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? a.Name.Substring(6)
+                var name = a.Name.StartsWith("@bind-", System.StringComparison.Ordinal) ? BindProp(el, a)
                     : !a.IsDirective && !IsHtmlAttribute(a.Name) ? a.Name : null;
                 if (a != skip && name is not null && !plan.Exists(p => p.Attribute == a))
                 {
@@ -2586,12 +2593,13 @@ internal sealed class TemplateEmitter
                     EmitPropValue(a);
                 }
             }
-            else if (plan[i].Bind && binding.ModelBinding)
+            else if (plan[i].Bind && (binding.ModelBinding || IsModelType(plan[i].Info.Type)))
             {
-                // As on an explicit tag (EmitRest): an assignable value goes as a Model<T> over it, so a Model<T>
-                // property infers T from it. A signal, field or model given to one goes through ModelOf, since C#
-                // infers nothing through their conversions to Model<T>; ".ModelOf" is mapped to the attribute.
-                if (!binding.Probe && !binding.Assigns(a.Start) && plan[i].Info.Type.StartsWith("global::NetWasm.UI.Model<", System.StringComparison.Ordinal))
+                // As on an explicit tag (EmitRest): with model binding, an assignable value goes as a Model<T> over it,
+                // so a Model<T> property infers T from it. A signal, field or model given to one goes through ModelOf,
+                // with model binding or without, since C# infers nothing through their conversions to Model<T>;
+                // ".ModelOf" is mapped to the attribute.
+                if (!binding.Probe && !binding.Assigns(a.Start) && IsModelType(plan[i].Info.Type))
                 {
                     sb.Append("global::NetWasm.UI.TemplateRuntime");
                     User(new Directive("ModelOf", a.Start), ".", string.Empty, sb);
@@ -2671,6 +2679,61 @@ internal sealed class TemplateEmitter
     }
 
     // ---- component events ----
+
+    // Component simple name → the properties a parent can set on it; built on first use.
+    private Dictionary<string, HashSet<string>>? propsByComponent;
+
+    /// <summary>
+    /// The property <c>@bind-name</c> sets on <paramref name="el"/>'s component, compared without case as HTML attribute
+    /// names are (<c>@bind-open</c> sets <c>Open</c>): the name as written when the component has a property of that
+    /// name, isn't known, or has two that match; else the one that matches.
+    /// </summary>
+    private string BindProp(TElement el, TAttribute a)
+    {
+        var written = a.Name.Substring(6);
+        if (propsByComponent is null)
+        {
+            propsByComponent = new Dictionary<string, HashSet<string>>(System.StringComparer.Ordinal);
+            foreach (var entry in componentProps)
+            {
+                var dot = entry.LastIndexOf('.');
+                if (dot <= 0)
+                {
+                    continue;
+                }
+
+                var component = entry.Substring(0, dot);
+                if (!propsByComponent.TryGetValue(component, out var set))
+                {
+                    propsByComponent[component] = set = new HashSet<string>(System.StringComparer.Ordinal);
+                }
+
+                set.Add(entry.Substring(dot + 1));
+            }
+        }
+
+        var tagDot = el.Tag.LastIndexOf('.');
+        if (!propsByComponent.TryGetValue(tagDot < 0 ? el.Tag : el.Tag.Substring(tagDot + 1), out var props) || props.Contains(written))
+        {
+            return written;
+        }
+
+        string? match = null;
+        foreach (var p in props)
+        {
+            if (string.Equals(p, written, System.StringComparison.OrdinalIgnoreCase))
+            {
+                if (match is not null)
+                {
+                    return written;
+                }
+
+                match = p;
+            }
+        }
+
+        return match ?? written;
+    }
 
     // Component simple name → the events it declares (names without "On"); built on first use.
     private Dictionary<string, List<string>>? eventsByComponent;
