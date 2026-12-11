@@ -593,8 +593,9 @@ User C# is emitted under `#line`, so C# errors also point at the template, for e
 ## Editor support
 
 `tools/vscode-nwui` is a small VS Code extension that highlights `.nwui` files. It uses VS Code's
-own HTML and C# grammars, so markup, `@expressions`, `@if`/`@foreach`, directive attributes
-(`@onclick="…"`), components, `@prop` and `@code { … }` get their normal colors. It also sets up
+own HTML and C# grammars, so markup, `@expressions`, `@if`/`@switch`/`@foreach` with their
+`case` labels, directive attributes (`@onclick="…"`, `@attributes`), components, `@prop`, `@event`
+and `@code { … }` get their normal colors. It also sets up
 `@* *@` comments, bracket matching and auto-closing.
 
 To install it, download `nwui.vsix` from the
