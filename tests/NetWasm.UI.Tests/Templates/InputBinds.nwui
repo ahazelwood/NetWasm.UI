@@ -1,0 +1,45 @@
+@using System
+@using System.Collections.Generic
+@* @bind on every kind of input: checkboxes, checkbox lists, radio groups of any type, range and the other HTML5
+   inputs, month and week, and contenteditable. *@
+<section>
+    <input id="agree" type="checkbox" @bind="Agree" />
+    <input id="tag-red" type="checkbox" value="red" @bind="Tags" />
+    <input id="tag-green" type="checkbox" value="green" @bind="Tags" @bind:after="() => Saves++" />
+    @foreach (var n in new[] { 1, 2, 3 })
+    {
+        <input type="checkbox" class="pick" value="@n" @bind="Picks" />
+    }
+    @foreach (var size in new[] { 36, 38, 40 })
+    {
+        <input type="radio" name="size" class="size" value="@size" @bind="Size" />
+    }
+    <input id="flag-yes" type="radio" name="flag" value="true" @bind="Flag" />
+    <input id="flag-no" type="radio" name="flag" value="false" @bind="Flag" />
+    <input id="live" type="radio" name="live" value="@Choice.Value" @bind="Picked" @bind:after="() => Saves++" />
+    <input id="volume" type="range" min="0" max="11" @bind="Volume" />
+    <input id="ratio" type="range" step="0.25" @bind="Ratio" />
+    <input id="color" type="color" @bind="Color" />
+    <input id="email" type="email" @bind="Email" />
+    <input id="month" type="month" @bind="Month" />
+    <input id="week" type="week" @bind="Week" />
+    <div id="note" contenteditable="plaintext-only" @bind="Note"></div>
+</section>
+
+@code {
+    public Signal<bool> Agree { get; } = new(false);
+    public Signal<IReadOnlyList<string>> Tags { get; } = new(new[] { "red" });
+    public Signal<IReadOnlyList<int>> Picks { get; } = new(new[] { 2 });
+    public Signal<int> Size { get; } = new(38);
+    public Signal<bool> Flag { get; } = new(false);
+    public Signal<string> Choice { get; } = new("a");
+    public Signal<string> Picked { get; } = new("");
+    public int Saves { get; set; }
+    public Signal<int> Volume { get; } = new(7);
+    public Signal<double> Ratio { get; } = new(0.5);
+    public Signal<string> Color { get; } = new("#336699");
+    public Signal<string> Email { get; } = new("");
+    public Signal<DateTime> Month { get; } = new(new DateTime(2026, 12, 7));
+    public Signal<DateTime> Week { get; } = new(new DateTime(2027, 1, 1));
+    public Signal<string> Note { get; } = new("Hello");
+}

@@ -76,12 +76,16 @@ internal static class TemplateCompiler
     public static readonly DiagnosticDescriptor UndeclaredEventWarning = new(
         "NWUI004", "Component event not declared", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Warning, isEnabledByDefault: true);
 
+    /// <summary>
+    /// Compiles one template in one pass. <paramref name="binding"/> says how <c>@bind</c> compiles (off when null);
+    /// <see cref="CompileWithTypes"/> runs the two passes model binding needs.
+    /// </summary>
     /// <param name="componentEvents">
     /// <c>Class.Event</c> entries separated by <c>|</c>: the events each component in the project declares (with
     /// <c>@event</c>, or as an <c>On…</c> delegate property of a C# component). <c>Class.</c> alone marks a component
     /// that declares none, so a tag of it can be checked too.
     /// </param>
-    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null)
+    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null)
     {
         var className = SafeIdentifier(FileStem(path));
         var relativeDir = RelativeDirectory(path, projectDir);
@@ -126,7 +130,7 @@ internal static class TemplateCompiler
             }
 
             var warnings = new List<TemplateException>();
-            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings);
+            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding);
             List<TemplateDiagnostic>? found = null;
             if (warnings.Count > 0)
             {
@@ -312,6 +316,75 @@ internal static class TemplateCompiler
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Compiles a template with model binding on. <c>@bind="expr"</c> binds a signal, form field or model as it is, and
+    /// any other assignable expression through a <c>Model&lt;T&gt;</c> that reads and assigns it. Telling the two apart
+    /// needs the expression's type, which depends on the component's members, <c>@code</c>, and the template's own
+    /// locals (an <c>@foreach</c> variable). So the template is emitted once with each bound expression wrapped in
+    /// <see cref="TemplateEmitter.ProbeMethod"/>, that source is added to the compilation to read each argument's type,
+    /// and the template is emitted again knowing which expressions to wrap.
+    /// </summary>
+    /// <remarks>
+    /// Members another source generator adds (a <c>[Reactive]</c> property's <c>NameSignal</c>, for instance) aren't in
+    /// the compilation the generator sees. An expression whose type can't be found is passed as it is, as before model
+    /// binding, which is right for those signals.
+    /// </remarks>
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct)
+    {
+        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(true, true, null));
+        if (probe.Source is null)
+        {
+            // A template error: report it as the final pass would.
+            return probe;
+        }
+
+        var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
+        var tree = CSharpSyntaxTree.ParseText(probe.Source, options, cancellationToken: ct);
+        var model = compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
+        var assigned = new HashSet<int>();
+        foreach (var call in tree.GetRoot(ct).DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (call.Expression is not IdentifierNameSyntax { Identifier.ValueText: TemplateEmitter.ProbeMethod }
+                || call.ArgumentList.Arguments.Count != 2
+                || call.ArgumentList.Arguments[1].Expression is not LiteralExpressionSyntax { Token.Value: int start })
+            {
+                continue;
+            }
+
+            var type = model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression, ct).Type;
+            if (IsAssigned(type))
+            {
+                assigned.Add(start);
+            }
+        }
+
+        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(true, false, assigned));
+    }
+
+    /// <summary>
+    /// Whether a bound expression of this type is assigned through a model: yes for a plain value (a string, a number,
+    /// a record …), no for a signal, form field or model, which binders take as they are, and no when the type is
+    /// unknown.
+    /// </summary>
+    private static bool IsAssigned(ITypeSymbol? type)
+    {
+        if (type is null || type.TypeKind == TypeKind.Error)
+        {
+            return false;
+        }
+
+        for (var t = type as INamedTypeSymbol; t is not null; t = t.BaseType)
+        {
+            var name = t.OriginalDefinition.ToDisplayString();
+            if (name is "NetWasm.UI.Reactive.Signal<T>" or "NetWasm.UI.Forms.Field<T>" or "NetWasm.UI.Model<T>")
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -598,7 +671,11 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         {
             p.GlobalOptions.TryGetValue("build_property.RootNamespace", out var ns);
             p.GlobalOptions.TryGetValue("build_property.ProjectDir", out var dir);
-            return (Namespace: ns, ProjectDir: dir);
+
+            // <NetWasmUIModelBinding>true</NetWasmUIModelBinding>: @bind takes any assignable expression and picks its
+            // binder from the element and the value's type, with @bind: options. Off by default for now.
+            p.GlobalOptions.TryGetValue("build_property.NetWasmUIModelBinding", out var modelBinding);
+            return (Namespace: ns, ProjectDir: dir, ModelBinding: string.Equals(modelBinding, "true", System.StringComparison.OrdinalIgnoreCase));
         });
 
         var sources = context.AdditionalTextsProvider
@@ -679,30 +756,91 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             return string.Join("|", all);
         });
 
-        var templates = sources
+        var inputs = sources
             .Combine(options)
             .Combine(reactiveProps)
             .Combine(constructors)
             .Combine(generics)
             .Combine(events)
-            .Select(static (pair, _) => TemplateCompiler.Compile(
+            .Select(static (pair, _) => new TemplateInput(
                 pair.Left.Left.Left.Left.Left.Path, pair.Left.Left.Left.Left.Left.Text, pair.Left.Left.Left.Left.Right.Namespace, pair.Left.Left.Left.Left.Right.ProjectDir,
-                pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right));
+                pair.Left.Left.Left.Left.Right.ModelBinding, pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right));
 
-        context.RegisterSourceOutput(templates, static (spc, t) =>
-        {
-            if (t.Diagnostic is not null)
-            {
-                spc.ReportDiagnostic(TemplateCompiler.ToDiagnostic(t));
-                return;
-            }
+        // Most templates compile from their text alone, and stay cached while C# code changes.
+        var templates = inputs
+            .Where(static t => !t.NeedsTypes)
+            .Select(static (t, _) => TemplateCompiler.Compile(
+                t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
+                t.ModelBinding ? new BindSettings(true, false, null) : null));
 
-            foreach (var w in t.Warnings)
-            {
-                spc.ReportDiagnostic(TemplateCompiler.ToDiagnostic(t, w));
-            }
+        // With model binding, a template with @bind also needs the compilation to find the bound expressions' types
+        // (see TemplateCompiler.CompileWithTypes), so it compiles again when C# code changes.
+        var typedTemplates = inputs
+            .Where(static t => t.NeedsTypes)
+            .Combine(context.CompilationProvider)
+            .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
+                pair.Left.Path, pair.Left.Text, pair.Left.Namespace, pair.Left.ProjectDir, pair.Left.ReactiveProps, pair.Left.Constructors, pair.Left.Generics, pair.Left.Events,
+                pair.Right, ct));
 
-            spc.AddSource(t.HintName, SourceText.From(t.Source!, Encoding.UTF8));
-        });
+        context.RegisterSourceOutput(templates, Output);
+        context.RegisterSourceOutput(typedTemplates, Output);
     }
+
+    // Adds a compiled template's source, or reports why it didn't compile.
+    private static void Output(SourceProductionContext spc, CompiledTemplate t)
+    {
+        if (t.Diagnostic is not null)
+        {
+            spc.ReportDiagnostic(TemplateCompiler.ToDiagnostic(t));
+            return;
+        }
+
+        foreach (var w in t.Warnings)
+        {
+            spc.ReportDiagnostic(TemplateCompiler.ToDiagnostic(t, w));
+        }
+
+        spc.AddSource(t.HintName, SourceText.From(t.Source!, Encoding.UTF8));
+    }
+}
+
+/// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>
+internal sealed class TemplateInput : System.IEquatable<TemplateInput>
+{
+    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events)
+    {
+        Path = path;
+        Text = text;
+        Namespace = ns;
+        ProjectDir = projectDir;
+        ModelBinding = modelBinding;
+        ReactiveProps = reactiveProps;
+        Constructors = constructors;
+        Generics = generics;
+        Events = events;
+    }
+
+    public string Path { get; }
+    public string Text { get; }
+    public string? Namespace { get; }
+    public string? ProjectDir { get; }
+    public bool ModelBinding { get; }
+    public string ReactiveProps { get; }
+    public string Constructors { get; }
+    public string Generics { get; }
+    public string Events { get; }
+
+    /// <summary>
+    /// Whether the bound expressions' types are needed: with model binding on, for a template that may bind (a cheap
+    /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else).
+    /// </summary>
+    public bool NeedsTypes => ModelBinding && Text.IndexOf("@bind", System.StringComparison.Ordinal) >= 0;
+
+    public bool Equals(TemplateInput? other) =>
+        other is not null && Path == other.Path && Text == other.Text && Namespace == other.Namespace && ProjectDir == other.ProjectDir
+        && ModelBinding == other.ModelBinding && ReactiveProps == other.ReactiveProps && Constructors == other.Constructors && Generics == other.Generics && Events == other.Events;
+
+    public override bool Equals(object? obj) => Equals(obj as TemplateInput);
+
+    public override int GetHashCode() => (Path.GetHashCode() * 397) ^ Text.GetHashCode();
 }

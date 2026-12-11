@@ -28,6 +28,7 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     {
         get
         {
+            SettleSelectors();
             if (State != Clean)
             {
                 Update();
@@ -45,12 +46,23 @@ public sealed class Computed<T> : Computation, IReadOnlySignal<T>
     /// </summary>
     public T Peek()
     {
+        SettleSelectors();
         if (State != Clean)
         {
             Update();
         }
 
         return value;
+    }
+
+    // A selector whose source changed tells the readers of the old and new key only when it settles (see Selector).
+    // Settle it first, so a value computed from Is() before the flush (say, in a handler) is not stale.
+    private static void SettleSelectors()
+    {
+        if (Scheduler.FirstCount > 0)
+        {
+            Scheduler.SettleFirst();
+        }
     }
 
     private void Update()

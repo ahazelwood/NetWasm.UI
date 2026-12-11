@@ -90,7 +90,27 @@ internal sealed class HtmlDomHost : IDomHost
                     var n = Get(ReadInt(ops, ref pos));
                     var name = ReadString(ops, ref pos);
                     var value = ReadString(ops, ref pos);
+                    if (name == "innerText" && !n.Svg)
+                    {
+                        SetInnerText(n, value);
+                        break;
+                    }
+
                     (n.Properties ??= new Dictionary<string, object>())[name] = value;
+                    break;
+                }
+                case Op.SetSelectedValues:
+                {
+                    // A <select multiple>: its options with these values are written as selected.
+                    var n = Get(ReadInt(ops, ref pos));
+                    var count = ReadInt(ops, ref pos);
+                    var values = new HashSet<string>(StringComparer.Ordinal);
+                    for (var k = 0; k < count; k++)
+                    {
+                        values.Add(ReadString(ops, ref pos));
+                    }
+
+                    n.SelectedValues = values;
                     break;
                 }
                 case Op.SetBoolProperty:
@@ -262,6 +282,34 @@ internal sealed class HtmlDomHost : IDomHost
                 }
                 default:
                     throw new InvalidOperationException($"NetWasm.UI: unknown op {op} at {pos - 1}.");
+            }
+        }
+    }
+
+    // As the browser does (a contenteditable element bound with BindText): the text, with a <br> for each line break.
+    private static void SetInnerText(HtmlNode n, string value)
+    {
+        if (n.Children is { } children)
+        {
+            foreach (var child in children)
+            {
+                child.Parent = null;
+            }
+
+            children.Clear();
+        }
+
+        var lines = value.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                n.Insert(new HtmlNode(HtmlNodeKind.Element, "br"), null);
+            }
+
+            if (lines[i].Length > 0)
+            {
+                n.Insert(new HtmlNode(HtmlNodeKind.Text, text: lines[i]), null);
             }
         }
     }

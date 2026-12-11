@@ -1,0 +1,31 @@
+@* With NetWasmUIModelBinding, a written id on a bound input inside a @switch case becomes its field's id, as in an
+   @if branch: cases are shown one at a time, so two of them can give the same id to different fields. Rows of a
+   @foreach in a case keep generated ids. *@
+<form novalidate>
+    <input id="always" @bind="Always" />
+    @switch (Mode.Value) {
+        case "field": <p><input id="name" @bind="Name" /><label class="lf" for="@Name.Id">Name</label></p>
+        case "signal": <p><input id="text" class="text" @bind="Text" /></p>
+        case "same": <p><input id="name" @bind="Other" /></p>
+        case "rows": <ul>@foreach (var f in Rows) {<li><input id="row" @bind="f" /></li>}</ul>
+        default: <p class="none">none</p>
+    }
+</form>
+
+@code {
+    public Form Form { get; } = new();
+    public Signal<string> Mode { get; } = new("field");
+    public Signal<string> Text { get; } = new("t");
+    public Field<string> Always { get; private set; } = null!;
+    public Field<string> Name { get; private set; } = null!;
+    public Field<string> Other { get; private set; } = null!;
+    public List<Field<string>> Rows { get; private set; } = null!;
+
+    partial void OnInit()
+    {
+        Always = Form.Field("");
+        Name = Form.Field("");
+        Other = Form.Field("");
+        Rows = new List<Field<string>> { Form.Field(""), Form.Field("") };
+    }
+}

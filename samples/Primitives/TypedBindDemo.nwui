@@ -1,0 +1,131 @@
+@using System
+@using System.Globalization
+@using System.Linq
+@* @bind in a template on values that aren't strings. The browser holds them all as strings; the binders and
+   value="@x" agree on the text form, so each control shows its model and writes it back as the right type. *@
+<section id="typed-demo">
+    <h2>Typed bindings</h2>
+    <label>Quantity <input id="typed-qty" type="number" @bind="Quantity" /></label>
+    <span id="typed-qty-value">@(Quantity.Value * 2)</span>
+    <label>Price <input id="typed-price" type="number" step="0.01" @bind="Price" /></label>
+    <span id="typed-price-value">@Price.Value</span>
+    <label>Day <input id="typed-day" type="date" @bind="Day" /></label>
+    <span id="typed-day-value">@Day.Value.DayOfWeek</span>
+    <label>Time <input id="typed-time" type="time" @bind="At" /></label>
+    <span id="typed-time-value">@At.Value.TotalMinutes</span>
+    <select id="typed-sizes" multiple @bind="Sizes">
+        @foreach (var n in AllSizes.Value)
+        {
+            <option value="@n">Size @n</option>
+        }
+    </select>
+    <span id="typed-sizes-value">@string.Join("+", Sizes.Value)</span>
+    <button id="typed-sizes-more" type="button" @onclick="() => AllSizes.Value = new[] { 36, 38, 40, 42, 44 }">More sizes</button>
+    <select id="typed-dates" multiple @bind="Dates">
+        @foreach (var d in AllDates)
+        {
+            <option value="@d">@d.Day</option>
+        }
+    </select>
+    <span id="typed-dates-value">@Dates.Value.Count</span>
+    <label>Search <input id="typed-search" @bind="Query" @bind:debounce="300" @bind:after="Search" /></label>
+    <span id="typed-search-runs">@Searches.Value</span>
+    <label>Nickname <input id="typed-nick" @bind="Nick" @bind:event="change" /></label>
+    <span id="typed-nick-value">[@Nick.Value]</span>
+    <label>Newsletter
+        <select id="typed-news" @bind="News">
+            <option value="false">No</option>
+            <option value="true">Yes</option>
+        </select>
+    </label>
+    <span id="typed-news-value">@(News.Value ? "subscribed" : "not subscribed")</span>
+    <fieldset id="typed-toppings">
+        @foreach (var t in new[] { "cheese", "olives", "basil" })
+        {
+            <label><input type="checkbox" value="@t" @bind="Toppings" /> @t</label>
+        }
+    </fieldset>
+    <span id="typed-toppings-value">@string.Join(",", Toppings.Value)</span>
+    <fieldset id="typed-stars">
+        @foreach (var n in new[] { 1, 2, 3, 4, 5 })
+        {
+            <label><input type="radio" name="stars" value="@n" @bind="Stars" /> @n</label>
+        }
+    </fieldset>
+    <span id="typed-stars-value">@(Stars.Value * 10)</span>
+    <input id="typed-volume" type="range" min="0" max="11" @bind="Volume" />
+    <span id="typed-volume-value">@Volume.Value</span>
+    <input id="typed-month" type="month" @bind="Month" />
+    <span id="typed-month-value">@Month.Value.ToString("yyyy-MM-dd")</span>
+    <input id="typed-week" type="week" @bind="Week" />
+    <span id="typed-week-value">@Week.Value.ToString("yyyy-MM-dd")</span>
+    @* Model binding (NetWasmUIModelBinding): plain properties, formats and cultures, enums, an async @bind:after,
+       and DateOnly. *@
+    <section id="model-binds-demo">
+        <h2>Model binding</h2>
+        <label>Name <input id="mb-name" @bind="Person.Name" /></label>
+        <button id="mb-name-show" type="button" @onclick="() => ShownName.Value = Person.Name">Show</button>
+        <span id="mb-name-value">@ShownName.Value</span>
+        <label>Cost <input id="mb-cost" @bind="Cost" @bind:format="N2" /></label>
+        <span id="mb-cost-value">@Cost.Value</span>
+        <label>Amount <input id="mb-amount" @bind="Amount" @bind:culture="Comma" /></label>
+        <span id="mb-amount-value">@(Amount.Value * 2)</span>
+        <select id="mb-shade" @bind="Shade">
+            <option value="@Shades.Red">Red</option>
+            <option value="@Shades.Green">Green</option>
+            <option value="@Shades.Blue">Blue</option>
+        </select>
+        <span id="mb-shade-value">@((int)Shade.Value)</span>
+        <label>Draft <input id="mb-draft" @bind="Draft" @bind:event="change" @bind:after="SaveAsync" /></label>
+        <span id="mb-saved">@Saved.Value</span>
+        <label>Day <input id="mb-day" type="date" @bind="Day2" /></label>
+        <span id="mb-day-value">@Day2.Value.DayOfWeek</span>
+    </section>
+</section>
+
+@code {
+    public enum Shades { Red, Green, Blue }
+
+    public sealed class PersonInfo
+    {
+        public string Name { get; set; } = "Ada";
+    }
+
+    // A plain C# object: @bind reads and assigns its property, and nothing re-renders until something reads it again.
+    public PersonInfo Person { get; } = new();
+    public Signal<string> ShownName { get; } = new("");
+    public Signal<decimal> Cost { get; } = new(1234.5m);
+    public Signal<double> Amount { get; } = new(2.5);
+    public NumberFormatInfo Comma { get; } = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
+    public Signal<Shades> Shade { get; } = new(Shades.Green);
+    public Signal<string> Draft { get; } = new("");
+    public Signal<string> Saved { get; } = new("");
+
+    private async Task SaveAsync()
+    {
+        var text = Draft.Value;
+        await Task.Delay(50);
+        Saved.Value = "saved " + text;
+    }
+
+    public Signal<DateOnly> Day2 { get; } = new(new DateOnly(2024, 2, 29));
+
+    public Signal<int> Quantity { get; } = new(3);
+    public Signal<decimal> Price { get; } = new(9.95m);
+    public Signal<DateTime> Day { get; } = new(new DateTime(2024, 2, 29));
+    public Signal<TimeSpan> At { get; } = new(new TimeSpan(9, 30, 0));
+    public Signal<IReadOnlyList<int>> AllSizes { get; } = new(new[] { 38, 40 });
+    public Signal<IReadOnlyList<int>> Sizes { get; } = new(new[] { 40, 44 });
+    public DateTime[] AllDates { get; } = { new DateTime(2026, 12, 24), new DateTime(2026, 12, 25, 18, 30, 0), new DateTime(2026, 12, 31) };
+    public Signal<string> Query { get; } = new("");
+    public Signal<string> Searches { get; } = new("");
+    public void Search() => Searches.Value += "[" + Query.Value + "]";
+    public Signal<string> Nick { get; } = new("");
+    public Signal<bool> News { get; } = new(true);
+    public Signal<IReadOnlyList<string>> Toppings { get; } = new(new[] { "olives" });
+    public Signal<int> Stars { get; } = new(3);
+    public Signal<int> Volume { get; } = new(7);
+    public Signal<DateTime> Month { get; } = new(new DateTime(2026, 12, 1));
+    public Signal<DateTime> Week { get; } = new(new DateTime(2026, 12, 7));
+    public Signal<IReadOnlyList<DateTime>> Dates { get; } = new(new[] { new DateTime(2026, 12, 25, 18, 30, 0) });
+}

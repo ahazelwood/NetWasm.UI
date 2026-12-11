@@ -80,6 +80,48 @@ public abstract class SsrTests : PageTest
     }
 
     [Fact]
+    public async Task Hydrated_bound_controls_keep_the_server_values_and_stay_bound()
+    {
+        // Without JavaScript: the server's HTML carries the bound values.
+        await using (var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false }))
+        {
+            var page = await context.NewPageAsync();
+            await page.GotoAsync("/form");
+            await Expect(page.Locator("#name")).ToHaveValueAsync("Ada");
+            await Expect(page.Locator("#subscribe")).ToBeCheckedAsync();
+            await Expect(page.Locator("#size")).ToHaveValueAsync("Large");
+            await Expect(page.Locator("#toppings")).ToHaveValuesAsync(new[] { "cheese", "olives" });
+            Assert.Equal("first line<br>second line", await page.InnerHTMLAsync("#note"));
+        }
+
+        await Page.AddInitScriptAsync("""
+            document.addEventListener("readystatechange", () => {
+                if (document.readyState === "interactive") {
+                    window.__form = { name: document.querySelector("#name"), toppings: document.querySelector("#toppings") };
+                }
+            });
+            """);
+        await OpenSsrAsync("/form");
+
+        // The app adopted the server's controls and kept their values: nothing was rebuilt or reset.
+        Assert.True(await Page.EvaluateAsync<bool>(
+            "() => document.querySelector('#name') === window.__form.name && document.querySelector('#toppings') === window.__form.toppings"));
+        await Expect(Page.Locator("#name")).ToHaveValueAsync("Ada");
+        await Expect(Page.Locator("#subscribe")).ToBeCheckedAsync();
+        await Expect(Page.Locator("#size")).ToHaveValueAsync("Large");
+        await Expect(Page.Locator("#toppings")).ToHaveValuesAsync(new[] { "cheese", "olives" });
+        await Expect(Page.Locator("#echo")).ToHaveTextAsync("Ada|True|Large|cheese,olives|first line/second line");
+
+        // The adopted controls are bound: what the user changes reaches the model.
+        await Page.FillAsync("#name", "Grace");
+        await Page.UncheckAsync("#subscribe");
+        await Page.SelectOptionAsync("#size", "Small");
+        await Page.SelectOptionAsync("#toppings", new[] { "ham", "olives" });
+        await Expect(Page.Locator("#echo")).ToHaveTextAsync("Grace|False|Small|ham,olives|first line/second line");
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
     public async Task Client_side_navigation_loads_data_from_the_api()
     {
         await OpenSsrAsync("/");

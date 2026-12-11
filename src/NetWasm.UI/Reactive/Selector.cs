@@ -21,6 +21,7 @@ public sealed class Selector<TKey> : Computation
     // Lists of template rows whose rows ask about their own key (see IRowKeys).
     private List<IRowKeys<TKey>>? lists;
     private readonly bool defaultComparer;
+    private bool scheduled;
 
     public Selector(IReadOnlySignal<TKey> source, IEqualityComparer<TKey>? comparer = null)
     {
@@ -35,6 +36,11 @@ public sealed class Selector<TKey> : Computation
     /// <summary>True when <paramref name="key"/> equals the source's value. Tracks only this key.</summary>
     public bool Is(TKey key)
     {
+        if (State != Clean)
+        {
+            Update();
+        }
+
         var running = Tracker.Current;
         if (running is not null && !IsDisposed)
         {
@@ -66,6 +72,66 @@ public sealed class Selector<TKey> : Computation
             return;
         }
 
+        State = Dirty;
+        Schedule();
+    }
+
+    // The source may be a computed that other observers are still being told about. Reading it now would bring it
+    // up to date before they are marked, so they would miss the change: just mark this, and read in the flush.
+    internal override void MarkCheck()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (State == Clean)
+        {
+            State = Check;
+        }
+
+        Schedule();
+    }
+
+    internal override void Settle()
+    {
+        scheduled = false;
+        if (State != Clean)
+        {
+            Update();
+        }
+    }
+
+    private void Schedule()
+    {
+        if (scheduled)
+        {
+            return;
+        }
+
+        scheduled = true;
+        Scheduler.EnqueueFirst(this);
+    }
+
+    // Re-reads the source and tells the readers of the previous and the new key. Runs in the flush before the next
+    // effect, or earlier when Is is asked while a change is pending (say, in the handler that wrote the source).
+    private void Update()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (State == Check)
+        {
+            ResolveCheck();
+            if (State == Clean)
+            {
+                return;
+            }
+        }
+
+        State = Clean;
         var previous = current;
         current = Read();
         if (comparer.Equals(previous, current))
@@ -73,18 +139,29 @@ public sealed class Selector<TKey> : Computation
             return;
         }
 
+        if (Scheduler.Updating)
+        {
+            NotifyKeys(previous);
+            return;
+        }
+
         Scheduler.BeginBatch();
         try
         {
-            Notify(previous);
-            Notify(current);
-            NotifyLists(previous);
-            NotifyLists(current);
+            NotifyKeys(previous);
         }
         finally
         {
             Scheduler.EndBatch();
         }
+    }
+
+    private void NotifyKeys(TKey previous)
+    {
+        Notify(previous);
+        Notify(current);
+        NotifyLists(previous);
+        NotifyLists(current);
     }
 
     public override void Dispose()
