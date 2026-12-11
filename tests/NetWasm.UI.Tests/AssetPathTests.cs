@@ -73,6 +73,81 @@ public class AssetPathTests
     }
 
     /// <summary>
+    /// A library that packs assets and its own <c>build/MyLib.targets</c> (template hooks, say): the generated asset file
+    /// takes the name NuGet imports, the library's file is packed as <c>MyLib.package.targets</c> and imported from it, so
+    /// both work for an app that only references the package. Its own props are left as they are.
+    /// </summary>
+    [Theory]
+    [InlineData("build/", "build/MyLib.package.targets")]
+    [InlineData("build\\MyLib.targets;buildTransitive\\MyLib.targets", "build/MyLib.package.targets;buildTransitive/MyLib.package.targets")]
+    public void A_library_with_assets_keeps_its_own_build_targets(string packagePath, string movedTo)
+    {
+        var root = RepoRoot();
+        var dir = Directory.CreateTempSubdirectory("nwui-pack-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "build"));
+            File.WriteAllText(Path.Combine(dir, "build", "MyLib.props"), "<Project><PropertyGroup><MyLibProps>1</MyLibProps></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(dir, "build", "MyLib.targets"), "<Project><PropertyGroup><MyLibTargets>1</MyLibTargets></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(dir, "theme.css"), ".a { }");
+            var targets = Path.Combine(root, "src", "NetWasm.UI", "build", "NetWasm.UI.targets");
+            File.WriteAllText(Path.Combine(dir, "MyLib.csproj"), $$"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <Version>1.0.0</Version>
+                    <NoWarn>$(NoWarn);NU5128</NoWarn>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <NwUiAsset Include="theme.css" />
+                    <None Include="build/MyLib.props" Pack="true" PackagePath="build/" />
+                    <None Include="build/MyLib.targets" Pack="true" PackagePath="{{packagePath}}" />
+                  </ItemGroup>
+                  <Import Project="{{targets}}" />
+                </Project>
+                """);
+
+            var output = Run(dir, "pack", "-o", "out");
+            Assert.DoesNotContain("NU5118", output, StringComparison.Ordinal);
+
+            using var package = System.IO.Compression.ZipFile.OpenRead(Path.Combine(dir, "out", "MyLib.1.0.0.nupkg"));
+            string Read(string name) => new StreamReader(package.GetEntry(name)!.Open()).ReadToEnd();
+            var files = package.Entries.Select(e => e.FullName).Where(n => n.StartsWith("build", StringComparison.Ordinal) || n.StartsWith("nwui-assets", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
+
+            var expected = new[] { "build/MyLib.props", "build/MyLib.targets", "buildTransitive/MyLib.targets", "nwui-assets/theme.css" }
+                .Concat(movedTo.Split(';'))
+                .Order(StringComparer.Ordinal);
+            Assert.Equal(expected, files);
+            Assert.Contains("<MyLibProps>1</MyLibProps>", Read("build/MyLib.props"), StringComparison.Ordinal);
+            foreach (var moved in movedTo.Split(';'))
+            {
+                Assert.Contains("<MyLibTargets>1</MyLibTargets>", Read(moved), StringComparison.Ordinal);
+            }
+
+            var generated = Read("build/MyLib.targets").Replace('\\', '/');
+            Assert.Contains("AssetPath=\"theme.css\"", generated, StringComparison.Ordinal);
+            Assert.Contains("<Import Project=\"$(MSBuildThisFileDirectory)MyLib.package.targets\" Condition=\"Exists('$(MSBuildThisFileDirectory)MyLib.package.targets')\" />", generated, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_library_without_its_own_build_targets_gets_no_import()
+    {
+        var (_, generated) = Pack("""
+              <ItemGroup>
+                <NwUiAsset Include="styles\button.css" />
+                <None Include="build\Other.targets" Pack="true" PackagePath="build/" />
+              </ItemGroup>
+            """);
+
+        Assert.DoesNotContain("<Import", generated!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Runs the library's pack target on a project named MyLib with <paramref name="content"/>: the package paths it adds,
     /// and the generated <c>build/MyLib.targets</c> (null when none).
     /// </summary>
@@ -112,7 +187,10 @@ public class AssetPathTests
         }
     }
 
-    private static string MSBuild(string dir, params string[] args)
+    private static string MSBuild(string dir, params string[] args) => Run(dir, ["msbuild", .. args]);
+
+    /// <summary>Runs <c>dotnet</c> with <paramref name="args"/> in <paramref name="dir"/>; fails the test on a non-zero exit. Returns the output.</summary>
+    private static string Run(string dir, params string[] args)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -121,10 +199,10 @@ public class AssetPathTests
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        start.ArgumentList.Add("msbuild");
+        start.ArgumentList.Add(args[0]);
         start.ArgumentList.Add("-nologo");
         start.ArgumentList.Add("-nodeReuse:false");
-        foreach (var a in args)
+        foreach (var a in args.Skip(1))
         {
             start.ArgumentList.Add(a);
         }
@@ -135,7 +213,7 @@ public class AssetPathTests
         process.BeginOutputReadLine();
         var error = process.StandardError.ReadToEnd();
         process.WaitForExit();
-        Assert.True(process.ExitCode == 0, $"dotnet msbuild failed ({process.ExitCode}):\n{output}\n{error}");
+        Assert.True(process.ExitCode == 0, $"dotnet {args[0]} failed ({process.ExitCode}):\n{output}\n{error}");
         return output.ToString();
     }
 
