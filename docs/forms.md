@@ -121,6 +121,59 @@ label the `SelectContent` with `aria-labelledby` as well. A native form reset (a
 (`DefaultValue`, or the bound signal's value when it was built) and reports it through
 `OnValueChange`, so the field follows it there.
 
+### Binding any value with `Model<T>`
+
+A `Model<T>` is a getter and a setter. The binders in `NetWasm.UI.Binding` take one, so a control
+can bind to a signal, a field, a `[Reactive]` property or anything else you can read and write. A
+`Signal<T>` or `Field<T>` converts to it implicitly; a field keeps its `id`, touched and ARIA state.
+In C#, import them next to `Html`:
+
+```csharp
+using static NetWasm.UI.Binding;
+
+Input(Spread(Bind(new Model<string>(() => person.Name, v => person.Name = v))))
+Input(Type("number"), Spread(Bind(age)))                // Field<int> or Signal<int>
+Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
+```
+
+| Binder | Control | Model |
+|---|---|---|
+| `Bind(model)` | text input, `<textarea>` | `Model<string>` |
+| `Bind(model)` | checkbox | `Model<bool>` |
+| `Bind(model)` | number or range input | `Model<int>`, `long`, `double`, `decimal` (invariant culture) |
+| `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
+| `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value`; pass `() => value` for a value that can change |
+| `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
+
+Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
+it is. While the user types, the element keeps their text as long as the model holds what that text
+produced; when they commit it (`change`, usually on blur), the element shows the model's value.
+
+**Modifiers** change the value on its way into the model, and optionally on its way back to the
+element. They are plain C#: write one as `new ModelModifier<T>(toModel, toElement)`, usually behind a
+static method, and apply it with `Modify`. Several apply in the order given:
+
+```csharp
+static ModelModifier<string> Trim() => new(v => v.Trim());
+static ModelModifier<string> MaxLength(int max) => new(v => v.Length <= max ? v
+    : v[..(max > 0 && char.IsHighSurrogate(v[max - 1]) ? max - 1 : max)]); // never half an emoji
+
+Bind(((Model<string>)name).Modify(Trim(), MaxLength(40)))
+```
+
+**Options** change how and when the binder writes:
+
+```csharp
+Bind(query, new BindOptions { Debounce = 300, After = Search })
+Bind(name, new BindOptions { Event = "change" })
+```
+
+| Option | Meaning |
+|---|---|
+| `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
+| `After` | Runs after each write, in the same batch |
+| `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
+
 ## Validators
 
 `Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,

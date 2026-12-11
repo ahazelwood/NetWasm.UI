@@ -95,6 +95,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
   already fails because C# found no type for the tag, and never when any type or alias of that name
   exists, so a missing `@using` is still reported by C# alone.
+- Model binding in code, part 1 (#84): `Model<T>` (a get/set pair, made implicitly from a
+  `Signal<T>` or a `Field<T>`, with `Map` to convert and `Modify` to add modifiers),
+  `ModelModifier<T>` (a value modifier such as trim or upper-case, written by the app, applied on
+  the way into the model and optionally on the way out),
+  `BindOptions` (`Event`, `Debounce`, `After`) and the `Binding` class with `Bind` (string, bool,
+  numbers, `DateTime`), `BindRadio` (a fixed value or a `Func<T>`) and `BindIn` (a checkbox in a
+  list). They are opt-in: they come into scope with `using static NetWasm.UI.Binding;`, and
+  `Html.Bind*` is unchanged. A debounced write is written once, and a change to the model from
+  elsewhere cancels a pending one. Apps that don't use them carry none of it (Counter's size is
+  unchanged). See [Forms](docs/forms.md).
 
 ### Changed
 
