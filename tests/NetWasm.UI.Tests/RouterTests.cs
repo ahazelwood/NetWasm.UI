@@ -37,6 +37,19 @@ public class RoutePatternTests
     }
 
     [Theory]
+    [InlineData("/greet/Ada#?x=1", "")]
+    [InlineData("/greet/Ada?y=2#?x=1", "y=2")]
+    [InlineData("/greet/Ada#top?x=1&y=2", "")]
+    [InlineData("/greet/Ada?#?x", "")]
+    public void A_question_mark_in_the_fragment_is_not_the_query(string path, string query)
+    {
+        Assert.True(new RoutePattern("/greet/{name}").TryMatch(path, out var p));
+
+        Assert.Equal("Ada", p["name"]);
+        Assert.Equal(query, p.Query);
+    }
+
+    [Theory]
     [InlineData("abc-._~XYZ09", "abc-._~XYZ09")]
     [InlineData("Ada L", "Ada%20L")]
     [InlineData("Åsa & Ölund/?#%", "%C3%85sa%20%26%20%C3%96lund%2F%3F%23%25")]
@@ -270,6 +283,7 @@ public class RouterTests : RendererTest
     [Theory]
     [InlineData("/settings/*", "/settings", "/")]
     [InlineData("/settings/*", "/settings/a/b?x=1#h", "/a/b?x=1")]
+    [InlineData("/settings/*", "/settings/a#?x=1", "/a")]
     [InlineData("/org/{org}/*", "/org/acme/repos", "/repos")]
     public void Prefix_pattern_returns_the_rest(string pattern, string path, string rest)
     {
