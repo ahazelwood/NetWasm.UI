@@ -4,7 +4,8 @@
 // Two ways to use it:
 //  - Bundled (default): declare this file as the "nwui.dom" NetWasmJavaScriptModule. The named exports
 //    below then drive one default host over `document`.
-//  - Per instance: don't bundle it; import this file from the page and pass a host per Wasm instance:
+//  - Per instance: don't bundle it (NetWasmUIAddDomModule=false plus a HostSupplied "nwui.dom" module item);
+//    import this file from the page and pass a host per Wasm instance:
 //      const host = createDomHost({ root: element });
 //      const app = await open({ modules: { "nwui.dom": host } });
 //    Each host keeps its own node table, listeners and templates, delegates events from its own root

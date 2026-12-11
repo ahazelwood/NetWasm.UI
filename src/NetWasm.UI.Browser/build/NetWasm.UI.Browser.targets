@@ -1,6 +1,7 @@
 <Project>
   <!-- Registers dom.mjs as the "nwui.dom" import module of browser apps (OutputType JsModule or Exe).
-       Set NetWasmUIAddDomModule=false to supply your own module (e.g. a custom createDomHost).
+       Set NetWasmUIAddDomModule=false to supply your own module (e.g. a custom createDomHost); the app then declares
+       <NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" /> (NWSDK108 otherwise, NetWasm.Sdk 0.16.1+).
        NetWasm.Sdk normalizes OutputType=JsModule to Library and records it in _NetWasmWorkerKind. -->
   <PropertyGroup>
     <!-- For apps that create their own hosts: <Content Include="$(NetWasmUIDomModulePath)" Link="nwui\dom.mjs" ... /> -->

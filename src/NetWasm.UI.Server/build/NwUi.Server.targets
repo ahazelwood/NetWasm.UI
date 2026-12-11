@@ -41,4 +41,16 @@
                         LogicalName="client/$([System.String]::Copy('%(RecursiveDir)%(Filename)%(Extension)').Replace('\', '/'))" />
     </ItemGroup>
   </Target>
+
+  <!-- A solution BuildDependency on the client (as in the hosted template's slnx) is a project reference to NetWasm.Sdk
+       0.16.1+, which then collects the client's JavaScript modules (nwui.dom, nwui.binding, and those of the client's own
+       library references) into this server. A component has no JavaScript host, so they stop its build with NWSDK021.
+       The client bundles them itself. This server has no JavaScript host either, so no referenced module can be bundled
+       into it: drop them all. (The SDK rewrites OutputType Component to Library, so the condition can't test it.) -->
+  <Target Name="NetWasmUIDropClientJavaScriptModules" AfterTargets="_NetWasmCollectReferencedJavaScriptModules"
+          Condition="'$(NetWasmUIClientProject)' != ''">
+    <ItemGroup>
+      <NetWasmJavaScriptModule Remove="@(_NetWasmReferencedJavaScriptModule)" />
+    </ItemGroup>
+  </Target>
 </Project>

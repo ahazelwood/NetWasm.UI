@@ -18,8 +18,10 @@
     <!--
       dom.mjs is NOT bundled as a NetWasmJavaScriptModule here. The page imports it and passes one
       createDomHost({ root }) per instance through open({ modules: { "nwui.dom": host } }), so several
-      instances of this module can live on one page. See docs/embedding.md.
+      instances of this module can live on one page. HostSupplied tells the build that the page supplies
+      the module (otherwise NWSDK108). See docs/embedding.md.
     -->
+    <NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" />
     <Content Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Link="nwui\dom.mjs" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
