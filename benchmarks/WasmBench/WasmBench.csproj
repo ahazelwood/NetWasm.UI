@@ -20,6 +20,8 @@
     <!-- The same app, data and labels as the browser benchmark. -->
     <AdditionalFiles Include="..\NetWasmBench\BenchApp.nwui" />
     <Compile Include="..\NetWasmBench\Data.cs;..\NetWasmBench\Labels.cs" />
+    <!-- The DOM-free workloads, for "reactive" mode. -->
+    <Compile Include="..\NetWasmBench\ReactiveBench.cs;..\NetWasmBench\PlainBench.cs" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
   </ItemGroup>
 </Project>

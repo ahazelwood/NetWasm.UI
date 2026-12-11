@@ -44,17 +44,15 @@ public static class Scheduler
     // Computations (selectors) that settle before the next effect runs: they read their sources only once every
     // observer of those sources has been marked, and the effects they mark then join the queue.
     private static Computation?[] first = new Computation?[4];
-    // Read by Computed: a cached value may depend on a selector key that is about to change.
-    internal static int FirstCount;
 
     internal static void EnqueueFirst(Computation computation)
     {
-        if (FirstCount == first.Length)
+        if (Tracker.PendingSettles == first.Length)
         {
-            Array.Resize(ref first, FirstCount * 2);
+            Array.Resize(ref first, Tracker.PendingSettles * 2);
         }
 
-        first[FirstCount++] = computation;
+        first[Tracker.PendingSettles++] = computation;
     }
 
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
@@ -75,10 +73,10 @@ public static class Scheduler
         settling = true;
         try
         {
-            while (FirstCount > 0)
+            while (Tracker.PendingSettles > 0)
             {
-                var computation = first[--FirstCount]!;
-                first[FirstCount] = null;
+                var computation = first[--Tracker.PendingSettles]!;
+                first[Tracker.PendingSettles] = null;
                 computation.Settle();
             }
         }
@@ -158,7 +156,7 @@ public static class Scheduler
             do
             {
                 flushRequested = false;
-                while (queue.Count > 0 || (FirstCount > 0 && !settling))
+                while (queue.Count > 0 || (Tracker.PendingSettles > 0 && !settling))
                 {
                     if (++guard > 100_000)
                     {
@@ -166,7 +164,7 @@ public static class Scheduler
                     }
 
                     // Inside a settle (a flush it started), the settle's own loop handles the rest.
-                    if (FirstCount > 0 && !settling)
+                    if (Tracker.PendingSettles > 0 && !settling)
                     {
                         SettleFirst();
                     }
@@ -186,7 +184,7 @@ public static class Scheduler
                     throw new InvalidOperationException("Reactive update cycle detected.");
                 }
             }
-            while (flushRequested || queue.Count > 0 || (FirstCount > 0 && !settling));
+            while (flushRequested || queue.Count > 0 || (Tracker.PendingSettles > 0 && !settling));
         }
         finally
         {
@@ -252,9 +250,10 @@ public static class Scheduler
     {
         queue.Clear();
         Array.Clear(first, 0, first.Length);
-        FirstCount = 0;
+        Tracker.PendingSettles = 0;
         settling = false;
         afterFlush.Clear();
+        FallbackSlot.ResetChecks();
         depth = 0;
         flushDepth = 0;
         flushing = false;

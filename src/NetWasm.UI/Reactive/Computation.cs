@@ -299,6 +299,13 @@ internal static class Tracker
     /// </summary>
     public static Scope? HandlerOwner;
 
+    /// <summary>
+    /// The number of computations (selectors) queued with <see cref="Scheduler.EnqueueFirst"/> that have not settled.
+    /// Kept here rather than on <see cref="Scheduler"/>, whose static initializers would put a class-initialization
+    /// check in front of every <see cref="Computed{T}.Value"/> read.
+    /// </summary>
+    public static int PendingSettles;
+
     /// <summary>Runs <paramref name="action"/> without dependency tracking.</summary>
     public static void Untracked(Action action)
     {

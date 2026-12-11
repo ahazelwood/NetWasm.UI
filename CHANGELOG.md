@@ -137,6 +137,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Performance: `Computed.Value` and `Peek` are inlinable again: a cached read is about 3× faster.
+  Slot fallback regions changed in one update are checked with one batched host
+  call (`IDomContentQueries.HasContent(anchors, results)`) and one flush, instead of one of each per
+  region. `@bind` on a form field allocates less, and event payloads leave out empty strings.
 - `Use` and `Inject` work in effects, reactive lambdas, event handlers, `OnMount`, timers and
   `EventChannel` handlers, where they threw. They resolve from the scope the code belongs to: an
   `EventChannel` handler from where it subscribed, not from the publisher, and a callback prop from

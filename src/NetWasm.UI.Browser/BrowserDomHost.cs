@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using NetWasm.UI.Dom;
 
@@ -36,7 +37,7 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
     private static extern bool ContainsJs(int parentId, int childId);
 
     [JSImport("hasContent", Module)]
-    private static extern bool HasContentJs(int startId, int endId);
+    private static extern byte[] HasContentJs(ReadOnlySpan<byte> anchors);
 
     [JSImport("viewport", Module)]
     private static extern double[] ViewportJs();
@@ -59,8 +60,16 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
 
     public Rect Viewport() => Rect.FromArray(ViewportJs());
 
-    /// <summary>Whether an element or non-whitespace text lies between two sibling nodes (slot fallback content).</summary>
-    public bool HasContent(int startId, int endId) => HasContentJs(startId, endId);
+    /// <summary>For each (start, end) pair, whether an element or non-whitespace text lies between the two sibling nodes (slot fallback content).</summary>
+    public void HasContent(ReadOnlySpan<int> anchors, Span<bool> results)
+    {
+        // The ids go as a view of Wasm memory (little-endian int32s); one byte per pair comes back.
+        var answers = HasContentJs(MemoryMarshal.AsBytes(anchors));
+        for (var i = 0; i < results.Length; i++)
+        {
+            results[i] = answers[i] != 0;
+        }
+    }
 
     public void ApplyBatch(ReadOnlySpan<byte> ops) => ApplyBatchJs(ops);
 

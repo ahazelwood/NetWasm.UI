@@ -301,7 +301,7 @@ var startup = ready.Select(times => withStartup ? TrimmedMedian(times) : double.
 
 // DOM-free workloads, run back to back in one page per app after a warm-up. Every app's page stays open, so the apps
 // take turns run by run here too.
-var workloads = new[] { "deep", "broad", "diamond", "create", "sort", "sieve" }.Where(Selected).ToArray();
+var workloads = new[] { "deep", "broad", "diamond", "create", "cached", "writes", "sort", "sieve" }.Where(Selected).ToArray();
 var reactive = new double[workloads.Length, apps.Count];
 var contexts = new List<IBrowserContext>();
 try

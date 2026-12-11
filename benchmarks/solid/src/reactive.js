@@ -77,6 +77,32 @@ function create() {
   return sum | 0;
 }
 
+function cached() {
+  let sum = 0;
+  const [source, setSource] = createSignal(0);
+  let doubled;
+  const dispose = createRoot(dispose => {
+    doubled = createMemo(() => source() * 2 + 1);
+    return dispose;
+  });
+  setSource(3);
+  for (let i = 0; i < 1000000; i++) sum = (sum + doubled()) | 0;
+  dispose();
+  return sum;
+}
+
+function writes() {
+  let sum = 0;
+  const [source, setSource] = createSignal(0);
+  const dispose = createRoot(dispose => {
+    createRenderEffect(() => { sum = (sum + source()) | 0; });
+    return dispose;
+  });
+  for (let i = 1; i <= 100000; i++) setSource(i);
+  dispose();
+  return sum;
+}
+
 function sort() {
   const state = { seed: 1 };
   const items = new Array(100000);
@@ -100,7 +126,7 @@ function sieve() {
   return count;
 }
 
-const workloads = { deep, broad, diamond, create, sort, sieve };
+const workloads = { deep, broad, diamond, create, cached, writes, sort, sieve };
 
 export function reactive(name) {
   const fn = workloads[name];

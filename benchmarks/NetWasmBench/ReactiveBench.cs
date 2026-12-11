@@ -15,6 +15,8 @@ public static class ReactiveBench
         "broad" => Broad(),
         "diamond" => Diamond(),
         "create" => Create(),
+        "cached" => Cached(),
+        "writes" => Writes(),
         "sort" => PlainBench.Sort(),
         "sieve" => PlainBench.Sieve(),
         _ => throw new ArgumentException("Unknown workload: " + name),
@@ -130,6 +132,40 @@ public static class ReactiveBench
         for (var i = 0; i < signals.Length; i++)
         {
             signals[i].Value = i + 1;
+        }
+
+        root.Dispose();
+        return sum;
+    }
+
+    /// <summary>Reads an unchanged computed 1,000,000 times outside any computation: the cost of a cached read.</summary>
+    private static int Cached()
+    {
+        var sum = 0;
+        var root = new Scope(null);
+        var source = new Signal<int>(0);
+        Computed<int> doubled = null!;
+        root.Run(() => doubled = new Computed<int>(() => source.Value * 2 + 1));
+        source.Value = 3;
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            sum += doubled.Value;
+        }
+
+        root.Dispose();
+        return sum;
+    }
+
+    /// <summary>Writes one signal 100,000 times; one effect reads it: the cost of a write that re-runs an effect.</summary>
+    private static int Writes()
+    {
+        var sum = 0;
+        var root = new Scope(null);
+        var source = new Signal<int>(0);
+        root.Run(() => _ = new Effect(() => sum += source.Value));
+        for (var i = 1; i <= 100_000; i++)
+        {
+            source.Value = i;
         }
 
         root.Dispose();

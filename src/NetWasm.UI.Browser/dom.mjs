@@ -145,7 +145,7 @@ function containsNode(scope, n) {
 
 // Encodes the event as the record NetWasm.UI.DomEvent.Decode expects:
 // u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value, then, only when one is set,
-// i32 targetId, i32 relatedTargetId, str newState, str pointerType. `idKey` reads a node's renderer id; `scope` is the node the
+// i32 targetId, i32 relatedTargetId, str newState, then, only when set, str pointerType. `idKey` reads a node's renderer id; `scope` is the node the
 // listener is on (for relatedTarget containment); `within` is the element of a document/window listener.
 function payloadFor(e, idKey, scope, within) {
   const t = e.target;
@@ -180,12 +180,15 @@ function payloadFor(e, idKey, scope, within) {
   const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || !!tail;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
-  const keyBytes = encoder.encode(key);
-  const valueBytes = encoder.encode(value);
-  const stateBytes = extended ? encoder.encode(newState) : EMPTY;
-  const pointerBytes = extended ? encoder.encode(pointerType) : EMPTY;
+  // Empty strings (most of them, for most events) skip the encoder and its Uint8Array.
+  const keyBytes = key === "" ? EMPTY : encoder.encode(key);
+  const valueBytes = value === "" ? EMPTY : encoder.encode(value);
+  const stateBytes = newState === "" ? EMPTY : encoder.encode(newState);
+  // pointerType is left out when empty, unless the input tail follows it.
+  const pointer = pointerType !== "" || !!tail;
+  const pointerBytes = pointerType !== "" ? encoder.encode(pointerType) : EMPTY;
   const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
-    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0) + (tail ? tail.length : 0));
+    + (extended ? 12 + stateBytes.length + (pointer ? 4 + pointerBytes.length : 0) : 0) + (tail ? tail.length : 0));
   const view = new DataView(out.buffer);
   let p = 0;
   out[p++] = flags;
@@ -201,9 +204,11 @@ function payloadFor(e, idKey, scope, within) {
     view.setInt32(p, relatedId, true); p += 4;
     view.setUint32(p, stateBytes.length, true); p += 4;
     out.set(stateBytes, p); p += stateBytes.length;
-    view.setUint32(p, pointerBytes.length, true); p += 4;
-    out.set(pointerBytes, p);
-    if (tail) out.set(tail, p + pointerBytes.length);
+    if (pointer) {
+      view.setUint32(p, pointerBytes.length, true); p += 4;
+      out.set(pointerBytes, p); p += pointerBytes.length;
+    }
+    if (tail) out.set(tail, p);
   }
   return out;
 }
@@ -1042,7 +1047,13 @@ export function nodeById(id) { return host().nodeById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
-export function hasContent(startId, endId) { return host().hasContent(startId, endId); }
+// A batch: (start, end) int32 pairs in, one byte per pair out (1 = content). One call per check round, not per region.
+export function hasContent(anchors) {
+  const h = host(), v = new DataView(anchors.buffer, anchors.byteOffset, anchors.byteLength);
+  const out = new Uint8Array(anchors.byteLength >> 3);
+  for (let i = 0; i < out.length; i++) out[i] = h.hasContent(v.getInt32(i * 8, true), v.getInt32(i * 8 + 4, true)) ? 1 : 0;
+  return out;
+}
 export function viewport() { return host().viewport(); }
 
 // The transfer state of a server-rendered page (hydrate.js), or "".

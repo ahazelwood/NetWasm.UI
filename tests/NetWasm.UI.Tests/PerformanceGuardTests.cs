@@ -1,4 +1,5 @@
 using NetWasm.UI.Dom;
+using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Tests.Templates;
 using static NetWasm.UI.Html;
@@ -163,6 +164,49 @@ public sealed class PerformanceGuardTests : RendererTest
 
     // ---- allocations ----
 
+    // 100 slot fallback regions whose content all re-run an effect in one update (an attribute flips, so each region is
+    // marked and checked).
+    private static Node FallbackRegions(Signal<int> tick)
+    {
+        var labels = new string[] { "a", "b" };
+        var regions = new Content[100];
+        for (var i = 0; i < regions.Length; i++)
+        {
+            regions[i] = TemplateRuntime.RenderOr(
+                new Slot(() => El("b", Class(() => labels[tick.Value & 1]))), () => Span("Untitled"));
+        }
+
+        return Div(regions);
+    }
+
+    [Fact]
+    public void One_host_read_per_update_that_changes_many_slot_fallback_regions()
+    {
+        var tick = new Signal<int>(0);
+        App.Mount(new Lambda(() => FallbackRegions(tick)), "#app");
+        var reads = Dom.Reads;
+        flushes = 0;
+
+        tick.Value = 1;
+
+        // The update, then one check round for all 100 regions (it was one host call and one flush per region).
+        Assert.Equal(reads + 1, Dom.Reads);
+        Assert.Equal(2, flushes);
+        Assert.Empty(Dom.QueryAll("span", _ => true));
+    }
+
+    [Fact]
+    public void Allocations_per_signal_write_that_checks_many_slot_fallback_regions()
+    {
+        var tick = new Signal<int>(0);
+        App.Mount(new Lambda(() => FallbackRegions(tick)), "#app");
+        Renderer.Initialize(new NullDomHost());
+
+        var bytes = BytesPerIteration(i => tick.Value = i);
+
+        // 864 of it are the 100 attribute updates themselves; the check round adds the rest (it was about 200 per region).
+        AssertBudget(bytes, budget: 904, "signal write that re-runs an effect in each of 100 slot fallback regions");
+    }
     [Fact]
     public void Allocations_per_signal_write_with_an_effect()
     {
@@ -222,6 +266,20 @@ public sealed class PerformanceGuardTests : RendererTest
     }
 
     [Fact]
+    public void Allocations_per_form_field_binding()
+    {
+        var text = new Field<string>("");
+        var check = new Field<bool>(false);
+
+        var textBytes = BytesPerIteration(_ => Bind(text));
+        var checkBytes = BytesPerIteration(_ => Bind(check));
+
+        // The content array, its items and their closures, filled in place: no params array copied into a second one.
+        AssertBudget(textBytes, budget: 800, "@bind on a text input");
+        AssertBudget(checkBytes, budget: 864, "@bind on a checkbox");
+    }
+
+    [Fact]
     public void Allocations_per_row_event_dispatch()
     {
         var view = new RowEvents();
@@ -249,7 +307,6 @@ public sealed class PerformanceGuardTests : RendererTest
     }
 
     // ---- helpers ----
-
     private const int Warmup = 1_000;
     private const int Iterations = 10_000;
     private const int Rounds = 3;

@@ -368,18 +368,20 @@ public static class Renderer
     }
 
     /// <summary>
-    /// Whether anything renders between two sibling anchors (see <see cref="IDomContentQueries"/>), after flushing the
-    /// pending ops. True for a host that can't tell, so callers fall back to showing what they have.
+    /// Whether anything renders between each pair of sibling anchors (see <see cref="IDomContentQueries"/>), after
+    /// flushing the pending ops, in one host call. True for a host that can't tell, so callers fall back to showing
+    /// what they have.
     /// </summary>
-    internal static bool HasContent(int startId, int endId)
+    internal static void HasContent(ReadOnlySpan<int> anchors, Span<bool> results)
     {
         if (host is not IDomContentQueries queries)
         {
-            return true;
+            results.Fill(true);
+            return;
         }
 
         Flush();
-        return queries.HasContent(startId, endId);
+        queries.HasContent(anchors, results);
     }
 
     // ---- events ----

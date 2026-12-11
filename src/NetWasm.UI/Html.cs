@@ -161,21 +161,27 @@ public static class Html
     /// Two-way binds a text input to a form field: sets <c>id</c>, marks the field touched on blur, and sets
     /// <c>aria-invalid</c> and <c>aria-describedby</c> (pointing at <see cref="FieldError"/>) while an error shows.
     /// </summary>
-    public static Content[] Bind(Field<string> field) => FieldBinding(
-        field,
-        Value(() => field.Value ?? string.Empty),
-        OnInput(e => field.Value = e.Value));
+    public static Content[] Bind(Field<string> field)
+    {
+        var content = FieldBinding(field, 2);
+        content[1] = Value(() => field.Value ?? string.Empty);
+        content[2] = OnInput(e => field.Value = e.Value);
+        return content;
+    }
 
     /// <summary>Two-way binds a checkbox to a form field, with the same accessibility attributes as the text overload.</summary>
-    public static Content[] Bind(Field<bool> field) => FieldBinding(
-        field,
-        Type("checkbox"),
-        Checked(() => field.Value),
-        OnChange(e =>
+    public static Content[] Bind(Field<bool> field)
+    {
+        var content = FieldBinding(field, 3);
+        content[1] = Type("checkbox");
+        content[2] = Checked(() => field.Value);
+        content[3] = OnChange(e =>
         {
             field.Value = e.Checked;
             field.MarkTouched();
-        }));
+        });
+        return content;
+    }
 
     /// <summary>
     /// The error message element for <paramref name="field"/>: <c>&lt;span id="{ErrorId}" class="field-error"&gt;</c>,
@@ -202,16 +208,24 @@ public static class Html
     /// field touched on blur only; call <see cref="FormField.MarkTouched"/> in the change handler of a control that
     /// changes without moving focus to show its error right away.
     /// </summary>
-    public static Content[] FieldAttributes(FormField field) => FieldBinding(field);
+    public static Content[] FieldAttributes(FormField field) => FieldBinding(field, 0);
 
     // The id first, then the value binding, then touched on blur and the aria attributes.
-    internal static Content[] FieldBinding(FormField field, params Content[] binding)
+    internal static Content[] FieldBinding(FormField field, Content[] binding)
     {
-        var content = new Content[binding.Length + 3];
-        content[0] = Id(field.Id);
+        var content = FieldBinding(field, binding.Length);
         binding.CopyTo(content, 1);
-        content[binding.Length + 1] = OnBlur(_ => field.MarkTouched());
-        content[binding.Length + 2] = FieldAria(field);
+        return content;
+    }
+
+    // The id first, then `binding` slots (1..binding) the caller fills with the value binding, then touched on blur and
+    // the aria attributes. One array, filled in place: no params array to copy from.
+    private static Content[] FieldBinding(FormField field, int binding)
+    {
+        var content = new Content[binding + 3];
+        content[0] = Id(field.Id);
+        content[binding + 1] = OnBlur(_ => field.MarkTouched());
+        content[binding + 2] = FieldAria(field);
         return content;
     }
 
