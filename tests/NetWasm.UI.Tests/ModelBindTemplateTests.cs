@@ -1,4 +1,5 @@
 using NetWasm.UI.Dom;
+using NetWasm.UI.Reactive;
 using NetWasm.UI.Tests.Templates;
 
 namespace NetWasm.UI.Tests;
@@ -97,6 +98,24 @@ public class ModelBindTemplateTests : RendererTest
 
         Assert.Equal("Lin", view.Person.Name);
         Assert.Equal("pro", view.Nick.Value);
+    }
+
+    [Fact]
+    public void A_model_passed_on_to_an_inferred_generic_tag_infers_from_it()
+    {
+        // ModelForward has a Model<string> of its own and passes it on: TValue is string, and writes reach the source.
+        App.OnError = errors.Add;
+        var nick = new Signal<string>("ace");
+        App.Mount(new ModelForward { Value = nick }, "#app");
+        var editor = ByClass("g-model-editor").Single();
+        var type = Dom.Query("span", n => n.Attributes.TryGetValue("class", out var v) && v == "g-model-type")!;
+
+        Assert.Equal(("String", "ace"), (type.Children[0].Text, Prop(editor, "value")));
+
+        Type(editor, "pro");
+
+        Assert.Equal("pro", nick.Value);
+        Assert.Empty(errors);
     }
 
     // #92 follow-up: on a generic tag whose TValue is inferred from @bind-Value (GenericModelBinds.nwui).

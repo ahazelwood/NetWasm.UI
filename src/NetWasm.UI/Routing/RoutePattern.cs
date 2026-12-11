@@ -209,14 +209,11 @@ public sealed class RoutePattern
 
     private static string QueryOf(string path)
     {
-        var q = path.IndexOf('?');
-        if (q < 0)
-        {
-            return string.Empty;
-        }
-
-        var h = path.IndexOf('#', q);
-        return h < 0 ? path.Substring(q + 1) : path.Substring(q + 1, h - q - 1);
+        // The query ends at the first '#'; a '?' after it belongs to the fragment.
+        var h = path.IndexOf('#');
+        var end = h < 0 ? path.Length : h;
+        var q = path.IndexOf('?', 0, end);
+        return q < 0 ? string.Empty : path.Substring(q + 1, end - q - 1);
     }
 
     private static string[] Split(string path)

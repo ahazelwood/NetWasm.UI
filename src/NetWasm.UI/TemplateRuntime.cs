@@ -691,7 +691,7 @@ public static class TemplateRuntime
     public static Model<T> Assign<T>(Func<T> get, Action<T> set) => new(get, set);
 
     /// <summary>
-    /// <c>@bind-Value="name"</c>, with model binding on, on a generic tag that infers its type arguments from a
+    /// <c>@bind-Value="name"</c> on a generic tag that infers its type arguments from a
     /// <see cref="Model{T}"/> property: C# infers nothing through the implicit conversions to <see cref="Model{T}"/>,
     /// so the generator passes a signal, form field or model through <c>ModelOf(name)</c>, which has its type.
     /// </summary>

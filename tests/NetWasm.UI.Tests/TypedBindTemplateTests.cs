@@ -371,8 +371,8 @@ public class TypedBindTemplateTests : RendererTest
     [Fact]
     public void A_template_input_is_compared_by_value()
     {
-        TemplateInput Input(string text = "<div></div>", bool binding = true, string generics = "", string events = "") =>
-            new("C:/p/T.nwui", text, "App", "C:/p/", binding, "", "", generics, events);
+        TemplateInput Input(string text = "<div></div>", bool binding = true, string generics = "", string events = "", string props = "") =>
+            new("C:/p/T.nwui", text, "App", "C:/p/", binding, "", "", generics, events, props);
 
         Assert.Equal(Input(), Input());
         Assert.Equal(Input().GetHashCode(), Input().GetHashCode());
@@ -381,6 +381,7 @@ public class TypedBindTemplateTests : RendererTest
         Assert.NotEqual(Input(), Input(binding: false));
         Assert.NotEqual(Input(), Input(generics: "G"));
         Assert.NotEqual(Input(), Input(events: "Picker.Choose"));
+        Assert.NotEqual(Input(), Input(props: "Dialog.Open"));
         Assert.False(Input().Equals(null));
         Assert.False(Input().Equals("text"));
     }
@@ -486,13 +487,85 @@ public class TypedBindTemplateTests : RendererTest
     }
 
     [Fact]
-    public void Without_model_binding_an_inferred_tag_passes_the_bound_value_as_before()
+    public void Without_model_binding_an_inferred_tag_passes_a_bound_value_to_a_model_through_ModelOf()
     {
+        // Without model binding the value is a signal, form field or model, which C# can't infer TValue from as it is.
         var code = CompiledInferred(null);
+
+        Assert.Contains("__nwInfer0(global::NetWasm.UI.TemplateRuntime.ModelOf(P.Name))", code);
+        Assert.DoesNotContain("Assign(", code);
+    }
+
+    [Fact]
+    public void Without_model_binding_an_inferred_tag_passes_a_bound_value_to_another_property_as_before()
+    {
+        var r = TemplateCompiler.Compile(
+            "C:\\p\\T.nwui",
+            Inferred,
+            "App",
+            "C:\\p\\",
+            genericComponents: new GenericComponent("GEditor", new[] { "TValue" })
+            {
+                CanInfer = true,
+                Props = { ["Value"] = new InferableProp("global::NetWasm.UI.Reactive.Signal<TValue>", reactive: false) },
+            }.Serialize());
+        var code = Code(r.Source);
 
         Assert.Contains("__nwInfer0(P.Name)", code);
         Assert.DoesNotContain("ModelOf", code);
-        Assert.DoesNotContain("Assign(", code);
+    }
+
+    [Fact]
+    public void Without_model_binding_an_inferred_tag_infers_from_a_bound_signal_form_field_or_model()
+    {
+        // The generator as a build runs it, without NetWasmUIModelBinding: the generated code must compile.
+        const string editor = """
+            public sealed class GEditor<TValue> : NetWasm.UI.Component
+            {
+                public NetWasm.UI.Model<TValue> Value { get; set; }
+                protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Span();
+            }
+            """;
+        const string host = """
+            <div>
+                <GEditor @bind-Value="Name" />
+                <GEditor @bind-Value="Quantity" />
+                <GEditor @bind-Value="Value" />
+            </div>
+            @code {
+                public NetWasm.UI.Reactive.Signal<string> Name { get; } = new("Ada");
+                public NetWasm.UI.Forms.Form Order { get; } = new();
+                public NetWasm.UI.Forms.Field<int> Quantity => quantity ??= Order.Field(1);
+                private NetWasm.UI.Forms.Field<int>? quantity;
+                public NetWasm.UI.Model<double> Value { get; set; }
+            }
+            """;
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Select(path => (Microsoft.CodeAnalysis.MetadataReference)Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(path))
+            .Append(Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(typeof(Component).Assembly.Location));
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "T",
+            new[] { Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(editor) },
+            references,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        var run = Microsoft.CodeAnalysis.CSharp.CSharpGeneratorDriver
+            .Create(new[] { Microsoft.CodeAnalysis.GeneratorExtensions.AsSourceGenerator(new TemplateGenerator()) }, new Microsoft.CodeAnalysis.AdditionalText[] { new Text("C:\\p\\Host.nwui", host) })
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(output.GetDiagnostics().Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error));
+        var source = Code(run.GetRunResult().GeneratedTrees.Single(t => t.FilePath.EndsWith("Host.nwui.g.cs", StringComparison.Ordinal)).ToString());
+        Assert.Contains("__nwInfer0(global::NetWasm.UI.TemplateRuntime.ModelOf(Name))", source);
+        Assert.Contains("__nwInfer1(global::NetWasm.UI.TemplateRuntime.ModelOf(Quantity))", source);
+        Assert.Contains("__nwInfer2(global::NetWasm.UI.TemplateRuntime.ModelOf(Value))", source);
+    }
+
+    private sealed class Text(string path, string text) : Microsoft.CodeAnalysis.AdditionalText
+    {
+        public override string Path => path;
+
+        public override Microsoft.CodeAnalysis.Text.SourceText GetText(System.Threading.CancellationToken cancellationToken = default) =>
+            Microsoft.CodeAnalysis.Text.SourceText.From(text);
     }
 
     // Every way the generator writes an attribute value: a plain attribute, value, text around the expression, an

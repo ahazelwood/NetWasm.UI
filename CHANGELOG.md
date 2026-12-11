@@ -29,6 +29,28 @@ See [Compatibility and versioning](docs/compatibility.md).
   `.nwui` templates. Numbers are read in the invariant culture; a value that doesn't convert (`"two"`
   for an `int`, `"256"` for a `byte`) is a build error on the template line. Without the property,
   a literal value is a string, as before. See [Templates](docs/templates.md) (#100).
+- Templates: `@bind-` names match the component's property in any case, as HTML attribute names
+  do: `<Dialog @bind-open="isOpen" />` sets `Open`. The generator looks the name up among the
+  properties of the project's components (templates and C# classes, inherited properties
+  included) and of the public components of referenced libraries that use NetWasm.UI. A name
+  written exactly, one for an unknown component, and one that two properties match are kept as
+  written. Templates and libraries are read for them only while some template uses `@bind-`,
+  and libraries again only when the project's references change; the project's C# components
+  are read a class at a time, as their events are, so an edit elsewhere doesn't rebuild the set.
+
+### Fixed
+
+- Templates: with `NetWasmUIModelBinding` off, a signal, form field or model bound to a
+  `Model<T>` property of a generic component tag whose type arguments are inferred from it
+  (`<GEditor @bind-Value="Nick" />`) no longer fails with `CS0411`. It's passed through
+  `TemplateRuntime.ModelOf`, as with model binding on since 0.21.0. Other bound properties are
+  passed as before.
+
+### Fixed
+
+- Routing: a `?` inside the `#fragment` is no longer read as the query. `/docs#?a=1` gave
+  `RouteParams.Query` `a=1`, so a change of the fragment alone could rebuild the page, and a prefix
+  route passed `?a=1` on to its nested `Routes`. The query now ends at the first `#`.
 
 ### Changed
 

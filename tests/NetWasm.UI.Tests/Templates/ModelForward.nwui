@@ -1,0 +1,6 @@
+@* A component with a Model<T> of its own passes it on to an inferred generic tag, which infers TValue from it. *@
+<GModelEditor @bind-Value="Value" />
+
+@code {
+    public Model<string> Value { get; set; }
+}
