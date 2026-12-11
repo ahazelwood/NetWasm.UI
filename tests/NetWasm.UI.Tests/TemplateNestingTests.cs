@@ -148,22 +148,8 @@ public class TemplateNestingTests
         Assert.Equal(expectedStart, result.Diagnostic.Span.Start);
     }
 
-    /// <summary>Whether <paramref name="text"/> parses on a thread with a stack of <paramref name="stackBytes"/>.</summary>
-    internal static bool ParsesOn(int stackBytes, string text) => OnThread(stackBytes, () =>
-    {
-        try
-        {
-            TemplateParser.Parse(text);
-            return true;
-        }
-        catch (System.InsufficientExecutionStackException)
-        {
-            return false;
-        }
-    });
-
     /// <summary>Runs <paramref name="action"/> on a thread with a small stack, like a constrained build host.</summary>
-    internal static T OnThread<T>(int stackBytes, System.Func<T> action)
+    private static T OnThread<T>(int stackBytes, System.Func<T> action)
     {
         T result = default!;
         System.Exception? error = null;
@@ -499,30 +485,18 @@ public class TemplateNestingTests
     public void Looking_for_typed_literals_on_a_small_stack_finds_none_and_leaves_the_error_to_the_compile(string kind, bool code)
     {
         // Run for every template when model binding is on, before it is compiled; a stack check must not escape it.
-        var text = Nested(kind, code ? MaxCode : MaxTotal, code).Replace("<b>x</b>", "<Knobs Count=" + Q + "2" + Q + " />");
+        string Knobs(string t) => t.Replace("<b>x</b>", "<Knobs Count=" + Q + "2" + Q + " />");
+        var text = Knobs(Nested(kind, code ? MaxCode : MaxTotal, code));
 
         Assert.Contains("<Knobs", text);
         Assert.True(OnThread(1024 * 1024, () => TemplateCompiler.HasTypedLiterals(text)));
 
-        // Whether the parse runs out of a 192 KB stack depends on the frame sizes: Release frames fit 64 components.
-        var (parsed, found) = OnThread(192 * 1024, () =>
-        {
-            var found = TemplateCompiler.HasTypedLiterals(text);
-            try
-            {
-                TemplateParser.Parse(text);
-                return (true, found);
-            }
-            catch (System.InsufficientExecutionStackException)
-            {
-                return (false, found);
-            }
-        });
+        // On a small stack the parse runs out: none are found, and the compile reports the template.
+        Assert.False(OnSmallStack(() => TemplateCompiler.HasTypedLiterals(text)));
+        Assert.Equal("NWUI002", OnSmallStack(() => Compile(text)).Diagnostic!.Id);
 
-        if (!parsed)
-        {
-            Assert.False(found);
-        }
+        // Depth, not the small stack alone, hides them.
+        Assert.True(OnSmallStack(() => TemplateCompiler.HasTypedLiterals(Knobs(Shallow(kind, code)))));
     }
 
     [Theory]
@@ -606,17 +580,15 @@ public class TemplateNestingTests
     public void A_component_stub_is_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
     {
         // Declared for the typing pass for every template when model binding is on; Compile reports the error.
-        var text = $"@prop int Step = 0;\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
+        string Template(string nested) => "@prop int Step = 0;\n" + nested;
+        var text = Template(Nested(kind, code ? MaxCode : MaxTotal, code));
 
         Assert.Contains("Step", OnThread(1024 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
+        Assert.Null(OnSmallStack(() => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
 
-        // Whether the parse runs out of 192 KB depends on the frame sizes (Release, and methods the JIT has optimized by
-        // then, fit more); it must never throw, and a template that doesn't parse has no stub.
-        var stub = OnThread(192 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\"));
-        if (!ParsesOn(192 * 1024, text))
-        {
-            Assert.Null(stub);
-        }
+        // A shallow template still has its stub on the small stack.
+        var shallow = Template(Shallow(kind, code));
+        Assert.Contains("Step", OnSmallStack(() => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", shallow, "App", "C:\\p\\")));
     }
 
     [Fact]

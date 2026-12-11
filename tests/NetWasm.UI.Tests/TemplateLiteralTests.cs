@@ -328,23 +328,28 @@ public class TemplateLiteralTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_template_too_deep_for_the_build_hosts_stack_is_its_own_error_and_the_others_still_compile(bool modelBinding)
+    public void A_template_too_deep_for_the_build_hosts_stack_is_its_own_error_not_the_generators(bool modelBinding)
     {
-        // At the nesting limit, on a 192 KB stack the parser's stack check trips (in Debug; Release frames may fit). Every
-        // step that parses the template must leave that to the compile's NWUI002, or the generator fails with CS8785 and
-        // no template is generated.
+        // At the nesting limit, on a small stack the parser's stack check trips. Every step that parses the template must
+        // leave that to the compile's NWUI002, or the generator fails with CS8785 and no template is generated. The
+        // TemplateCompiler tests show that a shallow template works on this budget; through a whole generator run the
+        // driver's own frames come out of it too, and those depend on what the JIT has optimized by then, so here a
+        // shallow template may run out as well. It must then be its own NWUI002, like the deep one.
         var deep = TemplateNestingTests.Nested("div", TemplateParser.MaxDepth, code: false).Replace("<b>x</b>", "<Knobs Count=\"2\" />");
         var driver = Driver(modelBinding, track: false, ("C:\\p\\Deep.nwui", deep), ("C:\\p\\Other.nwui", "<p>hi</p>"));
+        var compilation = Compilation();
 
-        var result = TemplateNestingTests.OnThread(192 * 1024, () => driver.RunGenerators(Compilation()).GetRunResult());
+        var result = TemplateNestingTests.OnSmallStack(() => driver.RunGenerators(compilation).GetRunResult().Results[0]);
 
-        Assert.Contains(result.GeneratedTrees, t => t.FilePath.EndsWith("Other.nwui.g.cs", StringComparison.Ordinal));
+        Assert.Null(result.Exception);
         Assert.All(result.Diagnostics, d => Assert.Equal("NWUI002", d.Id));
-        if (!TemplateNestingTests.ParsesOn(192 * 1024, deep))
-        {
-            var error = Assert.Single(result.Diagnostics);
-            Assert.Contains("too deeply to compile on this build host", error.GetMessage());
-        }
+        var error = Assert.Single(result.Diagnostics, d => d.Location.GetLineSpan().Path.EndsWith("Deep.nwui", StringComparison.Ordinal));
+        Assert.Contains("too deeply to compile on this build host", error.GetMessage());
+        Assert.DoesNotContain(result.GeneratedSources, s => s.HintName.EndsWith("Deep.nwui.g.cs", StringComparison.Ordinal));
+        Assert.True(
+            result.GeneratedSources.Any(s => s.HintName.EndsWith("Other.nwui.g.cs", StringComparison.Ordinal))
+                ^ result.Diagnostics.Any(d => d.Location.GetLineSpan().Path.EndsWith("Other.nwui", StringComparison.Ordinal)),
+            "Other.nwui is either generated or has its own error.");
     }
 
     [Fact]
