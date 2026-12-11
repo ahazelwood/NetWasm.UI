@@ -46,7 +46,18 @@ The `/signup` page in `samples/Counter` is the complete example.
 `<input>` does the following:
 
 - binds the value both ways (text for `Field<string>`, `checked` for `Field<bool>`);
-- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works;
+- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works. With
+  `NetWasmUIModelBinding`, an `id` written on the input in a template becomes the field's id (and
+  replaces one set in `OnInit`): with `<input id="email" @bind="email" />`, `email.Id` is `"email"`,
+  and the label, `FieldError` and `aria-describedby` use it. Inside `@if`, `@switch` or a
+  component's content, write the label and `FieldError` after the input, as the field takes the id
+  when the input is built. Inside `@foreach`, where every row would get the same id, each row's field keeps its own.
+  Two bound inputs that can be on the page together can't have the same written `id` (NWUI002):
+  only inputs in different branches of one `@if`/`else` chain or different cases of one `@switch`
+  can share one, as separate `@if` blocks can both be true.
+  A component's template is the same for each instance, so an `id` written there must be unique on
+  the page: use the component once, or leave the `id` out. Without the property, and in C#, the
+  field's id replaces the input's; set `field.Id` before the field is rendered;
 - marks the field touched on blur;
 - sets `aria-invalid` and `aria-describedby` while an error shows.
 

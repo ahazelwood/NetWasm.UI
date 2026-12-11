@@ -59,7 +59,16 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
     private static readonly Dictionary<string, ModelBindingTemplate[]> ModelBindingTemplates = new(StringComparer.Ordinal)
     {
         ["samples/Primitives"] = [new("TypedBindDemo.nwui")],
-        ["tests/NetWasm.UI.Tests"] = [new("Templates/InputBinds.nwui"), new("Templates/ModelBinds.nwui"), new("Templates/TypedBinds.nwui")],
+        ["tests/NetWasm.UI.Tests"] =
+        [
+            new("Templates/EmailInput.nwui", Needed: false),
+            new("Templates/EmailInputs.nwui", Needed: false),
+            new("Templates/FieldIds.nwui", Needed: false),
+            new("Templates/InputBinds.nwui"),
+            new("Templates/SwitchBinds.nwui", Needed: false),
+            new("Templates/ModelBinds.nwui"),
+            new("Templates/TypedBinds.nwui"),
+        ],
     };
 
     public static TheoryData<string> CorpusNames()

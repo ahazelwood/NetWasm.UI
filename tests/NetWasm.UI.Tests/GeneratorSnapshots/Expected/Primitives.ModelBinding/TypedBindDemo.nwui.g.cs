@@ -34,6 +34,78 @@ public partial class TypedBindDemo : global::NetWasm.UI.Component
     protected override global::NetWasm.UI.Node Build()
     {
         OnInit();
+
+#line 8 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                  if ((object)(Quantity) is global::NetWasm.UI.Forms.FormField __nwId0) __nwId0.Id = "typed-qty";
+#line hidden
+
+#line 10 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                             if ((object)(Price) is global::NetWasm.UI.Forms.FormField __nwId1) __nwId1.Id = "typed-price";
+#line hidden
+
+#line 12 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                           if ((object)(Day) is global::NetWasm.UI.Forms.FormField __nwId2) __nwId2.Id = "typed-day";
+#line hidden
+
+#line 14 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                             if ((object)(At) is global::NetWasm.UI.Forms.FormField __nwId3) __nwId3.Id = "typed-time";
+#line hidden
+
+#line 16 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                if ((object)(Sizes) is global::NetWasm.UI.Forms.FormField __nwId4) __nwId4.Id = "typed-sizes";
+#line hidden
+
+#line 24 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                if ((object)(Dates) is global::NetWasm.UI.Forms.FormField __nwId5) __nwId5.Id = "typed-dates";
+#line hidden
+
+#line 31 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                     if ((object)(Query) is global::NetWasm.UI.Forms.FormField __nwId6) __nwId6.Id = "typed-search";
+#line hidden
+
+#line 33 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                     if ((object)(Nick) is global::NetWasm.UI.Forms.FormField __nwId7) __nwId7.Id = "typed-nick";
+#line hidden
+
+#line 36 "/_/samples/Primitives/TypedBindDemo.nwui"
+                          if ((object)(News) is global::NetWasm.UI.Forms.FormField __nwId8) __nwId8.Id = "typed-news";
+#line hidden
+
+#line 56 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                     if ((object)(Volume) is global::NetWasm.UI.Forms.FormField __nwId9) __nwId9.Id = "typed-volume";
+#line hidden
+
+#line 58 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                   if ((object)(Month) is global::NetWasm.UI.Forms.FormField __nwId10) __nwId10.Id = "typed-month";
+#line hidden
+
+#line 60 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                 if ((object)(Week) is global::NetWasm.UI.Forms.FormField __nwId11) __nwId11.Id = "typed-week";
+#line hidden
+
+#line 66 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                  if ((object)(Person.Name) is global::NetWasm.UI.Forms.FormField __nwId12) __nwId12.Id = "mb-name";
+#line hidden
+
+#line 69 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                  if ((object)(Cost) is global::NetWasm.UI.Forms.FormField __nwId13) __nwId13.Id = "mb-cost";
+#line hidden
+
+#line 71 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                      if ((object)(Amount) is global::NetWasm.UI.Forms.FormField __nwId14) __nwId14.Id = "mb-amount";
+#line hidden
+
+#line 73 "/_/samples/Primitives/TypedBindDemo.nwui"
+                        if ((object)(Shade) is global::NetWasm.UI.Forms.FormField __nwId15) __nwId15.Id = "mb-shade";
+#line hidden
+
+#line 79 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                    if ((object)(Draft) is global::NetWasm.UI.Forms.FormField __nwId16) __nwId16.Id = "mb-draft";
+#line hidden
+
+#line 81 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                            if ((object)(Day2) is global::NetWasm.UI.Forms.FormField __nwId17) __nwId17.Id = "mb-day";
+#line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
 #line 8 "/_/samples/Primitives/TypedBindDemo.nwui"
                                                                Quantity

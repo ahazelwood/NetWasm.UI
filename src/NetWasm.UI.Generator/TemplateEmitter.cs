@@ -119,6 +119,9 @@ internal sealed class TemplateEmitter
         public readonly StringBuilder Listeners = new();
         public int Slots;
     }
+    private int boundIds; // numbers the pattern variables of the id an input gives its bound field
+    private readonly HashSet<int> fieldIdsSet = new(); // where the @bind is, for an input whose field id Build sets first
+    private int foreachDepth; // > 0 while a @foreach body is emitted, where a field keeps its generated id
     private bool noSep;
     private bool lineHidden;
 
@@ -166,7 +169,14 @@ internal sealed class TemplateEmitter
             sb.Append("        ").Append(inj.Name.Code).Append(" = global::NetWasm.UI.Html.Inject<").Append(inj.Type.Code).Append(">();\n");
         }
 
-        sb.Append("        OnInit();\n        return ");
+        sb.Append("        OnInit();\n");
+        if (binding.ModelBinding)
+        {
+            // Without NetWasmUIModelBinding a template emits what it always did: the field's id replaces a written one.
+            CheckFieldIds(root);
+            EmitFieldIds(root);
+        }
+        sb.Append("        return ");
         EmitNode(root, nodePosition: true);
         Hidden();
         sb.Append(";\n    }\n");
@@ -814,6 +824,150 @@ internal sealed class TemplateEmitter
         return value.ToString();
     }
 
+    /// <summary>
+    /// For each input with a literal <c>id</c> and <c>@bind</c> that Build itself creates (not inside <c>@if</c>,
+    /// <c>@foreach</c> or a component's content, whose variables don't exist yet), sets the bound form field's id to it
+    /// before anything is built. A label's <c>for="@field.Id"</c> and <c>FieldError(field)</c> read the id as they are
+    /// built, so this way they get it wherever they are written. A value that isn't a field is left alone.
+    /// </summary>
+    private void EmitFieldIds(TNode node)
+    {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
+        if (node is not TElement { IsComponent: false } el)
+        {
+            return;
+        }
+
+        var bind = el.Attributes.Find(x => x.Name == "@bind" && x.Code is not null);
+        if (bind is not null && LiteralId(el) is { } id)
+        {
+            var name = "__nwId" + (boundIds++).ToString(CultureInfo.InvariantCulture);
+            User(
+                bind.Code!,
+                "        if ((object)(",
+                ") is global::NetWasm.UI.Forms.FormField " + name + ") " + name + ".Id = " + Literal(id) + ";",
+                sb);
+            fieldIdsSet.Add(bind.Start);
+        }
+
+        foreach (var child in el.Children)
+        {
+            EmitFieldIds(child);
+        }
+    }
+
+    /// <summary>
+    /// A written id on a bound input becomes its field's id, so two such inputs that can be on the page together can't
+    /// share one: both fields, and their labels, would get it. Two inputs are apart only in different branches of one
+    /// <c>@if</c>/<c>else</c> chain or different cases of one <c>@switch</c>; separate <c>@if</c> blocks can both be
+    /// true. Inside <c>@foreach</c> the fields keep generated ids, so rows are left out. Reported at the second input's
+    /// <c>id</c>.
+    /// </summary>
+    private void CheckFieldIds(TNode root)
+    {
+        // A branch is the index of an @if branch or a @switch case in its chain (TIf or TSwitch).
+        var seen = new Dictionary<string, List<(TNode Chain, int Branch)[]>>(System.StringComparer.Ordinal);
+        var path = new List<(TNode Chain, int Branch)>();
+        Visit(root);
+
+        void Visit(TNode node)
+        {
+            System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
+            switch (node)
+            {
+                case TElement el:
+                    if (!el.IsComponent && el.Attributes.Exists(x => x.Name == "@bind" && x.Code is not null) && LiteralId(el) is { } id)
+                    {
+                        if (!seen.TryGetValue(id, out var others))
+                        {
+                            seen[id] = others = new List<(TNode Chain, int Branch)[]>();
+                        }
+
+                        foreach (var other in others)
+                        {
+                            if (!Apart(path, other))
+                            {
+                                var a = (el.Origin ?? el).Attributes.Find(x => x.Name == "id")!;
+                                throw Structure($"The id '{id}' is written on two inputs bound with '@bind' that can be on the page together. Each becomes its field's id, so it must be unique; for inputs shown one at a time, put them in the branches of one '@if'/'else'.", a.Start, a.Name.Length);
+                            }
+                        }
+
+                        others.Add(path.ToArray());
+                    }
+
+                    foreach (var child in el.Children)
+                    {
+                        Visit(child);
+                    }
+
+                    break;
+
+                case TIf chain:
+                    for (var i = 0; i < chain.Branches.Count; i++)
+                    {
+                        path.Add((chain, i));
+                        foreach (var child in chain.Branches[i].Body)
+                        {
+                            Visit(child);
+                        }
+
+                        path.RemoveAt(path.Count - 1);
+                    }
+
+                    break;
+
+                case TSwitch cases:
+                    for (var i = 0; i < cases.Cases.Count; i++)
+                    {
+                        path.Add((cases, i));
+                        foreach (var child in cases.Cases[i].Body)
+                        {
+                            Visit(child);
+                        }
+
+                        path.RemoveAt(path.Count - 1);
+                    }
+
+                    break;
+
+                case TRender { Fallback: { } fallback }:
+                    // Shown when the slot renders nothing, next to everything else in the template.
+                    foreach (var child in fallback)
+                    {
+                        Visit(child);
+                    }
+
+                    break;
+            }
+        }
+
+        static bool Apart(List<(TNode Chain, int Branch)> a, (TNode Chain, int Branch)[] b)
+        {
+            foreach (var x in a)
+            {
+                foreach (var y in b)
+                {
+                    if (ReferenceEquals(x.Chain, y.Chain) && x.Branch != y.Branch)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The element's <c>id</c> as written, when it is a literal; <c>null</c> otherwise, and for an empty or blank one,
+    /// which would give the label an empty <c>for</c>: the field keeps its own id then.
+    /// </summary>
+    private string? LiteralId(TElement el)
+    {
+        var a = (el.Origin ?? el).Attributes.Find(x => x.Name == "id" && x.HasValue && IsLiteral(x));
+        return a is not null && LiteralValue(a) is { } id && id.Trim().Length > 0 ? id : null;
+    }
+
     private static bool IsLiteral(TAttribute a)
     {
         foreach (var seg in a.Segments)
@@ -874,6 +1028,26 @@ internal sealed class TemplateEmitter
             if (a == skip || a.Name == "@ref")
             {
                 continue;
+            }
+
+            if (binding.ModelBinding && foreachDepth == 0 && a.Name == "@bind" && !fieldIdsSet.Contains(a.Start)
+                && LiteralId(el) is { } id)
+            {
+                // @bind on a form field gives the input the field's id, so labels, the error message and the ARIA
+                // attributes agree. With model binding, an id written on the input becomes the field's id first, so it
+                // is the one used. This is for an input inside @if or a component's content; see EmitFieldIds for the
+                // rest. A label or FieldError written after the input gets the id; one before it gets the field's own.
+                // Inside @foreach every row would get the same id, so there the field keeps its generated one. For a
+                // value that isn't a field, it adds nothing.
+                var name = "__nwId" + (boundIds++).ToString(CultureInfo.InvariantCulture);
+                var value = Literal(id);
+                Sep();
+                User(
+                    a.Code!,
+                    "((object)(",
+                    ") is global::NetWasm.UI.Forms.FormField " + name + " ? " + H + "Id(" + name + ".Id = " + value
+                    + ") : default(global::NetWasm.UI.Content))",
+                    sb);
             }
 
             if (a.IsDirective)
@@ -3026,6 +3200,21 @@ internal sealed class TemplateEmitter
     }
 
     private void EmitForeach(TForeach node)
+    {
+        // Each row would give its field the same written id, so inside a @foreach (rows, @if and component content
+        // in them, nested loops) a field keeps the id it generates.
+        foreachDepth++;
+        try
+        {
+            EmitForeachBody(node);
+        }
+        finally
+        {
+            foreachDepth--;
+        }
+    }
+
+    private void EmitForeachBody(TForeach node)
     {
         // An empty body ('@foreach (var x in xs) { }') renders nothing per item, as an empty '@if' block does. Before
         // spaces inside braces stopped being content, '{ }' compiled to a space per item; it must keep compiling.

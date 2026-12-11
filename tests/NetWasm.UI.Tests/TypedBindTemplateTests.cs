@@ -478,6 +478,121 @@ public class TypedBindTemplateTests : RendererTest
         Assert.DoesNotContain("AttrStr", Code(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On).Source));
     }
 
+    // ---- an id written on an input bound to a field ----
+
+    private static string Compiled(string markup, BindSettings? binding = null)
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: binding);
+        Assert.Null(r.Diagnostic);
+        return r.Source!;
+    }
+
+    // Without NetWasmUIModelBinding the field's id replaces a written one, as it always did: no new code.
+    [Theory]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /></div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />}</div>")]
+    [InlineData("<div><Card Title=\"t\"><input id=\"email\" @bind=\"Email\" /></Card></div>")]
+    [InlineData("<div>@render(Header) {<input id=\"email\" @bind=\"Email\" />}</div>")]
+    public void Without_model_binding_a_written_id_is_not_given_to_the_field(string markup)
+    {
+        Assert.DoesNotContain("__nwId", Compiled(markup));
+        Assert.DoesNotContain("FormField", Compiled(markup));
+        Assert.Contains("__nwId", Compiled(markup, On));
+    }
+
+    // Inside @foreach every row would get the same id, so the field keeps its own: in a row, in an @if in a row, in a
+    // nested loop and in a component's content in a row.
+    [Theory]
+    [InlineData("<div>@foreach (var f in Fs) {<input id=\"x\" @bind=\"f\" />}</div>")]
+    [InlineData("<div>@foreach (var f in Fs) {<p>@if (A) {<input id=\"x\" @bind=\"f\" />}</p>}</div>")]
+    [InlineData("<div>@foreach (var g in Gs) {<p>@foreach (var f in g) {<input id=\"x\" @bind=\"f\" />}</p>}</div>")]
+    [InlineData("<div>@foreach (var f in Fs) {<Card Title=\"t\"><input id=\"x\" @bind=\"f\" /></Card>}</div>")]
+    [InlineData("<div><Card Title=\"t\">@foreach (var f in Fs) {<input id=\"x\" @bind=\"f\" />}</Card></div>")]
+    public void Inside_foreach_a_written_id_is_not_given_to_the_field(string markup)
+    {
+        Assert.DoesNotContain("__nwId", Compiled(markup, On));
+    }
+
+    [Fact]
+    public void After_a_foreach_a_written_id_is_given_to_the_field_again()
+    {
+        const string markup = "<div>@foreach (var f in Fs) {<input id=\"x\" @bind=\"f\" />}<section>@if (A) {<input id=\"y\" @bind=\"F\" />}</section></div>";
+
+        var code = Compiled(markup, On);
+
+        Assert.Contains("\"y\"", code[code.IndexOf("__nwId", StringComparison.Ordinal)..]);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, @"FormField __nwId\d+ \?"));
+    }
+
+    [Fact]
+    public void A_dynamic_id_is_not_given_to_the_field()
+    {
+        Assert.DoesNotContain("__nwId", Compiled("<div><input id=\"@Id\" @bind=\"Email\" /></div>", On));
+    }
+
+    // An empty or blank id would give the label an empty for and the error element "-error": the field keeps its own.
+    [Theory]
+    [InlineData("<div><input id=\"\" @bind=\"Email\" /></div>")]
+    [InlineData("<div><input id=\"  \" @bind=\"Email\" /></div>")]
+    [InlineData("<div>@if (A) {<input id=\"\" @bind=\"Email\" />}</div>")]
+    public void An_empty_written_id_is_not_given_to_the_field(string markup)
+    {
+        Assert.DoesNotContain("__nwId", Compiled(markup, On));
+    }
+
+    [Fact]
+    public void A_written_id_with_any_characters_is_given_to_the_field_as_written()
+    {
+        var code = Compiled("<div><input id=\"名前-😀&quot;x\" @bind=\"Email\" /></div>", On);
+
+        Assert.Contains(".Id = \"名前-😀\\\"x\";", code);
+    }
+
+    [Theory]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><p><input id=\"email\" @bind=\"Other\" /></p></div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" />@if (A) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><Card Title=\"t\"><input id=\"email\" @bind=\"Other\" /></Card></div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />}@if (B) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    [InlineData("<div>@if (A) {<p><input id=\"email\" @bind=\"Email\" />@if (B) {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<p>x</p>}@if (B) {<input id=\"email\" @bind=\"Other\" />} else {<p>y</p>}</div>")]
+    [InlineData("<div><Card Title=\"t\">@if (A) {<input id=\"email\" @bind=\"Email\" />}</Card>@if (A) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    // A slot's fallback content shows next to the rest of the template.
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" />@render(Header) {<p><input id=\"email\" @bind=\"Other\" /></p>}</div>")]
+    [InlineData("<div>@render(Header) {<input id=\"email\" @bind=\"Email\" />}@render(Footer) {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    // A @switch case is built next to the rest of the template, and next to the cases of another @switch.
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" />@switch (M) { case 1: <input id=\"email\" @bind=\"Other\" /> }</div>")]
+    [InlineData("<div>@switch (M) { case 1: <input id=\"email\" @bind=\"Email\" /> }@switch (N) { case 1: <input id=\"email\" @bind=\"Other\" /> }</div>")]
+    [InlineData("<div>@switch (M) { case 1: <p><input id=\"email\" @bind=\"Email\" />@if (A) {<input id=\"email\" @bind=\"Other\" />}</p> }</div>")]
+    public void One_written_id_on_two_bound_inputs_that_can_be_on_the_page_together_is_an_error(string markup)
+    {
+        var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\", binding: On);
+
+        Assert.Equal("NWUI002", r.Diagnostic!.Id);
+        Assert.Contains("'email'", r.Diagnostic.Message);
+        Assert.Equal(markup.LastIndexOf("id=", StringComparison.Ordinal), r.Diagnostic.Span.Start);
+
+        // Without model binding the written id isn't given to the field, so nothing changes there.
+        Assert.Null(TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\").Diagnostic);
+    }
+
+    // The two are in different branches of one @if/else chain or cases of one @switch, the ids differ, only one input is bound, or the other
+    // is in @foreach rows, whose fields keep generated ids: no error.
+    [Theory]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else if (B) {<p>x</p>} else {<p><input id=\"email\" @bind=\"Other\" /></p>}</div>")]
+    [InlineData("<div>@if (A) {<p>@if (B) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
+    [InlineData("<div>@if (A) {<p><input id=\"email\" @bind=\"Email\" /></p>} else {<p>@if (B) {<input id=\"email\" @bind=\"Other\" />}</p>}</div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><input id=\"Email\" @bind=\"Other\" /></div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><input id=\"email\" /></div>")]
+    [InlineData("<div>@switch (M) { case 1: <input id=\"email\" @bind=\"Email\" /> case 2: case 3: <p><input id=\"email\" @bind=\"Other\" /></p> }</div>")]
+    [InlineData("<div>@switch (M) { case 1: <p>x</p> default: <p>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<input id=\"email\" @bind=\"Other\" />}</p> }</div>")]
+    [InlineData("<div>@if (A) {<input id=\"email\" @bind=\"Email\" />} else {<p>@switch (M) { case 1: <input id=\"email\" @bind=\"Other\" /> }</p>}</div>")]
+    [InlineData("<div><input id=\"email\" @bind=\"Email\" /><ul>@foreach (var f in Fields) {<li><input id=\"email\" @bind=\"f\" /></li>}</ul></div>")]
+    public void One_written_id_that_is_not_on_two_bound_inputs_built_together_compiles(string markup)
+    {
+        Assert.Contains("__nwId", Compiled(markup, On));
+    }
+
     // Model binding on, as <NetWasmUIModelBinding>true</NetWasmUIModelBinding> sets it, without a first pass.
     private static readonly BindSettings On = new(true, false, null);
 }
