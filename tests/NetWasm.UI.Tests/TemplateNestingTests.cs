@@ -176,6 +176,59 @@ public class TemplateNestingTests
         return result;
     }
 
+    /// <summary>
+    /// Runs <paramref name="action"/> with only <see cref="SmallStackBudget"/> bytes of stack left before
+    /// <c>EnsureSufficientExecutionStack</c> throws: a host with too small a stack for the deepest allowed template.
+    /// </summary>
+    /// <remarks>
+    /// A small thread doesn't give a fixed budget: thread sizes are rounded (to 64 KB on Windows), and the generator's
+    /// frames shrink several times over once the JIT optimizes it, so on a 192 KB thread the deepest allowed template
+    /// fit or not depending on which tests had run first (#148). This measures the stack left above the check's
+    /// threshold, uses up all but the budget and runs the action there. Pair each use with <see cref="Shallow"/>
+    /// under the same budget, so that a test passes only when nesting depth trips the check.
+    /// </remarks>
+    internal static T OnSmallStack<T>(System.Func<T> action) => OnThread(1024 * 1024, () =>
+    {
+        T result = default!;
+        var free = UseStack(int.MaxValue, null);
+        UseStack(free - (SmallStackBudget / StackChunk), () => result = action());
+        return result;
+    });
+
+    /// <summary>The shallowest template of <paramref name="kind"/>: one code level, or two levels in all.</summary>
+    internal static string Shallow(string kind, bool code) => Nested(kind, code ? 1 : 2, code);
+
+    // Measured on Windows and Linux x64, with tiered compilation on and off: optimized code needs at least 13 KB for
+    // the deepest allowed template, and unoptimized code at most 7 KB for a shallow one. The JIT never optimizes a
+    // Debug build of the generator: there the numbers are 140 KB and 12 KB.
+    private static readonly int SmallStackBudget =
+        typeof(TemplateParser).Assembly.GetCustomAttributes(typeof(System.Diagnostics.DebuggableAttribute), false)
+            .Cast<System.Diagnostics.DebuggableAttribute>().Any(a => a.IsJITOptimizerDisabled) ? 40 * 1024 : 10 * 1024;
+
+    private const int StackChunk = 256;
+
+    // Uses up to `chunks` chunks of stack (fewer if the check's threshold comes first), then runs `action`, and returns
+    // the number used. Measuring and running go through this same frame, so the budget is exact to a chunk.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int UseStack(int chunks, System.Action? action)
+    {
+        var used = 0;
+        while (used < chunks && System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+#pragma warning disable CA2014 // stackalloc in a loop: using up the stack is the point
+            System.Span<byte> chunk = stackalloc byte[StackChunk];
+#pragma warning restore CA2014
+            Touch(chunk);
+            used++;
+        }
+
+        action?.Invoke();
+        return used;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void Touch(System.Span<byte> chunk) => chunk[0] = 1;
+
     // ---- Plain HTML/SVG elements: only the total limit applies ----
 
     [Theory]
@@ -396,11 +449,14 @@ public class TemplateNestingTests
         // The limits are sized for ordinary stacks; on a far smaller one the stack checks trip first.
         var text = Nested(kind, code ? MaxCode : MaxTotal, code);
 
-        var result = OnThread(192 * 1024, () => Compile(text));
+        var result = OnSmallStack(() => Compile(text));
 
         Assert.Null(result.Source);
         Assert.Equal("NWUI002", result.Diagnostic!.Id);
         Assert.Contains("too deeply to compile on this build host", result.Diagnostic.Message);
+
+        // Depth, not the small stack alone, trips them.
+        Assert.Null(OnSmallStack(() => Compile(Shallow(kind, code))).Diagnostic);
     }
 
     [Theory]
@@ -409,15 +465,17 @@ public class TemplateNestingTests
     public void Bound_inputs_with_written_ids_at_the_limit_compile_and_a_small_stack_gets_an_error(string kind, bool code)
     {
         // With model binding on, the field id passes walk the whole tree before the emitter does; they check the stack too.
-        var text = Nested(kind, code ? MaxCode : MaxTotal, code).Replace("<b>x</b>", "<input id=" + Q + "a" + Q + " @bind=" + Q + "x" + Q + " />");
+        string Bound(string t) => t.Replace("<b>x</b>", "<input id=" + Q + "a" + Q + " @bind=" + Q + "x" + Q + " />");
+        var text = Bound(Nested(kind, code ? MaxCode : MaxTotal, code));
         var binding = new BindSettings(true, false, null);
-        CompiledTemplate On(int stack) => OnThread(stack, () => TemplateCompiler.Compile("C:/p/Deep.nwui", text, "App", "C:/p/", binding: binding));
+        CompiledTemplate CompileBound(string t) => TemplateCompiler.Compile("C:/p/Deep.nwui", t, "App", "C:/p/", binding: binding);
 
         Assert.Contains("<input", text);
-        Assert.Null(On(1024 * 1024).Diagnostic);
-        var small = On(192 * 1024);
+        Assert.Null(OnThread(1024 * 1024, () => CompileBound(text)).Diagnostic);
+        var small = OnSmallStack(() => CompileBound(text));
         Assert.Null(small.Source);
         Assert.Contains("too deeply to compile on this build host", small.Diagnostic!.Message);
+        Assert.Null(OnSmallStack(() => CompileBound(Bound(Shallow(kind, code)))).Diagnostic);
     }
 
     [Theory]
@@ -431,25 +489,28 @@ public class TemplateNestingTests
         // Parsed on an ordinary stack and emitted on a small one, so only the emitter's own stack checks stand
         // between the template and an overflow. Static markup recurses in BuildTemplate, components in EmitNode;
         // "componenttext" has text, not an element, at the bottom, so the emitter never reaches BuildTemplate there.
-        var text = kind == "componenttext"
-            ? Nested("component", MaxCode, code).Replace("<b>x</b>", "x")
-            : Nested(kind, code ? MaxCode : MaxTotal, code);
-        var file = OnThread(1024 * 1024, () => TemplateParser.Parse(text));
-
-        var error = OnThread(192 * 1024, () =>
+        string Template(bool deep) => kind == "componenttext"
+            ? (deep ? Nested("component", MaxCode, code) : Shallow("component", code)).Replace("<b>x</b>", "x")
+            : deep ? Nested(kind, code ? MaxCode : MaxTotal, code) : Shallow(kind, code);
+        System.Exception? EmitOnSmallStack(string text)
         {
-            try
+            var file = OnThread(1024 * 1024, () => TemplateParser.Parse(text));
+            return OnSmallStack(() =>
             {
-                TemplateEmitter.Emit(file, text, "C:\\p\\Deep.nwui", "App", "Deep");
-                return null;
-            }
-            catch (System.InsufficientExecutionStackException ex)
-            {
-                return ex;
-            }
-        });
+                try
+                {
+                    TemplateEmitter.Emit(file, text, "C:\\p\\Deep.nwui", "App", "Deep");
+                    return null;
+                }
+                catch (System.InsufficientExecutionStackException ex)
+                {
+                    return ex;
+                }
+            });
+        }
 
-        Assert.NotNull(error);
+        Assert.NotNull(EmitOnSmallStack(Template(deep: true)));
+        Assert.Null(EmitOnSmallStack(Template(deep: false)));
     }
 
     [Fact]
@@ -469,20 +530,27 @@ public class TemplateNestingTests
     [InlineData("div", false)]
     public void Props_type_parameters_and_events_are_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
     {
-        // Within the limits, but deeper than a 192 KB stack takes: the stack check trips, and these must not throw.
-        var text = $"@typeparam T\n@prop string Title = {Q}{Q};\n" + Nested(kind, code ? MaxCode : MaxTotal, code);
+        // Within the limits, but deeper than a small stack takes: the stack check trips, and these must not throw.
+        string Template(string nested) => $"@typeparam T\n@prop string Title = {Q}{Q};\n" + nested;
+        var text = Template(Nested(kind, code ? MaxCode : MaxTotal, code));
 
         // On an ordinary stack the template parses, so both have something to report.
         Assert.NotEmpty(OnThread(1024 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
         Assert.NotNull(OnThread(1024 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
 
-        Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
-        Assert.Null(OnThread(192 * 1024, () => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
+        Assert.Empty(OnSmallStack(() => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.Null(OnSmallStack(() => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", text)));
 
         // The template's events (#105) too: on an ordinary stack at least the class itself ("Deep."), on a small
         // one nothing, rather than an exception that would fail every template's output.
         Assert.NotEmpty(OnThread(1024 * 1024, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
-        Assert.Empty(OnThread(192 * 1024, () => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
+        Assert.Empty(OnSmallStack(() => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", text).ToList()));
+
+        // A shallow template still has all three on the small stack.
+        var shallow = Template(Shallow(kind, code));
+        Assert.NotEmpty(OnSmallStack(() => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", shallow).ToList()));
+        Assert.NotNull(OnSmallStack(() => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", shallow)));
+        Assert.NotEmpty(OnSmallStack(() => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", shallow).ToList()));
     }
 
     [Fact]
