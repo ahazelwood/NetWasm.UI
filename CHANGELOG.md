@@ -216,8 +216,10 @@ component's type arguments are inferred from fails with `CS0411`
 
 - NwUi.Server: a `NetWasmUIClientProject` WASI server whose solution has a build dependency on the
   client (as the hosted template's `--server netwasm` solution does) no longer fails with
-  `NWSDK021` on NetWasm.Sdk 0.16.1, which collects the client's `nwui.dom` and `nwui.binding`
-  modules through that dependency. The server now drops them; the client still bundles them.
+  `NWSDK021` on NetWasm.Sdk 0.16.1, which collects the client's JavaScript modules (`nwui.dom`,
+  `nwui.binding` and those of the client's own library references) through that dependency. The
+  server has no JavaScript host, so it now drops every module it collects from references; the
+  client still bundles them.
 - A `Selector` over a `Computed` no longer reads the computed while its change is still being
   passed on, so effects on the same computed that were told after the selector re-run as they
   should (they could keep a stale value, depending on the order they were created in). The

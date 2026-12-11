@@ -43,17 +43,14 @@
   </Target>
 
   <!-- A solution BuildDependency on the client (as in the hosted template's slnx) is a project reference to NetWasm.Sdk
-       0.16.1+, which then collects the client's JavaScript modules (nwui.dom, nwui.binding) into this server. A component
-       has no JavaScript host, so they stop its build with NWSDK021. The client bundles them itself; drop them here. -->
+       0.16.1+, which then collects the client's JavaScript modules (nwui.dom, nwui.binding, and those of the client's own
+       library references) into this server. A component has no JavaScript host, so they stop its build with NWSDK021.
+       The client bundles them itself. This server has no JavaScript host either, so no referenced module can be bundled
+       into it: drop them all. (The SDK rewrites OutputType Component to Library, so the condition can't test it.) -->
   <Target Name="NetWasmUIDropClientJavaScriptModules" AfterTargets="_NetWasmCollectReferencedJavaScriptModules"
           Condition="'$(NetWasmUIClientProject)' != ''">
-    <PropertyGroup>
-      <_NwUiClientProjectPath>$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(NetWasmUIClientProject)))</_NwUiClientProjectPath>
-    </PropertyGroup>
     <ItemGroup>
-      <_NwUiClientJavaScriptModule Include="@(_NetWasmReferencedJavaScriptModule)"
-                                   Condition="'%(_NetWasmReferencedJavaScriptModule.MSBuildSourceProjectFile)' != '' and '$([MSBuild]::NormalizePath(%(_NetWasmReferencedJavaScriptModule.MSBuildSourceProjectFile)))' == '$(_NwUiClientProjectPath)'" />
-      <NetWasmJavaScriptModule Remove="@(_NwUiClientJavaScriptModule)" />
+      <NetWasmJavaScriptModule Remove="@(_NetWasmReferencedJavaScriptModule)" />
     </ItemGroup>
   </Target>
 </Project>
