@@ -68,7 +68,7 @@ namespaces are `NetWasm.UI`.
 | [`NwUi.AspNetCore`](https://www.nuget.org/packages/NwUi.AspNetCore) | Hosts the app in ASP.NET Core next to your API: `MapNetWasmUI()`, live reload and client publishing. See [ASP.NET Core](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin). | `dotnet add package NwUi.AspNetCore` (in the server). |
 | [`NwUi.Server`](https://www.nuget.org/packages/NwUi.Server) (preview) | Server-side rendering with hydration, in ASP.NET Core (through `NwUi.AspNetCore`) or a NetWasm wasi:http server. See [Server-side rendering](docs/ssr.md). | Comes with `NwUi.AspNetCore`. Otherwise `dotnet add package NwUi.Server`. |
 | [`NwUi.Workers`](https://www.nuget.org/packages/NwUi.Workers) (preview) | Typed C# Web Workers: a shared interface, `AddWorker<T>()` / `AddWorkerPool<T>()` and a source generator. See [Web Workers](docs/workers.md). | `dotnet add package NwUi.Workers` in the app, the worker and the contracts project. |
-| [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, compound tabs, popover, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
+| [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, accordion, tabs, popover, tooltip, menu, dialog and alert dialog, select, combobox, multi-select combobox, command menu, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
 | VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See below. |
 
 ### VS Code extension
@@ -187,7 +187,7 @@ dotnet run --project tools/DevServer -- samples/Counter   # counter, todos, rout
 dotnet run --project tools/DevServer -- samples/Fetch     # HttpClient + System.Text.Json with Suspense
 dotnet run --project tools/DevServer -- samples/Widgets   # several apps on one page
 dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped in a component
-dotnet run --project tools/DevServer -- samples/Primitives # dialog, popover, tabs, disclosure, select, generic item select and table
+dotnet run --project tools/DevServer -- samples/Primitives # every primitive, generic item select, table and model binding
 dotnet run --project tools/DevServer -- samples/Tsp       # route optimizer in a pool of Web Workers
 dotnet run --project tools/DevServer -- site              # the project website
 dotnet run --project samples/Hosted/Hosted.Server         # hosted in ASP.NET Core with an API
