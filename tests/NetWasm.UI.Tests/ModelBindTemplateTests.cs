@@ -99,6 +99,32 @@ public class ModelBindTemplateTests : RendererTest
         Assert.Equal("pro", view.Nick.Value);
     }
 
+    // #92 follow-up: on a generic tag whose TValue is inferred from @bind-Value (GenericModelBinds.nwui).
+    [Fact]
+    public void A_generic_component_infers_its_type_from_a_bound_model_and_writes_back()
+    {
+        App.OnError = errors.Add;
+        var view = new GenericModelBinds();
+        App.Mount(view, "#app");
+        var editors = ByClass("g-model-editor");
+        var types = Dom.QueryAll("span", n => n.Attributes.TryGetValue("class", out var v) && v == "g-model-type");
+
+        Assert.Equal(new[] { "String", "Int32", "String", "String", "Int32" }, types.Select(t => t.Children[0].Text));
+        Assert.Equal(new[] { "Ada", "36", "Ada", "ace", "2" }, editors.Select(e => Prop(e, "value")));
+
+        Type(editors[0], "Lin");
+        Assert.Equal("Lin", view.Person.Name);
+        Type(editors[1], "41");
+        Assert.Equal(41, view.Person.Age);
+        Type(editors[2], "Mae");
+        Assert.Equal("Mae", view.Person.Name);
+        Type(editors[3], "pro");
+        Assert.Equal("pro", view.Nick.Value);
+        Type(editors[4], "7");
+        Assert.Equal(7, view.Quantity.Value);
+        Assert.Empty(errors);
+    }
+
     // ---- @bind:format and @bind:culture ----
 
     [Fact]

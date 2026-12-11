@@ -2504,6 +2504,24 @@ internal sealed class TemplateEmitter
                     EmitPropValue(a);
                 }
             }
+            else if (plan[i].Bind && binding.ModelBinding)
+            {
+                // As on an explicit tag (EmitRest): an assignable value goes as a Model<T> over it, so a Model<T>
+                // property infers T from it. A signal, field or model given to one goes through ModelOf, since C#
+                // infers nothing through their conversions to Model<T>; ".ModelOf" is mapped to the attribute.
+                if (!binding.Probe && !binding.Assigns(a.Start) && plan[i].Info.Type.StartsWith("global::NetWasm.UI.Model<", System.StringComparison.Ordinal))
+                {
+                    sb.Append("global::NetWasm.UI.TemplateRuntime");
+                    User(new Directive("ModelOf", a.Start), ".", string.Empty, sb);
+                    sb.Append('(');
+                    User(a.Code!);
+                    sb.Append(')');
+                }
+                else
+                {
+                    EmitBindTarget(a);
+                }
+            }
             else if (plan[i].Bind)
             {
                 User(a.Code!);

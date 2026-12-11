@@ -1,0 +1,23 @@
+@* Model binding (NetWasmUIModelBinding): @bind-Value on a generic component whose type argument is inferred from it:
+   plain properties (read and assigned through a Model<T>), a signal and a form field, and the same with TValue written. *@
+<section>
+    <GModelEditor @bind-Value="Person.Name" />
+    <GModelEditor @bind-Value="Person.Age" />
+    <GModelEditor TValue="string" @bind-Value="Person.Name" />
+    <GModelEditor @bind-Value="Nick" />
+    <GModelEditor @bind-Value="Quantity" />
+</section>
+
+@code {
+    public sealed class Person_
+    {
+        public string Name { get; set; } = "Ada";
+        public int Age { get; set; } = 36;
+    }
+
+    public Person_ Person { get; } = new();
+    public Signal<string> Nick { get; } = new("ace");
+    public Form Order { get; } = new();
+    public Field<int> Quantity => quantity ??= Order.Field(2);
+    private Field<int>? quantity;
+}

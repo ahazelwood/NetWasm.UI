@@ -84,6 +84,9 @@ static NetWasm.UI.TemplateRuntime.After(System.Action! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.After(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.ModelAttrStr<T>(T value) -> string?
 static NetWasm.UI.TemplateRuntime.Assign<T>(System.Func<T>! get, System.Action<T>! set) -> NetWasm.UI.Model<T>
+static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
+static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Model<T> model) -> NetWasm.UI.Model<T>
+static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
 static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
