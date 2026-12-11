@@ -46,6 +46,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   `TemplateRuntime.ModelOf`, as with model binding on since 0.21.0. Other bound properties are
   passed as before.
 
+### Fixed
+
+- Routing: a `?` inside the `#fragment` is no longer read as the query. `/docs#?a=1` gave
+  `RouteParams.Query` `a=1`, so a change of the fragment alone could rebuild the page, and a prefix
+  route passed `?a=1` on to its nested `Routes`. The query now ends at the first `#`.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added
