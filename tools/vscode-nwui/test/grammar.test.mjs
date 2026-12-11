@@ -141,6 +141,66 @@ test('control flow', () => {
   expectScope(t, 'Title', 'source.cs');
 });
 
+test('@switch blocks: header, labels, when, break and the closing brace', () => {
+  const t = tokenize([
+    '<div>',
+    '    @switch (status.Value) animate-exit {',
+    '        case Status.Draft:',
+    '            <span>Draft</span>',
+    '        case { Length: 2 } or global::X.Y when retries.Value > 3:',
+    '            <b>x</b>',
+    '        case 0: break;',
+    '        default   :',
+    '            <span>@status</span>',
+    '    }',
+    '    <p>case closed: after</p>',
+    '</div>',
+  ].join('\n'));
+  expectScope(t, 'switch', 'keyword.control.conditional.switch.cs');
+  expectScope(t, 'status', 'source.cs');
+  expectScope(t, 'animate-exit', 'keyword.other.animate-exit.nwui');
+  expectScope(t, 'case', 'keyword.control.conditional.case.cs');
+  expectScope(t, 'Draft', 'source.cs');
+  expectScope(t, 'span', 'entity.name.tag.html');
+  expectScope(t, 'Length', 'source.cs');
+  expectScope(t, '2', 'constant.numeric', 'Length');
+  expectScope(t, 'or', 'keyword.operator.expression.pattern.combinator.or.cs');
+  expectScope(t, '::', 'punctuation.separator.coloncolon.cs');
+  expectScope(t, 'when', 'keyword.control.conditional.when.cs');
+  expectScope(t, '>', 'keyword.operator.relational.cs', 'retries');
+  expectScope(t, 'break', 'keyword.control.flow.break.cs');
+  expectScope(t, 'default', 'keyword.control.conditional.default.cs');
+  expectScope(t, ':', 'punctuation.separator.colon.cs', 'default');
+  expectScope(t, '}', 'punctuation.section.block.end.nwui', 'default');
+  // After the block, and in text inside a case's element, prose stays text.
+  expectNoScope(t, 'case closed: after', 'keyword');
+  const nested = tokenize('<div>\n    @switch (n) {\n        case 1: <p>default: x</p>\n    }\n</div>');
+  expectNoScope(nested, 'default: x', 'keyword');
+});
+
+test('one-line @switch, @case and @default', () => {
+  const t = tokenize('<p>@switch (n) { case 1: One case 2: Two default: Many }</p>');
+  expectScope(t, 'switch', 'keyword.control.conditional.switch.cs');
+  expectScope(t, 'case', 'keyword.control.conditional.case.cs');
+  expectScope(t, '1', 'constant.numeric');
+  expectScope(t, 'p', 'entity.name.tag.html', '</');
+  const at = tokenize('<p>@switch (n) { @case 1: One @default: Many }</p>');
+  expectScope(at, 'default', 'keyword.control.conditional.default.cs');
+  // An @if body is not a switch, even when it starts on its own line with words that look like a label.
+  expectNoScope(tokenize('<div>\n    @if (x) {\n        case closed: done\n    }\n</div>'), 'case closed: done', 'keyword');
+});
+
+test('@event, @attributes and @render fallback blocks', () => {
+  const t = tokenize('@event Action<string> Pick;\n<div @attributes="Rest"><i>@render(Header) { <h3>Untitled</h3> }</i></div>');
+  expectScope(t, 'event', 'keyword.control.nwui.directive');
+  expectScope(t, 'Action', 'entity.name.type');
+  expectScope(t, 'Pick', 'entity.name.variable.event.cs');
+  expectScope(t, 'attributes', 'entity.other.attribute-name.directive.nwui');
+  expectScope(t, 'Rest', 'source.cs');
+  expectScope(t, '{', 'punctuation.section.block.begin.nwui', ')');
+  expectScope(t, 'h3', 'entity.name.tag.html');
+});
+
 test('components, props and slots', () => {
   const t = tokenize('<Card Title="Hi @name.Value" Open><template slot="Header">h</template>@render(ChildContent)</Card>');
   expectScope(t, 'Card', 'entity.name.type.class.component.nwui');

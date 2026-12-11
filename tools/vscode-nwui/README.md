@@ -1,9 +1,10 @@
 # NetWasm.UI templates (`.nwui`) for VS Code
 
 Syntax highlighting for [NetWasm.UI](https://github.com/matengo/NetWasm.UI) `.nwui` templates. It
-covers HTML with embedded C#: `@expr`, `@(expr)`, `@if`/`else`/`@foreach`, `@render(...)`, directive
-attributes (`@onclick`, `@bind`, `@ref`, `@key`, `:preventDefault`), components and slots, `@prop`,
-`@inject`, `@typeparam`, `@bind-Prop`, `@using`, `@namespace`, `@code { … }` and `@* comments *@`.
+covers HTML with embedded C#: `@expr`, `@(expr)`, `@if`/`else`/`@foreach`, `@switch` with its `case`
+and `default` labels, `@render(...)` with fallback content, directive attributes (`@onclick`, `@bind`,
+`@ref`, `@key`, `@attributes`, `:preventDefault`), components and slots, `@prop`, `@event`, `@inject`,
+`@typeparam`, `@bind-Prop`, `@using`, `@namespace`, `@code { … }` and `@* comments *@`.
 
 ```razor
 <button @onclick="() => count.Value++">Clicked @count times</button>
