@@ -529,8 +529,8 @@ public class TemplateRowTests : RendererTest
         Assert.Equal("<ul><!----></ul>", Dom.Html);
     }
 
-    // What a row's event handler starts (a timer, a channel subscription) belongs to the row and goes with it, with or
-    // without setup content. A row without setup content gets the scope its handlers run in on its
+    // What a row's event handler starts (a timer, a channel subscription, a window listener) belongs to the row and goes
+    // with it, with or without setup content. A row without setup content gets the scope its handlers run in on its
     // first event, so rows nobody interacts with never allocate one.
 
     private readonly FakeClock clock = new();
@@ -597,6 +597,29 @@ public class TemplateRowTests : RendererTest
 
         Assert.Equal(["1:1", "2:1", "2:2"], got);
         Assert.True(channel.HasSubscribers);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_window_listener_a_row_handler_added_goes_with_the_row(bool withSetup)
+    {
+        var got = new List<int>();
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item => OnWindow("keydown", _ => got.Add(item.Id)));
+        Fire(Link(0), "click");
+        Fire(Link(1), "click");
+        Assert.Equal(2, Dom.GlobalListeners.Count);
+
+        items.Value = [two];
+        foreach (var handlerId in Dom.GlobalListeners.Keys.ToArray())
+        {
+            Renderer.Dispatch(handlerId, new DomEvent("keydown", key: "x").Encode());
+        }
+
+        Assert.Single(Dom.GlobalListeners);
+        Assert.Equal([2], got);
     }
 
     [Theory]

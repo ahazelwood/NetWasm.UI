@@ -388,8 +388,11 @@ new Effect(() =>
 });
 ```
 
-Outside a component or effect (in an event handler), they return an `IDisposable` that you
-dispose yourself. `OnResize(element, rect => …)` observes an element's size the same way.
+Added from an event handler or `OnMount`, they are removed when that handler's component (or
+`@foreach` row) goes. They return an `IDisposable`: dispose it to remove the listener sooner, for
+example when a popover opened by a click closes again. Added outside any component, effect or
+handler, dispose it yourself. `OnResize(element, rect => …)` observes an element's size the same
+way.
 
 **DOM reads.** `element.GetRect()`, `element.Contains(other)`, `element.HasFocus()`,
 `ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM

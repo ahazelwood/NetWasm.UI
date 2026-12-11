@@ -130,8 +130,8 @@ A row with `setup` gets a scope of its own for what `setup` creates, which the l
 the row goes. A row without it owns nothing but its bindings and template listeners, so it has no
 scope: it runs in the list's owner, for context and error boundaries, and the list disposes the
 `TemplateRow` itself. Its event handlers run in a scope of the row's own, made on the row's first
-event and disposed with the row, so a timer or channel subscription a handler starts goes with the
-row rather than with the list.
+event and disposed with the row, so a timer, channel subscription or document listener a handler
+starts goes with the row rather than with the list.
 
 The keyed list keeps a row while its key is in the list and has the same item. When a new list
 has a different item for that key (another object, or for a value type a value that is not

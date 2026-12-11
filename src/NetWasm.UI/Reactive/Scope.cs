@@ -113,6 +113,59 @@ public sealed class Scope : IDisposable
         ownedCount++;
     }
 
+    /// <summary>
+    /// Takes <paramref name="disposable"/> out of what the scope disposes, for something disposed before its scope
+    /// (a global listener added in an event handler and removed again). Does nothing while the scope is being disposed.
+    /// </summary>
+    internal void Unregister(IDisposable disposable)
+    {
+        if (disposed || ownedCount == 0)
+        {
+            return;
+        }
+
+        // Index 0 is first; index i (from 1) is owned[i - 1].
+        var index = -1;
+        for (var i = ownedCount - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(i == 0 ? first : owned![i - 1], disposable))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            return;
+        }
+
+        // Shift the later ones down, keeping registration order.
+        for (var i = index; i < ownedCount - 1; i++)
+        {
+            var next = owned![i];
+            if (i == 0)
+            {
+                first = next;
+            }
+            else
+            {
+                owned[i - 1] = next;
+            }
+        }
+
+        // Clear the slot the last one left, so the scope does not keep it alive.
+        ownedCount--;
+        if (ownedCount == 0)
+        {
+            first = null;
+        }
+        else
+        {
+            owned![ownedCount - 1] = null!;
+        }
+    }
+
     internal void SetContext(object key, object? value) => (contexts ??= new Dictionary<object, object?>())[key] = value;
 
     /// <summary>Looks <paramref name="key"/> up in this scope and its ancestors.</summary>
