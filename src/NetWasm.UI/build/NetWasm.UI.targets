@@ -4,9 +4,10 @@
          <NwUiAsset Include="styles\button.css" />                       stylesheet, linked from the page
          <NwUiAsset Include="js\focus.mjs" Module="mylib.focus" />      JavaScript module for [JSImport]
          <NwUiAsset Include="fonts\icons.woff2" />                       any other file, served only
+         <NwUiAsset Include="$(IntermediateOutputPath)gen\all.css" AssetPath="mylib.css" />   served at a path of its own
 
        A browser app that references the library (as a project or a package) serves every asset at
-       _content/<PackageId>/<path below the library project>, bundles the modules, and its publish links the
+       _content/<PackageId>/<path below the library project> (or <AssetPath> when the item sets it), bundles the modules, and its publish links the
        stylesheets from index.html (NwUi.Browser, NetWasmUIInjectAssets=false to opt out). The library's pack
        puts the files under nwui-assets/ and generates buildTransitive/<PackageId>.targets declaring them. -->
 
@@ -31,7 +32,14 @@
       <_NwUiOwnAsset Remove="@(_NwUiOwnAsset)" />
       <_NwUiOwnAsset Include="@(NwUiAsset->'%(FullPath)')">
         <Package>$(_NwUiAssetPackage)</Package>
+      </_NwUiOwnAsset>
+      <!-- The served path: AssetPath when the item sets it (a file a package generates under obj/, say), else the
+           path below the project. -->
+      <_NwUiOwnAsset Condition="'%(_NwUiOwnAsset.AssetPath)' == ''">
         <AssetPath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(FullPath)').Replace('\', '/'))</AssetPath>
+      </_NwUiOwnAsset>
+      <_NwUiOwnAsset Condition="'%(_NwUiOwnAsset.AssetPath)' != ''">
+        <AssetPath>$([System.String]::Copy('%(AssetPath)').Replace('\', '/').TrimStart('/'))</AssetPath>
       </_NwUiOwnAsset>
     </ItemGroup>
   </Target>
