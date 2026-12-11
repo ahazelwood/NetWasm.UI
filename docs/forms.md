@@ -46,7 +46,18 @@ The `/signup` page in `samples/Counter` is the complete example.
 `<input>` does the following:
 
 - binds the value both ways (text for `Field<string>`, `checked` for `Field<bool>`);
-- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works;
+- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works. With
+  `NetWasmUIModelBinding`, an `id` written on the input in a template becomes the field's id (and
+  replaces one set in `OnInit`): with `<input id="email" @bind="email" />`, `email.Id` is `"email"`,
+  and the label, `FieldError` and `aria-describedby` use it. Inside `@if`, `@switch` or a
+  component's content, write the label and `FieldError` after the input, as the field takes the id
+  when the input is built. Inside `@foreach`, where every row would get the same id, each row's field keeps its own.
+  Two bound inputs that can be on the page together can't have the same written `id` (NWUI002):
+  only inputs in different branches of one `@if`/`else` chain or different cases of one `@switch`
+  can share one, as separate `@if` blocks can both be true.
+  A component's template is the same for each instance, so an `id` written there must be unique on
+  the page: use the component once, or leave the `id` out. Without the property, and in C#, the
+  field's id replaces the input's; set `field.Id` before the field is rendered;
 - marks the field touched on blur;
 - sets `aria-invalid` and `aria-describedby` while an error shows.
 
@@ -69,11 +80,11 @@ instances do not collide.
 
 ### Other field types
 
-`@bind` covers text (`Field<string>`) and checkboxes (`Field<bool>`). A radio group binds to a
-`Signal<string>` with `@bind` on each button (each needs its `value`), without the field's `id` and
-ARIA state, since those belong to one element. For any other control, such as
-a number input bound to a `Field<int>`, a `<select>` of enum values or the input of a custom
-component, bind the value yourself and add `FieldAttributes(field)`. It gives the control
+`@bind` covers text (`Field<string>`), checkboxes (`Field<bool>`), numbers, dates and times
+(`Field<int>`, `Field<DateTime>` and the others in the table below) and multiple selects of those
+types. A radio group binds to a `Signal<string>` with `@bind` on each button (each needs its `value`),
+without the field's `id` and ARIA state, since those belong to one element. For any other control,
+such as a `<select>` of enum values or the input of a custom component, bind the value yourself and add `FieldAttributes(field)`. It gives the control
 everything else `@bind` does: the `id`, touched on blur, the `aria-*` attributes, and the focus
 when a submit finds the field invalid.
 
@@ -120,6 +131,171 @@ label the `SelectContent` with `aria-labelledby` as well. A native form reset (a
 `<button type="reset">` or `form.reset()`) puts the select back to the value it started with
 (`DefaultValue`, or the bound signal's value when it was built) and reports it through
 `OnValueChange`, so the field follows it there.
+
+### Binding any value with `Model<T>`
+
+A `Model<T>` is a getter and a setter. The binders in `NetWasm.UI.Binding` take one, so a control
+can bind to a signal, a field, a `[Reactive]` property or anything else you can read and write. A
+`Signal<T>` or `Field<T>` converts to it implicitly; a field keeps its `id`, touched and ARIA state.
+In C#, import them next to `Html`:
+
+```csharp
+using static NetWasm.UI.Binding;
+
+Input(Spread(Bind(new Model<string>(() => person.Name, v => person.Name = v))))
+Input(Type("number"), Spread(Bind(age)))                // Field<int> or Signal<int>
+Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
+```
+
+| Binder | Control | Model |
+|---|---|---|
+| `Bind(model)` | text input, `<textarea>` | `Model<string>` |
+| `Bind(model)` | checkbox | `Model<bool>` |
+| `Bind(model)` | number or range input | `Model<int>`, `long`, `double`, `decimal` (invariant culture) |
+| `Bind(model)` | color, email, tel, url, search, password or hidden input | `Model<string>` |
+| `Bind(model)` | `datetime-local` input | `Model<DateTime>` (`yyyy-MM-ddTHH:mm`, seconds when not zero) |
+| `BindDate(model)` | `date` input | `Model<DateTime>` (`yyyy-MM-dd`; a picked date is at midnight) |
+| `BindTime(model)` | `time` input | `Model<TimeSpan>`, a time of day (`HH:mm`, seconds when not zero) |
+| `BindDate(model)`, `BindTime(model)` | `date`, `time` input | `Model<DateOnly>`, `Model<TimeOnly>` (in the .NET builds of the library) |
+| `BindFormatted(model, format, provider)` | text input | `Model<int>`, `long`, `double`, `decimal` or `DateTime`, shown and read with a format and culture |
+| `BindMonth(model)` | `month` input | `Model<DateTime>` (`yyyy-MM`; a picked month is its first day) |
+| `BindWeek(model)` | `week` input | `Model<DateTime>` (ISO week `yyyy-Www`; a picked week is its Monday) |
+| `BindRadio(model, value)` | one radio button | `Model<T>`: checked while equal to `value`; pass `() => value` for a value that can change |
+| `BindIn(list, item)` | one checkbox of a list | `Model<IReadOnlyList<T>>`: adds or removes `item` |
+| `BindSelect(model, items, key)` | `<select>` | `Model<T>`: each option's `value` is `key(item)` |
+| `BindSelect(model)` | `<select>` | `Model<TEnum>` of an enum: each option's `value` is a member name |
+| `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of `string`, `int`, `long`, `double`, `decimal` or `DateTime` |
+| `BindMultiple(list, items, key)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of any type: each option's `value` is `key(item)` |
+| `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<TEnum>>` of an enum, by member name |
+| `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
+
+`BindText` reads and writes the element's `innerText`, so a line the user adds is a `\n` in the model, and a
+`\n` in the model shows as a line break. It works with `contenteditable="true"` and `"plaintext-only"`, on any
+element; formatting the user adds (bold, lists) isn't kept, only the text. Put it on the editing host, the
+element with `contenteditable`: the browser sends `input` events to the host, so an element inside an editable
+one, or a page with `document.designMode` on, gets none.
+
+The value of a `<select>` bound with `BindSelect`, and the selection of one bound with `BindMultiple`, are applied
+again when options are added or changed later, so the binding can come before the options, and options can arrive
+later. This, a `<select multiple>`'s selection in `DomEvent.Values`, `DomEvent.IsComposing` and a contenteditable
+element's text are in the browser module `nwui.binding` (`binding.mjs`), which the build bundles only into apps that
+use them; an app that sets a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it.
+
+```csharp
+Select(Spread(BindSelect(fruit, () => fruits, f => f.Name)),
+    Each(() => fruits, f => f.Name, f => Option(Value(f.Name), f.Name)))
+
+Select(Spread(BindMultiple(sizes)),                      // Signal<IReadOnlyList<int>>
+    Each(() => allSizes, n => n, n => Option(Value(n.ToString(CultureInfo.InvariantCulture)), $"Size {n}")))
+```
+
+**Values that aren't strings.** The browser holds every value as a string, so a number or date is
+shown and read in one fixed form, whatever the culture: numbers as .NET formats them in the invariant
+culture (`1.5`, `-2`, `9007199254740993`), dates as `yyyy-MM-dd`, times as `HH:mm` and date-times as
+`yyyy-MM-ddTHH:mm`, with seconds and milliseconds only when they aren't zero. In a template,
+`value="@x"` writes the same form, so options written that way always match. An option written
+another way (`value="05"` for 5) still works once the user picks it, but a value set from code
+selects only an option in the fixed form. An enum is written as its member name (`Red`, what
+`value="@Color.Red"` writes), and a number is read too. For a record, use the form with `items` and `key`.
+
+**Formats and cultures.** `BindFormatted` shows a number or date with a .NET format string in a
+culture you give, and reads it back in that culture: `BindFormatted(price, "N2")` shows `1,234.50`.
+Pass the culture as an `IFormatProvider`, such as a `NumberFormatInfo` with the separators you want;
+NetWasm's runtime has the invariant culture only, so `CultureInfo.GetCultureInfo("de-DE")` isn't
+available. A number is read back as loosely as .NET formats it: group separators, a sign in
+parentheses, the culture's currency symbol and an exponent are accepted, so what `N2` or `C` shows
+reads back. A date with a format must match it exactly. Inputs with a fixed form (`number`, `date`, …)
+don't take a format: the browser decides how they look.
+
+In a template, `@bind` picks the binder from the element and the overload from the bound value:
+
+| Element | Bound value |
+|---|---|
+| `<input type="checkbox">` | a `bool`; or, with a `value` attribute, a list of strings, numbers or dates that holds that value or not |
+| `<input type="radio" value="…">` | a string, `bool`, number or `DateTime`: checked while it equals the button's `value` |
+| `<select>` | a string, number, `DateTime`, `bool` or enum |
+| `<select multiple>` | a list of strings, numbers, dates or enum members |
+| `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), `DateOnly` (`TimeOnly` for `time`), or a string |
+| a `contenteditable` element | a string, as its text |
+| any other input or `<textarea>` | a string, number, `DateTime` or `bool` |
+
+Radio buttons and checkbox lists take enums too. A `Signal<string>` or `Signal<bool>` keeps the
+binder it had before.
+
+**Model binding is opt-in.** The typed binders, the `@bind:` options and the rest of this section
+need the `NetWasmUIModelBinding` property in the project:
+
+```xml
+<PropertyGroup>
+  <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
+</PropertyGroup>
+```
+
+Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it always did, and an
+`@bind:` option is an error that names the property. With it:
+
+- `@bind` takes any value you can assign, not only a signal: a plain property (`Person.Name`), the
+  item of an `@foreach` (`row.Title`), an indexer (`Rows[0].Title`). The template reads and assigns
+  it through a `Model<T>`; a plain property isn't reactive, so what else shows it updates when
+  something else re-renders it. To find out which expressions are signals, the build compiles the
+  template twice.
+- `@bind-Value` on a component whose parameter is a `Model<T>` passes it the value the same way, so a
+  component can edit a plain property or a signal alike.
+- `@bind:format="N2"` and `@bind:culture="Comma"` (a C# expression giving an `IFormatProvider`) use
+  `BindFormatted` on text inputs and `<textarea>`; the format is literal text.
+
+```html
+<input type="number" @bind="Quantity" />          @* Signal<int> *@
+<input type="date" @bind="Day" />                  @* Signal<DateTime> *@
+<select multiple @bind="Sizes">                    @* Signal<IReadOnlyList<int>> *@
+    @foreach (var n in AllSizes) { <option value="@n">Size @n</option> }
+</select>
+```
+
+Text binders wait for an IME composition (Japanese, Chinese, Korean input) to end before writing
+the model. Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
+it is. While the user types, the element keeps their text as long as the model holds what that text
+produced; when they commit it (`change`, usually on blur), the element shows the model's value.
+
+**Modifiers** change the value on its way into the model, and optionally on its way back to the
+element. They are plain C#: write one as `new ModelModifier<T>(toModel, toElement)`, usually behind a
+static method, and apply it with `Modify`. Several apply in the order given:
+
+```csharp
+static ModelModifier<string> Trim() => new(v => v.Trim());
+static ModelModifier<string> MaxLength(int max) => new(v => v.Length <= max ? v
+    : v[..(max > 0 && char.IsHighSurrogate(v[max - 1]) ? max - 1 : max)]); // never half an emoji
+
+Bind(((Model<string>)name).Modify(Trim(), MaxLength(40)))
+```
+
+**Options** change how and when the binder writes:
+
+```csharp
+Bind(query, new BindOptions { Debounce = 300, After = Search })
+Bind(name, new BindOptions { Event = "change" })
+```
+
+| Option | Meaning |
+|---|---|
+| `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
+| `After` | Runs after each write, in the same batch |
+| `AfterAsync` | Starts after each write (after `After`); an exception it throws, then or later, goes to the nearest `ErrorBoundary` or `App.OnError`, or else to the browser console |
+| `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
+
+In a template, write them as `@bind:event`, `@bind:after` and `@bind:debounce`, and a value
+modifier as C# in the bound expression:
+
+```html
+<input @bind="Query" @bind:debounce="300" @bind:after="Search" />
+<input @bind="Nickname" @bind:event="change" />
+<input @bind="Name.Modify(Trim())" @bind:after="SaveDraft" />
+```
+
+`@bind:after` takes a method that returns `void` or a `Task`; an async one becomes `AfterAsync`.
+`@bind:event` is `"input"` or `"change"`. `@bind:debounce` can't be combined with
+`@bind:event="change"`; the build reports it. Vue-style modifiers (`@bind.trim`, `@bind:number`) are
+reported too, with what to write instead.
 
 ## Validators
 

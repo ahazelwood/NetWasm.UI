@@ -136,6 +136,208 @@ public class PerformanceSemanticsTests : RendererTest
         Assert.Equal(1, runs);
     }
 
+    [Fact]
+    public void Effect_on_a_computed_reruns_when_a_selector_on_the_same_computed_was_created_first()
+    {
+        var source = new Signal<int>(1);
+        var doubled = new Computed<int>(() => source.Value * 2);
+        var isFour = new Selector<int>(doubled);
+        var seen = new List<int>();
+        var selected = new List<bool>();
+        _ = new Effect(() => seen.Add(doubled.Value));
+        _ = new Effect(() => selected.Add(isFour.Is(4)));
+
+        source.Value = 2;
+
+        Assert.Equal(new[] { 2, 4 }, seen);
+        Assert.Equal(new[] { false, true }, selected);
+    }
+
+    [Fact]
+    public void Effect_on_a_computed_reruns_when_it_was_created_before_a_selector_on_the_same_computed()
+    {
+        var source = new Signal<int>(1);
+        var doubled = new Computed<int>(() => source.Value * 2);
+        var seen = new List<int>();
+        _ = new Effect(() => seen.Add(doubled.Value));
+        var isFour = new Selector<int>(doubled);
+        var selected = new List<bool>();
+        _ = new Effect(() => selected.Add(isFour.Is(4)));
+
+        source.Value = 2;
+
+        Assert.Equal(new[] { 2, 4 }, seen);
+        Assert.Equal(new[] { false, true }, selected);
+    }
+
+    [Fact]
+    public void Selector_over_a_computed_reruns_only_previous_and_new_key()
+    {
+        var source = new Signal<int>(1);
+        var plusOne = new Computed<int>(() => source.Value + 1);
+        var isSelected = new Selector<int>(plusOne);
+        var runs = new int[5];
+        var state = new bool[5];
+        for (var i = 0; i < 5; i++)
+        {
+            var k = i;
+            _ = new Effect(() => { state[k] = isSelected.Is(k); runs[k]++; });
+        }
+
+        source.Value = 3;
+
+        Assert.Equal(new[] { false, false, false, false, true }, state);
+        Assert.Equal(new[] { 1, 1, 2, 1, 2 }, runs);
+    }
+
+    [Fact]
+    public void Selector_over_a_computed_that_keeps_its_value_reruns_nothing()
+    {
+        var source = new Signal<int>(1);
+        var parity = new Computed<int>(() => source.Value & 1);
+        var isOdd = new Selector<int>(parity);
+        var runs = 0;
+        _ = new Effect(() => { _ = isOdd.Is(1); runs++; });
+
+        source.Value = 3;
+
+        Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public void Selectors_and_effects_on_the_same_computed_all_update_in_any_order()
+    {
+        var source = new Signal<int>(1);
+        var doubled = new Computed<int>(() => source.Value * 2);
+        var seen = new List<string>();
+        var first = new Selector<int>(doubled);
+        _ = new Effect(() => seen.Add("a" + doubled.Value));
+        var second = new Selector<int>(doubled);
+        _ = new Effect(() => seen.Add("first" + first.Is(4)));
+        _ = new Effect(() => seen.Add("b" + doubled.Value));
+        _ = new Effect(() => seen.Add("second" + second.Is(4)));
+        // Reads both the computed and a selector over it.
+        _ = new Effect(() => seen.Add("both" + doubled.Value + first.Is(4)));
+        seen.Clear();
+
+        source.Value = 2;
+
+        Assert.Equal(
+            new[] { "a4", "b4", "both4True", "firstTrue", "secondTrue" },
+            seen.OrderBy(s => s, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void Selector_tells_the_old_and_the_new_key_once_for_several_writes_in_a_batch()
+    {
+        var selected = new Signal<int>(0);
+        var isSelected = new Selector<int>(selected);
+        var runs = new int[4];
+        for (var i = 0; i < 4; i++)
+        {
+            var k = i;
+            _ = new Effect(() => { _ = isSelected.Is(k); runs[k]++; });
+        }
+
+        Scheduler.Batch(() =>
+        {
+            selected.Value = 1;
+            selected.Value = 2;
+            selected.Value = 3;
+        });
+
+        Assert.Equal(new[] { 2, 1, 1, 2 }, runs);
+        Assert.True(isSelected.Is(3));
+    }
+
+    [Fact]
+    public void Selector_tells_nobody_when_the_source_returns_to_its_value_in_a_batch()
+    {
+        var selected = new Signal<int>(0);
+        var isSelected = new Selector<int>(selected);
+        var runs = new int[2];
+        for (var i = 0; i < 2; i++)
+        {
+            var k = i;
+            _ = new Effect(() => { _ = isSelected.Is(k); runs[k]++; });
+        }
+
+        Scheduler.Batch(() =>
+        {
+            selected.Value = 1;
+            selected.Value = 0;
+        });
+
+        Assert.Equal(new[] { 1, 1 }, runs);
+    }
+
+    [Fact]
+    public void Computed_over_a_selector_is_current_when_read_in_the_batch_that_moved_the_selection()
+    {
+        var sel = new Signal<int>(1);
+        var isSel = new Selector<int>(sel);
+        var rowClass = new Computed<string>(() => isSel.Is(2) ? "on" : "off");
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add(rowClass.Value));
+        string? inBatch = null;
+
+        Scheduler.Batch(() =>
+        {
+            sel.Value = 2;
+            inBatch = rowClass.Value;
+        });
+
+        Assert.Equal("on", inBatch);
+        Assert.Equal(new[] { "off", "on" }, seen);
+    }
+
+    [Fact]
+    public void Selectors_over_a_shared_computed_that_reads_another_computed_run_it_once_per_write()
+    {
+        var s = new Signal<int>(0);
+        var d = new Computed<int>(() => s.Value);
+        var cRuns = 0;
+        var c = new Computed<int>(() => { cRuns++; return d.Value + 1; });
+        var a = new Selector<int>(c);
+        var b = new Selector<int>(c);
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add("a" + a.Is(3)));
+        _ = new Effect(() => seen.Add("b" + b.Is(3)));
+        _ = new Effect(() => seen.Add("c" + c.Value));
+        cRuns = 0;
+        seen.Clear();
+
+        for (var i = 1; i <= 3; i++)
+        {
+            s.Value = i;
+        }
+
+        Assert.Equal(3, cRuns);
+        Assert.Equal(
+            new[] { "aFalse", "aTrue", "bFalse", "bTrue", "c2", "c3", "c4" },
+            seen.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void Selector_answers_with_the_new_value_right_after_a_write_in_a_batch()
+    {
+        var source = new Signal<int>(1);
+        var doubled = new Computed<int>(() => source.Value * 2);
+        var isFour = new Selector<int>(doubled);
+        var runs = 0;
+        _ = new Effect(() => { _ = isFour.Is(4); runs++; });
+        var answer = false;
+
+        Scheduler.Batch(() =>
+        {
+            source.Value = 2;
+            answer = isFour.Is(4);
+        });
+
+        Assert.True(answer);
+        Assert.Equal(2, runs);
+    }
+
     private sealed class Toggle : Component
     {
         public readonly Signal<string?> Cls = new("a");

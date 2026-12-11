@@ -1,0 +1,7 @@
+@* A component whose template writes an id on an input bound to its own field. Every instance gives its field that
+   id, so a page that uses it twice has the id twice: docs/forms.md says such an id must be unique on the page. *@
+<span class="email-input"><input id="email-input" @bind="Email" /></span>
+
+@code {
+    public Field<string> Email { get; } = new("");
+}

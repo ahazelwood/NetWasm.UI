@@ -976,7 +976,8 @@ public partial class TemplateTests : RendererTest
         Assert.Contains("(__nwRow, item) => { __nwRow.Attr(0, 0, \"class\", global::NetWasm.UI.TemplateRuntime.AttrStr(", source);
         Assert.Contains("__nwRow.Text(1, 1, ", source);
         Assert.Contains("(__nwRow, item, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(", source);
-        // What is not a plain binding or a delegated handler stays content of each row.
+        // What is not a plain binding or a delegated handler stays content of each row (@bind without model binding
+        // is Html.Bind, as before).
         Assert.Contains("global::NetWasm.UI.Html.Bind(", source);
         Assert.Contains("global::NetWasm.UI.Html.On(\"focus\", ", source);
         Assert.Contains(Compact("new Badge {"), Compact(source));

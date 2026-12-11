@@ -205,7 +205,7 @@ public static class Html
     public static Content[] FieldAttributes(FormField field) => FieldBinding(field);
 
     // The id first, then the value binding, then touched on blur and the aria attributes.
-    private static Content[] FieldBinding(FormField field, params Content[] binding)
+    internal static Content[] FieldBinding(FormField field, params Content[] binding)
     {
         var content = new Content[binding.Length + 3];
         content[0] = Id(field.Id);

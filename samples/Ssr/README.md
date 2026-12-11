@@ -1,7 +1,8 @@
 # samples/Ssr: server rendering and hydration
 
-One NetWasm.UI app (`Ssr.App`: a home page, a counter and a quotes page with data), rendered on the
-server per request and hydrated in the browser by `Ssr.Client`. Two servers render it:
+One NetWasm.UI app (`Ssr.App`: a home page, a counter, a quotes page with data and a form with bound
+controls), rendered on the server per request and hydrated in the browser by `Ssr.Client`. Two
+servers render it:
 
 | Project | Server |
 |---|---|

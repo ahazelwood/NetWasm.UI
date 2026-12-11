@@ -56,6 +56,12 @@ instances, give each Wasm instance its own host instead:
 Each host has its own node table, templates and event listeners, and delegates events only from
 its own root.
 
+An app that uses model binding (`BindSelect`, `BindMultiple`, `BindText`, `DomEvent.IsComposing`,
+`DomEvent.Values`) also imports `nwui.binding`. Copy `$(NetWasmUIBindingModulePath)` (`binding.mjs`) next to
+`dom.mjs`, import it once on the page (`import * as binding from "/nwui/binding.mjs";`), and pass it to each
+instance as `{ "nwui.dom": host, "nwui.binding": binding }`; the instances share it. Without it, bound selects aren't
+applied again when their options arrive, and events report no composition, selection or contenteditable text.
+
 ## `createDomHost` options
 
 | Option | Default | Meaning |
