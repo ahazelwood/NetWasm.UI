@@ -140,6 +140,21 @@ the library has no `PackageId`). Packing the library includes the files. Modules
 like the app's own `NetWasmJavaScriptModule`s, so `[JSImport("f", "mylib.position")]` works.
 Refer to fonts and images with paths relative to the stylesheet.
 
+An asset's path is its path below the project. Set `AssetPath` to serve it at another one, for
+instance a file a build step generates under `obj/`:
+
+```xml
+<ItemGroup>
+  <NwUiAsset Include="$(IntermediateOutputPath)styles\bundle.css" AssetPath="MyComponents.styles.css" />
+</ItemGroup>
+```
+
+The app then serves it at `_content/MyComponents/MyComponents.styles.css`, and the package holds it
+at `nwui-assets/MyComponents.styles.css`. Declare the item outside any target, in the project file
+or in a package's build files: an app collects a referenced library's assets by calling
+`GetNwUiAssets` on it alone, so an item added by a target isn't seen. The file itself can be
+written by a target during the library's build.
+
 An app with `NwUi.Browser` links the stylesheets from its `index.html` (in the project folder or
 in `wwwroot`) at build time: the links go before the page's first stylesheet, in reference order,
 so the app's own CSS can override a library's. The prerendered pages and `dotnet run` get the same

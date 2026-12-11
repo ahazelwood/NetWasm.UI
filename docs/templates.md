@@ -575,6 +575,58 @@ A prop the parent must give: `@prop required string Title;`, or C#'s `required` 
 (`public required int Level { get; set; }`). Tags compile to object initializers, so a tag that
 leaves it out fails with C#'s `CS9035`, pointing at the tag. A required `@prop` has no default.
 
+## Hooks for packages
+
+Two template features are off unless a package's build files turn them on. Templates that don't
+use them compile to the same code as before. They are generic: the compiler doesn't know what a
+package uses them for.
+
+### Package-owned blocks
+
+A package can own a top-level block, an element beside the root element whose tag it lists in
+`NetWasmUITemplateBlocks` (`;`-separated, case-sensitive):
+
+```xml
+<!-- In the package's build/<PackageId>.props -->
+<PropertyGroup>
+  <NetWasmUITemplateBlocks>$(NetWasmUITemplateBlocks);docs</NetWasmUITemplateBlocks>
+</PropertyGroup>
+```
+
+```html
+<div class="card">@Title</div>
+
+<docs>
+  Shows a title in a card. `@` and `{ }` are plain text here.
+</docs>
+```
+
+The block is left out of the component: it isn't rendered, and its content is raw text up to
+`</docs>`, not template code. The package reads it from the `.nwui` file. Only top-level elements
+are blocks; a `<docs>` inside the root is an ordinary element. A template that is only a listed
+block, with no other root, compiles as before, with the block as its root. A tag that no package
+lists is the usual `NWUI002` (more than one root node).
+
+### An attribute on every element
+
+A package can put an attribute on every element of one template by setting `NwUiElementAttribute`
+metadata on its `.nwui` item, for instance from a target that runs before `CoreCompile`:
+
+```xml
+<ItemGroup>
+  <AdditionalFiles Update="Card.nwui" NwUiElementAttribute="data-component=&quot;Card&quot;" />
+</ItemGroup>
+```
+
+The value is `name` or `name="value"`. The attribute goes on every element of the template's
+markup and on the `<a>` that `<Link>` and `<NavLink>` create, but not on components, which render
+their own templates. The value is plain text: quotes, `&`, `<`, `>` and line breaks are an
+`NWUI003` error. Unset or blank, the template is unchanged.
+
+A package can check that the compiler supports these hooks in its `.targets`: `NetWasm.UI.props`
+adds `NetWasmUITemplateBlocks` to `CompilerVisibleProperty` and `NwUiElementAttribute` to
+`CompilerVisibleItemMetadata`, so the package doesn't add them itself.
+
 ## Errors
 
 Template errors are reported with the position in the `.nwui` file:
