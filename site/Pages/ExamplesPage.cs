@@ -129,7 +129,17 @@ public sealed class ExamplesPage : Component
                     "NetWasm.UI.Magic",
                     "A NetWasm.UI client hosted in ASP.NET Core that calls the server with MagicOnion over gRPC-Web and MessagePack.",
                     "https://github.com/matengo/NetWasm.UI.Magic",
-                    null)));
+                    null),
+                CommunityItem(
+                    "NwUi.Contrib.RawHtml",
+                    "Raw HTML, sanitized by default: Html.Raw(html) in place and Html.InnerHtml(html) as an element's content, with allowlist policies, prerendering and Trusted Types support. A community package.",
+                    "https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml",
+                    "https://ahazelwood.github.io/NetWasm.UI.Contrib.RawHtml/"),
+                CommunityItem(
+                    "NwUi.Contrib.Styles",
+                    "Scoped component styles: a .nwui.css or .nwui.scss file next to a component, its classes renamed for that component and exposed as C# constants. Opt-in companions for full Sass and for older browsers. A community package.",
+                    "https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles",
+                    "https://ahazelwood.github.io/NetWasm.UI.Contrib.Styles/")));
 
     private static Node CommunityItem(string title, string text, string repo, string? demo) =>
         Div(

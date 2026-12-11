@@ -26,8 +26,10 @@
       url.StartsWith("/", StringComparison.Ordinal) ? url : "#";
   ```
 
-- **Raw HTML.** There is no `innerHTML` binding. If you add one through your own `[JSImport]`,
-  sanitize the HTML first (for example with DOMPurify).
+- **Raw HTML.** There is no `innerHTML` binding. The community package
+  [`NwUi.Contrib.RawHtml`](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml) adds one that
+  sanitizes by default; under the policy below, add its `nwui-sanitize` to `trusted-types`. If you
+  add your own through `[JSImport]`, sanitize the HTML first (for example with DOMPurify).
 - **Keep `Element.Call` names constant.** `element.Call(method, args)` calls any method on the
   element, and the method name is not checked against a list. Pass a fixed name (or use the
   helpers such as `ShowModal()`); never a name that comes from user data. The arguments are
