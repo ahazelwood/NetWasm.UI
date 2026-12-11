@@ -113,4 +113,15 @@ public class TemplateBlockTests
         Assert.Empty(TemplateCompiler.PropertiesOf("C:\\p\\List.nwui", text));
         Assert.Contains("List.Title", TemplateCompiler.PropertiesOf("C:\\p\\List.nwui", text, "docs")); // for @bind-title
     }
+
+    [Fact]
+    public void Model_binding_passes_see_the_component_beside_a_block()
+    {
+        const string text = "<Counter Step=\"2\" />\n<docs>Write @( to group.</docs>\n@prop int Max = 3;\n";
+
+        Assert.False(TemplateCompiler.HasTypedLiterals(text));
+        Assert.True(TemplateCompiler.HasTypedLiterals(text, "docs"));
+        Assert.Null(TemplateCompiler.ComponentStubOf("C:\\p\\List.nwui", text, "App", "C:\\p\\"));
+        Assert.Contains("Max", TemplateCompiler.ComponentStubOf("C:\\p\\List.nwui", text, "App", "C:\\p\\", "docs"));
+    }
 }
