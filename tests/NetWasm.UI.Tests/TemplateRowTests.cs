@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
+using NetWasm.UI.Testing;
 using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
@@ -526,5 +527,106 @@ public class TemplateRowTests : RendererTest
         Assert.Single(Dom.Log, l => l.Op == "RemoveAnimated");
         Assert.DoesNotContain(Dom.Log, l => l.Op is "Remove" or "RemoveRange");
         Assert.Equal("<ul><!----></ul>", Dom.Html);
+    }
+
+    // What a row's event handler starts (a timer, a channel subscription) belongs to the row and goes with it, with or
+    // without setup content. A row without setup content gets the scope its handlers run in on its
+    // first event, so rows nobody interacts with never allocate one.
+
+    private readonly FakeClock clock = new();
+
+    public override void Dispose()
+    {
+        Timers.Reset();
+        base.Dispose();
+    }
+
+    private void MountClickRows(bool withSetup, Action<Item> click, string? theme = null, bool boundary = false)
+    {
+        App.Mount(new Host(() =>
+        {
+            if (theme is not null)
+            {
+                Theme.Provide(theme);
+            }
+
+            Node List() => Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id,
+                RowTemplate(), 3,
+                withSetup ? (_, _) => { } : null,
+                (row, item) => row.Text(2, 3, item.Label),
+                (_, item, _, _) => click(item)));
+            return boundary ? Div(ErrorBoundary(() => List(), Fallback)) : List();
+        }), "#app");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_timer_a_row_handler_started_does_not_fire_once_the_row_is_gone(bool withSetup)
+    {
+        Timers.Schedule = clock.Schedule;
+        var fired = new List<string>();
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item => After(100, () => fired.Add("after " + item.Id)));
+        Fire(Link(0), "click");
+        Fire(Link(1), "click");
+
+        items.Value = [two];
+        clock.Advance(350);
+
+        Assert.Equal(["after 2"], fired);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_channel_subscription_a_row_handler_made_goes_with_the_row(bool withSetup)
+    {
+        var channel = new EventChannel<int>();
+        var got = new List<string>();
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item => channel.Subscribe(m => got.Add(item.Id + ":" + m)));
+        Fire(Link(0), "click");
+        Fire(Link(1), "click");
+        channel.Publish(1);
+
+        items.Value = [two];
+        channel.Publish(2);
+
+        Assert.Equal(["1:1", "2:1", "2:2"], got);
+        Assert.True(channel.HasSubscribers);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_row_handler_reads_context_provided_around_its_list(bool withSetup)
+    {
+        var seen = new List<string>();
+        items.Value = [new Item(1, "one")];
+        MountClickRows(withSetup, _ => seen.Add(Theme.Use()), theme: "dark");
+
+        Fire(Link(0), "click");
+        Fire(Link(0), "click");
+
+        Assert.Equal(["dark", "dark"], seen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_exception_from_a_row_handler_goes_to_the_boundary_around_its_list(bool withSetup)
+    {
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        items.Value = [new Item(1, "one")];
+        MountClickRows(withSetup, _ => throw new InvalidOperationException("bad click"), boundary: true);
+
+        Fire(Link(0), "click");
+
+        Assert.Null(global);
+        Assert.Equal("<div><p>Error: bad click</p><!----></div>", Dom.Html);
     }
 }

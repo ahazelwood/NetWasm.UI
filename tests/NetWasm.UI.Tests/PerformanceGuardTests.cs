@@ -320,7 +320,7 @@ public sealed class PerformanceGuardTests : RendererTest
         // Each call replaces the ten rows with ten of other keys: ten rows created and ten removed.
         var bytes = BytesPerIteration(i => items.Value = lists[(i + 1) & 1]) / 10;
 
-        AssertBudget(bytes, budget: 269, "template row created and removed");
+        AssertBudget(bytes, budget: 277, "template row created and removed");
     }
 
     // ---- helpers ----

@@ -234,9 +234,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   handlers work, and it is removed with its owner (#80).
 - A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
   delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
-  directly. Creating and removing such a row allocates 269 bytes instead of 341, and rendering
-  10,000 rows allocates about 10 % less in all. Context, error boundaries and cleanups work as before.
-  A new allocation guard covers it.
+  directly, and the row's event handlers get a scope on its first event, disposed with the row.
+  Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
+  allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
+  subscriptions a row's handler starts work as before. A new allocation guard covers it.
 
 ### Fixed
 
