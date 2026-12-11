@@ -240,7 +240,9 @@ Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it alwa
   something else re-renders it. To find out which expressions are signals, the build compiles the
   template twice.
 - `@bind-Value` on a component whose parameter is a `Model<T>` passes it the value the same way, so a
-  component can edit a plain property or a signal alike.
+  component can edit a plain property or a signal alike. On a generic component, write the type
+  argument (`<GEditor TValue="string" @bind-Value="P.Name" />`): inferring it from the `@bind-`
+  attribute fails with `CS0411` for now.
 - `@bind:format="N2"` and `@bind:culture="Comma"` (a C# expression giving an `IFormatProvider`) use
   `BindFormatted` on text inputs and `<textarea>`; the format is literal text.
 

@@ -6,48 +6,98 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+**Known limitation:** with `NetWasmUIModelBinding` on, `@bind-` on the attribute a generic
+component's type arguments are inferred from fails with `CS0411`
+(`<GEditor @bind-Value="P.Name" />` where `Value` is a `Model<TValue>`). Write the type argument
+(`<GEditor TValue="string" @bind-Value="P.Name" />`) until the follow-up to #92 lands.
+
 ### Added
 
-- NwUi.Primitives: compound `Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`,
-  `CommandSeparator`, `CommandEmpty`) and `CommandDialog`, a cmdk-style command menu (#96). The
-  focus stays in the input and the highlighted item is its `aria-activedescendant`. The built-in
-  filter is an ASCII case-insensitive contains on `Value` and `Keywords`; with `ShouldFilter="false"`
-  the caller filters. The shortcut that opens `CommandDialog` is up to the app. See
-  [Command](docs/headless-libraries.md#command).
-- NwUi.Primitives: `MultiCombobox` picks several values from a filterable list and shows them as
-  chips (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
-  `MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
-  `MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel`). `Values`
-  (`Signal<IReadOnlyList<string>>`), `DefaultValues` and `OnValuesChange`; picking toggles an option,
-  keeps the list open and empties the input; Backspace in an empty input removes the last value;
-  the listbox has `aria-multiselectable="true"`; with `Name`, one hidden input per value. A
-  component of its own, so `Combobox` pays nothing for it. Arrow keys between chips are not
-  supported yet (#95).
-- NwUi.Primitives: `ComboboxGroup` and `ComboboxGroupLabel` show combobox options under a heading
-  (`role="group"` labelled by its label). A group is hidden while none of its options are built, so
-  a filter can leave the groups in place; the keys move across groups. A combobox without groups
-  pays nothing for them (#94).
-- NwUi.Primitives: `FocusScope.ReturnFocus` (`Func<Element?>`) names the element to give focus back
-  to when the scope goes away, typically the button that opened it. Safari does not focus a clicked
-  button, so a scope opened by a click lost focus on close there. It wins over the element focused
-  before; when it is not set or returns null, focus goes back to that element as before.
-- Templates: `<DynamicComponent Component="@(editing ? Editor : Viewer)" />` shows the component a
-  factory returns, and builds a new one only when the factory changes. HTML attributes, `@on…` and
-  `@attributes` on the tag go to the component. In C#: `Html.DynamicComponent(factory, …)` (#106).
+- Templates:
+  - `@switch (x) { case …: … default: … }` with C# `case` patterns, `when` clauses and stacked
+    labels; a case body is markup, text or a component, and `break;` is optional (#103). `@if`,
+    `else`, `@foreach` and `@switch` blocks can be written on one line
+    (`<p>@if (a) { <b>yes</b> } else { no }</p>`).
+  - Fallback content for slots, `@render(Header) { <h3>Untitled</h3> }` and
+    `@render(Cell, row) { … }`. The block shows whenever the slot renders nothing: not passed, or
+    passed content that currently shows no element and no non-whitespace text (a false `@if`, an
+    empty `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a
+    scope of its own, and effect reruns cost nothing once no fallback region is shown. See
+    [Fallback content](docs/templates.md#fallback-content) (#108).
+  - `<DynamicComponent Component="@(editing ? Editor : Viewer)" />` shows the component a factory
+    returns, and builds a new one only when the factory changes. HTML attributes, `@on…` and
+    `@attributes` on the tag go to the component. In C#: `Html.DynamicComponent(factory, …)`
+    (#106).
+  - A generic component tag without type arguments infers them from its attributes, as C# infers a
+    generic method's: `<ItemSelect Items="@fruits" @bind-Selected="picked">` is an
+    `ItemSelect<Fruit>`. A `Prop<T>` given a signal or a template's own `@prop` infers `T` as the
+    value's type, as on a tag with explicit type arguments. The generated method sets the tag's
+    other attributes, events and slots in the same object initializer, so `required` and
+    `init`-only properties work as on an explicit tag, and C# errors on the generated call point at
+    the tag. Tags with explicit type arguments generate the same code as before. See
+    [Type inference](docs/templates.md#type-inference) (#107).
+  - `@event Action<string> Pick;` declares an event. It emits a property `OnPick`, and a parent
+    sets it with `@onpick="…"` (any case). A public `On…` property of type `Action`, `Action<…>`
+    or `Func<…>` that the parent can set counts too, in a C# component or in `@code`. A name that
+    is a DOM event in any case (`Click`, `Select`, `Change`) is never a component event: `@onclick`
+    on a component tag stays a DOM listener, and `@event Action Click;` is an error (#105).
+  - Warning `NWUI004` for `@onfoo` on a component of this project that declares no event `foo`
+    when `foo` isn't a DOM event either. `<WarningsAsErrors>` makes it an error (#105).
+  - `@prop required string Title;` emits a C# `required` property, so a tag that leaves it out
+    fails with `CS9035`, reported at the tag in the `.nwui` file (#105).
+  - `NWUI005` explains a capitalized tag that names no component, next to the C# error at the tag:
+    `<Div>` says to write `<div>` (`<LinearGradient>`: `<linearGradient>`), `<Navlink>` suggests
+    `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
+    already fails because C# found no type for the tag, and never when any type or alias of that
+    name exists, so a missing `@using` is still reported by C# alone (#134).
 - `Provide(context, IReadOnlySignal<T>)` provides a value that changes: `Use` returns the signal's
   current value, and reactive code that calls `Use` follows it (#106).
 - `TryUse(context, out value)` returns false instead of throwing when nothing was provided (#106).
-- Templates: fallback content for slots, `@render(Header) { <h3>Untitled</h3> }` and
-  `@render(Cell, row) { … }`. The block shows whenever the slot renders nothing: not passed, or
-  passed content that currently shows no element and no non-whitespace text (a false `@if`, an empty
-  `@foreach`, content leaving through `animate-exit`). It's built only while shown, in a scope of its
-  own, and effect reruns cost nothing once no fallback region is shown. See
-  [Fallback content](docs/templates.md#fallback-content).
-- Templates: `@switch (x) { case …: … default: … }` with C# `case` patterns, `when` clauses and
-  stacked labels; a case body is markup, text or a component, and `break;` is optional (#103).
-  `@if`, `else`, `@foreach` and `@switch` blocks can be written on one line
-  (`<p>@if (a) { <b>yes</b> } else { no }</p>`).
-- Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md):
+- `Computed<T>.Peek()` and `IReadOnlySignal<T>.Peek()` read the value without subscribing, as
+  `Signal<T>.Peek()` does. A `Computed` that is out of date is brought up to date first. The
+  interface member has a default implementation, so other implementations keep compiling (#81).
+- Model binding (#84):
+  - In code (part 1): `Model<T>` (a get/set pair, made implicitly from a `Signal<T>` or a
+    `Field<T>`, with `Map` to convert and `Modify` to add modifiers), `ModelModifier<T>` (a value
+    modifier such as trim or upper-case, written by the app, applied on the way into the model and
+    optionally on the way out), `BindOptions` (`Event`, `Debounce`, `After`) and the `Binding`
+    class with `Bind` (string, bool, numbers, `DateTime`), `BindRadio` (a fixed value or a
+    `Func<T>`) and `BindIn` (a checkbox in a list). They are opt-in: they come into scope with
+    `using static NetWasm.UI.Binding;`, and `Html.Bind*` is unchanged. A debounced write is
+    written once, and a change to the model from elsewhere cancels a pending one. Apps that don't
+    use them carry none of it (Counter's size is unchanged). See [Forms](docs/forms.md).
+  - In templates and for every form control (part 2), opt-in with
+    `<NetWasmUIModelBinding>true</NetWasmUIModelBinding>`. With it on, `@bind` binds any
+    assignable value (a property, a field, a list item) and not only a signal or form field, takes
+    `@bind:format`, `@bind:culture` and an async `@bind:after`, and picks a typed binder for the
+    element: `BindSelect`, `BindMultiple` (a `<select multiple>`), `BindText` (contenteditable,
+    which keeps line breaks), `BindFormatted`, `BindDate`, `BindTime`, `BindMonth`, `BindWeek`,
+    typed radio buttons and checkboxes bound to a list, with enums, `DateOnly` and `TimeOnly`. The
+    same binders are on `Binding` for code. `BindOptions.AfterAsync` runs after the write; when it
+    fails and no `ErrorBoundary` or `App.OnError` handles it, the error is written to the console.
+    `DomEvent.IsComposing` (IME composition) and `DomEvent.Values` (a `<select multiple>`'s
+    selection) are new, and so is `Op.SetSelectedValues`. Without the property, templates generate
+    the same code as before, and `Html.Bind*` and `TemplateRuntime.AttrStr` are unchanged.
+    The browser side is a new module, `binding.mjs` (`nwui.binding`), bundled only into apps that
+    use these binders or read `IsComposing`/`Values`. Pages that supply their own modules
+    (`NetWasmUIAddDomModule=false`, or one host per instance as in
+    [Embedding](docs/embedding.md)) must also pass `binding.mjs`
+    (`$(NetWasmUIBindingModulePath)`) once the app binds. Counter (Oz, Brotli), which doesn't
+    bind: `Counter.wasm` +2 B and `netwasm.page.mjs` +151 B, the hooks `dom.mjs` keeps for the
+    module; no change in the bytes allocated per event. Server rendering (NwUi.Server) writes a
+    bound select's selected options and a contenteditable element's lines, and hydration keeps a
+    bound select's value or selection (or the user's, if they changed it first). See
+    [Forms](docs/forms.md).
+  - With `NetWasmUIModelBinding` on, an `id` written on an input bound to a form field
+    (`<input id="email" @bind="Email" />`) becomes the field's id, so its label, error element and
+    `aria-describedby` use it. It replaces an id set on the field in `OnInit`. Inside `@foreach`
+    the field keeps the id it generates, so rows don't share one; an id written in a component's
+    template must be unique on the page, so use such a component once or leave the id out. Two
+    bound inputs that can be on the page together with the same written id are an error
+    (NWUI002); inputs in different branches of one `@if`/`else` or cases of one `@switch` can share
+    one. Without the property, the field's id is generated as before. See [Forms](docs/forms.md)
+    (#101).
+- Server-side rendering with hydration (preview), see [Server-side rendering](docs/ssr.md) (#135):
   - New package NwUi.Server: `ServerRenderer.RenderAsync` renders a root to HTML on the server,
     for `net10.0` (ASP.NET Core) and `net10.0-netwasm` (a wasi:http component). It waits for
     pending resource loads and returns the transferred state with the HTML.
@@ -73,74 +123,59 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Template: `dotnet new netwasm-ui-hosted --ssr` renders every page on the server and hydrates
     it, with the pages in the Shared project. `--server netwasm` creates a NetWasm wasi:http server
     instead of ASP.NET Core, with or without `--ssr`.
-- A generic component tag without type arguments infers them from its attributes, as C# infers a
-  generic method's: `<ItemSelect Items="@fruits" @bind-Selected="picked">` is an
-  `ItemSelect<Fruit>`. A `Prop<T>` given a signal or a template's own `@prop` infers `T` as the
-  value's type, as on a tag with explicit type arguments. The generated method sets the tag's
-  other attributes, events and slots in the same object initializer, so `required` and
-  `init`-only properties work as on an explicit tag, and C# errors on the generated call point at
-  the tag. Tags with explicit type arguments generate the same code as before. See
-  [Type inference](docs/templates.md#type-inference) (#107).
-- Templates: `@event Action<string> Pick;` declares an event. It emits a property `OnPick`, and a
-  parent sets it with `@onpick="…"` (any case). A public `On…` property of type `Action`,
-  `Action<…>` or `Func<…>` that the parent can set counts too, in a C# component or in `@code`.
-  A name that is a DOM event in any case (`Click`, `Select`, `Change`) is never a component event:
-  `@onclick` on a component tag stays a DOM listener, and `@event Action Click;` is an error (#105).
-- Warning `NWUI004` for `@onfoo` on a component of this project that declares no event `foo` when
-  `foo` isn't a DOM event either. `<WarningsAsErrors>` makes it an error (#105).
-- Templates: `@prop required string Title;` emits a C# `required` property, so a tag that leaves it
-  out fails with `CS9035`, reported at the tag in the `.nwui` file (#105).
-- `NWUI005` explains a capitalized tag that names no component, next to the C# error at the tag:
-  `<Div>` says to write `<div>` (`<LinearGradient>`: `<linearGradient>`), `<Navlink>` suggests
-  `<NavLink>`, and a misspelt `<Stpper>` suggests `<Stepper>`. It is reported only when the build
-  already fails because C# found no type for the tag, and never when any type or alias of that name
-  exists, so a missing `@using` is still reported by C# alone.
-- Model binding in code, part 1 (#84): `Model<T>` (a get/set pair, made implicitly from a
-  `Signal<T>` or a `Field<T>`, with `Map` to convert and `Modify` to add modifiers),
-  `ModelModifier<T>` (a value modifier such as trim or upper-case, written by the app, applied on
-  the way into the model and optionally on the way out),
-  `BindOptions` (`Event`, `Debounce`, `After`) and the `Binding` class with `Bind` (string, bool,
-  numbers, `DateTime`), `BindRadio` (a fixed value or a `Func<T>`) and `BindIn` (a checkbox in a
-  list). They are opt-in: they come into scope with `using static NetWasm.UI.Binding;`, and
-  `Html.Bind*` is unchanged. A debounced write is written once, and a change to the model from
-  elsewhere cancels a pending one. Apps that don't use them carry none of it (Counter's size is
-  unchanged). See [Forms](docs/forms.md).
-- Model binding in templates and for every form control, part 2 (#84), opt-in with
-  `<NetWasmUIModelBinding>true</NetWasmUIModelBinding>`. With it on, `@bind` binds any assignable
-  value (a property, a field, a list item) and not only a signal or form field, takes
-  `@bind:format`, `@bind:culture` and an async `@bind:after`, and picks a typed binder for the
-  element: `BindSelect`, `BindMultiple` (a `<select multiple>`), `BindText` (contenteditable, which
-  keeps line breaks), `BindFormatted`, `BindDate`, `BindTime`, `BindMonth`, `BindWeek`, typed
-  radio buttons and checkboxes bound to a list, with enums, `DateOnly` and `TimeOnly`. The same
-  binders are on `Binding` for code. `BindOptions.AfterAsync` runs after the write; when it fails
-  and no `ErrorBoundary` or `App.OnError` handles it, the error is written to the console.
-  `DomEvent.IsComposing` (IME composition) and `DomEvent.Values` (a `<select multiple>`'s
-  selection) are new, and so is `Op.SetSelectedValues`. Without the property, templates generate
-  the same code as before, and `Html.Bind*` and `TemplateRuntime.AttrStr` are unchanged.
-  The browser side is a new module, `binding.mjs` (`nwui.binding`), bundled only into apps that
-  use these binders or read `IsComposing`/`Values`. Pages that supply their own modules
-  (`NetWasmUIAddDomModule=false`, or one host per instance as in
-  [Embedding](docs/embedding.md)) must also pass `binding.mjs`
-  (`$(NetWasmUIBindingModulePath)`) once the app binds. Counter (Oz, Brotli), which doesn't bind:
-  `Counter.wasm` +2 B and `netwasm.page.mjs` +151 B, the hooks `dom.mjs` keeps for the module;
-  no change in the bytes allocated per event. Server rendering (NwUi.Server) writes a bound
-  select's selected options and a contenteditable element's lines, and hydration keeps a bound
-  select's value or selection (or the user's, if they changed it first). See [Forms](docs/forms.md).
-- With `NetWasmUIModelBinding` on, an `id` written on an input bound to a form field
-  (`<input id="email" @bind="Email" />`) becomes the field's id, so its label, error element and
-  `aria-describedby` use it. It replaces an id set on the field in `OnInit`. Inside `@foreach` the
-  field keeps the id it generates, so rows don't share one; an id written in a component's template
-  must be unique on the page, so use such a component once or leave the id out. Two bound inputs
-  that can be on the page together with the same written id are an error (NWUI002); inputs in
-  different branches of one `@if`/`else` or cases of one `@switch` can share one. Without the
-  property, the field's id is generated as before. See [Forms](docs/forms.md).
+- NwUi.Primitives:
+  - Compound `Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`,
+    `CommandSeparator`, `CommandEmpty`) and `CommandDialog`, a cmdk-style command menu (#96). The
+    focus stays in the input and the highlighted item is its `aria-activedescendant`. The built-in
+    filter is an ASCII case-insensitive contains on `Value` and `Keywords`; with
+    `ShouldFilter="false"` the caller filters. The shortcut that opens `CommandDialog` is up to the
+    app. See [Command](docs/headless-libraries.md#command).
+  - `MultiCombobox` picks several values from a filterable list and shows them as chips
+    (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`, `MultiComboboxChipRemove`,
+    `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`, `MultiComboboxEmpty`,
+    `MultiComboboxGroup`, `MultiComboboxGroupLabel`). `Values` (`Signal<IReadOnlyList<string>>`),
+    `DefaultValues` and `OnValuesChange`; picking toggles an option, keeps the list open and
+    empties the input; Backspace in an empty input removes the last value; the listbox has
+    `aria-multiselectable="true"`; with `Name`, one hidden input per value. A component of its
+    own, so `Combobox` pays nothing for it. Arrow keys between chips are not supported yet (#95).
+    See [MultiCombobox](docs/headless-libraries.md#multicombobox).
+  - `ComboboxGroup` and `ComboboxGroupLabel` show combobox options under a heading
+    (`role="group"` labelled by its label). A group is hidden while none of its options are built,
+    so a filter can leave the groups in place; the keys move across groups. A combobox without
+    groups pays nothing for them (#94).
+  - `FocusScope.ReturnFocus` (`Func<Element?>`) names the element to give focus back to when the
+    scope goes away, typically the button that opened it. Safari does not focus a clicked button,
+    so a scope opened by a click lost focus on close there. It wins over the element focused
+    before; when it is not set or returns null, focus goes back to that element as before (#79).
 
 ### Changed
 
-- Performance: `Computed.Value` and `Peek` are inlinable again: a cached read is about 3× faster.
-  Slot fallback regions changed in one update are checked with one batched host
-  call (`IDomContentQueries.HasContent(anchors, results)`) and one flush, instead of one of each per
-  region. `@bind` on a form field allocates less, and event payloads leave out empty strings.
+- **Breaking:** a slot with a context (`<template slot="Row" context="item">`) must be a property
+  whose type has a constructor taking `Func<T, Content[]>`, as `Slot<T>` does. The generated lambda
+  now declares its `Content[]` return type, so a custom property type whose constructor takes, for
+  example, `Func<T, IEnumerable<Content>>` no longer compiles (CS8934); make the property a
+  `Slot<T>` or add a `Func<T, Content[]>` constructor. Slots without a context are unchanged
+  (#114).
+- Templates: `@on…` on an element matches a standard DOM event in any case: `@onClick` and
+  `@onKeyDown` listen for `click` and `keydown` (before, `@onClick` listened for a `Click` event
+  the browser never fires). Any other name is a custom event and keeps its case (`@onMyEvent`
+  listens for `MyEvent`). The same event written in two cases on one element is a duplicate
+  handler (#54). The DOM events matched this way now also include `beforematch`, `command`,
+  `contextlost`, `contextrestored`, `cuechange`, `pointerrawupdate`, `scrollsnapchange`,
+  `scrollsnapchanging`, `securitypolicyviolation`, `selectstart` and `slotchange`, so
+  `@onCommand` listens for `command` (#105).
+- Templates: a whitespace-only `@if`, `else` or `@foreach` body (`{ }`) renders nothing; it
+  rendered a single space before (#103).
+- C# errors about a component's type (most often `CS0246` for a tag that names no component, such
+  as `<Div>`) are now reported at the tag in the `.nwui` file rather than in the generated
+  `.nwui.g.cs`. A closing tag that differs only in case (`<p>x</P>`) now says that tag names are
+  case-sensitive, and a closing tag for a void element (`</br>`, `</link>`) says it has none (#119).
+- A template element with a static `class` or `style` and `@attributes` no longer writes that value
+  again when the attributes add no class or style: it is already in the markup. With 1,000 such
+  components that is 2,000 fewer `SetAttribute` ops (one per static `class` and `style`). When the
+  attributes do add one, it is still written once, joined with the static value. Generated code
+  calls the new `TemplateRuntime.Splat` for this; `Html.Splat` in code still always writes its
+  `baseClass`/`baseStyle` (#128).
 - `Use` and `Inject` work in effects, reactive lambdas, event handlers, `OnMount`, timers and
   `EventChannel` handlers, where they threw. They resolve from the scope the code belongs to: an
   `EventChannel` handler from where it subscribed, not from the publisher, and a callback prop from
@@ -150,55 +185,62 @@ See [Compatibility and versioning](docs/compatibility.md).
   boundary instead of `App.OnError` (#106).
 - An `EventChannel` subscription made in an event handler is removed once that handler's component
   is gone (at the next message), instead of staying in the channel (#106).
-- samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
-  E2E test covers it again in the browser: the content renders under the target, its bindings and
-  handlers work, and it is removed with its owner (#80).
-- C# errors about a component's type (most often `CS0246` for a tag that names no component, such as
-  `<Div>`) are now reported at the tag in the `.nwui` file rather than in the generated `.nwui.g.cs`.
-  A closing tag that differs only in case (`<p>x</P>`) now says that tag names are case-sensitive,
-  and a closing tag for a void element (`</br>`, `</link>`) says it has none (#119).
-- A template element with a static `class` or `style` and `@attributes` no longer writes that value
-  again when the attributes add no class or style: it is already in the markup. With 1,000 such
-  components that is 2,000 fewer `SetAttribute` ops (one per static `class` and `style`). When the
-  attributes do add one, it is still written once, joined with the static value. Generated code
-  calls the new `TemplateRuntime.Splat` for this; `Html.Splat` in code still always writes its
-  `baseClass`/`baseStyle` (#128).
+- An exception thrown by an effect's cleanup (`OnCleanup` inside an effect) now goes to the error
+  boundary around where the effect was created, as exceptions from the effect's runs do, instead of
+  always going to `App.OnError`. When that boundary is going away with the effect, the exception
+  goes to the next boundary out. Cleanups registered while building still go to `App.OnError`
+  (#150).
+- Performance: `Computed.Value` and `Peek` are inlinable again: a cached read is about 3× faster.
+  Slot fallback regions changed in one update are checked with one batched host call
+  (`IDomContentQueries.HasContent(anchors, results)`) and one flush, instead of one of each per
+  region. `@bind` on a form field allocates less, and event payloads leave out empty strings
+  (#154).
 - CI guards performance (#129): unit tests assert the exact render ops and one scheduler flush per
   update for typical views, and budget the managed bytes allocated per signal write, effect run and
   event dispatch; the size budget also covers the raw size of the Counter sample, with 1 %
   headroom. See [Performance guards](CONTRIBUTING.md#performance-guards).
-- A slot with a context (`<template slot="Row" context="item">`) must be a property whose type has
-  a constructor taking `Func<T, Content[]>`, as `Slot<T>` does. The generated lambda now declares
-  its `Content[]` return type, so a custom property type whose constructor takes, for example,
-  `Func<T, IEnumerable<Content>>` no longer compiles (CS8934); make the property a `Slot<T>` or add
-  a `Func<T, Content[]>` constructor. Slots without a context are unchanged.
-- Templates: a whitespace-only `@if`, `else` or `@foreach` body (`{ }`) renders nothing; it rendered
-  a single space before.
-- `@on…` on an element also lower-cases `beforematch`, `command`, `contextlost`, `contextrestored`,
-  `cuechange`, `pointerrawupdate`, `scrollsnapchange`, `scrollsnapchanging`,
-  `securitypolicyviolation`, `selectstart` and `slotchange`, so `@onCommand` listens for `command`
-  (#105).
-- An exception thrown by an effect's cleanup (`OnCleanup` inside an effect) now goes to the error
-  boundary around where the effect was created, as exceptions from the effect's runs do, instead of
-  always going to `App.OnError`. When that boundary is going away with the effect, the exception goes to
-  the next boundary out. Cleanups registered while building still go to `App.OnError`.
+- samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
+  E2E test covers it again in the browser: the content renders under the target, its bindings and
+  handlers work, and it is removed with its owner (#80).
 
 ### Fixed
 
 - A `Selector` over a `Computed` no longer reads the computed while its change is still being
-  passed on, so effects on the same computed that were told after the selector re-run as they should
-  (they could keep a stale value, depending on the order they were created in). The selector now
-  reads its source in the flush, before the next effect runs, or when `Is` or a `Computed` is read
-  first. Several
-  writes in one batch now re-run only the readers of the key before and the key after the batch, and
-  none if the value ends up where it started. NwUi.Primitives: `Command` drops the effect and signal
-  it used to work around this (#140).
+  passed on, so effects on the same computed that were told after the selector re-run as they
+  should (they could keep a stale value, depending on the order they were created in). The
+  selector now reads its source in the flush, before the next effect runs, or when `Is` or a
+  `Computed` is read first. Several writes in one batch now re-run only the readers of the key
+  before and the key after the batch, and none if the value ends up where it started.
+  NwUi.Primitives: `Command` drops the effect and signal it used to work around this (#140).
 - An `OnMount` cycle (a callback whose writes mount something whose callback undoes them, and so on)
   now throws `InvalidOperationException("OnMount cycle detected.")` instead of overflowing the stack.
   Callbacks queued by a callback's writes now run in the same loop, in the same order as before, not
   in a nested flush. As a result, an explicit `Scheduler.Flush()` inside an `OnMount` callback no
   longer runs the callbacks queued after it; they run once the callback returns. If `App.OnError`
   rethrows, the remaining callbacks still run and the first error is rethrown after them (#112).
+- Nested slots compiled in exponential time: the C# compiler bound each generated slot lambda
+  against both the `Content[]` and the `Content` constructor of `Slot` and `Slot<T>`, so a slot
+  nested 20 deep took about 30 s to build. The generated code now picks the `Content[]`
+  constructor itself, so compile time grows linearly with nesting. Generated code changes, but
+  it calls the same constructors as before (#114).
+- A template nested about 1,100 levels deep overflowed the stack and took the compiler down. The
+  generator now limits nesting and reports `NWUI002` at the element or block that goes over, with
+  "split it into components":
+  - `@if`/`else`/`@foreach`/`@switch` blocks, components and `<template>` (slots included) may nest
+    64 levels deep: `Blocks and components are nested more than 64 levels deep (counting @if,
+    @foreach, @switch, components and <template>); split it into components.` Deeper nesting
+    already failed in the C# compiler (CS8078, or a stack overflow from about 170 `@if` blocks).
+  - Everything, plain HTML and SVG elements included, may nest 256 levels deep: `Markup is nested
+    more than 256 levels deep; split it into components.` Pasted HTML and exported SVG with deeply
+    nested `<div>` or `<g>` count only towards this limit.
+  - On a build host whose compiler thread has too small a stack even for that, the error is
+    `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
+- `@prop bool Dense;` without a default emitted `{ get; set; };`, which fails with `CS1597` (#105).
+- Startup preloading now also preloads `<App>.wasm.type-symbols`. The runtime fetches it at
+  startup, but it was missing from the hints, so its request started only after the module chain
+  had loaded and the app waited one more round-trip for it. Served over HTTP/1.1, the Counter
+  sample now renders 13–16% sooner on broadband and 4G; over HTTP/2 the Wasm download usually hid
+  the extra request (#146).
 - NwUi.Primitives: a `Select` or `Combobox` with `Name` goes back to the value it started with
   (`DefaultValue`, or the bound `Value` signal's value when it was built) when its form is reset,
   and reports the change through `OnValueChange`. The trigger, the combobox text and the submitted
@@ -218,28 +260,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Portal` stays `popover="manual"` and does not close it), and a tooltip closes on Escape
   only when it has a `TooltipContent`. A `Combobox` inside a `Popover` still closes the popover on
   the same Escape ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
-- Nested slots compiled in exponential time: the C# compiler bound each generated slot lambda
-  against both the `Content[]` and the `Content` constructor of `Slot` and `Slot<T>`, so a slot
-  nested 20 deep took about 30 s to build. The generated code now picks the `Content[]`
-  constructor itself, so compile time grows linearly with nesting. Generated code changes, but
-  it calls the same constructors as before (#114).
-- A template nested about 1,100 levels deep overflowed the stack and took the compiler down. The
-  generator now limits nesting and reports `NWUI002` at the element or block that goes over, with
-  "split it into components":
-  - `@if`/`else`/`@foreach`/`@switch` blocks, components and `<template>` (slots included) may nest
-    64 levels deep: `Blocks and components are nested more than 64 levels deep (counting @if,
-    @foreach, @switch, components and <template>); split it into components.` Deeper nesting already failed in the C#
-    compiler (CS8078, or a stack overflow from about 170 `@if` blocks).
-  - Everything, plain HTML and SVG elements included, may nest 256 levels deep: `Markup is nested
-    more than 256 levels deep; split it into components.` Pasted HTML and exported SVG with deeply
-    nested `<div>` or `<g>` count only towards this limit.
-  - On a build host whose compiler thread has too small a stack even for that, the error is
-    `Markup is nested too deeply to compile on this build host; split it into components.` (#113)
-- `@prop bool Dense;` without a default emitted `{ get; set; };`, which fails with `CS1597` (#105).
-- Startup preloading now also preloads `<App>.wasm.type-symbols`. The runtime fetches it at startup, but
-  it was missing from the hints, so its request started only after the module chain had loaded and the
-  app waited one more round-trip for it. Served over HTTP/1.1, the Counter sample now renders 13–16%
-  sooner on broadband and 4G; over HTTP/2 the Wasm download usually hid the extra request.
 
 ## [0.20.0] - 2026-12-07
 

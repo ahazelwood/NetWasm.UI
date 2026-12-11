@@ -15,8 +15,8 @@ page shows how to give an agent the current docs. Use one source or combine them
 
 `dotnet new netwasm-ui`, `netwasm-ui-hosted` and `netwasm-ui-lib` create an `AGENTS.md` in the
 project root. GitHub Copilot, Codex, Cursor and other agents that read `AGENTS.md` pick it up
-without any setup. It lists the rules agents most often get wrong (`Build` runs once, only `@if`
-and `@foreach` in templates, `@prop` for inputs that change, no reflection), the commands for the
+without any setup. It lists the rules agents most often get wrong (`Build` runs once, only `@if`,
+`@switch` and `@foreach` in templates, `@prop` for inputs that change, no reflection), the commands for the
 project, and links to `llms-full.txt` and the skill.
 
 Edit it like any other project file: add your own conventions below the NetWasm.UI rules. For

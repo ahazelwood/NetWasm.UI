@@ -7,7 +7,7 @@ Key facts for code generation:
 - Packages are `NwUi.*` on NuGet (`NwUi.Browser` for an app, `NwUi.Templates` for `dotnet new netwasm-ui`); namespaces are `NetWasm.UI.*`. Apps target `net10.0-netwasm` with the NetWasm SDK pinned in `global.json`.
 - `Build()` and template markup run once. Only reads inside lambdas (`Text(() => …)`, `When`, `Each`, `@expr`) update.
 - There is no reflection: use source-generated `System.Text.Json`, and libraries that do not rely on reflection.
-- `.nwui` control flow is only `@if` and `@foreach`; each template, branch and loop body has exactly one root node.
+- `.nwui` control flow is only `@if`, `@switch` and `@foreach`; each template, branch and loop body has exactly one root node.
 - The complete documentation in one file: [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt). An agent skill: [skills/netwasm-ui/SKILL.md](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/skills/netwasm-ui/SKILL.md).
 
 ## Docs
@@ -32,6 +32,7 @@ Key facts for code generation:
 - [Web Workers](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/workers.md): C# services in Web Workers with `NwUi.Workers`
 - [Libraries and packages](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/libraries.md): which NuGet packages work, size
 - [Embedding](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/embedding.md): several apps on one page
+- [Server-side rendering](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/ssr.md): rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration (preview)
 - [Publishing and size](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/deployment.md): release builds, hosting, ASP.NET Core, prerendering, keeping the Wasm small
 - [Security](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/security.md): Content Security Policy, Trusted Types, XSS
 - [AI coding assistants](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/ai-assistants.md): `AGENTS.md`, the agent skill, Context7, `llms.txt`
