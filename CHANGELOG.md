@@ -30,6 +30,24 @@ See [Compatibility and versioning](docs/compatibility.md).
   for an `int`, `"256"` for a `byte`) is a build error on the template line. Without the property,
   a literal value is a string, as before. See [Templates](docs/templates.md) (#100).
 
+### Changed
+
+- A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
+  delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
+  directly, and the row's event handlers get a scope on its first event, disposed with the row.
+  Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
+  allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
+  subscriptions a row's handler starts work as before. A new allocation guard covers it.
+
+### Fixed
+
+- A document or window listener or a resize observation (`OnDocument`, `OnWindow`, `OnResize`) added
+  from an event handler is now removed when that handler's component, or `@foreach` row, goes, even
+  when the handler hides the `@if` branch its own element is in; one added from `OnMount` is removed
+  with the component or branch that called it. One added in `OnMount` stayed after its component was
+  gone, although the docs said it was removed with it, and one added from an event handler had to be
+  disposed by hand. Disposing it sooner still removes it at once.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added
@@ -232,12 +250,6 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
   E2E test covers it again in the browser: the content renders under the target, its bindings and
   handlers work, and it is removed with its owner (#80).
-- A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
-  delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
-  directly, and the row's event handlers get a scope on its first event, disposed with the row.
-  Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
-  allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
-  subscriptions a row's handler starts work as before. A new allocation guard covers it.
 
 ### Fixed
 
@@ -246,12 +258,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Model<TValue>`) no longer fails with `CS0411`. A plain value, a signal or a form field is passed
   as a `Model<T>` and `TValue` is inferred from its type, as with the type argument written on the
   tag. Output with model binding off is unchanged (follow-up to #92).
-- A document or window listener or a resize observation (`OnDocument`, `OnWindow`, `OnResize`) added
-  from an event handler is now removed when that handler's component, or `@foreach` row, goes, even
-  when the handler hides the `@if` branch its own element is in; one added from `OnMount` is removed
-  with the component or branch that called it. One added in `OnMount` stayed after its component was
-  gone, although the docs said it was removed with it, and one added from an event handler had to be
-  disposed by hand. Disposing it sooner still removes it at once.
 - NwUi.Server: a `NetWasmUIClientProject` WASI server whose solution has a build dependency on the
   client (as the hosted template's `--server netwasm` solution does) no longer fails with
   `NWSDK021` on NetWasm.Sdk 0.16.1, which collects the client's JavaScript modules (`nwui.dom`,
