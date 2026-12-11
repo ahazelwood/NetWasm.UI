@@ -258,9 +258,10 @@ internal sealed class KeyedList : IDisposable
             Tracker.CurrentOwner = owner;
             try
             {
+                // A template row keeps its item itself (the list passes none for them), and takes a new one in place.
                 var row = (RowNode)render(index);
                 Show.Enter(row, AnimateExit);
-                return new Entry(row, row.Row, item?.Invoke(index));
+                return new Entry(row, row.Row, null);
             }
             finally
             {

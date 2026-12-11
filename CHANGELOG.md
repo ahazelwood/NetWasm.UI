@@ -82,6 +82,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   lost them at once. Once that branch is gone, they run in the component, for `Use`, `Inject` and
   error boundaries. One started from `OnMount` goes with the component or branch that called it. A
   debounced `@bind` write still waiting when its input goes away is still not made.
+- VS Code extension: `@switch` (with its `case`/`default` labels), `@event` and `@attributes` are
+  highlighted; they were shown as a plain `@expression` or as text.
 
 ## [0.21.0] - 2026-12-11
 

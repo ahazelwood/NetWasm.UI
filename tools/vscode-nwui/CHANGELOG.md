@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Highlight `@switch`: its header, and `case`/`default` labels with their C# patterns and `when`
+  clauses, `break;` and the block's closing brace. In a one-line `@switch`, the first label and any
+  `@case`/`@default` are highlighted; later labels in the middle of a line of text stay text.
+- Highlight `@event Type Name;`, the `@attributes` directive attribute, and the `{` that opens
+  `@render(...)` fallback content.
+
 ## 0.21.0
 
 - Version aligned with NwUi 0.21.0; no grammar changes.
