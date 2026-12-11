@@ -25,9 +25,19 @@ public class Effect : Computation
 
     /// <summary>For built-in bindings that override <see cref="Execute"/> instead of wrapping a closure. Call <see cref="Run"/> last in the constructor.</summary>
     private protected Effect()
+        : this(register: true)
+    {
+    }
+
+    /// <summary>As <see cref="Effect()"/>; without <paramref name="register"/> the effect sees the current owner (for
+    /// context, errors and regions) but is not disposed by it: whoever created it disposes it.</summary>
+    private protected Effect(bool register)
     {
         owner = Tracker.CurrentOwner;
-        owner?.Register(this);
+        if (register)
+        {
+            owner?.Register(this);
+        }
     }
 
     private protected virtual void Execute() => action!();

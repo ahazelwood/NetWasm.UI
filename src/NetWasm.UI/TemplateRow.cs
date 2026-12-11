@@ -29,7 +29,14 @@ public sealed class TemplateRow : Effect
     private TemplateInstance? instance;
     private RowNode? root;
 
+    // The scope a standalone row's event handlers run in (see RowBindings.Standalone). A handler's timers and channel
+    // subscriptions belong to the scope it runs in, and its document listeners to the row's scope (see
+    // Scope.LifetimeOwner): all must go with the row, not with its list. Made on the row's
+    // first event, so a row nobody interacts with never allocates it.
+    private Scope? handlerScope;
+
     internal TemplateRow(RowBindings bindings, object? item, int first)
+        : base(register: !bindings.Standalone)
     {
         this.bindings = bindings;
         this.first = first;
@@ -70,15 +77,16 @@ public sealed class TemplateRow : Effect
     // As Renderer.Invoke does for a listener: inside a batch, and errors go to the nearest ErrorBoundary.
     internal void Handle(int slot, DomEvent e) => Scheduler.Batch(() =>
     {
+        var owner = bindings.Standalone ? handlerScope ??= Scope.ForRow(Owner) : Owner;
         var previous = Tracker.HandlerOwner;
-        Tracker.HandlerOwner = Owner;
+        Tracker.HandlerOwner = owner;
         try
         {
             bindings.Handle(this, slot, e);
         }
         catch (Exception ex)
         {
-            ErrorHandling.Report(ex, Owner);
+            ErrorHandling.Report(ex, owner);
         }
         finally
         {
@@ -156,6 +164,7 @@ public sealed class TemplateRow : Effect
             }
 
             Renderer.ReleaseBlock(first, bindings.Template.HoleCount);
+            handlerScope?.Dispose();
         }
 
         base.Dispose();
@@ -180,6 +189,12 @@ internal abstract class RowBindings
 
     internal abstract bool HasEvents { get; }
 
+    /// <summary>
+    /// Whether a row is nothing but its bindings and template listeners: it owns nothing else, so its list disposes
+    /// the row itself instead of giving it a scope of its own.
+    /// </summary>
+    internal abstract bool Standalone { get; }
+
     internal abstract void Bind(TemplateRow row);
 
     internal abstract void Handle(TemplateRow row, int slot, DomEvent e);
@@ -201,6 +216,8 @@ internal sealed class RowBindings<T> : RowBindings
     }
 
     internal override bool HasEvents => events is not null;
+
+    internal override bool Standalone => setup is null;
 
     internal override void Handle(TemplateRow row, int slot, DomEvent e) => events!(row, (T)row.Item!, slot, e);
 

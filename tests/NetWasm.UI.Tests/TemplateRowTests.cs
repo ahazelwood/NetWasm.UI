@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
+using NetWasm.UI.Testing;
 using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
@@ -358,5 +359,350 @@ public class TemplateRowTests : RendererTest
         App.Mount(new Host(() => Ul(TemplateRuntime.Rows<int>(() => (IReadOnlySignal<IReadOnlyList<int>>)values, template, 0, null, null))), "#app");
         Assert.Throws<InvalidOperationException>(() => template.Listen(1, "input"));
         Assert.Equal((byte)ListenerFlags.PreventDefault, Dom.Query("a")!.RowListeners.Single().Flags);
+    }
+
+    // A row without setup content is nothing but its bindings and template listeners, so it has no scope of its own:
+    // the list disposes the row itself. These check that such a row still runs in the list's owner (context and
+    // errors) and stops when it goes, the same as a row with setup content, which keeps a scope.
+
+    private static readonly Context<string> Theme = new("Theme", "light");
+
+    private static Node Fallback(BoundaryError e) => P("Error: " + e.Message);
+
+    private readonly List<int> runs = new();
+
+    private Node LabelRows(Action<TemplateRow, Item>? setup = null, Action<TemplateRow, Item>? also = null, bool animateExit = false)
+    {
+        var rows = TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id,
+            new Template("<li><!--$--> <a $><!--$--></a></li>"), 3, setup,
+            (row, item) =>
+            {
+                runs.Add(item.Id);
+                row.Attr(0, 0, "class", selected.Value == item.Id ? "on" : null);
+                row.Text(1, 1, item.Id);
+                row.Text(2, 3, item.Label);
+                also?.Invoke(row, item);
+            });
+        return Ul(animateExit ? rows.AnimateExit() : rows);
+    }
+
+    // Changes every item's label and the signal all rows read, and returns the rows that ran again (each once).
+    private List<int> Poke(params Item[] all)
+    {
+        runs.Clear();
+        foreach (var item in all)
+        {
+            item.Label.Value += "!";
+        }
+
+        selected.Value++;
+        return runs.Distinct().Order().ToList();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_row_that_leaves_the_list_stops_running(bool withSetup, bool animateExit)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        var three = new Item(3, "three");
+        var four = new Item(4, "four");
+        var five = new Item(5, "five");
+        items.Value = [one, two, three];
+        App.Mount(new Host(() => LabelRows(withSetup ? (_, _) => { } : null, animateExit: animateExit)), "#app");
+
+        // One row removed: the others go on.
+        items.Value = [one, three];
+        Assert.Equal([1, 3], Poke(one, two, three));
+
+        // All rows replaced by new keys.
+        items.Value = [four];
+        Assert.Equal([4], Poke(one, two, three, four));
+
+        // The list cleared.
+        items.Value = [];
+        Assert.Empty(Poke(one, two, three, four));
+
+        items.Value = [five];
+        Assert.Equal([5], Poke(one, two, three, four, five));
+        Assert.Equal(animateExit ? "<ul><li data-state=\"open\">5 <a>five!</a></li><!----></ul>" : "<ul><li>5 <a>five!</a></li><!----></ul>", Dom.Html);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void The_rows_of_a_list_that_goes_away_stop_running(bool withSetup, bool animateExit)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        items.Value = [one, two];
+        var show = new Signal<bool>(true);
+        App.Mount(new Host(() => Div(When(() => show.Value, () => LabelRows(withSetup ? (_, _) => { } : null, animateExit: animateExit)))), "#app");
+        Assert.Equal([1, 2], Poke(one, two));
+
+        show.Value = false;
+
+        Assert.Empty(Poke(one, two));
+        Assert.Equal("<div><!----></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_row_reads_context_provided_around_its_list_when_it_runs_again()
+    {
+        var one = new Item(1, "one");
+        items.Value = [one];
+        var seen = new List<string>();
+        App.Mount(new Host(() =>
+        {
+            Theme.Provide("dark");
+            return LabelRows(also: (_, _) => seen.Add(Theme.Use()));
+        }), "#app");
+
+        one.Label.Value = "uno";
+
+        Assert.Equal(["dark", "dark"], seen);
+    }
+
+    [Fact]
+    public void An_exception_from_a_row_goes_to_the_boundary_around_its_list()
+    {
+        var one = new Item(1, "one");
+        items.Value = [one, new Item(2, "two")];
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        App.Mount(new Host(() => Div(ErrorBoundary(() => LabelRows(also: (_, item) =>
+        {
+            if (item.Label.Value == "bad")
+            {
+                throw new InvalidOperationException("bad row");
+            }
+        }), Fallback))), "#app");
+
+        one.Label.Value = "bad";
+
+        Assert.Null(global);
+        Assert.Equal("<div><p>Error: bad row</p><!----></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_row_with_setup_content_runs_its_cleanups_when_it_goes()
+    {
+        var gone = new List<int>();
+        items.Value = [new Item(1, "one"), new Item(2, "two"), new Item(3, "three")];
+        var show = new Signal<bool>(true);
+        App.Mount(new Host(() => Div(When(() => show.Value,
+            () => LabelRows((_, item) => OnCleanup(() => gone.Add(item.Id)))))), "#app");
+
+        items.Value = [items.Value[0], items.Value[2]];
+        Assert.Equal([2], gone);
+
+        show.Value = false;
+        gone.Sort();
+        Assert.Equal([1, 2, 3], gone);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_with_animated_exit_are_marked_open_and_leave_one_by_one(bool withSetup)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        var three = new Item(3, "three");
+        items.Value = [one, two, three];
+        App.Mount(new Host(() => LabelRows(withSetup ? (_, _) => { } : null, animateExit: true)), "#app");
+        Assert.Equal(3, Dom.Html.Split("data-state=\"open\"").Length - 1);
+
+        Dom.Log.Clear();
+        items.Value = [two];
+        Assert.Equal(2, Dom.Log.Count(l => l.Op == "RemoveAnimated"));
+
+        Dom.Log.Clear();
+        items.Value = [];
+        Assert.Single(Dom.Log, l => l.Op == "RemoveAnimated");
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "Remove" or "RemoveRange");
+        Assert.Equal("<ul><!----></ul>", Dom.Html);
+    }
+
+    // What a row's event handler starts (a timer, a channel subscription, a window listener) belongs to the row and goes
+    // with it, with or without setup content. A row without setup content gets the scope its handlers run in on its
+    // first event, so rows nobody interacts with never allocate one.
+
+    private readonly FakeClock clock = new();
+
+    public override void Dispose()
+    {
+        Timers.Reset();
+        base.Dispose();
+    }
+
+    private void MountClickRows(bool withSetup, Action<Item> click, string? theme = null, bool boundary = false)
+    {
+        App.Mount(new Host(() =>
+        {
+            if (theme is not null)
+            {
+                Theme.Provide(theme);
+            }
+
+            Node List() => Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id,
+                RowTemplate(), 3,
+                withSetup ? (_, _) => { } : null,
+                (row, item) => row.Text(2, 3, item.Label),
+                (_, item, _, _) => click(item)));
+            return boundary ? Div(ErrorBoundary(() => List(), Fallback)) : List();
+        }), "#app");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_timer_a_row_handler_started_does_not_fire_once_the_row_is_gone(bool withSetup)
+    {
+        Timers.Schedule = clock.Schedule;
+        var fired = new List<string>();
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item => After(100, () => fired.Add("after " + item.Id)));
+        Fire(Link(0), "click");
+        Fire(Link(1), "click");
+
+        items.Value = [two];
+        clock.Advance(350);
+
+        Assert.Equal(["after 2"], fired);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_channel_subscription_a_row_handler_made_goes_with_the_row(bool withSetup)
+    {
+        var channel = new EventChannel<int>();
+        var got = new List<string>();
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item => channel.Subscribe(m => got.Add(item.Id + ":" + m)));
+        Fire(Link(0), "click");
+        Fire(Link(1), "click");
+        channel.Publish(1);
+
+        items.Value = [two];
+        channel.Publish(2);
+
+        Assert.Equal(["1:1", "2:1", "2:2"], got);
+        Assert.True(channel.HasSubscribers);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_window_listener_a_row_handler_added_goes_with_the_row(bool withSetup)
+    {
+        var got = new List<int>();
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item => OnWindow("keydown", _ => got.Add(item.Id)));
+        Fire(Link(0), "click");
+        Fire(Link(1), "click");
+        Assert.Equal(2, Dom.GlobalListeners.Count);
+
+        items.Value = [two];
+        foreach (var handlerId in Dom.GlobalListeners.Keys.ToArray())
+        {
+            Renderer.Dispatch(handlerId, new DomEvent("keydown", key: "x").Encode());
+        }
+
+        Assert.Single(Dom.GlobalListeners);
+        Assert.Equal([2], got);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_window_listener_a_row_handler_adds_while_removing_its_own_row_goes_with_the_row(bool withSetup)
+    {
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item =>
+        {
+            items.Value = [two];
+            OnWindow("keydown", _ => { });
+        });
+
+        Fire(Link(0), "click");
+        Assert.Empty(Dom.GlobalListeners);
+
+        // The row that stays keeps the one its handler adds.
+        Fire(Link(0), "click");
+        Assert.Single(Dom.GlobalListeners);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void A_window_listener_a_row_handler_adds_runs_in_the_row_and_stays_while_the_row_does(bool withSetup, int afterNewItem)
+    {
+        var got = new List<string>();
+        var one = new Item(1, "one");
+        items.Value = [one];
+        MountClickRows(withSetup, item =>
+        {
+            item.Label.Value = "edited";
+            OnWindow("keydown", _ => got.Add(Theme.Use() + " " + item.Label.Peek()));
+        }, theme: "dark");
+        Fire(Link(0), "click");
+
+        foreach (var handlerId in Dom.GlobalListeners.Keys.ToArray())
+        {
+            Renderer.Dispatch(handlerId, new DomEvent("keydown", key: "x").Encode());
+        }
+
+        Assert.Equal(["dark edited"], got);
+        Assert.Contains("edited", Dom.Html);
+
+        // Another item for the same key: a row of bindings only is kept and takes it, so its listener stays; a row with
+        // setup content is built again, and what its old scope owned goes.
+        items.Value = [new Item(1, "uno")];
+        Assert.Equal(afterNewItem, Dom.GlobalListeners.Count);
+
+        items.Value = [];
+        Assert.Empty(Dom.GlobalListeners);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_row_handler_reads_context_provided_around_its_list(bool withSetup)
+    {
+        var seen = new List<string>();
+        items.Value = [new Item(1, "one")];
+        MountClickRows(withSetup, _ => seen.Add(Theme.Use()), theme: "dark");
+
+        Fire(Link(0), "click");
+        Fire(Link(0), "click");
+
+        Assert.Equal(["dark", "dark"], seen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_exception_from_a_row_handler_goes_to_the_boundary_around_its_list(bool withSetup)
+    {
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        items.Value = [new Item(1, "one")];
+        MountClickRows(withSetup, _ => throw new InvalidOperationException("bad click"), boundary: true);
+
+        Fire(Link(0), "click");
+
+        Assert.Null(global);
+        Assert.Equal("<div><p>Error: bad click</p><!----></div>", Dom.Html);
     }
 }

@@ -52,6 +52,30 @@ See [Compatibility and versioning](docs/compatibility.md).
   `RouteParams.Query` `a=1`, so a change of the fragment alone could rebuild the page, and a prefix
   route passed `?a=1` on to its nested `Routes`. The query now ends at the first `#`.
 
+### Changed
+
+- A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
+  delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
+  directly, and the row's event handlers get a scope on its first event, disposed with the row.
+  Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
+  allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
+  subscriptions a row's handler starts work as before. A new allocation guard covers it.
+
+### Fixed
+
+- A document or window listener or a resize observation (`OnDocument`, `OnWindow`, `OnResize`) added
+  from an event handler is now removed when that handler's component, or `@foreach` row, goes, even
+  when the handler hides the `@if` branch its own element is in; one added from `OnMount` is removed
+  with the component or branch that called it. One added in `OnMount` stayed after its component was
+  gone, although the docs said it was removed with it, and one added from an event handler had to be
+  disposed by hand. Disposing it sooner still removes it at once.
+- A timer (`After`) or channel subscription (`EventChannel.Subscribe`) started from an event handler
+  is now skipped or ended when that handler's component, or `@foreach` row, goes, as the docs said,
+  rather than with the `@if` branch the handler's element is in: a handler that hid its own branch
+  lost them at once. Once that branch is gone, they run in the component, for `Use`, `Inject` and
+  error boundaries. One started from `OnMount` goes with the component or branch that called it. A
+  debounced `@bind` write still waiting when its input goes away is still not made.
+
 ## [0.21.0] - 2026-12-11
 
 ### Added

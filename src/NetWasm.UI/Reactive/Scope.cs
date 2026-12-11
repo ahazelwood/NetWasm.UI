@@ -19,6 +19,9 @@ public sealed class Scope : IDisposable
     private Dictionary<object, object?>? contexts;
     private bool disposed;
 
+    // A component's or list row's scope: see LifetimeOwner.
+    private bool ownsHandlerWork;
+
     /// <summary>Creates a scope owned by the current owner, if any.</summary>
     public Scope()
         : this(Tracker.CurrentOwner)
@@ -46,6 +49,71 @@ public sealed class Scope : IDisposable
     /// its lifetime; used for list items, which come and go long before their parent is disposed.
     /// </summary>
     internal static Scope Detached(Scope? parent) => new(parent, register: false);
+
+    /// <summary>A detached scope for one list row (see <see cref="Detached"/> and <see cref="LifetimeOwner"/>).</summary>
+    internal static Scope ForRow(Scope? list)
+    {
+        var scope = new Scope(list, register: false);
+        scope.ownsHandlerWork = true;
+        return scope;
+    }
+
+    /// <summary>
+    /// Marks the scope as a component's (list rows' are made by <see cref="ForRow"/>), as opposed to the scope of a
+    /// branch inside one (<c>When</c>, <c>Show</c>, <c>Dynamic</c>, an error boundary, a route, a provider): see
+    /// <see cref="LifetimeOwner"/>.
+    /// </summary>
+    internal void OwnHandlerWork() => ownsHandlerWork = true;
+
+    /// <summary>
+    /// The scope that owns what an event handler or <c>OnMount</c> running in this scope adds with a lifetime of its
+    /// own (a document listener): the nearest component's or list row's scope, from this one up, or else the topmost.
+    /// Not the branch the handler's element was built in: a handler that hides its own branch (an "Edit" button that
+    /// shows an editor and listens for a click outside it) must not lose what it adds when the branch goes.
+    /// </summary>
+    internal Scope LifetimeOwner
+    {
+        get
+        {
+            var s = this;
+            while (!s.ownsHandlerWork && s.Parent is { } parent)
+            {
+                s = parent;
+            }
+
+            return s;
+        }
+    }
+
+    /// <summary>
+    /// What ends work that the running code starts and no build or effect run owns (a timer, a channel subscription, a
+    /// document listener): from an event handler, or a timer or channel callback, the component or list row of its
+    /// scope (<see cref="LifetimeOwner"/>), so the work outlives a branch the handler hides; from <c>OnMount</c>, the
+    /// scope that called it, as when building. Null outside all of these. Callers check for a build or effect first.
+    /// </summary>
+    internal static Scope? HandlerLifetime
+    {
+        get
+        {
+            var handler = Tracker.HandlerOwner;
+            return handler is null || Lifecycle.Mounting == handler ? handler : handler.LifetimeOwner;
+        }
+    }
+
+    /// <summary>This scope, or its nearest ancestor that is not disposed (null if none).</summary>
+    internal Scope? Live
+    {
+        get
+        {
+            var s = this;
+            while (s is { disposed: true })
+            {
+                s = s.Parent;
+            }
+
+            return s;
+        }
+    }
 
     internal static Scope? Current => Tracker.CurrentOwner;
 
@@ -111,6 +179,59 @@ public sealed class Scope : IDisposable
         }
 
         ownedCount++;
+    }
+
+    /// <summary>
+    /// Takes <paramref name="disposable"/> out of what the scope disposes, for something disposed before its scope
+    /// (a global listener added in an event handler and removed again). Does nothing while the scope is being disposed.
+    /// </summary>
+    internal void Unregister(IDisposable disposable)
+    {
+        if (disposed || ownedCount == 0)
+        {
+            return;
+        }
+
+        // Index 0 is first; index i (from 1) is owned[i - 1].
+        var index = -1;
+        for (var i = ownedCount - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(i == 0 ? first : owned![i - 1], disposable))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            return;
+        }
+
+        // Shift the later ones down, keeping registration order.
+        for (var i = index; i < ownedCount - 1; i++)
+        {
+            var next = owned![i];
+            if (i == 0)
+            {
+                first = next;
+            }
+            else
+            {
+                owned[i - 1] = next;
+            }
+        }
+
+        // Clear the slot the last one left, so the scope does not keep it alive.
+        ownedCount--;
+        if (ownedCount == 0)
+        {
+            first = null;
+        }
+        else
+        {
+            owned![ownedCount - 1] = null!;
+        }
     }
 
     internal void SetContext(object key, object? value) => (contexts ??= new Dictionary<object, object?>())[key] = value;

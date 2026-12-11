@@ -34,6 +34,7 @@ public abstract class Component : IContent, IDisposable
         }
 
         scope = new Scope();
+        scope.OwnHandlerWork();
         root = scope.Run(() => Tracker.Untracked(Build));
         return root;
     }

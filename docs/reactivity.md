@@ -229,7 +229,9 @@ Inject<ChatEvents>().Received.Subscribe(m => toast.Value = m.Text);
   handler that subscribed): `Use` and `Inject` resolve from the subscriber, never from the publisher.
   A subscription made outside any scope, in a service, sees no context.
 - Called while building, the subscription ends with the component, `When` branch or `Each` row;
-  inside an `Effect`, before its next run; in an event handler, when that handler's component goes.
+  inside an `Effect`, before its next run; in an event handler, when that handler's component (or
+  `Each` row) goes, even if the handler hid the `When` branch its element is in; in `OnMount`, with
+  what called it.
   Elsewhere, such as in a service, dispose the `IDisposable` that `Subscribe` returns.
 - A handler that unsubscribes during a `Publish` is skipped; one that subscribes gets the next
   message. A `Publish` inside a handler runs its handlers right away.
@@ -298,7 +300,9 @@ var trigger = Button("Help",
 - Started while building or inside an `Effect`, it is cancelled when the component or branch is
   torn down, or before the effect runs again.
 - Started from an event handler or another timer callback, it is skipped if that handler's
-  component has been removed by the time it is due. Dispose it yourself to cancel it earlier.
+  component (or `Each` row) has been removed by the time it is due. A handler that hides its own
+  `When` branch still gets its timer, which then runs in the component. Started from `OnMount`, it
+  is skipped if what called `OnMount` is gone. Dispose it yourself to cancel it earlier.
 - Unlike `SetInterval`, it also works outside a component (it then belongs to nothing).
 - Both run on the browser's `setTimeout` (through `Task.Delay`). In
   [`TestRenderer`](testing.md) they run on a fake clock that `AdvanceTime(ms)` moves.
