@@ -306,6 +306,23 @@ public sealed class PerformanceGuardTests : RendererTest
         AssertBudget(bytes, budget: 3528, "click on a keyed template row that moves the selection");
     }
 
+    [Fact]
+    public void Allocations_per_template_row_created_and_removed()
+    {
+        // Rows as the generator emits them for an @foreach whose rows are only bindings (no setup content).
+        var template = new Template("<li><!--$--></li>");
+        var lists = new[] { Entries(0, 10), Entries(10, 10) };
+        var items = new Signal<IReadOnlyList<RowEvents.Entry>>(lists[0]);
+        App.Mount(new Lambda(() => Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<RowEvents.Entry>>)items,
+            entry => entry.Id, template, 1, null, (row, entry) => row.Text(0, 1, entry.Name)))), "#app");
+        Renderer.Initialize(new NullDomHost());
+
+        // Each call replaces the ten rows with ten of other keys: ten rows created and ten removed.
+        var bytes = BytesPerIteration(i => items.Value = lists[(i + 1) & 1]) / 10;
+
+        AssertBudget(bytes, budget: 269, "template row created and removed");
+    }
+
     // ---- helpers ----
     private const int Warmup = 1_000;
     private const int Iterations = 10_000;

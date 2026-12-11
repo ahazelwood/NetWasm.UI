@@ -30,6 +30,7 @@ public sealed class TemplateRow : Effect
     private RowNode? root;
 
     internal TemplateRow(RowBindings bindings, object? item, int first)
+        : base(register: !bindings.Standalone)
     {
         this.bindings = bindings;
         this.first = first;
@@ -180,6 +181,12 @@ internal abstract class RowBindings
 
     internal abstract bool HasEvents { get; }
 
+    /// <summary>
+    /// Whether a row is nothing but its bindings and template listeners: it owns nothing else, so its list disposes
+    /// the row itself instead of giving it a scope of its own.
+    /// </summary>
+    internal abstract bool Standalone { get; }
+
     internal abstract void Bind(TemplateRow row);
 
     internal abstract void Handle(TemplateRow row, int slot, DomEvent e);
@@ -201,6 +208,8 @@ internal sealed class RowBindings<T> : RowBindings
     }
 
     internal override bool HasEvents => events is not null;
+
+    internal override bool Standalone => setup is null;
 
     internal override void Handle(TemplateRow row, int slot, DomEvent e) => events!(row, (T)row.Item!, slot, e);
 

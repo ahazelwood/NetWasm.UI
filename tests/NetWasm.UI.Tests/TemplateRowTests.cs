@@ -359,4 +359,172 @@ public class TemplateRowTests : RendererTest
         Assert.Throws<InvalidOperationException>(() => template.Listen(1, "input"));
         Assert.Equal((byte)ListenerFlags.PreventDefault, Dom.Query("a")!.RowListeners.Single().Flags);
     }
+
+    // A row without setup content is nothing but its bindings and template listeners, so it has no scope of its own:
+    // the list disposes the row itself. These check that such a row still runs in the list's owner (context and
+    // errors) and stops when it goes, the same as a row with setup content, which keeps a scope.
+
+    private static readonly Context<string> Theme = new("Theme", "light");
+
+    private static Node Fallback(BoundaryError e) => P("Error: " + e.Message);
+
+    private readonly List<int> runs = new();
+
+    private Node LabelRows(Action<TemplateRow, Item>? setup = null, Action<TemplateRow, Item>? also = null, bool animateExit = false)
+    {
+        var rows = TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id,
+            new Template("<li><!--$--> <a $><!--$--></a></li>"), 3, setup,
+            (row, item) =>
+            {
+                runs.Add(item.Id);
+                row.Attr(0, 0, "class", selected.Value == item.Id ? "on" : null);
+                row.Text(1, 1, item.Id);
+                row.Text(2, 3, item.Label);
+                also?.Invoke(row, item);
+            });
+        return Ul(animateExit ? rows.AnimateExit() : rows);
+    }
+
+    // Changes every item's label and the signal all rows read, and returns the rows that ran again (each once).
+    private List<int> Poke(params Item[] all)
+    {
+        runs.Clear();
+        foreach (var item in all)
+        {
+            item.Label.Value += "!";
+        }
+
+        selected.Value++;
+        return runs.Distinct().Order().ToList();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_row_that_leaves_the_list_stops_running(bool withSetup, bool animateExit)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        var three = new Item(3, "three");
+        var four = new Item(4, "four");
+        var five = new Item(5, "five");
+        items.Value = [one, two, three];
+        App.Mount(new Host(() => LabelRows(withSetup ? (_, _) => { } : null, animateExit: animateExit)), "#app");
+
+        // One row removed: the others go on.
+        items.Value = [one, three];
+        Assert.Equal([1, 3], Poke(one, two, three));
+
+        // All rows replaced by new keys.
+        items.Value = [four];
+        Assert.Equal([4], Poke(one, two, three, four));
+
+        // The list cleared.
+        items.Value = [];
+        Assert.Empty(Poke(one, two, three, four));
+
+        items.Value = [five];
+        Assert.Equal([5], Poke(one, two, three, four, five));
+        Assert.Equal(animateExit ? "<ul><li data-state=\"open\">5 <a>five!</a></li><!----></ul>" : "<ul><li>5 <a>five!</a></li><!----></ul>", Dom.Html);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void The_rows_of_a_list_that_goes_away_stop_running(bool withSetup, bool animateExit)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        items.Value = [one, two];
+        var show = new Signal<bool>(true);
+        App.Mount(new Host(() => Div(When(() => show.Value, () => LabelRows(withSetup ? (_, _) => { } : null, animateExit: animateExit)))), "#app");
+        Assert.Equal([1, 2], Poke(one, two));
+
+        show.Value = false;
+
+        Assert.Empty(Poke(one, two));
+        Assert.Equal("<div><!----></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_row_reads_context_provided_around_its_list_when_it_runs_again()
+    {
+        var one = new Item(1, "one");
+        items.Value = [one];
+        var seen = new List<string>();
+        App.Mount(new Host(() =>
+        {
+            Theme.Provide("dark");
+            return LabelRows(also: (_, _) => seen.Add(Theme.Use()));
+        }), "#app");
+
+        one.Label.Value = "uno";
+
+        Assert.Equal(["dark", "dark"], seen);
+    }
+
+    [Fact]
+    public void An_exception_from_a_row_goes_to_the_boundary_around_its_list()
+    {
+        var one = new Item(1, "one");
+        items.Value = [one, new Item(2, "two")];
+        string? global = null;
+        App.OnError = ex => global = ex.Message;
+        App.Mount(new Host(() => Div(ErrorBoundary(() => LabelRows(also: (_, item) =>
+        {
+            if (item.Label.Value == "bad")
+            {
+                throw new InvalidOperationException("bad row");
+            }
+        }), Fallback))), "#app");
+
+        one.Label.Value = "bad";
+
+        Assert.Null(global);
+        Assert.Equal("<div><p>Error: bad row</p><!----></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_row_with_setup_content_runs_its_cleanups_when_it_goes()
+    {
+        var gone = new List<int>();
+        items.Value = [new Item(1, "one"), new Item(2, "two"), new Item(3, "three")];
+        var show = new Signal<bool>(true);
+        App.Mount(new Host(() => Div(When(() => show.Value,
+            () => LabelRows((_, item) => OnCleanup(() => gone.Add(item.Id)))))), "#app");
+
+        items.Value = [items.Value[0], items.Value[2]];
+        Assert.Equal([2], gone);
+
+        show.Value = false;
+        gone.Sort();
+        Assert.Equal([1, 2, 3], gone);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_with_animated_exit_are_marked_open_and_leave_one_by_one(bool withSetup)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        var three = new Item(3, "three");
+        items.Value = [one, two, three];
+        App.Mount(new Host(() => LabelRows(withSetup ? (_, _) => { } : null, animateExit: true)), "#app");
+        Assert.Equal(3, Dom.Html.Split("data-state=\"open\"").Length - 1);
+
+        Dom.Log.Clear();
+        items.Value = [two];
+        Assert.Equal(2, Dom.Log.Count(l => l.Op == "RemoveAnimated"));
+
+        Dom.Log.Clear();
+        items.Value = [];
+        Assert.Single(Dom.Log, l => l.Op == "RemoveAnimated");
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "Remove" or "RemoveRange");
+        Assert.Equal("<ul><!----></ul>", Dom.Html);
+    }
 }

@@ -232,6 +232,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Primitives shows `Portal` (a card placed in a clipped box that renders elsewhere), and an
   E2E test covers it again in the browser: the content renders under the target, its bindings and
   handlers work, and it is removed with its owner (#80).
+- A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
+  delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
+  directly. Creating and removing such a row allocates 269 bytes instead of 341, and rendering
+  10,000 rows allocates about 10 % less in all. Context, error boundaries and cleanups work as before.
+  A new allocation guard covers it.
 
 ### Fixed
 

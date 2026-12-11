@@ -65,7 +65,11 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
 
     protected override void Apply(Element parent)
     {
-        var keyed = this.keyed = new KeyedList(parent, Scope.Current) { AnimateExit = animateExit };
+        var keyed = this.keyed = new KeyedList(parent, Scope.Current)
+        {
+            AnimateExit = animateExit,
+            StandaloneRows = rows is { Standalone: true },
+        };
 
         _ = new Effect(() =>
         {
@@ -165,6 +169,12 @@ internal sealed class KeyedList : IDisposable
     /// <summary>Removed items animate out (see <see cref="For{T, TKey}.AnimateExit"/>), so they leave one by one.</summary>
     internal bool AnimateExit { get; set; }
 
+    /// <summary>
+    /// The items are template rows that own nothing but themselves (see <see cref="RowBindings.Standalone"/>): each
+    /// row is built in the list's owner and is what the list disposes, so an item needs no scope of its own.
+    /// </summary>
+    internal bool StandaloneRows { get; set; }
+
     internal object KeyAt(int index) => order[index];
 
     internal Node NodeAt(int index) => rendered[index].Node;
@@ -201,7 +211,7 @@ internal sealed class KeyedList : IDisposable
         {
             if (entries.TryGetValue(order[i], out var entry))
             {
-                entry.Scope.Dispose();
+                entry.Owned.Dispose();
             }
         }
 
@@ -230,7 +240,7 @@ internal sealed class KeyedList : IDisposable
         var k = order[index];
         var old = entries[k];
         old.Node.Remove();
-        old.Scope.Dispose();
+        old.Owned.Dispose();
         entries.Remove(k);
 
         var entry = Build(index, render, item);
@@ -242,6 +252,22 @@ internal sealed class KeyedList : IDisposable
     // Renders an item inside a scope of its own, which the list disposes when the item goes.
     private Entry Build(int index, Func<int, Node> render, Func<int, object?>? item)
     {
+        if (StandaloneRows)
+        {
+            var previous = Tracker.CurrentOwner;
+            Tracker.CurrentOwner = owner;
+            try
+            {
+                var row = (RowNode)render(index);
+                Show.Enter(row, AnimateExit);
+                return new Entry(row, row.Row, item?.Invoke(index));
+            }
+            finally
+            {
+                Tracker.CurrentOwner = previous;
+            }
+        }
+
         var scope = Scope.Detached(owner);
         var previousOwner = Tracker.CurrentOwner;
         Tracker.CurrentOwner = scope;
@@ -287,7 +313,7 @@ internal sealed class KeyedList : IDisposable
 
             for (var i = 0; i < oldCount; i++)
             {
-                entries[order[i]].Scope.Dispose();
+                entries[order[i]].Owned.Dispose();
             }
 
             entries.Clear();
@@ -409,7 +435,7 @@ internal sealed class KeyedList : IDisposable
                             Show.Leave(entry.Node, AnimateExit);
                         }
 
-                        entry.Scope.Dispose();
+                        entry.Owned.Dispose();
                     }
                 }
             }
@@ -557,15 +583,16 @@ internal sealed class KeyedList : IDisposable
 
     private readonly struct Entry
     {
-        public Entry(Node node, Scope scope, object? item)
+        public Entry(Node node, IDisposable owned, object? item)
         {
             Node = node;
-            Scope = scope;
+            Owned = owned;
             Item = item;
         }
 
         public Node Node { get; }
-        public Scope Scope { get; }
+        // What the list disposes when the item goes: the item's scope, or a standalone row itself.
+        public IDisposable Owned { get; }
         // The item the node was rendered for; only kept by lists that render it again when it changes.
         public object? Item { get; }
     }

@@ -126,6 +126,11 @@ take the row and its item and are shared by all rows:
   the host does not delegate, and all attributes of an element that has `@attributes`. It runs
   once per row, as before.
 
+A row with `setup` gets a scope of its own for what `setup` creates, which the list disposes when
+the row goes. A row without it owns nothing but its bindings and template listeners, so it has no
+scope: it runs in the list's owner, for context and error boundaries, and the list disposes the
+`TemplateRow` itself.
+
 The keyed list keeps a row while its key is in the list and has the same item. When a new list
 has a different item for that key (another object, or for a value type a value that is not
 equal), the whole row shows the new item. A row without `setup` takes it in place: `bind` runs
