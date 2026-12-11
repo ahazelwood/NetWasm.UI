@@ -159,6 +159,35 @@ public class FileBindingTests : RendererTest
         Assert.Equal("x", Assert.Single(decoded.Files).Name);
     }
 
+    [Fact]
+    public void Files_without_a_pointer_type_keep_its_empty_length_as_dom_mjs_writes_it()
+    {
+        // pointerType is left out of a payload when empty, unless input data follows it: then its empty length
+        // stays, so the input flags are not read as part of it.
+        var bytes = new DomEvent("drop") { Files = new[] { File(7, "a", 2, "t") } }.Encode();
+
+        var expected = new List<byte> { 0 };
+        void Int(int v) { var b = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(b, v); expected.AddRange(b); }
+        void Double(double v) { var b = new byte[8]; System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(b, v); expected.AddRange(b); }
+        void Str(string s) { Int(s.Length); expected.AddRange(System.Text.Encoding.UTF8.GetBytes(s)); }
+        Int(0); Int(0); Int(0); Str(""); Str("");             // button, clientX, clientY, key, value
+        Int(0); Int(0); Str(""); Str("");                     // targetId, relatedTargetId, newState, pointerType
+        expected.Add(4); Int(0);                              // input flags (files), no values
+        Int(1); Int(7); Double(2); Double(Noon.ToUnixTimeMilliseconds()); Str("a"); Str("t"); Str("a"); // the path is the name
+
+        Assert.Equal(expected.ToArray(), bytes);
+        Assert.Equal("a", Assert.Single(DomEvent.Decode("drop", bytes).Files).Name);
+    }
+
+    [Fact]
+    public void Files_with_a_pointer_type_are_read_after_it()
+    {
+        var decoded = DomEvent.Decode("drop", new DomEvent("drop") { PointerType = "mouse", Files = new[] { File(1, "x", 1) } }.Encode());
+
+        Assert.Equal("mouse", decoded.PointerType);
+        Assert.Equal("x", Assert.Single(decoded.Files).Name);
+    }
+
     // ---- BindFile ----
 
     [Fact]
