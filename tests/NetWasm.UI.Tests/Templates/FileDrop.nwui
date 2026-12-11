@@ -1,0 +1,22 @@
+@using System.Collections.Generic
+@using NetWasm.UI.Primitives
+@* The DropZone primitive in a template, as docs/forms.md shows it. *@
+<DropZone Accept="image/*" MaxFiles="@(2)" AllowPaste="@true" OnFiles="@Add" OnTooMany="@Warn" class="drop">
+    Drop images here, or
+    <template slot="Browse">choose them</template>
+</DropZone>
+
+@code {
+    public List<string> Taken { get; } = new();
+    public int Warnings { get; private set; }
+
+    private void Add(IReadOnlyList<BrowserFile> files)
+    {
+        foreach (var file in files)
+        {
+            Taken.Add(file.Name);
+        }
+    }
+
+    private void Warn() => Warnings++;
+}

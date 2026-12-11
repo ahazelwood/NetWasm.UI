@@ -66,4 +66,10 @@ public enum ListenerFlags : byte
     Capture = 8,
     /// <summary>A passive listener (<c>addEventListener</c>'s <c>passive</c> option), e.g. for touch or wheel. It cannot be combined with <see cref="PreventDefault"/>; the listener is added on the element itself instead of being delegated.</summary>
     Passive = 16,
+    /// <summary>
+    /// Calls preventDefault only when the event carries files: files dragged over or dropped on the element
+    /// (<c>dragenter</c>, <c>dragover</c>, <c>drop</c>) or pasted (<c>paste</c>). A drop zone needs it to receive
+    /// files, and text is still dragged and pasted as usual.
+    /// </summary>
+    PreventDefaultFiles = 32,
 }

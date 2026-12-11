@@ -45,7 +45,7 @@ A typical stack has three packages:
 `MultiCombobox` (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
 `MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
 `MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel`), compound
-`Dialog` and `AlertDialog`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
+`Dialog` and `AlertDialog`, `DropZone`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
 `NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
 its own repository:
 

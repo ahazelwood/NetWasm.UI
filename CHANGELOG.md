@@ -8,6 +8,21 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Files (#84, part 3): `BrowserFile` (name, size, type, date and the path inside a dropped folder;
+  `Release()` lets the browser drop it early), `DomEvent.Files`, `CarriesFiles` and `FilesCut`, and
+  `Binding.BindFile` for an `<input type="file">` bound to a `Model<BrowserFile?>` or, with
+  `multiple`, a `Model<IReadOnlyList<BrowserFile>>`. With `NetWasmUIModelBinding` on, `@bind` on a
+  file input uses it; bound to a string, it binds the input's value as before. NwUi.Primitives adds
+  `DropZone` (a drop area with a browse button, `AllowPaste`, `MaxFiles`, `OnTooMany`),
+  `FileEvents.OnDropFiles` and `OnPasteFiles` (dropped folders are walked), and
+  `FileValidators.MaxFileSize`, `Accept` and `MaxFiles`; `Validators.Each` applies a validator to
+  each item of a list, and `ListenerFlags.PreventDefaultFiles` is new. The browser side is a new
+  module, `files.mjs` (`nwui.files`, `$(NetWasmUIFilesModulePath)`), bundled only into apps that
+  read files; pages that supply their own modules must pass it once the app reads files. A file read
+  in a handler is held by the browser until the handler's scope is disposed; a `DropZone` releases
+  at once the files it doesn't pass on. Counter (Oz, Brotli): `Counter.wasm` +189 B (+190 B raw) and
+  `netwasm.page.mjs` +234 B, for `dom.mjs` asking whether file support is loaded and laying out
+  input data; events without input data are encoded as before. See [Forms](docs/forms.md).
 - With `NetWasmUIModelBinding` on, a literal value on a component property takes the property's
   type, as in Blazor: `Step="2"`, `Disabled="true"`, `Placement="Bottom"` (an enum member; `"Bold,
   Italic"` for flags), also for `T?` and `Prop<T>`. This works for components written in C# and as

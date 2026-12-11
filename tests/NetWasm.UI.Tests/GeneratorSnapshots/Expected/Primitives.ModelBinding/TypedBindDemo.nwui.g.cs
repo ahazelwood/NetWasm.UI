@@ -22,7 +22,7 @@ namespace Primitives;
 
 public partial class TypedBindDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"typed-demo\"><h2>Typed bindings</h2><label>Quantity <input $ id=\"typed-qty\" type=\"number\"></label><span id=\"typed-qty-value\"><!--$--></span><label>Price <input $ id=\"typed-price\" type=\"number\" step=\"0.01\"></label><span id=\"typed-price-value\"><!--$--></span><label>Day <input $ id=\"typed-day\" type=\"date\"></label><span id=\"typed-day-value\"><!--$--></span><label>Time <input $ id=\"typed-time\" type=\"time\"></label><span id=\"typed-time-value\"><!--$--></span><select $ id=\"typed-sizes\" multiple></select><span id=\"typed-sizes-value\"><!--$--></span><button $ id=\"typed-sizes-more\" type=\"button\">More sizes</button><select $ id=\"typed-dates\" multiple></select><span id=\"typed-dates-value\"><!--$--></span><label>Search <input $ id=\"typed-search\"></label><span id=\"typed-search-runs\"><!--$--></span><label>Nickname <input $ id=\"typed-nick\"></label><span id=\"typed-nick-value\">[<!--$-->]</span><label>Newsletter<select $ id=\"typed-news\"><option $>No</option><option $>Yes</option></select></label><span id=\"typed-news-value\"><!--$--></span><fieldset $ id=\"typed-toppings\"></fieldset><span id=\"typed-toppings-value\"><!--$--></span><fieldset $ id=\"typed-stars\"></fieldset><span id=\"typed-stars-value\"><!--$--></span><input $ id=\"typed-volume\" type=\"range\" min=\"0\" max=\"11\"><span id=\"typed-volume-value\"><!--$--></span><input $ id=\"typed-month\" type=\"month\"><span id=\"typed-month-value\"><!--$--></span><input $ id=\"typed-week\" type=\"week\"><span id=\"typed-week-value\"><!--$--></span><section id=\"model-binds-demo\"><h2>Model binding</h2><label>Name <input $ id=\"mb-name\"></label><button $ id=\"mb-name-show\" type=\"button\">Show</button><span id=\"mb-name-value\"><!--$--></span><label>Cost <input $ id=\"mb-cost\"></label><span id=\"mb-cost-value\"><!--$--></span><label>Amount <input $ id=\"mb-amount\"></label><span id=\"mb-amount-value\"><!--$--></span><select $ id=\"mb-shade\"><option $>Red</option><option $>Green</option><option $>Blue</option></select><span id=\"mb-shade-value\"><!--$--></span><label>Draft <input $ id=\"mb-draft\"></label><span id=\"mb-saved\"><!--$--></span><label>Day <input $ id=\"mb-day\" type=\"date\"></label><span id=\"mb-day-value\"><!--$--></span></section></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"typed-demo\"><h2>Typed bindings</h2><label>Quantity <input $ id=\"typed-qty\" type=\"number\"></label><span id=\"typed-qty-value\"><!--$--></span><label>Price <input $ id=\"typed-price\" type=\"number\" step=\"0.01\"></label><span id=\"typed-price-value\"><!--$--></span><label>Day <input $ id=\"typed-day\" type=\"date\"></label><span id=\"typed-day-value\"><!--$--></span><label>Time <input $ id=\"typed-time\" type=\"time\"></label><span id=\"typed-time-value\"><!--$--></span><select $ id=\"typed-sizes\" multiple></select><span id=\"typed-sizes-value\"><!--$--></span><button $ id=\"typed-sizes-more\" type=\"button\">More sizes</button><select $ id=\"typed-dates\" multiple></select><span id=\"typed-dates-value\"><!--$--></span><label>Search <input $ id=\"typed-search\"></label><span id=\"typed-search-runs\"><!--$--></span><label>Nickname <input $ id=\"typed-nick\"></label><span id=\"typed-nick-value\">[<!--$-->]</span><label>Newsletter<select $ id=\"typed-news\"><option $>No</option><option $>Yes</option></select></label><span id=\"typed-news-value\"><!--$--></span><fieldset $ id=\"typed-toppings\"></fieldset><span id=\"typed-toppings-value\"><!--$--></span><fieldset $ id=\"typed-stars\"></fieldset><span id=\"typed-stars-value\"><!--$--></span><input $ id=\"typed-volume\" type=\"range\" min=\"0\" max=\"11\"><span id=\"typed-volume-value\"><!--$--></span><input $ id=\"typed-month\" type=\"month\"><span id=\"typed-month-value\"><!--$--></span><input $ id=\"typed-week\" type=\"week\"><span id=\"typed-week-value\"><!--$--></span><section id=\"model-binds-demo\"><h2>Model binding</h2><label>Name <input $ id=\"mb-name\"></label><button $ id=\"mb-name-show\" type=\"button\">Show</button><span id=\"mb-name-value\"><!--$--></span><label>Cost <input $ id=\"mb-cost\"></label><span id=\"mb-cost-value\"><!--$--></span><label>Amount <input $ id=\"mb-amount\"></label><span id=\"mb-amount-value\"><!--$--></span><select $ id=\"mb-shade\"><option $>Red</option><option $>Green</option><option $>Blue</option></select><span id=\"mb-shade-value\"><!--$--></span><label>Draft <input $ id=\"mb-draft\"></label><span id=\"mb-saved\"><!--$--></span><label>Day <input $ id=\"mb-day\" type=\"date\"></label><span id=\"mb-day-value\"><!--$--></span><label>File <input $ type=\"file\"></label><span id=\"mb-file-value\"><!--$--></span><span id=\"mb-file-error\"><!--$--></span><button $ id=\"mb-file-clear\" type=\"button\">Clear</button><label>Files <input $ id=\"mb-files\" type=\"file\"></label><span id=\"mb-files-value\"><!--$--></span><label>Folder <input $ id=\"mb-folder\" type=\"file\" webkitdirectory></label><span id=\"mb-folder-value\"><!--$--></span></section></section>");
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<option>Size <!--$--></option>");
     private static readonly global::NetWasm.UI.Template __nwT2 = new("<option><!--$--></option>");
     private static readonly global::NetWasm.UI.Template __nwT3 = new("<label><input $ type=\"checkbox\"> <!--$--></label>");
@@ -105,6 +105,14 @@ public partial class TypedBindDemo : global::NetWasm.UI.Component
 
 #line 81 "/_/samples/Primitives/TypedBindDemo.nwui"
                                             if ((object)(Day2) is global::NetWasm.UI.Forms.FormField __nwId17) __nwId17.Id = "mb-day";
+#line hidden
+
+#line 88 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                if ((object)(Uploads) is global::NetWasm.UI.Forms.FormField __nwId18) __nwId18.Id = "mb-files";
+#line hidden
+
+#line 90 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                                  if ((object)(Folder) is global::NetWasm.UI.Forms.FormField __nwId19) __nwId19.Id = "mb-folder";
 #line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
 #line 8 "/_/samples/Primitives/TypedBindDemo.nwui"
@@ -362,10 +370,42 @@ public partial class TypedBindDemo : global::NetWasm.UI.Component
 #line 82 "/_/samples/Primitives/TypedBindDemo.nwui"
                                  Day2.Value.DayOfWeek
 #line hidden
+).With(48, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
+#line 84 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                              Upload
+#line hidden
+))).Text(49, () => 
+#line 85 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                   Upload.Value is { } f ? f.Name + " " + f.Size + " " + (f.ContentType ?? "unknown") : "none"
+#line hidden
+).Text(50, () => 
+#line 86 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                  Upload.ShownError
+#line hidden
+).With(51, global::NetWasm.UI.Html.On("click", 
+#line 87 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                           () => Upload.Value = null
+#line hidden
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(52, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
+#line 88 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                             Uploads
+#line hidden
+))).Text(53, () => 
+#line 89 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                   string.Join(",", Uploads.Value.Select(x => x.Name))
+#line hidden
+).With(54, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
+#line 90 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                                                               Folder
+#line hidden
+))).Text(55, () => 
+#line 91 "/_/samples/Primitives/TypedBindDemo.nwui"
+                                    string.Join(",", Folder.Value.Select(x => x.RelativePath))
+#line hidden
 ).Root;
     }
 
-#line 86 "/_/samples/Primitives/TypedBindDemo.nwui"
+#line 95 "/_/samples/Primitives/TypedBindDemo.nwui"
        
     public enum Shades { Red, Green, Blue }
 
@@ -392,6 +432,24 @@ public partial class TypedBindDemo : global::NetWasm.UI.Component
     }
 
     public Signal<DateOnly> Day2 { get; } = new(new DateOnly(2024, 2, 29));
+    // A file field: at most 100 bytes, checked from the size the browser reports.
+    public Form Uploading { get; } = new();
+    public Field<BrowserFile?> Upload
+    {
+        get
+        {
+            if (upload is null)
+            {
+                upload = Uploading.Field<BrowserFile?>(null, NetWasm.UI.Primitives.FileValidators.MaxFileSize(100));
+                upload.Id = "mb-file";
+            }
+
+            return upload;
+        }
+    }
+    private Field<BrowserFile?>? upload;
+    public Signal<IReadOnlyList<BrowserFile>> Uploads { get; } = new(Array.Empty<BrowserFile>());
+    public Signal<IReadOnlyList<BrowserFile>> Folder { get; } = new(Array.Empty<BrowserFile>());
 
     public Signal<int> Quantity { get; } = new(3);
     public Signal<decimal> Price { get; } = new(9.95m);

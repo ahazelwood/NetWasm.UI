@@ -278,7 +278,7 @@ public static class TemplateRuntime
 
     // ---- @bind ----
     // The generator emits Bind, BindCheckbox, BindRadio, BindSelect, BindMultiple, BindDate, BindTime, BindMonth,
-    // BindWeek or BindText by element, with a BindOptions when the element has @bind:event, @bind:after or
+    // BindWeek, BindFile or BindText by element, with a BindOptions when the element has @bind:event, @bind:after or
     // @bind:debounce; overload resolution picks by the bound expression's type. A Signal<string|bool> or
     // Field<string|bool> without options keeps the Html binder it had, so existing templates behave as they did;
     // anything else goes to the Binding class. A value attribute (radio buttons, checkbox lists) is text, read
@@ -533,6 +533,32 @@ public static class TemplateRuntime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Content[] BindWeek(Model<DateTime> model, BindOptions? options = null) =>
         Binding.BindWeek(model, options);
+
+    /// <summary>
+    /// <c>@bind</c> on <c>&lt;input type="file"&gt;</c> to a string: the input's value (the browser gives the first
+    /// file's name, after a made-up folder: <c>C:\fakepath\name</c>), as without model binding.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Signal<string> signal) =>
+        Html.Bind(signal);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Field<string> field) =>
+        Html.Bind(field);
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Model<string> model, BindOptions? options = null) =>
+        Binding.Bind(model, options);
+
+    /// <summary><c>@bind</c> on <c>&lt;input type="file"&gt;</c>: the file picked, or null.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Model<BrowserFile?> model, BindOptions? options = null) =>
+        Binding.BindFile(model, options);
+
+    /// <summary><c>@bind</c> on <c>&lt;input type="file"&gt;</c> to a list: the files picked (the input gets <c>multiple</c>).</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Content[] BindFile(Model<IReadOnlyList<BrowserFile>> model, BindOptions? options = null) =>
+        Binding.BindFile(model, options);
 
     /// <summary><c>@bind</c> on a <c>contenteditable</c> element: its text.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

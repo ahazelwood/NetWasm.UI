@@ -52,6 +52,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const FLAG_PREVENT_DEFAULT_PLAIN_CLICK = 4;
 const FLAG_CAPTURE = 8;
 const FLAG_PASSIVE = 16;
+// preventDefault only when the event carries files (a drag of files, a paste with files): a drop zone takes dropped
+// files without stopping text from being dragged or pasted as usual.
+const FLAG_PREVENT_DEFAULT_FILES = 32;
 const TABBABLE = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]';
 const isTabbable = (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
   (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0);
@@ -140,14 +143,29 @@ function isPlainClick(e) {
   return (e.button ?? 0) === 0 && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
 }
 
+// File support (files.mjs, the "nwui.files" module): which files an event brings, the table of files .NET names by
+// id, and the walk of dropped folders. The build bundles that module only into apps that read files, and it plugs
+// itself in here when the page loads it; without it, events report no files and the page carries no file code.
+const fileSupport = () => globalThis[Symbol.for("nwui.files")];
+
+
+// What a listener's flags do to the event before its handler runs.
+function applyFlags(e, flags) {
+  if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
+  if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
+  if ((flags & FLAG_PREVENT_DEFAULT_FILES) && fileSupport()?.carries(e)) e.preventDefault();
+  if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+}
+
 function containsNode(scope, n) {
   return !!(scope && n && typeof n.nodeType === "number" && scope.contains(n));
 }
 
 // Encodes the event as the record NetWasm.UI.DomEvent.Decode expects:
 // u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value, then, only when one is set,
-// i32 targetId, i32 relatedTargetId, str newState, then, only when set, str pointerType. `idKey` reads a node's renderer id; `scope` is the node the
-// listener is on (for relatedTarget containment); `within` is the element of a document/window listener.
+// i32 targetId, i32 relatedTargetId, str newState, then, only when set or when input data follows, str pointerType, then
+// input data (u8 inputFlags, u32 count, values, then the files, as files.mjs reports them). `idKey` reads a node's renderer id; `scope` is the node the listener is
+// on (for relatedTarget containment); `within` is the element of a document/window listener.
 function payloadFor(e, idKey, scope, within) {
   const t = e.target;
   let key = "", value = "", flags = 0, button = 0, x = 0, y = 0;
@@ -173,19 +191,35 @@ function payloadFor(e, idKey, scope, within) {
     if (t.type === "checkbox" || t.type === "radio") { if (t.checked) flags |= EV_CHECKED; }
     if ("value" in t) value = String(t.value ?? "");
   }
-  // binding.mjs: a contenteditable element's text in place of the value, and the input data (u8 inputFlags, u32 count,
-  // str values[count]) that goes after the extended fields.
-  const input = bindingSupport()?.input(e, t, reads), tail = input?.tail;
+  // binding.mjs: a contenteditable element's text in place of the value, and the input flags and values (the selection
+  // of a <select multiple>) that go after the extended fields. The two modules share the input flags: composing (1) and
+  // hasValues (2) are binding.mjs's, files (4) and filesCut (8) are files.mjs's.
+  const input = bindingSupport()?.input(e, t, reads), values = input?.values;
+  let inputFlags = input ? input.flags : 0;
   if (input?.value !== undefined) value = input.value;
 
-  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || !!tail;
+  // Files, when file support is loaded: the input flags to add and the fields to append.
+  const files = fileSupport()?.report(e);
+  if (files) inputFlags |= files.flags;
+
+  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
+
+  // The input data, for the few events that have any (only with binding.mjs or files.mjs loaded): laid out field by
+  // field after the extended fields. Every other event is written directly, with no temporary fields.
+  let tail = null;
+  if (inputFlags !== 0) {
+    const fields = [{ u8: inputFlags }, values ? values.length : 0];
+    if (values) fields.push(...values);
+    if (files) fields.push(...files.fields);
+    tail = encodeRecord(fields);
+  }
 
   // Empty strings (most of them, for most events) skip the encoder and its Uint8Array.
   const keyBytes = key === "" ? EMPTY : encoder.encode(key);
   const valueBytes = value === "" ? EMPTY : encoder.encode(value);
   const stateBytes = newState === "" ? EMPTY : encoder.encode(newState);
-  // pointerType is left out when empty, unless the input tail follows it.
+  // pointerType is left out when empty, unless the input data follows it.
   const pointer = pointerType !== "" || !!tail;
   const pointerBytes = pointerType !== "" ? encoder.encode(pointerType) : EMPTY;
   const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
@@ -210,6 +244,25 @@ function payloadFor(e, idKey, scope, within) {
       out.set(pointerBytes, p); p += pointerBytes.length;
     }
     if (tail) out.set(tail, p);
+  }
+  return out;
+}
+
+// Lays out the input data's fields in order (files.mjs gives its fields in the same form), little endian: a number as
+// i32 (counts too, which are never negative), a string as u32 length + UTF-8 bytes, { u8 } as one byte and { f64 } as a
+// double.
+function encodeRecord(fields) {
+  const parts = fields.map(v => typeof v === "string" ? encoder.encode(v) : v);
+  let size = 0;
+  for (const v of parts) size += typeof v === "number" ? 4 : v.u8 !== undefined ? 1 : v.f64 !== undefined ? 8 : 4 + v.length;
+  const out = new Uint8Array(size);
+  const view = new DataView(out.buffer);
+  let p = 0;
+  for (const v of parts) {
+    if (typeof v === "number") { view.setInt32(p, v, true); p += 4; }
+    else if (v.u8 !== undefined) out[p++] = v.u8;
+    else if (v.f64 !== undefined) { view.setFloat64(p, v.f64, true); p += 8; }
+    else { view.setUint32(p, v.length, true); out.set(v, p + 4); p += 4 + v.length; }
   }
   return out;
 }
@@ -329,6 +382,14 @@ export function createDomHost(options = {}) {
     }
   }
 
+  // Sends an event from a listener on the element itself or on document/window (the listeners a drop reaches: drop
+  // isn't delegated). A drop that holds a folder is sent once file support has read the folder's files.
+  function sendEvent(handlerId, e, scope, within) {
+    const walk = e.type === "drop" ? fileSupport()?.walk(e, scope) : null;
+    if (walk) walk.then(() => send(handlerId, payloadFor(e, idKey, scope, within), null));
+    else send(handlerId, payloadFor(e, idKey, scope, within), e);
+  }
+
   function sendRow(first, slot, payload, e) {
     const out = new Uint8Array(5 + payload.length);
     out[0] = first; out[1] = first >> 8; out[2] = first >> 16; out[3] = first >> 24;
@@ -348,9 +409,7 @@ export function createDomHost(options = {}) {
       if (list) {
         if (perNode) payload = null;
         for (const [handlerId, flags] of list.slice()) {
-          if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-          if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-          if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+          applyFlags(e, flags);
           payload ??= payloadFor(e, idKey, n, null);
           send(handlerId, payload, e);
         }
@@ -362,9 +421,7 @@ export function createDomHost(options = {}) {
         if (perNode) payload = null;
         for (let i = 0; i < rows.length; i++) {
           const [slot, flags, hole] = rows[i];
-          if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-          if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-          if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+          applyFlags(e, flags);
           payload ??= payloadFor(e, idKey, n, null);
           sendRow(n[idKey] - hole, slot, payload, e);
         }
@@ -546,11 +603,9 @@ export function createDomHost(options = {}) {
     const skip = dispatching;
     const fn = (e) => {
       if (e === skip || e.timeStamp < addedAt) return;
-      if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-      if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-      if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+      applyFlags(e, flags);
       settleEvent(e);
-      send(handlerId, payloadFor(e, idKey, null, g.within), e);
+      sendEvent(handlerId, e, null, g.within);
     };
     target.addEventListener(event, fn, listenOptions(flags));
     // `within` is read per event: hydration moves it to the server-rendered node.
@@ -780,12 +835,10 @@ export function createDomHost(options = {}) {
             break;
           }
           const fn = (e) => {
-            if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
-            if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
-            if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
+            applyFlags(e, flags);
             settleEvent(e);
             // currentTarget, not n: hydration may move the listener to the server-rendered node.
-            send(handlerId, payloadFor(e, idKey, e.currentTarget, null), e);
+            sendEvent(handlerId, e, e.currentTarget, null);
           };
           const options = listenOptions(flags);
           n.addEventListener(event, fn, options);

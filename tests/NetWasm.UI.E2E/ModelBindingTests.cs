@@ -416,4 +416,216 @@ public sealed class ModelBindingTests : PageTest
 
         await Expect(Page.Locator("#mb-day-value")).ToHaveTextAsync("Friday");
     }
+
+    [Fact]
+    public async Task A_file_input_binds_the_picked_file_validates_it_and_clears()
+    {
+        await OpenTypedAsync();
+        var file = Page.Locator("#mb-file");
+
+        await Expect(Page.Locator("#mb-file-value")).ToHaveTextAsync("none");
+
+        await file.SetInputFilesAsync(new FilePayload { Name = "note.txt", MimeType = "text/plain", Buffer = "hello"u8.ToArray() });
+
+        await Expect(Page.Locator("#mb-file-value")).ToHaveTextAsync("note.txt 5 text/plain");
+        await Expect(Page.Locator("#mb-file-error")).ToHaveTextAsync("");
+
+        await file.SetInputFilesAsync(new FilePayload { Name = "big.bin", MimeType = "application/octet-stream", Buffer = new byte[500] });
+
+        await Expect(Page.Locator("#mb-file-value")).ToHaveTextAsync("big.bin 500 application/octet-stream");
+        await Expect(Page.Locator("#mb-file-error")).ToHaveTextAsync("Choose a file of at most 100 bytes.");
+
+        await Page.ClickAsync("#mb-file-clear");
+
+        await Expect(Page.Locator("#mb-file-value")).ToHaveTextAsync("none");
+        Assert.Equal(0, await file.EvaluateAsync<int>("e => e.files.length"));
+    }
+
+    [Fact]
+    public async Task A_file_list_binds_every_file_and_the_input_allows_several()
+    {
+        await OpenTypedAsync();
+        var files = Page.Locator("#mb-files");
+
+        await Expect(files).ToHaveAttributeAsync("multiple", "");
+
+        await files.SetInputFilesAsync(new[]
+        {
+            new FilePayload { Name = "a.png", MimeType = "image/png", Buffer = new byte[3] },
+            new FilePayload { Name = "b.png", MimeType = "image/png", Buffer = new byte[4] },
+        });
+
+        await Expect(Page.Locator("#mb-files-value")).ToHaveTextAsync("a.png,b.png");
+    }
+
+    [Fact]
+    public async Task A_folder_picker_gives_each_file_its_path_inside_the_folder()
+    {
+        await OpenTypedAsync();
+        var root = Path.Combine(Path.GetTempPath(), "nwui-folder-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "photos");
+        Directory.CreateDirectory(Path.Combine(folder, "2026"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "a");
+        await File.WriteAllTextAsync(Path.Combine(folder, "2026", "b.txt"), "bb");
+        try
+        {
+            await Page.Locator("#mb-folder").SetInputFilesAsync(folder);
+
+            await Expect(Page.Locator("#mb-folder-value")).Not.ToHaveTextAsync("");
+            var paths = (await Page.Locator("#mb-folder-value").TextContentAsync())!.Split(',').OrderBy(p => p);
+            Assert.Equal(new[] { "photos/2026/b.txt", "photos/a.txt" }, paths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_dropped_folder_is_expanded_into_its_files_with_their_paths()
+    {
+        await OpenPrimitivesAsync();
+        var zone = Page.Locator("#drop-zone");
+
+        // A script can't make a real dropped folder: the drop's dataTransfer is replaced by one whose items are fake
+        // folder entries, shaped like the browser's (webkitGetAsEntry, createReader, readEntries in batches).
+        var prevented = await zone.EvaluateAsync<bool>(@"el => {
+            const file = (name, text) => ({ isFile: true, isDirectory: false, name,
+                file: ok => ok(new File([text], name, { type: 'text/plain' })) });
+            const folder = (name, batches) => ({ isFile: false, isDirectory: true, name,
+                createReader: () => { let i = 0; return { readEntries: ok => ok(batches[i++] ?? []) }; } });
+            const photos = folder('photos', [
+                [file('a.txt', 'a'), folder('2026', [[file('b.txt', 'bb')]])],
+                [file('c.txt', 'ccc')],
+            ]);
+            const items = [photos, folder('empty', []), file('loose.txt', 'four')]
+                .map(entry => ({ kind: 'file', webkitGetAsEntry: () => entry }));
+            const dt = { items, types: ['Files'], files: [] };
+            const drop = new DragEvent('drop', { bubbles: true, cancelable: true });
+            Object.defineProperty(drop, 'dataTransfer', { value: dt });
+            el.dispatchEvent(drop);
+            return drop.defaultPrevented;
+        }");
+
+        Assert.True(prevented);
+        await Expect(Page.Locator("#drop-zone-files"))
+            .ToHaveTextAsync("dropped photos/a.txt:1,photos/2026/b.txt:2,photos/c.txt:3,loose.txt:4");
+    }
+
+    [Fact]
+    public async Task A_drop_zone_reads_at_most_its_limit_from_dropped_folders()
+    {
+        await OpenPrimitivesAsync();
+
+        await Page.Locator("#drop-zone-small").EvaluateAsync(@"el => {
+            const file = (name, text) => ({ isFile: true, isDirectory: false, name,
+                file: ok => ok(new File([text], name, { type: 'text/plain' })) });
+            const folder = (name, batches) => ({ isFile: false, isDirectory: true, name,
+                createReader: () => { let i = 0; return { readEntries: ok => ok(batches[i++] ?? []) }; } });
+            const big = folder('big', [[file('1.txt', '1'), file('2.txt', '22'), file('3.txt', '333')]]);
+            const dt = { items: [{ kind: 'file', webkitGetAsEntry: () => big }], types: ['Files'], files: [] };
+            const drop = new DragEvent('drop', { bubbles: true, cancelable: true });
+            Object.defineProperty(drop, 'dataTransfer', { value: dt });
+            el.dispatchEvent(drop);
+        }");
+
+        await Expect(Page.Locator("#drop-zone-small-files")).ToHaveTextAsync("big/1.txt:1,big/2.txt:2 (too many)");
+    }
+
+    [Fact]
+    public async Task A_drop_zone_takes_dropped_files_and_leaves_a_text_drag_alone()
+    {
+        await OpenPrimitivesAsync();
+        var zone = Page.Locator("#drop-zone");
+
+        // Real drags of files can't be scripted: dispatch the events with a DataTransfer that holds a file, as the
+        // browser would. A drag of text isn't prevented, so the page keeps the browser's own handling of it.
+        var textPrevented = await zone.EvaluateAsync<bool>(@"el => {
+            const dt = new DataTransfer();
+            dt.setData('text/plain', 'hi');
+            const e = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt });
+            el.dispatchEvent(e);
+            return e.defaultPrevented;
+        }");
+        Assert.False(textPrevented);
+
+        var filePrevented = await zone.EvaluateAsync<bool>(@"el => {
+            const dt = new DataTransfer();
+            dt.items.add(new File(['abc'], 'one.txt', { type: 'text/plain' }));
+            el.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt });
+            el.dispatchEvent(over);
+            return over.defaultPrevented;
+        }");
+        Assert.True(filePrevented);
+        await Expect(zone).ToHaveAttributeAsync("data-over", "true");
+
+        var dropPrevented = await zone.EvaluateAsync<bool>(@"el => {
+            const dt = new DataTransfer();
+            dt.items.add(new File(['abc'], 'one.txt', { type: 'text/plain' }));
+            dt.items.add(new File(['hello'], 'two.txt', { type: 'text/plain' }));
+            const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+            el.dispatchEvent(drop);
+            return drop.defaultPrevented;
+        }");
+        Assert.True(dropPrevented);
+
+        await Expect(Page.Locator("#drop-zone-files")).ToHaveTextAsync("dropped one.txt:3,two.txt:5");
+        await Expect(zone).ToHaveAttributeAsync("data-over", "false");
+    }
+
+    [Fact]
+    public async Task Pasted_files_are_taken_and_their_paste_is_prevented()
+    {
+        await OpenPrimitivesAsync();
+        var zone = Page.Locator("#drop-zone");
+
+        var prevented = await zone.EvaluateAsync<bool>(@"el => {
+            const dt = new DataTransfer();
+            dt.items.add(new File(['png!'], 'shot.png', { type: 'image/png' }));
+            const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+            // Firefox ignores the clipboardData passed to a synthetic paste event and gives it an empty one, so a
+            // test can't paste files there; pinning the property makes the event carry them in every browser.
+            Object.defineProperty(e, 'clipboardData', { value: dt });
+            el.dispatchEvent(e);
+            return e.defaultPrevented;
+        }");
+
+        Assert.True(prevented);
+        await Expect(Page.Locator("#drop-zone-files")).ToHaveTextAsync("pasted shot.png:4");
+    }
+
+    [Fact]
+    public async Task A_DropZone_button_opens_the_picker_and_a_drop_is_cut_to_its_limit()
+    {
+        await OpenPrimitivesAsync();
+        var zone = Page.Locator("#dropzone");
+        var button = zone.Locator("button");
+        await Expect(button).ToHaveTextAsync("Browse files");
+        await Expect(zone).ToHaveAttributeAsync("data-state", "idle");
+
+        // The button opens the browser's picker; picking the same file again is taken again, since the zone clears
+        // its input after each pick.
+        var note = new FilePayload { Name = "note.txt", MimeType = "text/plain", Buffer = "hello"u8.ToArray() };
+        var chooser = await Page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
+        Assert.True(chooser.IsMultiple);
+        await chooser.SetFilesAsync(note);
+        await Expect(Page.Locator("#dropzone-files")).ToHaveTextAsync("1 note.txt:5");
+        chooser = await Page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
+        await chooser.SetFilesAsync(note);
+        await Expect(Page.Locator("#dropzone-files")).ToHaveTextAsync("2 note.txt:5");
+
+        // Three files dropped on a zone that takes two: the first two, and the user is told.
+        var prevented = await zone.EvaluateAsync<bool>(@"el => {
+            const dt = new DataTransfer();
+            for (const name of ['a.txt', 'b.txt', 'c.txt']) dt.items.add(new File(['x'], name, { type: 'text/plain' }));
+            el.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+            el.dispatchEvent(drop);
+            return drop.defaultPrevented;
+        }");
+        Assert.True(prevented);
+        await Expect(Page.Locator("#dropzone-files")).ToHaveTextAsync("3 a.txt:1,b.txt:1 (too many)");
+        await Expect(zone).ToHaveAttributeAsync("data-state", "idle");
+    }
 }

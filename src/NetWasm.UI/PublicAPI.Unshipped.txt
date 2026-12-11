@@ -1,1 +1,22 @@
 #nullable enable
+NetWasm.UI.BrowserFile
+NetWasm.UI.BrowserFile.BrowserFile(string! name, long size, string? contentType = null, System.DateTimeOffset? lastModified = null, string? relativePath = null) -> void
+NetWasm.UI.BrowserFile.ContentType.get -> string?
+NetWasm.UI.BrowserFile.LastModified.get -> System.DateTimeOffset?
+NetWasm.UI.BrowserFile.Name.get -> string!
+NetWasm.UI.BrowserFile.RelativePath.get -> string!
+NetWasm.UI.BrowserFile.Release() -> void
+NetWasm.UI.BrowserFile.Size.get -> long
+NetWasm.UI.Dom.ListenerFlags.PreventDefaultFiles = 32 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.DomEvent.CarriesFiles.get -> bool
+NetWasm.UI.DomEvent.Files.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!
+NetWasm.UI.DomEvent.Files.init -> void
+NetWasm.UI.DomEvent.FilesCut.get -> bool
+static NetWasm.UI.Binding.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFile?> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Forms.Validators.Each<T>(NetWasm.UI.Forms.Validator<T>! validator) -> NetWasm.UI.Forms.Validator<System.Collections.Generic.IReadOnlyList<T>!>!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<NetWasm.UI.BrowserFile?> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFile(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!

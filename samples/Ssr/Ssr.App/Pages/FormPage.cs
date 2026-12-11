@@ -24,6 +24,7 @@ public sealed class FormPage : Component
     private readonly Signal<Size> size = new(Size.Large);
     private readonly Signal<IReadOnlyList<string>> toppings = new(new[] { "cheese", "olives" });
     private readonly Signal<string> note = new("first line\nsecond line");
+    private readonly Signal<BrowserFile?> photo = new(null);
 
     protected override Node Build() =>
         Section(
@@ -40,6 +41,8 @@ public sealed class FormPage : Component
                 Option(Attr("value", "ham"), "Ham"),
                 Option(Attr("value", "olives"), "Olives")),
             Div(Id("note"), Attr("contenteditable", ""), Spread(BindText(note))),
+            Label("Photo ", Input(Id("photo"), Attr("type", "file"), Spread(BindFile(photo)))),
+            P(Id("photo-name"), Text(() => photo.Value?.Name ?? "none")),
             P(Id("echo"), Text(() =>
                 $"{name.Value}|{subscribe.Value}|{size.Value}|{string.Join(",", toppings.Value)}|{note.Value.Replace("\n", "/")}")));
 }

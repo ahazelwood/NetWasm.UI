@@ -25,7 +25,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class ModelBinds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"name\"><input $ id=\"age\" type=\"number\"><!--@--><input $ id=\"first-row\"><!--@--><!--@--><input $ id=\"price\"><input $ id=\"comma\"><input $ id=\"due\"><select $ id=\"color\"><option $>Red</option><option $>Green</option><option $>Blue</option></select><select $ id=\"colors\" multiple><option $>Red</option><option $>Green</option><option $>Blue</option></select><!--@--><input $ id=\"draft\"><input $ type=\"number\"><input $ id=\"day\" type=\"date\"><input $ id=\"at\" type=\"time\"><time $ id=\"day-attr\"><!--$--></time></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"name\"><input $ id=\"age\" type=\"number\"><!--@--><input $ id=\"first-row\"><!--@--><!--@--><input $ id=\"price\"><input $ id=\"comma\"><input $ id=\"due\"><select $ id=\"color\"><option $>Red</option><option $>Green</option><option $>Blue</option></select><select $ id=\"colors\" multiple><option $>Red</option><option $>Green</option><option $>Blue</option></select><!--@--><input $ id=\"draft\"><input $ type=\"number\"><input $ id=\"day\" type=\"date\"><input $ id=\"at\" type=\"time\"><time $ id=\"day-attr\"><!--$--></time><div $ id=\"drop\">Drop</div></section>");
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<input class=\"row\">");
     private static readonly global::NetWasm.UI.Template __nwT2 = new("<span><input $ type=\"radio\" name=\"shade\" class=\"shade\"><input $ type=\"checkbox\" class=\"shades\"></span>");
 
@@ -235,10 +235,14 @@ new ModelEditor {
 #line 41 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
                                                Day.Value.Day
 #line hidden
-).Root;
+).With(25, global::NetWasm.UI.Html.Splat(new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Splat(
+#line 42 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+                                NetWasm.UI.Primitives.FileEvents.OnDropFiles(files => Dropped = files.Count)
+#line hidden
+) }, null, null)).Root;
     }
 
-#line 44 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
+#line 45 "/_/tests/NetWasm.UI.Tests/Templates/ModelBinds.nwui"
        
     public enum Shade { Red, Green, Blue }
 
@@ -287,6 +291,9 @@ new ModelEditor {
     // DateOnly and TimeOnly, in the .NET builds of the library.
     public Signal<DateOnly> Day { get; } = new(new DateOnly(2026, 12, 7));
     public Signal<TimeOnly> At { get; } = new(new TimeOnly(9, 30));
+
+    // A drop zone in a template goes through @attributes.
+    public int Dropped { get; set; }
 
 
 #line default

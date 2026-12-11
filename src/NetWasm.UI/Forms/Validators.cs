@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace NetWasm.UI.Forms;
 
@@ -64,6 +65,37 @@ public static class Validators
     /// </summary>
     public static Validator<T> Must<T>(Func<T, bool> predicate, string message) =>
         value => predicate(value) ? null : message;
+
+    /// <summary>
+    /// Runs <paramref name="validator"/> on each item of a list and fails with the first error, e.g.
+    /// <c>Each(FileValidators.MaxFileSize(1_000_000))</c> for the files of an <c>&lt;input type="file" multiple&gt;</c>.
+    /// </summary>
+    public static Validator<IReadOnlyList<T>> Each<T>(Validator<T> validator)
+    {
+        if (validator is null)
+        {
+            throw new ArgumentNullException(nameof(validator));
+        }
+
+        return list =>
+        {
+            if (list is null)
+            {
+                return null;
+            }
+
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (validator(list[i]) is { } error)
+                {
+                    return error;
+                }
+            }
+
+            return null;
+        };
+    }
+
 
     internal static bool IsBlank(string? value)
     {

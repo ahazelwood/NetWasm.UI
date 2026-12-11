@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using NetWasm.UI;
+using NetWasm.UI.Primitives;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Binding;
 using static NetWasm.UI.Html;
+using static NetWasm.UI.Primitives.FileEvents;
 
 namespace Primitives;
 
-/// <summary>Binders that take a <see cref="Model{T}"/>, built in C#: a select, a multiple select, text with Trim and contenteditable.</summary>
+/// <summary>Binders that take a <see cref="Model{T}"/>, built in C#: a select, a multiple select, text with Trim and contenteditable; and drop zones for files.</summary>
 public sealed class ModelBindingDemo : Component
 {
     private static readonly IReadOnlyList<Fruit> Fruits =
@@ -24,6 +26,11 @@ public sealed class ModelBindingDemo : Component
     private readonly Signal<string> rich = new("One");
     private readonly Signal<string> quote = new("Said");
     private readonly Signal<string> draft = new("");
+    private readonly Signal<string> dropped = new("");
+    private readonly Signal<bool> over = new(false);
+    private readonly Signal<string> droppedSmall = new("");
+    private readonly Signal<string> zoned = new("");
+    private int batches;
 
     protected override Node Build()
     {
@@ -61,7 +68,29 @@ public sealed class ModelBindingDemo : Component
             El("blockquote", Id("editable-quote"), Attr("contenteditable", "true"), Spread(BindText(quote))),
             Span(Id("editable-quote-value"), Text(() => Lines(quote.Value))),
             // An async After that fails once the handler has returned; this page has no ErrorBoundary or App.OnError.
-            Input(Id("failing-save"), Spread(Bind(draft, new BindOptions { AfterAsync = FailToSave }))));
+            Input(Id("failing-save"), Spread(Bind(draft, new BindOptions { AfterAsync = FailToSave }))),
+            // A drop zone for files, also taking pasted files; "over" styles it while files are dragged over it.
+            Div(Id("drop-zone"), Attr("tabindex", "0"), Attr("data-over", () => over.Value ? "true" : "false"),
+                Spread(OnDropFiles(files => dropped.Value = "dropped " + Describe(files), over)),
+                Spread(OnPasteFiles(files => dropped.Value = "pasted " + Describe(files))),
+                "Drop or paste files here"),
+            Span(Id("drop-zone-files"), Text(() => dropped.Value)),
+            // A drop zone that reads at most two files from dropped folders, and says when there were more.
+            Div(Id("drop-zone-small"), Spread(OnDropFiles(files => droppedSmall.Value = Describe(files), null,
+                tooMany: () => droppedSmall.Value += " (too many)", maxFiles: 2)), "Drop a folder of up to two files"),
+            Span(Id("drop-zone-small-files"), Text(() => droppedSmall.Value)),
+            // The DropZone primitive: a drop area with a button that opens the file picker. Each batch is counted, so
+            // picking the same file twice shows that the picker takes it again.
+            new DropZone
+            {
+                Attributes = new Content[] { Id("dropzone") },
+                Accept = ".txt",
+                MaxFiles = 2,
+                OnFiles = files => zoned.Value = ++batches + " " + Describe(files),
+                OnTooMany = () => zoned.Value += " (too many)",
+                ChildContent = new Slot(() => Text("Drop up to two text files, or ")),
+            },
+            Span(Id("dropzone-files"), Text(() => zoned.Value)));
     }
 
     // Line breaks as \n, so a test can read them from the page.
@@ -71,6 +100,18 @@ public sealed class ModelBindingDemo : Component
     {
         await System.Threading.Tasks.Task.Yield();
         throw new System.InvalidOperationException("Saving the draft failed");
+    }
+
+    private static string Describe(IReadOnlyList<BrowserFile> files)
+    {
+        var parts = new List<string>();
+        foreach (var f in files)
+        {
+            // RelativePath is the name for a file on its own, and "folder/…/name" for a file of a dropped folder.
+            parts.Add(f.RelativePath + ":" + f.Size);
+        }
+
+        return string.Join(",", parts);
     }
 
     // A value modifier is plain C#: a static method returning a ModelModifier<T>.

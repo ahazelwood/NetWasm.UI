@@ -555,6 +555,56 @@ public static class Binding
     }
 
     /// <summary>
+    /// Binds a file input (<c>&lt;input type="file"&gt;</c>, which the binder sets) to the file the user picks: a
+    /// <see cref="BrowserFile"/> with its name, size and type, or null when none is picked. Browsers don't let a page
+    /// choose a file for the user, so the model only reaches the element one way: setting it to null clears the
+    /// input. A form field behind the model gets its <c>id</c> and ARIA attributes and is marked touched on change;
+    /// check the file with <c>FileValidators.MaxFileSize</c> and <c>FileValidators.Accept</c> (NwUi.Primitives).
+    /// </summary>
+    public static Content[] BindFile(Model<BrowserFile?> model, BindOptions? options = null) =>
+        FileBinding(model, multiple: false, static files => files.Count > 0 ? files[0] : null, static file => file is null, options);
+
+    /// <summary>
+    /// Binds a file input to the files the user picks, in the order the browser gives them; the binder sets
+    /// <c>type="file"</c> and <c>multiple</c>. Setting the model to an empty list (or null) clears the input. Check the
+    /// files with <c>FileValidators.MaxFiles</c> and <c>Each(…)</c> of the single-file validators.
+    /// </summary>
+    public static Content[] BindFile(Model<IReadOnlyList<BrowserFile>> model, BindOptions? options = null) =>
+        FileBinding(model, multiple: true, static files => files, static files => files is null || files.Count == 0, options);
+
+    // A file input can't be given files, only cleared (value = ""): the effect clears it whenever the model is
+    // empty, which is also how it starts. Clearing an input that holds no file changes nothing.
+    private static Content[] FileBinding<T>(
+        Model<T> model, bool multiple, Func<IReadOnlyList<BrowserFile>, T> pick, Func<T, bool> isEmpty, BindOptions? options)
+    {
+        var after = options?.Callback();
+        var field = model.Field;
+        var binding = new List<Content> { Type("file") };
+        if (multiple)
+        {
+            binding.Add(Attr("multiple", ""));
+        }
+
+        binding.Add(UI.Attr.Custom(e =>
+            {
+                var id = e.Id;
+                _ = new Effect(() =>
+                {
+                    if (isEmpty(model.Value))
+                    {
+                        Renderer.SetProperty(id, "value", string.Empty);
+                    }
+                });
+            }));
+        binding.Add(OnChange(e => Write(() =>
+        {
+            model.Value = pick(e.Files);
+            field?.MarkTouched();
+        }, after)));
+        return WithField(field, binding.ToArray());
+    }
+
+    /// <summary>
     /// Two-way binds the text of a <c>contenteditable</c> element (give it <c>contenteditable="plaintext-only"</c>) to
     /// a string model, as plain text (<c>innerText</c>): a line the user adds is a <c>\n</c> in the model, and a
     /// <c>\n</c> in the model is shown as a line break. The element isn't rewritten while the user types, which

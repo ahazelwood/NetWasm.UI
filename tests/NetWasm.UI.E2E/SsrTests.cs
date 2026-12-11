@@ -118,6 +118,11 @@ public abstract class SsrTests : PageTest
         await Page.SelectOptionAsync("#size", "Small");
         await Page.SelectOptionAsync("#toppings", new[] { "ham", "olives" });
         await Expect(Page.Locator("#echo")).ToHaveTextAsync("Grace|False|Small|ham,olives|first line/second line");
+
+        // A bound file input too.
+        await Expect(Page.Locator("#photo-name")).ToHaveTextAsync("none");
+        await Page.SetInputFilesAsync("#photo", new FilePayload { Name = "cat.png", MimeType = "image/png", Buffer = new byte[] { 1, 2, 3 } });
+        await Expect(Page.Locator("#photo-name")).ToHaveTextAsync("cat.png");
         Assert.Empty(warnings);
     }
 

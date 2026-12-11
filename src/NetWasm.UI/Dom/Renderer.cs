@@ -278,6 +278,15 @@ public static class Renderer
         batch.Int(id);
     }
 
+    /// <summary>Lets the host drop one reference to a browser file an event reported (see <see cref="BrowserFile"/>).</summary>
+    internal static void ReleaseFile(int fileId) => (host as IFileHost)?.ReleaseFile(fileId);
+
+    /// <summary>
+    /// Has the host keep a browser file an event reported, past the event (see <see cref="BrowserFile"/>). A call, not
+    /// an op: it must reach the host while the event is handled, which holds the file until then.
+    /// </summary>
+    internal static void KeepFile(int fileId) => (host as IFileHost)?.KeepFile(fileId);
+
     internal static void Release(int id)
     {
         batch.Op(Op.Release);

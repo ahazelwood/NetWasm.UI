@@ -168,6 +168,7 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `BindMultiple(list, items, key)` | `<select multiple>` | `Model<IReadOnlyList<T>>` of any type: each option's `value` is `key(item)` |
 | `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<TEnum>>` of an enum, by member name |
 | `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
+| `BindFile(model)` | file input | `Model<BrowserFile?>`, or `Model<IReadOnlyList<BrowserFile>>` for several files (see [Files](#files)) |
 
 `BindText` reads and writes the element's `innerText`, so a line the user adds is a `\n` in the model, and a
 `\n` in the model shows as a line break. It works with `contenteditable="true"` and `"plaintext-only"`, on any
@@ -216,6 +217,7 @@ In a template, `@bind` picks the binder from the element and the overload from t
 | `<select>` | a string, number, `DateTime`, `bool` or enum |
 | `<select multiple>` | a list of strings, numbers, dates or enum members |
 | `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), `DateOnly` (`TimeOnly` for `time`), or a string |
+| `<input type="file">` | a `BrowserFile?`, or a list of them |
 | a `contenteditable` element | a string, as its text |
 | any other input or `<textarea>` | a string, number, `DateTime` or `bool` |
 
@@ -303,10 +305,96 @@ modifier as C# in the bound expression:
 `@bind:event="change"`; the build reports it. Vue-style modifiers (`@bind.trim`, `@bind:number`) are
 reported too, with what to write instead.
 
+## Files
+
+`@bind` on `<input type="file">` (`BindFile` in C#) gives the model a `BrowserFile`: its `Name`,
+`Size`, `ContentType` (null when the browser can't tell) and `LastModified` (null when it gives no date). Bind a `Model<IReadOnlyList<BrowserFile>>` for several
+files; the input gets `multiple`. A page can't choose files for the user, so the model reaches the
+input one way only: setting it to null (or an empty list) clears the input.
+
+```html
+<input type="file" accept="image/*" @bind="Photo" />    @* Field<BrowserFile?> *@
+```
+
+```csharp
+public Field<BrowserFile?> Photo => photo ??= form.Field<BrowserFile?>(null,
+    FileValidators.MaxFileSize(2_000_000), FileValidators.Accept("image/*"));
+```
+
+The file validators, and the drop and paste events below, are in `NwUi.Primitives`
+(`FileValidators` and `FileEvents`, namespace `NetWasm.UI.Primitives`), next to `DropZone`; the
+core package has only what `@bind` on a file input needs.
+
+`FileEvents.OnDropFiles(files => …, over)` makes an element a drop zone; `over`, a `Signal<bool>`, is true
+while files are dragged over it. `OnPasteFiles(files => …)` takes pasted files, such as a
+screenshot. Both prevent the browser's own handling only for files, so text is dragged and pasted
+as usual. A dropped folder is expanded into the files it holds, each with its
+`RelativePath` inside what was dropped (`photos/2026/a.jpg`); a file dropped on its own has its
+name there. Reading a folder takes a moment, so `OnDropFiles` is called once all its files are
+found. To keep a dropped home folder from freezing the tab, at most 10,000 files are read from
+dropped folders; set another limit with `maxFiles`, and pass `tooMany` to tell the user when a drop
+had more (it runs after `onFiles`, which gets the first ones):
+
+```csharp
+Spread(OnDropFiles(files => Add(files), over, tooMany: () => Warn("Only the first 50,000 files"), maxFiles: 50_000))
+```
+
+`<input type="file" webkitdirectory>` lets the user pick a folder, and its
+files carry the same paths. Like names, paths come from the user's machine: check them on the
+server.
+
+A drop zone can't be used from the keyboard or a screen reader, and most phones can't drag files,
+so dropping is a shortcut, not the only way in. The `DropZone` primitive (`NwUi.Primitives`) is a
+drop area with a Browse button that opens the file picker. Dropped, picked and pasted files all
+reach `OnFiles`. Its root has `data-state="over"` while files are dragged over it (`idle`
+otherwise), for styling. `Accept` steers the picker, `Multiple = false` takes one file, and
+`MaxFiles` with `OnTooMany` caps a batch of any kind:
+
+```html
+<DropZone Accept="image/*" MaxFiles="@(20)" AllowPaste="@true" OnFiles="@Add" OnTooMany="@Warn" class="drop">
+    Drop images here, or
+    <template slot="Browse">choose them</template>
+</DropZone>
+```
+
+Built by hand, the same pieces are `OnDropFiles` and `OnPasteFiles` on an element, with a file input
+next to it:
+
+```csharp
+Div(Class("drop"), Spread(OnDropFiles(files => Add(files), over)), Spread(OnPasteFiles(files => Add(files))),
+    "Drop files here", Input(Type("file"), Attr("multiple", ""), OnChange(e => Add(e.Files))))
+```
+
+In a template, add them with `@attributes`:
+
+```html
+<div class="drop" data-over="@Over.Value" @attributes="FileEvents.OnDropFiles(Add, Over)">Drop files here</div>
+```
+
+The file's contents stay in the browser; a `BrowserFile` names it. The browser lets it go when the
+component (or row) that received it is disposed, so keep a `BrowserFile` no longer than that. A page
+that lives long and takes many files, such as pasted screenshots, can let one go sooner with
+`file.Release()`.
+
+In a handler of your own, read `e.Files` before any `await`. The browser holds an event's files
+while the event is handled and keeps the ones read then; a file first read after an `await` still
+has its name and size, but the browser has already let it go. The binders, `OnDropFiles`,
+`OnPasteFiles` and `DropZone` read the files at once. An app that never reads `Files` doesn't carry
+the file code.
+
+Reading a file's contents, previews and uploads are not part of this yet.
+
 ## Validators
 
 `Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,
-message)`. All of them take an optional message.
+message)`; for files, `FileValidators` in `NwUi.Primitives` has `MaxFileSize(bytes)`,
+`Accept("image/*,.pdf")` and `MaxFiles(count)`. All of them take an optional message.
+`Each(validator)` runs a validator on each item of a list, such as
+`Each(FileValidators.MaxFileSize(1_000_000))` for several files.
+
+- The file validators pass when there is no file. To require one, add
+  `Must<BrowserFile?>(f => f is not null, "Choose a file.")`. `Accept` is the check that holds: the
+  `accept` attribute only steers the file picker, and files can still be dropped.
 
 - `MinLength`, `Email` and `Digits` accept empty text. Combine them with `Required`.
 - `Email` is deliberately loose; the server decides.

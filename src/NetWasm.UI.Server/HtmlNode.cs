@@ -180,6 +180,13 @@ internal sealed class HtmlNode
 
         sb.Append('<').Append(Tag);
         var value = Properties is { } props && props.TryGetValue("value", out var v) ? v as string : null;
+
+        // A file input's value is the browser's (the file binders clear it after each pick): nothing to write.
+        if (value is not null && !Svg && Tag == "input" && GetAttribute("type") is { } type
+            && string.Equals(type, "file", System.StringComparison.OrdinalIgnoreCase))
+        {
+            value = null;
+        }
         var isTextArea = !Svg && Tag == "textarea";
         if (Attributes is { } attributes)
         {
