@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace NetWasm.UI;
@@ -18,9 +19,10 @@ public enum EventModifiers : byte
 /// Event data delivered from the browser as one small binary record (see <c>payloadFor</c> in dom.mjs).
 /// Irrelevant fields are zero/empty. Layout (little endian):
 /// <c>u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value</c>, optionally followed by
-/// <c>i32 targetId, i32 relatedTargetId, str newState, str pointerType</c> (omitted when all four are empty), where
-/// flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) | relatedInside (128) and
-/// str = u32 length + UTF-8 bytes.
+/// <c>i32 targetId, i32 relatedTargetId, str newState, str pointerType</c> (omitted when all four are empty and there
+/// is no input data), optionally followed by <c>u8 inputFlags, u32 count, str values[count]</c> (omitted when
+/// inputFlags is 0), where flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) |
+/// relatedInside (128), inputFlags = composing (1) | hasValues (2), and str = u32 length + UTF-8 bytes.
 /// </summary>
 public readonly struct DomEvent
 {
@@ -29,6 +31,8 @@ public readonly struct DomEvent
     private const byte InsideFlag = 64;
     private const byte RelatedInsideFlag = 128;
     private const byte ModifierMask = 15;
+    private const byte ComposingFlag = 1;
+    private const byte ValuesFlag = 2;
 
     public DomEvent(
         string type,
@@ -97,9 +101,21 @@ public readonly struct DomEvent
     public bool RelatedInside { get; init; }
 
     /// <summary><c>event.newState</c> of <c>toggle</c>/<c>beforetoggle</c> (popover, <c>&lt;details&gt;</c>, dialog): <c>open</c> or <c>closed</c>.</summary>
-    public string NewState { get => newState ?? string.Empty; init => newState = value; }
+    public string NewState
+    {
+        get => newStateOrInput as string ?? (newStateOrInput as InputData)?.NewState ?? string.Empty;
+        init => newStateOrInput = newStateOrInput is InputData d ? d.Copy(value) : value;
+    }
 
-    private readonly string? newState;
+    // NewState, or the input data (IsComposing, Values) when the event has any. A browser event has one or the other
+    // (toggle events carry no input data), so the two share one reference and the struct every handler gets doesn't
+    // grow: Renderer.Dispatch captures it in a closure, so a larger struct is a larger allocation for every event. An
+    // event built in code with both keeps NewState in its InputData.
+    private readonly object? newStateOrInput;
+
+    // Decode sets the field directly, so an app that never sets NewState or the input data in code doesn't carry the
+    // code that combines them.
+    private object? State { init => newStateOrInput = value; }
 
     /// <summary>
     /// <c>event.pointerType</c> of <c>pointer*</c> events: <c>mouse</c>, <c>pen</c> or <c>touch</c>. Empty for other
@@ -108,6 +124,93 @@ public readonly struct DomEvent
     public string PointerType { get => pointerType ?? string.Empty; init => pointerType = value; }
 
     private readonly string? pointerType;
+
+    /// <summary>
+    /// True for an <c>input</c> event that is part of an IME composition (Japanese, Chinese, Korean input), while the
+    /// user is still choosing characters. Text binders don't write the model until the composition ends.
+    /// </summary>
+    public bool IsComposing
+    {
+        get => Input is { } data && data.Read().Composing;
+        init => Input = new InputData { Composing = value, Values = Input?.Read().Values };
+    }
+
+    /// <summary>
+    /// The values of the selected options of a <c>&lt;select multiple&gt;</c>, in document order, for <c>input</c> and
+    /// <c>change</c> events. Empty for other events and elements; <see cref="Value"/> holds the first one.
+    /// </summary>
+    public IReadOnlyList<string> Values
+    {
+        get => Input?.Read().Values ?? Array.Empty<string>();
+        init => Input = new InputData { Composing = Input is { } data && data.Read().Composing, Values = value };
+    }
+
+    // IsComposing and Values: null for most events, as the browser sends them only for an IME composition and a
+    // <select multiple>. A decoded event keeps the payload and reads it when IsComposing or Values is first read, so the
+    // code that reads it is only in apps that read them (the binders, or a handler of the app's own). Setting it keeps
+    // the NewState set before.
+    private InputData? Input
+    {
+        get => newStateOrInput as InputData;
+        init
+        {
+            var state = newStateOrInput is InputData d ? d.NewState : newStateOrInput as string;
+            if (value is not null && state is { Length: > 0 })
+            {
+                value.NewState = state;
+            }
+
+            newStateOrInput = value ?? (object?)NewState;
+        }
+    }
+
+    private sealed class InputData
+    {
+        // Set by Decode: the payload and where its input data starts. Null once read, or for an event built in code.
+        public byte[]? Payload;
+        public int At;
+        public bool Composing;
+
+        // Null when the event has none, which Encode keeps apart from an empty list.
+        public IReadOnlyList<string>? Values;
+
+        // The event's NewState, when it has one too (only an event built in code).
+        public string? NewState;
+
+        // This input data with another NewState, for an event copied with `with`. It copies the payload rather than
+        // reading it: Decode reaches this through NewState, so reading here would bring binding.mjs into every app.
+        public InputData Copy(string newState) =>
+            new() { Payload = Payload, At = At, Composing = Composing, Values = Values, NewState = newState };
+
+        // u8 inputFlags, u32 count, str values[count]. Reads once; an event copied with its InputData reads the same.
+        public InputData Read()
+        {
+            if (Payload is { } bytes)
+            {
+                // The browser host sends input data only with its binding module (binding.mjs), which this call brings
+                // into the app.
+                Dom.Renderer.UseBinding();
+                var pos = At;
+                var flags = bytes[pos++];
+                var count = ReadInt(bytes, ref pos);
+                Composing = (flags & ComposingFlag) != 0;
+                if ((flags & ValuesFlag) != 0)
+                {
+                    var list = new string[count];
+                    for (var i = 0; i < count; i++)
+                    {
+                        list[i] = ReadString(bytes, ref pos);
+                    }
+
+                    Values = list;
+                }
+
+                Payload = null;
+            }
+
+            return this;
+        }
+    }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
@@ -139,6 +242,7 @@ public readonly struct DomEvent
         var value = ReadString(payload, ref pos);
         int targetId = 0, relatedTargetId = 0;
         string newState = string.Empty, pointerType = string.Empty;
+        InputData? input = null;
         if (pos < payload.Length)
         {
             targetId = ReadInt(payload, ref pos);
@@ -147,6 +251,12 @@ public readonly struct DomEvent
             if (pos < payload.Length)
             {
                 pointerType = ReadString(payload, ref pos);
+            }
+
+            if (pos < payload.Length)
+            {
+                // Input data: read by IsComposing and Values when they are.
+                input = new InputData { Payload = payload, At = pos, NewState = newState };
             }
         }
 
@@ -163,7 +273,7 @@ public readonly struct DomEvent
         {
             TargetId = targetId,
             RelatedTargetId = relatedTargetId,
-            NewState = newState,
+            State = (object?)input ?? (newState.Length > 0 ? newState : null),
             PointerType = pointerType,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
@@ -177,9 +287,21 @@ public readonly struct DomEvent
         var valueBytes = Encoding.UTF8.GetBytes(Value);
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
-        var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0;
+        var values = Input?.Read().Values;
+        var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0));
+        var valueList = new byte[values?.Count ?? 0][];
+        var valuesLength = 0;
+        for (var i = 0; i < valueList.Length; i++)
+        {
+            valueList[i] = Encoding.UTF8.GetBytes(values![i]);
+            valuesLength += 4 + valueList[i].Length;
+        }
+
+        var extended = TargetId != 0 || RelatedTargetId != 0 || stateBytes.Length != 0 || pointerBytes.Length != 0
+            || inputFlags != 0;
         var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
-            + (extended ? 4 * 4 + stateBytes.Length + pointerBytes.Length : 0)];
+            + (extended ? 4 * 4 + stateBytes.Length + pointerBytes.Length : 0)
+            + (inputFlags != 0 ? 1 + 4 + valuesLength : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -201,6 +323,18 @@ public readonly struct DomEvent
             pos += stateBytes.Length;
             WriteInt(bytes, ref pos, pointerBytes.Length);
             Array.Copy(pointerBytes, 0, bytes, pos, pointerBytes.Length);
+            pos += pointerBytes.Length;
+            if (inputFlags != 0)
+            {
+                bytes[pos++] = inputFlags;
+                WriteInt(bytes, ref pos, valueList.Length);
+                for (var i = 0; i < valueList.Length; i++)
+                {
+                    WriteInt(bytes, ref pos, valueList[i].Length);
+                    Array.Copy(valueList[i], 0, bytes, pos, valueList[i].Length);
+                    pos += valueList[i].Length;
+                }
+            }
         }
 
         return bytes;

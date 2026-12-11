@@ -22,7 +22,8 @@ public sealed class TemplateInferenceTests : PageTest
         await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: none");
 
         await Page.Locator("#select-demo [aria-label='Fruit']").ClickAsync();
-        await Page.GetByRole(AriaRole.Option, new() { Name = "Banana" }).ClickAsync();
+        // The select's own listbox: the page's model binding demos have native selects with a Banana option too.
+        await Page.GetByLabel("Pick a fruit").GetByRole(AriaRole.Option, new() { Name = "Banana" }).ClickAsync();
 
         await Expect(Page.Locator("#select-state")).ToHaveTextAsync("Selected: Banana");
     }

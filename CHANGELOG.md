@@ -105,6 +105,27 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Html.Bind*` is unchanged. A debounced write is written once, and a change to the model from
   elsewhere cancels a pending one. Apps that don't use them carry none of it (Counter's size is
   unchanged). See [Forms](docs/forms.md).
+- Model binding in templates and for every form control, part 2 (#84), opt-in with
+  `<NetWasmUIModelBinding>true</NetWasmUIModelBinding>`. With it on, `@bind` binds any assignable
+  value (a property, a field, a list item) and not only a signal or form field, takes
+  `@bind:format`, `@bind:culture` and an async `@bind:after`, and picks a typed binder for the
+  element: `BindSelect`, `BindMultiple` (a `<select multiple>`), `BindText` (contenteditable, which
+  keeps line breaks), `BindFormatted`, `BindDate`, `BindTime`, `BindMonth`, `BindWeek`, typed
+  radio buttons and checkboxes bound to a list, with enums, `DateOnly` and `TimeOnly`. The same
+  binders are on `Binding` for code. `BindOptions.AfterAsync` runs after the write; when it fails
+  and no `ErrorBoundary` or `App.OnError` handles it, the error is written to the console.
+  `DomEvent.IsComposing` (IME composition) and `DomEvent.Values` (a `<select multiple>`'s
+  selection) are new, and so is `Op.SetSelectedValues`. Without the property, templates generate
+  the same code as before, and `Html.Bind*` and `TemplateRuntime.AttrStr` are unchanged.
+  The browser side is a new module, `binding.mjs` (`nwui.binding`), bundled only into apps that
+  use these binders or read `IsComposing`/`Values`. Pages that supply their own modules
+  (`NetWasmUIAddDomModule=false`, or one host per instance as in
+  [Embedding](docs/embedding.md)) must also pass `binding.mjs`
+  (`$(NetWasmUIBindingModulePath)`) once the app binds. Counter (Oz, Brotli), which doesn't bind:
+  `Counter.wasm` +2 B and `netwasm.page.mjs` +151 B, the hooks `dom.mjs` keeps for the module;
+  no change in the bytes allocated per event. Server rendering (NwUi.Server) writes a bound
+  select's selected options and a contenteditable element's lines, and hydration keeps a bound
+  select's value or selection (or the user's, if they changed it first). See [Forms](docs/forms.md).
 
 ### Changed
 

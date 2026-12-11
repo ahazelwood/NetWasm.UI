@@ -42,6 +42,7 @@ const OP = {
   FocusEdge: 29,
   CreateSvgElement: 30,
   DefineSvgTemplate: 31,
+  SetSelectedValues: 32,
 };
 
 const FLAG_PREVENT_DEFAULT = 1;
@@ -78,6 +79,9 @@ function removeAnimated(n) {
 const listenOptions = (flags) => (flags & (FLAG_CAPTURE | FLAG_PASSIVE)) ? { capture: !!(flags & FLAG_CAPTURE), passive: !!(flags & FLAG_PASSIVE) } : undefined;
 
 const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_REPEAT = 32, EV_INSIDE = 64, EV_RELATED_INSIDE = 128;
+// Model binding support (binding.mjs, the "nwui.binding" module): an event's input data and the value or selection
+// of a bound <select>. Bundled only into apps that bind; without it, none of this happens.
+const bindingSupport = () => globalThis[Symbol.for("nwui.binding")];
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -163,12 +167,17 @@ function payloadFor(e, idKey, scope, within) {
   if (typeof e.button === "number") { button = e.button; x = e.clientX | 0; y = e.clientY | 0; }
   if (typeof e.key === "string") key = e.key;
 
-  if (t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup")) {
+  const reads = t && (e.type === "input" || e.type === "change" || e.type === "blur" || e.type === "keydown" || e.type === "keyup");
+  if (reads) {
     if (t.type === "checkbox" || t.type === "radio") { if (t.checked) flags |= EV_CHECKED; }
     if ("value" in t) value = String(t.value ?? "");
   }
+  // binding.mjs: a contenteditable element's text in place of the value, and the input data (u8 inputFlags, u32 count,
+  // str values[count]) that goes after the extended fields.
+  const input = bindingSupport()?.input(e, t, reads), tail = input?.tail;
+  if (input?.value !== undefined) value = input.value;
 
-  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "";
+  const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || !!tail;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
   const keyBytes = encoder.encode(key);
@@ -176,7 +185,7 @@ function payloadFor(e, idKey, scope, within) {
   const stateBytes = extended ? encoder.encode(newState) : EMPTY;
   const pointerBytes = extended ? encoder.encode(pointerType) : EMPTY;
   const out = new Uint8Array(1 + 12 + 4 + keyBytes.length + 4 + valueBytes.length
-    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0));
+    + (extended ? 16 + stateBytes.length + pointerBytes.length : 0) + (tail ? tail.length : 0));
   const view = new DataView(out.buffer);
   let p = 0;
   out[p++] = flags;
@@ -194,6 +203,7 @@ function payloadFor(e, idKey, scope, within) {
     out.set(stateBytes, p); p += stateBytes.length;
     view.setUint32(p, pointerBytes.length, true); p += 4;
     out.set(pointerBytes, p);
+    if (tail) out.set(tail, p + pointerBytes.length);
   }
   return out;
 }
@@ -622,14 +632,19 @@ export function createDomHost(options = {}) {
   // 1,000 rows). So one reader reads every batch, and each template keeps one node shaped like its clones' root.
   const reader = new Reader(EMPTY);
 
+  // binding.mjs (bound selects), or undefined; looked up for each batch.
+  let binding;
+
   function apply(bytes) {
     // A batch applied while another one is (it cannot happen today) gets a reader of its own.
     const r = reader.bytes === EMPTY ? reader.reset(bytes) : new Reader(bytes);
+    binding = bindingSupport();
     try {
       read(r);
     } finally {
       // Holds no view of the module's memory between batches.
       if (r === reader) reader.reset(EMPTY);
+      binding?.flush();
     }
   }
 
@@ -658,6 +673,7 @@ export function createDomHost(options = {}) {
         case OP.SetText: {
           const n = node(r.i32());
           n.data = r.str();
+          binding?.touch(n);
           break;
         }
         case OP.SetTextInt: {
@@ -669,6 +685,7 @@ export function createDomHost(options = {}) {
           const n = node(r.i32());
           const name = r.str();
           n.setAttribute(name, r.str());
+          if (name === "value") binding?.touch(n);
           break;
         }
         case OP.RemoveAttribute: {
@@ -682,6 +699,7 @@ export function createDomHost(options = {}) {
           const value = r.str();
           n[name] = value;
           if (hydrating) (n[propKey] ??= {})[name] = value;
+          if (name === "value") binding?.value(n, value);
           break;
         }
         case OP.SetBoolProperty: {
@@ -698,12 +716,14 @@ export function createDomHost(options = {}) {
           // A comment parent is an insertion point (template <!--@--> hole): the child goes before it.
           if (parent.nodeType === 8) parent.parentNode.insertBefore(child, parent);
           else parent.appendChild(child);
+          binding?.touch(child);
           break;
         }
         case OP.InsertBefore: {
           const ref = node(r.i32());
           const child = node(r.i32());
           ref.parentNode.insertBefore(child, ref);
+          binding?.touch(child);
           break;
         }
         case OP.Remove: {
@@ -807,6 +827,11 @@ export function createDomHost(options = {}) {
         }
         case OP.Focus: {
           node(r.i32())?.focus?.();
+          break;
+        }
+        case OP.SetSelectedValues: {
+          // Only the binders send it, and they bring binding.mjs.
+          binding.select(node(r.i32()), r);
           break;
         }
         case OP.FocusEdge: {

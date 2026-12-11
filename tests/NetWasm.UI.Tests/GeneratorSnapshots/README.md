@@ -11,6 +11,9 @@ projects and compares every generated `*.nwui.g.cs` with the file of the same na
   are highlighted.
 
 The generator gets only `RootNamespace` and `ProjectDir`, so opt-in MSBuild properties are off.
+Templates written for model binding (`NetWasmUIModelBinding`) are listed in
+`ModelBindingTemplates`. `Primitives.ModelBinding` and `Tests.ModelBinding` snapshot only them,
+with the property on; the corpora without it skip the ones that don't compile without it.
 Paths are written as `/_/<path from the repo root>` and line endings as LF, so the output is the
 same on every machine.
 

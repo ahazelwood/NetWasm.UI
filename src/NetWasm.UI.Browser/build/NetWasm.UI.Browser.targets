@@ -5,9 +5,12 @@
   <PropertyGroup>
     <!-- For apps that create their own hosts: <Content Include="$(NetWasmUIDomModulePath)" Link="nwui\dom.mjs" ... /> -->
     <NetWasmUIDomModulePath>$(MSBuildThisFileDirectory)dom.mjs</NetWasmUIDomModulePath>
+    <NetWasmUIBindingModulePath>$(MSBuildThisFileDirectory)binding.mjs</NetWasmUIBindingModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <NetWasmJavaScriptModule Include="$(MSBuildThisFileDirectory)dom.mjs" Module="nwui.dom" />
+    <!-- Model binding support, which dom.mjs uses when it is loaded. The build bundles it only into apps that bind. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIBindingModulePath)" Module="nwui.binding" />
   </ItemGroup>
 
   <!-- Publish-time <link rel=preload/modulepreload> injection into index.html (NetWasmUIPreload=false to disable). -->

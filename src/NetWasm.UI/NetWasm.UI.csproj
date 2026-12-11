@@ -8,6 +8,10 @@
     <PackageId>NwUi</PackageId>
     <Description>Reflection-free, signal-driven UI framework for NetWasm: fine-grained reactivity, components, routing, forms and async resources. Includes the .nwui template source generator.</Description>
   </PropertyGroup>
+  <!-- Public API only in the .NET builds (DateOnly and TimeOnly binders), on top of PublicAPI.*.txt. -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'netstandard2.1'">
+    <AdditionalFiles Include="PublicAPI/net/PublicAPI.Shipped.txt;PublicAPI/net/PublicAPI.Unshipped.txt" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NetWasm.UI.Tests" />
     <!-- Dev-reload state (DevState). Both packages are always released with the same version. -->
