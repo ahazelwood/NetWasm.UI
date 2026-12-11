@@ -106,7 +106,9 @@ Each(rows, r => r.Id, row =>
 ```
 
 `isSelected.Is(key)` subscribes to that key only, so changing the selection re-runs two rows
-instead of all of them (Solid's `createSelector`).
+instead of all of them (Solid's `createSelector`). The source can be a signal or a `Computed`.
+Several writes in one batch re-run only the rows of the key before and the key after it, and none
+if the value ends up where it started.
 
 In a template `@foreach` whose row asks about its own `@key` (`isSelected.Is(row.Id)` with
 `@key="row.Id"`), the selector keeps nothing per row: when the selection moves, the list re-runs the

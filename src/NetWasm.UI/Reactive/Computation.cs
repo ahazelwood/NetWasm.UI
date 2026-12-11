@@ -256,6 +256,11 @@ public abstract class Computation : IDisposable
     /// <summary>Called when a source further up changed; this computation's own sources may or may not have.</summary>
     internal virtual void MarkCheck() => MarkDirty();
 
+    /// <summary>Brings a computation queued with <see cref="Scheduler.EnqueueFirst"/> up to date.</summary>
+    internal virtual void Settle()
+    {
+    }
+
     /// <summary>In Check: refreshes the sources until one changed (→ Dirty) or all are current (→ Clean).</summary>
     internal void ResolveCheck()
     {
