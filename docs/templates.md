@@ -106,6 +106,17 @@ using static NetWasm.UI.Html;
   `@render(Header) { <h3>Untitled</h3> }` work on one line. An empty `@if`/`else` block
   (`@if (busy) { } else { <b>ready</b> }`) or `@foreach` body renders nothing.
 - Literal attribute values are strings, so pass other types as code: `Step="@(2)"`, `Max="@max"`.
+  With `<NetWasmUIModelBinding>true</NetWasmUIModelBinding>`, a literal value on a component
+  property takes the property's type, as in Blazor: `Step="2"`, `Disabled="true"`,
+  `Placement="Bottom"` (an enum member; `"Bold, Italic"` for flags). This works for components
+  written in C# and as `.nwui` templates (their `@prop`s and the public properties of their
+  `@code`). Numbers are read in the invariant culture, with a `.` for decimals. A value that
+  doesn't convert is a build error on the template line. A property of any other type (a string,
+  a `char`, a class) gets the text. Before it knows the property's type, the build can't tell an
+  enum member from a string, so a template that gives a component a value that could be one of
+  these (a number, `true` or `false`, or any single word, `Title="Hello"` included) is compiled
+  with the C# compilation, like a template with `@bind`. Such a template compiles again on every
+  C# edit, so with the property on, nearly every template that uses components does.
 - Markup inside an `<svg>` is SVG, `@if` and `@foreach` blocks included; a `<foreignObject>` holds
   HTML again. A component's template is parsed on its own, as HTML, so a component meant to be
   rendered inside an `<svg>` needs an `<svg>` root (nested `<svg>` elements are valid SVG).

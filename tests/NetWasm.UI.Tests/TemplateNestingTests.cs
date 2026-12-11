@@ -480,6 +480,27 @@ public class TemplateNestingTests
 
     [Theory]
     [InlineData("div", false)]
+    [InlineData("mixed", true)]
+    [InlineData("component", true)]
+    public void Looking_for_typed_literals_on_a_small_stack_finds_none_and_leaves_the_error_to_the_compile(string kind, bool code)
+    {
+        // Run for every template when model binding is on, before it is compiled; a stack check must not escape it.
+        string Knobs(string t) => t.Replace("<b>x</b>", "<Knobs Count=" + Q + "2" + Q + " />");
+        var text = Knobs(Nested(kind, code ? MaxCode : MaxTotal, code));
+
+        Assert.Contains("<Knobs", text);
+        Assert.True(OnThread(1024 * 1024, () => TemplateCompiler.HasTypedLiterals(text)));
+
+        // On a small stack the parse runs out: none are found, and the compile reports the template.
+        Assert.False(OnSmallStack(() => TemplateCompiler.HasTypedLiterals(text)));
+        Assert.Equal("NWUI002", OnSmallStack(() => Compile(text)).Diagnostic!.Id);
+
+        // Depth, not the small stack alone, hides them.
+        Assert.True(OnSmallStack(() => TemplateCompiler.HasTypedLiterals(Knobs(Shallow(kind, code)))));
+    }
+
+    [Theory]
+    [InlineData("div", false)]
     [InlineData("dynamicdiv", false)]
     [InlineData("mixed", true)]
     [InlineData("component", true)]
@@ -551,6 +572,23 @@ public class TemplateNestingTests
         Assert.NotEmpty(OnSmallStack(() => TemplateCompiler.PropsOf("C:\\p\\Deep.nwui", shallow).ToList()));
         Assert.NotNull(OnSmallStack(() => TemplateCompiler.GenericComponentOf("C:\\p\\Deep.nwui", shallow)));
         Assert.NotEmpty(OnSmallStack(() => TemplateCompiler.EventsOf("C:\\p\\Deep.nwui", shallow).ToList()));
+    }
+
+    [Theory]
+    [InlineData("mixed", true)]
+    [InlineData("div", false)]
+    public void A_component_stub_is_skipped_quietly_on_a_host_with_too_small_a_stack(string kind, bool code)
+    {
+        // Declared for the typing pass for every template when model binding is on; Compile reports the error.
+        string Template(string nested) => "@prop int Step = 0;\n" + nested;
+        var text = Template(Nested(kind, code ? MaxCode : MaxTotal, code));
+
+        Assert.Contains("Step", OnThread(1024 * 1024, () => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
+        Assert.Null(OnSmallStack(() => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", text, "App", "C:\\p\\")));
+
+        // A shallow template still has its stub on the small stack.
+        var shallow = Template(Shallow(kind, code));
+        Assert.Contains("Step", OnSmallStack(() => TemplateCompiler.ComponentStubOf("C:\\p\\Deep.nwui", shallow, "App", "C:\\p\\")));
     }
 
     [Fact]

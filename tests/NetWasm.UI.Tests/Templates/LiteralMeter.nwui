@@ -1,0 +1,4 @@
+@* Literal values on component props: Level is a Prop<int>, so "5" passes 5 (model binding is on in this project). *@
+<section>
+    <Meter Level="5" Label="hot" />
+</section>
