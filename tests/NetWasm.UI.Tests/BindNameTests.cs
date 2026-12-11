@@ -134,11 +134,27 @@ public class BindNameTests : RendererTest
     // ---- where the properties come from ----
 
     [Fact]
-    public void A_template_declares_its_prop_and_code_properties()
+    public void A_template_declares_its_prop_and_its_public_settable_code_properties()
     {
-        var props = TemplateCompiler.PropertiesOf("C:\\p\\Card.nwui", "@prop string Title;\n<div></div>\n@code {\n    public Signal<bool> Open { get; set; } = new(false);\n    private int count;\n    class Nested { public int Inner { get; set; } }\n}");
+        var props = TemplateCompiler.PropertiesOf("C:\\p\\Card.nwui", """
+            @prop string Title;
+            <div></div>
+            @code {
+                public Signal<bool> Open { get; set; } = new(false);
+                public int Size { get; init; }
+                private int count;
+                private Signal<int> Helper { get; set; } = new(0);
+                int Implicit { get; set; }
+                public int ReadOnly { get; } = 1;
+                public int Computed => 1;
+                public int PrivateSet { get; private set; }
+                public static int Shared { get; set; }
+                class Nested { public int Inner { get; set; } }
+            }
+            """);
 
-        Assert.Equal(new[] { "Card.Open", "Card.Title" }, props.OrderBy(p => p, StringComparer.Ordinal));
+        // Only what a parent's tag can assign: helpers are left out, so editing one changes nothing other templates use.
+        Assert.Equal(new[] { "Card.Open", "Card.Size", "Card.Title" }, props.OrderBy(p => p, StringComparer.Ordinal));
         Assert.Empty(TemplateCompiler.PropertiesOf("C:\\p\\Bad.nwui", "<div>"));
     }
 
@@ -185,21 +201,28 @@ public class BindNameTests : RendererTest
     }
 
     [Fact]
-    public void This_projects_components_are_read_internal_ones_included_and_then_libraries()
+    public void A_class_of_this_project_gives_its_properties_when_a_tag_can_create_it()
     {
-        var primitives = MetadataReference.CreateFromFile(typeof(NetWasm.UI.Primitives.Dialog).Assembly.Location);
         var compilation = Compilation("""
-            namespace Kit { internal sealed class Card : NetWasm.UI.Component { public string Title { get; set; } = ""; protected override NetWasm.UI.Node Build() => null!; } }
-            """, primitives);
+            namespace Kit
+            {
+                internal sealed class Card : NetWasm.UI.Component { public string Title { get; set; } = ""; protected override NetWasm.UI.Node Build() => null!; }
+                public abstract class Base : NetWasm.UI.Component { public int Size { get; set; } }
+                public sealed class Outer : NetWasm.UI.Component
+                {
+                    protected override NetWasm.UI.Node Build() => null!;
+                    public sealed class Inner : NetWasm.UI.Component { public int Deep { get; set; } protected override NetWasm.UI.Node Build() => null!; }
+                }
+                public struct Point { public int X { get; set; } }
+            }
+            """);
 
-        var props = TemplateCompiler.ComponentPropertiesOf(compilation, default).Split('|');
-
-        Assert.Contains("Card.Title", props);
-        Assert.Contains("Dialog.Open", props);
-        // Without the library, only this project's (and NetWasm.UI's own) components.
-        var own = TemplateCompiler.ComponentPropertiesOf(Compilation("internal sealed class Card : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; public int Size { get; set; } }"), default).Split('|');
-        Assert.Contains("Card.Size", own);
-        Assert.DoesNotContain("Dialog.Open", own);
+        // Internal counts; Attributes is inherited from Component.
+        Assert.Equal(new[] { "Card.Attributes", "Card.Title" }, TemplateCompiler.ClassPropertiesOf(compilation.GetTypeByMetadataName("Kit.Card")).Split('|').OrderBy(p => p, StringComparer.Ordinal));
+        Assert.Empty(TemplateCompiler.ClassPropertiesOf(compilation.GetTypeByMetadataName("Kit.Base")));                 // abstract
+        Assert.Empty(TemplateCompiler.ClassPropertiesOf(compilation.GetTypeByMetadataName("Kit.Outer+Inner")));          // nested
+        Assert.Empty(TemplateCompiler.ClassPropertiesOf(compilation.GetTypeByMetadataName("Kit.Point")));
+        Assert.Empty(TemplateCompiler.ClassPropertiesOf(null));
     }
 
     // ---- no cost without @bind- ----
@@ -236,9 +259,10 @@ public class BindNameTests : RendererTest
     private static IncrementalGeneratorRunStep Step(GeneratorRunResult result, string name) => Assert.Single(result.TrackedSteps[name]);
 
     [Fact]
-    public void Without_bind_props_no_template_class_or_library_is_read_for_properties()
+    public void Without_bind_props_no_template_or_library_is_read_for_properties()
     {
-        // Card is a C# component and Primitives a library with components: neither is read while no template uses @bind-.
+        // Primitives is a library with components and Card a C# component: no property set is built while no template
+        // uses @bind-.
         var (driver, _, result) = Run("<div><Card Title=\"Hi\" /><input @bind=\"Name\" /></div>\n@code { public NetWasm.UI.Reactive.Signal<string> Name { get; } = new(\"\"); }");
 
         Assert.Equal(false, Step(result, TemplateCompiler.BindsPropsStep).Outputs.Single().Value);
@@ -259,6 +283,50 @@ public class BindNameTests : RendererTest
         Assert.Contains("Card.Title", props);
         Assert.Contains("Dialog.Open", props);
         Assert.Contains("Host.T", props);
+    }
+
+    [Fact]
+    public void With_bind_props_an_unrelated_edit_reads_nothing_again()
+    {
+        var primitives = MetadataReference.CreateFromFile(typeof(NetWasm.UI.Primitives.Dialog).Assembly.Location);
+        var other = CSharpSyntaxTree.ParseText("public static class Helpers { public static int Twice(int x) => x * 2; }");
+        var compilation = Compilation(Card, primitives).AddSyntaxTrees(other);
+        const string host = "<div><Card @bind-title=\"T\" /></div>\n@code { public string T { get; set; } = \"\"; private int count; }";
+        var template = new Text("C:\\p\\Host.nwui", host);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            new[] { GeneratorExtensions.AsSourceGenerator(new TemplateGenerator()) },
+            new AdditionalText[] { template },
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+        driver = driver.RunGenerators(compilation);
+        var first = Props(driver);
+        Assert.Contains("Card.Title", first);
+        Assert.Contains("Dialog.Open", first);
+
+        // An edit to an unrelated C# file: the references are the same, so no library is read, and every class gives the
+        // same properties, so the set isn't built again (Cached, not merely Unchanged) and no template compiles again.
+        compilation = compilation.ReplaceSyntaxTree(other, CSharpSyntaxTree.ParseText("public static class Helpers { public static int Thrice(int x) => x * 3; }"));
+        driver = driver.RunGenerators(compilation);
+        Kept(driver, TemplateCompiler.LibraryPropsStep);
+        Kept(driver, TemplateCompiler.ComponentPropsStep);
+
+        // A private helper in a template's @code isn't something a parent sets: the set is kept.
+        driver = driver.ReplaceAdditionalText(template, new Text("C:\\p\\Host.nwui", host.Replace("private int count;", "private int Total { get; set; }")));
+        driver = driver.RunGenerators(compilation);
+        Kept(driver, TemplateCompiler.LibraryPropsStep);
+        Kept(driver, TemplateCompiler.ComponentPropsStep);
+
+        // A new property on Card is found, still without reading the libraries again.
+        var card = compilation.SyntaxTrees.First();
+        compilation = compilation.ReplaceSyntaxTree(card, CSharpSyntaxTree.ParseText(Card.Replace("public string Title", "public int Size { get; set; }\n    public string Title")));
+        driver = driver.RunGenerators(compilation);
+        Kept(driver, TemplateCompiler.LibraryPropsStep);
+        Assert.Contains("Card.Size", Props(driver));
+
+        static string[] Props(GeneratorDriver d) =>
+            ((string)Step(d.GetRunResult().Results.Single(), TemplateCompiler.ComponentPropsStep).Outputs.Single().Value).Split('|');
+
+        static void Kept(GeneratorDriver d, string step) =>
+            Assert.Equal(IncrementalStepRunReason.Cached, Step(d.GetRunResult().Results.Single(), step).Outputs.Single().Reason);
     }
 
     [Fact]

@@ -666,8 +666,10 @@ internal static class TemplateCompiler
     }
 
     /// <summary>
-    /// <c>Class.Prop</c> for every property a template declares: each <c>@prop</c>, and each property in <c>@code</c>.
-    /// A parent's <c>@bind-</c> finds its property among them without case (<c>@bind-open</c> sets <c>Open</c>).
+    /// <c>Class.Prop</c> for every property a parent can set on a template: each <c>@prop</c>, and each public instance
+    /// property with a public <c>set</c> or <c>init</c> in <c>@code</c>. A parent's <c>@bind-</c> finds its property
+    /// among them without case (<c>@bind-open</c> sets <c>Open</c>). Private helpers aren't listed, so editing one
+    /// changes nothing other templates compile from.
     /// </summary>
     public static IEnumerable<string> PropertiesOf(string path, string text)
     {
@@ -695,7 +697,7 @@ internal static class TemplateCompiler
             var members = SyntaxFactory.ParseCompilationUnit("class __NwCode {" + block.Code + "\n}");
             foreach (var property in members.DescendantNodes().OfType<PropertyDeclarationSyntax>())
             {
-                if (property.Parent is ClassDeclarationSyntax { Identifier.ValueText: "__NwCode" })
+                if (property.Parent is ClassDeclarationSyntax { Identifier.ValueText: "__NwCode" } && IsSettable(property))
                 {
                     result.Add(className + "." + property.Identifier.ValueText);
                 }
@@ -704,6 +706,12 @@ internal static class TemplateCompiler
 
         return result;
     }
+
+    // public, not static, with a public set or init: what an object initializer of the tag can assign.
+    private static bool IsSettable(PropertyDeclarationSyntax property) =>
+        property.Modifiers.Any(m => m.IsKind(SyntaxKind.PublicKeyword))
+        && !property.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword))
+        && property.AccessorList?.Accessors.FirstOrDefault(a => a.IsKind(SyntaxKind.SetAccessorDeclaration) || a.IsKind(SyntaxKind.InitAccessorDeclaration)) is { Modifiers.Count: 0 };
 
     /// <summary>
     /// <c>Class.Prop</c> for every property a parent can set on a C# component class: its public instance properties
@@ -748,31 +756,30 @@ internal static class TemplateCompiler
     public static bool BindsProps(string text) => text.IndexOf("@bind-", System.StringComparison.Ordinal) >= 0;
 
     /// <summary>Tracking names of the generator's steps that say whether, and which, components' properties are read.</summary>
-    public const string BindsPropsStep = "BindsProps", ComponentPropsStep = "ComponentProps";
+    public const string BindsPropsStep = "BindsProps", ComponentPropsStep = "ComponentProps", LibraryPropsStep = "LibraryProps";
 
     /// <summary>
-    /// <c>Class.Prop</c> entries, separated by <c>|</c>, for this project's C# components (see
-    /// <see cref="PropertiesOf(INamedTypeSymbol?)"/>) and those of referenced libraries (<see cref="LibraryPropertiesOf"/>).
+    /// <c>Class.Prop</c> entries, separated by <c>|</c>, for one class of this project, found by its declaration: those
+    /// of <see cref="PropertiesOf(INamedTypeSymbol?)"/> for a component that a tag can create (not abstract, not nested),
+    /// nothing otherwise. A string, so that the generator keeps the result while the class's properties don't change.
     /// </summary>
-    public static string ComponentPropertiesOf(Compilation compilation, System.Threading.CancellationToken ct)
-    {
-        var found = new SortedSet<string>(System.StringComparer.Ordinal);
-        AddComponents(compilation.Assembly.GlobalNamespace, found, publicOnly: false, ct);
-        found.UnionWith(LibraryPropertiesOf(compilation, ct).Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries));
-        return string.Join("|", found);
-    }
+    public static string ClassPropertiesOf(INamedTypeSymbol? type) =>
+        type is null || type.IsAbstract || type.ContainingType is not null || type.TypeKind != TypeKind.Class
+            ? string.Empty
+            : string.Join("|", PropertiesOf(type));
 
     // Per referenced assembly, its components' properties: a library's symbols are kept across compilations while its
-    // reference doesn't change, so it's read once rather than on every edit.
+    // reference doesn't change, so a changed reference list reads only the assemblies that changed.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssemblySymbol, string> LibraryProperties = new();
 
     /// <summary>
     /// <c>Class.Prop</c> entries, separated by <c>|</c>, for the public components of the referenced assemblies that
-    /// use NetWasm.UI (a library's <c>Dialog</c>, say): see <see cref="PropertiesOf(INamedTypeSymbol?)"/>.
+    /// use NetWasm.UI (a library's <c>Dialog</c>, say): see <see cref="PropertiesOf(INamedTypeSymbol?)"/>. The generator
+    /// calls it only when the compilation's references change (see <see cref="LibraryReferences"/>).
     /// </summary>
     public static string LibraryPropertiesOf(Compilation compilation, System.Threading.CancellationToken ct)
     {
-        var all = new List<string>();
+        var all = new SortedSet<string>(System.StringComparer.Ordinal);
         foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
         {
             ct.ThrowIfCancellationRequested();
@@ -780,35 +787,31 @@ internal static class TemplateCompiler
             {
                 var entries = LibraryProperties.GetValue(assembly, static a =>
                 {
-                    var found = new SortedSet<string>(System.StringComparer.Ordinal);
-                    AddComponents(a.GlobalNamespace, found, publicOnly: true, default);
+                    var found = new List<string>();
+                    AddComponents(a.GlobalNamespace, found);
                     return string.Join("|", found);
                 });
-                if (entries.Length > 0)
-                {
-                    all.Add(entries);
-                }
+                all.UnionWith(entries.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries));
             }
         }
 
         return string.Join("|", all);
     }
 
-    // A library's components a template can use are its public ones; this project's may be internal.
-    private static void AddComponents(INamespaceSymbol ns, SortedSet<string> found, bool publicOnly, System.Threading.CancellationToken ct)
+    // A library's components a template can use are its public ones.
+    private static void AddComponents(INamespaceSymbol ns, List<string> found)
     {
-        ct.ThrowIfCancellationRequested();
         foreach (var type in ns.GetTypeMembers())
         {
-            if ((!publicOnly || type.DeclaredAccessibility == Accessibility.Public) && type.TypeKind == TypeKind.Class && !type.IsAbstract)
+            if (type.DeclaredAccessibility == Accessibility.Public && type.TypeKind == TypeKind.Class && !type.IsAbstract)
             {
-                found.UnionWith(PropertiesOf(type));
+                found.AddRange(PropertiesOf(type));
             }
         }
 
         foreach (var inner in ns.GetNamespaceMembers())
         {
-            AddComponents(inner, found, publicOnly, ct);
+            AddComponents(inner, found);
         }
     }
 
@@ -1048,20 +1051,42 @@ public sealed class TemplateGenerator : IIncrementalGenerator
 
         // The properties a parent can set on each component, so that @bind-open finds Open: those templates declare,
         // those of this project's C# components (inherited ones included), and those of referenced libraries' components.
-        // Only @bind- needs them, so while no template mentions it (a cheap text check), nothing reads a template, a
-        // class or a library for them, and every template gets the same empty set: a project without @bind- pays nothing.
+        // Only @bind- needs them, so while no template mentions it (a cheap text check), no template or library is read
+        // for them and every template gets the same empty set.
         var bindsProps = sources.Select(static (t, _) => TemplateCompiler.BindsProps(t.Text)).Collect()
             .Select(static (all, _) => all.Contains(true))
             .WithTrackingName(TemplateCompiler.BindsPropsStep);
         var templateProperties = sources.Combine(bindsProps)
             .SelectMany(static (p, _) => p.Right ? TemplateCompiler.PropertiesOf(p.Left.Path, p.Left.Text) : System.Array.Empty<string>())
             .Collect();
-        var componentProperties = context.CompilationProvider.Combine(bindsProps)
-            .Select(static (p, ct) => p.Right ? TemplateCompiler.ComponentPropertiesOf(p.Left, ct) : string.Empty);
-        var properties = templateProperties.Combine(componentProperties).Select(static (p, _) =>
+
+        // This project's C# components, one class at a time as for inherited events: an edit elsewhere gives each class
+        // the same string, so the set below stays cached.
+        var csharpProperties = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => TemplateCompiler.ClassPropertiesOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
+            .Where(static p => p.Length > 0)
+            .Collect();
+
+        // Referenced libraries' components: read again only when the references change, not on every edit.
+        var libraryProperties = context.CompilationProvider.Combine(bindsProps)
+            .Select(static (p, _) => p.Right ? new LibraryReferences(p.Left) : LibraryReferences.None)
+            .Select(static (r, ct) => r.Properties(ct))
+            .WithTrackingName(TemplateCompiler.LibraryPropsStep);
+
+        var properties = templateProperties.Combine(csharpProperties).Combine(libraryProperties).Combine(bindsProps).Select(static (p, _) =>
         {
-            var all = new SortedSet<string>(p.Left, System.StringComparer.Ordinal);
-            all.UnionWith(p.Right.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries));
+            if (!p.Right)
+            {
+                return string.Empty;
+            }
+
+            var all = new SortedSet<string>(p.Left.Left.Left, System.StringComparer.Ordinal);
+            foreach (var entries in p.Left.Left.Right.Append(p.Left.Right))
+            {
+                all.UnionWith(entries.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries));
+            }
+
             return string.Join("|", all);
         }).WithTrackingName(TemplateCompiler.ComponentPropsStep);
 
@@ -1125,6 +1150,51 @@ public sealed class TemplateGenerator : IIncrementalGenerator
 
         spc.AddSource(t.HintName, SourceText.From(t.Source!, Encoding.UTF8));
     }
+}
+
+/// <summary>
+/// A compilation's metadata references, compared by instance: equal while the references don't change, as when only
+/// source files are edited, so the step that reads the libraries' components stays cached. It holds its compilation
+/// weakly, for that step to read the symbols in the same run.
+/// </summary>
+internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
+{
+    public static readonly LibraryReferences None = new(null);
+
+    private readonly System.Collections.Immutable.ImmutableArray<MetadataReference> references;
+    private readonly System.WeakReference<Compilation>? compilation;
+
+    public LibraryReferences(Compilation? compilation)
+    {
+        references = compilation?.ExternalReferences ?? System.Collections.Immutable.ImmutableArray<MetadataReference>.Empty;
+        this.compilation = compilation is null ? null : new System.WeakReference<Compilation>(compilation);
+    }
+
+    /// <summary>See <see cref="TemplateCompiler.LibraryPropertiesOf"/>; empty for <see cref="None"/>.</summary>
+    public string Properties(System.Threading.CancellationToken ct) =>
+        compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryPropertiesOf(c, ct) : string.Empty;
+
+    public bool Equals(LibraryReferences? other)
+    {
+        if (other is null || (compilation is null) != (other.compilation is null) || references.Length != other.references.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < references.Length; i++)
+        {
+            if (!ReferenceEquals(references[i], other.references[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public override bool Equals(object? obj) => Equals(obj as LibraryReferences);
+
+    public override int GetHashCode() => references.Length;
 }
 
 /// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>

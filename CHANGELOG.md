@@ -34,8 +34,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   properties of the project's components (templates and C# classes, inherited properties
   included) and of the public components of referenced libraries that use NetWasm.UI. A name
   written exactly, one for an unknown component, and one that two properties match are kept as
-  written. The properties are read only while some template uses `@bind-`, so a project without
-  it does no extra work.
+  written. Templates and libraries are read for them only while some template uses `@bind-`,
+  and libraries again only when the project's references change; the project's C# components
+  are read a class at a time, as their events are, so an edit elsewhere doesn't rebuild the set.
 
 ### Fixed
 
