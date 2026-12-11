@@ -3,6 +3,17 @@ NetWasm.UI.Anchor
 NetWasm.UI.Anchor.Anchor() -> void
 NetWasm.UI.App
 NetWasm.UI.Attr
+NetWasm.UI.BindOptions
+NetWasm.UI.BindOptions.After.get -> System.Action?
+NetWasm.UI.BindOptions.After.init -> void
+NetWasm.UI.BindOptions.AfterAsync.get -> System.Func<System.Threading.Tasks.Task!>?
+NetWasm.UI.BindOptions.AfterAsync.init -> void
+NetWasm.UI.BindOptions.BindOptions() -> void
+NetWasm.UI.BindOptions.Debounce.get -> int
+NetWasm.UI.BindOptions.Debounce.init -> void
+NetWasm.UI.BindOptions.Event.get -> string!
+NetWasm.UI.BindOptions.Event.init -> void
+NetWasm.UI.Binding
 NetWasm.UI.BoundaryError
 NetWasm.UI.BoundaryError.Exception.get -> System.Exception!
 NetWasm.UI.BoundaryError.Message.get -> string!
@@ -19,6 +30,8 @@ NetWasm.UI.Content.Content() -> void
 NetWasm.UI.Dom.GlobalTarget
 NetWasm.UI.Dom.GlobalTarget.Document = 0 -> NetWasm.UI.Dom.GlobalTarget
 NetWasm.UI.Dom.GlobalTarget.Window = 1 -> NetWasm.UI.Dom.GlobalTarget
+NetWasm.UI.Dom.IDomContentQueries
+NetWasm.UI.Dom.IDomContentQueries.HasContent(System.ReadOnlySpan<int> anchors, System.Span<bool> results) -> void
 NetWasm.UI.Dom.IDomHost
 NetWasm.UI.Dom.IDomHost.ApplyBatch(System.ReadOnlySpan<byte> ops) -> void
 NetWasm.UI.Dom.IDomQueries
@@ -62,6 +75,7 @@ NetWasm.UI.Dom.Op.RemoveRange = 20 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.SetAttribute = 5 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.SetBoolProperty = 8 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.SetProperty = 7 -> NetWasm.UI.Dom.Op
+NetWasm.UI.Dom.Op.SetSelectedValues = 32 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.SetText = 4 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.SetTextInt = 19 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Dom.Op.TemplateListener = 26 -> NetWasm.UI.Dom.Op
@@ -90,6 +104,8 @@ NetWasm.UI.DomEvent.DomEvent(string! type, string! value = "", string! key = "",
 NetWasm.UI.DomEvent.Encode() -> byte[]!
 NetWasm.UI.DomEvent.Inside.get -> bool
 NetWasm.UI.DomEvent.Inside.init -> void
+NetWasm.UI.DomEvent.IsComposing.get -> bool
+NetWasm.UI.DomEvent.IsComposing.init -> void
 NetWasm.UI.DomEvent.IsPlainClick.get -> bool
 NetWasm.UI.DomEvent.IsTarget(NetWasm.UI.Element! element) -> bool
 NetWasm.UI.DomEvent.Key.get -> string!
@@ -109,6 +125,8 @@ NetWasm.UI.DomEvent.TargetId.get -> int
 NetWasm.UI.DomEvent.TargetId.init -> void
 NetWasm.UI.DomEvent.Type.get -> string!
 NetWasm.UI.DomEvent.Value.get -> string!
+NetWasm.UI.DomEvent.Values.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.DomEvent.Values.init -> void
 NetWasm.UI.Element
 NetWasm.UI.Element.Add(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 NetWasm.UI.Element.Blur() -> void
@@ -177,6 +195,15 @@ NetWasm.UI.Listener.Dispose() -> void
 NetWasm.UI.Listener.HandlerId.get -> int
 NetWasm.UI.Listener.Listener(string! eventName, System.Action! handler, NetWasm.UI.Dom.ListenerFlags flags = NetWasm.UI.Dom.ListenerFlags.None) -> void
 NetWasm.UI.Listener.Listener(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags = NetWasm.UI.Dom.ListenerFlags.None) -> void
+NetWasm.UI.Model<T>
+NetWasm.UI.Model<T>.Map<TOut>(System.Func<T, TOut>! to, System.Func<TOut, T>! from) -> NetWasm.UI.Model<TOut>
+NetWasm.UI.Model<T>.Model() -> void
+NetWasm.UI.Model<T>.Model(System.Func<T>! get, System.Action<T>! set) -> void
+NetWasm.UI.Model<T>.Modify(params NetWasm.UI.ModelModifier<T>![]! modifiers) -> NetWasm.UI.Model<T>
+NetWasm.UI.Model<T>.Value.get -> T
+NetWasm.UI.Model<T>.Value.set -> void
+NetWasm.UI.ModelModifier<T>
+NetWasm.UI.ModelModifier<T>.ModelModifier(System.Func<T, T>! toModel, System.Func<T, T>? toElement = null) -> void
 NetWasm.UI.Node
 NetWasm.UI.Node.Id.get -> int
 NetWasm.UI.Node.Node(int id) -> void
@@ -198,12 +225,15 @@ NetWasm.UI.Reactive.Computation
 NetWasm.UI.Reactive.Computation.Computation() -> void
 NetWasm.UI.Reactive.Computed<T>
 NetWasm.UI.Reactive.Computed<T>.Computed(System.Func<T>! compute, System.Collections.Generic.IEqualityComparer<T>? comparer = null) -> void
+NetWasm.UI.Reactive.Computed<T>.Peek() -> T
 NetWasm.UI.Reactive.Computed<T>.Value.get -> T
 NetWasm.UI.Reactive.Context<T>
 NetWasm.UI.Reactive.Context<T>.Context(string! name) -> void
 NetWasm.UI.Reactive.Context<T>.Context(string! name, T defaultValue) -> void
 NetWasm.UI.Reactive.Context<T>.Name.get -> string!
+NetWasm.UI.Reactive.Context<T>.Provide(NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
 NetWasm.UI.Reactive.Context<T>.Provide(T value) -> void
+NetWasm.UI.Reactive.Context<T>.TryUse(out T value) -> bool
 NetWasm.UI.Reactive.Context<T>.Use() -> T
 NetWasm.UI.Reactive.Effect
 NetWasm.UI.Reactive.Effect.Effect(System.Action! action) -> void
@@ -213,6 +243,7 @@ NetWasm.UI.Reactive.EventChannel<T>.HasSubscribers.get -> bool
 NetWasm.UI.Reactive.EventChannel<T>.Publish(T message) -> void
 NetWasm.UI.Reactive.EventChannel<T>.Subscribe(System.Action<T>! handler) -> System.IDisposable!
 NetWasm.UI.Reactive.IReadOnlySignal<T>
+NetWasm.UI.Reactive.IReadOnlySignal<T>.Peek() -> T
 NetWasm.UI.Reactive.IReadOnlySignal<T>.Value.get -> T
 NetWasm.UI.Reactive.Lifecycle
 NetWasm.UI.Reactive.ReactiveAttribute
@@ -341,6 +372,10 @@ NetWasm.UI.TemplateRow.Text(int slot, int hole, int value) -> void
 NetWasm.UI.TemplateRow.Text(int slot, int hole, string? value) -> void
 NetWasm.UI.TemplateRow.Text<T>(int slot, int hole, T value) -> void
 NetWasm.UI.TemplateRuntime
+NetWasm.UI.TemplateRuntime.BoundSignal
+NetWasm.UI.TemplateRuntime.BoundValue
+NetWasm.UI.TemplateRuntime.Getter
+NetWasm.UI.TemplateRuntime.SignalGetter
 NetWasm.UI.TextNode
 NetWasm.UI.TextNode.TextNode(System.Func<string!>! text) -> void
 NetWasm.UI.TextNode.TextNode(string! text) -> void
@@ -383,6 +418,36 @@ static NetWasm.UI.Attr.Dynamic(string! name, System.Func<string?>! value) -> Net
 static NetWasm.UI.Attr.Property(string! name, System.Func<string!>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Attr.Static(string! name, string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Attr.Toggle(string! name, System.Func<bool>! value) -> NetWasm.UI.Attr!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<bool> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<decimal> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<double> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<int> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<long> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.Bind(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindDate(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindFormatted(NetWasm.UI.Model<System.DateTime> model, string? format, System.IFormatProvider? provider = null, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindFormatted(NetWasm.UI.Model<decimal> model, string? format, System.IFormatProvider? provider = null, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindFormatted(NetWasm.UI.Model<double> model, string? format, System.IFormatProvider? provider = null, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindFormatted(NetWasm.UI.Model<int> model, string? format, System.IFormatProvider? provider = null, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindFormatted(NetWasm.UI.Model<long> model, string? format, System.IFormatProvider? provider = null, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindIn<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, T item, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMonth(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<System.DateTime>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<decimal>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<double>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<int>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<long>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<string!>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindMultiple<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, string!>! key, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindRadio<T>(NetWasm.UI.Model<T> model, System.Func<T>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindRadio<T>(NetWasm.UI.Model<T> model, T value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindSelect<T>(NetWasm.UI.Model<T> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindSelect<T>(NetWasm.UI.Model<T> model, System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, string!>! key, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindText(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindTime(NetWasm.UI.Model<System.TimeSpan> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindWeek(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
 static NetWasm.UI.Content.Of(NetWasm.UI.IContent! content) -> NetWasm.UI.Content
 static NetWasm.UI.Content.implicit operator NetWasm.UI.Content(NetWasm.UI.Attr! attr) -> NetWasm.UI.Content
 static NetWasm.UI.Content.implicit operator NetWasm.UI.Content(NetWasm.UI.Component! component) -> NetWasm.UI.Content
@@ -430,6 +495,7 @@ static NetWasm.UI.Html.Code(params NetWasm.UI.Content[]! content) -> NetWasm.UI.
 static NetWasm.UI.Html.Disabled(System.Func<bool>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Disabled(bool value = true) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Div(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.DynamicComponent(System.Func<System.Func<NetWasm.UI.Component!>?>! component, params NetWasm.UI.Content[]! attributes) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.Each<T, TKey>(NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.Html.Each<T, TKey>(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.Html.El(string! tag, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
@@ -479,6 +545,7 @@ static NetWasm.UI.Html.Portal(string! target, params NetWasm.UI.Content[]! conte
 static NetWasm.UI.Html.Pre(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Provide(NetWasm.UI.Services! services) -> void
 static NetWasm.UI.Html.Provide(NetWasm.UI.Services! services, System.Func<NetWasm.UI.Node!>! render) -> NetWasm.UI.Node!
+static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, NetWasm.UI.Reactive.IReadOnlySignal<T>! value) -> void
 static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, T value) -> void
 static NetWasm.UI.Html.Provide<T>(NetWasm.UI.Reactive.Context<T>! context, T value, System.Func<NetWasm.UI.Node!>! render) -> NetWasm.UI.Node!
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render) -> NetWasm.UI.Routing.Route!
@@ -511,6 +578,7 @@ static NetWasm.UI.Html.Thead(params NetWasm.UI.Content[]! content) -> NetWasm.UI
 static NetWasm.UI.Html.Title(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Tr(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.TryInject<T>(out T value) -> bool
+static NetWasm.UI.Html.TryUse<T>(NetWasm.UI.Reactive.Context<T>! context, out T value) -> bool
 static NetWasm.UI.Html.Type(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Ul(params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.Use<T>(NetWasm.UI.Reactive.Context<T>! context) -> T
@@ -519,6 +587,8 @@ static NetWasm.UI.Html.Value(System.Func<string!>! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Value(string! value) -> NetWasm.UI.Attr!
 static NetWasm.UI.Html.Viewport() -> NetWasm.UI.Dom.Rect
 static NetWasm.UI.Html.When(System.Func<bool>! condition, System.Func<NetWasm.UI.Node!>! render, System.Func<NetWasm.UI.Node!>? otherwise = null) -> NetWasm.UI.Show!
+static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
+static NetWasm.UI.Model<T>.implicit operator NetWasm.UI.Model<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
 static NetWasm.UI.Prop<T>.implicit operator NetWasm.UI.Prop<T>(NetWasm.UI.Reactive.Computed<T>! computed) -> NetWasm.UI.Prop<T>
 static NetWasm.UI.Prop<T>.implicit operator NetWasm.UI.Prop<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Prop<T>
 static NetWasm.UI.Prop<T>.implicit operator NetWasm.UI.Prop<T>(T value) -> NetWasm.UI.Prop<T>
@@ -526,6 +596,7 @@ static NetWasm.UI.Prop<T>.implicit operator T(NetWasm.UI.Prop<T> prop) -> T
 static NetWasm.UI.Reactive.Lifecycle.OnCleanup(System.Action! cleanup) -> void
 static NetWasm.UI.Reactive.Lifecycle.OnMount(System.Action! callback) -> void
 static NetWasm.UI.Reactive.Resource.Create<T>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetcher) -> NetWasm.UI.Reactive.Resource<T>!
+static NetWasm.UI.Reactive.Resource.Create<T>(string! key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetcher, System.Func<T, string!>! serialize, System.Func<string!, T>! deserialize) -> NetWasm.UI.Reactive.Resource<T>!
 static NetWasm.UI.Reactive.Resource.Create<TSource, T>(System.Func<TSource?>! source, System.Func<TSource, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetcher) -> NetWasm.UI.Reactive.Resource<T>!
 static NetWasm.UI.Reactive.Scheduler.Batch(System.Action! action) -> void
 static NetWasm.UI.Reactive.Scheduler.Flush() -> void
@@ -538,22 +609,119 @@ static NetWasm.UI.Routing.Url.Decode(string! value) -> string!
 static NetWasm.UI.Routing.Url.Encode(string! value) -> string!
 static NetWasm.UI.Template.CanListen(string! eventName) -> bool
 static NetWasm.UI.Template.Svg(string! html) -> NetWasm.UI.Template!
+static NetWasm.UI.TemplateRuntime.After(System.Action! after) -> System.Action!
+static NetWasm.UI.TemplateRuntime.After(System.Func<System.Threading.Tasks.Task!>! after) -> System.Action!
 static NetWasm.UI.TemplateRuntime.AnimatedChain(System.Func<int>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.Assign<T>(System.Func<T>! get, System.Action<T>! set) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.AttrStr<T>(T value) -> string?
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<bool> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<decimal> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<double> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<int> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<long> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Reactive.Signal<bool>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.Bind(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Forms.Field<bool>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Forms.Field<bool>! field, System.Func<string!>! value) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<System.DateTime>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<decimal>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<double>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<int>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<long>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<string!>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<bool> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Model<bool> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Reactive.Signal<bool>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox(NetWasm.UI.Reactive.Signal<bool>! signal, System.Func<string!>! value) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox<T>(NetWasm.UI.Forms.Field<System.Collections.Generic.IReadOnlyList<T>!>! field, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindCheckbox<T>(NetWasm.UI.Reactive.Signal<System.Collections.Generic.IReadOnlyList<T>!>! signal, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindDate(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindDate(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindDate(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindDate(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFormatted(NetWasm.UI.Model<System.DateTime> model, string? format, System.IFormatProvider? culture, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFormatted(NetWasm.UI.Model<decimal> model, string? format, System.IFormatProvider? culture, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFormatted(NetWasm.UI.Model<double> model, string? format, System.IFormatProvider? culture, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFormatted(NetWasm.UI.Model<int> model, string? format, System.IFormatProvider? culture, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindFormatted(NetWasm.UI.Model<long> model, string? format, System.IFormatProvider? culture, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMonth(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMonth(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMonth(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMonth(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<System.DateTime>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<decimal>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<double>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<int>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<long>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<string!>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple<T>(NetWasm.UI.Forms.Field<System.Collections.Generic.IReadOnlyList<T>!>! field, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple<T>(NetWasm.UI.Model<System.Collections.Generic.IReadOnlyList<T>!> list, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindMultiple<T>(NetWasm.UI.Reactive.Signal<System.Collections.Generic.IReadOnlyList<T>!>! signal, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<System.DateTime> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<bool> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<decimal> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<double> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<int> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<long> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Model<string!> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio(NetWasm.UI.Reactive.Signal<string!>! signal, System.Func<string!>! value) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio<T>(NetWasm.UI.Forms.Field<T>! field, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio<T>(NetWasm.UI.Model<T> model, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindRadio<T>(NetWasm.UI.Reactive.Signal<T>! signal, System.Func<string!>! value, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<bool> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<decimal> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<double> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<int> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<long> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect<T>(NetWasm.UI.Forms.Field<T>! field, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect<T>(NetWasm.UI.Model<T> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindSelect<T>(NetWasm.UI.Reactive.Signal<T>! signal, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindText(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindTime(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindTime(NetWasm.UI.Model<System.TimeSpan> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindTime(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindTime(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindWeek(NetWasm.UI.Forms.Field<string!>! field) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindWeek(NetWasm.UI.Model<System.DateTime> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindWeek(NetWasm.UI.Model<string!> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindWeek(NetWasm.UI.Reactive.Signal<string!>! signal) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Prop<T> prop) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.BoundSignal.Of<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.BoundValue.Of<T>(T value) -> System.Func<T>!
 static NetWasm.UI.TemplateRuntime.Chain(System.Func<int>! selector, params System.Func<NetWasm.UI.Node!>![]! branches) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Each<T, TKey>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<T>!>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.TemplateRuntime.Each<T, TKey>(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.TemplateRuntime.Each<T>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<T>!>!>! items, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, T>!
 static NetWasm.UI.TemplateRuntime.Each<T>(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, T>!
+static NetWasm.UI.TemplateRuntime.Getter.Of<T>(System.Func<T>! getter) -> System.Func<T>!
 static NetWasm.UI.TemplateRuntime.Invoke(System.Action! handler, NetWasm.UI.DomEvent e) -> void
 static NetWasm.UI.TemplateRuntime.Invoke(System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.DomEvent e) -> void
+static NetWasm.UI.TemplateRuntime.ModelAttrStr<T>(T value) -> string?
+static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Forms.Field<T>! field) -> NetWasm.UI.Model<T>
+static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Model<T> model) -> NetWasm.UI.Model<T>
+static NetWasm.UI.TemplateRuntime.ModelOf<T>(NetWasm.UI.Reactive.Signal<T>! signal) -> NetWasm.UI.Model<T>
 static NetWasm.UI.TemplateRuntime.Render(NetWasm.UI.Content content) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Render<T>(NetWasm.UI.Slot<T>? slot, T arg) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.RenderOr(NetWasm.UI.Fragment? slot, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Content
+static NetWasm.UI.TemplateRuntime.RenderOr<T>(NetWasm.UI.Slot<T>? slot, T arg, System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Rows<T, TKey>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<T>!>!>! items, System.Func<T, TKey>! key, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.TemplateRuntime.Rows<T, TKey>(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, System.Func<T, TKey>! key, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.TemplateRuntime.Rows<T>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<System.Collections.Generic.IReadOnlyList<T>!>!>! items, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, T>!
 static NetWasm.UI.TemplateRuntime.Rows<T>(System.Func<System.Collections.Generic.IReadOnlyList<T>!>! items, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, T>!
+static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Prop<T>>! prop) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.SignalGetter.Of<T>(System.Func<NetWasm.UI.Reactive.IReadOnlySignal<T>!>! signal) -> System.Func<T>!
+static NetWasm.UI.TemplateRuntime.Splat(NetWasm.UI.Content[]? attributes, string? baseClass, string? baseStyle) -> NetWasm.UI.Content
 static NetWasm.UI.TemplateRuntime.Str<T>(T value) -> string?
+static NetWasm.UI.TemplateRuntime.With<T>(T! component, System.Action<T!>! init) -> T!
 static readonly NetWasm.UI.Routing.RouteParams.Empty -> NetWasm.UI.Routing.RouteParams!
 virtual NetWasm.UI.Forms.Validator<T>.Invoke(T value) -> string?
 virtual NetWasm.UI.Node.Dispose() -> void

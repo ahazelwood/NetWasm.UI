@@ -15,7 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- NetWasm.UI, its browser host and the .nwui source generator. -->
-    <PackageReference Include="NwUi.Browser" Version="0.20.0" />
+    <PackageReference Include="NwUi.Browser" Version="0.21.0" />
     <ProjectReference Include="..\NetWasmApp.Shared\NetWasmApp.Shared.csproj" />
   </ItemGroup>
   <ItemGroup>

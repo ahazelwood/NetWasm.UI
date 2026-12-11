@@ -8,6 +8,7 @@ NetWasm.UI.Browser.BrowserDomHost.BrowserDomHost() -> void
 NetWasm.UI.Browser.BrowserDomHost.Connect() -> void
 NetWasm.UI.Browser.BrowserDomHost.Contains(int parentId, int childId) -> bool
 NetWasm.UI.Browser.BrowserDomHost.GetRect(int id) -> NetWasm.UI.Dom.Rect
+NetWasm.UI.Browser.BrowserDomHost.HasContent(System.ReadOnlySpan<int> anchors, System.Span<bool> results) -> void
 NetWasm.UI.Browser.BrowserDomHost.Viewport() -> NetWasm.UI.Dom.Rect
 NetWasm.UI.Browser.BrowserHistory
 NetWasm.UI.Browser.BrowserHistory.BrowserHistory() -> void

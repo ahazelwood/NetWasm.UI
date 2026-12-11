@@ -1,1 +1,5 @@
 #nullable enable
+static NetWasm.UI.Binding.BindDate(NetWasm.UI.Model<System.DateOnly> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Binding.BindTime(NetWasm.UI.Model<System.TimeOnly> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindDate(NetWasm.UI.Model<System.DateOnly> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!
+static NetWasm.UI.TemplateRuntime.BindTime(NetWasm.UI.Model<System.TimeOnly> model, NetWasm.UI.BindOptions? options = null) -> NetWasm.UI.Content[]!

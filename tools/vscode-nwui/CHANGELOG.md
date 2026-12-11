@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0
+
+- Version aligned with NwUi 0.21.0; no grammar changes.
+
 ## 0.20.0
 
 - Version aligned with NwUi 0.20.0; no grammar changes.

@@ -15,7 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Brings NetWasm.UI, the .nwui template compiler and the nwui.dom browser module. -->
-    <PackageReference Include="NwUi.Browser" Version="0.20.0" />
+    <PackageReference Include="NwUi.Browser" Version="0.21.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Published at the site root: wwwroot\index.html becomes /index.html. -->
