@@ -174,6 +174,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   `cuechange`, `pointerrawupdate`, `scrollsnapchange`, `scrollsnapchanging`,
   `securitypolicyviolation`, `selectstart` and `slotchange`, so `@onCommand` listens for `command`
   (#105).
+- An exception thrown by an effect's cleanup (`OnCleanup` inside an effect) now goes to the error
+  boundary around where the effect was created, as exceptions from the effect's runs do, instead of
+  always going to `App.OnError`. When that boundary is going away with the effect, the exception goes to
+  the next boundary out. Cleanups registered while building still go to `App.OnError`.
 
 ### Fixed
 

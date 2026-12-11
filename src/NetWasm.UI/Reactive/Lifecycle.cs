@@ -56,7 +56,11 @@ public static class Lifecycle
     /// <c>OnMount</c> in its own batch) it opens no batch of its own, so it adds no flush. It allocates nothing.
     /// One shared method rather than a try block at each call site keeps the Wasm small.
     /// </summary>
-    internal static void Invoke(Action action, Scope? owner)
+    internal static void Invoke(Action action, Scope? owner) => Invoke(action, owner, owner);
+
+    /// <summary>As <see cref="Invoke(Action, Scope?)"/>, with exceptions reported to <paramref name="errors"/>'s nearest
+    /// boundary instead of <paramref name="owner"/>'s.</summary>
+    internal static void Invoke(Action action, Scope? owner, Scope? errors)
     {
         var previousOwner = Tracker.HandlerOwner;
         Tracker.HandlerOwner = owner;
@@ -86,7 +90,7 @@ public static class Lifecycle
         }
         catch (Exception ex)
         {
-            ErrorHandling.Report(ex, owner);
+            ErrorHandling.Report(ex, errors);
         }
         finally
         {
