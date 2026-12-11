@@ -138,6 +138,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- A `Selector` over a `Computed` no longer reads the computed while its change is still being
+  passed on, so effects on the same computed that were told after the selector re-run as they should
+  (they could keep a stale value, depending on the order they were created in). The selector now
+  reads its source in the flush, before the next effect runs, or when `Is` or a `Computed` is read
+  first. Several
+  writes in one batch now re-run only the readers of the key before and the key after the batch, and
+  none if the value ends up where it started. NwUi.Primitives: `Command` drops the effect and signal
+  it used to work around this (#140).
 - An `OnMount` cycle (a callback whose writes mount something whose callback undoes them, and so on)
   now throws `InvalidOperationException("OnMount cycle detected.")` instead of overflowing the stack.
   Callbacks queued by a callback's writes now run in the same loop, in the same order as before, not

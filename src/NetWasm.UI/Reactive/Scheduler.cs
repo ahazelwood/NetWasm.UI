@@ -41,8 +41,54 @@ public static class Scheduler
 
     internal static void Enqueue(Effect effect) => queue.Enqueue(effect);
 
+    // Computations (selectors) that settle before the next effect runs: they read their sources only once every
+    // observer of those sources has been marked, and the effects they mark then join the queue.
+    private static Computation?[] first = new Computation?[4];
+    // Read by Computed: a cached value may depend on a selector key that is about to change.
+    internal static int FirstCount;
+
+    internal static void EnqueueFirst(Computation computation)
+    {
+        if (FirstCount == first.Length)
+        {
+            Array.Resize(ref first, FirstCount * 2);
+        }
+
+        first[FirstCount++] = computation;
+    }
+
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
     internal static void AfterFlush(Action action) => afterFlush.Enqueue(action);
+
+    /// <summary>
+    /// Settles the computations queued with <see cref="EnqueueFirst"/>. Called only once the write that queued them
+    /// has marked all its observers: before an effect runs, and when a <see cref="Computed{T}"/> is read.
+    /// </summary>
+    internal static void SettleFirst()
+    {
+        // A selector's source may read another Computed while it settles; the loop below settles the rest.
+        if (settling)
+        {
+            return;
+        }
+
+        settling = true;
+        try
+        {
+            while (FirstCount > 0)
+            {
+                var computation = first[--FirstCount]!;
+                first[FirstCount] = null;
+                computation.Settle();
+            }
+        }
+        finally
+        {
+            settling = false;
+        }
+    }
+
+    private static bool settling;
 
     public static void Batch(Action action)
     {
@@ -112,14 +158,22 @@ public static class Scheduler
             do
             {
                 flushRequested = false;
-                while (queue.Count > 0)
+                while (queue.Count > 0 || (FirstCount > 0 && !settling))
                 {
                     if (++guard > 100_000)
                     {
                         throw new InvalidOperationException("Reactive update cycle detected.");
                     }
 
-                    queue.Dequeue().Run();
+                    // Inside a settle (a flush it started), the settle's own loop handles the rest.
+                    if (FirstCount > 0 && !settling)
+                    {
+                        SettleFirst();
+                    }
+                    else
+                    {
+                        queue.Dequeue().Run();
+                    }
                 }
 
                 foreach (var handler in flushed.ToArray())
@@ -132,7 +186,7 @@ public static class Scheduler
                     throw new InvalidOperationException("Reactive update cycle detected.");
                 }
             }
-            while (flushRequested || queue.Count > 0);
+            while (flushRequested || queue.Count > 0 || (FirstCount > 0 && !settling));
         }
         finally
         {
@@ -197,6 +251,9 @@ public static class Scheduler
     internal static void Reset()
     {
         queue.Clear();
+        Array.Clear(first, 0, first.Length);
+        FirstCount = 0;
+        settling = false;
         afterFlush.Clear();
         depth = 0;
         flushDepth = 0;

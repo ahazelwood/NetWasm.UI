@@ -404,9 +404,8 @@ internal sealed class CommandState
 
     private readonly Computed<ListboxItem?> active;
 
-    // The active item's id ("" for none), copied from active by an effect: a Selector re-reads its source as soon as
-    // it is told of a change, so it must sit on a plain signal, not on a computed other readers pull lazily.
-    private readonly Signal<string> activeId = new("");
+    // The active item's id ("" for none).
+    private readonly Computed<string> activeId;
 
     // Only the item that stops and the one that starts being highlighted update.
     private readonly Selector<string> isActive;
@@ -419,7 +418,7 @@ internal sealed class CommandState
         Filtering = filtering;
         Label = label;
         active = new Computed<ListboxItem?>(FindActive);
-        _ = new Effect(() => activeId.Value = active.Value?.Id ?? "");
+        activeId = new Computed<string>(() => active.Value?.Id ?? "");
         isActive = new Selector<string>(activeId);
     }
 
