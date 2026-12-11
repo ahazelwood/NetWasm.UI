@@ -63,6 +63,9 @@ cache `browser/*.wasm` because NetWasm file names do not change between builds; 
   start method.
 - `[JSImport]` methods must be `static extern`. A host function used as `JSSubscription` must
   return an object with a `dispose()` method. See [JavaScript interop](js-interop.md#pitfalls).
+- `NWSDK108` for `nwui.dom` or `nwui.binding`: the app sets `NetWasmUIAddDomModule=false` and
+  passes its own host to `open()`. Declare the modules with
+  `<NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" />`; see [Embedding](embedding.md).
 - `nwui.dom` is missing at runtime. The `NwUi.Browser` package adds `dom.mjs` to apps
   with `OutputType` `JsModule` or `Exe`. With `NetWasmUIAddDomModule=false` you must pass your
   own host to `open()`; see [Embedding](embedding.md).

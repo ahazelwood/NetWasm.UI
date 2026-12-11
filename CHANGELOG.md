@@ -150,6 +150,15 @@ component's type arguments are inferred from fails with `CS0411`
 
 ### Changed
 
+- The repository builds with NetWasm.Sdk 0.16.1 (#98). Its `NWSDK108` requires every module a
+  reachable `[JSImport]` names to be supplied. An app that sets `NetWasmUIAddDomModule=false` and
+  passes its own host to `open()` must now declare `<NetWasmJavaScriptModule Include="nwui.dom"
+  HostSupplied="true" />` (and `nwui.binding` if it binds); see [Embedding](docs/embedding.md).
+  The packages still need NetWasm.Sdk 0.16.0 until the next release; see
+  [Compatibility](docs/compatibility.md). The Counter sample's Wasm grows by 14.5 KB raw (3.6 KB
+  Brotli): the SDK's `AggregateException.ToString` now uses `StringBuilder.AppendFormat` and full
+  number formatting, which any virtual `object.ToString()` call keeps. The size budget is raised
+  to match.
 - **Breaking:** a slot with a context (`<template slot="Row" context="item">`) must be a property
   whose type has a constructor taking `Func<T, Content[]>`, as `Slot<T>` does. The generated lambda
   now declares its `Content[]` return type, so a custom property type whose constructor takes, for
@@ -205,6 +214,10 @@ component's type arguments are inferred from fails with `CS0411`
 
 ### Fixed
 
+- NwUi.Server: a `NetWasmUIClientProject` WASI server whose solution has a build dependency on the
+  client (as the hosted template's `--server netwasm` solution does) no longer fails with
+  `NWSDK021` on NetWasm.Sdk 0.16.1, which collects the client's `nwui.dom` and `nwui.binding`
+  modules through that dependency. The server now drops them; the client still bundles them.
 - A `Selector` over a `Computed` no longer reads the computed while its change is still being
   passed on, so effects on the same computed that were told after the selector re-run as they
   should (they could keep a stale value, depending on the order they were created in). The

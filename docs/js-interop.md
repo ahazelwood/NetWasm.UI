@@ -206,6 +206,9 @@ await app.start();
 | `NW1003` | A callback import needs exactly one delegate parameter and a `JSSubscription` result. |
 | `NWJS001` | A `static partial` import without an access modifier. Use `static extern`. |
 | `NWSDK093` | The `NetWasmJavaScriptModule` file does not exist. |
+| `NWSDK108` | A `[JSImport]` names a module that is neither bundled nor declared. Add a `NetWasmJavaScriptModule` with the file, or `Include="name" HostSupplied="true"` when the page passes the module to `open()`. |
+| `NWSDK109` | Two different files are declared for one module name. |
+| `NWSDK110` | A library declares a `HostSupplied` module. Only the app may declare one. |
 | `NWSDK078` | No `Main` method next to the `[JSExport]` start method. |
 | `JSException` | The JS function threw. The message is the JS value's `toString()`, such as `TypeError: x is undefined`. |
 | `querySelector` returns `null` | Called while building. Move the call to `OnMount`. |

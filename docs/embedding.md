@@ -9,19 +9,23 @@ several independent instances. `samples/Widgets` shows two instances of one modu
 The browser module `nwui.dom` (`dom.mjs`) is normally bundled into the app. To run several
 instances, give each Wasm instance its own host instead:
 
-1. In the `.csproj`, turn off the bundled module and copy `dom.mjs` to the site:
+1. In the `.csproj`, turn off the bundled module, declare that the page supplies `nwui.dom`, and
+   copy `dom.mjs` to the site:
 
    ```xml
    <PropertyGroup>
      <NetWasmUIAddDomModule>false</NetWasmUIAddDomModule>
    </PropertyGroup>
    <ItemGroup>
+     <NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" />
      <Content Include="$(NetWasmUIDomModulePath)" Link="nwui\dom.mjs" CopyToPublishDirectory="PreserveNewest" />
    </ItemGroup>
    ```
 
-   `NetWasmUIDomModulePath` points at `dom.mjs` in the `NwUi.Browser` package. The samples
-   in this repository link `src/NetWasm.UI.Browser/dom.mjs` directly instead.
+   Without the `HostSupplied` item, NetWasm.Sdk 0.16.1 and later stop the build with `NWSDK108`
+   (an imported module that nothing supplies). `NetWasmUIDomModulePath` points at `dom.mjs` in the
+   `NwUi.Browser` package. The samples in this repository link `src/NetWasm.UI.Browser/dom.mjs`
+   directly instead.
 
 2. Create a host per instance and pass it as the `nwui.dom` import module:
 
@@ -57,8 +61,9 @@ Each host has its own node table, templates and event listeners, and delegates e
 its own root.
 
 An app that uses model binding (`BindSelect`, `BindMultiple`, `BindText`, `DomEvent.IsComposing`,
-`DomEvent.Values`) also imports `nwui.binding`. Copy `$(NetWasmUIBindingModulePath)` (`binding.mjs`) next to
-`dom.mjs`, import it once on the page (`import * as binding from "/nwui/binding.mjs";`), and pass it to each
+`DomEvent.Values`) also imports `nwui.binding`. Declare it as well
+(`<NetWasmJavaScriptModule Include="nwui.binding" HostSupplied="true" />`), copy
+`$(NetWasmUIBindingModulePath)` (`binding.mjs`) next to `dom.mjs`, import it once on the page (`import * as binding from "/nwui/binding.mjs";`), and pass it to each
 instance as `{ "nwui.dom": host, "nwui.binding": binding }`; the instances share it. Without it, bound selects aren't
 applied again when their options arrive, and events report no composition, selection or contenteditable text.
 
