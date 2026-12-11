@@ -24,6 +24,12 @@ public static class Lifecycle
     }
 
     /// <summary>
+    /// The scope whose <c>OnMount</c> callback is running, or null. A document listener added there belongs to that
+    /// scope, as one added while building it does, not to its component (see <c>GlobalListener</c>).
+    /// </summary>
+    internal static Scope? Mounting;
+
+    /// <summary>
     /// Runs <paramref name="callback"/> once, after the DOM ops of the current update have been applied
     /// by the host (so the nodes exist in the document). Skipped if the owning scope is disposed first.
     /// Signal writes inside the callback are batched into one follow-up update. During a server render
@@ -43,7 +49,16 @@ public static class Lifecycle
             {
                 // With the scope that registered it as the handler owner, so Use and Inject work here as in an event
                 // handler, and errors go to that scope's boundary.
-                Invoke(callback, scope);
+                var previous = Mounting;
+                Mounting = scope;
+                try
+                {
+                    Invoke(callback, scope);
+                }
+                finally
+                {
+                    Mounting = previous;
+                }
             }
         });
     }

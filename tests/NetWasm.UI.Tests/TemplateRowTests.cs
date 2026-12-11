@@ -625,6 +625,59 @@ public class TemplateRowTests : RendererTest
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_window_listener_a_row_handler_adds_while_removing_its_own_row_goes_with_the_row(bool withSetup)
+    {
+        var two = new Item(2, "two");
+        items.Value = [new Item(1, "one"), two];
+        MountClickRows(withSetup, item =>
+        {
+            items.Value = [two];
+            OnWindow("keydown", _ => { });
+        });
+
+        Fire(Link(0), "click");
+        Assert.Empty(Dom.GlobalListeners);
+
+        // The row that stays keeps the one its handler adds.
+        Fire(Link(0), "click");
+        Assert.Single(Dom.GlobalListeners);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void A_window_listener_a_row_handler_adds_runs_in_the_row_and_stays_while_the_row_does(bool withSetup, int afterNewItem)
+    {
+        var got = new List<string>();
+        var one = new Item(1, "one");
+        items.Value = [one];
+        MountClickRows(withSetup, item =>
+        {
+            item.Label.Value = "edited";
+            OnWindow("keydown", _ => got.Add(Theme.Use() + " " + item.Label.Peek()));
+        }, theme: "dark");
+        Fire(Link(0), "click");
+
+        foreach (var handlerId in Dom.GlobalListeners.Keys.ToArray())
+        {
+            Renderer.Dispatch(handlerId, new DomEvent("keydown", key: "x").Encode());
+        }
+
+        Assert.Equal(["dark edited"], got);
+        Assert.Contains("edited", Dom.Html);
+
+        // Another item for the same key: a row of bindings only is kept and takes it, so its listener stays; a row with
+        // setup content is built again, and what its old scope owned goes.
+        items.Value = [new Item(1, "uno")];
+        Assert.Equal(afterNewItem, Dom.GlobalListeners.Count);
+
+        items.Value = [];
+        Assert.Empty(Dom.GlobalListeners);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_row_handler_reads_context_provided_around_its_list(bool withSetup)
     {
         var seen = new List<string>();

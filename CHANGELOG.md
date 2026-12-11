@@ -246,11 +246,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Model<TValue>`) no longer fails with `CS0411`. A plain value, a signal or a form field is passed
   as a `Model<T>` and `TValue` is inferred from its type, as with the type argument written on the
   tag. Output with model binding off is unchanged (follow-up to #92).
-- A document or window listener or a resize observation (`OnDocument`, `OnWindow`, `OnResize`)
-  added from an event handler or `OnMount` is now removed when that handler's component, or
-  `@foreach` row, goes. One added in `OnMount` stayed after its component was gone, although the
-  docs said it was removed with it, and one added from an event handler had to be disposed by hand.
-  Disposing it sooner still removes it at once.
+- A document or window listener or a resize observation (`OnDocument`, `OnWindow`, `OnResize`) added
+  from an event handler is now removed when that handler's component, or `@foreach` row, goes, even
+  when the handler hides the `@if` branch its own element is in; one added from `OnMount` is removed
+  with the component or branch that called it. One added in `OnMount` stayed after its component was
+  gone, although the docs said it was removed with it, and one added from an event handler had to be
+  disposed by hand. Disposing it sooner still removes it at once.
 - NwUi.Server: a `NetWasmUIClientProject` WASI server whose solution has a build dependency on the
   client (as the hosted template's `--server netwasm` solution does) no longer fails with
   `NWSDK021` on NetWasm.Sdk 0.16.1, which collects the client's JavaScript modules (`nwui.dom`,

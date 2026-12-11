@@ -19,6 +19,9 @@ public sealed class Scope : IDisposable
     private Dictionary<object, object?>? contexts;
     private bool disposed;
 
+    // A component's or list row's scope: see LifetimeOwner.
+    private bool ownsHandlerWork;
+
     /// <summary>Creates a scope owned by the current owner, if any.</summary>
     public Scope()
         : this(Tracker.CurrentOwner)
@@ -46,6 +49,56 @@ public sealed class Scope : IDisposable
     /// its lifetime; used for list items, which come and go long before their parent is disposed.
     /// </summary>
     internal static Scope Detached(Scope? parent) => new(parent, register: false);
+
+    /// <summary>A detached scope for one list row (see <see cref="Detached"/> and <see cref="LifetimeOwner"/>).</summary>
+    internal static Scope ForRow(Scope? list)
+    {
+        var scope = new Scope(list, register: false);
+        scope.ownsHandlerWork = true;
+        return scope;
+    }
+
+    /// <summary>
+    /// Marks the scope as a component's (list rows' are made by <see cref="ForRow"/>), as opposed to the scope of a
+    /// branch inside one (<c>When</c>, <c>Show</c>, <c>Dynamic</c>, an error boundary, a route, a provider): see
+    /// <see cref="LifetimeOwner"/>.
+    /// </summary>
+    internal void OwnHandlerWork() => ownsHandlerWork = true;
+
+    /// <summary>
+    /// The scope that owns what an event handler or <c>OnMount</c> running in this scope adds with a lifetime of its
+    /// own (a document listener): the nearest component's or list row's scope, from this one up, or else the topmost.
+    /// Not the branch the handler's element was built in: a handler that hides its own branch (an "Edit" button that
+    /// shows an editor and listens for a click outside it) must not lose what it adds when the branch goes.
+    /// </summary>
+    internal Scope LifetimeOwner
+    {
+        get
+        {
+            var s = this;
+            while (!s.ownsHandlerWork && s.Parent is { } parent)
+            {
+                s = parent;
+            }
+
+            return s;
+        }
+    }
+
+    /// <summary>This scope, or its nearest ancestor that is not disposed (null if none).</summary>
+    internal Scope? Live
+    {
+        get
+        {
+            var s = this;
+            while (s is { disposed: true })
+            {
+                s = s.Parent;
+            }
+
+            return s;
+        }
+    }
 
     internal static Scope? Current => Tracker.CurrentOwner;
 

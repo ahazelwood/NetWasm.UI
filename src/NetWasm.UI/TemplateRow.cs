@@ -30,7 +30,8 @@ public sealed class TemplateRow : Effect
     private RowNode? root;
 
     // The scope a standalone row's event handlers run in (see RowBindings.Standalone). A handler's timers and channel
-    // subscriptions belong to the scope it runs in, and must go with the row, not with its list. Made on the row's
+    // subscriptions belong to the scope it runs in, and its document listeners to the row's scope (see
+    // Scope.LifetimeOwner): all must go with the row, not with its list. Made on the row's
     // first event, so a row nobody interacts with never allocates it.
     private Scope? handlerScope;
 
@@ -76,7 +77,7 @@ public sealed class TemplateRow : Effect
     // As Renderer.Invoke does for a listener: inside a batch, and errors go to the nearest ErrorBoundary.
     internal void Handle(int slot, DomEvent e) => Scheduler.Batch(() =>
     {
-        var owner = bindings.Standalone ? handlerScope ??= Scope.Detached(Owner) : Owner;
+        var owner = bindings.Standalone ? handlerScope ??= Scope.ForRow(Owner) : Owner;
         var previous = Tracker.HandlerOwner;
         Tracker.HandlerOwner = owner;
         try

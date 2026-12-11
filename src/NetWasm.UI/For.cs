@@ -268,7 +268,7 @@ internal sealed class KeyedList : IDisposable
             }
         }
 
-        var scope = Scope.Detached(owner);
+        var scope = Scope.ForRow(owner);
         var previousOwner = Tracker.CurrentOwner;
         Tracker.CurrentOwner = scope;
         try

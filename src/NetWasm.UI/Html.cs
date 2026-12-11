@@ -372,10 +372,11 @@ public static class Html
 
     /// <summary>
     /// Listens for <paramref name="eventName"/> on <c>document</c> (keydown for Escape, pointerdown for "click outside",
-    /// focusin…). Built in a component or Effect, it is removed with it. Added from an event handler or <c>OnMount</c>,
-    /// it is removed when that handler's component (or list row) goes; dispose the returned handle to remove it sooner.
-    /// Added outside all of these, dispose it yourself. With <paramref name="within"/>, <see cref="DomEvent.Inside"/> tells whether the event happened
-    /// inside that element. An event that is already being dispatched when the listener is added (the click that opened a
+    /// focusin…). Built in a component or Effect, or added from <c>OnMount</c>, it is removed with what built it. Added
+    /// from an event handler, it is removed when that handler's component (or list row) goes, not with the <c>When</c>
+    /// or <c>Show</c> branch its element is in, so a button that hides itself keeps what it adds; dispose the returned
+    /// handle to remove it sooner. Added outside all of these, dispose it yourself. With <paramref name="within"/>,
+    /// <see cref="DomEvent.Inside"/> tells whether the event happened inside that element. An event that is already being dispatched when the listener is added (the click that opened a
     /// popover) is not delivered to it.
     /// </summary>
     public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
