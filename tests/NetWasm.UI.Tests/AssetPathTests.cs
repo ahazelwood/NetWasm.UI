@@ -37,7 +37,8 @@ public class AssetPathTests
                 "nwui-assets/themes/dark.css",
             },
             packed);
-        Assert.Equal(File.ReadAllText(Path.Combine(RepoRoot(), Snapshot)).Replace("\r\n", "\n"), generated);
+        // MSBuild on Linux and macOS writes the '\' of the include path as '/', so separators aren't compared.
+        Assert.Equal(File.ReadAllText(Path.Combine(RepoRoot(), Snapshot)).Replace("\r\n", "\n").Replace('\\', '/'), generated!.Replace('\\', '/'));
     }
 
     /// <summary>
