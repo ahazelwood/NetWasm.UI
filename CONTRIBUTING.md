@@ -81,7 +81,7 @@ rounds of 10,000 calls and rounding down to whole bytes, so JIT tiering and one-
 aren't counted. The measured paths are a signal write that re-runs an effect, an effect run with
 a cleanup, a signal write that updates a DOM attribute, an event dispatch and a row event
 dispatch in a 100-row `For`, and a signal write that re-runs an effect in each of 100 slot fallback
-regions. The DOM host is swapped for a no-op one while measuring, so only
+regions, and building the `@bind` content for a text input and a checkbox form field. The DOM host is swapped for a no-op one while measuring, so only
 NetWasm.UI's own allocations count. Budgets are today's values with no slack: lower one when you
 make a path cheaper. The tests run in a non-parallel collection.
 

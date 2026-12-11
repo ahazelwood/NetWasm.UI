@@ -1,4 +1,5 @@
 using NetWasm.UI.Dom;
+using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Tests.Templates;
 using static NetWasm.UI.Html;
@@ -262,6 +263,20 @@ public sealed class PerformanceGuardTests : RendererTest
 
         Assert.Equal(1 + Calls, view.Clicks);
         AssertBudget(bytes, budget: 272, "click on a template element that updates its text");
+    }
+
+    [Fact]
+    public void Allocations_per_form_field_binding()
+    {
+        var text = new Field<string>("");
+        var check = new Field<bool>(false);
+
+        var textBytes = BytesPerIteration(_ => Bind(text));
+        var checkBytes = BytesPerIteration(_ => Bind(check));
+
+        // The content array, its items and their closures, filled in place: no params array copied into a second one.
+        AssertBudget(textBytes, budget: 800, "@bind on a text input");
+        AssertBudget(checkBytes, budget: 864, "@bind on a checkbox");
     }
 
     [Fact]
