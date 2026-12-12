@@ -287,7 +287,8 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 - No hot reload; live reload takes ~3 s and keeps simple signal values and form state.
 - `.nwui` has syntax highlighting but no IntelliSense. Control flow is only
   `@if`/`@switch`/`@foreach`. A generic component tag infers its type arguments from attributes
-  C# can infer from; give them (`TItem="Fruit"`) when none does, or for `@ref`. See
+  C# can infer from; give them (`TItem="Fruit"`) when none does, for `@ref`, or on a `.nwui`
+  component whose property types a template can't name (such as `Model<T>`). See
   [Type inference](docs/templates.md#type-inference).
 
 See [Troubleshooting](docs/troubleshooting.md#known-limitations).

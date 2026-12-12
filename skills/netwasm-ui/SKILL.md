@@ -99,8 +99,10 @@ Rules that cause most mistakes:
   `<template slot="Row" context="item">…</template>` and `@render(Row, item)`.
 - Generic components: declare type parameters with `@typeparam TItem`. A tag infers them from its
   attributes (`<ItemSelect Items="@fruits" @bind-Selected="picked">` is an `ItemSelect<Fruit>`). Give
-  them explicitly (`TItem="Fruit"`) when no attribute fixes them (only lambdas, `@null` or
-  `@new(…)`), or to use `@ref` on the tag.
+  them explicitly (`TItem="Fruit"`) when no attribute fixes them (for example, only lambdas, `@null` or
+  `@new(…)`), to use `@ref` on the tag, or when the attribute's property type isn't one a template
+  can name (for example `Model<T>`, or your own generic types such as `Fruit<TItem>`, on a `.nwui`
+  component). See Type inference in `docs/templates.md`.
 - `@foreach` needs `@key` on its root when items have an identity. Replacing an item with a new
   object under the same key rebuilds rows that contain components or `@bind`; keep the same
   object to keep the row.
