@@ -80,7 +80,15 @@ jobs:
 
       - name: Build
         # Restore audits every package, transitive ones too: a high (NU1903) or critical (NU1904) advisory fails it.
-        run: dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904
+        # nwc 0.16.1 rarely crashes while it loads metadata (NW1011, an OutOfMemoryException with gigabytes free), and
+        # the same compile then passes: build again once, only for that error. The second build redoes only what failed.
+        run: |
+          set -o pipefail
+          if ! dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904 | tee "$RUNNER_TEMP/build.log"; then
+            grep -q 'error NW1011' "$RUNNER_TEMP/build.log" || exit 1
+            echo "::warning::nwc crashed (NW1011); building again"
+            dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904
+          fi
 
       - name: Save the NuGet cache
         if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
