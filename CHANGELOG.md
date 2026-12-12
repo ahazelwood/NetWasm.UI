@@ -8,6 +8,30 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Hooks for packages that extend `.nwui` templates (#175). See
+  [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
+  - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,
+    `<style>`), in any case. A listed block beside the root element is left out of the component
+    and its content is raw text.
+  - `NwUiElementAttributes` metadata on a `.nwui` item: attributes, written as in HTML, that go
+    on every element of the template and on the `<a>` of `<Link>` and `<NavLink>`. A name given
+    twice, or one written on the element as well (both ignoring case), is `NWUI003`; neither is
+    chosen silently.
+  - `NwUiPrepareTemplates` and `NwUiPrepareTemplatesDependsOn`: targets that set the two above
+    during the build, before the compiler reads them.
+  - `NwUiPrepareAssets` and `NwUiPrepareAssetsDependsOn`: targets that add `NwUiAsset` items, such
+    as a file a package generates; `BeforeTargets="NwUiPrepareAssets"` works too.
+  - `AssetPath` on `NwUiAsset`: the path the asset is served and packed at, instead of its path
+    below the project. A rooted path, a `..` segment, or two assets at one path (ignoring case) is
+    a build error.
+  - `NetWasmUIHooksVersion` (`1`), for a package to check that its `NwUi` has these hooks.
+
+  A library with assets that packs its own `build/<PackageId>.targets` now has it packed as
+  `<PackageId>.package.targets`, imported from the generated `build/` and `buildTransitive/`
+  `<PackageId>.targets`. Its own `build/<PackageId>.props` gets a generated
+  `buildTransitive/<PackageId>.props` that imports it, so apps that use the library through
+  another package get its props and targets as well as its assets. Without these hooks in use,
+  templates compile to the same code as before; no runtime or size change.
 - Files (#84, part 3): `BrowserFile` (name, size, type, date and the path inside a dropped folder;
   `Release()` lets the browser drop it early), `DomEvent.Files`, `CarriesFiles` and `FilesCut`, and
   `Binding.BindFile` for an `<input type="file">` bound to a `Model<BrowserFile?>` or, with
