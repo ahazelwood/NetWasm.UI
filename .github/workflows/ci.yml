@@ -30,14 +30,24 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v4
+      # One cache per job: the jobs restore different packages, and under one shared key the first job to finish
+      # stored only its own. Pull requests read it but don't each store another copy (over 1 GB).
+      - id: nuget
+        uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+          key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
 
       - name: Build
         run: dotnet build NetWasm.UI.slnx
+
+      - name: Save the NuGet cache
+        if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
 
       - name: Unit tests
         run: dotnet test tests/NetWasm.UI.Tests --no-build
@@ -76,11 +86,14 @@ jobs:
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v4
+      # One cache per job: the jobs restore different packages, and under one shared key the first job to finish
+      # stored only its own. Pull requests read it but don't each store another copy (over 1 GB).
+      - id: nuget
+        uses: actions/cache/restore@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+          key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
 
       - name: Build E2E tests
         run: dotnet build tests/NetWasm.UI.E2E
@@ -93,6 +106,14 @@ jobs:
 
       - name: E2E tests (${{ matrix.browser }})
         run: dotnet test tests/NetWasm.UI.E2E --no-build
+
+      # After the tests: the dev server restores each sample's packages when it publishes it.
+      - name: Save the NuGet cache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true' && matrix.browser == 'chromium' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
 
   packages:
     # Packs every NuGet package and proves the quickstart: dotnet new netwasm-ui → publish,
