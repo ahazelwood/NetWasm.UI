@@ -135,9 +135,11 @@ public class AssetPathTests
     /// both work for an app that only references the package. Its own props are left as they are.
     /// </summary>
     [Theory]
-    [InlineData("build/", "build/MyLib.package.targets")]
-    [InlineData("build\\MyLib.targets;buildTransitive\\MyLib.targets", "build/MyLib.package.targets;buildTransitive/MyLib.package.targets")]
-    public void A_library_with_assets_keeps_its_own_build_targets(string packagePath, string movedTo)
+    [InlineData("None", "build/", "build/MyLib.package.targets")]
+    [InlineData("None", "build\\MyLib.targets;buildTransitive\\MyLib.targets", "build/MyLib.package.targets;buildTransitive/MyLib.package.targets")]
+    [InlineData("Content", "build/", "build/MyLib.package.targets")]
+    [InlineData("Content", "build/MyLib.targets", "build/MyLib.package.targets")]
+    public void A_library_with_assets_keeps_its_own_build_targets(string itemType, string packagePath, string movedTo)
     {
         var root = RepoRoot();
         var dir = Directory.CreateTempSubdirectory("nwui-pack-").FullName;
@@ -157,8 +159,8 @@ public class AssetPathTests
                   </PropertyGroup>
                   <ItemGroup>
                     <NwUiAsset Include="theme.css" />
-                    <None Include="build/MyLib.props" Pack="true" PackagePath="build/" />
-                    <None Include="build/MyLib.targets" Pack="true" PackagePath="{{packagePath}}" />
+                    <{{itemType}} Include="build/MyLib.props" Pack="true" PackagePath="build/" />
+                    <{{itemType}} Include="build/MyLib.targets" Pack="true" PackagePath="{{packagePath}}" />
                   </ItemGroup>
                   <Import Project="{{targets}}" />
                 </Project>
@@ -242,6 +244,30 @@ public class AssetPathTests
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// The library's own <c>build/MyLib.props</c>, as a None or Content item, by file or folder, gets a generated
+    /// <c>buildTransitive/MyLib.props</c> that imports it; one of its own in <c>buildTransitive/</c>, a props file of another
+    /// name, or a library without assets gets none.
+    /// </summary>
+    [Theory]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"build\\MyLib.props\" Pack=\"true\" PackagePath=\"build/\" />", true)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"p\\x.props\" Pack=\"true\" PackagePath=\"build\\MyLib.props\" />", true)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><Content Include=\"build\\MyLib.props\" PackagePath=\"build\" />", true)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><Content Include=\"p\\x.props\" PackagePath=\"lib;build/MyLib.props\" />", true)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"build\\MyLib.props\" Pack=\"true\" PackagePath=\"build/;buildTransitive/\" />", false)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"build\\MyLib.props\" Pack=\"true\" PackagePath=\"build/\" /><Content Include=\"t\\MyLib.props\" PackagePath=\"buildTransitive/\" />", false)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"build\\MyLib.props\" PackagePath=\"build/\" />", false)] // not packed
+    [InlineData("<NwUiAsset Include=\"a.css\" /><Content Include=\"build\\MyLib.props\" Pack=\"false\" PackagePath=\"build/\" />", false)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"build\\Other.props\" Pack=\"true\" PackagePath=\"build/\" />", false)]
+    [InlineData("<NwUiAsset Include=\"a.css\" /><None Include=\"x\\MyLib.props\" Pack=\"true\" PackagePath=\"buildx/\" />", false)]
+    [InlineData("<None Include=\"build\\MyLib.props\" Pack=\"true\" PackagePath=\"build/\" />", false)] // no assets
+    public void A_library_with_assets_gets_its_build_props_imported_transitively(string items, bool imported)
+    {
+        var (packed, _) = Pack($"<ItemGroup>{items}</ItemGroup>");
+
+        Assert.Equal(imported, packed.Contains("buildTransitive/MyLib.props"));
     }
 
     [Fact]

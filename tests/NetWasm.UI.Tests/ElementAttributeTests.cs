@@ -43,6 +43,8 @@ public class ElementAttributeTests
     [Theory]
     [InlineData("1st", "'1st' is not an attribute name")]
     [InlineData("=x", "'' is not an attribute name")]
+    [InlineData("data$x", "'data$x' is not an attribute name")]
+    [InlineData("data-x a/b", "'a/b' is not an attribute name")]
     [InlineData("a b a", "'a' is given twice")]
     [InlineData("Data-X data-x", "'data-x' is given twice")]
     [InlineData("data-x CLASS=a class=b", "'class' is given twice")]

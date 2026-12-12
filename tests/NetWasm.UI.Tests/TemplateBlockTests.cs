@@ -111,6 +111,9 @@ public class TemplateBlockTests
     [InlineData("<docs>never closed", "<docs> is never closed: add '</docs>'.")]
     [InlineData("<docs lang=\"md>x</docs>", "Unterminated value of 'lang' in <docs>.")]
     [InlineData("<docs>x</docs", "Expected '>' to end '</docs'.")]
+    [InlineData("<docs lang=\"md\"", "Unterminated start tag <docs>.")]
+    [InlineData("<docs \"md\">x</docs>", "Unexpected '\"' in <docs>.")]
+    [InlineData("<docs =md>x</docs>", "Unexpected '=' in <docs>.")]
     public void A_malformed_block_is_a_syntax_error(string block, string message)
     {
         var result = Compile(Root + block, "docs");
