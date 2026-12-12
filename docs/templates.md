@@ -625,8 +625,26 @@ own:
 
 The attributes go on every element of the template's markup and on the `<a>` that `<Link>` and
 `<NavLink>` create, but not on components, which render their own templates. Values are plain
-text: quotes, `&`, `<`, `>`, `;`, `#` and line breaks, or a name given twice, are an `NWUI003`
-error. Blank, the template is unchanged.
+text: quotes, `&`, `<`, `>`, `;`, `#` and line breaks, or a name given twice (in any case, as HTML
+attribute names ignore case), are an `NWUI003` error. Blank, the template is unchanged.
+
+**Names the element already has.** A package attribute with the name of an attribute written on
+the element, in any case, is an `NWUI003` error at that attribute: `class=scoped` from a package
+and `<div class="card">` in the template, or `data-x` and `<input DATA-X>`. This holds for every
+element, `<Link>` and `<NavLink>` included, and for literal, interpolated and bound attributes
+alike; directives (`@onclick`, `@bind`) and NavLink's `activeClass` don't count, as they aren't
+attributes of the element.
+
+It is an error, not a rule about which one wins, because either winner would drop a value without
+a word: the author's `class="card"`, or the attribute a package relies on (a style scope, say).
+It also leaves room: a later version can define how two values combine without breaking a
+package, while a package that had come to rely on winning would break if that changed. The
+message says what each side can do. In the template, rename or remove the attribute. In the
+package, use names of its own, such as `data-<package>-…`, which templates don't write.
+
+An `@attributes` splat is applied at run time, after the package's attributes, as after the
+element's own static ones: its `class` and `style` are joined onto the package's, and any other
+attribute it sets replaces the package's value.
 
 ### From a target
 
@@ -650,7 +668,8 @@ can add to both `NetWasmUITemplateBlocks` and `NwUiElementAttributes`:
 
 A package can check that its `NwUi` has these hooks with `'$(NetWasmUIHooksVersion)' != ''` in its
 `.targets`, and keep working without them otherwise. Its asset can be a generated file at a path of
-its own; see [Libraries](libraries.md#stylesheets-scripts-and-fonts).
+its own, added from a target that runs before `NwUiPrepareAssets`; see
+[Libraries](libraries.md#stylesheets-scripts-and-fonts).
 
 ## Errors
 
@@ -660,7 +679,7 @@ Template errors are reported with the position in the `.nwui` file:
 |---|---|
 | `NWUI001` | syntax error |
 | `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
-| `NWUI003` | unsupported construct |
+| `NWUI003` | unsupported construct, or `NwUiElementAttributes` that aren't valid or that name an attribute written on the element ([Attributes on every element](#attributes-on-every-element)) |
 | `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event |
 | `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
 

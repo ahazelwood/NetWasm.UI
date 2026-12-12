@@ -575,6 +575,29 @@ internal sealed class TemplateEmitter
         var afterSplat = false;
         string? baseClass = null;
         string? baseStyle = null;
+        CheckElementAttributes(el, skip, notRendered: null);
+        if (splat)
+        {
+            // Package attributes are written first in the markup, as the element's own static attributes after them;
+            // a splat joins its class and style onto theirs, as it does onto the element's own.
+            foreach (var p in elementAttributes)
+            {
+                if (p.Value is null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(p.Name, "class", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    baseClass = p.Value;
+                }
+                else if (string.Equals(p.Name, "style", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    baseStyle = p.Value;
+                }
+            }
+        }
+
         foreach (var a in el.Attributes)
         {
             if (a == skip || a.Name == "@ref")
@@ -1208,6 +1231,43 @@ internal sealed class TemplateEmitter
         }
 
         return classes <= 1 && styles <= 1;
+    }
+
+    /// <summary>
+    /// Reports <c>NWUI003</c> when a package attribute (<c>NwUiElementAttributes</c>) has the name of an attribute
+    /// written on the element, in any case, as HTML attribute names are. Neither is chosen silently: which one the
+    /// browser keeps would depend on the element, and a package's attribute (a scope, say) or the author's own would be
+    /// lost without a word. Directives aren't compared, nor <paramref name="notRendered"/> (NavLink's
+    /// <c>activeClass</c>), which don't become attributes of the element; what an <c>@attributes</c> splat adds is known
+    /// only at run time, and it is applied after the package attributes, as after the element's static ones.
+    /// </summary>
+    private void CheckElementAttributes(TElement el, TAttribute? skip, TAttribute? notRendered)
+    {
+        if (elementAttributes.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var a in el.Attributes)
+        {
+            if (a == skip || a == notRendered || a.IsDirective)
+            {
+                continue;
+            }
+
+            foreach (var p in elementAttributes)
+            {
+                if (string.Equals(a.Name, p.Name, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    throw Unsupported(
+                        $"'{a.Name}' on <{el.Tag}> is also an attribute that a package puts on every element of this template (NwUiElementAttributes: '{p.Html}'), and neither is chosen over the other. "
+                        + $"In the template, rename or remove '{a.Name}' here. In the package, use an attribute name of its own, such as 'data-<package>-…', which templates don't write. "
+                        + "See docs/templates.md#attributes-on-every-element.",
+                        a.Start,
+                        a.Name.Length);
+                }
+            }
+        }
     }
 
     private static bool HasSplat(TElement el, TAttribute? skip)
@@ -3219,6 +3279,7 @@ internal sealed class TemplateEmitter
             }
         }
 
+        CheckElementAttributes(el, skip, notRendered: active);
         var rest = new TElement(el.Tag);
         foreach (var a in elementAttributes)
         {

@@ -64,7 +64,7 @@ internal sealed class ElementAttribute
     /// Reads the attributes as they are written in HTML, separated by whitespace: <c>name</c>, <c>name=value</c>,
     /// <c>name="value"</c> or <c>name='value'</c>, so that each package can add its own
     /// (<c>%(NwUiElementAttributes) data-x</c>). Empty when <paramref name="text"/> is null or blank (the feature is
-    /// off). Names are HTML attribute names, each at most once; values are plain text without quotes, <c>&amp;</c>,
+    /// off). Names are HTML attribute names, each at most once in any case; values are plain text without quotes, <c>&amp;</c>,
     /// <c>&lt;</c>, <c>&gt;</c>, <c>;</c>, <c>#</c> or line breaks, so they need no escaping and survive the
     /// <c>.editorconfig</c> the compiler reads them from (where <c>;</c> and <c>#</c> start a comment).
     /// </summary>
@@ -140,7 +140,8 @@ internal sealed class ElementAttribute
 
             foreach (var a in result)
             {
-                if (a.Name == name)
+                // HTML attribute names ignore case, so 'Data-X data-x' gives the same attribute twice.
+                if (string.Equals(a.Name, name, System.StringComparison.OrdinalIgnoreCase))
                 {
                     throw Invalid(t, $"'{name}' is given twice");
                 }
