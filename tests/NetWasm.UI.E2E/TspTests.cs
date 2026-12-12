@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>samples/Tsp: a pool of workers streams better tours to the page, which stays responsive and can stop them.</summary>
-[Collection(AppCollection.Name)]
+[Collection(TspCollection.Name)]
 public sealed class TspTests : PageTest
 {
     private static readonly Microsoft.Playwright.LocatorAssertionsToHaveTextOptions Slow = new() { Timeout = 60_000 };

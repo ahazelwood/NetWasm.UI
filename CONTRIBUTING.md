@@ -23,6 +23,9 @@ dotnet test tests/NetWasm.UI.E2E
 The fixture starts the dev server (`--no-watch`, free port), waits for the first publish and runs
 each test in a fresh Chromium context. Any console error or uncaught page error fails the test.
 
+Each sample has its own test collection. A filtered run (`dotnet test --filter CounterTests`) starts
+only the samples it needs, and the samples' tests run in parallel.
+
 - `NETWASM_UI_E2E_URL=http://localhost:8765` reuses a server you already run.
 - `HEADED=1` shows the browser.
 - `E2E_BROWSER=firefox` or `E2E_BROWSER=webkit` runs the tests in another engine. The default

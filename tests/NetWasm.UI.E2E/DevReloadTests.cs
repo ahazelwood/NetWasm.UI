@@ -7,6 +7,7 @@ namespace NetWasm.UI.E2E;
 /// The dev server's reload client keeps signal values, form fields and focus across a reload it starts.
 /// The test server runs with --no-watch (no client injected), so the client is added as an init script.
 /// </summary>
+[Collection(CounterCollection.Name)]
 public sealed class DevReloadTests : PageTest
 {
     public DevReloadTests(AppServerFixture app) : base(app)

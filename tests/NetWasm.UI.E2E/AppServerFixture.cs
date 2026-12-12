@@ -299,6 +299,8 @@ public sealed class WasiSsrServerFixture : AppServerFixture
 
     protected override async Task PrepareAsync(string root)
     {
+        // Fails before the publish below when wasmtime is missing, instead of after it.
+        _ = FindWasmtime();
         var output = Path.Combine(root, "samples", "Ssr", "Ssr.Wasi", "bin", "e2e");
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         NoNodeReuse(psi);
@@ -354,14 +356,56 @@ public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>
     public const string Name = "ssr-wasi";
 }
 
+/// <summary>
+/// One collection per sample, so a filtered run starts only the servers its tests need, and the samples' tests run in
+/// parallel (xUnit runs collections in parallel; tests within one collection run one at a time).
+/// </summary>
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class CounterCollection : ICollectionFixture<AppServerFixture>
 {
-    public const string Name = "app";
+    public const string Name = "counter";
 }
 
-/// <summary>Base class: a fresh browser context per test, failing the test on any console error or page error.</summary>
-[Collection(AppCollection.Name)]
+[CollectionDefinition(Name)]
+public sealed class WidgetsCollection : ICollectionFixture<WidgetsServerFixture>
+{
+    public const string Name = "widgets";
+}
+
+[CollectionDefinition(Name)]
+public sealed class FetchCollection : ICollectionFixture<FetchServerFixture>
+{
+    public const string Name = "fetch";
+}
+
+[CollectionDefinition(Name)]
+public sealed class InteropCollection : ICollectionFixture<InteropServerFixture>
+{
+    public const string Name = "interop";
+}
+
+[CollectionDefinition(Name)]
+public sealed class PrimitivesCollection : ICollectionFixture<PrimitivesServerFixture>
+{
+    public const string Name = "primitives";
+}
+
+[CollectionDefinition(Name)]
+public sealed class WorkersCollection : ICollectionFixture<WorkersServerFixture>
+{
+    public const string Name = "workers";
+}
+
+[CollectionDefinition(Name)]
+public sealed class TspCollection : ICollectionFixture<TspServerFixture>
+{
+    public const string Name = "tsp";
+}
+
+/// <summary>
+/// Base class: a fresh browser context per test, failing the test on any console error or page error. Each test class
+/// names the collection of the sample it tests.
+/// </summary>
 public abstract class PageTest : IAsyncLifetime
 {
     private readonly List<string> errors = new();

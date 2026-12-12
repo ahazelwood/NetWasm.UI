@@ -7,6 +7,7 @@ namespace NetWasm.UI.E2E;
 /// Wasm loads. Without NetWasmUIHydrate the app replaces that markup when it starts; with it, the page loads
 /// nwui.hydrate.js and the app adopts the prerendered nodes instead of building them again.
 /// </summary>
+[Collection(CounterCollection.Name)]
 public sealed class PrerenderTests : PageTest
 {
     public PrerenderTests(AppServerFixture app) : base(app)

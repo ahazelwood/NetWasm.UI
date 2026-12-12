@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>Two instances of the same module, each with its own <c>createDomHost({ root })</c>.</summary>
-[Collection(AppCollection.Name)]
+[Collection(WidgetsCollection.Name)]
 public sealed class MultiInstanceTests : PageTest
 {
     public MultiInstanceTests(WidgetsServerFixture app) : base(app)

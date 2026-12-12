@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>Html.Portal in a real browser: content renders under the target, stays reactive and leaves with its owner.</summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class PortalTests : PageTest
 {
     public PortalTests(PrimitivesServerFixture app) : base(app)

@@ -7,7 +7,7 @@ namespace NetWasm.UI.E2E;
 /// Generic type inference in a real browser: samples/Primitives writes <c>&lt;ItemSelect Items="@Fruits" …&gt;</c>
 /// without <c>TItem</c>, so the tag is built by a generated generic method that NetWasm compiles.
 /// </summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class TemplateInferenceTests : PageTest
 {
     public TemplateInferenceTests(PrimitivesServerFixture app) : base(app)
