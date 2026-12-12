@@ -104,7 +104,7 @@ jobs:
 
       - name: Production publish (Oz), size report and budget
         run: |
-          dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
+          .github/scripts/retry-nw1011.sh dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
           node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish \
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
 
