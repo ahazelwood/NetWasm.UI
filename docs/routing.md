@@ -50,6 +50,10 @@ private static Node SettingsLayout() =>
 Links and `Navigate` always take full app paths (`/settings/profile`), not paths relative to
 the prefix.
 
+Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
+that both follow the path, say. Each matches the path on its own. Titles and `Router.Match` take
+them all into account (see below).
+
 ## Route parameters
 
 `RouteParams` (the `p` above):
@@ -78,6 +82,48 @@ the prefix.
   the path without them. The back button works as usual.
 - A navigation to a new page scrolls to the top, unless the path has a `#fragment`. Back and
   forward leave the scroll position to the browser.
+
+## Titles and meta
+
+```csharp
+Route("/about", () => H1("About"), title: "About")
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", meta: new Access("admin"))
+```
+
+- **`title`:** sets `document.title` while the route's page is shown. The innermost shown route
+  with a title wins; a page without one gets the title of the layout around it. When no
+  shown route has a title (the not-found page, say), the document's own `<title>` comes back, as
+  when the page is opened directly.
+  With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
+  built first (put the main area before the sidebar). Prerendered pages get the title in their
+  `<title>`. The text is set as is, never parsed as HTML.
+- **`PageTitle`:** a title set from inside a page, for one from the route's parameters (`"User 42"`)
+  or from loaded data, or one that changes while the page is shown. It renders nothing, and goes with its page. It wins over the title of
+  its page's route and of the layouts around it, but a child page's title (a route title or another
+  `PageTitle`) wins over a layout's `PageTitle`, as the innermost title always does. One outside any
+  route page (in the app's shell) applies only when no route has a title. Use one per page; with
+  several at the same depth, the one built last wins. A function is reactive; while it returns
+  null, the route's title shows.
+
+  ```csharp
+  Route("/users/{id}", p => Div(PageTitle("User " + p.Get("id")), H1(...)))
+  Div(PageTitle(() => user.Value is { } u ? u.Name : null), H1(...))
+  ```
+
+  It needs an installed router, whose history sets the title (like Blazor's `<PageTitle>`, which
+  needs a `<HeadOutlet>`).
+- **`meta`:** any object the app chooses. `Router.Current!.Match` is a signal with the shown routes,
+  outermost first, each with `Route` (and its `Title` and `Meta`) and `Params`. The not-found page
+  has no entry. With several `Routes` side by side, each one's routes follow in the order they were
+  built. A `Routes` that goes away without a navigation (a sidebar hidden by `Show`) drops out at once.
+  `Match` changes as the outlets show their pages, just after `Path`: an effect created before the
+  `Routes` that reads both can run once with the new path and the old matches, then again with the
+  new ones, in the same update.
+- The title is set once per update, after the DOM, and only when it changed. It goes through the
+  history: `IHistory.SetTitle(string? title)`, with null when no title applies. The built-in
+  histories implement it; a custom C# `IHistory` gets titles by implementing it too (the default
+  does nothing). A custom history passed to `createDomHost({ history })` in JavaScript can take
+  titles over with an optional `setTitle(title)`; without it they go to the document.
 
 ## Custom outlets
 

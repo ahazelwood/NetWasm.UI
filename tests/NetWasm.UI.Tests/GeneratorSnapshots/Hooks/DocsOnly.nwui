@@ -1,0 +1,6 @@
+<docs class="note">
+    <p>@Text</p>
+</docs>
+
+@* Snapshot corpus (hooks): a template that is only a listed block compiles as before: the block is the root. *@
+@prop string Text = "";

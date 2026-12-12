@@ -188,10 +188,15 @@ dotnet run --project tools/DevServer -- samples/Fetch     # HttpClient + System.
 dotnet run --project tools/DevServer -- samples/Widgets   # several apps on one page
 dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped in a component
 dotnet run --project tools/DevServer -- samples/Primitives # every primitive, generic item select, table and model binding
+dotnet run --project tools/DevServer -- samples/Workers   # C# services in Web Workers: one worker and a pool
 dotnet run --project tools/DevServer -- samples/Tsp       # route optimizer in a pool of Web Workers
 dotnet run --project tools/DevServer -- site              # the project website
 dotnet run --project samples/Hosted/Hosted.Server         # hosted in ASP.NET Core with an API
+dotnet run --project samples/Ssr/Ssr.AspNetCore          # server rendering and hydration in ASP.NET Core
 ```
+
+`samples/Ssr` also runs as a NetWasm wasi:http server under `wasmtime serve`; see its
+[README](samples/Ssr/README.md).
 
 ## Built with NetWasm.UI
 
@@ -265,14 +270,15 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.Generator`   | Roslyn source generator: `*.nwui` templates → `Component` partial classes. Ships inside the `NwUi` package. |
 | `src/NetWasm.UI.Server`      | `NwUi.Server`: server-side rendering to HTML for hydration (ASP.NET Core and NetWasm wasi:http). |
 | `src/NetWasm.UI.AspNetCore`  | `NwUi.AspNetCore`: hosting in ASP.NET Core, live reload and client publishing. |
-| `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): disclosure, compound tabs, popover, focus scope. |
+| `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
 | `samples/Fetch`              | `HttpClient` + `System.Text.Json` with `Resource` and `Suspense`.    |
 | `samples/Widgets`            | Several independent apps (Wasm instances) on one page.              |
 | `samples/Interop`            | `[JSImport]`, `JSObject`, callbacks and Promises: a JS library in a component. |
-| `samples/Primitives`         | Reference components for a component library: dialog, popover, tabs, disclosure, select, generic item select and data table. |
+| `samples/Primitives`         | `NwUi.Primitives` components (dialog, popover, menu, select, combobox, command, accordion, …), a generic item select, a data table, model binding and the template language. |
 | `samples/Primitives.Theme`   | A design system on top of `NwUi.Primitives`: wrapper components and a stylesheet asset. |
 | `samples/Ssr`                | Server rendering and hydration, with an ASP.NET Core server and a NetWasm wasi:http server (`wasmtime serve`). |
+| `samples/Workers`            | `NwUi.Workers`: C# services in Web Workers, one worker and a pool, with progress and cancellation. |
 | `samples/Tsp`                | Route optimizer (traveling salesman) in a pool of Web Workers; also on GitHub Pages at `/tsp/`. |
 | `samples/Hosted`             | ASP.NET Core server with a weather API hosting a prerendered client; uses only the NuGet packages. |
 | `site/`                      | The project website, built with NetWasm.UI and published to GitHub Pages. |
@@ -293,8 +299,12 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
   [server-rendered](docs/ssr.md) pages are hydrated, but handlers only work once the Wasm has loaded.
 - No hash routing; the server must fall back to `index.html` for app routes.
 - No hot reload; live reload takes ~3 s and keeps simple signal values and form state.
-- `.nwui` has syntax highlighting but no IntelliSense. Control flow is only `@if`/`@foreach`,
-  and generic components need explicit type arguments (`TItem="Fruit"`).
+- `.nwui` has syntax highlighting but no IntelliSense. Control flow is only
+  `@if`/`@switch`/`@foreach`. A generic component tag infers its type arguments from attributes
+  C# can infer from; give them (`TItem="Fruit"`) when none does, for `@ref`, or on a `.nwui`
+  component whose property types a template can't name (such as `Model<T>`) or whose type
+  parameter constraints name your own types (such as `where TItem : IEntity`). See
+  [Type inference](docs/templates.md#type-inference).
 
 See [Troubleshooting](docs/troubleshooting.md#known-limitations).
 

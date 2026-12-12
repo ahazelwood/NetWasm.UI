@@ -41,6 +41,11 @@ flowchart LR
 | `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, `binding.mjs` (model binding support, bundled only into apps that bind) and `files.mjs` (file support, bundled only into apps that read files). `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
 | `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
+| `src/NetWasm.UI.AspNetCore` | Hosting in ASP.NET Core: `MapNetWasmUI`, live reload and publishing the client with the server. `net10.0`. |
+| `src/NetWasm.UI.Primitives` | Headless components built on the core: dialog, popover, menu, select, combobox, command, tabs, accordion, focus scope and more. `netstandard2.1`. |
+| `src/NetWasm.UI.Testing` | `TestRenderer` and `FakeDomHost`, for unit tests of components. `net10.0`. |
+| `src/NetWasm.UI.Workers` | Typed C# Web Workers: `AddWorker<T>()` and `AddWorkerPool<T>()`. `net10.0-netwasm` and `netstandard2.1`. |
+| `src/NetWasm.UI.Workers.Generator` | Source generator for `[WorkerContract]` interfaces: the proxy an app calls and the `[JSExport]` methods a worker exports (`netstandard2.0`). |
 
 The core talks to the browser through `IDomHost` (`ApplyBatch`), so unit tests run on `net10.0`
 against `FakeDomHost`, an in-memory decoder of the same protocol.
@@ -67,8 +72,8 @@ against `FakeDomHost`, an in-memory decoder of the same protocol.
 ## Render protocol
 
 Opcode `u8`, integers little-endian `i32`, strings `u32` byte length + UTF‑8, booleans `u8`.
-Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerender.mjs` and
-`FakeDomHost.cs` mirror it.
+Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerender.mjs`,
+`FakeDomHost.cs` and `HtmlDomHost.cs` mirror it.
 
 | Op | Operands | Note |
 |----|----------|------|
@@ -78,8 +83,14 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | AppendChild, InsertBefore | parent/reference, child | `InsertBefore` uses `reference.parentNode`; appending to a comment inserts before it (template insertion points) |
 | Remove / Release | id | `Remove` detaches but keeps the handle; `Release` drops it and its listeners |
 | ReleaseBlock | firstId, count | `Release` for the ids `firstId` to `firstId + count - 1`: the nodes of a template clone, or of several clones whose ids follow each other (a cleared list sends one) |
-| AddListener / RemoveListener | id, event, handlerId, flags | flags: 1 = preventDefault, 2 = stopPropagation, 4 = preventDefault only for a plain primary click, 8 = capture, 16 = passive (8 and 16 are never delegated) |
-| Mount | id, selector | `document.querySelector(selector).appendChild`; hydrates if the target has `data-nwui-hydrate` or `data-nwui-prerender` |
+| AddListener | id, event, handlerId, flags | flags: 1 = preventDefault, 2 = stopPropagation, 4 = preventDefault only for a plain primary click, 8 = capture, 16 = passive (8 and 16 are never delegated), 32 = preventDefault only when the event carries files (dragged over, dropped or pasted) |
+| RemoveListener | id, handlerId | |
+| AddGlobalListener | target (u8: 0 = document, 1 = window), event, handlerId, flags, withinId (0 = none) | a `document` or `window` listener (`Html.OnDocument`, `Html.OnWindow`); with a `withinId`, the event says whether its target is inside that element |
+| RemoveGlobalListener | handlerId | also stops an `ObserveResize` |
+| ObserveResize | id, handlerId | a `ResizeObserver` on the element (`Html.OnResize`); dispatches an empty `resize` event |
+| Mount | id, selector | `document.querySelector(selector).appendChild`. A target with `data-nwui-hydrate` or `data-nwui-prerender` is hydrated when the page loaded its hydration script (server rendering, or prerendering with `NetWasmUIHydrate`); otherwise its content is replaced |
+| Portal | id, selector | appends to the target like `Mount` (`Html.Portal`), but never replaces prerendered content |
+| Call | id, method, argCount (u8), args (str)… | calls `node[method](...args)` with string arguments |
 | Focus | id | |
 | FocusEdge | id, edge (u8: 0 = first, 1 = last) | focuses the first or last tabbable descendant (not disabled, not inert, visible), or the element itself if there is none |
 | DefineTemplate | templateId, html | parses the HTML into a `<template>` once and records the paths to its holes |
@@ -89,6 +100,7 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | SetTextInt | id, value (i32) | sets a text node to the decimal number, so C# builds no string |
 | RemoveRange | firstId, endId | detaches `firstId` and its next siblings up to, not including, `endId` (a keyed list dropping a run of items) |
 | RemoveAnimated | id | `Remove` that lets an element animate out: sets `data-state="closed"` and `inert`, waits for its finite CSS animations and transitions (including descendants), then detaches it. Comes from `Show`/`For` with `.AnimateExit()`; the handle can be released at once because the host keeps its own reference. `build/prerender.mjs` removes at once |
+| SetSelectedValues | id, count, values (str)… | a `<select multiple>`: selects the options with these values, now and when options are added or change later in the batch |
 
 Node ids are allocated in C#; `dom.mjs` keeps an id → node table and a per-node list of handlers
 so releasing a node also drops its listeners.
@@ -158,8 +170,16 @@ JS → Wasm, decoded by `DomEvent.Decode`:
 
 ```
 u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value
-flags = ctrl 1 | shift 2 | alt 4 | meta 8 | checked 16 | repeat 32
+  then, optionally: i32 targetId, i32 relatedTargetId, str newState, str pointerType
+  then, optionally: u8 inputFlags, u32 count, str values[count]
+  then, when inputFlags has files: u32 fileCount, file[fileCount]
+flags = ctrl 1 | shift 2 | alt 4 | meta 8 | checked 16 | repeat 32 | inside 64 | relatedInside 128
+inputFlags = composing 1 | values 2 | files 4 | filesCut 8
+file = i32 id, f64 size, f64 lastModified (ms since 1970, UTC; NaN when unknown),
+       str name, str type, str relativePath
 ```
+
+Each optional part is left out when it and everything after it are empty.
 
 An empty payload means "plain event, no data". `DomEvent.Encode()` is the C# reference encoder
 used by tests; `payloadFor` in `dom.mjs` is the production encoder.
@@ -199,8 +219,9 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    lets timers, resolved promises and local fetches render. It then serializes the mounted
    children and the last `document.title`, and prints them as JSON.
 5. **Injection.** The parent writes the HTML between the markers inside the mount element. It
-   adds `data-nwui-prerender` to the element, and replaces `<title>`. Mount then hydrates the
-   prerendered children, as for [server rendering](#server-rendering). `serialize` writes the same
+   adds `data-nwui-prerender` to the element, and replaces `<title>`. With `NetWasmUIHydrate`, the
+   page also gets `nwui.hydrate.js` and Mount hydrates the prerendered children, as for
+   [server rendering](#server-rendering); without it, Mount replaces them. `serialize` writes the same
    `<!--nw-->` text markers as `HtmlNode`.
 
 ## Server rendering
