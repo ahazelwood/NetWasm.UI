@@ -18,6 +18,9 @@ public sealed class BrowserHistory : IHistory
     [JSImport("onPopState", Module)]
     private static extern JSSubscription OnPopStateJs(Action<string> handler);
 
+    [JSImport("setTitle", Module)]
+    private static extern void SetTitleJs(string? title);
+
     [JSImport("basePath", Module)]
     private static extern string BasePathJs();
 
@@ -53,6 +56,8 @@ public sealed class BrowserHistory : IHistory
     }
 
     public void Navigate(string path, bool replace) => NavigateJs(path, replace);
+
+    void IHistory.SetTitle(string? title) => SetTitleJs(title);
 
     private static void OnPopState(string path) => instance?.Raise(path);
 }

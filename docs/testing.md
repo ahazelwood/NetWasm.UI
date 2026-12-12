@@ -63,11 +63,12 @@ write the DOM is already up to date.
 | `Click`, `Input`, `Change`, `KeyDown`, `Focus` | Fire the usual events. `Input` and `Change` also set the element's `value` |
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
-| `SetRect(element, rect)`, `Viewport` | Set what `Measure` returns and notify `Html.OnResize` observers |
+| `SetRect(element, rect)` | Set what the element's `GetRect()` returns and notify its `Html.OnResize` observers |
+| `Viewport` | What `Html.Viewport()` returns (1024 × 768 unless set) |
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
 
 A `TestElement` has `Tag`, `NamespaceUri`, `Text`, `Html`, `Value`, `Attributes`, `GetAttribute`,
-`GetProperty`, `Children`, `Parent`, `IsConnected` and its own `Find` and `FindAll`. Elements
+`HasAttribute`, `GetProperty`, `Children`, `Parent`, `IsConnected` and its own `Find` and `FindAll`. Elements
 compare equal when they wrap the same node, so `Assert.Equal(r.Find("#a"), r.Focused)` works.
 
 Events follow the browser: capture listeners run from the root down, then the target, then
@@ -83,14 +84,18 @@ Selectors are a small subset of CSS:
 - attributes: `[disabled]`, `[role=dialog]`, `[data-id="2"]`
 - compounds of these (`li.active[aria-selected=true]`) and the descendant combinator (`ul li`)
 
-Anything else, such as `>`, `:focus` or a selector list, throws a `FormatException`.
+A `>` combinator or a selector list (`a, b`) throws a `FormatException`. Pseudo-classes such as
+`:focus` are not supported either: they don't throw, they match nothing. Use `Focused` to check
+focus.
 
 ## Limits
 
 The DOM is a model, not a browser:
 
-- There is no CSS or layout. `Measure` returns what `SetRect` set, or an empty rect.
-- Focus is tracked, but `focusin` and `focusout` are fired only by `Focus`. `FocusFirst` and
+- There is no CSS or layout. `GetRect()` returns what `SetRect` set, or an empty rect.
+- Focus is tracked, but only `Focus` fires an event: `focusin` on the element it focuses. Nothing
+  fires `focusout`; send one with `Dispatch` when a test needs it. Focus moved by the app
+  (`Element.Focus`, `FocusFirst`, `FocusLast`) fires no event. `FocusFirst` and
   `FocusLast` pick the first or last element that is focusable by tag, `href` or `tabindex`,
   and is not disabled or `inert`. They ignore visibility.
 - Animations do not run. A block with `animate-exit` is removed at once.
