@@ -288,7 +288,8 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 - `.nwui` has syntax highlighting but no IntelliSense. Control flow is only
   `@if`/`@switch`/`@foreach`. A generic component tag infers its type arguments from attributes
   C# can infer from; give them (`TItem="Fruit"`) when none does, for `@ref`, or on a `.nwui`
-  component whose property types a template can't name (such as `Model<T>`). See
+  component whose property types a template can't name (such as `Model<T>`) or whose type
+  parameter constraints name your own types (such as `where TItem : IEntity`). See
   [Type inference](docs/templates.md#type-inference).
 
 See [Troubleshooting](docs/troubleshooting.md#known-limitations).
