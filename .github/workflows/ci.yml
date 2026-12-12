@@ -6,28 +6,88 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read-only by default; a job that needs more asks for it.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its run still in progress. Pushes to main and manual runs each get their own
+# group (the run id), so none of them is cancelled or held back.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    # Changes to docs only skip the jobs below. A skipped job counts as passed for a required check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename') || files=unknown ;;
+            # compare lists at most 300 files; more counts as code.
+            push) files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" \
+                    --jq 'if (.files | length) >= 300 then "unknown" else .files[].filename end') || files=unknown ;;
+            *) files=unknown ;;
+          esac
+          code=false
+          [ -n "$files" ] || code=true
+          while IFS= read -r f; do
+            case "$f" in
+              # SecurityDocsTests reads docs/security.md; the templates' files ship in NwUi.Templates.
+              docs/security.md | templates/*) code=true ;;
+              docs/* | skills/* | *.md | llms.txt | context7.json | LICENSE) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Build and tests: $([ $code = true ] && echo run || echo skipped, docs only)" >> "$GITHUB_STEP_SUMMARY"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v4
+      # One cache per job: the jobs restore different packages, and under one shared key the first job to finish
+      # stored only its own. Pull requests read it but don't each store another copy (over 1 GB).
+      - id: nuget
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+          key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
 
       - name: Build
-        run: dotnet build NetWasm.UI.slnx
+        # Restore audits every package, transitive ones too: a high (NU1903) or critical (NU1904) advisory fails it.
+        run: dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904
+
+      - name: Save the NuGet cache
+        if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
 
       - name: Unit tests
         run: dotnet test tests/NetWasm.UI.Tests --no-build
@@ -36,19 +96,10 @@ jobs:
         working-directory: tools/vscode-nwui
         run: npm ci && npm test && npm run package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vscode-nwui
           path: tools/vscode-nwui/nwui.vsix
-
-      - name: Install Chromium for Playwright
-        run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Install wasmtime (samples/Ssr's wasi:http server)
-        uses: bytecodealliance/actions/wasmtime/setup@v1
-
-      - name: E2E tests (publishes samples/Counter and drives it in Chromium)
-        run: dotnet test tests/NetWasm.UI.E2E --no-build
 
       - name: Production publish (Oz), size report and budget
         run: |
@@ -56,30 +107,83 @@ jobs:
           node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish \
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
 
+  e2e-publish:
+    # Publishes the samples once for the three browsers' jobs: publishing is most of the E2E suite's CPU.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+
+      - id: nuget
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
+
+      - name: Publish the samples
+        run: bash tests/NetWasm.UI.E2E/prepublish.sh
+
+      - name: Save the NuGet cache
+        if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
+
+      # A tar file, because artifacts drop file modes: the ASP.NET Core server's executable would lose its x bit.
+      - name: Pack the samples
+        run: |
+          tar -cf "$RUNNER_TEMP/e2e-samples.tar" samples/*/bin/Debug/net10.0-netwasm/publish \
+            samples/Ssr/Ssr.AspNetCore/bin/Debug/net10.0 samples/Ssr/Ssr.AspNetCore/obj/Debug/net10.0 samples/Ssr/Ssr.Wasi/bin/e2e
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-samples
+          path: ${{ runner.temp }}/e2e-samples.tar
+          if-no-files-found: error
+          retention-days: 1
+
   e2e-browsers:
-    # The same E2E suite in the other engines (Chromium runs in the test job).
+    # The E2E suite in each engine, beside the test job instead of after its build and unit tests, serving the samples
+    # e2e-publish published.
+    needs: [changes, e2e-publish]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        browser: [chromium, firefox, webkit]
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
       E2E_BROWSER: ${{ matrix.browser }}
+      E2E_PREPUBLISHED: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v4
+      # One cache per job: the jobs restore different packages, and under one shared key the first job to finish
+      # stored only its own. Pull requests read it but don't each store another copy (over 1 GB).
+      - id: nuget
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+          key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
 
       - name: Build E2E tests
         run: dotnet build tests/NetWasm.UI.E2E
@@ -88,23 +192,41 @@ jobs:
         run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps ${{ matrix.browser }}
 
       - name: Install wasmtime (samples/Ssr's wasi:http server)
-        uses: bytecodealliance/actions/wasmtime/setup@v1
+        uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: e2e-samples
+          path: ${{ runner.temp }}
+
+      # Back where the fixtures look (paths are relative to the repository root).
+      - name: Unpack the samples
+        run: tar -xf "$RUNNER_TEMP/e2e-samples.tar"
 
       - name: E2E tests (${{ matrix.browser }})
         run: dotnet test tests/NetWasm.UI.E2E --no-build
 
+      - name: Save the NuGet cache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true' && matrix.browser == 'chromium' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
+
   packages:
     # Packs every NuGet package and proves the quickstart: dotnet new netwasm-ui → publish,
     # restoring NwUi* only from the freshly packed feed (own package cache, no stale 0.1.0).
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
           dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
@@ -210,7 +332,7 @@ jobs:
           test -f bin/Release/net10.0-netwasm/publish/_content/SmokeLib/smoke.css
           grep -q '<link rel="stylesheet" href="/_content/SmokeLib/smoke.css" />' bin/Release/net10.0-netwasm/publish/index.html
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: packages
           path: ${{ runner.temp }}/feed/*

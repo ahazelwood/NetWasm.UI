@@ -1,0 +1,46 @@
+name: CodeQL
+
+# Code scanning for the C# and JavaScript code and for the workflows themselves (script injection, untrusted checkout,
+# missing permissions). Findings appear under Security > Code scanning.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths-ignore: ['docs/**', 'skills/**', '**/*.md']
+  schedule:
+    - cron: '17 4 * * 1' # weekly, for queries added to CodeQL since the last push
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    strategy:
+      fail-fast: false
+      matrix:
+        # build-mode none: CodeQL reads the source without building it, so no SDK, NetWasm or wasm tools are needed.
+        language: [actions, csharp, javascript-typescript]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          category: /language:${{ matrix.language }}

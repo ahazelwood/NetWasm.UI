@@ -9,6 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI.Workers\NetWasm.UI.Workers.csproj" />
     <!-- JsonSerializerContext; net10.0-netwasm has System.Text.Json in the box. -->
-    <PackageReference Include="System.Text.Json" Version="10.0.0" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 </Project>

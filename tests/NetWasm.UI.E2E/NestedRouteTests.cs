@@ -4,6 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>The "/settings/*" layout route: nested Routes switch while the layout stays mounted.</summary>
+[Collection(CounterCollection.Name)]
 public sealed class NestedRouteTests : PageTest
 {
     public NestedRouteTests(AppServerFixture app) : base(app)

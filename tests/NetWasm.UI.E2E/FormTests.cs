@@ -4,6 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>The sign-up page: Field/Form validation, aria wiring, focus on invalid submit and async submit.</summary>
+[Collection(CounterCollection.Name)]
 public sealed class FormTests : PageTest
 {
     public FormTests(AppServerFixture app) : base(app)

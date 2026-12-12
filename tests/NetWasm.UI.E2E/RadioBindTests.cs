@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>@bind on radio buttons in a real browser (the Radio group section of samples/Primitives).</summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class RadioBindTests : PageTest
 {
     public RadioBindTests(PrimitivesServerFixture app) : base(app)

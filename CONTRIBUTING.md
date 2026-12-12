@@ -23,7 +23,13 @@ dotnet test tests/NetWasm.UI.E2E
 The fixture starts the dev server (`--no-watch`, free port), waits for the first publish and runs
 each test in a fresh Chromium context. Any console error or uncaught page error fails the test.
 
+Each sample has its own test collection. A filtered run (`dotnet test --filter CounterTests`) starts
+only the samples it needs, and the samples' tests run in parallel.
+
 - `NETWASM_UI_E2E_URL=http://localhost:8765` reuses a server you already run.
+- `E2E_PREPUBLISHED=1` serves samples you published beforehand with
+  `tests/NetWasm.UI.E2E/prepublish.sh`, without building them. CI publishes them once this way
+  for all three browsers.
 - `HEADED=1` shows the browser.
 - `E2E_BROWSER=firefox` or `E2E_BROWSER=webkit` runs the tests in another engine. The default
   is `chromium`. Install the engine first with `playwright.ps1 install firefox`.
@@ -42,14 +48,22 @@ npm test
 
 ### CI
 
-`.github/workflows/ci.yml` runs on `ubuntu-latest` and has three jobs:
+`.github/workflows/ci.yml` runs on `ubuntu-latest`. Its token is read-only, and a new push to a
+pull request cancels the pull request's older run. It has these jobs:
 
+- **`changes`**: when a pull request or push changes only docs (`docs/`, `skills/`, `*.md`,
+  `llms.txt`), the jobs below are skipped, which counts as passed.
 - **`test`**: the build, the unit tests (including the generator snapshots), the `.nwui`
-  grammar tests with the packaged VS Code extension, the Chromium E2E tests, and an `Oz` publish
-  of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
-- **`e2e-browsers`**: the E2E tests in Firefox and WebKit.
+  grammar tests with the packaged VS Code extension, and an `Oz` publish of `samples/Counter`
+  checked against [`size-budget.json`](size-budget.json).
+- **`e2e-publish`**: publishes the samples the E2E tests serve, once for all browsers.
+- **`e2e-browsers`**: the E2E tests in Chromium, Firefox and WebKit.
 - **`packages`**: packs the NuGet packages, then creates, builds and publishes an app from the
   template against them.
+
+The build fails on a package with a high or critical vulnerability advisory (NU1903, NU1904).
+Every action is pinned to a commit; Dependabot proposes updates weekly.
+`.github/workflows/codeql.yml` scans the C#, the JavaScript and the workflows.
 
 `.github/workflows/pages.yml` publishes the website in `site/` to GitHub Pages on every push to
 `main` that touches `site/`, `src/`, `docs/`, `README.md` or `llms.txt`. It also publishes

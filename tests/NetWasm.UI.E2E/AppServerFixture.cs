@@ -8,7 +8,8 @@ namespace NetWasm.UI.E2E;
 
 /// <summary>
 /// Publishes and serves a sample (default <c>samples/Counter</c>) with the dev server (once per test run) and launches the browser named by <c>E2E_BROWSER</c> (default Chromium).
-/// Set <c>NETWASM_UI_E2E_URL</c> (e.g. http://localhost:8765) to test an already running server instead.
+/// Set <c>NETWASM_UI_E2E_URL</c> (e.g. http://localhost:8765) to test an already running server instead, or
+/// <c>E2E_PREPUBLISHED=1</c> to serve samples published beforehand (CI publishes them once for all browsers).
 /// </summary>
 public class AppServerFixture : IAsyncLifetime
 {
@@ -140,6 +141,12 @@ public class AppServerFixture : IAsyncLifetime
         return $"http://localhost:{port}";
     }
 
+    /// <summary>
+    /// <c>E2E_PREPUBLISHED=1</c>: the samples are already published and built where the fixtures would put them (CI
+    /// publishes them in one job and gives them to each browser's job), so the servers start without building.
+    /// </summary>
+    protected static bool Prepublished => Environment.GetEnvironmentVariable("E2E_PREPUBLISHED") == "1";
+
     /// <summary>The server executable: <c>dotnet</c> unless overridden.</summary>
     protected virtual string ServerFileName => "dotnet";
 
@@ -148,7 +155,9 @@ public class AppServerFixture : IAsyncLifetime
 
     /// <summary>The <see cref="ServerFileName"/> arguments that start the server on <paramref name="port"/>: the dev server for the sample.</summary>
     protected virtual IEnumerable<string> ServerArguments(int port) =>
-        ["run", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch"];
+        Prepublished
+            ? ["run", "--no-build", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch", "--no-publish"]
+            : ["run", "--project", Path.Combine("tools", "DevServer"), "--", Path.Combine("samples", sample), "--port", port.ToString(), "--no-watch"];
 
     /// <summary>True for the server's output line that says it accepts requests.</summary>
     protected virtual bool IsReadyLine(string line) => line.StartsWith("Listening:", StringComparison.Ordinal);
@@ -277,7 +286,9 @@ public sealed class SsrServerFixture : AppServerFixture
     }
 
     protected override IEnumerable<string> ServerArguments(int port) =>
-        ["run", "--project", Path.Combine("samples", "Ssr", "Ssr.AspNetCore"), "--urls", $"http://localhost:{port}"];
+        Prepublished
+            ? ["run", "--no-build", "--project", Path.Combine("samples", "Ssr", "Ssr.AspNetCore"), "--urls", $"http://localhost:{port}"]
+            : ["run", "--project", Path.Combine("samples", "Ssr", "Ssr.AspNetCore"), "--urls", $"http://localhost:{port}"];
 
     protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
 }
@@ -299,7 +310,20 @@ public sealed class WasiSsrServerFixture : AppServerFixture
 
     protected override async Task PrepareAsync(string root)
     {
+        // Fails before the publish below when wasmtime is missing, instead of after it.
+        _ = FindWasmtime();
         var output = Path.Combine(root, "samples", "Ssr", "Ssr.Wasi", "bin", "e2e");
+        component = Path.Combine(output, "Ssr.Wasi.wasm");
+        if (Prepublished)
+        {
+            if (!File.Exists(component))
+            {
+                throw new InvalidOperationException($"E2E_PREPUBLISHED is set but {component} does not exist.");
+            }
+
+            return;
+        }
+
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         NoNodeReuse(psi);
         foreach (var a in new[] { "publish", Path.Combine("samples", "Ssr", "Ssr.Wasi"), "-o", output })
@@ -315,8 +339,6 @@ public sealed class WasiSsrServerFixture : AppServerFixture
         {
             throw new InvalidOperationException($"Publishing Ssr.Wasi failed ({publish.ExitCode}).\n{await stdout}\n{await stderr}");
         }
-
-        component = Path.Combine(output, "Ssr.Wasi.wasm");
     }
 
     protected override IEnumerable<string> ServerArguments(int port) =>
@@ -354,14 +376,56 @@ public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>
     public const string Name = "ssr-wasi";
 }
 
+/// <summary>
+/// One collection per sample, so a filtered run starts only the servers its tests need, and the samples' tests run in
+/// parallel (xUnit runs collections in parallel; tests within one collection run one at a time).
+/// </summary>
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class CounterCollection : ICollectionFixture<AppServerFixture>
 {
-    public const string Name = "app";
+    public const string Name = "counter";
 }
 
-/// <summary>Base class: a fresh browser context per test, failing the test on any console error or page error.</summary>
-[Collection(AppCollection.Name)]
+[CollectionDefinition(Name)]
+public sealed class WidgetsCollection : ICollectionFixture<WidgetsServerFixture>
+{
+    public const string Name = "widgets";
+}
+
+[CollectionDefinition(Name)]
+public sealed class FetchCollection : ICollectionFixture<FetchServerFixture>
+{
+    public const string Name = "fetch";
+}
+
+[CollectionDefinition(Name)]
+public sealed class InteropCollection : ICollectionFixture<InteropServerFixture>
+{
+    public const string Name = "interop";
+}
+
+[CollectionDefinition(Name)]
+public sealed class PrimitivesCollection : ICollectionFixture<PrimitivesServerFixture>
+{
+    public const string Name = "primitives";
+}
+
+[CollectionDefinition(Name)]
+public sealed class WorkersCollection : ICollectionFixture<WorkersServerFixture>
+{
+    public const string Name = "workers";
+}
+
+[CollectionDefinition(Name)]
+public sealed class TspCollection : ICollectionFixture<TspServerFixture>
+{
+    public const string Name = "tsp";
+}
+
+/// <summary>
+/// Base class: a fresh browser context per test, failing the test on any console error or page error. Each test class
+/// names the collection of the sample it tests.
+/// </summary>
 public abstract class PageTest : IAsyncLifetime
 {
     private readonly List<string> errors = new();

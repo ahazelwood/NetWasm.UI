@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>Html.After and DomEvent.PointerType in a real browser (the Hover delay section of samples/Primitives).</summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class TimerTests : PageTest
 {
     public TimerTests(PrimitivesServerFixture app) : base(app)
