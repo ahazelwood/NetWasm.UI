@@ -48,7 +48,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   innermost shown route with a title sets `document.title`, and prerendered pages get it in their
   `<title>`. `Router.Match` is a signal with the shown routes, outermost first, each with its
   `Route` and `Params`. Several `Routes` side by side (a main area and a sidebar) are all counted.
-  A custom history for `createDomHost` may take titles over with an optional `setTitle(title)`.
+  With no shown title, the document's own `<title>` comes back. A custom history for
+  `createDomHost` may take titles over with an optional `setTitle(title)` (null: none).
   See "Titles and meta" in docs/routing.md (#109).
 - samples/Routing: a small prerendered app for the router's browser tests.
 

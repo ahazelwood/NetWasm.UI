@@ -90,7 +90,9 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
 ```
 
 - **`title`:** sets `document.title` while the route's page is shown. The innermost shown route
-  with a title wins; a page without one leaves the title of the layout around it, or the last one.
+  with a title wins; a page without one gets the title of the layout around it. When no shown route
+  has a title (the not-found page, say), the document's own `<title>` comes back, as when the page
+  is opened directly.
   With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
   built first (put the main area before the sidebar). Prerendered pages get the title in their
   `<title>`. The text is set as is, never parsed as HTML.
@@ -98,8 +100,12 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
   outermost first, each with `Route` (and its `Title` and `Meta`) and `Params`. The not-found page
   has no entry. With several `Routes` side by side, each one's routes follow in the order they were
   built. A `Routes` that goes away without a navigation (a sidebar hidden by `Show`) drops out at once.
+  `Match` changes as the outlets show their pages, just after `Path`: an effect created before the
+  `Routes` that reads both can run once with the new path and the old matches, then again with the
+  new ones, in the same update.
 - A custom history passed to `createDomHost({ history })` can take titles over with an optional
-  `setTitle(title)`; without it they go to the document.
+  `setTitle(title)`; without it they go to the document. It gets `null` when no shown route has a
+  title.
 
 ## Custom outlets
 
