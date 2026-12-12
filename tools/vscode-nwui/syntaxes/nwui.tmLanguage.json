@@ -108,7 +108,7 @@
     },
     "switch-block": {
       "begin": "^([ \\t]*)(?=@switch\\b[^\\n]*\\{[ \\t]*$)",
-      "end": "^(?:\\1(\\})|(?!\\1(?:[ \\t]|@?case\\b|@?default\\b|break\\b|@\\*|<!--))(?=[ \\t]*\\S))",
+      "end": "^(?:\\1(\\})|(?!\\G)(?!\\1(?:[ \\t]|@?case\\b|@?default\\b|break\\b|@\\*|<!--))(?=[ \\t]*\\S))",
       "endCaptures": { "1": { "name": "punctuation.section.block.end.nwui" } },
       "patterns": [
         { "include": "#switch" },

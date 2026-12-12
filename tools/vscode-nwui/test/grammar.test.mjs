@@ -260,6 +260,16 @@ test('a multi-line @switch block always ends', () => {
   assert.deepEqual(labelKeywords(flat), ['case', 'default']);
 });
 
+test('a @switch at column 0 keeps its header and ends at its }', () => {
+  const t = tokenize('<div>\n@switch (n) {\ncase 1:\n    <b>one</b>\n}\n<p>after</p>\ncase 2: after\n</div>');
+  expectScope(t, '@', 'keyword.control.nwui');
+  expectScope(t, 'switch', 'keyword.control.conditional.switch.cs');
+  expectScope(t, 'n', 'source.cs');
+  expectScope(t, '{', 'punctuation.section.block.begin.nwui');
+  expectScope(t, '}', 'punctuation.section.block.end.nwui');
+  assert.deepEqual(labelKeywords(t), ['case']);
+});
+
 test('@event, @attributes and @render fallback blocks', () => {
   const t = tokenize('@event Action<string> Pick;\n<div @attributes="Rest"><i>@render(Header) { <h3>Untitled</h3> }</i></div>');
   expectScope(t, 'event', 'keyword.control.nwui.directive');
