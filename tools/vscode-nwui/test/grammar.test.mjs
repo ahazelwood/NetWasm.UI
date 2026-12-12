@@ -190,6 +190,76 @@ test('one-line @switch, @case and @default', () => {
   expectNoScope(tokenize('<div>\n    @if (x) {\n        case closed: done\n    }\n</div>'), 'case closed: done', 'keyword');
 });
 
+/** The texts of the tokens highlighted as a switch label keyword or as `break`. */
+function labelKeywords(tokens) {
+  return tokens
+    .filter(([, scopes]) => scopes.some((s) => /keyword\.control\.(conditional\.(case|default)|flow\.break)\.cs/.test(s)))
+    .map(([text]) => text.trim());
+}
+
+test('labels are highlighted only in a @switch, not after the { of other blocks', () => {
+  const t = tokenize([
+    '<p>@if (x) { default: none }</p>',
+    '<ul>@foreach (var i in Items) { case 1: x }</ul>',
+    '<i>@render(Header) { default: y }</i>',
+    '<p>@if (x) {',
+    '    case 2: z',
+    '}</p>',
+  ].join('\n'));
+  assert.deepEqual(labelKeywords(t), []);
+  expectScope(t, '{', 'punctuation.section.block.begin.nwui');
+  // A one-line @switch keeps its first label, and a multi-line one its labels, but not one after an inner @if's '{'.
+  assert.deepEqual(labelKeywords(tokenize('<p>@switch (n) { case 1: One default: Many }</p>')), ['case']);
+  assert.deepEqual(labelKeywords(tokenize([
+    '<div>',
+    '    @switch (n) {',
+    '        case 1:',
+    '            <p>@if (a) { default: none }</p>',
+    '        case 2: <i>two</i>',
+    '    }',
+    '</div>',
+  ].join('\n'))), ['case', 'case']);
+});
+
+test('a multi-line @switch block always ends', () => {
+  // The '}' closes the last case's line: the block ends at the next line that isn't indented more than '@switch'.
+  const onCaseLine = tokenize([
+    '<div>',
+    '    @switch (n) {',
+    '        case 1: <b>one</b>',
+    '        default: <i>other</i> }',
+    '    <p>after</p>',
+    '    case 2: after',
+    '    default: after',
+    '    break;',
+    '</div>',
+  ].join('\n'));
+  assert.deepEqual(labelKeywords(onCaseLine), ['case', 'default']);
+  // Spaces before '@switch', a tab before its '}'.
+  const mixed = tokenize('<div>\n    @switch (n) {\n        case 1: <b>one</b>\n\t}\ncase 2: after\n</div>');
+  assert.deepEqual(labelKeywords(mixed), ['case']);
+  expectScope(mixed, '}', 'punctuation.section.block.end.nwui');
+  // Labels and comments at the same indent as '@switch' keep the block open; a nested block's '}' does too.
+  const flat = tokenize([
+    '<div>',
+    '    @switch (n) {',
+    '    case 1:',
+    '        <div>',
+    '            @if (a) {',
+    '                <b>x</b>',
+    '            }',
+    '        </div>',
+    '    @* the rest *@',
+    '    default:',
+    '        <i>other</i>',
+    '    }',
+    '    <p>x</p>',
+    'case 3: after',
+    '</div>',
+  ].join('\n'));
+  assert.deepEqual(labelKeywords(flat), ['case', 'default']);
+});
+
 test('@event, @attributes and @render fallback blocks', () => {
   const t = tokenize('@event Action<string> Pick;\n<div @attributes="Rest"><i>@render(Header) { <h3>Untitled</h3> }</i></div>');
   expectScope(t, 'event', 'keyword.control.nwui.directive');

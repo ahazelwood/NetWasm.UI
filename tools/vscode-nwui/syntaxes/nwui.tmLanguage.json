@@ -36,7 +36,6 @@
         { "include": "#else" },
         { "include": "#foreach" },
         { "include": "#render" },
-        { "include": "#switch-label-after-brace" },
         { "include": "#switch-label-at" },
         { "include": "#block-close" },
         { "include": "#explicit-expression" },
@@ -109,7 +108,7 @@
     },
     "switch-block": {
       "begin": "^([ \\t]*)(?=@switch\\b[^\\n]*\\{[ \\t]*$)",
-      "end": "^\\1(\\})",
+      "end": "^(?:\\1(\\})|(?!\\1(?:[ \\t]|@?case\\b|@?default\\b|break\\b|@\\*|<!--))(?=[ \\t]*\\S))",
       "endCaptures": { "1": { "name": "punctuation.section.block.end.nwui" } },
       "patterns": [
         { "include": "#switch" },
@@ -122,7 +121,7 @@
     },
     "switch": {
       "begin": "(@)(switch)\\s*(\\()",
-      "end": "(\\))\\s*(?:(animate-exit)\\b\\s*)?(\\{)?",
+      "end": "(\\))\\s*(?:(animate-exit)\\b\\s*)?(?:(\\{)(?:[ \\t]*(?:(@?)(case)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?)(?:\\s+(when)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?))?\\s*(:)(?!:)|(@?)(default)[ \\t]*(:)(?!:)))?)?",
       "beginCaptures": {
         "1": { "name": "keyword.control.nwui.transition" },
         "2": { "name": "keyword.control.conditional.switch.cs" },
@@ -131,27 +130,22 @@
       "endCaptures": {
         "1": { "name": "punctuation.parenthesis.close.cs" },
         "2": { "name": "keyword.other.animate-exit.nwui" },
-        "3": { "name": "punctuation.section.block.begin.nwui" }
+        "3": { "name": "punctuation.section.block.begin.nwui" },
+        "4": { "name": "keyword.control.nwui.transition" },
+        "5": { "name": "keyword.control.conditional.case.cs" },
+        "6": { "name": "meta.embedded.expression.csharp source.cs", "patterns": [{ "include": "source.cs#pattern" }, { "include": "source.cs#expression" }] },
+        "7": { "name": "keyword.control.conditional.when.cs" },
+        "8": { "name": "meta.embedded.expression.csharp source.cs", "patterns": [{ "include": "#csharp-expression" }] },
+        "9": { "name": "punctuation.separator.colon.cs" },
+        "10": { "name": "keyword.control.nwui.transition" },
+        "11": { "name": "keyword.control.conditional.default.cs" },
+        "12": { "name": "punctuation.separator.colon.cs" }
       },
       "contentName": "meta.embedded.expression.csharp source.cs",
       "patterns": [{ "include": "#csharp-expression" }]
     },
     "switch-label-firm": {
-      "match": "(?:^|(?<=\\{))[ \\t]*(?:(@?)(case)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?)(?:\\s+(when)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?))?\\s*(:)(?!:)|(@?)(default)[ \\t]*(:)(?!:))",
-      "captures": {
-        "1": { "name": "keyword.control.nwui.transition" },
-        "2": { "name": "keyword.control.conditional.case.cs" },
-        "3": { "name": "meta.embedded.expression.csharp source.cs", "patterns": [{ "include": "source.cs#pattern" }, { "include": "source.cs#expression" }] },
-        "4": { "name": "keyword.control.conditional.when.cs" },
-        "5": { "name": "meta.embedded.expression.csharp source.cs", "patterns": [{ "include": "#csharp-expression" }] },
-        "6": { "name": "punctuation.separator.colon.cs" },
-        "7": { "name": "keyword.control.nwui.transition" },
-        "8": { "name": "keyword.control.conditional.default.cs" },
-        "9": { "name": "punctuation.separator.colon.cs" }
-      }
-    },
-    "switch-label-after-brace": {
-      "match": "(?<=\\{)[ \\t]*(?:(@?)(case)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?)(?:\\s+(when)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?))?\\s*(:)(?!:)|(@?)(default)[ \\t]*(:)(?!:))",
+      "match": "^[ \\t]*(?:(@?)(case)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?)(?:\\s+(when)\\b\\s*((?:::|\\{(?:[^{}]|\\{[^{}]*\\})*\\}|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|[^:{}\"'<])+?))?\\s*(:)(?!:)|(@?)(default)[ \\t]*(:)(?!:))",
       "captures": {
         "1": { "name": "keyword.control.nwui.transition" },
         "2": { "name": "keyword.control.conditional.case.cs" },
