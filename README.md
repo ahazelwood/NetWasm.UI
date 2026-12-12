@@ -291,8 +291,12 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
   [server-rendered](docs/ssr.md) pages are hydrated, but handlers only work once the Wasm has loaded.
 - No hash routing; the server must fall back to `index.html` for app routes.
 - No hot reload; live reload takes ~3 s and keeps simple signal values and form state.
-- `.nwui` has syntax highlighting but no IntelliSense. Control flow is only `@if`/`@foreach`,
-  and generic components need explicit type arguments (`TItem="Fruit"`).
+- `.nwui` has syntax highlighting but no IntelliSense. Control flow is only
+  `@if`/`@switch`/`@foreach`. A generic component tag infers its type arguments from attributes
+  C# can infer from; give them (`TItem="Fruit"`) when none does, for `@ref`, or on a `.nwui`
+  component whose property types a template can't name (such as `Model<T>`) or whose type
+  parameter constraints name your own types (such as `where TItem : IEntity`). See
+  [Type inference](docs/templates.md#type-inference).
 
 See [Troubleshooting](docs/troubleshooting.md#known-limitations).
 
