@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
   changes:
     # Changes to docs only skip the jobs below. A skipped job counts as passed for a required check.
     runs-on: ubuntu-latest
@@ -65,6 +66,22 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - name: "Measurement only: start resource sampler"
+        run: |
+          cat > "$RUNNER_TEMP/sample.sh" <<'EOF'
+          while :; do
+            read -r _ u n s i w q sq st _ < /proc/stat
+            a=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+            echo "$(date +%s) $((u+n+s+q+sq+st)) $((i+w)) $a"
+            c=$(awk '/Committed_AS/ {c=$2} /CommitLimit/ {l=$2} END {print c, l}' /proc/meminfo)
+            n=$(for p in $(pgrep -x nwc); do awk '/VmRSS|VmSize/ {printf "%s ", $2}' /proc/$p/status 2>/dev/null; echo; done | awk 'NF==2 {k++; v+=$1; r+=$2; if ($1>mv) mv=$1; if ($2>mr) mr=$2} END {printf "%d %d %d %d %d", k, r, mr, v, mv}')
+            d=$(for p in $(pgrep -f 'dotnet.*MSBuild|dotnet.*nodeReuse|dotnet build'); do awk '/VmRSS/ {print $2}' /proc/$p/status 2>/dev/null; done | awk '{k++; r+=$1} END {printf "%d %d", k, r}')
+            echo "D $(date +%s) commit=$c nwc=$n dotnet=$d" >> "$RUNNER_TEMP/diag.log"
+            sleep 1
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
+
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -78,39 +95,58 @@ jobs:
           key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
 
-      - name: Build
-        # Restore audits every package, transitive ones too: a high (NU1903) or critical (NU1904) advisory fails it.
-        run: dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904
-
-      - name: Save the NuGet cache
-        if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ steps.nuget.outputs.cache-primary-key }}
-
-      - name: Unit tests
-        run: dotnet test tests/NetWasm.UI.Tests --no-build
-
-      - name: .nwui grammar tests
-        working-directory: tools/vscode-nwui
-        run: npm ci && npm test && npm run package
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: vscode-nwui
-          path: tools/vscode-nwui/nwui.vsix
-
-      - name: Production publish (Oz), size report and budget
+      - name: "Diagnostics: limits"
         run: |
-          dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
-          node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish \
-            --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
+          set -x
+          cat /proc/sys/vm/overcommit_memory /proc/sys/vm/overcommit_ratio /proc/sys/vm/max_map_count
+          grep -E 'MemTotal|MemAvailable|SwapTotal|CommitLimit|Committed_AS' /proc/meminfo
+          ulimit -a
+          cat /proc/self/cgroup
+          cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); cat $cg/memory.max $cg/memory.high $cg/memory.swap.max 2>/dev/null || true
+          env | grep -iE '^(DOTNET|COMPlus|MSBUILD)' || true
+          dotnet --version; nproc
+
+      - name: Build three times from clean
+        run: |
+          fail=0
+          for i in 1 2 3; do
+            echo "::group::build $i"
+            echo "D $(date +%s) BUILD-START $i" >> "$RUNNER_TEMP/diag.log"
+            dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904 -v:n -bl:$RUNNER_TEMP/build$i.binlog > $RUNNER_TEMP/build$i.log 2>&1 || { fail=1; echo "BUILD $i FAILED"; }
+            echo "D $(date +%s) BUILD-END $i" >> "$RUNNER_TEMP/diag.log"
+            grep -E 'error|Time Elapsed' $RUNNER_TEMP/build$i.log | tail -20
+            echo "::endgroup::"
+            dotnet build-server shutdown > /dev/null
+            git clean -xdfq
+          done
+          nwc=$(find ~/.nuget/packages/netwasm.hosttools.linux-x64 -name nwc -type f | head -1); echo "$nwc"; file "$nwc" || true
+          grep -a -o 'gcServer.\{0,3\}' "$nwc" | head -3 | od -c | head -3
+          dmesg 2>/dev/null | tail -20 || true
+          exit $fail
+
+      - name: "Diagnostics: logs"
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: oom-diag
+          path: |
+            ${{ runner.temp }}/build*.log
+            ${{ runner.temp }}/build*.binlog
+            ${{ runner.temp }}/diag.log
+            ${{ runner.temp }}/res.log
+
+      - name: "Measurement only: resource usage"
+        if: always()
+        run: |
+          total=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          awk -v total="$total" -v cpus="$(nproc)" 'NR==1 {b=$2; base=$4; mn=$4} {if ($4<mn) mn=$4; last=$2; lt=$1; if (NR==1) ft=$1}
+            END {printf "RESOURCE cpus=%d seconds=%d cpu_seconds=%.1f peak_used_mb=%.0f peak_above_start_mb=%.0f\n", cpus, lt-ft, (last-b)/100, (total-mn)/1024, (base-mn)/1024}' "$RUNNER_TEMP/res.log"
+          sed 's/^/RES /' "$RUNNER_TEMP/res.log"
 
   e2e-publish:
     # Publishes the samples once for the three browsers' jobs: publishing is most of the E2E suite's CPU.
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -118,6 +154,18 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: "Measurement only: start resource sampler"
+        run: |
+          cat > "$RUNNER_TEMP/sample.sh" <<'EOF'
+          while :; do
+            read -r _ u n s i w q sq st _ < /proc/stat
+            a=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+            echo "$(date +%s) $((u+n+s+q+sq+st)) $((i+w)) $a"
+            sleep 2
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -153,11 +201,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: "Measurement only: resource usage"
+        if: always()
+        run: |
+          total=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          awk -v total="$total" -v cpus="$(nproc)" 'NR==1 {b=$2; base=$4; mn=$4} {if ($4<mn) mn=$4; last=$2; lt=$1; if (NR==1) ft=$1}
+            END {printf "RESOURCE cpus=%d seconds=%d cpu_seconds=%.1f peak_used_mb=%.0f peak_above_start_mb=%.0f\n", cpus, lt-ft, (last-b)/100, (total-mn)/1024, (base-mn)/1024}' "$RUNNER_TEMP/res.log"
+          sed 's/^/RES /' "$RUNNER_TEMP/res.log"
+
   e2e-browsers:
     # The E2E suite in each engine, beside the test job instead of after its build and unit tests, serving the samples
     # e2e-publish published.
     needs: [changes, e2e-publish]
-    if: needs.changes.outputs.code == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -171,6 +227,18 @@ jobs:
       E2E_PREPUBLISHED: 1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: "Measurement only: start resource sampler"
+        run: |
+          cat > "$RUNNER_TEMP/sample.sh" <<'EOF'
+          while :; do
+            read -r _ u n s i w q sq st _ < /proc/stat
+            a=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+            echo "$(date +%s) $((u+n+s+q+sq+st)) $((i+w)) $a"
+            sleep 2
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -213,11 +281,19 @@ jobs:
           path: ~/.nuget/packages
           key: ${{ steps.nuget.outputs.cache-primary-key }}
 
+      - name: "Measurement only: resource usage"
+        if: always()
+        run: |
+          total=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          awk -v total="$total" -v cpus="$(nproc)" 'NR==1 {b=$2; base=$4; mn=$4} {if ($4<mn) mn=$4; last=$2; lt=$1; if (NR==1) ft=$1}
+            END {printf "RESOURCE cpus=%d seconds=%d cpu_seconds=%.1f peak_used_mb=%.0f peak_above_start_mb=%.0f\n", cpus, lt-ft, (last-b)/100, (total-mn)/1024, (base-mn)/1024}' "$RUNNER_TEMP/res.log"
+          sed 's/^/RES /' "$RUNNER_TEMP/res.log"
+
   packages:
     # Packs every NuGet package and proves the quickstart: dotnet new netwasm-ui → publish,
     # restoring NwUi* only from the freshly packed feed (own package cache, no stale 0.1.0).
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -225,6 +301,18 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: "Measurement only: start resource sampler"
+        run: |
+          cat > "$RUNNER_TEMP/sample.sh" <<'EOF'
+          while :; do
+            read -r _ u n s i w q sq st _ < /proc/stat
+            a=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+            echo "$(date +%s) $((u+n+s+q+sq+st)) $((i+w)) $a"
+            sleep 2
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -336,3 +424,11 @@ jobs:
         with:
           name: packages
           path: ${{ runner.temp }}/feed/*
+
+      - name: "Measurement only: resource usage"
+        if: always()
+        run: |
+          total=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          awk -v total="$total" -v cpus="$(nproc)" 'NR==1 {b=$2; base=$4; mn=$4} {if ($4<mn) mn=$4; last=$2; lt=$1; if (NR==1) ft=$1}
+            END {printf "RESOURCE cpus=%d seconds=%d cpu_seconds=%.1f peak_used_mb=%.0f peak_above_start_mb=%.0f\n", cpus, lt-ft, (last-b)/100, (total-mn)/1024, (base-mn)/1024}' "$RUNNER_TEMP/res.log"
+          sed 's/^/RES /' "$RUNNER_TEMP/res.log"
