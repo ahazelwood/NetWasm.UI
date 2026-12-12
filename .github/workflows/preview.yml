@@ -60,6 +60,8 @@ jobs:
           ls -l "$RUNNER_TEMP/feed"
 
       - name: Publish to GitHub Packages
+        env:
+          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          dotnet nuget push "$RUNNER_TEMP/feed/*.nupkg" --api-key "${{ secrets.GITHUB_TOKEN }}" \
-            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --skip-duplicate
+          dotnet nuget push "$RUNNER_TEMP/feed/*.nupkg" --api-key "$NUGET_API_KEY" \
+            --source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" --skip-duplicate
