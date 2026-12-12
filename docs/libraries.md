@@ -152,17 +152,24 @@ instance a file a build step generates under `obj/`:
 The app then serves it at `_content/MyComponents/MyComponents.styles.css`, and the package holds it
 at `nwui-assets/MyComponents.styles.css`.
 
+A served path stays below `_content/<PackageId>/`, so these are build errors that name the item: a
+rooted path (`C:/x.css`, `/x.css`, `\\server\x.css`), a `..` segment (`../x.css`; a file outside
+the project without an `AssetPath` has one too, so give it an `AssetPath`), and two assets at the
+same path, ignoring case.
+
 Declare the item in the project file or a package's build files. To add it from a target instead,
-list the target in `NwUiComputeOwnAssetsDependsOn`, which runs before the assets are computed:
+run the target before `NwUiPrepareAssets`, by listing it in `NwUiPrepareAssetsDependsOn` or with
+`BeforeTargets`:
 
 ```xml
 <PropertyGroup>
-  <NwUiComputeOwnAssetsDependsOn>$(NwUiComputeOwnAssetsDependsOn);AddMyStyles</NwUiComputeOwnAssetsDependsOn>
+  <NwUiPrepareAssetsDependsOn>$(NwUiPrepareAssetsDependsOn);AddMyStyles</NwUiPrepareAssetsDependsOn>
 </PropertyGroup>
+<!-- or: <Target Name="AddMyStyles" BeforeTargets="NwUiPrepareAssets"> -->
 ```
 
 An item added by any other target isn't seen: an app collects a referenced library's assets by
-calling `GetNwUiAssets` on it alone.
+calling `GetNwUiAssets` on it alone, which runs `NwUiPrepareAssets` first.
 
 An app with `NwUi.Browser` links the stylesheets from its `index.html` (in the project folder or
 in `wwwroot`) at build time: the links go before the page's first stylesheet, in reference order,
@@ -193,7 +200,9 @@ under `nwui-assets/` and a generated `build/` and `buildTransitive/MyUi.targets`
 them. If the library packs its own `build/MyUi.targets` as well (for example to use the
 [template hooks](templates.md#hooks-for-packages)), it is packed as `MyUi.package.targets` and the
 generated file imports it, so both work. Like the assets, those targets then also reach apps that
-use the library through another package. `build/MyUi.props` is packed as it is. `NwUi` becomes a
+use the library through another package. `build/MyUi.props` is packed as it is, and a generated
+`buildTransitive/MyUi.props` imports it, so those apps get the props too (a block tag listed there,
+say); a library that packs its own `buildTransitive/MyUi.props` keeps it instead. `NwUi` becomes a
 dependency of the package. An app that uses the library still references
 `NwUi.Browser` itself, which brings the template compiler and the browser renderer.
 

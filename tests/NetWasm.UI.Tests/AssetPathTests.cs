@@ -8,7 +8,8 @@ namespace NetWasm.UI.Tests;
 /// The served path of a library asset (<c>NwUiAsset</c>, src/NetWasm.UI/build/NetWasm.UI.targets): the path below the
 /// project, or the item's <c>AssetPath</c> when it sets one. Runs the library's pack target on a small project and
 /// compares the <c>build/&lt;PackageId&gt;.targets</c> it generates with <c>AssetSnapshots/MyLib.targets</c>. Assets
-/// can also come from a target listed in <c>NwUiComputeOwnAssetsDependsOn</c>.
+/// can also come from a target that runs before <c>NwUiPrepareAssets</c>. A rooted path, a <c>..</c> segment or two
+/// assets at one path are build errors.
 /// </summary>
 public class AssetPathTests
 {
@@ -22,7 +23,7 @@ public class AssetPathTests
                 <NwUiAsset Include="styles\button.css" />
                 <NwUiAsset Include="js\focus.mjs" Module="mylib.focus" />
                 <NwUiAsset Include="obj\Debug\styles\bundle.css" AssetPath="MyLib.styles.css" />
-                <NwUiAsset Include="obj\Debug\themes.css" AssetPath="\themes\dark.css" />
+                <NwUiAsset Include="obj\Debug\themes.css" AssetPath="themes\dark.css" />
               </ItemGroup>
             """);
 
@@ -42,17 +43,17 @@ public class AssetPathTests
     }
 
     /// <summary>
-    /// A target in <c>NwUiComputeOwnAssetsDependsOn</c> runs before the assets are computed, also when an app calls
-    /// <c>GetNwUiAssets</c> on the library alone, so an asset it adds is served and packed like a declared one.
+    /// A target listed in <c>NwUiPrepareAssetsDependsOn</c>, or run before <c>NwUiPrepareAssets</c>, runs before the
+    /// assets are computed, also when an app calls <c>GetNwUiAssets</c> on the library alone, so an asset it adds is
+    /// served and packed like a declared one.
     /// </summary>
-    [Fact]
-    public void Assets_added_by_a_NwUiComputeOwnAssetsDependsOn_target_are_packed()
+    [Theory]
+    [InlineData("""<PropertyGroup><NwUiPrepareAssetsDependsOn>$(NwUiPrepareAssetsDependsOn);AddGenerated</NwUiPrepareAssetsDependsOn></PropertyGroup><Target Name="AddGenerated">""")]
+    [InlineData("""<Target Name="AddGenerated" BeforeTargets="NwUiPrepareAssets">""")]
+    public void Assets_added_by_a_NwUiPrepareAssets_target_are_packed(string hook)
     {
-        var (packed, generated) = Pack("""
-              <PropertyGroup>
-                <NwUiComputeOwnAssetsDependsOn>$(NwUiComputeOwnAssetsDependsOn);AddGenerated</NwUiComputeOwnAssetsDependsOn>
-              </PropertyGroup>
-              <Target Name="AddGenerated">
+        var (packed, generated) = Pack($$"""
+              {{hook}}
                 <ItemGroup>
                   <NwUiAsset Include="obj\gen\bundle.css" AssetPath="MyLib.styles.css" />
                 </ItemGroup>
@@ -61,6 +62,62 @@ public class AssetPathTests
 
         Assert.Equal(new[] { "build/MyLib.targets", "buildTransitive/MyLib.targets", "nwui-assets/MyLib.styles.css" }, packed);
         Assert.Contains("AssetPath=\"MyLib.styles.css\"", generated);
+    }
+
+    /// <summary>
+    /// The served path stays below <c>_content/&lt;PackageId&gt;/</c>: a rooted path or a <c>..</c> segment is a build
+    /// error naming the item, also for a file outside the project without an <c>AssetPath</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("AssetPath=\"C:\\x.css\"", "'C:/x.css', which is rooted")]
+    [InlineData("AssetPath=\"c:x.css\"", "'c:x.css', which is rooted")]
+    [InlineData("AssetPath=\"/x.css\"", "'/x.css', which is rooted")]
+    [InlineData("AssetPath=\"\\x.css\"", "'/x.css', which is rooted")]
+    [InlineData("AssetPath=\"\\\\server\\share\\x.css\"", "'//server/share/x.css', which is rooted")]
+    [InlineData("AssetPath=\"../x.css\"", "'../x.css', which leaves _content/MyLib/ through '..'")]
+    [InlineData("AssetPath=\"css\\..\\..\\x.css\"", "'css/../../x.css', which leaves _content/MyLib/ through '..'")]
+    [InlineData("AssetPath=\"css/..\"", "'css/..', which leaves _content/MyLib/ through '..'")]
+    [InlineData("", "'../shared/x.css', which leaves _content/MyLib/ through '..'")]
+    public void An_AssetPath_outside_the_package_folder_is_an_error(string assetPath, string error)
+    {
+        var output = PackFails($$"""
+              <ItemGroup>
+                <NwUiAsset Include="..\shared\x.css" {{assetPath}} />
+              </ItemGroup>
+            """);
+
+        Assert.Contains("has the AssetPath " + error, output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Two assets at one served path, ignoring case, declared or computed from the file's place: an error naming both.</summary>
+    [Theory]
+    [InlineData("obj\\a.css", "AssetPath=\"site.css\"", "site.css")]
+    [InlineData("obj\\a.css", "AssetPath=\"SITE.css\"", "site.css")]
+    [InlineData("css\\site.css", "", "css/site.css")]
+    public void Two_assets_at_one_AssetPath_are_an_error(string include, string assetPath, string other)
+    {
+        var output = PackFails($$"""
+              <ItemGroup>
+                <NwUiAsset Include="{{include}}" {{assetPath}} />
+                <NwUiAsset Include="obj\b.css" AssetPath="{{other}}" />
+              </ItemGroup>
+            """);
+
+        Assert.Contains("have the same AssetPath", output, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFileName(include.Replace('\\', '/')) + "'", output, StringComparison.Ordinal);
+        Assert.Contains("b.css'", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Paths_that_only_look_like_parents_are_fine()
+    {
+        var (packed, _) = Pack("""
+              <ItemGroup>
+                <NwUiAsset Include="obj\a.css" AssetPath="..a/b..c/x..css" />
+              </ItemGroup>
+            """);
+
+        Assert.Contains("nwui-assets/..a/b..c/x..css", packed);
     }
 
     [Fact]
@@ -87,7 +144,7 @@ public class AssetPathTests
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, "build"));
-            File.WriteAllText(Path.Combine(dir, "build", "MyLib.props"), "<Project><PropertyGroup><MyLibProps>1</MyLibProps></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(dir, "build", "MyLib.props"), "<Project><PropertyGroup><MyLibProps>$(MyLibProps)1</MyLibProps><NetWasmUITemplateBlocks>$(NetWasmUITemplateBlocks);docs</NetWasmUITemplateBlocks></PropertyGroup></Project>");
             File.WriteAllText(Path.Combine(dir, "build", "MyLib.targets"), "<Project><PropertyGroup><MyLibTargets>1</MyLibTargets></PropertyGroup></Project>");
             File.WriteAllText(Path.Combine(dir, "theme.css"), ".a { }");
             var targets = Path.Combine(root, "src", "NetWasm.UI", "build", "NetWasm.UI.targets");
@@ -114,11 +171,12 @@ public class AssetPathTests
             string Read(string name) => new StreamReader(package.GetEntry(name)!.Open()).ReadToEnd();
             var files = package.Entries.Select(e => e.FullName).Where(n => n.StartsWith("build", StringComparison.Ordinal) || n.StartsWith("nwui-assets", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
 
-            var expected = new[] { "build/MyLib.props", "build/MyLib.targets", "buildTransitive/MyLib.targets", "nwui-assets/theme.css" }
+            var expected = new[] { "build/MyLib.props", "build/MyLib.targets", "buildTransitive/MyLib.props", "buildTransitive/MyLib.targets", "nwui-assets/theme.css" }
                 .Concat(movedTo.Split(';'))
                 .Order(StringComparer.Ordinal);
             Assert.Equal(expected, files);
-            Assert.Contains("<MyLibProps>1</MyLibProps>", Read("build/MyLib.props"), StringComparison.Ordinal);
+            Assert.Contains("<MyLibProps>$(MyLibProps)1</MyLibProps>", Read("build/MyLib.props"), StringComparison.Ordinal);
+            Assert.Contains("<Import Project=\"$(MSBuildThisFileDirectory)../build/MyLib.props\"", Read("buildTransitive/MyLib.props").Replace('\\', '/'), StringComparison.Ordinal);
             foreach (var moved in movedTo.Split(';'))
             {
                 Assert.Contains("<MyLibTargets>1</MyLibTargets>", Read(moved), StringComparison.Ordinal);
@@ -142,9 +200,43 @@ public class AssetPathTests
                 </Project>
                 """);
             Run(consumer, "restore");
-            var values = Run(consumer, "msbuild", "-getProperty:MyLibProps", "-getProperty:MyLibTargets");
+            var values = Run(consumer, "msbuild", "-getProperty:MyLibProps", "-getProperty:MyLibTargets", "-getProperty:NetWasmUITemplateBlocks");
+            Assert.Contains("\"MyLibProps\": \"1\"", values, StringComparison.Ordinal); // imported once
+            Assert.Contains("\"MyLibTargets\": \"1\"", values, StringComparison.Ordinal);
+            Assert.Contains("\"NetWasmUITemplateBlocks\": \";docs\"", values, StringComparison.Ordinal);
+
+            // An app that gets MyLib through another package gets its props (the block tag) as well as its targets.
+            var mid = Path.Combine(dir, "mid");
+            Directory.CreateDirectory(mid);
+            File.WriteAllText(Path.Combine(mid, "Mid.csproj"), $$"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <Version>1.0.0</Version>
+                    <RestoreSources>{{Path.Combine(dir, "out")}}</RestoreSources>
+                    <RestorePackagesPath>{{Path.Combine(dir, "packages")}}</RestorePackagesPath>
+                  </PropertyGroup>
+                  <ItemGroup><PackageReference Include="MyLib" Version="1.0.0" /></ItemGroup>
+                </Project>
+                """);
+            Run(mid, "pack", "-o", Path.Combine(dir, "out"));
+            var indirect = Path.Combine(dir, "indirect");
+            Directory.CreateDirectory(indirect);
+            File.WriteAllText(Path.Combine(indirect, "App.csproj"), $$"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <RestoreSources>{{Path.Combine(dir, "out")}}</RestoreSources>
+                    <RestorePackagesPath>{{Path.Combine(dir, "packages")}}</RestorePackagesPath>
+                  </PropertyGroup>
+                  <ItemGroup><PackageReference Include="Mid" Version="1.0.0" /></ItemGroup>
+                </Project>
+                """);
+            Run(indirect, "restore");
+            values = Run(indirect, "msbuild", "-getProperty:MyLibProps", "-getProperty:MyLibTargets", "-getProperty:NetWasmUITemplateBlocks");
             Assert.Contains("\"MyLibProps\": \"1\"", values, StringComparison.Ordinal);
             Assert.Contains("\"MyLibTargets\": \"1\"", values, StringComparison.Ordinal);
+            Assert.Contains("\"NetWasmUITemplateBlocks\": \";docs\"", values, StringComparison.Ordinal);
         }
         finally
         {
@@ -165,29 +257,48 @@ public class AssetPathTests
         Assert.DoesNotContain("<Import", generated!, StringComparison.Ordinal);
     }
 
+    /// <summary>The library's pack target on <paramref name="content"/> fails: its output.</summary>
+    private static string PackFails(string content)
+    {
+        var dir = Directory.CreateTempSubdirectory("nwui-assets-").FullName;
+        try
+        {
+            WriteProject(dir, content);
+            return Run(dir, ["msbuild", "MyLib.proj", "-t:_NwUiTestPack"], expectFailure: true);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void WriteProject(string dir, string content)
+    {
+        var targets = Path.Combine(RepoRoot(), "src", "NetWasm.UI", "build", "NetWasm.UI.targets");
+        File.WriteAllText(Path.Combine(dir, "MyLib.proj"), $$"""
+            <Project>
+              <PropertyGroup>
+                <AssemblyName>MyLib</AssemblyName>
+                <TargetFramework>netstandard2.1</TargetFramework>
+                <IntermediateOutputPath>obj\</IntermediateOutputPath>
+              </PropertyGroup>
+            {{content}}
+              <Target Name="_NwUiTestPack" DependsOnTargets="_NwUiPackAssets" Returns="@(TfmSpecificPackageFile)" />
+              <Import Project="{{targets}}" />
+            </Project>
+            """);
+    }
+
     /// <summary>
     /// Runs the library's pack target on a project named MyLib with <paramref name="content"/>: the package paths it adds,
     /// and the generated <c>build/MyLib.targets</c> (null when none).
     /// </summary>
     private static (string[] Packed, string? Generated) Pack(string content)
     {
-        var root = RepoRoot();
         var dir = Directory.CreateTempSubdirectory("nwui-assets-").FullName;
         try
         {
-            var targets = Path.Combine(root, "src", "NetWasm.UI", "build", "NetWasm.UI.targets");
-            File.WriteAllText(Path.Combine(dir, "MyLib.proj"), $$"""
-                <Project>
-                  <PropertyGroup>
-                    <AssemblyName>MyLib</AssemblyName>
-                    <TargetFramework>netstandard2.1</TargetFramework>
-                    <IntermediateOutputPath>obj\</IntermediateOutputPath>
-                  </PropertyGroup>
-                {{content}}
-                  <Target Name="_NwUiTestPack" DependsOnTargets="_NwUiPackAssets" Returns="@(TfmSpecificPackageFile)" />
-                  <Import Project="{{targets}}" />
-                </Project>
-                """);
+            WriteProject(dir, content);
 
             var result = MSBuild(dir, "MyLib.proj", "-t:_NwUiTestPack", "-getTargetResult:_NwUiTestPack");
             var packed = JsonDocument.Parse(result).RootElement
@@ -207,8 +318,10 @@ public class AssetPathTests
 
     private static string MSBuild(string dir, params string[] args) => Run(dir, ["msbuild", .. args]);
 
-    /// <summary>Runs <c>dotnet</c> with <paramref name="args"/> in <paramref name="dir"/>; fails the test on a non-zero exit. Returns the output.</summary>
-    private static string Run(string dir, params string[] args)
+    private static string Run(string dir, params string[] args) => Run(dir, args, expectFailure: false);
+
+    /// <summary>Runs <c>dotnet</c> with <paramref name="args"/> in <paramref name="dir"/>; fails the test on a non-zero exit (or, with <paramref name="expectFailure"/>, on success). Returns the output.</summary>
+    private static string Run(string dir, string[] args, bool expectFailure)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -231,6 +344,12 @@ public class AssetPathTests
         process.BeginOutputReadLine();
         var error = process.StandardError.ReadToEnd();
         process.WaitForExit();
+        if (expectFailure)
+        {
+            Assert.True(process.ExitCode != 0, $"dotnet {args[0]} succeeded:\n{output}");
+            return output + error;
+        }
+
         Assert.True(process.ExitCode == 0, $"dotnet {args[0]} failed ({process.ExitCode}):\n{output}\n{error}");
         return output.ToString();
     }

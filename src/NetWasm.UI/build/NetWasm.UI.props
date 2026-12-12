@@ -21,7 +21,7 @@
     </AdditionalFiles>
   </ItemDefinitionGroup>
   <!-- The hooks packages build on (docs/templates.md#hooks-for-packages): template blocks, element attributes, asset paths
-       and NwUiComputeOwnAssetsDependsOn. A package's .targets checks this to use them; later hooks raise the number. -->
+       and NwUiPrepareAssets. A package's .targets checks this to use them; later hooks raise the number. -->
   <PropertyGroup>
     <NetWasmUIHooksVersion>1</NetWasmUIHooksVersion>
   </PropertyGroup>
