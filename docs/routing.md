@@ -144,3 +144,4 @@ Tests use `MemoryHistory` instead of the browser history:
 Router.Install(new MemoryHistory("/todos/3"));
 Router.Install(new MemoryHistory("/my-app/todos/3"), basePath: "/my-app");   // with a base path
 ```
+
