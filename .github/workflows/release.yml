@@ -25,7 +25,8 @@ jobs:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
       NUGET_USER: ${{ vars.NUGET_USER }}
-      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      # Whether the secret is set, not the secret: only the step that publishes the extension gets the token.
+      HAS_VSCE_PAT: ${{ secrets.VSCE_PAT != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -132,8 +133,10 @@ jobs:
             --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       - name: Publish to the VS Code Marketplace
-        if: env.VSCE_PAT != ''
+        if: env.HAS_VSCE_PAT == 'true'
         working-directory: tools/vscode-nwui
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: npx vsce publish --packagePath nwui.vsix --skip-duplicate
 
       - name: GitHub release
