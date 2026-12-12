@@ -98,8 +98,23 @@ jobs:
       - name: Build E2E tests
         run: dotnet build tests/NetWasm.UI.E2E
 
+      # The browser Playwright downloads, by engine and Playwright version (in the E2E project).
+      - id: browsers
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('tests/NetWasm.UI.E2E/NetWasm.UI.E2E.csproj') }}
+
       - name: Install ${{ matrix.browser }} for Playwright
+        # Skips the download when the cache had the browser; installs its system packages either way.
         run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps ${{ matrix.browser }}
+
+      - name: Save the browser cache
+        if: github.event_name != 'pull_request' && steps.browsers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browsers.outputs.cache-primary-key }}
 
       - name: Install wasmtime (samples/Ssr's wasi:http server)
         uses: bytecodealliance/actions/wasmtime/setup@v1
