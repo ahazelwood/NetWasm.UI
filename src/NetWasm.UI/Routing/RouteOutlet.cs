@@ -190,8 +190,9 @@ public abstract class RouteOutlet : Fragment
     }
 
     /// <summary>
-    /// Disposed with the component or page that built an outlet: <see cref="Router.Match"/> and the title stop counting
-    /// it, for example when a sidebar's Routes is hidden without a navigation.
+    /// Disposed with the component or page that built an outlet: takes it out of the router's list, so its page is no
+    /// longer reachable from there, and <see cref="Router.Match"/> and the title stop counting it, for example when a
+    /// sidebar's Routes is hidden without a navigation.
     /// </summary>
     private sealed class Gone : IDisposable
     {
@@ -201,19 +202,24 @@ public abstract class RouteOutlet : Fragment
 
         public void Dispose()
         {
-            level.router!.LevelChanged?.Invoke();
+            var router = level.router!;
+            if (level.Outer is null)
+            {
+                Unlink(ref router.FirstRoot, level);
+            }
+            else
+            {
+                Unlink(ref level.Outer.FirstInner, level);
+            }
+
+            router.LevelChanged?.Invoke();
             TitleChanged?.Invoke(level);
         }
     }
 
-    /// <summary>Adds <paramref name="level"/> after <paramref name="first"/> and its siblings, dropping levels that are gone.</summary>
+    /// <summary>Adds <paramref name="level"/> after <paramref name="first"/> and its siblings.</summary>
     private static void AddLive(ref RouteOutlet? first, RouteOutlet level)
     {
-        while (first is not null && !first.IsLive)
-        {
-            first = first.Next;
-        }
-
         if (first is null)
         {
             first = level;
@@ -221,18 +227,8 @@ public abstract class RouteOutlet : Fragment
         }
 
         var last = first;
-        while (true)
+        while (last.Next is not null)
         {
-            while (last.Next is { IsLive: false } gone)
-            {
-                last.Next = gone.Next;
-            }
-
-            if (last.Next is null)
-            {
-                break;
-            }
-
             last = last.Next;
         }
 

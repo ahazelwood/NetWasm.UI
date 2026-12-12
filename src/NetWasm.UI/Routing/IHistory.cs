@@ -24,7 +24,8 @@ public interface IHistory
 /// </summary>
 internal interface IBrowserHistory
 {
-    void SetTitle(string title);
+    /// <summary>Sets the document title; null restores the document's own title (no shown route has one).</summary>
+    void SetTitle(string? title);
 }
 
 /// <summary>In-memory history with a back stack. Used by tests; handy for non-browser hosts.</summary>
@@ -90,8 +91,15 @@ public sealed class MemoryHistory : IHistory, IBrowserHistory
         }
     }
 
-    /// <summary>The last title the router set, for tests.</summary>
+    /// <summary>The last title the router set (null: the document's own), for tests.</summary>
     internal string? Title { get; private set; }
 
-    void IBrowserHistory.SetTitle(string title) => Title = title;
+    /// <summary>How many times the router set the title, for tests.</summary>
+    internal int TitleSets { get; private set; }
+
+    void IBrowserHistory.SetTitle(string? title)
+    {
+        Title = title;
+        TitleSets++;
+    }
 }

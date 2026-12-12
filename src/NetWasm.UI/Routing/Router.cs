@@ -69,6 +69,11 @@ public sealed class Router
     /// With several <see cref="Routes"/> side by side, each one's routes follow in the order they were built. The
     /// not-found page has no entry. Reading it inside an effect tracks it.
     /// </summary>
+    /// <remarks>
+    /// <see cref="Match"/> changes as the outlets show their pages, after <see cref="Path"/> has changed. An effect
+    /// created before the <see cref="Routes"/> that reads both can therefore run once with the new path and the old
+    /// matches; it runs again with the new matches in the same update.
+    /// </remarks>
     public IReadOnlySignal<IReadOnlyList<RouteMatch>> Match => match ??= Unowned(() =>
     {
         var version = new Signal<int>(0);
@@ -98,23 +103,49 @@ public sealed class Router
         }
     }
 
+    // The last title passed to the history (null: none yet, or the document's own), and whether an update is queued.
+    private string? lastTitle;
+    private bool titleQueued;
+
     /// <summary>
     /// Sets the document title from the shown routes: the innermost route with a title wins; with several
-    /// <see cref="Routes"/> side by side at the same depth, the one built first.
+    /// <see cref="Routes"/> side by side at the same depth, the one built first. With none, null asks the history to
+    /// restore the document's own title. During an update, runs once after the flush, so outlets that hide and show
+    /// pages in between cause one call at most, and only when the title changed.
     /// </summary>
     internal static void UpdateTitle(RouteOutlet changed)
     {
-        if (Current is not { history: IBrowserHistory browser } router)
+        if (Current is not { history: IBrowserHistory } router || router.titleQueued)
+        {
+            return;
+        }
+
+        if (Scheduler.Updating)
+        {
+            router.titleQueued = true;
+            Scheduler.AfterFlush(router.ApplyTitle);
+        }
+        else
+        {
+            router.ApplyTitle();
+        }
+    }
+
+    private void ApplyTitle()
+    {
+        titleQueued = false;
+        if (Current != this)
         {
             return;
         }
 
         string? title = null;
         var depth = -1;
-        FindTitle(router.FirstRoot, 0, ref title, ref depth);
-        if (title is not null)
+        FindTitle(FirstRoot, 0, ref title, ref depth);
+        if (title != lastTitle)
         {
-            browser.SetTitle(title);
+            lastTitle = title;
+            ((IBrowserHistory)history).SetTitle(title);
         }
     }
 

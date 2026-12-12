@@ -52,12 +52,39 @@ public class RouterMetaTests : RendererTest
     }
 
     [Fact]
-    public void A_page_without_a_title_leaves_the_last_one()
+    public void Without_a_shown_title_the_document_gets_its_own_back()
     {
         App.Mount(new Lambda(Shell), "#app");
-        router.Navigate("/plain");
+        router.Navigate("/alerts");
+        Assert.Equal("Alerts", history.Title);
 
-        Assert.Equal("Home", history.Title);        // titles are opt-in: a route without one doesn't clear it
+        router.Navigate("/plain");                  // as if /plain were opened directly: the document's own title
+        Assert.Null(history.Title);
+        var sets = history.TitleSets;
+
+        router.Navigate("/nope");                   // the not-found page too, with no second call
+        Assert.Null(history.Title);
+        Assert.Equal(sets, history.TitleSets);
+
+        router.Navigate("/alerts");
+        Assert.Equal("Alerts", history.Title);
+    }
+
+    [Fact]
+    public void A_navigation_sets_the_title_once_and_only_when_it_changes()
+    {
+        App.Mount(new Lambda(Shell), "#app");
+        Assert.Equal(1, history.TitleSets);
+
+        router.Navigate("/settings/profile");       // the layout and its child both change: one call, the final title
+        Assert.Equal(("Profile", 2), (history.Title, history.TitleSets));
+
+        router.Navigate("/settings/security");      // falls back to the layout's title
+        Assert.Equal(("Settings", 3), (history.Title, history.TitleSets));
+
+        router.Navigate("/settings/");              // another untitled child: the same title, no call
+        Assert.Contains("<p>Overview</p>", Dom.Html);
+        Assert.Equal(("Settings", 3), (history.Title, history.TitleSets));
     }
 
     [Fact]

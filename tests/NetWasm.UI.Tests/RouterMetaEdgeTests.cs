@@ -116,4 +116,51 @@ public class RouterMetaEdgeTests : RendererTest
         Assert.Equal(["Outer", "Top"], router.Match.Value.Select(m => m.Route.Title));
         Assert.Equal("Outer", history.Title);
     }
+
+    private static List<RouteOutlet> Reachable(RouteOutlet? first, List<RouteOutlet>? found = null)
+    {
+        found ??= [];
+        for (var level = first; level is not null; level = level.Next)
+        {
+            found.Add(level);
+            Reachable(level.FirstInner, found);
+        }
+
+        return found;
+    }
+
+    [Fact]
+    public void An_outlet_hidden_without_a_navigation_is_no_longer_reachable_from_the_router()
+    {
+        var side = new Signal<bool>(true);
+        var main = Routes(Route("/", () => H1("Home"), title: "Home"));
+        var help = Routes(Route("/", () => P("Help")));
+        App.Mount(new Lambda(() => Div(
+            Main(main),
+            new Show(() => side.Value, () => El("aside", help)))), "#app");
+        Assert.Equal([main, help], Reachable(router.FirstRoot));
+
+        side.Value = false;                               // nothing else is added at the top level afterwards
+
+        Assert.Equal([main], Reachable(router.FirstRoot));
+        Assert.Null(main.Next);
+    }
+
+    [Fact]
+    public void A_nested_outlet_hidden_without_a_navigation_is_no_longer_reachable_from_the_page_around_it()
+    {
+        router.Navigate("/s/a");
+        var shown = new Signal<bool>(true);
+        var inner = Routes(Route("/a", () => P("inner"), title: "Inner"));
+        var outer = Routes(Route("/s/*", () => Div(new Show(() => shown.Value, () => Div(inner))), title: "Outer"));
+        App.Mount(new Lambda(() => Div(outer)), "#app");
+        Assert.Equal([outer, inner], Reachable(router.FirstRoot));
+        Assert.Equal("Inner", history.Title);
+
+        shown.Value = false;                              // the page stays; only the nested outlet goes
+
+        Assert.Null(outer.FirstInner);
+        Assert.Equal([outer], Reachable(router.FirstRoot));
+        Assert.Equal("Outer", history.Title);
+    }
 }
