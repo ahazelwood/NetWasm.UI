@@ -5,6 +5,10 @@
 - Highlight `@switch`: its header, and `case`/`default` labels with their C# patterns and `when`
   clauses, `break;` and the block's closing brace. In a one-line `@switch`, the first label and any
   `@case`/`@default` are highlighted; later labels in the middle of a line of text stay text.
+  Labels are highlighted only inside a `@switch`, not after the `{` of `@if`, `@foreach` or
+  `@render(...)`. A multi-line `@switch` ends at its `}`, or at the next line that isn't indented more
+  than the `@switch` (labels and comments at its indent excepted), so a `}` at the end of the last
+  case's line, or a mix of tabs and spaces, no longer leaves the rest of the file inside it.
 - Highlight `@event Type Name;`, the `@attributes` directive attribute, and the `{` that opens
   `@render(...)` fallback content.
 
