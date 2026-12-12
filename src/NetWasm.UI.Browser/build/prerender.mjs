@@ -40,6 +40,9 @@ const END = "<!--/nwui:prerender-->";
 const HYDRATE_FILE = "nwui.hydrate.js";
 const HYDRATE_START = "<!--nwui:hydrate-->";
 const HYDRATE_END = "<!--/nwui:hydrate-->";
+// After a route's <title>: the page's own title, which dom.mjs reads (meta[name=nwui-title]).
+const TITLE_START = '<meta name="nwui-title" content="';
+const TITLE_END = '">';
 
 function main(a) {
   const dir = resolve(a.dir ?? ".");
@@ -114,6 +117,7 @@ function warn(message) {
 // Removes a previous prerender, so publishing twice gives the same page and --shell gets the bare page.
 function strip(html) {
   return html
+    .replace(/<title>[\s\S]*?<\/title><meta name="nwui-title" content="([^"]*)">/i, (_, own) => `<title>${own}</title>`)
     .replace(/<!--nwui:prerender-->[\s\S]*?<!--\/nwui:prerender-->/g, "")
     .replace(/<!--nwui:hydrate-->[\s\S]*?<!--\/nwui:hydrate-->/g, "")
     .replace(/\sdata-nwui-prerender(="[^"]*")?/g, "");
@@ -129,7 +133,11 @@ function inject(shell, r, base) {
   let html = shell.slice(0, found.index)
     + `<${tag}${attrs} data-nwui-prerender>${START}${r.html}${END}</${tag}>`
     + shell.slice(found.index + all.length);
-  if (r.title) html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeText(r.title)}</title>`);
+  // The page's own title stays beside the route's: the app restores it when no title applies, and strip() puts it back.
+  if (r.title) {
+    html = html.replace(/<title>([\s\S]*?)<\/title>/i,
+      (_, own) => `<title>${escapeText(r.title)}</title>${TITLE_START}${own.replace(/"/g, "&quot;")}${TITLE_END}`);
+  }
   if (base === null) return html;
   // A classic script before </body>: it runs before the app's module scripts, which are deferred.
   const script = `${HYDRATE_START}<script src="${base}/${HYDRATE_FILE}"></script>${HYDRATE_END}`;
@@ -417,6 +425,8 @@ function createPrerenderHost({ path, base }) {
     currentPath: () => path,
     navigate() {},
     onPopState() { return { dispose() {} }; },
+    // A route title becomes the prerendered page's <title>; null (none) keeps index.html's.
+    setTitle(title) { globalThis.document.title = title ?? ""; },
     basePath: () => base,
     devState: () => "",
     devConnect() { return { dispose() {} }; },
