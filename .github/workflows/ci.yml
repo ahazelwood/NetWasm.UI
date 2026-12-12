@@ -17,7 +17,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    # Changes to docs only skip the jobs below. A skipped job counts as passed for a required check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename') || files=unknown ;;
+            # compare lists at most 300 files; more counts as code.
+            push) files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" \
+                    --jq 'if (.files | length) >= 300 then "unknown" else .files[].filename end') || files=unknown ;;
+            *) files=unknown ;;
+          esac
+          code=false
+          [ -n "$files" ] || code=true
+          while IFS= read -r f; do
+            case "$f" in
+              # SecurityDocsTests reads docs/security.md; the templates' files ship in NwUi.Templates.
+              docs/security.md | templates/*) code=true ;;
+              docs/* | skills/* | *.md | llms.txt | context7.json | LICENSE) ;;
+              *) code=true ;;
+            esac
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Build and tests: $([ $code = true ] && echo run || echo skipped, docs only)" >> "$GITHUB_STEP_SUMMARY"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -69,6 +108,8 @@ jobs:
 
   e2e-browsers:
     # The E2E suite in each engine, beside the test job instead of after its build and unit tests.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -133,6 +174,8 @@ jobs:
   packages:
     # Packs every NuGet package and proves the quickstart: dotnet new netwasm-ui → publish,
     # restoring NwUi* only from the freshly packed feed (own package cache, no stale 0.1.0).
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
