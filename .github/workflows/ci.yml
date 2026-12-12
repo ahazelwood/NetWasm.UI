@@ -51,15 +51,6 @@ jobs:
           name: vscode-nwui
           path: tools/vscode-nwui/nwui.vsix
 
-      - name: Install Chromium for Playwright
-        run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Install wasmtime (samples/Ssr's wasi:http server)
-        uses: bytecodealliance/actions/wasmtime/setup@v1
-
-      - name: E2E tests (publishes samples/Counter and drives it in Chromium)
-        run: dotnet test tests/NetWasm.UI.E2E --no-build
-
       - name: Production publish (Oz), size report and budget
         run: |
           dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
@@ -67,13 +58,13 @@ jobs:
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
 
   e2e-browsers:
-    # The same E2E suite in the other engines (Chromium runs in the test job).
+    # The E2E suite in each engine, beside the test job instead of after its build and unit tests.
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        browser: [chromium, firefox, webkit]
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
