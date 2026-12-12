@@ -575,6 +575,102 @@ A prop the parent must give: `@prop required string Title;`, or C#'s `required` 
 (`public required int Level { get; set; }`). Tags compile to object initializers, so a tag that
 leaves it out fails with C#'s `CS9035`, pointing at the tag. A required `@prop` has no default.
 
+## Hooks for packages
+
+A package can extend `.nwui` templates: own a top-level block (a `<style>`, `<docs>` or `<i18n>`
+beside the root element), and put attributes on every element of a template. Using such a package
+takes nothing but the package reference; it turns the hooks on from its own build files. Without
+one, templates compile to the same code as before. The hooks are generic: the compiler doesn't
+know what a package uses them for, and several packages can use them in the same project.
+
+### Package-owned blocks
+
+A package lists the tags it owns in `NetWasmUITemplateBlocks`, adding to what is already there:
+
+```xml
+<!-- build/<PackageId>.props -->
+<PropertyGroup>
+  <NetWasmUITemplateBlocks>$(NetWasmUITemplateBlocks);docs</NetWasmUITemplateBlocks>
+</PropertyGroup>
+```
+
+```html
+<div class="card">@Title</div>
+
+<docs>
+  Shows a title in a card. `@` and `{ }` are plain text here.
+</docs>
+```
+
+A listed block beside the root element is left out of the component: it isn't rendered, and its
+content is raw text up to `</docs>`, not template code. The package reads it from the `.nwui` file.
+Tags ignore case, as in HTML: listing `style` takes `<style>`, `<STYLE>` and `<Style>`, closed by
+`</style>` in any case. Only top-level elements are blocks; a `<docs>` inside the root is an
+ordinary element. A template that is only a listed block compiles as before, with the block as its
+root. A tag that no package lists is the usual `NWUI002` (more than one root node).
+
+### Attributes on every element
+
+A package puts attributes on every element of a template with `NwUiElementAttributes` metadata on
+its `.nwui` item. They are written as in HTML and separated by spaces, so each package appends its
+own:
+
+```xml
+<!-- build/<PackageId>.targets: at evaluation … -->
+<ItemGroup>
+  <AdditionalFiles Update="**/*.nwui"
+                   NwUiElementAttributes="%(NwUiElementAttributes) data-component=&quot;%(Filename)&quot;" />
+</ItemGroup>
+```
+
+The attributes go on every element of the template's markup and on the `<a>` that `<Link>` and
+`<NavLink>` create, but not on components, which render their own templates. Values are plain
+text: quotes, `&`, `<`, `>`, `;`, `#` and line breaks, or a name given twice (in any case, as HTML
+attribute names ignore case), are an `NWUI003` error. Blank, the template is unchanged.
+
+**Names the element already has.** A package attribute with the name of an attribute written on
+the element, in any case, is an `NWUI003` error at that attribute: `class=scoped` from a package
+and `<div class="card">` in the template, or `data-x` and `<input DATA-X>`. This holds for every
+element, `<Link>` and `<NavLink>` included, and for literal, interpolated and bound attributes
+alike; directives (`@onclick`, `@bind`) and NavLink's `activeClass` don't count, as they aren't
+attributes of the element.
+
+It is an error, not a rule about which one wins, because either winner would drop a value without
+a word: the author's `class="card"`, or the attribute a package relies on (a style scope, say).
+It also leaves room: a later version can define how two values combine without breaking a
+package, while a package that had come to rely on winning would break if that changed. The
+message says what each side can do. In the template, rename or remove the attribute. In the
+package, use names of its own, such as `data-<package>-…`, which templates don't write.
+
+An `@attributes` splat is applied at run time, after the package's attributes, as after the
+element's own static ones: its `class` and `style` are joined onto the package's, and any other
+attribute it sets replaces the package's value.
+
+### From a target
+
+A package that computes its settings during the build (a hash of the template, say) lists a target
+in `NwUiPrepareTemplatesDependsOn`. It runs just before the compiler's settings are written, and
+can add to both `NetWasmUITemplateBlocks` and `NwUiElementAttributes`:
+
+```xml
+<!-- build/<PackageId>.targets -->
+<PropertyGroup>
+  <NwUiPrepareTemplatesDependsOn>$(NwUiPrepareTemplatesDependsOn);MyPackageScope</NwUiPrepareTemplatesDependsOn>
+</PropertyGroup>
+<Target Name="MyPackageScope">
+  <ItemGroup>
+    <AdditionalFiles Condition="'%(Extension)' == '.nwui'">
+      <NwUiElementAttributes>%(NwUiElementAttributes) my-scope</NwUiElementAttributes>
+    </AdditionalFiles>
+  </ItemGroup>
+</Target>
+```
+
+A package can check that its `NwUi` has these hooks with `'$(NetWasmUIHooksVersion)' != ''` in its
+`.targets`, and keep working without them otherwise. Its asset can be a generated file at a path of
+its own, added from a target that runs before `NwUiPrepareAssets`; see
+[Libraries](libraries.md#stylesheets-scripts-and-fonts).
+
 ## Errors
 
 Template errors are reported with the position in the `.nwui` file:
@@ -583,7 +679,7 @@ Template errors are reported with the position in the `.nwui` file:
 |---|---|
 | `NWUI001` | syntax error |
 | `NWUI002` | structural error (for example, more than one root node, or markup nested too deep: blocks (`@if`, `@foreach`, `@switch`), components and `<template>` more than 64 levels, or any elements and blocks more than 256 levels; split it into components) |
-| `NWUI003` | unsupported construct |
+| `NWUI003` | unsupported construct, or `NwUiElementAttributes` that aren't valid or that name an attribute written on the element ([Attributes on every element](#attributes-on-every-element)) |
 | `NWUI004` | warning: an `@on…` handler on a component names neither an event it declares nor a DOM event |
 | `NWUI005` | a capitalized tag names no component; says which element or component was likely meant (`<Div>`: write `<div>`; `<Stpper>`: did you mean `<Stepper>`?). It comes with the C# error at the tag, and only when no type or alias of that name exists anywhere |
 

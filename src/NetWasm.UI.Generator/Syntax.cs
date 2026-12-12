@@ -32,6 +32,175 @@ internal sealed class TemplateFile
     /// <summary><c>@typeparam TItem [where TItem : …]</c>: the name and the optional constraint clause.</summary>
     public List<(Directive Name, Directive? Constraint)> TypeParams { get; } = new();
     public List<TNode> Nodes { get; } = new();
+
+    /// <summary>
+    /// Top-level blocks beside the root element whose tag a package listed in <c>NetWasmUITemplateBlocks</c>. They are
+    /// not part of the component: the package that listed the tag reads them from the <c>.nwui</c> file.
+    /// </summary>
+    public List<TemplateBlock> Blocks { get; } = new();
+}
+
+/// <summary>
+/// One attribute of the <c>NwUiElementAttributes</c> metadata on a <c>.nwui</c> file: attributes that packages put on every
+/// element of that template, in its static HTML and on the elements <c>&lt;Link&gt;</c> and <c>&lt;NavLink&gt;</c> create.
+/// </summary>
+internal sealed class ElementAttribute
+{
+    private ElementAttribute(string name, string? value)
+    {
+        Name = name;
+        Value = value;
+    }
+
+    public string Name { get; }
+
+    /// <summary>The value; null for a bare attribute.</summary>
+    public string? Value { get; }
+
+    /// <summary>The attribute as it is written in the static HTML.</summary>
+    public string Html => Value is null ? Name : Name + "=\"" + Value + "\"";
+
+    /// <summary>
+    /// Reads the attributes as they are written in HTML, separated by whitespace: <c>name</c>, <c>name=value</c>,
+    /// <c>name="value"</c> or <c>name='value'</c>, so that each package can add its own
+    /// (<c>%(NwUiElementAttributes) data-x</c>). Empty when <paramref name="text"/> is null or blank (the feature is
+    /// off). Names are HTML attribute names, each at most once in any case; values are plain text without quotes, <c>&amp;</c>,
+    /// <c>&lt;</c>, <c>&gt;</c>, <c>;</c>, <c>#</c> or line breaks, so they need no escaping and survive the
+    /// <c>.editorconfig</c> the compiler reads them from (where <c>;</c> and <c>#</c> start a comment).
+    /// </summary>
+    public static IReadOnlyList<ElementAttribute> ParseList(string? text)
+    {
+        var result = new List<ElementAttribute>();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return result;
+        }
+
+        var t = text!;
+        var i = 0;
+        while (true)
+        {
+            while (i < t.Length && char.IsWhiteSpace(t[i]))
+            {
+                i++;
+            }
+
+            if (i >= t.Length)
+            {
+                return result;
+            }
+
+            var nameStart = i;
+            while (i < t.Length && !char.IsWhiteSpace(t[i]) && t[i] != '=')
+            {
+                i++;
+            }
+
+            var name = t.Substring(nameStart, i - nameStart);
+            if (!IsName(name))
+            {
+                throw Invalid(t, $"'{name}' is not an attribute name");
+            }
+
+            string? value = null;
+            if (i < t.Length && t[i] == '=')
+            {
+                i++;
+                if (i < t.Length && t[i] is '"' or '\'')
+                {
+                    var quote = t[i];
+                    var end = t.IndexOf(quote, i + 1);
+                    if (end < 0)
+                    {
+                        throw Invalid(t, $"the value of '{name}' has no closing quote");
+                    }
+
+                    value = t.Substring(i + 1, end - i - 1);
+                    i = end + 1;
+                }
+                else
+                {
+                    var valueStart = i;
+                    while (i < t.Length && !char.IsWhiteSpace(t[i]))
+                    {
+                        i++;
+                    }
+
+                    value = t.Substring(valueStart, i - valueStart);
+                }
+
+                foreach (var c in value)
+                {
+                    if (c is '"' or '\'' or '&' or '<' or '>' or ';' or '#' || char.IsControl(c))
+                    {
+                        throw Invalid(t, $"the value of '{name}' can't contain quotes, '&', '<', '>', ';', '#' or line breaks");
+                    }
+                }
+            }
+
+            foreach (var a in result)
+            {
+                // HTML attribute names ignore case, so 'Data-X data-x' gives the same attribute twice.
+                if (string.Equals(a.Name, name, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    throw Invalid(t, $"'{name}' is given twice");
+                }
+            }
+
+            result.Add(new ElementAttribute(name, value));
+        }
+    }
+
+    private static bool IsName(string name)
+    {
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] is '_' or ':'))
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (!(char.IsLetterOrDigit(c) || c is '-' or '_' or ':' or '.'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static TemplateException Invalid(string text, string why) =>
+        new("NWUI003", $"NwUiElementAttributes=\"{text}\" on this template is not valid: {why}. Write attributes as in HTML, separated by spaces: 'name' or 'name=\"value\"'.", 0, 0);
+}
+
+/// <summary>A top-level block owned by a package (<c>&lt;docs&gt;…&lt;/docs&gt;</c>): its tag, attributes and raw text.</summary>
+internal sealed class TemplateBlock
+{
+    public TemplateBlock(string tag, int start, int end, string content, int contentStart)
+    {
+        Tag = tag;
+        Start = start;
+        End = end;
+        Content = content;
+        ContentStart = contentStart;
+    }
+
+    public string Tag { get; }
+
+    /// <summary>Offset of the <c>&lt;</c> of the start tag in the template.</summary>
+    public int Start { get; }
+
+    /// <summary>Offset just after the end tag (or after <c>/&gt;</c> for an empty block).</summary>
+    public int End { get; }
+
+    /// <summary>The text between the start and end tags, unchanged: not template code.</summary>
+    public string Content { get; }
+
+    /// <summary>Offset of <see cref="Content"/> in the template.</summary>
+    public int ContentStart { get; }
+
+    /// <summary>Attributes as written: name, value (null for a bare attribute) and offset of the name.</summary>
+    public List<(string Name, string? Value, int Start)> Attributes { get; } = new();
 }
 
 /// <summary><c>@inject Type Name</c></summary>
