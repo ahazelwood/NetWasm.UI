@@ -126,6 +126,9 @@ internal sealed class TemplateEmitter
     private bool noSep;
     private bool lineHidden;
 
+    // NwUiElementAttributes: put on every element of the template; none by default.
+    private IReadOnlyList<ElementAttribute> elementAttributes = System.Array.Empty<ElementAttribute>();
+
     private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding, ISet<string>? componentProps)
     {
         this.genericComponents = genericComponents;
@@ -145,10 +148,12 @@ internal sealed class TemplateEmitter
     /// <param name="componentEvents"><c>Class.Event</c> for the events components declare, and <c>Class.</c> for every known component.</param>
     /// <param name="warnings">Receives warnings (<c>NWUI004</c>); errors are thrown.</param>
     /// <param name="binding">Model binding settings; <see cref="BindSettings.Off"/> when <c>null</c>.</param>
+    /// <param name="elementAttributes">Attributes for every element of the template (<c>NwUiElementAttributes</c>); none when null.</param>
     /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null)
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
+        e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
         return e.EmitFile(file, ns, className);
     }
 
@@ -570,6 +575,29 @@ internal sealed class TemplateEmitter
         var afterSplat = false;
         string? baseClass = null;
         string? baseStyle = null;
+        CheckElementAttributes(el, skip, notRendered: null);
+        if (splat)
+        {
+            // Package attributes are written first in the markup, as the element's own static attributes after them;
+            // a splat joins its class and style onto theirs, as it does onto the element's own.
+            foreach (var p in elementAttributes)
+            {
+                if (p.Value is null)
+                {
+                    continue;
+                }
+
+                if (string.Equals(p.Name, "class", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    baseClass = p.Value;
+                }
+                else if (string.Equals(p.Name, "style", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    baseStyle = p.Value;
+                }
+            }
+        }
+
         foreach (var a in el.Attributes)
         {
             if (a == skip || a.Name == "@ref")
@@ -634,6 +662,11 @@ internal sealed class TemplateEmitter
         if (!isRoot && needsHole)
         {
             html.Append(" $");
+        }
+
+        foreach (var a in elementAttributes)
+        {
+            html.Append(' ').Append(a.Html);
         }
 
         foreach (var a in statics)
@@ -1198,6 +1231,43 @@ internal sealed class TemplateEmitter
         }
 
         return classes <= 1 && styles <= 1;
+    }
+
+    /// <summary>
+    /// Reports <c>NWUI003</c> when a package attribute (<c>NwUiElementAttributes</c>) has the name of an attribute
+    /// written on the element, in any case, as HTML attribute names are. Neither is chosen silently: which one the
+    /// browser keeps would depend on the element, and a package's attribute (a scope, say) or the author's own would be
+    /// lost without a word. Directives aren't compared, nor <paramref name="notRendered"/> (NavLink's
+    /// <c>activeClass</c>), which don't become attributes of the element; what an <c>@attributes</c> splat adds is known
+    /// only at run time, and it is applied after the package attributes, as after the element's static ones.
+    /// </summary>
+    private void CheckElementAttributes(TElement el, TAttribute? skip, TAttribute? notRendered)
+    {
+        if (elementAttributes.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var a in el.Attributes)
+        {
+            if (a == skip || a == notRendered || a.IsDirective)
+            {
+                continue;
+            }
+
+            foreach (var p in elementAttributes)
+            {
+                if (string.Equals(a.Name, p.Name, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    throw Unsupported(
+                        $"'{a.Name}' on <{el.Tag}> is also an attribute that a package puts on every element of this template (NwUiElementAttributes: '{p.Html}'), and neither is chosen over the other. "
+                        + $"In the template, rename or remove '{a.Name}' here. In the package, use an attribute name of its own, such as 'data-<package>-…', which templates don't write. "
+                        + "See docs/templates.md#attributes-on-every-element.",
+                        a.Start,
+                        a.Name.Length);
+                }
+            }
+        }
     }
 
     private static bool HasSplat(TElement el, TAttribute? skip)
@@ -3209,7 +3279,20 @@ internal sealed class TemplateEmitter
             }
         }
 
+        CheckElementAttributes(el, skip, notRendered: active);
         var rest = new TElement(el.Tag);
+        foreach (var a in elementAttributes)
+        {
+            // The <a> is built in code, not cloned from a template, so the attribute is set like a literal one.
+            var attribute = new TAttribute(a.Name, el.Start) { HasValue = a.Value is not null };
+            if (a.Value is not null)
+            {
+                attribute.Segments.Add(new Segment(false, a.Value, el.Start));
+            }
+
+            rest.Attributes.Add(attribute);
+        }
+
         foreach (var a in el.Attributes)
         {
             if (a != href && a != active && a != skip)

@@ -11,6 +11,7 @@
     <Project Path="samples/Interop/Interop.csproj" />
     <Project Path="samples/Primitives/Primitives.csproj" />
     <Project Path="samples/Primitives.Theme/Primitives.Theme.csproj" />
+    <Project Path="samples/Routing/Routing.csproj" />
     <Project Path="samples/Ssr/Ssr.App/Ssr.App.csproj" />
     <!-- Both servers publish Ssr.Client with their own global properties, which builds its references again: one at a
          time, after the solution's own build of Ssr.Client, so no two builds write the same bin folder at once. -->

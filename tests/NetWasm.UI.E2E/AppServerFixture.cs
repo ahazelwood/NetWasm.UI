@@ -247,6 +247,15 @@ public sealed class PrimitivesServerFixture : AppServerFixture
     }
 }
 
+/// <summary>Serves <c>samples/Routing</c>: the router's opt-in features, prerendered at publish time.</summary>
+public sealed class RoutingServerFixture : AppServerFixture
+{
+    public RoutingServerFixture()
+        : base("Routing")
+    {
+    }
+}
+
 /// <summary>Serves <c>samples/Workers</c>: CPU work in NwUi.Workers web workers and a worker pool.</summary>
 public sealed class WorkersServerFixture : AppServerFixture
 {
@@ -355,7 +364,7 @@ public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>
 }
 
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
 {
     public const string Name = "app";
 }

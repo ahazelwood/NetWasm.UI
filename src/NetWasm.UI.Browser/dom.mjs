@@ -315,7 +315,7 @@ function trustedTemplateHtml(html) {
 
 /**
  * Creates an independent DOM host: the import module "nwui.dom" for one Wasm instance.
- * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void } } }} [options]
+ * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, setTitle?(title: string | null): void } }} [options]
  *   `root`: where events are delegated from and mount selectors are resolved (default: `document`).
  *   An empty mount selector mounts directly into `root`.
  *   `history`: replaces the browser History API, e.g. when a shell owns the URL.
@@ -325,6 +325,9 @@ export function createDomHost(options = {}) {
   const root = options.root ?? document;
   const doc = root.nodeType === 9 ? root : root.ownerDocument;
   const hist = options.history ?? windowHistory();
+  // The document's own title, saved before the first route title replaces it. A prerendered page has the route's
+  // title, and keeps its own in <meta name="nwui-title"> (see prerender.mjs).
+  let originalTitle;
   const key = Symbol("nwui");
   // The renderer's id of an element, so events can report their target and focus reads can answer with an id.
   const idKey = Symbol("nwui.id");
@@ -996,6 +999,9 @@ export function createDomHost(options = {}) {
     currentPath: () => hist.currentPath(),
     navigate: (path, replace) => hist.navigate(path, replace),
     onPopState: fn => hist.onPopState(fn),
+    // Route titles. A custom history may take them over with setTitle(title); otherwise they go to the document.
+    // null: no shown route has a title, so the document's own (saved on the first call) comes back.
+    setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.querySelector('meta[name="nwui-title"]')?.content ?? doc.title, doc.title = title ?? originalTitle),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.
@@ -1093,6 +1099,7 @@ export function subscribe(fn) { return host().subscribe(fn); }
 export function currentPath() { return host().currentPath(); }
 export function navigate(path, replace) { host().navigate(path, replace); }
 export function onPopState(fn) { return host().onPopState(fn); }
+export function setTitle(title) { host().setTitle(title); }
 export function basePath() { return host().basePath(); }
 export function devState() { return host().devState(); }
 export function devConnect(fn) { return host().devConnect(fn); }

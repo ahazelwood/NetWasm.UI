@@ -1,0 +1,138 @@
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace NetWasm.UI.E2E;
+
+/// <summary>The router's opt-in features in a real browser (samples/Routing, prerendered at publish time).</summary>
+[Collection(AppCollection.Name)]
+public sealed class RouterFeatureTests : PageTest
+{
+    public RouterFeatureTests(RoutingServerFixture app) : base(app)
+    {
+    }
+
+    private async Task OpenAsync(string path)
+    {
+        await Page.GotoAsync(path);
+        await Page.Locator("#app:not([data-nwui-prerender]) #page").WaitForAsync();      // the app, not the prerendered page
+    }
+
+    [Fact]
+    public async Task Route_titles_set_the_document_title()
+    {
+        await OpenAsync("/");
+        await Expect(Page).ToHaveTitleAsync("Routing");
+
+        await Page.Locator("#nav-intro").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Introduction");
+        await Expect(Page).ToHaveTitleAsync("Introduction");
+
+        await Page.Locator("#nav-api").ClickAsync();                 // no title of its own: the layout's
+        await Expect(Page).ToHaveTitleAsync("Docs");
+
+        await Page.GoBackAsync();
+        await Expect(Page).ToHaveTitleAsync("Introduction");
+    }
+
+    [Fact]
+    public async Task A_page_without_a_title_gets_the_document_title_back_however_it_was_reached()
+    {
+        await OpenAsync("/missing");                                  // opened directly: index.html's title
+        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – Routing");
+
+        await Page.Locator("#nav-about").ClickAsync();
+        await Expect(Page).ToHaveTitleAsync("About");
+
+        await Page.Locator("#nav-missing").ClickAsync();              // reached from a titled page: the same
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Not found");
+        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – Routing");
+
+        await Page.GoBackAsync();
+        await Expect(Page).ToHaveTitleAsync("About");
+    }
+
+    [Fact]
+    public async Task A_prerendered_page_restores_the_documents_own_title_not_its_route_title()
+    {
+        await OpenAsync("/about");                                    // about.html: <title>About</title>
+        await Expect(Page).ToHaveTitleAsync("About");
+
+        await Page.Locator("#nav-missing").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Not found");
+        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – Routing");
+    }
+
+    [Fact]
+    public async Task Prerendered_pages_keep_their_own_title_and_the_shell_has_it_bare()
+    {
+        // The fixture publishes into the same folder each run, so locally this also checks a second publish.
+        var about = await (await Page.APIRequest.GetAsync("/about.html")).TextAsync();
+        var shell = await (await Page.APIRequest.GetAsync("/404.html")).TextAsync();
+
+        Assert.Contains("<title>About</title><meta name=\"nwui-title\" content=\"NetWasm.UI – Routing\">", about);
+        Assert.Contains("<title>NetWasm.UI – Routing</title>", shell);
+        Assert.DoesNotContain("nwui-title", shell);
+    }
+
+    [Fact]
+    public async Task A_title_from_the_route_parameters()
+    {
+        await OpenAsync("/");
+        await Page.Locator("#nav-user").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("User 42");
+        await Expect(Page).ToHaveTitleAsync("User 42");
+    }
+
+    [Fact]
+    public async Task A_page_title_follows_its_signal_and_goes_with_its_page()
+    {
+        await OpenAsync("/clicks");
+        await Expect(Page).ToHaveTitleAsync("Clicks");                // null for now: the route's title
+
+        await Page.Locator("#click").ClickAsync();
+        await Expect(Page).ToHaveTitleAsync("Clicks: 1");
+        await Page.Locator("#click").ClickAsync();
+        await Expect(Page).ToHaveTitleAsync("Clicks: 2");
+
+        await Page.Locator("#nav-home").ClickAsync();
+        await Expect(Page).ToHaveTitleAsync("Routing");
+    }
+
+    [Fact]
+    public async Task Match_lists_the_shown_routes_of_every_branch()
+    {
+        await OpenAsync("/docs/intro");
+        await Expect(Page.Locator("#match")).ToHaveTextAsync("/docs/* > /intro > /docs/*");
+        await Expect(Page.Locator("#side")).ToHaveTextAsync("Docs help");
+
+        await Page.Locator("#nav-about").ClickAsync();
+        await Expect(Page.Locator("#match")).ToHaveTextAsync("/about > /*");
+    }
+
+    [Fact]
+    public async Task Prerendered_pages_have_their_route_titles()
+    {
+        await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync("/docs/intro");
+        await Expect(page.Locator("#app[data-nwui-prerender] #page")).ToHaveTextAsync("Introduction");
+        await Expect(page).ToHaveTitleAsync("Introduction");
+
+        await page.GotoAsync("/about");
+        await Expect(page.Locator("#app[data-nwui-prerender] #page")).ToHaveTextAsync("About");
+        await Expect(page).ToHaveTitleAsync("About");
+
+        await page.GotoAsync("/users/42");                            // a title from the route's parameters
+        await Expect(page.Locator("#app[data-nwui-prerender] #page")).ToHaveTextAsync("User 42");
+        await Expect(page).ToHaveTitleAsync("User 42");
+
+        await page.GotoAsync("/clicks");                              // a page title with no value yet: the route's
+        await Expect(page.Locator("#app[data-nwui-prerender] #page")).ToHaveTextAsync("Clicks");
+        await Expect(page).ToHaveTitleAsync("Clicks");
+
+        await page.GotoAsync("/");
+        await Expect(page.Locator("#app[data-nwui-prerender] #page")).ToHaveTextAsync("Home");
+        await Expect(page).ToHaveTitleAsync("Routing");
+    }
+}
