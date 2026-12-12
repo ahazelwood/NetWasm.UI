@@ -16,20 +16,19 @@ public interface IHistory
 
     /// <summary>Raised when the user navigates (back/forward); the argument is the new path.</summary>
     event Action<string>? Changed;
-}
 
-/// <summary>
-/// The browser features the router uses beyond <see cref="IHistory"/>, implemented by the built-in histories.
-/// A custom <see cref="IHistory"/> without it still works; route titles are then skipped.
-/// </summary>
-internal interface IBrowserHistory
-{
-    /// <summary>Sets the document title; null restores the document's own title (no shown route has one).</summary>
-    void SetTitle(string? title);
+    /// <summary>
+    /// Sets the document title from route titles and <see cref="Html.PageTitle(string)"/>; null when none applies, to
+    /// restore the document's own title. Called only when the title changes, once per update, and only in apps that
+    /// use titles. The default does nothing, so a custom history that doesn't implement it skips titles.
+    /// </summary>
+    void SetTitle(string? title)
+    {
+    }
 }
 
 /// <summary>In-memory history with a back stack. Used by tests; handy for non-browser hosts.</summary>
-public sealed class MemoryHistory : IHistory, IBrowserHistory
+public sealed class MemoryHistory : IHistory
 {
     private readonly System.Collections.Generic.List<string> stack = new();
     private int index;
@@ -97,7 +96,7 @@ public sealed class MemoryHistory : IHistory, IBrowserHistory
     /// <summary>How many times the router set the title, for tests.</summary>
     internal int TitleSets { get; private set; }
 
-    void IBrowserHistory.SetTitle(string? title)
+    void IHistory.SetTitle(string? title)
     {
         Title = title;
         TitleSets++;

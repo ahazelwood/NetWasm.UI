@@ -325,7 +325,8 @@ export function createDomHost(options = {}) {
   const root = options.root ?? document;
   const doc = root.nodeType === 9 ? root : root.ownerDocument;
   const hist = options.history ?? windowHistory();
-  // The document's own title, saved before the first route title replaces it.
+  // The document's own title, saved before the first route title replaces it. A prerendered page has the route's
+  // title, and keeps its own in <meta name="nwui-title"> (see prerender.mjs).
   let originalTitle;
   const key = Symbol("nwui");
   // The renderer's id of an element, so events can report their target and focus reads can answer with an id.
@@ -1000,7 +1001,7 @@ export function createDomHost(options = {}) {
     onPopState: fn => hist.onPopState(fn),
     // Route titles. A custom history may take them over with setTitle(title); otherwise they go to the document.
     // null: no shown route has a title, so the document's own (saved on the first call) comes back.
-    setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.title, doc.title = title ?? originalTitle),
+    setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.querySelector('meta[name="nwui-title"]')?.content ?? doc.title, doc.title = title ?? originalTitle),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.

@@ -29,7 +29,7 @@
     <NetWasmUIPrerenderShell>404.html</NetWasmUIPrerenderShell>
   </PropertyGroup>
   <ItemGroup>
-    <NetWasmUIPrerenderRoute Include="/about;/docs/intro" />
+    <NetWasmUIPrerenderRoute Include="/about;/docs/intro;/users/42;/clicks" />
   </ItemGroup>
   <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
   <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Prerender.targets" />

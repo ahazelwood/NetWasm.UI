@@ -44,11 +44,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   one place at a time: showing the same one in a second place while the first is still there
   throws, and once the first place is gone it can be shown again and builds its page afresh. See
   "Custom outlets" in docs/routing.md (#109).
-- Route titles and metadata: `Route(pattern, render, title:, meta:)` (also on `Html.Route`). The
+- Route titles and metadata: `Route(pattern, render, title:, meta:)` (also on `Html.Route`), with
+  the title fixed or from the route's parameters (`title: p => "User " + p.Get("id")`). The
   innermost shown route with a title sets `document.title`, and prerendered pages get it in their
-  `<title>`. `Router.Match` is a signal with the shown routes, outermost first, each with its
-  `Route` and `Params`. Several `Routes` side by side (a main area and a sidebar) are all counted.
-  With no shown title, the document's own `<title>` comes back. A custom history for
+  `<title>`. `Html.PageTitle(...)` sets it from inside a page, reactively, over route titles.
+  `IHistory.SetTitle(string?)` (does nothing by default) lets a custom history receive titles.
+  `Router.Match` is a signal with the shown routes, outermost first, each with its `Route` and
+  `Params`. Several `Routes` side by side (a main area and a sidebar) are all counted.
+  With no shown title, the document's own `<title>` comes back. A custom JavaScript history for
   `createDomHost` may take titles over with an optional `setTitle(title)` (null: none).
   See "Titles and meta" in docs/routing.md (#109).
 - samples/Routing: a small prerendered app for the router's browser tests.

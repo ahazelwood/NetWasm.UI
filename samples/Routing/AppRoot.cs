@@ -1,12 +1,13 @@
 using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
 
 namespace Routing;
 
 /// <summary>
-/// A small app for the router's browser tests: route titles (also in prerendered pages), meta and
-/// <see cref="Router.Match"/>, with a layout and a sidebar beside the main area.
+/// A small app for the router's browser tests: route titles (fixed and from parameters, also in prerendered pages),
+/// a page title that follows a signal, meta and <see cref="Router.Match"/>, with a layout and a sidebar beside the main area.
 /// </summary>
 public sealed class AppRoot : Component
 {
@@ -19,12 +20,17 @@ public sealed class AppRoot : Component
                     NavLink("/", "active", Id("nav-home"), "Home"),
                     NavLink("/about", "active", Id("nav-about"), "About"),
                     NavLink("/docs/intro", "active", Id("nav-intro"), "Intro"),
-                    NavLink("/docs/api", "active", Id("nav-api"), "API"))),
+                    NavLink("/docs/api", "active", Id("nav-api"), "API"),
+                    NavLink("/users/42", "active", Id("nav-user"), "User 42"),
+                    NavLink("/clicks", "active", Id("nav-clicks"), "Clicks"),
+                    NavLink("/missing", "active", Id("nav-missing"), "Missing"))),
             Main(Routes(
                 () => H1(Id("page"), "Not found"),
                 Route("/", () => H1(Id("page"), "Home"), title: "Routing", meta: Public),
                 Route("/about", () => H1(Id("page"), "About"), title: "About", meta: Public),
-                Route("/docs/*", Docs, title: "Docs"))),
+                Route("/docs/*", Docs, title: "Docs"),
+                Route("/users/{id}", p => H1(Id("page"), "User " + p.Get("id")), title: p => "User " + p.Get("id")),
+                Route("/clicks", Clicks, title: "Clicks"))),
             El("aside", Routes(
                 Route("/docs/*", () => P(Id("side"), "Docs help")),
                 Route("/*", () => P(Id("side"), "Help")))),
@@ -40,6 +46,16 @@ public sealed class AppRoot : Component
         }
 
         return text;
+    }
+
+    // The page title follows the count once there is one; until then the route's "Clicks" shows.
+    private static Node Clicks()
+    {
+        var count = new Signal<int>(0);
+        return Div(
+            H1(Id("page"), "Clicks"),
+            PageTitle(() => count.Value == 0 ? null : "Clicks: " + count.Value),
+            Button(Id("click"), "Click", OnClick(_ => count.Value++)));
     }
 
     private static Node Docs() =>

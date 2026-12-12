@@ -107,15 +107,19 @@ public sealed class Router
     private string? lastTitle;
     private bool titleQueued;
 
+    /// <summary>The page title built last that is still shown; follow <see cref="PageTitle.Before"/> for the others.</summary>
+    internal PageTitle? LastPageTitle;
+
     /// <summary>
-    /// Sets the document title from the shown routes: the innermost route with a title wins; with several
-    /// <see cref="Routes"/> side by side at the same depth, the one built first. With none, null asks the history to
-    /// restore the document's own title. During an update, runs once after the flush, so outlets that hide and show
-    /// pages in between cause one call at most, and only when the title changed.
+    /// Sets the document title: the innermost shown route with a title wins; with several <see cref="Routes"/> side by
+    /// side at the same depth, the one built first. A <see cref="Html.PageTitle(string)"/> wins over route titles at
+    /// its page's depth and above. With none, null asks the history to restore the document's own title. During an
+    /// update, runs once after the flush, so outlets that hide and show pages in between cause one call at most, and
+    /// only when the title changed.
     /// </summary>
-    internal static void UpdateTitle(RouteOutlet changed)
+    internal static void UpdateTitle()
     {
-        if (Current is not { history: IBrowserHistory } router || router.titleQueued)
+        if (Current is not { } router || router.titleQueued)
         {
             return;
         }
@@ -142,10 +146,23 @@ public sealed class Router
         string? title = null;
         var depth = -1;
         FindTitle(FirstRoot, 0, ref title, ref depth);
+
+        // A page title wins over route titles at its depth and above; among page titles, the deepest, then the one
+        // built last (the list starts with it).
+        var pageDepth = -2;
+        for (var p = LastPageTitle; p is not null; p = p.Before)
+        {
+            if (p.Value is { } value && p.Depth > pageDepth && p.Depth >= depth)
+            {
+                title = value;
+                pageDepth = p.Depth;
+            }
+        }
+
         if (title != lastTitle)
         {
             lastTitle = title;
-            ((IBrowserHistory)history).SetTitle(title);
+            history.SetTitle(title);
         }
     }
 
@@ -155,7 +172,7 @@ public sealed class Router
         {
             if (level.IsLive)
             {
-                if (depth > found && level.ShownRoute?.Title is { } t)
+                if (depth > found && level.ShownRoute?.TitleFor(level.ShownParams!) is { } t)
                 {
                     title = t;
                     found = depth;

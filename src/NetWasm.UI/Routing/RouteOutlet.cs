@@ -26,7 +26,7 @@ public abstract class RouteOutlet : Fragment
     internal static readonly object PageKey = new();
 
     /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
-    internal static Action<RouteOutlet>? TitleChanged;
+    internal static Action? TitleChanged;
 
     private Router? router;
     private Scope? owner;
@@ -213,7 +213,7 @@ public abstract class RouteOutlet : Fragment
             }
 
             router.LevelChanged?.Invoke();
-            TitleChanged?.Invoke(level);
+            TitleChanged?.Invoke();
         }
     }
 
@@ -269,7 +269,7 @@ public abstract class RouteOutlet : Fragment
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
         FirstInner = null;
-        TitleChanged?.Invoke(this);
+        TitleChanged?.Invoke();
         router!.LevelChanged?.Invoke();
 
         page = pageScope.Run(() => BuildPage(route, parameters));

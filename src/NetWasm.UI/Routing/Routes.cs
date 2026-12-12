@@ -34,11 +34,32 @@ public sealed class Route
         }
     }
 
+    /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>.</param>
+    /// <param name="render">Builds the page.</param>
+    /// <param name="title">
+    /// The document title while this route's page is shown, from its parameters (<c>p =&gt; "User " + p.Get("id")</c>),
+    /// or null for none. Worked out when the page is shown, as a fixed title would be; for a title from loaded data,
+    /// which changes while the page is shown, put a <see cref="Html.PageTitle(Func{string?})"/> in the page.
+    /// </param>
+    /// <param name="meta">Any object the app chooses, read back from <see cref="Router.Match"/>.</param>
+    public Route(string pattern, Func<RouteParams, Node> render, Func<RouteParams, string?> title, object? meta = null)
+        : this(pattern, render)
+    {
+        titleOf = title;
+        Meta = meta;
+        RouteOutlet.TitleChanged ??= Router.UpdateTitle;
+    }
+
+    private readonly Func<RouteParams, string?>? titleOf;
+
     public RoutePattern Pattern { get; }
     public Func<RouteParams, Node> Render { get; }
 
-    /// <summary>The document title while this route's page is shown, or null.</summary>
+    /// <summary>The fixed document title while this route's page is shown, or null (also for a title from parameters).</summary>
     public string? Title { get; }
+
+    /// <summary>The title for a page shown with <paramref name="parameters"/>: the fixed one, or the one from parameters.</summary>
+    internal string? TitleFor(RouteParams parameters) => Title ?? titleOf?.Invoke(parameters);
 
     /// <summary>The app's metadata for this route, or null.</summary>
     public object? Meta { get; }

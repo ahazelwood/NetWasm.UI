@@ -104,8 +104,11 @@ its own data, and to have the client adopt the server's markup instead of replac
 ```
 
 `/about` is written to `about.html`, because GitHub Pages, Netlify and Cloudflare Pages serve
-`/about` from that file. If the app sets `document.title` while it renders, that title goes
-into the page as well.
+`/about` from that file. If the app sets `document.title` while it renders (a route title or a
+`PageTitle`, see [Titles and meta](routing.md#titles-and-meta)), that title goes into the page's
+`<title>` as well; otherwise `index.html`'s stays. The page then keeps `index.html`'s title in a
+`<meta name="nwui-title">` after it, so the app can restore it on a page without a title, and a
+second publish starts again from the original.
 
 When the app starts, it replaces the snapshot in one step, without a blank frame. Links work as
 plain links before the app starts, but event handlers do nothing until then, and the replacement

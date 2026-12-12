@@ -5,7 +5,7 @@ using NetWasm.UI.Routing;
 namespace NetWasm.UI.Browser;
 
 /// <summary><see cref="IHistory"/> over the browser History API via <c>dom.mjs</c>.</summary>
-public sealed class BrowserHistory : IHistory, IBrowserHistory
+public sealed class BrowserHistory : IHistory
 {
     private const string Module = "nwui.dom";
 
@@ -57,7 +57,7 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
 
     public void Navigate(string path, bool replace) => NavigateJs(path, replace);
 
-    void IBrowserHistory.SetTitle(string? title) => SetTitleJs(title);
+    void IHistory.SetTitle(string? title) => SetTitleJs(title);
 
     private static void OnPopState(string path) => instance?.Raise(path);
 }

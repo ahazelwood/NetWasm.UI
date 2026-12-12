@@ -57,4 +57,41 @@ public sealed class RouterBridgeTests : PageTest
         Assert.NotEqual("Taken", result[1]);
         Assert.Equal("Plain", result[2]);               // without setTitle, the document's title
     }
+
+    [Fact]
+    public async Task Null_gives_the_document_its_own_title_back_and_reaches_a_custom_history()
+    {
+        await OpenAsync("/");
+
+        var result = await WithDomAsync<string[]>("""
+            const taken = [];
+            dom.createDomHost({ root: root(), history: fake({ setTitle: t => taken.push(String(t)) }) }).setTitle(null);
+
+            // A page of its own: the title it had before the first route title comes back.
+            const plain = document.implementation.createHTMLDocument("Own");
+            const host = dom.createDomHost({ root: plain, history: fake({}) });
+            host.setTitle("First");
+            const first = plain.title;
+            host.setTitle("Second");
+            host.setTitle(null);
+            const own = plain.title;
+
+            // A prerendered page: its <title> is a route's, and its own is in <meta name="nwui-title">.
+            const prerendered = document.implementation.createHTMLDocument("About");
+            const meta = prerendered.createElement("meta");
+            meta.name = "nwui-title";
+            meta.content = "Shell";
+            prerendered.head.append(meta);
+            const host2 = dom.createDomHost({ root: prerendered, history: fake({}) });
+            host2.setTitle("Next");
+            host2.setTitle(null);
+
+            return [taken.join(","), first, own, prerendered.title];
+            """);
+
+        Assert.Equal("null", result[0]);
+        Assert.Equal("First", result[1]);
+        Assert.Equal("Own", result[2]);
+        Assert.Equal("Shell", result[3]);
+    }
 }
