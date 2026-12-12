@@ -63,16 +63,16 @@ jobs:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
 
       # One cache per job: the jobs restore different packages, and under one shared key the first job to finish
       # stored only its own. Pull requests read it but don't each store another copy (over 1 GB).
       - id: nuget
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
@@ -83,7 +83,7 @@ jobs:
 
       - name: Save the NuGet cache
         if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
           key: ${{ steps.nuget.outputs.cache-primary-key }}
@@ -95,7 +95,7 @@ jobs:
         working-directory: tools/vscode-nwui
         run: npm ci && npm test && npm run package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vscode-nwui
           path: tools/vscode-nwui/nwui.vsix
@@ -121,16 +121,16 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: true
       E2E_BROWSER: ${{ matrix.browser }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
 
       # One cache per job: the jobs restore different packages, and under one shared key the first job to finish
       # stored only its own. Pull requests read it but don't each store another copy (over 1 GB).
       - id: nuget
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ github.job }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'global.json') }}
@@ -143,7 +143,7 @@ jobs:
         run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps ${{ matrix.browser }}
 
       - name: Install wasmtime (samples/Ssr's wasi:http server)
-        uses: bytecodealliance/actions/wasmtime/setup@v1
+        uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
 
       - name: E2E tests (${{ matrix.browser }})
         run: dotnet test tests/NetWasm.UI.E2E --no-build
@@ -151,7 +151,7 @@ jobs:
       # After the tests: the dev server restores each sample's packages when it publishes it.
       - name: Save the NuGet cache
         if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true' && matrix.browser == 'chromium' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
           key: ${{ steps.nuget.outputs.cache-primary-key }}
@@ -167,9 +167,9 @@ jobs:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
           dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
@@ -275,7 +275,7 @@ jobs:
           test -f bin/Release/net10.0-netwasm/publish/_content/SmokeLib/smoke.css
           grep -q '<link rel="stylesheet" href="/_content/SmokeLib/smoke.css" />' bin/Release/net10.0-netwasm/publish/index.html
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: packages
           path: ${{ runner.temp }}/feed/*
