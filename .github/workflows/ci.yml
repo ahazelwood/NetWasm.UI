@@ -78,7 +78,7 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5
         with:
           global-json-file: global.json
 
@@ -152,7 +152,7 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5
         with:
           global-json-file: global.json
 
@@ -225,7 +225,7 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5
         with:
           global-json-file: global.json
 
@@ -299,7 +299,7 @@ jobs:
           EOF
           nohup bash "$RUNNER_TEMP/sample.sh" > "$RUNNER_TEMP/res.log" 2>&1 &
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5
         with:
           global-json-file: global.json
           dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
