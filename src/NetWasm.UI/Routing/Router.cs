@@ -172,7 +172,7 @@ public sealed class Router
         {
             if (level.IsLive)
             {
-                if (depth > found && level.ShownRoute?.TitleFor(level.ShownParams!) is { } t)
+                if (depth > found && level.ShownRoute?.Title is { } t)
                 {
                     title = t;
                     found = depth;

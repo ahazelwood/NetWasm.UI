@@ -469,18 +469,12 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Node> render, string? title = null, object? meta = null) =>
         new(pattern, _ => render(), title, meta);
 
-    /// <summary>A route whose title comes from its parameters; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, Func<Routing.RouteParams, string?> title, object? meta = null) =>
-        new(pattern, render, title, meta);
-
-    /// <summary>A route whose title comes from its parameters; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, Func<Routing.RouteParams, string?> title, object? meta = null) =>
-        new(pattern, _ => render(), title, meta);
-
     /// <summary>
     /// Sets the document title while it's in the page, over the title of the page's route and of the layouts around
-    /// it; when it goes, the title goes back. A child page's route or page title wins over it, as the innermost does.
-    /// Renders nothing. Needs an installed <see cref="Routing.Router"/>, whose history sets the title.
+    /// it; when it goes, the title goes back. For a title from the route's parameters
+    /// (<c>p =&gt; Div(PageTitle("User " + p.Get("id")), ...)</c>) or from loaded data. A child page's route or page
+    /// title wins over it, as the innermost does. Renders nothing. Needs an installed <see cref="Routing.Router"/>,
+    /// whose history sets the title.
     /// </summary>
     public static Fragment PageTitle(string title) => new Routing.PageTitle(() => title);
 

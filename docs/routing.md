@@ -87,19 +87,18 @@ them all into account (see below).
 
 ```csharp
 Route("/about", () => H1("About"), title: "About")
-Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: p => "User " + p.Get("id"), meta: new Access("admin"))
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", meta: new Access("admin"))
 ```
 
-- **`title`:** sets `document.title` while the route's page is shown: a fixed string, or a function
-  of the route's parameters (`"User 42"`), worked out when the page is shown. The innermost shown
-  route with a title wins; a page without one gets the title of the layout around it. When no
+- **`title`:** sets `document.title` while the route's page is shown. The innermost shown route
+  with a title wins; a page without one gets the title of the layout around it. When no
   shown route has a title (the not-found page, say), the document's own `<title>` comes back, as
   when the page is opened directly.
   With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
   built first (put the main area before the sidebar). Prerendered pages get the title in their
   `<title>`. The text is set as is, never parsed as HTML.
-- **`PageTitle`:** a title set from inside a page, for one that depends on loaded data or changes
-  while the page is shown. It renders nothing, and goes with its page. It wins over the title of
+- **`PageTitle`:** a title set from inside a page, for one from the route's parameters (`"User 42"`)
+  or from loaded data, or one that changes while the page is shown. It renders nothing, and goes with its page. It wins over the title of
   its page's route and of the layouts around it, but a child page's title (a route title or another
   `PageTitle`) wins over a layout's `PageTitle`, as the innermost title always does. One outside any
   route page (in the app's shell) applies only when no route has a title. Use one per page; with
@@ -107,8 +106,8 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: p => "User 
   null, the route's title shows.
 
   ```csharp
+  Route("/users/{id}", p => Div(PageTitle("User " + p.Get("id")), H1(...)))
   Div(PageTitle(() => user.Value is { } u ? u.Name : null), H1(...))
-  PageTitle("Settings")
   ```
 
   It needs an installed router, whose history sets the title (like Blazor's `<PageTitle>`, which

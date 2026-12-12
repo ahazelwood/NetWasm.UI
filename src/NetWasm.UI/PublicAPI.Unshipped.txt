@@ -42,8 +42,5 @@ NetWasm.UI.Routing.Router.Match.get -> NetWasm.UI.Reactive.IReadOnlySignal<Syste
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.IHistory.SetTitle(string? title) -> void
-NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<NetWasm.UI.Routing.RouteParams!, string?>! title, object? meta = null) -> void
 static NetWasm.UI.Html.PageTitle(string! title) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.PageTitle(System.Func<string?>! title) -> NetWasm.UI.Fragment!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<NetWasm.UI.Routing.RouteParams!, string?>! title, object? meta = null) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<NetWasm.UI.Routing.RouteParams!, string?>! title, object? meta = null) -> NetWasm.UI.Routing.Route!

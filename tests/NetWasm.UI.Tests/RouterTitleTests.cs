@@ -4,7 +4,7 @@ using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
 
-/// <summary>Titles from route parameters, <see cref="Html.PageTitle(string)"/>, and <see cref="IHistory.SetTitle"/>.</summary>
+/// <summary><see cref="Html.PageTitle(string)"/>, also for titles from route parameters, and <see cref="IHistory.SetTitle"/>.</summary>
 public class RouterTitleTests : RendererTest
 {
     private readonly MemoryHistory history = new("/");
@@ -21,19 +21,19 @@ public class RouterTitleTests : RendererTest
         base.Dispose();
     }
 
-    // A title from parameters
+    // A title from the route's parameters, with PageTitle
 
     [Fact]
-    public void A_title_from_the_parameters_follows_them()
+    public void A_page_title_from_the_parameters_follows_them()
     {
         App.Mount(new Lambda(() => Div(Routes(
             Route("/", () => H1("Home"), title: "Home"),
-            Route("/users/{id}", p => P("User " + p.Get("id")), title: p => "User " + p.Get("id"))))), "#app");
+            Route("/users/{id}", p => Div(PageTitle("User " + p.Get("id")), P(p.Get("id"))), title: "User")))), "#app");
 
         router.Navigate("/users/42");
         Assert.Equal("User 42", history.Title);
 
-        router.Navigate("/users/7");                      // the same route, other parameters
+        router.Navigate("/users/7");                      // the same route, other parameters: the page is rebuilt
         Assert.Equal("User 7", history.Title);
 
         router.Navigate("/");
@@ -41,11 +41,11 @@ public class RouterTitleTests : RendererTest
     }
 
     [Fact]
-    public void A_title_from_the_parameters_that_is_null_leaves_the_layouts()
+    public void A_page_title_from_the_parameters_that_is_null_leaves_the_layouts()
     {
         App.Mount(new Lambda(() => Div(Routes(
             Route("/users/*", () => Section(Routes(
-                Route("/{id}", p => P(p.Get("id")), title: p => p.Get("id") == "new" ? null : "User " + p.Get("id")))),
+                Route("/{id}", p => Div(PageTitle(() => p.Get("id") == "new" ? null : "User " + p.Get("id")), P(p.Get("id")))))),
                 title: "Users")))), "#app");
 
         router.Navigate("/users/new");
@@ -53,19 +53,6 @@ public class RouterTitleTests : RendererTest
 
         router.Navigate("/users/3");
         Assert.Equal("User 3", history.Title);
-    }
-
-    [Fact]
-    public void A_route_with_a_title_from_parameters_has_no_fixed_title_and_keeps_its_meta()
-    {
-        var meta = new object();
-        var route = Route("/users/{id}", () => P("User"), title: p => "User " + p.Get("id"), meta: meta);
-        App.Mount(new Lambda(() => Div(Routes(route))), "#app");
-        router.Navigate("/users/5");
-
-        Assert.Null(route.Title);
-        Assert.Same(meta, Assert.Single(router.Match.Value).Route.Meta);
-        Assert.Equal("User 5", history.Title);
     }
 
     // PageTitle
@@ -249,22 +236,6 @@ public class RouterTitleTests : RendererTest
         Assert.Null(replaced.LastPageTitle);
         Assert.Equal(0, next.TitleSets);                  // nothing to set: no title, as before
         Assert.Equal("Old", history.Title);               // the old router's history is left as it was
-    }
-
-    [Fact]
-    public void A_page_title_does_not_track_what_route_titles_read()
-    {
-        var suffix = new Signal<string>("!");
-        var runs = 0;
-        App.Mount(new Lambda(() => Div(
-            Routes(Route("/", () => H1("Home"), title: _ => "Home" + suffix.Value)),
-            PageTitle(() => { runs++; return null; }))), "#app");
-        Assert.Equal("Home!", history.Title);
-        var before = runs;
-
-        suffix.Value = "?";                               // read while the page title's effect worked the title out
-
-        Assert.Equal(before, runs);
     }
 
     [Fact]
