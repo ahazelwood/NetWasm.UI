@@ -79,7 +79,8 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-${{ github.job }}-
 
       - name: Build
-        run: dotnet build NetWasm.UI.slnx
+        # Restore audits every package, transitive ones too: a high (NU1903) or critical (NU1904) advisory fails it.
+        run: dotnet build NetWasm.UI.slnx -warnaserror:NU1903,NU1904
 
       - name: Save the NuGet cache
         if: github.event_name != 'pull_request' && steps.nuget.outputs.cache-hit != 'true'
