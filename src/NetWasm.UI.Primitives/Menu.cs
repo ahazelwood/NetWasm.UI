@@ -17,7 +17,7 @@ namespace NetWasm.UI.Primitives;
 /// <para>The content is a native <c>popover="auto"</c> element in the top layer, placed next to the trigger like
 /// <see cref="PopoverContent"/>; a click outside closes it. The items use a roving tabindex and real DOM focus: the
 /// arrow keys, Home and End move between them (wrapping, skipping disabled items), typing moves to the next item whose
-/// <c>TextValue</c> starts with the typed text, Enter and Space select, Escape and Tab close it, and focus goes back to
+/// text (its <c>TextValue</c>, or its rendered text) starts with the typed text, Enter and Space select, Escape and Tab close it, and focus goes back to
 /// the trigger when it closes.</para>
 /// <para>Uncontrolled, it keeps its own state, starting from <see cref="DefaultOpen"/>. Controlled, the caller
 /// passes <see cref="Open"/> (in a template, <c>@bind-Open</c>) and owns the state. Either way
@@ -222,7 +222,9 @@ public sealed class MenuItem : Component
 
     /// <summary>
     /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
-    /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
+    /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
+    /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
+    /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
     /// </summary>
     public string? TextValue { get; set; }
 
@@ -256,7 +258,9 @@ public sealed class MenuCheckboxItem : Component
 
     /// <summary>
     /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
-    /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
+    /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
+    /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
+    /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
     /// </summary>
     public string? TextValue { get; set; }
 
@@ -320,7 +324,9 @@ public sealed class MenuRadioItem : Component
 
     /// <summary>
     /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
-    /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
+    /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
+    /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
+    /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
     /// </summary>
     public string? TextValue { get; set; }
 
@@ -393,7 +399,7 @@ internal static class MenuItemProps
         Action<MenuSelectEventArgs>? onSelect, Func<bool>? isChecked, Action? toggle, Slot? childContent)
     {
         var state = Use(MenuState.Context);
-        var entry = new MenuItemEntry(disabled, textValue, onSelect, toggle);
+        var entry = new MenuItemEntry(disabled, textValue ?? childContent?.Text, onSelect, toggle);
         if (isChecked is not null)
         {
             Provide(MenuItemCheckedState.Context, new MenuItemCheckedState(isChecked));
@@ -522,7 +528,8 @@ internal sealed class MenuState
         Open = open;
         this.onOpenChange = onOpenChange;
         IsDisabled = index => items[index].Disabled.Value;
-        TextAt = index => items[index].TextValue;
+        // TextValue, or content that is only text, else the item's rendered text, read when a key is typed.
+        TextAt = index => items[index].TextValue ?? items[index].Element.GetText();
     }
 
     public string TriggerId { get; }

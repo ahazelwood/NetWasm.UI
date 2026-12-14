@@ -33,6 +33,21 @@ public interface IDomQueries
 }
 
 /// <summary>
+/// Optional text read, implemented by hosts that can answer it (the browser host does). Use the public wrapper,
+/// <see cref="Element.GetText"/>. Its own interface, apart from <see cref="IDomQueries"/>, so an app that never reads
+/// text keeps none of it.
+/// </summary>
+public interface IDomTextQueries
+{
+    /// <summary>
+    /// The text of node <paramref name="id"/> as a person reads it: its <c>textContent</c> without the text of
+    /// <c>aria-hidden="true"</c> elements in it, with each run of white space made one space and the ends trimmed.
+    /// Empty when the node does not exist.
+    /// </summary>
+    string GetText(int id);
+}
+
+/// <summary>
 /// Optional read for slot fallback content (<c>@render(Header) { … }</c>), implemented by hosts that can answer it (the
 /// browser host does). Without it, fallback content shows only when the slot isn't passed.
 /// </summary>

@@ -80,6 +80,16 @@ function removeAnimated(n) {
   if (running.length === 0) { n.remove(); return; }
   Promise.all(running.map(a => a.finished.catch(() => {}))).then(() => n.remove());
 }
+// The text of n's children (for getText): text nodes, and elements other than aria-hidden="true" ones, in order.
+function textOf(n) {
+  let s = "";
+  for (let c = n.firstChild; c; c = c.nextSibling) {
+    if (c.nodeType === 3) s += c.data;
+    else if (c.nodeType === 1 && c.getAttribute("aria-hidden") !== "true") s += textOf(c);
+  }
+  return s;
+}
+
 const listenOptions = (flags) => (flags & (FLAG_CAPTURE | FLAG_PASSIVE)) ? { capture: !!(flags & FLAG_CAPTURE), passive: !!(flags & FLAG_PASSIVE) } : undefined;
 
 const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_REPEAT = 32, EV_INSIDE = 64, EV_RELATED_INSIDE = 128;
@@ -1044,6 +1054,13 @@ export function createDomHost(options = {}) {
       const p = node(parentId), c = node(childId);
       return !!(p && c && p.contains(c));
     },
+    // Element.GetText (NetWasm.UI.Dom.IDomTextQueries): the text a person reads, for typeahead. textContent without
+    // the text of aria-hidden="true" elements inside (icons, check marks), white space runs made one space, trimmed.
+    // FakeDomHost.GetText has the same rules.
+    getText(id) {
+      const n = node(id);
+      return n ? textOf(n).replace(/\s+/g, " ").trim() : "";
+    },
     // Slot fallback content: does anything render between two sibling anchors? Comments (empty @if, @foreach and
     // components leave only their anchors) and whitespace text don't count; elements and other text do. An element
     // leaving through animate-exit doesn't count either: removeAnimated marks it inert and data-state="closed" in
@@ -1108,6 +1125,7 @@ export function nodeById(id) { return host().nodeById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
+export function getText(id) { return host().getText(id); }
 // A batch: (start, end) int32 pairs in, one byte per pair out (1 = content). One call per check round, not per region.
 export function hasContent(anchors) {
   const h = host(), v = new DataView(anchors.buffer, anchors.byteOffset, anchors.byteLength);

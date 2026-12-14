@@ -2202,6 +2202,15 @@ internal sealed class TemplateEmitter
                 // against both, and since slots nest (a slot's content holds the next component's slot), the
                 // compiler would bind the innermost one 2^depth times: about 2x compile time per nesting level.
                 // So the lambda's delegate type is always pinned to the Content[] form.
+                if (context is null && body.Count == 1 && body[0] is TText text)
+                {
+                    // Only text: the Slot(string) form, whose Text a component can read (a select shows the chosen
+                    // option's text with it), and no lambda.
+                    sb.Append("new global::NetWasm.UI.Slot(").Append(Literal(Decode(text.Raw, text.Start))).Append(')');
+                    EndAssign();
+                    continue;
+                }
+
                 if (context is null)
                 {
                     // A cast picks the constructor at any language version.

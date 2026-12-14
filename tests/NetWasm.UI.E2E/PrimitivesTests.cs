@@ -349,6 +349,35 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task A_select_option_of_plain_text_is_its_text_for_typeahead_and_the_trigger()
+    {
+        if (AppServerFixture.BrowserName == "webkit")
+        {
+            // WebKit reports a ResizeObserver loop when a select list opens inside a modal dialog.
+            AllowPageError("ResizeObserver loop");
+        }
+
+        // <SelectItem Value="dark">Dark</SelectItem>, without TextValue (#83): the trigger shows "Dark", not "dark".
+        await ShowNestedAsync();
+        var trigger = Page.Locator("#nested-theme");
+        var list = Page.Locator("[data-list=nested-theme]");
+        await Page.ClickAsync("#open-nested-dialog");
+        await trigger.FocusAsync();
+
+        await Page.Keyboard.PressAsync("d");
+        await Expect(trigger).ToHaveTextAsync("Dark");
+        await Expect(list).ToBeHiddenAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("l");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveTextAsync("Light");
+    }
+
+    [Fact]
     public async Task Escape_closes_a_combobox_list_in_a_dialog_then_clears_then_closes_the_dialog()
     {
         if (AppServerFixture.BrowserName == "webkit")
@@ -603,7 +632,14 @@ public sealed class PrimitivesTests : PageTest
         await Page.Keyboard.PressAsync("Home");
         await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
 
-        // Typeahead by TextValue.
+        // Typeahead by the items' text, without TextValue (#83). "1" finds "100%", which is checked: its "●" indicator
+        // is aria-hidden, so it is not part of the text. "w" finds the checkbox item's text, around its hidden "✓".
+        await Page.Keyboard.PressAsync("1");
+        await Expect(Page.Locator("#menu-zoom-100")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("w");
+        await Expect(Page.Locator("#menu-wrap")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);
         await Page.Keyboard.PressAsync("s");
         await Expect(Page.Locator("#menu-save")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("h");

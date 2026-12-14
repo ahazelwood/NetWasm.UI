@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, IFileHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IFileHost
 {
     public sealed class FakeNode
     {
@@ -241,13 +241,68 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
     {
         foreach (var c in text)
         {
-            if (!(c == '\uFEFF' || (c != '\u0085' && char.IsWhiteSpace(c))))
+            if (!IsJsWhitespace(c))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool IsJsWhitespace(char c) => c == '\uFEFF' || (c != '\u0085' && char.IsWhiteSpace(c));
+
+    /// <summary>
+    /// Like dom.mjs: the text of the node's descendants, without that of <c>aria-hidden="true"</c> elements, with each
+    /// run of white space made one space and the ends trimmed. Counts as one read.
+    /// </summary>
+    public string GetText(int id)
+    {
+        Reads++;
+        if (!Nodes.TryGetValue(id, out var node))
+        {
+            return "";
+        }
+
+        var sb = new StringBuilder();
+        AppendText(node, sb);
+
+        // JavaScript's /\s+/g and trim(): the same white space as IsJsWhitespace.
+        var result = new StringBuilder(sb.Length);
+        var space = false;
+        foreach (var c in sb.ToString())
+        {
+            if (IsJsWhitespace(c))
+            {
+                space = true;
+                continue;
+            }
+
+            if (space && result.Length > 0)
+            {
+                result.Append(' ');
+            }
+
+            space = false;
+            result.Append(c);
+        }
+
+        return result.ToString();
+    }
+
+    private static void AppendText(FakeNode node, StringBuilder sb)
+    {
+        foreach (var child in node.Children)
+        {
+            if (child.Kind == "text")
+            {
+                sb.Append(child.Text);
+            }
+            else if (child.Kind == "element" && child.Attributes.GetValueOrDefault("aria-hidden") != "true")
+            {
+                AppendText(child, sb);
+            }
+        }
     }
 
     public Rect Viewport()

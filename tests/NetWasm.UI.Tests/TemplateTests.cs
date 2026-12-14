@@ -602,7 +602,7 @@ public partial class TemplateTests : RendererTest
     {
         // Slot and Slot<T> each have a Content[] and a Content constructor. A lambda left to overload
         // resolution is bound against both, which doubles compile time per level of nested slots.
-        var plain = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div><Card>x</Card></div>", "App", "C:\\p\\");
+        var plain = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div><Card><b>x</b></Card></div>", "App", "C:\\p\\");
         Assert.Contains(
             "new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {",
             plain.Source);
@@ -612,6 +612,48 @@ public partial class TemplateTests : RendererTest
         // The slot name and the context name sit between #line directives that map them to the .nwui file.
         Assert.Contains(" = new(global::NetWasm.UI.Content[] (", context.Source);
         Assert.Contains(") => new global::NetWasm.UI.Content[] {", context.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>Save</Card>", "Save")]
+    [InlineData("<Card>Tom &amp; Jerry</Card>", "Tom & Jerry")]
+    [InlineData("<Card>\n    Word wrap\n</Card>", "Word wrap")]   // the template drops white space with a line break around text
+    [InlineData("<Card>Say \"hi\"</Card>", "Say \"hi\"")]
+    public void Content_that_is_only_text_is_a_text_slot(string markup, string text)
+    {
+        // Slot(string): no lambda, and a component can read Slot.Text (Select shows it as the chosen option's text).
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("new global::NetWasm.UI.Slot(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(text, true) + ")", result.Source);
+        Assert.DoesNotContain("global::System.Func<global::NetWasm.UI.Content[]>", result.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>@name</Card>")]
+    [InlineData("<Card>Hello @name</Card>")]
+    [InlineData("<Card>Save <b>now</b></Card>")]
+    [InlineData("<Card><b>Save</b></Card>")]
+    [InlineData("<Card>@if (on) { <i>on</i> }</Card>")]
+    public void Content_with_more_than_text_stays_a_slot_lambda(string markup)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>\n@code { string name = \"\"; bool on; }", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {", result.Source);
+    }
+
+    [Fact]
+    public void A_named_slot_of_only_text_is_a_text_slot_and_a_context_slot_is_not()
+    {
+        var named = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><Card><template slot=\"Header\">Title</template><b>body</b></Card></div>", "App", "C:\\p\\");
+        Assert.Contains("new global::NetWasm.UI.Slot(\"Title\")", named.Source);
+
+        var context = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><List><template slot=\"Row\" context=\"row\">Row</template></List></div>", "App", "C:\\p\\");
+        Assert.DoesNotContain("Slot(\"Row\")", context.Source);
+        Assert.Contains(" = new(global::NetWasm.UI.Content[] (", context.Source);
     }
 
     [Theory]

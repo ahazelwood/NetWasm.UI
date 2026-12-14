@@ -177,15 +177,15 @@ A dropdown menu of actions, with optional checkbox and radio items:
     <MenuTrigger>Options</MenuTrigger>
     <MenuContent SideOffset="@(4.0)">
         <MenuLabel>File</MenuLabel>
-        <MenuItem TextValue="New" OnSelect="@(e => NewFile())">New</MenuItem>
-        <MenuItem TextValue="Open" Disabled="@true">Open…</MenuItem>
+        <MenuItem OnSelect="@(e => NewFile())">New</MenuItem>
+        <MenuItem Disabled="@true">Open…</MenuItem>
         <MenuSeparator />
-        <MenuCheckboxItem TextValue="Word wrap" @bind-Checked="WordWrap">
+        <MenuCheckboxItem @bind-Checked="WordWrap">
             <MenuItemIndicator>✓</MenuItemIndicator> Word wrap
         </MenuCheckboxItem>
         <MenuRadioGroup aria-label="Zoom" @bind-Value="Zoom">
-            <MenuRadioItem Value="100" TextValue="100%"><MenuItemIndicator>●</MenuItemIndicator> 100%</MenuRadioItem>
-            <MenuRadioItem Value="200" TextValue="200%"><MenuItemIndicator>●</MenuItemIndicator> 200%</MenuRadioItem>
+            <MenuRadioItem Value="100"><MenuItemIndicator>●</MenuItemIndicator> 100%</MenuRadioItem>
+            <MenuRadioItem Value="200"><MenuItemIndicator>●</MenuItemIndicator> 200%</MenuRadioItem>
         </MenuRadioGroup>
     </MenuContent>
 </Menu>
@@ -200,9 +200,11 @@ labelled by the trigger. The trigger has `aria-haspopup="menu"`, `aria-expanded`
   open it on the first item, ArrowUp on the last.
 - **Moving.** ArrowDown and ArrowUp move between the items and wrap; Home and End go to the first
   and last. Disabled items are skipped. Moving the pointer over an item focuses it.
-- **Typeahead.** Typing moves to the next item whose `TextValue` starts with the typed
-  characters. Items without a `TextValue` are skipped; until
-  [#83](https://github.com/matengo/NetWasm.UI/issues/83) the text is not read from the item.
+- **Typeahead.** Typing moves to the next item whose text starts with the typed characters. The
+  text is the item's content when that is only text, else its rendered text, read with
+  `element.GetText()` when a key is typed: without `aria-hidden` parts such as a
+  `MenuItemIndicator` or an icon, so it follows text that changes. Set `TextValue` when that text
+  does not start with what a person would type; an item with no text is skipped.
 - **Selecting.** Enter, Space or a click calls `OnSelect`, toggles a checkbox item or selects a
   radio item, and closes the menu. Set `e.KeepOpen = true` in `OnSelect` to leave it open.
 - **Closing.** Escape, Tab and a click outside close the menu, and focus returns to the trigger.
@@ -238,7 +240,7 @@ Use it instead of a native `<select>` when the options need rich content or your
             <SelectItem Value="is" TextValue="Iceland" Disabled="@true">🇮🇸 Iceland</SelectItem>
         </SelectGroup>
         <SelectSeparator />
-        <SelectItem Value="us" TextValue="United States">🇺🇸 United States</SelectItem>
+        <SelectItem Value="us">United States</SelectItem>
     </SelectContent>
 </Select>
 ```
@@ -273,10 +275,13 @@ Use it instead of a native `<select>` when the options need rich content or your
   later in a `@foreach` do not follow the DOM order yet
   ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Inside another overlay, such as a
     dialog, Escape closes only the list.
-- **Text.** Typeahead and `SelectValue` use the option's `TextValue`, or its `Value` when
-  `TextValue` is not set: a primitive cannot read the text of its content yet
-  ([#83](https://github.com/matengo/NetWasm.UI/issues/83)). So set `TextValue` when the value is a
-  code, and note that the trigger shows that text, not the option's rich content.
+- **Text.** An option whose content is only text (`<SelectItem Value="us">United
+  States</SelectItem>`) uses that text for typeahead and `SelectValue`, on the server too. For
+  other content, typeahead reads the option's rendered text (`element.GetText()`, without
+  `aria-hidden` parts), but `SelectValue` shows the `Value`, because it renders before the DOM
+  can be read. So set `TextValue` on options with rich content, like the flags above: the
+  trigger then shows that text, not the rich content. An option without content shows its
+  `Value`.
 - **Labelling.** Name the trigger with `aria-label`, `aria-labelledby` or a `<label for>` pointing
   at its `id`. The list is labelled by the trigger's generated `id`. If you set your own `id` on
   `SelectTrigger`, give `SelectContent` an `aria-labelledby` too, as above.

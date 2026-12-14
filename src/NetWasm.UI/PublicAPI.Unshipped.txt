@@ -7,7 +7,10 @@ NetWasm.UI.BrowserFile.Name.get -> string!
 NetWasm.UI.BrowserFile.RelativePath.get -> string!
 NetWasm.UI.BrowserFile.Release() -> void
 NetWasm.UI.BrowserFile.Size.get -> long
+NetWasm.UI.Dom.IDomTextQueries
+NetWasm.UI.Dom.IDomTextQueries.GetText(int id) -> string!
 NetWasm.UI.Dom.ListenerFlags.PreventDefaultFiles = 32 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.Element.GetText() -> string!
 NetWasm.UI.DomEvent.CarriesFiles.get -> bool
 NetWasm.UI.DomEvent.Files.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!
 NetWasm.UI.DomEvent.Files.init -> void
@@ -44,3 +47,5 @@ static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.Rou
 NetWasm.UI.Routing.IHistory.SetTitle(string? title) -> void
 static NetWasm.UI.Html.PageTitle(string! title) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.PageTitle(System.Func<string?>! title) -> NetWasm.UI.Fragment!
+NetWasm.UI.Slot.Slot(string! text) -> void
+NetWasm.UI.Slot.Text.get -> string?

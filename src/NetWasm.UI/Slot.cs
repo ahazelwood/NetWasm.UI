@@ -9,7 +9,7 @@ namespace NetWasm.UI;
 /// </summary>
 public sealed class Slot : Fragment
 {
-    private readonly Func<Content[]> build;
+    private readonly Func<Content[]>? build;
 
     public Slot(Func<Content[]> build)
     {
@@ -21,7 +21,33 @@ public sealed class Slot : Fragment
         this.build = () => new[] { build() };
     }
 
-    protected override void Apply(Element parent) => parent.Add(build());
+    /// <summary>
+    /// A slot of plain text, which <see cref="Text"/> gives back. A template passes a component's content this way
+    /// when it is only text (<c>&lt;MenuItem&gt;Save&lt;/MenuItem&gt;</c>).
+    /// </summary>
+    public Slot(string text)
+    {
+        Text = text ?? throw new ArgumentNullException(nameof(text));
+    }
+
+    /// <summary>
+    /// The text of a slot made of plain text (see <see cref="Slot(string)"/>), as written, before the DOM collapses its
+    /// white space; null for any other slot. A component can use it as the content's text without reading the DOM, while
+    /// building and on the server too: a select shows the chosen option's text this way.
+    /// </summary>
+    public string? Text { get; }
+
+    protected override void Apply(Element parent)
+    {
+        if (build is null)
+        {
+            parent.Add(Text!);
+        }
+        else
+        {
+            parent.Add(build());
+        }
+    }
 }
 
 /// <summary>

@@ -12,11 +12,14 @@ internal sealed class ListboxItem
 {
     private readonly Prop<bool> disabled;
 
-    public ListboxItem(string value, string? textValue, Prop<bool> disabled, string? id = null)
+    // readsText: typeahead reads the option's rendered text (Element.GetText) instead of Text, for content that is not
+    // only text and no TextValue.
+    public ListboxItem(string value, string? textValue, Prop<bool> disabled, string? id = null, bool readsText = false)
     {
         Value = value;
         Text = textValue ?? value;
         Id = id;
+        ReadsText = readsText;
         this.disabled = disabled;
     }
 
@@ -24,6 +27,11 @@ internal sealed class ListboxItem
 
     /// <summary>The text for typeahead and for showing the selection: the TextValue, or the value.</summary>
     public string Text { get; }
+
+    public bool ReadsText { get; }
+
+    /// <summary>The text typeahead matches: the rendered text when <see cref="ReadsText"/>, else <see cref="Text"/>.</summary>
+    public string TypeaheadText => ReadsText ? Element.GetText() : Text;
 
     /// <summary>The option's element id, for <c>aria-activedescendant</c>. Null when the option is not referenced.</summary>
     public string? Id { get; }
@@ -54,7 +62,7 @@ internal sealed class Listbox
     {
         this.focusOptions = focusOptions;
         IsDisabled = index => items[index].IsDisabled;
-        TextAt = index => items[index].Text;
+        TextAt = index => items[index].TypeaheadText;
     }
 
     /// <summary>The option the user moved to, or null to fall back to the selected one (see <see cref="Active"/>).</summary>
