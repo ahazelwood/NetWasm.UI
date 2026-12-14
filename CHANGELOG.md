@@ -8,6 +8,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- A hook for packages to contribute to prerendered pages: while a route renders,
+  `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
+  items), so a package can put content into nodes the app created. The core keeps the page well-formed
+  and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
 - Hooks for packages that extend `.nwui` templates (#175). See
   [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
   - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,

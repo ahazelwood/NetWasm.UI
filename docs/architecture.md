@@ -224,6 +224,31 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    [server rendering](#server-rendering); without it, Mount replaces them. `serialize` writes the same
    `<!--nw-->` text markers as `HtmlNode`.
 
+### Contributions from packages
+
+While a route renders, the child process sets `globalThis.nwuiPrerender` (it is absent in the browser).
+A package's own JavaScript module, running inside the app, uses it to put content into nodes the app
+created, for example a rendered markdown body that is otherwise empty until the app starts:
+
+| Member | Meaning |
+|---|---|
+| `version` | `1`. A package checks `globalThis.nwuiPrerender?.version >= 1` and does nothing otherwise. |
+| `options` | A frozen object of the `--option name=value` pairs, from `NetWasmUIPrerenderOption` items in the package's build targets. Values are strings; the core doesn't interpret them. |
+| `parse(html)` | The template parser, returning plain nodes: `{ type: "element", tag, attrs: [[name, value]], children }`, `{ type: "text", data }`, `{ type: "comment", data }`, with `source: true` (values as written in HTML). It is not a full HTML parser: close every tag. |
+| `insert(id, nodes, { before })` | Puts plain nodes into the node the app created with that id: as the children of an element that has none, or, with `before: true`, before it (a fragment's anchor). Returns `false` and writes nothing if the node is unknown or refused. Without `source`, text and attribute values are plain text and are escaped. |
+
+The core keeps the page well-formed, and nothing more. It is not a sanitizer: handlers and URLs pass,
+and content policy stays in the package.
+
+- Nodes are serialized, never pasted as a string, so every element and comment is closed.
+- `<script>` is dropped (inserted at runtime it would never run, in a page it would), and `<plaintext>` is unwrapped.
+- A tag or attribute name that isn't valid drops the element with its content, or the attribute.
+- A comment that could end early, or that looks like the prerender markers, is dropped.
+- Raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`) keep text only,
+  as written, and are dropped if the text contains their end tag; inside `svg` and `math` all text is escaped.
+
+Nothing changes for an app without such a package: no new output, and the option list is empty.
+
 ## Server rendering
 
 The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` resets the
