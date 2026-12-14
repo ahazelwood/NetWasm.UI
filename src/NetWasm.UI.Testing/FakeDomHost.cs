@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, IFileHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, IDomOrderQueries, IFileHost
 {
     public sealed class FakeNode
     {
@@ -213,6 +213,49 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
         {
             results[i] = ContentBetween(anchors[2 * i], anchors[(2 * i) + 1]);
         }
+    }
+
+    /// <summary>
+    /// Like dom.mjs: -1 when node <paramref name="firstId"/> comes first in the tree, 1 when the other does, 0 for the
+    /// same node, a missing one, or nodes under different roots. Counts as one read.
+    /// </summary>
+    public int ComparePosition(int firstId, int secondId)
+    {
+        Reads++;
+        if (!Nodes.TryGetValue(firstId, out var a) || !Nodes.TryGetValue(secondId, out var b) || a == b)
+        {
+            return 0;
+        }
+
+        var pa = PathOf(a, out var rootA);
+        var pb = PathOf(b, out var rootB);
+        if (rootA != rootB)
+        {
+            return 0;
+        }
+
+        for (var k = 0; k < Math.Min(pa.Count, pb.Count); k++)
+        {
+            if (pa[k] != pb[k])
+            {
+                return pa[k] < pb[k] ? -1 : 1;
+            }
+        }
+
+        return pa.Count < pb.Count ? -1 : 1;   // an ancestor comes before what is inside it
+    }
+
+    // The child indices from the root down to the node.
+    private static List<int> PathOf(FakeNode node, out FakeNode root)
+    {
+        var path = new List<int>();
+        for (; node.Parent is { } parent; node = parent)
+        {
+            path.Insert(0, parent.Children.IndexOf(node));
+        }
+
+        root = node;
+        return path;
     }
 
     private bool ContentBetween(int startId, int endId)

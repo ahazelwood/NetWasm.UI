@@ -79,9 +79,19 @@ See [Compatibility and versioning](docs/compatibility.md).
   `createDomHost` may take titles over with an optional `setTitle(title)` (null: none).
   See "Titles and meta" in docs/routing.md (#109).
 - samples/Routing: a small prerendered app for the router's browser tests.
+- `Html.DocumentOrder(nodeIds, order)`: the indices of nodes in the order they are in the DOM, for
+  a component whose parts register as they are built (#91). Same rules as the other DOM reads;
+  a host that cannot tell keeps the order given. Hosts answer it through the new optional
+  `IDomOrderQueries.ComparePosition`, which `BrowserDomHost` and the test host implement.
 
 ### Fixed
 
+- Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
+  MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
+  others, or one leaves (#91). They followed the order the items were built in. Opening a Select
+  or a combobox starts on the first enabled option shown. The option a combobox or Command
+  highlights while typing is still the first enabled one built, so keep keying filtered rows by
+  the query.
 - Templates: with `NetWasmUIModelBinding` off, a signal, form field or model bound to a
   `Model<T>` property of a generic component tag whose type arguments are inferred from it
   (`<GEditor @bind-Value="Nick" />`) no longer fails with `CS0411`. It's passed through

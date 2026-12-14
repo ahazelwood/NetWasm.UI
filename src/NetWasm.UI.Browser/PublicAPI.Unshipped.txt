@@ -1,1 +1,2 @@
 #nullable enable
+NetWasm.UI.Browser.BrowserDomHost.ComparePosition(int firstId, int secondId) -> int

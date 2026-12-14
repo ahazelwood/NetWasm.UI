@@ -44,3 +44,6 @@ static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.Rou
 NetWasm.UI.Routing.IHistory.SetTitle(string? title) -> void
 static NetWasm.UI.Html.PageTitle(string! title) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.PageTitle(System.Func<string?>! title) -> NetWasm.UI.Fragment!
+NetWasm.UI.Dom.IDomOrderQueries
+NetWasm.UI.Dom.IDomOrderQueries.ComparePosition(int firstId, int secondId) -> int
+static NetWasm.UI.Html.DocumentOrder(System.ReadOnlySpan<int> nodeIds, System.Span<int> order) -> void

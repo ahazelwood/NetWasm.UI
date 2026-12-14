@@ -393,6 +393,47 @@ public static class Renderer
         queries.HasContent(anchors, results);
     }
 
+    /// <summary>
+    /// The indices of <paramref name="ids"/> in document order (see <see cref="IDomOrderQueries"/>), after flushing
+    /// the pending ops. The order they are in for a host that can't tell.
+    /// </summary>
+    internal static void DocumentOrder(ReadOnlySpan<int> ids, Span<int> order)
+    {
+        for (var i = 0; i < order.Length; i++)
+        {
+            order[i] = i;
+        }
+
+        if (host is not IDomOrderQueries queries)
+        {
+            return;
+        }
+
+        if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
+        {
+            throw new InvalidOperationException(
+                "DocumentOrder is not allowed while building a component or inside a Computed/Effect. Call it from an event handler.");
+        }
+
+        Flush();
+
+        // Insertion sort: the items of a group are almost always in order already, which takes one host call per
+        // item, and nodes the host can't compare (0) keep the order given. Here, not in JS, so only apps that sort
+        // carry the code.
+        for (var i = 1; i < order.Length; i++)
+        {
+            var current = order[i];
+            var j = i - 1;
+            while (j >= 0 && queries.ComparePosition(ids[order[j]], ids[current]) > 0)
+            {
+                order[j + 1] = order[j];
+                j--;
+            }
+
+            order[j + 1] = current;
+        }
+    }
+
     // ---- events ----
 
     internal static int AddListener(int id, string eventName, Action<DomEvent> handler, ListenerFlags flags)
