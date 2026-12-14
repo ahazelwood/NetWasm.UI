@@ -44,3 +44,13 @@ static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.Rou
 NetWasm.UI.Routing.IHistory.SetTitle(string? title) -> void
 static NetWasm.UI.Html.PageTitle(string! title) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.PageTitle(System.Func<string?>! title) -> NetWasm.UI.Fragment!
+NetWasm.UI.Lazy
+NetWasm.UI.Lazy.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Lazy!
+NetWasm.UI.LazyPage
+NetWasm.UI.LazyPage.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.LazyPage!
+static NetWasm.UI.Html.Lazy(string! piece, System.Func<NetWasm.UI.Node!>! body) -> NetWasm.UI.Lazy!
+static NetWasm.UI.Html.LazyPage(string! piece, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! body) -> NetWasm.UI.LazyPage!
+static NetWasm.UI.Html.PreloadLazy(string! piece) -> System.Threading.Tasks.Task!
+static NetWasm.UI.Html.PreloadLazyOn(string! piece) -> NetWasm.UI.Fragment!
+static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
+static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T

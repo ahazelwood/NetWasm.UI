@@ -8,6 +8,22 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Lazy routes and views with NetWasm code splitting (#182; needs NetWasm.Sdk 0.17 and
+  `<NetWasmCodeSplitting>true</NetWasmCodeSplitting>`). See [Lazy routes and views](docs/code-splitting.md).
+  - `Html.LazyPage(piece, p => …)`: a route page whose code is the piece `<App>.<piece>.lazy.wasm`, fetched the first
+    time the page is shown. It converts to the `Func<RouteParams, Node>` that `Route` takes.
+  - `Html.Lazy(piece, () => …)`: the same for any view, a region of its parent like `Suspense`.
+  - `.Fallback(…)` on both, shown while the piece loads. A failed load goes to the nearest `ErrorBoundary`, whose
+    `Reset()` loads the piece again.
+  - `Html.PreloadLazy(piece)`, and `Html.PreloadLazyOn(piece)` for a link: preloads on `pointerenter` and `focusin`.
+  - `<Lazy piece="…">` in templates, with an optional `Fallback` slot. A `<Lazy>` tag is the built-in one only with
+    a `piece` attribute and when the project has no component named `Lazy`, so a template that uses a `Lazy`
+    component of its own compiles as before.
+
+  All of it is new API: no existing method, parameter or type changes, and `Route`, `Routes` and `RouteOutlet` are
+  untouched. Without code splitting, each lazy view builds its content at once. Apps that don't use these helpers
+  compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
+  files, which would have downloaded every piece at startup.
 - Hooks for packages that extend `.nwui` templates (#175). See
   [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
   - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,

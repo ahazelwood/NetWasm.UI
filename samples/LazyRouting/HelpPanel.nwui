@@ -1,0 +1,13 @@
+@* A lazy view in a template: the panel's content is a piece of its own, fetched the first time it's shown. *@
+<aside class="help">
+    <Lazy piece="help">
+        <div id="help">@Text</div>
+        <template slot="Fallback">
+            <p id="help-loading">Loading help…</p>
+        </template>
+    </Lazy>
+</aside>
+
+@code {
+    private static string Text => "Lazy views load their code the first time they show.";
+}

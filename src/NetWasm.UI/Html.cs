@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading.Tasks;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
@@ -266,6 +267,48 @@ public static class Html
     /// <summary>Renders <paramref name="fallback"/> until the resources created inside <paramref name="content"/> have loaded.</summary>
     public static Suspense Suspense(Func<Node> content, Func<Node> fallback) =>
         new(content, fallback);
+
+    /// <summary>
+    /// Content whose code a build with code splitting (<c>NetWasmCodeSplitting</c>) moves into the piece
+    /// <paramref name="piece"/>, fetched the first time it's shown. Chain <see cref="NetWasm.UI.Lazy.Fallback"/> for
+    /// what to show meanwhile. Without code splitting, <paramref name="body"/> builds the content at once.
+    /// </summary>
+    /// <param name="piece">
+    /// The piece's name: a string constant of 1 to 64 lowercase letters, digits and hyphens. Calls with the same name share
+    /// one piece.
+    /// </param>
+    /// <param name="body">
+    /// Builds the content: a lambda written at the call. A method group, a name that isn't a constant or a lambda the
+    /// call also stores elsewhere keeps the code in the main module, and the build warns <c>NW1022</c>.
+    /// </param>
+#if NETWASM
+    [NetWasm.Splitting.LazyLoadForwarder(nameof(piece), nameof(body))]
+#endif
+    public static Lazy Lazy(string piece, Func<Node> body) => new(piece, body);
+
+    /// <summary>
+    /// A route page whose code a build with code splitting moves into the piece <paramref name="piece"/>:
+    /// <c>Route("/reports", LazyPage("reports", p =&gt; new ReportsPage().Render()))</c>. It renders into a
+    /// <c>&lt;div&gt;</c> of its own. The rules for <paramref name="piece"/> and <paramref name="body"/> are those of
+    /// <see cref="Lazy(string, Func{Node})"/>.
+    /// </summary>
+#if NETWASM
+    [NetWasm.Splitting.LazyLoadForwarder(nameof(piece), nameof(body))]
+#endif
+    public static LazyPage LazyPage(string piece, Func<Routing.RouteParams, Node> body) => new(piece, body);
+
+    /// <summary>
+    /// Starts fetching <paramref name="piece"/> without building anything, for example before a navigation. Completes
+    /// once it's loaded; at once when it's loaded already or the build doesn't split. A failed load throws, and leaves
+    /// the piece unloaded.
+    /// </summary>
+    public static Task PreloadLazy(string piece) => LazyLoading.Preload(piece);
+
+    /// <summary>
+    /// Preloads <paramref name="piece"/> when the pointer moves over the element this is in, or the element gets focus:
+    /// <c>NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")</c>.
+    /// </summary>
+    public static Fragment PreloadLazyOn(string piece) => new LazyPreloadOn(piece);
 
     public static For<T, TKey> Each<T, TKey>(Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<T, Node> render)
         where TKey : notnull =>

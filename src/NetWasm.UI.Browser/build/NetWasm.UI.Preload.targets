@@ -20,7 +20,9 @@
     </PropertyGroup>
     <ItemGroup Condition="'$(_NwUiHtml)' != ''">
       <_NwUiFetchPreload Include="$(PublishDir)browser\deployment.json" />
-      <_NwUiFetchPreload Include="$(PublishDir)browser\*.wasm;$(PublishDir)browser\*.raw-adapter.mjs" />
+      <!-- Not the pieces of a split build (NetWasmCodeSplitting, <App>.<piece>.lazy.wasm): they load when first used,
+           or on Html.PreloadLazy. Preloading them all at startup would download what splitting left out. -->
+      <_NwUiFetchPreload Include="$(PublishDir)browser\*.wasm;$(PublishDir)browser\*.raw-adapter.mjs" Exclude="$(PublishDir)browser\*.lazy.wasm" />
       <_NwUiFetchPreload Include="$(PublishDir)browser\*.json" Exclude="$(PublishDir)browser\deployment.json" />
       <!-- The runtime reads the type symbols at startup, after the module chain: without a hint they cost one more
            round-trip on the critical path. -->
