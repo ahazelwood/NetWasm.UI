@@ -8,6 +8,30 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Hooks for packages that extend `.nwui` templates (#175). See
+  [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
+  - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,
+    `<style>`), in any case. A listed block beside the root element is left out of the component
+    and its content is raw text.
+  - `NwUiElementAttributes` metadata on a `.nwui` item: attributes, written as in HTML, that go
+    on every element of the template and on the `<a>` of `<Link>` and `<NavLink>`. A name given
+    twice, or one written on the element as well (both ignoring case), is `NWUI003`; neither is
+    chosen silently.
+  - `NwUiPrepareTemplates` and `NwUiPrepareTemplatesDependsOn`: targets that set the two above
+    during the build, before the compiler reads them.
+  - `NwUiPrepareAssets` and `NwUiPrepareAssetsDependsOn`: targets that add `NwUiAsset` items, such
+    as a file a package generates; `BeforeTargets="NwUiPrepareAssets"` works too.
+  - `AssetPath` on `NwUiAsset`: the path the asset is served and packed at, instead of its path
+    below the project. A rooted path, a `..` segment, or two assets at one path (ignoring case) is
+    a build error.
+  - `NetWasmUIHooksVersion` (`1`), for a package to check that its `NwUi` has these hooks.
+
+  A library with assets that packs its own `build/<PackageId>.targets` now has it packed as
+  `<PackageId>.package.targets`, imported from the generated `build/` and `buildTransitive/`
+  `<PackageId>.targets`. Its own `build/<PackageId>.props` gets a generated
+  `buildTransitive/<PackageId>.props` that imports it, so apps that use the library through
+  another package get its props and targets as well as its assets. Without these hooks in use,
+  templates compile to the same code as before; no runtime or size change.
 - Files (#84, part 3): `BrowserFile` (name, size, type, date and the path inside a dropped folder;
   `Release()` lets the browser drop it early), `DomEvent.Files`, `CarriesFiles` and `FilesCut`, and
   `Binding.BindFile` for an `<input type="file">` bound to a `Model<BrowserFile?>` or, with
@@ -78,6 +102,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
   allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
   subscriptions a row's handler starts work as before. A new allocation guard covers it.
+- The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
+  `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
+  keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
+  Brotli. The size budget is lowered to match. The templates and samples/Hosted still pin
+  NetWasm.Sdk 0.16.1 until the next release; see [Compatibility](docs/compatibility.md).
 
 ### Fixed
 

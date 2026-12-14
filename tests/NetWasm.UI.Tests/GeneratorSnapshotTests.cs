@@ -49,6 +49,14 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         // on the default path.
         new("Primitives.ModelBinding", "samples/Primitives", "Primitives", ModelBinding: true),
         new("Tests.ModelBinding", "tests/NetWasm.UI.Tests", "NetWasm.UI.Tests", TemplateDir: "Templates", ExcludeDir: "GeneratorSnapshots", ModelBinding: true),
+
+        // The hooks packages turn on (docs/templates.md#hooks-for-packages): blocks a package owns (NetWasmUITemplateBlocks)
+        // and attributes on every element of one template (NwUiElementAttributes metadata).
+        new("Hooks", "tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks", "Hooks", TemplateBlocks: "docs;style", ElementAttributes: new Dictionary<string, string>
+        {
+            ["Scoped.nwui"] = "nw-k3x9a0qe",
+            ["Tagged.nwui"] = "data-component=\"Tagged\" data-theme=dark",
+        }),
     ];
 
     /// <summary>
@@ -156,6 +164,32 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             report);
     }
 
+    /// <summary>
+    /// With the hooks turned on but not used (block tags listed, no template has such a block, and blank
+    /// <c>NwUiElementAttributes</c> metadata on every file), every corpus generates exactly its snapshots: a package
+    /// that lists a tag or leaves the metadata empty changes nothing for other templates.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CorpusNames))]
+    public void Hooks_that_a_template_does_not_use_change_nothing(string name)
+    {
+        var corpus = Corpora.Single(c => c.Name == name);
+        if (corpus.TemplateBlocks is not null || corpus.ElementAttributes is not null)
+        {
+            return;
+        }
+
+        var root = RepoRoot();
+        var generated = Generate(root, corpus with { TemplateBlocks = "style;docs;i18n", ElementAttributes = new Dictionary<string, string> { ["*"] = " " } });
+        var dir = Path.Combine(root, SnapshotDir, corpus.Name);
+        var differ = generated
+            .Where(g => !File.Exists(Path.Combine(dir, g.Key)) || Normalize(File.ReadAllText(Path.Combine(dir, g.Key))) != g.Value)
+            .Select(g => g.Key)
+            .ToList();
+
+        Assert.True(differ.Count == 0, $"Unused hooks changed the generated code of '{corpus.Name}': {string.Join(", ", differ)}");
+    }
+
     [Fact]
     public void Every_snapshot_folder_belongs_to_a_corpus()
     {
@@ -209,7 +243,25 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             properties["build_property.NetWasmUIModelBinding"] = "true";
         }
 
-        var options = new Options(properties);
+        if (corpus.TemplateBlocks is not null)
+        {
+            // As NetWasm.UI.targets passes it: ',' for ';', which starts a comment in the compiler's .editorconfig.
+            properties["build_property._NetWasmUITemplateBlocks"] = corpus.TemplateBlocks.Replace(';', ',');
+        }
+
+        // NwUiElementAttributes metadata by file, as the build passes it (CompilerVisibleItemMetadata); "*" for every file.
+        var metadata = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var (file, value) in corpus.ElementAttributes ?? new Dictionary<string, string>())
+        {
+            var paths = file == "*" ? templates.Select(t => t.Path) : [$"/_/{corpus.ProjectDir}/{file}"];
+            foreach (var path in paths)
+            {
+                Assert.Contains(templates, t => t.Path == path);
+                metadata[path] = new() { ["build_metadata.AdditionalFiles.NwUiElementAttributes"] = value };
+            }
+        }
+
+        var options = new Options(properties, metadata);
         var driver = CSharpGeneratorDriver.Create(
             new[] { new TemplateGenerator().AsSourceGenerator() },
             templates,
@@ -459,7 +511,11 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         return ops;
     }
 
-    private sealed record Corpus(string Name, string ProjectDir, string RootNamespace, string? TemplateDir = null, string? ExcludeDir = null, bool ModelBinding = false);
+    /// <param name="TemplateBlocks">The <c>NetWasmUITemplateBlocks</c> property; unset when null.</param>
+    /// <param name="ElementAttributes">
+    /// <c>NwUiElementAttributes</c> metadata by template path (from the project directory, or <c>*</c> for all); none when null.
+    /// </param>
+    private sealed record Corpus(string Name, string ProjectDir, string RootNamespace, string? TemplateDir = null, string? ExcludeDir = null, bool ModelBinding = false, string? TemplateBlocks = null, Dictionary<string, string>? ElementAttributes = null);
 
     /// <summary>A template written for model binding; <paramref name="Needed"/> when it doesn't compile without it.</summary>
     private sealed record ModelBindingTemplate(string Path, bool Needed = true);
@@ -471,13 +527,14 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
     }
 
-    private sealed class Options(Dictionary<string, string> global) : AnalyzerConfigOptionsProvider
+    private sealed class Options(Dictionary<string, string> global, Dictionary<string, Dictionary<string, string>> files) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new Values(global);
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Values(new());
 
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => new Values(new());
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) =>
+            new Values(files.TryGetValue(textFile.Path, out var values) ? values : new());
     }
 
     private sealed class Values(Dictionary<string, string> values) : AnalyzerConfigOptions
