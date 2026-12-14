@@ -44,3 +44,11 @@ static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.Rou
 NetWasm.UI.Routing.IHistory.SetTitle(string? title) -> void
 static NetWasm.UI.Html.PageTitle(string! title) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Html.PageTitle(System.Func<string?>! title) -> NetWasm.UI.Fragment!
+NetWasm.UI.Dom.ListenerFlags.PreventDefaultKeys = 64 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.Listener.Listener(string! eventName, System.Action! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> void
+NetWasm.UI.Listener.Listener(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> void
+NetWasm.UI.Template.Listen(int hole, string! eventName, NetWasm.UI.Dom.ListenerFlags flags, string? keys) -> NetWasm.UI.Template!
+static NetWasm.UI.Html.On(string! eventName, System.Action! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> NetWasm.UI.Listener!
+static NetWasm.UI.Html.On(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, string! keys) -> NetWasm.UI.Listener!
+static NetWasm.UI.Html.OnDocument(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, NetWasm.UI.Element? within, string! keys) -> System.IDisposable!
+static NetWasm.UI.Html.OnWindow(string! eventName, System.Action<NetWasm.UI.DomEvent>! handler, NetWasm.UI.Dom.ListenerFlags flags, NetWasm.UI.Element? within, string! keys) -> System.IDisposable!

@@ -8,6 +8,24 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
+  default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the
+  page while Tab, typing and shortcuts keep working:
+  `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")`. The list
+  holds `KeyboardEvent.key` values (`Space` for the space bar); a plain key matches with Ctrl, Alt
+  and Meta up, with or without Shift, and `Alt+ArrowDown` or `Shift+Tab` match those modifiers.
+  Repeats are prevented, and nothing is prevented while an input method composes text. New
+  overloads: `Html.On`, the `Listener` constructors and `Template.Listen` take the list after the
+  flags, and `OnDocument` and `OnWindow` after `within`. Existing calls compile unchanged and mean
+  what they did. In templates, `@onkeydown:preventKeys="ArrowUp ArrowDown"`; an
+  unknown modifier is `NWUI003` (in C#, an `ArgumentException`). The list is checked in the browser, as the browser decides before
+  C# runs; it is sent only with the flag, so other listeners, their ops and the generated code of
+  templates without the modifier don't change. The primitives use it: `Tab` and `AccordionTrigger`
+  prevent their arrow keys, Home and End only; `MenuTrigger` and `SelectTrigger` prevent
+  ArrowDown and ArrowUp; `ComboboxInput` and `MultiComboboxInput` prevent ArrowDown and ArrowUp,
+  also with Alt; `CommandInput` prevents ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter.
+  Counter (Oz, Brotli): `Counter.wasm` −6 B (+264 B raw), `netwasm.page.mjs` +232 B (+547 B raw),
+  for reading and checking the key list in `dom.mjs`.
 - Hooks for packages that extend `.nwui` templates (#175). See
   [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
   - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,

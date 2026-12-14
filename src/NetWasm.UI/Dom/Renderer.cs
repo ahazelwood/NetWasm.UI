@@ -121,9 +121,9 @@ public static class Renderer
 
     /// <summary>
     /// Declares a listener of a defined template: the element at <paramref name="hole"/> of every clone listens
-    /// for the event, with no op per clone (see <see cref="Template.Listen"/>).
+    /// for the event, with no op per clone (see <see cref="Template.Listen(int, string, ListenerFlags)"/>).
     /// </summary>
-    internal static void TemplateListener(int templateId, int hole, string eventName, int slot, ListenerFlags flags)
+    internal static void TemplateListener(int templateId, int hole, string eventName, int slot, ListenerFlags flags, string? keys)
     {
         batch.Op(Op.TemplateListener);
         batch.Int(templateId);
@@ -131,6 +131,10 @@ public static class Renderer
         batch.String(eventName);
         batch.Byte((byte)slot);
         batch.Byte((byte)flags);
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            batch.String(keys!);
+        }
     }
 
     internal static void TrackRow(int first, TemplateRow row)
@@ -410,6 +414,11 @@ public static class Renderer
         batch.String(listener.EventName);
         batch.Int(handlerId);
         batch.Byte((byte)flags);
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            batch.String(listener.Keys!);
+        }
+
         return handlerId;
     }
 
@@ -435,6 +444,11 @@ public static class Renderer
         batch.String(listener.EventName);
         batch.Int(handlerId);
         batch.Byte((byte)flags);
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            batch.String(listener.Keys!);
+        }
+
         batch.Int(withinId);
         return handlerId;
     }
@@ -489,7 +503,7 @@ public static class Renderer
     }
 
     /// <summary>
-    /// Delivers an event that a host already decoded to a row's template listener (see <see cref="Template.Listen"/>):
+    /// Delivers an event that a host already decoded to a row's template listener (see <see cref="Template.Listen(int, string, ListenerFlags)"/>):
     /// <paramref name="firstId"/> is the row's first node id and <paramref name="slot"/> the listener's slot.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

@@ -119,6 +119,24 @@ the capture phase, before listeners below) and `Passive` (promise not to call `p
 `touchmove`, `wheel` and `scroll`). `Capture` and `Passive` listeners are added to the element
 itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
+A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
+default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
+keep working. The browser decides before C# runs, so the keys are given with the listener:
+
+```csharp
+Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
+OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")
+```
+
+The list holds `KeyboardEvent.key` values separated by spaces; `Space` is the space bar. A plain
+key matches with Ctrl, Alt and Meta up, with or without Shift. A key written with modifiers
+(`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or `Shift+Tab`) matches only with exactly
+those of Ctrl, Alt and Meta, and needs Shift when it names it. Every repeat of a held key is
+prevented, and no key is prevented while an input method composes text. The handler still gets
+every key. `PreventDefaultKeys` without a list, a list without the flag, an empty list and
+`Passive` with it throw. The list is fixed when the listener is added, so list the keys the handler
+acts on in every state.
+
 `DomEvent` carries `Value`, `Checked`, `Key`, `Repeat`, `Ctrl`/`Shift`/`Alt`/`Meta`, `Button`,
 `ClientX`/`ClientY`, `IsPlainClick` and `PointerType` (`"mouse"`, `"pen"` or `"touch"` for
 `pointer…` events, empty otherwise). For overlays it also has `TargetId` and `RelatedTargetId`

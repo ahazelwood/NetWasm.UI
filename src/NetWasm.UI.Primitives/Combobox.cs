@@ -133,9 +133,10 @@ public sealed class ComboboxLabel : Component
 /// while the list is open), <c>data-state</c> (<c>open</c> or <c>closed</c>) and <c>data-disabled</c>. Its
 /// <c>id</c> is generated (the <see cref="ComboboxLabel"/> points at it); <c>autocomplete="off"</c> keeps the
 /// browser's own suggestions away.</para>
-/// <para>Its keydown default actions are not cancelled, so typing and editing work (issue #78: there is no per-key
-/// preventDefault yet). So ArrowUp, ArrowDown, Home and End also move the caret in the input, as some browsers do in
-/// a single-line field, and Enter in a <c>&lt;form&gt;</c> also submits it.</para>
+/// <para>Of its keydown default actions only ArrowUp and ArrowDown (also with Alt) are cancelled, so they don't move
+/// the caret or scroll the page, and typing and editing work. Home, End, PageUp and PageDown move in the open list and
+/// also move the caret, and Enter in a <c>&lt;form&gt;</c> also submits it, as they keep their default actions
+/// while the list is closed.</para>
 /// </remarks>
 public sealed class ComboboxInput : Component
 {
@@ -165,7 +166,7 @@ public sealed class ComboboxInput : Component
                 return state.Query.Value;
             }),
             OnInput(state.OnInput),
-            OnKeyDown(state.OnKeyDown),
+            On("keydown", state.OnKeyDown, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp Alt+ArrowDown Alt+ArrowUp"),
             On("focusout", state.OnFocusOut),
             OnClick(() => state.SetOpen(true, ComboboxState.HighlightSelected)));
 

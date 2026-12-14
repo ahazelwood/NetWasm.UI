@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NetWasm.UI;
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
 
@@ -103,7 +104,8 @@ public sealed class Tab : Component
                     state.Select(value);
                 }
             }),
-            OnKeyDown(e =>
+            // Only the keys that move between tabs are prevented, so they don't also scroll the page.
+            On("keydown", e =>
             {
                 var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical, state.Rtl, state.IsDisabled);
                 if (to >= 0)
@@ -111,7 +113,7 @@ public sealed class Tab : Component
                     state.Select(state.ValueAt(to));
                     state.ElementAt(to).Focus();
                 }
-            }),
+            }, ListenerFlags.PreventDefaultKeys, RovingFocus.Keys(state.Vertical)),
             ChildContent is null ? Spread() : ChildContent);
 
         state.Register(value, button, disabled);

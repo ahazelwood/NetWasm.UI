@@ -79,8 +79,9 @@ public sealed class Attr : IContent
 /// <summary>An event listener. Registered with the owning scope so it is removed when the subtree goes away.</summary>
 public sealed class Listener : IContent, IDisposable
 {
-    private readonly Action<DomEvent>? handler;
-    private readonly Action? simple;
+    // An Action<DomEvent>, or an Action for a listener that doesn't need the event data (no wrapper delegate). One
+    // field for both keeps the object the size it was before Keys.
+    private readonly Delegate handler;
     private readonly ListenerFlags flags;
     private int handlerId;
 
@@ -95,24 +96,102 @@ public sealed class Listener : IContent, IDisposable
     public Listener(string eventName, Action handler, ListenerFlags flags = ListenerFlags.None)
     {
         EventName = eventName;
-        simple = handler;
+        this.handler = handler;
         this.flags = Check(flags);
+    }
+
+    /// <summary>
+    /// A listener that prevents the default action only for the keys in <paramref name="keys"/>: give
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> in <paramref name="flags"/> (see there for the list's form).
+    /// </summary>
+    public Listener(string eventName, Action<DomEvent> handler, ListenerFlags flags, string keys)
+    {
+        EventName = eventName;
+        this.handler = handler;
+        this.flags = CheckKeys(flags, keys);
+        Keys = keys;
+    }
+
+    /// <summary>Like <see cref="Listener(string, Action{DomEvent}, ListenerFlags, string)"/>, without the event data.</summary>
+    public Listener(string eventName, Action handler, ListenerFlags flags, string keys)
+    {
+        EventName = eventName;
+        this.handler = handler;
+        this.flags = CheckKeys(flags, keys);
+        Keys = keys;
     }
 
     private Listener(Listener source)
     {
         EventName = source.EventName;
         handler = source.handler;
-        simple = source.simple;
         flags = source.flags;
+        Keys = source.Keys;
     }
 
     public int HandlerId => handlerId;
 
-    private static ListenerFlags Check(ListenerFlags flags) =>
-        (flags & ListenerFlags.Passive) != 0 && (flags & (ListenerFlags.PreventDefault | ListenerFlags.PreventDefaultPlainClick)) != 0
-            ? throw new ArgumentException("A passive listener cannot prevent the default action.", nameof(flags))
-            : flags;
+    /// <summary>The keys whose default action is prevented (<see cref="ListenerFlags.PreventDefaultKeys"/>), else null.</summary>
+    internal string? Keys { get; }
+
+    internal static ListenerFlags Check(ListenerFlags flags)
+    {
+        if ((flags & ListenerFlags.Passive) != 0 &&
+            (flags & (ListenerFlags.PreventDefault | ListenerFlags.PreventDefaultPlainClick | ListenerFlags.PreventDefaultKeys)) != 0)
+        {
+            throw new ArgumentException("A passive listener cannot prevent the default action.", nameof(flags));
+        }
+
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            throw new ArgumentException("ListenerFlags.PreventDefaultKeys needs the list of keys to prevent, after the flags.", nameof(flags));
+        }
+
+        return flags;
+    }
+
+    /// <summary>
+    /// Checks a <see cref="ListenerFlags.PreventDefaultKeys"/> listener's flags and key list. Only the overloads that
+    /// take a key list call it, so an app without one carries none of this.
+    /// </summary>
+    internal static ListenerFlags CheckKeys(ListenerFlags flags, string keys)
+    {
+        if ((flags & ListenerFlags.PreventDefaultKeys) == 0)
+        {
+            throw new ArgumentException("A list of keys to prevent needs ListenerFlags.PreventDefaultKeys.", nameof(flags));
+        }
+
+        if ((flags & ListenerFlags.Passive) != 0)
+        {
+            throw new ArgumentException("A passive listener cannot prevent the default action.", nameof(flags));
+        }
+
+        if (string.IsNullOrWhiteSpace(keys))
+        {
+            throw new ArgumentException("The list of keys to prevent is empty.", nameof(keys));
+        }
+
+        // As dom.mjs reads the list: keys separated by spaces, the last "+" that is not the final character ending the
+        // modifiers ("+" and "Ctrl++" name the plus key).
+        foreach (var key in keys.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = key.Length > 1 ? key.LastIndexOf('+', key.Length - 2) : -1;
+            if (at <= 0)
+            {
+                continue;
+            }
+
+            foreach (var modifier in key.Substring(0, at).Split('+'))
+            {
+                if (modifier is not ("Ctrl" or "Alt" or "Shift" or "Meta"))
+                {
+                    throw new ArgumentException("Unknown modifier '" + modifier + "' in the key '" + key + "' (Ctrl, Alt, Shift or Meta).", nameof(keys));
+                }
+            }
+        }
+
+        return flags;
+    }
 
     /// <summary>A not-yet-attached listener with the same handler and flags.</summary>
     internal Listener Copy() => new(this);
@@ -124,13 +203,13 @@ public sealed class Listener : IContent, IDisposable
 
     internal void Invoke(DomEvent e)
     {
-        if (simple is not null)
+        if (handler is Action simple)
         {
             simple();
         }
         else
         {
-            handler!(e);
+            ((Action<DomEvent>)handler)(e);
         }
     }
 

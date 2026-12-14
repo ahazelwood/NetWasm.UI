@@ -150,6 +150,20 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
         Log.Add(("ReleaseFile", $"{fileId}"));
     }
 
+    /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> listeners (element, document and window) by handler id.</summary>
+    public Dictionary<int, string> ListenerKeys { get; } = new();
+
+    /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> template listeners by template id and slot.</summary>
+    public Dictionary<(int Template, int Slot), string> TemplateListenerKeys { get; } = new();
+
+    private void ReadKeys(byte[] ops, ref int pos, byte flags, int handlerId)
+    {
+        if ((flags & (byte)ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            ListenerKeys[handlerId] = ReadString(ops, ref pos);
+        }
+    }
+
     /// <summary>Document/window listeners by handler id.</summary>
     public Dictionary<int, (GlobalTarget Target, string Event, byte Flags, int WithinId)> GlobalListeners { get; } = new();
 
@@ -444,6 +458,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var eventName = ReadString(ops, ref pos);
                     var handlerId = ReadInt(ops, ref pos);
                     var flags = ops[pos++];
+                    ReadKeys(ops, ref pos, flags, handlerId);
                     Nodes[id].Listeners[handlerId] = (eventName, flags);
                     Log.Add(("AddListener", $"{id} {eventName} #{handlerId}"));
                     break;
@@ -500,6 +515,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var eventName = ReadString(ops, ref pos);
                     var handlerId = ReadInt(ops, ref pos);
                     var flags = ops[pos++];
+                    ReadKeys(ops, ref pos, flags, handlerId);
                     var within = ReadInt(ops, ref pos);
                     GlobalListeners[handlerId] = (target, eventName, flags, within);
                     Log.Add(("AddGlobalListener", $"{target} {eventName} #{handlerId}" + (within != 0 ? $" within {within}" : "")));
@@ -546,6 +562,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var eventName = ReadString(ops, ref pos);
                     var slot = ops[pos++];
                     var flags = ops[pos++];
+                    if ((flags & (byte)ListenerFlags.PreventDefaultKeys) != 0)
+                    {
+                        TemplateListenerKeys[(id, slot)] = ReadString(ops, ref pos);
+                    }
+
                     if (!Template.CanListen(eventName))
                     {
                         // As dom.mjs: a template listener is one of the events the host delegates.

@@ -219,7 +219,7 @@ public sealed class MultiComboboxChipRemove : Component
 /// It has <c>aria-expanded</c>, <c>aria-controls</c>, <c>aria-activedescendant</c> (the highlighted option while
 /// the list is open), <c>data-state</c> (<c>open</c> or <c>closed</c>) and <c>data-disabled</c>. Its <c>id</c> is
 /// generated; <c>autocomplete="off"</c> keeps the browser's own suggestions away. As for <see cref="ComboboxInput"/>,
-/// its keydown default actions are not cancelled (issue #78).
+/// only ArrowUp and ArrowDown (also with Alt) have their keydown default actions cancelled.
 /// </remarks>
 public sealed class MultiComboboxInput : Component
 {
@@ -249,7 +249,7 @@ public sealed class MultiComboboxInput : Component
                 return state.Query.Value;
             }),
             OnInput(state.OnInput),
-            OnKeyDown(state.OnKeyDown),
+            On("keydown", state.OnKeyDown, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp Alt+ArrowDown Alt+ArrowUp"),
             On("focusout", state.OnFocusOut),
 
             // Keeps the MultiComboboxChips' mousedown cancel off the input, so a press still moves the caret.

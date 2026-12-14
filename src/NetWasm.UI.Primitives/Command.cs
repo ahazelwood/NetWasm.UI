@@ -52,9 +52,9 @@ public sealed class Command : Component
 /// is the command's <see cref="Command.Search"/>.
 /// </summary>
 /// <remarks>
-/// Its keydown default actions are not cancelled, so typing and editing work (issue #78: there is no per-key
-/// preventDefault yet). So ArrowUp, ArrowDown, Home and End also move the caret in the input, as some browsers do in
-/// a single-line field, and Enter in a <c>&lt;form&gt;</c> also submits it.
+/// The keys that move in the list or pick an item (ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter, with no
+/// Ctrl, Alt or Meta) have their keydown default actions cancelled, so they don't move the caret, scroll the page or
+/// submit a <c>&lt;form&gt;</c>. Typing, editing and every other key work as usual.
 /// </remarks>
 public sealed class CommandInput : Component
 {
@@ -77,7 +77,7 @@ public sealed class CommandInput : Component
             Id(state.InputId),
             Value(() => state.Search.Value),
             OnInput(state.OnInput),
-            OnKeyDown(state.OnKeyDown));
+            On("keydown", state.OnKeyDown, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp Home End PageUp PageDown Enter"));
     }
 }
 
