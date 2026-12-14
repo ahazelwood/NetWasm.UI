@@ -102,6 +102,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
   allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
   subscriptions a row's handler starts work as before. A new allocation guard covers it.
+- The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
+  `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
+  keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
+  Brotli. The size budget is lowered to match. The templates and samples/Hosted still pin
+  NetWasm.Sdk 0.16.1 until the next release; see [Compatibility](docs/compatibility.md).
 
 ### Fixed
 
