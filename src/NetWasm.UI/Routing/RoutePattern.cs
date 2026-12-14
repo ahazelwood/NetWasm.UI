@@ -21,7 +21,10 @@ public sealed class RouteParams
 
     public int Count => names.Length;
 
-    /// <summary>Raw query string without the leading <c>?</c>, or empty.</summary>
+    /// <summary>
+    /// Raw query string without the leading <c>?</c>, or empty, as it was when the route matched. A change of
+    /// the query alone keeps the page, so this doesn't follow it; read <see cref="Router.Query"/> to react.
+    /// </summary>
     public string Query { get; }
 
     /// <summary>The decoded value for <paramref name="name"/>, or null when the pattern has no such parameter.</summary>
@@ -46,10 +49,13 @@ public sealed class RouteParams
     public int GetInt(string name, int fallback = 0) =>
         int.TryParse(this[name], NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : fallback;
 
-    /// <summary>True when both captured the same values; used to avoid rebuilding a page for an identical match.</summary>
+    /// <summary>
+    /// True when both captured the same parameter values; used to avoid rebuilding a page for an identical match.
+    /// The query isn't compared: a change of the query alone keeps the page.
+    /// </summary>
     public bool SameAs(RouteParams other)
     {
-        if (other.Count != Count || other.Query != Query)
+        if (other.Count != Count)
         {
             return false;
         }
