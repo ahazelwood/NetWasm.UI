@@ -70,7 +70,7 @@ public sealed class AppRoot : Component
         var greetDraft = Use(AppState.Context).GreetDraft;
         return Section(
             H2(Text(() => $"Hello, {p.Get("name")}!")),
-            P(Class("status"), Text(() => $"Query: '{p.Query}'")),
+            P(Class("status"), $"Query: '{p.Query}'"),
             Label("Change name: ", Input(Id("greet-name"), Spread(Bind(greetDraft)))),
             " ",
             Button(Id("greet-go"), OnClick(() => Router.Current!.Navigate("/greet/" + Url.Encode(greetDraft.Value))), "Go"));

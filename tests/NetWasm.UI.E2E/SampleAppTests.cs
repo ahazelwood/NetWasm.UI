@@ -143,6 +143,32 @@ public sealed class RoutingTests : PageTest
     }
 
     [Fact]
+    public async Task Query_only_change_keeps_the_page()
+    {
+        await OpenAsync("/greet/Ada?x=1");
+        await Expect(Page.Locator("section .status")).ToHaveTextAsync("Query: 'x=1'");
+        await Page.EvaluateAsync("() => document.querySelector('section .status').dataset.mark = 'kept'");
+
+        // Add an entry with only a new query, then come back to it through popstate.
+        await Page.EvaluateAsync("() => history.pushState(null, '', location.pathname + '?x=2')");
+        await Page.GoBackAsync();
+        await Page.GoForwardAsync();
+        await Page.WaitForFunctionAsync("() => location.search === '?x=2'");
+
+        // The page is the same instance, so the text it was built with stays as it was.
+        await Expect(Page.Locator("h2")).ToHaveTextAsync("Hello, Ada!");
+        await Expect(Page.Locator("section .status")).ToHaveAttributeAsync("data-mark", "kept");
+        await Expect(Page.Locator("section .status")).ToHaveTextAsync("Query: 'x=1'");
+
+        // A path change builds a new page.
+        await Page.FillAsync("#greet-name", "Grace");
+        await Page.ClickAsync("#greet-go");
+        await Expect(Page.Locator("h2")).ToHaveTextAsync("Hello, Grace!");
+        await Expect(Page.Locator("section .status")).ToHaveTextAsync("Query: ''");
+        await Expect(Page.Locator("section .status")).Not.ToHaveAttributeAsync("data-mark", "kept");
+    }
+
+    [Fact]
     public async Task Programmatic_navigation_escapes_parameters()
     {
         await OpenAsync("/greet/world");
