@@ -94,6 +94,11 @@ Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
 - A nested route's path includes its parents' patterns (`PathFor("billing")` gives `/settings/billing`)
   when it is declared with `children:`. A route in a layout's own `Routes(...)` learns its parent
   only when that layout is first shown; until then debug builds warn in the console.
+- A route has one parent. Declaring the same `Route` object in the `children:` of two parents with
+  different patterns throws `ArgumentException`, because `PathFor` could give only one of its paths:
+  create a separate `Route` for each place. A parent with the same pattern built again (a page
+  that rebuilds its table around a shared children array) takes the children over. A declared
+  parent wins over one learned from a layout's own `Routes(...)`; among learned ones, the first wins.
 - `Router.Current!.HasRoute("billing")` is true while the route is in a table that is built, or
   under a parent that is. Before any `Routes` is built, every named route counts.
 - The latest route created with a name owns it.

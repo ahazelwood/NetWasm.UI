@@ -93,8 +93,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   ("id", "42"))` builds the route's app path with its values encoded and its parents' patterns,
   and `Router.HasRoute(name)` tells whether it's in a table now. `PathFor` throws for a value that
   is empty or a `.` or `..` segment, which browsers would resolve to another path. Debug builds
-  warn in the console when `PathFor` has to guess a route's parents. See "Route names" in
-  docs/routing.md (#109).
+  warn in the console when `PathFor` has to guess a route's parents. A route declared in the
+  `children:` of two parents with different patterns throws `ArgumentException`, since its path
+  would be ambiguous. See "Route names" in docs/routing.md (#109).
 
 ### Changed
 

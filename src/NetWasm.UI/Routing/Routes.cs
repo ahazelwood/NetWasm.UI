@@ -77,10 +77,54 @@ public sealed class Route
     internal Func<IReadOnlyList<Route>>? Children { get; }
 
     /// <summary>The route this one is nested under, once known: from <c>children</c>, or when a layout's own Routes first shows it.</summary>
-    internal Route? Parent { get; set; }
+    internal Route? Parent { get; private set; }
 
-    /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
+    /// <summary>
+    /// Makes this route the declared parent of <paramref name="routes"/>. A route declared under a parent with the
+    /// same pattern takes the newer one: that's the same parent built again (a page that rebuilds its table around
+    /// a shared children array). Under a parent with another pattern it throws: <see cref="Router.PathFor"/> could
+    /// give only one of its paths.
+    /// </summary>
     internal void Adopt(IReadOnlyList<Route> routes)
+    {
+        for (var i = 0; i < routes.Count; i++)
+        {
+            var child = routes[i];
+            if (child.Parent is { } earlier && earlier != this && earlier.Declares(child) && earlier.Pattern.Pattern != Pattern.Pattern)
+            {
+                throw new ArgumentException(
+                    $"The route '{child.Pattern.Pattern}' is already declared under '{child.Parent.Pattern.Pattern}', so it can't also be " +
+                    $"declared under '{Pattern.Pattern}'. A route has one parent: create a separate Route for each place.",
+                    "children");
+            }
+
+            child.Parent = this;
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="child"/> is in this route's <c>children</c>: its parent was declared, not learned.
+    /// Checked here rather than kept in a field, so apps that don't declare children pay nothing for it.
+    /// </summary>
+    private bool Declares(Route child)
+    {
+        var declared = Children?.Invoke();
+        for (var i = 0; declared is not null && i < declared.Count; i++)
+        {
+            if (declared[i] == child)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Links routes shown in this route's page by a layout's own Routes to this route, unless they already have a
+    /// parent (declared, or learned first).
+    /// </summary>
+    internal void Learn(IReadOnlyList<Route> routes)
     {
         for (var i = 0; i < routes.Count; i++)
         {
@@ -100,7 +144,7 @@ internal static class RouteNames
         if (named is null)
         {
             named = new List<Route>();
-            RouteOutlet.LearnParents = (parent, table) => parent.Adopt(table);
+            RouteOutlet.LearnParents = (parent, table) => parent.Learn(table);
         }
 
         for (var i = 0; i < named.Count; i++)
