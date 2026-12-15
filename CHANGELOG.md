@@ -8,6 +8,27 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Server Functions (preview, #197, part of #191): typed reads that server renders call directly and
+  the browser calls over HTTP, generated from a shared interface. See
+  [Server Functions](docs/server-functions.md) and [design 0004](designs/0004-server-functions.md).
+  - `NwUi.ServerFunctions`: `[ServerContract(typeof(JsonContext))]` and `[Query("id.v1", Path = …,
+    Transfer = …)]` on an interface; the source generator writes `…Operations` metadata (ID,
+    route, arguments, JSON codec, transfer policy) and, at `AddServerClient<T>()` on
+    `NetWasmAppServices`, a typed HTTP proxy. Unsupported contracts are build errors
+    `NWUI201`–`NWUI206`.
+  - `NwUi.ServerFunctions.AspNetCore`: `AddServerService<T, TImpl>(options => …)` registers the
+    implementation behind a guard that authorizes (`AllowAnonymous()` or `RequireAuthorization(…)`,
+    required) and validates the arguments (`[Range]`, `[Required]`, `[StringLength]`,
+    `[MinLength]`, `[MaxLength]`) on both the in-process and the HTTP path;
+    `MapServerFunctions()` maps only registered contracts. Failures are `ServerFunctionException`s
+    with a `ServerFunctionError`, internal exception details are not sent, and an
+    `NwUi-Contract` header turns a stale client into `ContractMismatch`.
+  - `NetWasmAppServices.BaseUri` (NwUi): the builder's base URI, for extensions that register
+    services.
+  - `SsrBench weather --variant functions` (and `--publish-only 1`, run in CI) migrates the hosted
+    `--ssr` template's Weather API: +5,152 bytes Brotli of `.wasm` against the hand-written client.
+    See [Server Functions variant](docs/benchmarks.md#server-functions-variant).
+
 - An application builder with app-wide service lifetimes (#195, part of #191). See
   [One app, several roots](docs/services.md#one-app-several-roots-netwasmappcreatebuilder) and
   [design 0003](designs/0003-application-builder.md).

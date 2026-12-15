@@ -37,6 +37,8 @@ static int Help(int exitCode)
           report <file.json>                     the Markdown tables of a saved run
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
                   [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
+                  [--variant manual|functions]   functions: the same app on generated Server Functions
+                  [--publish-only 1]             publish and check the client (no server code), no browser
         """);
     return exitCode;
 }

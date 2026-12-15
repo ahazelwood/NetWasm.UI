@@ -1,0 +1,6 @@
+<Project>
+  <!-- AddServerClient<T>() and AddServerService<T, TImplementation>() are rewritten by generated interceptors in this namespace. -->
+  <PropertyGroup>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);NetWasm.UI.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+</Project>

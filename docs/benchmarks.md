@@ -525,6 +525,29 @@ One finding, recorded here and not fixed by this baseline: although the template
 (a 241-byte and a 6,901-byte response), because the generated `WeatherRef.Client.mjs` lists it
 among its preload paths.
 
+#### Server Functions variant
+
+`SsrBench weather --variant functions` applies the [Server Functions migration](server-functions.md#migrating-a-hand-written-api)
+to the generated template before it publishes (it fails if the template text it edits has
+changed): `[ServerContract]` and `[Query]` on `IWeatherApi`, `AddServerService` and
+`MapServerFunctions()` on the server, `AddServerClient<IWeatherApi>()` in the client. The URL, the
+JSON and the transferred state stay the same, and the same checks apply. It also fails if a client
+file contains ASP.NET Core code. `--publish-only 1` stops after these checks of the published
+output, without starting the server; CI runs it that way.
+
+Measured at the same revision from the same feed, 5 loads each (`--variant manual` is the default):
+
+| Per load | Hand-written | Server Functions | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,856,466 / 434,963 | 1,879,456 / 440,115 | +22,990 / +5,152 |
+| .wasm + .mjs + .js Brotli 11 | 506,226 | 511,375 | +5,149 |
+| Total raw / Brotli 11 | 2,231,272 / 517,935 | 2,254,736 / 523,101 | +23,464 / +5,166 |
+| API fetches before the first interaction | 0 | 0 | |
+| First working Refresh click ms (median) | 113.6 | 117.4 | within noise |
+
+The difference is the shared transport (status and error mapping, the contract check, the JSON
+error reader); each further operation adds only its generated proxy method.
+
 ### Comparing a change
 
 Timing comparisons are noisy, so they stay off shared CI runners; CI only runs `verify` and the

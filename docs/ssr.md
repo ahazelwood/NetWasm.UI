@@ -29,7 +29,8 @@ dotnet new netwasm-ui-hosted -o MyApp --ssr --server netwasm   # NetWasm wasi:ht
 server and the client reference. The weather page loads its data through `IWeatherApi`: the server
 registers `WeatherStore`, which reads the data directly, and the client `HttpWeatherApi`, which
 calls `/api/weatherforecast`. Its keyed resource sends the data with the page. Without `--ssr`, the
-template prerenders at publish time instead.
+template prerenders at publish time instead. [Server Functions](server-functions.md) can generate
+the client, the endpoint and an authorization guard from the interface instead.
 
 With `--server netwasm`, run the server with:
 

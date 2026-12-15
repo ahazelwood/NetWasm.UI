@@ -25,9 +25,16 @@ public sealed class NetWasmAppServices
     private readonly Services services = new();
     private bool frozen;
 
-    internal NetWasmAppServices()
+    internal NetWasmAppServices(string baseUri)
     {
+        BaseUri = baseUri;
     }
+
+    /// <summary>
+    /// The absolute URL the app is served under, with a trailing slash: <see cref="NetWasmAppBuilder.BaseUri"/>. Extensions
+    /// that register services (server clients, for example) resolve their URLs against it.
+    /// </summary>
+    public string BaseUri { get; }
 
     /// <summary>
     /// Registers <typeparamref name="TImplementation"/> as the <typeparamref name="TService"/> singleton, created on first
