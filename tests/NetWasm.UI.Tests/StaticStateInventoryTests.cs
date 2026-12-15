@@ -37,6 +37,7 @@ public class StaticStateInventoryTests
         ["Template.nextId"] = "process-wide: template identity, taken with Interlocked.Increment",
         ["RenderState.Standalone"] = "process-wide: the state outside server renders (browser, tests, console)",
         ["RenderState.current"] = "per thread: the render bound by SerialContext",
+        ["RenderState.spare"] = "process-wide: a cleared state no render uses, given to the next (see RenderIsolationTests)",
         ["Primitives.DismissLayer.Shared"] = "per render: a RenderLocal",
         ["Server.HtmlDomHost.Parsed"] = "process-wide cache under a lock, keyed by template markup",
         ["Server.ServerRenderer.Gate"] = "process-wide: the admission gate (#196 replaces it)",
@@ -80,7 +81,7 @@ public class StaticStateInventoryTests
     {
         var names = Fields().Select(Name).ToHashSet();
 
-        Assert.Empty(Classified.Keys.Where(k => !names.Contains(k)));
+        Assert.DoesNotContain(Classified.Keys, k => !names.Contains(k));
     }
 
     private static IEnumerable<FieldInfo> Fields() =>

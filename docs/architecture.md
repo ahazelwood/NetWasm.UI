@@ -245,6 +245,8 @@ replaced and counted in a console warning.
 `Scheduler`, `Renderer`, the dependency tracker and `Router.Current` are static. That keeps the
 code small and fast, but it means one app per Wasm module instance. In the `net10.0` build used by
 .NET servers, these statics are properties that forward to the current `RenderState`: one per server
-render, plus one for code that runs outside renders (tests, a console). A signal records the state it
+render, plus one for code that runs outside renders (tests, a console). A finished render's state is
+cleared and kept for the next render, so its buffers and tables are not allocated again; it gets a new
+token, so its old signals still count as another render's. A signal records the state it
 belongs to and throws when another render uses it. The browser and NetWasm builds compile the plain
 fields, with no lookup or check.

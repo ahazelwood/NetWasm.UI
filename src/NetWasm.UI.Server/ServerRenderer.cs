@@ -77,10 +77,25 @@ public static class ServerRenderer
 #if !NETWASM
     /// <summary>
     /// One render with its own <see cref="RenderState"/>, without the gate (tests run two of these interleaved). Its
-    /// continuations run one at a time on a <see cref="SerialContext"/>, which binds the state while they run.
+    /// continuations run one at a time on a <see cref="SerialContext"/>, which binds the state while they run. Once
+    /// that loop has ended no code of the render can run, so the state goes back for the next render, cleared.
     /// </summary>
-    internal static Task<ServerRenderResult> RenderIsolatedAsync(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default) =>
-        SerialContext.Run(new RenderState(), () => RenderCore(root, options, cancellationToken));
+    internal static async Task<ServerRenderResult> RenderIsolatedAsync(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
+    {
+        var state = RenderState.Rent();
+        try
+        {
+            return await RenderOnAsync(state, root, options, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            RenderState.Return(state);
+        }
+    }
+
+    /// <summary>A render on <paramref name="state"/>, which the caller owns (see <see cref="RenderIsolatedAsync"/>).</summary>
+    internal static Task<ServerRenderResult> RenderOnAsync(RenderState state, Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default) =>
+        SerialContext.Run(state, () => RenderCore(root, options, cancellationToken));
 #endif
 
     private static async Task<ServerRenderResult> RenderCore(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken)

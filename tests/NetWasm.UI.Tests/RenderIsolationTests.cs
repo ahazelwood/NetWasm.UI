@@ -194,7 +194,7 @@ public class RenderIsolationTests
     public async Task A_signal_that_outlives_its_render_does_not_keep_the_render_alive()
     {
         var holder = new Holder();
-        var result = await ServerRenderer.RenderIsolatedAsync(() => holder.Page(), new ServerRenderOptions { Timeout = Guard }).WaitAsync(Guard);
+        var result = await RenderOnNewState(() => holder.Page(), new ServerRenderOptions { Timeout = Guard }).WaitAsync(Guard);
         Assert.Equal("<p>kept</p>", result.Html);
 
         GC.Collect();
@@ -203,6 +203,97 @@ public class RenderIsolationTests
 
         Assert.False(holder.State!.IsAlive);
         InRender(new RenderState(), () => AssertCrossRender(() => _ = holder.Signal!.Value));
+    }
+
+    [Fact]
+    public async Task A_cleared_state_is_like_a_new_one_with_a_new_token()
+    {
+        var state = new RenderState();
+        var local = new RenderLocal<List<string>>(() => []);
+        var user = new UserLoad("ada");
+        user.Release();
+        Component Dirty() => new Lambda(() =>
+        {
+            App.OnError = _ => { };
+            local.Value.Add("used");
+            return Div(Page());
+        });
+
+        var result = await ServerRenderer.RenderOnAsync(state, Dirty, For(user)).WaitAsync(Guard);
+        Assert.Contains("for=\"f1\"", result.Html);
+        var token = state.Token;
+        var used = Differences(state, new RenderState());
+        Assert.Contains("NextId", used);
+        Assert.Contains("GlobalErrorHandler", used);
+        Assert.Contains("locals", used);
+        Assert.Contains("Schedule", used);
+        Assert.Contains("Renderer.NextNodeId", used);
+
+        state.Clear();
+
+        Assert.Empty(Differences(state, new RenderState()));
+        Assert.NotNull(state.Token);
+        Assert.NotSame(token, state.Token);
+    }
+
+    // The fields of a state (and of its subsystems' State objects) that differ from a new state's: an array or table
+    // with anything in it, a writer with ops, or another value. The generations advance on purpose.
+    private static List<string> Differences(object actual, object fresh, string path = "")
+    {
+        var differences = new List<string>();
+        foreach (var field in actual.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+        {
+            var name = path + field.Name;
+            if (name is "Token" or "Renderer.Generation" or "Server.Generation")
+            {
+                continue;
+            }
+
+            var a = field.GetValue(actual);
+            var f = field.GetValue(fresh);
+            if (a is null || f is null)
+            {
+                if (a is not null || f is not null)
+                {
+                    differences.Add(name);
+                }
+            }
+            else if (field.FieldType.IsNested && field.FieldType.Name == "State")
+            {
+                differences.AddRange(Differences(a, f, name + "."));
+            }
+            else if (a is Array array)
+            {
+                foreach (var item in array)
+                {
+                    if (item is not null && !item.Equals(Activator.CreateInstance(item.GetType())))
+                    {
+                        differences.Add(name);
+                        break;
+                    }
+                }
+            }
+            else if (a is BatchWriter writer)
+            {
+                if (!writer.IsEmpty || writer.OpCount != 0)
+                {
+                    differences.Add(name);
+                }
+            }
+            else if (a is System.Collections.ICollection collection)
+            {
+                if (collection.Count != ((System.Collections.ICollection)f).Count)
+                {
+                    differences.Add(name);
+                }
+            }
+            else if (!Equals(a, f))
+            {
+                differences.Add(name);
+            }
+        }
+
+        return differences;
     }
 
     [Fact]
@@ -223,6 +314,12 @@ public class RenderIsolationTests
         Assert.Throws<ArgumentNullException>(() => new RenderLocal<string>(null!));
         Assert.Throws<InvalidOperationException>(() => new RenderLocal<string>(() => null!).Value);
     }
+
+    // A state of its own, not the pooled one (which is kept on purpose for the next render), created out of the
+    // caller's frame so no stack slot of the caller keeps it alive.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static Task<ServerRenderResult> RenderOnNewState(Func<Component> root, ServerRenderOptions options) =>
+        ServerRenderer.RenderOnAsync(new RenderState(), root, options);
 
     private sealed class Holder
     {

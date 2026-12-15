@@ -1,6 +1,7 @@
 #if NWUI_ISOLATED
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
@@ -24,6 +25,9 @@ internal sealed class RenderState
     [ThreadStatic]
     private static RenderState? current;
 
+    // The state the last render gave back (see Return). One is enough while renders run one at a time.
+    private static RenderState? spare;
+
     /// <summary>The state used outside server renders.</summary>
     internal static readonly RenderState Standalone = new(render: false);
 
@@ -45,9 +49,10 @@ internal sealed class RenderState
 
     /// <summary>
     /// What signals created or first used in this render are bound to (see <see cref="Signal{T}"/>). A separate small
-    /// object, so a signal that outlives the render does not keep the render's state alive. Null for <see cref="Standalone"/>.
+    /// object, so a signal that outlives the render does not keep the render's state alive; a new one for every render
+    /// that uses this state (see <see cref="Return"/>). Null for <see cref="Standalone"/>.
     /// </summary>
-    internal readonly RenderToken? Token;
+    internal RenderToken? Token;
 
     // Tracker's fields, flattened: they are read on every signal read.
     internal Computation? TrackerCurrent;
@@ -82,6 +87,100 @@ internal sealed class RenderState
 
     /// <summary>Restores the binding <see cref="Enter"/> replaced.</summary>
     internal static void Exit(RenderState? previous) => current = previous;
+
+    /// <summary>
+    /// A state for a new render: the one the last render gave back (see <see cref="Return"/>), whose buffers and tables
+    /// keep their capacity, as the global state of the other builds does across renders; else a new one.
+    /// </summary>
+    internal static RenderState Rent() => Interlocked.Exchange(ref spare, null) ?? new RenderState();
+
+    /// <summary>
+    /// Gives back the state of a render none of whose code can run any more (its <c>SerialContext</c> loop has ended,
+    /// and nothing else binds the state). Everything is cleared as in a new state, with a new <see cref="Token"/>, so
+    /// nothing reaches the next render; references that may have escaped (the transfer state, the router, the host,
+    /// <see cref="RenderLocal{T}"/> values) are dropped rather than cleared. <c>RenderIsolationTests</c> compares a
+    /// cleared state with a new one.
+    /// </summary>
+    internal static void Return(RenderState state)
+    {
+        if (state.Token is null)
+        {
+            throw new InvalidOperationException("The standalone state is not a render's.");
+        }
+
+        state.Clear();
+        Volatile.Write(ref spare, state);
+    }
+
+    internal void Clear()
+    {
+        Token = new RenderToken();
+        TrackerCurrent = null;
+        TrackerCurrentOwner = null;
+        TrackerHandlerOwner = null;
+        TrackerPendingSettles = 0;
+
+        var scheduler = Scheduler;
+        scheduler.Queue.Clear();
+        scheduler.AfterFlush.Clear();
+        scheduler.Flushed.Clear();
+        Array.Clear(scheduler.First, 0, scheduler.First.Length);
+        scheduler.Depth = 0;
+        scheduler.FlushDepth = 0;
+        scheduler.Flushing = false;
+        scheduler.FlushRequested = false;
+        scheduler.DrainingAfterFlush = false;
+        scheduler.Settling = false;
+
+        var renderer = Renderer;
+        renderer.Host = null;
+        renderer.Batch.Clear();
+        renderer.Handlers.Clear();
+        renderer.NextNodeId = 1;
+        renderer.FreeNodeIds.Clear();
+        renderer.FreeNodeBlocks.Clear();
+        renderer.NextHandlerId = 1;
+        Array.Clear(renderer.Rows, 0, renderer.Rows.Length);
+        Array.Clear(renderer.Defined, 0, renderer.Defined.Length);
+        renderer.FlushCount = 0;
+        renderer.BindingUsed = false;
+
+        // A fallback region of the last render is not live in the next (-1 marks a disposed region).
+        if (++renderer.Generation == -1)
+        {
+            renderer.Generation = 0;
+        }
+
+        var slots = FallbackSlots;
+        slots.Live = 0;
+        slots.LiveGeneration = -1;
+        slots.Pending.Clear();
+        slots.Batch.Clear();
+        Array.Clear(slots.Anchors, 0, slots.Anchors.Length);
+        Array.Clear(slots.Answers, 0, slots.Answers.Length);
+        slots.BatchCount = 0;
+        slots.RoundQueued = false;
+        slots.Queried = false;
+
+        Transfer.Incoming = null;
+        Transfer.Outgoing = null;
+        Transfer.Loaded = false;
+
+        // Server.Generation is kept: each render advances it, so a load of the last render never counts in the next.
+        Server.Active = false;
+        Server.PendingLoads = 0;
+        Server.Idle = null;
+
+        Mounted.Clear();
+        PendingError = null;
+        GlobalErrorHandler = null;
+        Schedule = Timers.Real;
+        Mounting = null;
+        Reran = null;
+        NextId = 0;
+        Router = null;
+        locals = null;
+    }
 
     internal T Local<T>(RenderLocal<T> key, Func<T> create)
         where T : class
