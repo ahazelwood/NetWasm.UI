@@ -227,35 +227,48 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
             return 0;
         }
 
-        var pa = PathOf(a, out var rootA);
-        var pb = PathOf(b, out var rootB);
-        if (rootA != rootB)
+        var pa = ChainOf(a);
+        var pb = ChainOf(b);
+        if (pa[0] != pb[0])
         {
             return 0;
         }
 
-        for (var k = 0; k < Math.Min(pa.Count, pb.Count); k++)
+        // Below the last shared ancestor the chains part at two siblings: one scan of their parent's children
+        // orders them.
+        var k = 1;
+        while (k < pa.Count && k < pb.Count && pa[k] == pb[k])
         {
-            if (pa[k] != pb[k])
+            k++;
+        }
+
+        if (k == pa.Count || k == pb.Count)
+        {
+            return k == pa.Count ? -1 : 1;   // an ancestor comes before what is inside it
+        }
+
+        foreach (var sibling in pa[k - 1].Children)
+        {
+            if (sibling == pa[k] || sibling == pb[k])
             {
-                return pa[k] < pb[k] ? -1 : 1;
+                return sibling == pa[k] ? -1 : 1;
             }
         }
 
-        return pa.Count < pb.Count ? -1 : 1;   // an ancestor comes before what is inside it
+        return 0;
     }
 
-    // The child indices from the root down to the node.
-    private static List<int> PathOf(FakeNode node, out FakeNode root)
+    // The nodes from the root down to the node.
+    private static List<FakeNode> ChainOf(FakeNode node)
     {
-        var path = new List<int>();
+        var chain = new List<FakeNode> { node };
         for (; node.Parent is { } parent; node = parent)
         {
-            path.Insert(0, parent.Children.IndexOf(node));
+            chain.Add(parent);
         }
 
-        root = node;
-        return path;
+        chain.Reverse();
+        return chain;
     }
 
     private bool ContentBetween(int startId, int endId)

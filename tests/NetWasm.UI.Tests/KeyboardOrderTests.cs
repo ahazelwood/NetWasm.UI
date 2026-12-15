@@ -1,5 +1,7 @@
 using NetWasm.UI.Primitives;
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
+using NetWasm.UI.Server;
 using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
@@ -97,6 +99,20 @@ public class KeyboardOrderTests
         });
 
         Assert.Throws<InvalidOperationException>(() => computed.Value);
+    }
+
+    [Fact]
+    public async Task DocumentOrder_is_refused_while_building_in_a_server_render_too()
+    {
+        // The server's host can't tell the order, and the call is still refused, as GetRect is.
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ServerRenderer.RenderAsync(() => new Host(() =>
+        {
+            var a = Div("a");
+            DocumentOrder([a.Id], new int[1]);
+            return a;
+        })).WaitAsync(TimeSpan.FromSeconds(30)));
+
+        Assert.Contains("DocumentOrder", error.Message);
     }
 
     // ---- Tabs ----
@@ -379,5 +395,69 @@ public class KeyboardOrderTests
         var second = r.FindAll("[role=option][data-highlighted]").Single().Text;
 
         Assert.Equal(["three", "one"], new[] { first, second });
+    }
+}
+
+/// <summary>How many host calls <see cref="Html.DocumentOrder"/> takes: one per item in order, n·log2(n) at most.</summary>
+public sealed class DocumentOrderCostTests : RendererTest
+{
+    private sealed class Lambda(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    private Element[] Mount(int count)
+    {
+        var items = new Element[count];
+        App.Mount(new Lambda(() =>
+        {
+            for (var i = 0; i < items.Length; i++)
+            {
+                items[i] = Div(i.ToString());
+            }
+
+            return Div([.. items]);
+        }), "#app");
+        return items;
+    }
+
+    [Fact]
+    public void Items_in_order_take_one_host_call_each()
+    {
+        var items = Mount(100);
+        var ids = items.Select(e => e.Id).ToArray();
+        var order = new int[ids.Length];
+        var reads = Dom.Reads;
+
+        DocumentOrder(ids, order);
+
+        Assert.Equal(Enumerable.Range(0, 100), order);
+        Assert.Equal(reads + 99, Dom.Reads);
+    }
+
+    [Fact]
+    public void Items_in_reverse_take_at_most_n_log_n_host_calls()
+    {
+        var items = Mount(128);
+        var ids = items.Select(e => e.Id).Reverse().ToArray();
+        var order = new int[ids.Length];
+        var reads = Dom.Reads;
+
+        DocumentOrder(ids, order);
+
+        Assert.Equal(Enumerable.Range(0, 128).Reverse(), order);
+        Assert.True(Dom.Reads - reads <= 128 * 7, $"{Dom.Reads - reads} host calls");
+    }
+
+    [Fact]
+    public void Shuffled_items_come_out_in_document_order()
+    {
+        var items = Mount(70);   // past the stack buffer
+        var shuffled = Enumerable.Range(0, 70).Select(i => i * 37 % 70).ToArray();
+        var order = new int[shuffled.Length];
+
+        DocumentOrder(shuffled.Select(i => items[i].Id).ToArray(), order);
+
+        Assert.Equal(Enumerable.Range(0, 70), order.Select(i => shuffled[i]));
     }
 }

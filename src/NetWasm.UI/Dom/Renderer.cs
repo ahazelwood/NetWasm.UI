@@ -507,38 +507,59 @@ public static class Renderer
     /// </summary>
     internal static void DocumentOrder(ReadOnlySpan<int> ids, Span<int> order)
     {
-        for (var i = 0; i < order.Length; i++)
-        {
-            order[i] = i;
-        }
-
-        if (host is not IDomOrderQueries queries)
-        {
-            return;
-        }
-
+        // Checked before the host, as for the other DOM reads, so a call while building fails on every host, the
+        // server's included, and not only in the browser.
         if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
         {
             throw new InvalidOperationException(
                 "DocumentOrder is not allowed while building a component or inside a Computed/Effect. Call it from an event handler.");
         }
 
+        for (var i = 0; i < order.Length; i++)
+        {
+            order[i] = i;
+        }
+
+        var count = order.Length;
+        if (host is not IDomOrderQueries queries || count < 2)
+        {
+            return;
+        }
+
         Flush();
 
-        // Insertion sort: the items of a group are almost always in order already, which takes one host call per
-        // item, and nodes the host can't compare (0) keep the order given. Here, not in JS, so only apps that sort
-        // carry the code.
-        for (var i = 1; i < order.Length; i++)
+        // Bottom-up merge sort: at most about n·log2(n) host calls, and n-1 when the items are in order already (the
+        // usual case), because each merge first checks whether its two runs are in order. Stable, so nodes the host
+        // can't compare (0) keep the order given. Here, not in JS, so only apps that sort carry the code.
+        Span<int> scratch = count <= 64 ? stackalloc int[count] : new int[count];
+        for (var width = 1; width < count; width *= 2)
         {
-            var current = order[i];
-            var j = i - 1;
-            while (j >= 0 && queries.ComparePosition(ids[order[j]], ids[current]) > 0)
+            for (var lo = 0; lo < count - width; lo += 2 * width)
             {
-                order[j + 1] = order[j];
-                j--;
-            }
+                var mid = lo + width;
+                var hi = Math.Min(mid + width, count);
+                if (queries.ComparePosition(ids[order[mid - 1]], ids[order[mid]]) <= 0)
+                {
+                    continue;
+                }
 
-            order[j + 1] = current;
+                order[lo..hi].CopyTo(scratch);
+                int a = 0, b = width, end = hi - lo, k = lo;
+                while (a < width && b < end)
+                {
+                    order[k++] = queries.ComparePosition(ids[scratch[a]], ids[scratch[b]]) <= 0 ? scratch[a++] : scratch[b++];
+                }
+
+                while (a < width)
+                {
+                    order[k++] = scratch[a++];
+                }
+
+                while (b < end)
+                {
+                    order[k++] = scratch[b++];
+                }
+            }
         }
     }
 
