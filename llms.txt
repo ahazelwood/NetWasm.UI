@@ -34,6 +34,7 @@ Key facts for code generation:
 - [Embedding](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/embedding.md): several apps on one page
 - [Server-side rendering](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/ssr.md): rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration (preview)
 - [Server Functions](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/server-functions.md): typed reads from a shared interface, called directly in server renders and over HTTP in the browser, with `NwUi.ServerFunctions` (preview)
+- [Shared queries](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/data.md): reads shared by several components, loaded once per server render and transferred to hydration, with `NwUi.Data` (preview)
 - [Publishing and size](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/deployment.md): release builds, hosting, ASP.NET Core, prerendering, keeping the Wasm small
 - [Security](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/security.md): Content Security Policy, Trusted Types, XSS
 - [AI coding assistants](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/ai-assistants.md): `AGENTS.md`, the agent skill, Context7, `llms.txt`

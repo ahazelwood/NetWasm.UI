@@ -207,6 +207,7 @@ internal sealed class RenderState
         Transfer.Incoming = null;
         Transfer.Outgoing = null;
         Transfer.Loaded = false;
+        Transfer.Mounted = false;
 
         // Each use of the state advances the generation, so a load of the last render never counts in the next.
         Server.Active = false;

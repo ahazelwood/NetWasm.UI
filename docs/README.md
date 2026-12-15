@@ -20,6 +20,7 @@
 | [Embedding](embedding.md) | Several apps on one page, `createDomHost` options |
 | [Server-side rendering](ssr.md) | Rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration, transferred data (preview) |
 | [Server Functions](server-functions.md) | `NwUi.ServerFunctions` (preview): typed reads called directly in server renders and over HTTP in the browser |
+| [Shared queries](data.md) | `NwUi.Data` (preview): reads shared by several components, transferred from a server render to hydration |
 | [Publishing and size](deployment.md) | Release builds, what to deploy, hosting, caching, keeping the Wasm small |
 | [Security](security.md) | Content Security Policy, Trusted Types, XSS |
 | [Compatibility and versioning](compatibility.md) | Supported SDKs and browsers, the 0.x versioning policy |

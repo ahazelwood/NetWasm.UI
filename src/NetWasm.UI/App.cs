@@ -42,6 +42,9 @@ public static class App
                 ErrorHandling.Report(ex, null);
             }
         });
+
+        // The end of initial hydration: data the server sent for queries nobody read is dropped.
+        TransferState.EndInitialMount();
     }
 
     /// <summary>
@@ -69,6 +72,9 @@ public static class App
                 ErrorHandling.Report(ex, null);
             }
         });
+
+        // The end of initial hydration: data the server sent for queries nobody read is dropped.
+        TransferState.EndInitialMount();
     }
 
     internal readonly struct MountedRoot

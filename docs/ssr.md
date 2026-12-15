@@ -180,6 +180,10 @@ source-generated context, or something smaller.
 Resources without a key load on the server too, and their values are rendered, but the client
 loads them again.
 
+When several components read the same data, use a [shared query](data.md) (`NwUi.Data`)
+instead: one load per key on the server, one transferred value, and the browser's readers share
+it during hydration.
+
 ## What runs on the server
 
 - Components, templates, signals, effects, `Resource`, `Suspense`, the router and services run as

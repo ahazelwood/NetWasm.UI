@@ -8,6 +8,28 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Shared queries (preview, #198, part of #191): reads that several components share, loaded once
+  per server render and transferred to hydration. See [Shared queries](docs/data.md) and
+  [design 0005](designs/0005-queries-and-hydration.md).
+  - `NwUi.Data`: `Query.Create(request)` returns a `Query<T>` (`Value`, `Latest`, `State`,
+    `Loading`, `Error`, `Refetch()`) that shares one load per `QueryKey` among its readers and
+    disposes with the calling component. A result is transferred only with a `QueryTransfer<T>`
+    (a version and a codec); the browser takes it during hydration instead of loading again, and a
+    value with another version loads again and reports through `QueryClient.OnDiagnostic`.
+    `builder.AddQueries()` registers the browser app's client; server renders need no
+    registration (one client per render).
+  - When a Server Functions contract project references `NwUi.Data`, the generator adds
+    `{Contract}Queries` helpers: `Api.GetForecastQuery()` keys the read with the operation's ID and
+    arguments and transfers it under the operation's signature when the operation allows it.
+  - NwUi: `HydrationData` (record and take transferred values), `LoadTracker` (count a library's
+    loads as pending loads of the render and of `Suspense`) and `Scheduler.Untracked(…)` for data
+    libraries; `TestRenderer.Hydrate(root, state)` (NwUi.Testing) builds a root from a server
+    render's state.
+  - `SsrBench weather --variant queries` and `WasmBench queries`: `NwUi.Data` adds 4,739 bytes
+    Brotli of `.wasm` to the Server Functions Weather client (the measured variant is 11,311 smaller,
+    because it no longer uses the template's own JSON helpers); reading `Value` allocates nothing.
+    See [Shared queries variant](docs/benchmarks.md#shared-queries-variant).
+
 - Server Functions (preview, #197, part of #191): typed reads that server renders call directly and
   the browser calls over HTTP, generated from a shared interface. See
   [Server Functions](docs/server-functions.md) and [design 0004](designs/0004-server-functions.md).
@@ -188,6 +210,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   docs/routing.md.
 
 ### Changed
+
+- Pages that `MapNetWasmUI` renders are sent with `Cache-Control: private, no-cache` (was
+  `no-cache`): they can carry per-user query results, so shared caches must not store them (#198).
 
 - **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
   that (a static cache filled during a render, a non-thread-safe singleton a component uses) must

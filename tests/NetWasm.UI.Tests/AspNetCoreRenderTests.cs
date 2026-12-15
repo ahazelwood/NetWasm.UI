@@ -519,6 +519,22 @@ public class AspNetCoreRenderTests
     }
 
     [Fact]
+    public async Task Rendered_pages_may_carry_per_user_data_so_shared_caches_must_not_store_them()
+    {
+        var users = new Users();
+        users.Add("ada").Release();
+        var (app, client) = await StartAsync(users);
+        await using var _ = app;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Add("x-user", "ada");
+        using var response = await client.SendAsync(request).WaitAsync(Guard);
+
+        Assert.True(response.Headers.CacheControl!.Private);
+        Assert.True(response.Headers.CacheControl.NoCache);
+    }
+
+    [Fact]
     public async Task MapNetWasmUI_of_a_root_type_requires_AddNetWasmUI()
     {
         var builder = WebApplication.CreateBuilder();

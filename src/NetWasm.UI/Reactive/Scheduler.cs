@@ -175,6 +175,13 @@ public static class Scheduler
     // Allocation-free form of Batch for hot paths (every signal write).
     internal static void BeginBatch() => depth++;
 
+    /// <summary>
+    /// Runs <paramref name="action"/> without dependency tracking: signals it reads do not make the running
+    /// <see cref="Effect"/> or <see cref="Computed{T}"/> run again. For libraries that call user code (a fetcher) from an
+    /// effect.
+    /// </summary>
+    public static void Untracked(Action action) => Tracker.Untracked(action);
+
     internal static void EndBatch()
     {
         depth--;

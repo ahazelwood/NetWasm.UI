@@ -18,6 +18,10 @@ public sealed class RenderLocal<T>
     private readonly Func<T> create;
 #if !NWUI_ISOLATED
     private T? value;
+
+    // The server render the value was made for (0: outside one). A Wasm server renders serially in one instance, so a
+    // value is renewed per render instead of carrying one request's state into the next.
+    private int render;
 #endif
 
     /// <summary>Creates a render-local value that <paramref name="create"/> makes on first use.</summary>
@@ -28,6 +32,15 @@ public sealed class RenderLocal<T>
 #if NWUI_ISOLATED
         RenderState.Current.Local(this, create);
 #else
-        value ??= create() ?? throw new InvalidOperationException("A RenderLocal factory returned null.");
+        value is { } current && render == ServerRendering.Render ? current : Create();
+#endif
+
+#if !NWUI_ISOLATED
+    private T Create()
+    {
+        var created = create() ?? throw new InvalidOperationException("A RenderLocal factory returned null.");
+        render = ServerRendering.Render;
+        return value = created;
+    }
 #endif
 }
