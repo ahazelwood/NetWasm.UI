@@ -146,7 +146,7 @@ public class QueryTests
         Query<string>? query = null;
         using var r = Render(() =>
         {
-            query = Query.Create<string>(() => id.Value is { } v ? Request(loads, v) : null);
+            query = Query.Create(() => id.Value is { } v ? Request(loads, v) : default);
             return P(Text(() => query.State + ":" + query.Latest));
         }, client);
 

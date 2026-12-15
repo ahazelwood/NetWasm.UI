@@ -11,7 +11,8 @@ namespace NetWasm.UI.Data;
 /// var forecast = Query.Create(() => new QueryRequest&lt;Forecast[]&gt;(
 ///     QueryKey.Create("weather.forecast.v1").With(city.Value), ct => api.GetForecastAsync(city.Value, ct), api));
 /// </code>
-/// With NwUi.ServerFunctions the contract generates helpers: <c>api.GetForecastQuery(() =&gt; city.Value)</c>.
+/// With NwUi.ServerFunctions the contract generates helpers: <c>api.GetForecastQuery(city)</c> and, to follow signals,
+/// <c>Query.Create(() =&gt; api.GetForecastRequest(city.Value))</c>.
 /// </summary>
 /// <remarks>
 /// The <see cref="QueryClient"/> comes from the app's services (<c>builder.AddQueries()</c> in the browser). A server
@@ -22,16 +23,25 @@ public static class Query
     private static readonly RenderLocal<QueryClient> RenderClient = new(static () => new QueryClient());
 
     /// <summary>Reads <paramref name="request"/>. Created while a component builds, the reader is disposed with it.</summary>
+    /// <exception cref="ArgumentException"><paramref name="request"/> is <c>default</c>.</exception>
     /// <exception cref="InvalidOperationException">No <see cref="QueryClient"/> (call <c>builder.AddQueries()</c>).</exception>
-    public static Query<T> Create<T>(QueryRequest<T> request) => new(Client(), request);
+    public static Query<T> Create<T>(QueryRequest<T> request)
+    {
+        if (!request.Key.IsValid)
+        {
+            throw new ArgumentException("The query request is empty (default).", nameof(request));
+        }
+
+        return new(Client(), request);
+    }
 
     /// <summary>
     /// Reads the request <paramref name="request"/> returns, again whenever the signals it reads change (only when the
-    /// key or source changes does the reader switch entries). While it returns <c>null</c> nothing is read and the state
+    /// key or source changes does the reader switch entries). While it returns <c>default</c> nothing is read and the state
     /// is <see cref="ResourceState.Unresolved"/>. Created while a component builds, the reader is disposed with it.
     /// </summary>
     /// <exception cref="InvalidOperationException">No <see cref="QueryClient"/> (call <c>builder.AddQueries()</c>).</exception>
-    public static Query<T> Create<T>(Func<QueryRequest<T>?> request)
+    public static Query<T> Create<T>(Func<QueryRequest<T>> request)
     {
         if (request is null)
         {
@@ -70,7 +80,7 @@ public sealed class Query<T> : IReadOnlySignal<T?>, IDisposable
     private readonly QueryClient client;
     private readonly Signal<int> version = new(0);
     private readonly Effect? effect;
-    private QueryRequest<T>? next;
+    private QueryRequest<T> next;
     private bool disposed;
 
     internal readonly LoadTracker Tracker;
@@ -86,7 +96,7 @@ public sealed class Query<T> : IReadOnlySignal<T?>, IDisposable
         Switch(request);
     }
 
-    internal Query(QueryClient client, Func<QueryRequest<T>?> request)
+    internal Query(QueryClient client, Func<QueryRequest<T>> request)
     {
         this.client = client;
         Tracker = LoadTracker.ForComponent(this);
@@ -208,17 +218,17 @@ public sealed class Query<T> : IReadOnlySignal<T?>, IDisposable
     private void Apply()
     {
         var request = next;
-        next = null;
+        next = default;
         if (!disposed)
         {
             Switch(request);
         }
     }
 
-    private void Switch(QueryRequest<T>? request)
+    private void Switch(QueryRequest<T> r)
     {
         var entry = Entry;
-        if (request is { } r)
+        if (r.Key.IsValid)
         {
             if (entry is not null && entry.Matches(r.Key, r.Source))
             {

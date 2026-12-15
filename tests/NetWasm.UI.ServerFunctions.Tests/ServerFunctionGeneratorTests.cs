@@ -240,12 +240,36 @@ public sealed class ServerFunctionGeneratorTests
         Assert.Contains("/API/Items/{id}", diagnostics[1].GetMessage());
     }
 
-    private static (string Generated, IReadOnlyList<Diagnostic> Diagnostics) Run(string source)
+    [Fact]
+    public void Query_helpers_are_generated_only_when_the_project_references_NwUi_Data()
+    {
+        Assert.DoesNotContain("ItemsApiQueries", Run(ValidContract).Generated);
+
+        var (generated, diagnostics) = Run(ValidContract + """
+            public static class Pages
+            {
+                public static object Read(IItemsApi api, System.Func<string> filter) =>
+                    (NetWasm.UI.Data.Query.Create(() => api.ListRequest(filter(), 10, null)), api.ListQuery("a", 1, false), api.GetQuery(7, null), api.GetRequest(7, "x"));
+            }
+            """, data: true);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("public static class ItemsApiQueries", generated);
+        Assert.Contains("__ListAsyncKey.With(filter).With(take).With(archived)", generated);
+        Assert.Contains("ItemsApiOperations.ListAsync.Signature", generated);
+        Assert.DoesNotContain("__GetAsyncTransfer", generated);
+    }
+
+    private static (string Generated, IReadOnlyList<Diagnostic> Diagnostics) Run(string source, bool data = false)
     {
         var refs = new List<MetadataReference>();
+        var dataPath = typeof(NetWasm.UI.Data.Query).Assembly.Location;
         foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
         {
-            refs.Add(MetadataReference.CreateFromFile(path));
+            if (data || !string.Equals(path, dataPath, StringComparison.OrdinalIgnoreCase))
+            {
+                refs.Add(MetadataReference.CreateFromFile(path));
+            }
         }
 
         refs.Add(MetadataReference.CreateFromFile(typeof(Component).Assembly.Location));

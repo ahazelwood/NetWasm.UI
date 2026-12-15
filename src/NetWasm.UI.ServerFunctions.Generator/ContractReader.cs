@@ -81,6 +81,10 @@ internal sealed class ContractModel
     public List<Problem> Problems = new();
 
     public string OperationsMetadataName => Namespace is null ? OperationsName : Namespace + "." + OperationsName;
+
+    public string QueriesName => OperationsName.Substring(0, OperationsName.Length - "Operations".Length) + "Queries";
+
+    public string QueriesMetadataName => Namespace is null ? QueriesName : Namespace + "." + QueriesName;
 }
 
 internal static class ContractReader

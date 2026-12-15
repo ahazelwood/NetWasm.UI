@@ -41,7 +41,7 @@ override NetWasm.UI.Data.QueryKey.Equals(object? obj) -> bool
 override NetWasm.UI.Data.QueryKey.GetHashCode() -> int
 override NetWasm.UI.Data.QueryKey.ToString() -> string!
 static NetWasm.UI.Data.Query.Create<T>(NetWasm.UI.Data.QueryRequest<T> request) -> NetWasm.UI.Data.Query<T>!
-static NetWasm.UI.Data.Query.Create<T>(System.Func<NetWasm.UI.Data.QueryRequest<T>?>! request) -> NetWasm.UI.Data.Query<T>!
+static NetWasm.UI.Data.Query.Create<T>(System.Func<NetWasm.UI.Data.QueryRequest<T>>! request) -> NetWasm.UI.Data.Query<T>!
 static NetWasm.UI.Data.QueryAppBuilderExtensions.AddQueries(this NetWasm.UI.NetWasmAppBuilder! builder) -> NetWasm.UI.NetWasmAppBuilder!
 static NetWasm.UI.Data.QueryKey.Create(string! operation) -> NetWasm.UI.Data.QueryKey
 static NetWasm.UI.Data.QueryKey.operator !=(NetWasm.UI.Data.QueryKey left, NetWasm.UI.Data.QueryKey right) -> bool
