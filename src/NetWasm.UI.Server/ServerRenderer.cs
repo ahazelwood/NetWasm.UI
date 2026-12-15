@@ -22,7 +22,10 @@ namespace NetWasm.UI.Server;
 /// it instead of loading it again.
 /// </para>
 /// <para>
-/// NetWasm.UI's renderer is global (one app per Wasm instance), so renders in one process run one at a time. A
+/// In a NetWasm server, NetWasm.UI's renderer is global (one app per Wasm instance); on .NET each render has its own
+/// runtime state (renderer, scheduler, router, ids), and signals belong to the render they are used in (see
+/// docs/ssr.md, "State ownership"). Calls to <see cref="RenderAsync"/> in one process run one at a time (ASP.NET
+/// Core's <c>MapNetWasmUI</c> runs renders concurrently, behind a per-app limit; see <c>AddNetWasmUI</c>). A
 /// render that waits longer than <see cref="ServerRenderOptions.QueueTimeout"/> for its turn is skipped
 /// (<see cref="ServerRenderResult.Rendered"/> is false), and the browser renders that page.
 /// </para>
@@ -63,9 +66,7 @@ public static class ServerRenderer
             // A wasi component runs on one thread; continuations come back on it.
             return await RenderCore(root, options, cancellationToken);
 #else
-            // Resource continuations must not run in parallel with each other (the renderer is single-threaded), so
-            // the render runs on a context that runs its continuations one at a time.
-            return await SerialContext.Run(() => RenderCore(root, options, cancellationToken)).ConfigureAwait(false);
+            return await RenderIsolatedAsync(root, options, cancellationToken).ConfigureAwait(false);
 #endif
         }
         finally
@@ -74,10 +75,51 @@ public static class ServerRenderer
         }
     }
 
+#if !NETWASM
+    /// <summary>
+    /// One render with its own <see cref="RenderState"/>, without the gate (tests run two of these interleaved): returns
+    /// its result as soon as it is ready (see <see cref="StartIsolated"/>).
+    /// </summary>
+    internal static Task<ServerRenderResult> RenderIsolatedAsync(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
+    {
+        var run = StartIsolated(root, options, cancellationToken);
+        _ = run.Completion.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return run.Result;
+    }
+
+    /// <summary>
+    /// Starts one render with its own <see cref="RenderState"/>. Its continuations run one at a time on a
+    /// <see cref="SerialContext"/>, which binds the state while they run. <see cref="SerialRun{T}.Completion"/> completes
+    /// once the loads it started have finished too (after a timeout, a cancellation or an error, those that ignore
+    /// cancellation run on): then no code of the render can run, and the state goes back for the next render, cleared.
+    /// NwUi.AspNetCore holds the request (its services) and the render's permit until then.
+    /// </summary>
+    internal static SerialRun<ServerRenderResult> StartIsolated(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
+    {
+        var state = RenderState.Rent();
+        var run = SerialContext.Start(state, () => RenderCore(root, options, cancellationToken));
+        return new SerialRun<ServerRenderResult>(run.Result, ReturnWhenDone(state, run.Completion));
+    }
+
+    private static async Task ReturnWhenDone(RenderState state, Task completion)
+    {
+        // A render whose context failed is not reused.
+        await completion.ConfigureAwait(false);
+        RenderState.Return(state);
+    }
+
+    /// <summary>A render on <paramref name="state"/>, which the caller owns; returns once it is done (see <see cref="StartIsolated"/>).</summary>
+    internal static Task<ServerRenderResult> RenderOnAsync(RenderState state, Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default) =>
+        SerialContext.Run(state, () => RenderCore(root, options, cancellationToken));
+#endif
+
     private static async Task<ServerRenderResult> RenderCore(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken)
     {
         var host = new HtmlDomHost();
+#if NETWASM
+        // One app per Wasm instance: the render uses (and resets) the global state.
         ResetGlobals();
+#endif
         try
         {
             Timers.Schedule = static (_, _) => { };
@@ -134,10 +176,13 @@ public static class ServerRenderer
             }
             catch
             {
-                // The render's result (or its exception) is what counts; the next render starts from a reset.
+                // The render's result (or its exception) is what counts; the next render starts from a reset (in
+                // .NET, from a new RenderState).
             }
 
+#if NETWASM
             ResetGlobals();
+#endif
         }
     }
 
@@ -167,6 +212,7 @@ public static class ServerRenderer
         return sb.ToString();
     }
 
+#if NETWASM
     private static void ResetGlobals()
     {
         Router.Reset();
@@ -177,6 +223,7 @@ public static class ServerRenderer
         TransferState.Reset();
         ServerRendering.Reset();
     }
+#endif
 
     /// <summary>
     /// Puts a render into a page: the element with the id of <paramref name="selector"/> (<c>#app</c>) gets

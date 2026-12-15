@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NetWasm.UI;
 using NetWasm.UI.Browser;
+using NetWasm.UI.Data;
 using Ssr.App;
 
 namespace Ssr.Client;
@@ -18,8 +19,10 @@ public static partial class Program
     [JSExport("start")]
     public static void Start(string origin)
     {
+        // One QueryClient for the app: readers of a query share one load, and the first mount takes the server's results.
         var services = new Services()
-            .Add<IQuoteSource>(new HttpQuoteSource(new HttpClient { BaseAddress = new Uri(origin + "/") }));
+            .Add<IQuoteSource>(new HttpQuoteSource(new HttpClient { BaseAddress = new Uri(origin + "/") }))
+            .Add(new QueryClient());
         BrowserApp.Start(new AppRoot(), services, "#app");
     }
 
@@ -29,6 +32,13 @@ public static partial class Program
         public async Task<string[]> GetQuotesAsync(CancellationToken ct)
         {
             using var response = await http.GetAsync("api/quotes", ct);
+            response.EnsureSuccessStatusCode();
+            return QuoteStore.Deserialize(await response.Content.ReadAsStringAsync(ct));
+        }
+
+        public async Task<string[]> SearchAsync(string term, CancellationToken ct)
+        {
+            using var response = await http.GetAsync("api/quotes/search?term=" + Uri.EscapeDataString(term), ct);
             response.EnsureSuccessStatusCode();
             return QuoteStore.Deserialize(await response.Content.ReadAsStringAsync(ct));
         }

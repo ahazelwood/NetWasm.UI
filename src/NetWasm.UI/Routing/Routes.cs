@@ -35,7 +35,7 @@ public sealed class Route
         Meta = meta;
         if (children is not null)
         {
-            Children = () => children;
+            childTable = () => children;
             Adopt(children);
         }
 
@@ -73,14 +73,51 @@ public sealed class Route
     /// <summary>The name given to the constructor, or null.</summary>
     public string? Name { get; }
 
-    /// <summary>The declared nested routes, or null.</summary>
-    internal Func<IReadOnlyList<Route>>? Children { get; }
+    private readonly Func<IReadOnlyList<Route>>? childTable;
+
+    /// <summary>
+    /// The routes declared under this one with <c>children</c>, or null. A custom <see cref="RouteOutlet"/> in this
+    /// route's page can return them from <see cref="RouteOutlet.GetRoutes"/>, as <c>Routes()</c> does:
+    /// <c>Outer?.ShownRoute?.Children</c>.
+    /// </summary>
+    public IReadOnlyList<Route>? Children => childTable?.Invoke();
 
     /// <summary>The route this one is nested under, once known: from <c>children</c>, or when a layout's own Routes first shows it.</summary>
-    internal Route? Parent { get; set; }
+    internal Route? Parent { get; private set; }
 
-    /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
+    // True once Parent comes from a children: list rather than from a layout's Routes. A flag rather than a search of
+    // the earlier parent's children: Adopt checks every child, and a search would scan that list once per child.
+    private bool parentDeclared;
+
+    /// <summary>
+    /// Makes this route the declared parent of <paramref name="routes"/>. A route declared under a parent with the
+    /// same pattern takes the newer one: that's the same parent built again (a page that rebuilds its table around
+    /// a shared children array). Under a parent with another pattern it throws: <see cref="Router.PathFor"/> could
+    /// give only one of its paths.
+    /// </summary>
     internal void Adopt(IReadOnlyList<Route> routes)
+    {
+        for (var i = 0; i < routes.Count; i++)
+        {
+            var child = routes[i];
+            if (child.parentDeclared && child.Parent is { } earlier && earlier != this && earlier.Pattern.Pattern != Pattern.Pattern)
+            {
+                throw new ArgumentException(
+                    $"The route '{child.Pattern.Pattern}' is already declared under '{earlier.Pattern.Pattern}', so it can't also be " +
+                    $"declared under '{Pattern.Pattern}'. A route has one parent: create a separate Route for each place.",
+                    "children");
+            }
+
+            child.Parent = this;
+            child.parentDeclared = true;
+        }
+    }
+
+    /// <summary>
+    /// Links routes shown in this route's page by a layout's own Routes to this route, unless they already have a
+    /// parent (declared, or learned first).
+    /// </summary>
+    internal void Learn(IReadOnlyList<Route> routes)
     {
         for (var i = 0; i < routes.Count; i++)
         {
@@ -92,41 +129,25 @@ public sealed class Route
 /// <summary>Named routes, for <see cref="Router.PathFor"/>. Reached only by apps that name a route.</summary>
 internal static class RouteNames
 {
-    // A list, not a Dictionary: apps have few names, and a Dictionary<string, Route> costs kilobytes of Wasm.
-    private static List<Route>? named;
+    // Pages build their route tables, so the names belong to the render that built them: a server keeps one set
+    // per render (see RenderState), and the browser one for the app.
+#if NWUI_ISOLATED
+    private static Dictionary<string, Route>? Named
+    {
+        get => RenderState.Current.RouteNames;
+        set => RenderState.Current.RouteNames = value;
+    }
+#else
+    private static Dictionary<string, Route>? Named;
+#endif
 
     public static void Add(string name, Route route)
     {
-        if (named is null)
-        {
-            named = new List<Route>();
-            RouteOutlet.LearnParents = (parent, table) => parent.Adopt(table);
-        }
-
-        for (var i = 0; i < named.Count; i++)
-        {
-            if (named[i].Name == name)
-            {
-                named[i] = route;
-                return;
-            }
-        }
-
-        named.Add(route);
+        RouteOutlet.LearnParents ??= (parent, table) => parent.Learn(table);
+        (Named ??= new Dictionary<string, Route>())[name] = route;
     }
 
-    public static Route? Find(string name)
-    {
-        for (var i = 0; named is not null && i < named.Count; i++)
-        {
-            if (named[i].Name == name)
-            {
-                return named[i];
-            }
-        }
-
-        return null;
-    }
+    public static Route? Find(string name) => Named is { } named && named.TryGetValue(name, out var route) ? route : null;
 }
 
 /// <summary>
@@ -144,7 +165,7 @@ internal static class RouteNames
 public sealed class Routes : RouteOutlet
 {
     private IReadOnlyList<Route>? routes;
-    private Func<IReadOnlyList<Route>>? children;
+    private Route? parent;
     private readonly Func<Node>? notFound;
 
     public Routes(IReadOnlyList<Route> routes, Func<Node>? notFound = null)
@@ -160,14 +181,16 @@ public sealed class Routes : RouteOutlet
     internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);
 
     /// <inheritdoc/>
-    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? children!();
+    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? parent!.Children!;
 
-    internal override void Attached()
+    /// <inheritdoc/>
+    protected internal override void Attached()
     {
         if (routes is null)
         {
-            children = Outer?.ShownRoute?.Children
-                ?? throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
+            parent = Outer?.ShownRoute is { Children: not null } shown
+                ? shown
+                : throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
         }
     }
 

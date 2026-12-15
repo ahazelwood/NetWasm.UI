@@ -49,7 +49,15 @@ public class Effect : Computation
     /// slot fallback content sets it to learn which slots' content may have changed. A delegate, so apps without it
     /// don't compile that code.
     /// </summary>
+#if NWUI_ISOLATED
+    internal static Action<Scope?>? Reran
+    {
+        get => RenderState.Current.Reran;
+        set => RenderState.Current.Reran = value;
+    }
+#else
     internal static Action<Scope?>? Reran;
+#endif
 
     internal void AddCleanup(Action cleanup) => (cleanups ??= new List<Action>()).Add(cleanup);
 

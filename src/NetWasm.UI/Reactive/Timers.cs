@@ -6,13 +6,21 @@ namespace NetWasm.UI.Reactive;
 /// <summary>The clock behind <c>Html.After</c> and <c>Html.SetInterval</c>.</summary>
 internal static class Timers
 {
-    private static readonly Action<int, Action> Real = static (milliseconds, callback) => _ = Wait(milliseconds, callback);
+    internal static readonly Action<int, Action> Real = static (milliseconds, callback) => _ = Wait(milliseconds, callback);
 
     /// <summary>
     /// Calls the callback once, about the given number of milliseconds later, from the event loop (never during
     /// the call). <c>Task.Delay</c> runs on the browser's <c>setTimeout</c>; tests swap in a fake clock.
     /// </summary>
+#if NWUI_ISOLATED
+    internal static Action<int, Action> Schedule
+    {
+        get => RenderState.Current.Schedule;
+        set => RenderState.Current.Schedule = value;
+    }
+#else
     internal static Action<int, Action> Schedule = Real;
+#endif
 
     internal static void Reset() => Schedule = Real;
 

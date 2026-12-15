@@ -1,10 +1,9 @@
-using System.Reflection;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
 
-/// <summary>Route names in an app that names no route, and a null value passed to PathFor.</summary>
+/// <summary>Route names in an app that names no route, in separate server renders, and a null value passed to PathFor.</summary>
 public class RouterNamesEdgeTests : RendererTest
 {
     private readonly Router router;
@@ -23,12 +22,11 @@ public class RouterNamesEdgeTests : RendererTest
     [Fact]
     public void An_app_that_names_no_route_has_none_to_find()
     {
-        // The list of names lives for the whole process, and other tests have named routes already: empty it for
-        // this test, as it is in an app that never names one, and put it back afterwards.
-        var field = typeof(Router).Assembly.GetType("NetWasm.UI.Routing.RouteNames")!
-            .GetField("named", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var saved = field.GetValue(null);
-        field.SetValue(null, null);
+        // Outside a server render the names live as long as the standalone state, and other tests have named routes
+        // already: empty them for this test, as in an app that never names one, and put them back afterwards.
+        var state = RenderState.Current;
+        var saved = state.RouteNames;
+        state.RouteNames = null;
         try
         {
             App.Mount(new Lambda(() => Div(Routes(Route("/", () => H1("Home"))))), "#app");
@@ -39,7 +37,38 @@ public class RouterNamesEdgeTests : RendererTest
         }
         finally
         {
-            field.SetValue(null, saved);
+            state.RouteNames = saved;
+        }
+    }
+
+    [Fact]
+    public void Each_server_render_keeps_its_own_route_names()
+    {
+        // Concurrent server renders build their own tables: a name from one must not reach another's PathFor.
+        Route? inA = null, inB = null, foundInA = null;
+        var a = new RenderState();
+        var b = new RenderState();
+
+        InRender(a, () => inA = Route("/a/{id}", p => H1("A"), name: "per-render"));
+        InRender(b, () => inB = Route("/b/{id}", p => H1("B"), name: "per-render"));
+        InRender(a, () => foundInA = RouteNames.Find("per-render"));
+
+        Assert.Same(inA, foundInA);
+        InRender(b, () => Assert.Same(inB, RouteNames.Find("per-render")));
+        InRender(new RenderState(), () => Assert.Null(RouteNames.Find("per-render")));
+        Assert.NotSame(inA, RouteNames.Find("per-render"));
+    }
+
+    private static void InRender(RenderState state, Action action)
+    {
+        var previous = RenderState.Enter(state);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            RenderState.Exit(previous);
         }
     }
 

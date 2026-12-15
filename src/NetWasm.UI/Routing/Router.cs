@@ -36,7 +36,15 @@ public sealed class Router
     public string BasePath { get; }
 
     /// <summary>The router installed for this app, or null before <see cref="Install"/>.</summary>
+#if NWUI_ISOLATED
+    public static Router? Current
+    {
+        get => RenderState.Current.Router;
+        private set => RenderState.Current.Router = value;
+    }
+#else
     public static Router? Current { get; private set; }
+#endif
 
     /// <summary>Installs a router on top of <paramref name="history"/> and makes it <see cref="Current"/>.</summary>
     /// <param name="history">The history to read and drive.</param>
@@ -354,7 +362,7 @@ public sealed class Router
                 inners = inners.Next;
             }
 
-            AddMatches(inners, children(), rest, list);
+            AddMatches(inners, children, rest, list);
             return;
         }
 
@@ -474,11 +482,21 @@ public sealed class Router
                 "Declare it with children: on its parent route so PathFor knows its full path from the start.");
         }
 
+        // Built once, so each parameter of each pattern in the chain is found without scanning the values.
+        var byName = new Dictionary<string, int>(values.Length);
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (values[v].Name is { } valueName)
+            {
+                byName.TryAdd(valueName, v);
+            }
+        }
+
         var sb = new System.Text.StringBuilder();
         var used = new bool[values.Length];
         for (var i = chain.Count - 1; i >= 0; i--)
         {
-            chain[i].Pattern.AppendPath(sb, values, used, name);
+            chain[i].Pattern.AppendPath(sb, values, byName, used, name);
         }
 
         for (var v = 0; v < values.Length; v++)

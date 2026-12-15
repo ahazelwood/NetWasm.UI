@@ -6,7 +6,7 @@
   "name": "NetWasm.UI app",
   "description": "A browser app built with NetWasm.UI: router, a C# component, a .nwui page and CSS.",
   "shortName": "netwasm-ui",
-  "sourceName": "NetWasmApp",
+  "sourceName": "NwUiApp",
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "project" },
   "symbols": {
@@ -17,7 +17,7 @@
       "defaultValue": "false"
     }
   },
-  "primaryOutputs": [ { "path": "NetWasmApp.csproj" } ],
+  "primaryOutputs": [ { "path": "NwUiApp.csproj" } ],
   "postActions": [
     {
       "condition": "(!skipRestore)",

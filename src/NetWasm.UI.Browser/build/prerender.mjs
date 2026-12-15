@@ -432,6 +432,7 @@ function createPrerenderHost({ path, base }) {
     historyGo() {},
     setUnloadWarning() {},
     basePath: () => base,
+    baseUri: () => "http://localhost" + base + "/",
     devState: () => "",
     devConnect() { return { dispose() {} }; },
     devPut() {},
