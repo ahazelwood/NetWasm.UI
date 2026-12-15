@@ -144,4 +144,5 @@ Measured in Wasm (`wasmtime run WasmBench.wasm queries`; see
 
 The hosted `--ssr` Weather template with `GetForecastQuery()` publishes a smaller `.wasm`
 than the same page with a hand-written keyed `Resource`. Apps that don't reference
-`NwUi.Data` are unchanged.
+`NwUi.Data` are unchanged. `dotnet new netwasm-ui-hosted --fullstack` creates that app; see
+[Fullstack template](benchmarks.md#fullstack-template) for its size, requests and throughput.

@@ -11,6 +11,11 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NwUi" Version="0.21.0" />
+<!--#if (fullstack) -->
+    <!-- The API contract (IWeatherApi) and the page's query helper (GetForecastQuery) are generated from these. -->
+    <PackageReference Include="NwUi.ServerFunctions" Version="0.21.0" />
+    <PackageReference Include="NwUi.Data" Version="0.21.0" />
+<!--#endif -->
   </ItemGroup>
 <!--#else -->
   <!-- Types shared by NwUiApp.Server (net11.0) and NwUiApp.Client (net10.0-netwasm). Plain C# with no UI can target

@@ -1,6 +1,6 @@
 # 0001: Fullstack architecture
 
-**Status: Proposed** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
+**Status: Implemented in #193–#199** ([Start from the template](../docs/ssr.md#start-from-the-template)) | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
 
 ## A Weather page as the test
 

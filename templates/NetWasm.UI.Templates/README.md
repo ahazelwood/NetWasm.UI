@@ -30,6 +30,12 @@ This template needs the .NET 11 SDK. It creates three projects:
 
 Options:
 
+- `--fullstack` (preview, implies `--ssr`): the weather page reads a Server Functions contract
+  (`IWeatherApi` in `MyApp.Shared`) through a shared query. The server implements it
+  (`WeatherStore`) and maps its endpoint with `MapServerFunctions()`; the client gets a generated
+  HTTP client from `AddServerClient<IWeatherApi>()`. A server render sends the data with the page,
+  so hydration makes no API request. Not available with `--server netwasm`. See
+  [server-side rendering](https://github.com/matengo/NetWasm.UI/blob/main/docs/ssr.md#start-from-the-template).
 - `--ssr` (preview): the server renders every page per request, with its data, and the client
   hydrates it. The pages and `AppRoot` move to `MyApp.Shared`, which both sides reference. Without
   it, the client prerenders its routes at publish time.

@@ -23,7 +23,26 @@ habits do not apply.
   injected) and resolve it with `@inject` or `Inject<T>()`, not with static fields.
 - Packages are `NwUi.*`; namespaces are `NetWasm.UI.*`.
 
-<!--#if (ssr) -->
+<!--#if (fullstack) -->
+## Fullstack: server rendering, Server Functions and queries
+
+- The pages, `AppRoot`, the DTOs and the API contract live in `NwUiApp.Shared`. The server renders
+  every page per request (`MapNetWasmUI<AppRoot>()`), and the client hydrates it: both must render
+  the same markup.
+- The API is a `[ServerContract]` interface (`IWeatherApi`) with a source-generated JSON context.
+  The server implements it (`WeatherStore` in `NwUiApp.Server`), registers it with
+  `AddServerService<IWeatherApi, WeatherStore>(...)` and maps it with `MapServerFunctions()`; the
+  client registers the generated proxy with `AddServerClient<IWeatherApi>()`. Do not hand-write
+  endpoints, proxies or JSON for contract methods. Every server service needs a guard
+  (`AllowAnonymous()`, `RequireAuthorization(...)`).
+- Pages read data with the generated query helpers (`Api.GetForecastQuery()`, NwUi.Data) created in
+  `OnInit`. With `Transfer = true` the server's result comes with the page, and hydration calls
+  nothing. Use `Refetch()` to reload.
+- Services the server registers in its DI container resolve with `@inject` during the server
+  render, per request. Code that only works in the browser (JS interop, `localStorage`) belongs in
+  effects or event handlers.
+
+<!--#elif (ssr) -->
 ## Server rendering
 
 - The pages, `AppRoot` and the API types live in `NwUiApp.Shared`. The server renders every page

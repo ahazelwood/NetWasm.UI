@@ -1,11 +1,17 @@
+#if (!fullstack)
 using System;
 using System.Net.Http;
+#endif
 using System.Runtime.InteropServices.JavaScript;
 #if (!ssr)
 using System.Threading;
 using System.Threading.Tasks;
 #endif
 using NetWasm.UI.Browser;
+#if (fullstack)
+using NetWasm.UI.Data;
+using NetWasm.UI.ServerFunctions;
+#endif
 #if (ssr)
 using NwUiApp.Shared;
 #endif
@@ -14,7 +20,25 @@ namespace NwUiApp.Client;
 
 public static partial class Program
 {
-#if (ssr)
+#if (fullstack)
+    /// <summary>
+    /// The server rendered the page into #app (data-nwui-hydrate), so the app adopts that DOM, and the weather page's
+    /// query starts with the data the server sent with it. The API is on the same server, under the page's base path.
+    /// </summary>
+    [JSExport("start")]
+    public static void Start()
+    {
+        var builder = NetWasmApp.CreateBuilder();
+        // The generated IWeatherApi client: GET /api/weatherforecast, with the contract's JSON.
+        builder.Services.AddServerClient<IWeatherApi>();
+        // One query cache for the whole app; the results the server sent with the page seed it.
+        builder.AddQueries();
+        builder.AddRouting();
+
+        var app = builder.Build();
+        app.Mount<AppRoot>("#app");
+    }
+#elif (ssr)
     /// <summary>
     /// The page passes its origin: the API is served by the same server. The server rendered the page into #app
     /// (data-nwui-hydrate), so the app adopts that DOM, and the weather page starts with the data the server sent with it.

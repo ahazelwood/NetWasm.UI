@@ -38,8 +38,12 @@ static int Help(int exitCode)
           report <file.json>                     the Markdown tables of a saved run
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
                   [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
-                  [--variant manual|functions]   functions: the same app on generated Server Functions
+                  [--variant manual|functions|queries|fullstack]
+                                                 functions, queries: the --ssr app migrated; fullstack: --fullstack
                   [--publish-only 1]             publish and check the client (no server code), no browser
+                  [--checks 1]                   fullstack only: end-to-end hydration, request and fallback checks
+                  [--throughput 1] [--concurrency 1,8,64] [--warmup 2] [--duration 5]
+                                                 GET /weather req/s and server allocations per request
         """);
     return exitCode;
 }

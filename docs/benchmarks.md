@@ -53,7 +53,7 @@ the snapshot above.
 | `react` | The official keyed `react-hooks` implementation (React 19, `memo` rows), built with Vite. |
 | `BlazorBench` | The same app in Blazor WebAssembly (.NET 10, row components with `ShouldRender`, `InvariantGlobalization`), published both as default (interpreter) and with `RunAOTCompilation`. It links `Labels.cs` and `PlainBench.cs` from NetWasmBench, so `sort`/`sieve` run the same C#. |
 | `Runner` | Publishes and builds all apps, serves them with Kestrel and drives Chromium (or Firefox) with Playwright. |
-| `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference. See [Server rendering](#server-rendering). |
+| `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference and `--fullstack` template checks. See [Server rendering](#server-rendering). |
 
 ## Running
 
@@ -321,6 +321,8 @@ $bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
 & $bench report ssr.json                         # its Markdown tables again
 & $bench compare base.json head.json             # see Comparing a change
 & $bench weather --loads 5 --out weather.json    # the hosted --ssr Weather reference
+& $bench weather --variant fullstack --checks 1  # the --fullstack template's end-to-end checks (CI)
+& $bench weather --variant fullstack --throughput 1 --out fullstack.json   # and its req/s, allocations
 ```
 
 `run` options: `--modes direct,http`, `--workloads sync,list,io,nested,mixed`,
@@ -635,6 +637,66 @@ wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.
 | A reader joining and leaving an entry another reader keeps | 248 | 600 |
 | The same with its key and request built | 320 | 750 |
 | `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
+
+#### Fullstack template
+
+`SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack` as
+generated: Server Functions, a shared query and a `WeatherStore` that reads `weather.json`
+asynchronously on every call. `--checks 1` (run in CI with Playwright's Chromium) starts the
+published server and fails unless all of these pass, at `/` and again under
+`--PathBase /weather-app`:
+
+- **Direct SSR:** `GET /weather` has the five rows and their transfer state, from exactly one read
+  of the store.
+- **No JavaScript:** with scripts disabled, the forecast is visible.
+- **Hydration:** with the Wasm delayed, the server's root, rows and button are the same DOM nodes
+  after the app starts, and Refresh works on them.
+- **Requests:** no API call while hydrating, one `GET /api/weatherforecast` (under the base path)
+  on Refresh, one document request.
+- **Client visit:** navigating from `/` to the weather page makes one API `GET` and no document
+  request; **History:** back and forward make no document request (forward loads again: an
+  inactive query is not cached).
+
+and, at `/`, three server behaviours with the template's default admission limits:
+
+- **Concurrent users:** 128 requests at once each render in full, each with its own read.
+- **Partial render:** with a 4 s read, the 2 s render timeout sends the page in its loading state,
+  and the browser loads the forecast with one `GET`.
+- **Queue fallback:** while 64 slow renders hold every permit, the next request waits the 1 s
+  queue timeout and gets the shell, which the browser renders with one `GET`.
+
+The check build adds one hook to the generated `WeatherStore`, a delay from an environment
+variable, for the last two; everything else is the template. Separately,
+`tests/NetWasm.UI.E2E` checks that what the user typed, focused, checked and selected before the
+app started survives hydration and reaches the app's bindings.
+
+`--throughput 1` (any variant) also runs closed-loop `GET /weather` against the published server
+for `--duration` seconds at each `--concurrency`, and reads the server process's allocated bytes
+per request through a startup hook. Measured on the same machine, Chrome 159 (headless), from the
+same feed, 5 loads each (medians); throughput is noisy on this machine:
+
+| Per load | Hand-written `--ssr` | `--fullstack` | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,856,203 / 435,502 | 1,817,124 / 428,849 | −39,079 / −6,653 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,172,228 / 506,766 | 2,133,231 / 500,129 | −38,997 / −6,637 |
+| Requests until the first interaction | 24 | 24 | |
+| HTML raw / Brotli 11 (of which transferred state) | 8,298 / 2,334 (515) | 8,503 / 2,462 (552) | +205 / +128 (+37) |
+| API fetches before the first interaction | 0 | 0 | |
+| TTFB ms | 3.1 | 4.4 | |
+| First contentful paint ms | 68 | 68 | |
+| Hydrated / first working Refresh click ms | 117.6 / 117.9 | 111 / 111.9 | within noise |
+| `GET /weather` req/s at 1 / 8 / 64 concurrent | 1,789 / 12,130 / 12,981 | 1,103 / 9,681 / 10,954 | |
+| Latency p50 / p95 at 64 ms | 4.65 / 7.49 | 5.58 / 9.02 | |
+| Server bytes allocated per request | ~141 KB | ~154–156 KB | +~14 KB |
+
+The `--variant queries` app (the same page, but with the `--ssr` template's in-memory store)
+serves 1,776 / 12,465 / 11,909 req/s with ~145 KB per request, the same as hand-written: the
+fullstack template's lower throughput is its store opening, reading and deserializing
+`weather.json` on every render, not the framework. The allocations count the whole request
+(ASP.NET Core, response compression and the render), so they are not comparable with the
+`RenderAsync`-only numbers above. The template has no hand-written HTTP client, JSON helpers or
+endpoint: the client's `WeatherApi.cs` (15 lines) is gone and the shared one is 17 lines instead
+of 33, for a 21-line `WeatherStore` and a 7-line `weather.json`.
 
 ### Comparing a change
 

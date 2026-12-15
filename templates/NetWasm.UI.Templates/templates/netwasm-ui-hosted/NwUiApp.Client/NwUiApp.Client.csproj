@@ -16,6 +16,10 @@
   <ItemGroup>
     <!-- NetWasm.UI, its browser host and the .nwui source generator. -->
     <PackageReference Include="NwUi.Browser" Version="0.21.0" />
+<!--#if (fullstack) -->
+    <!-- The generated IWeatherApi client (AddServerClient in Program.cs). -->
+    <PackageReference Include="NwUi.ServerFunctions" Version="0.21.0" />
+<!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>
   <ItemGroup>

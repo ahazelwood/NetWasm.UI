@@ -167,6 +167,19 @@
       h.resizeObserver?.unobserve(r);
       h.resizeObserver?.observe(a);
     }
+    // The controls the user changed before the app listened get the events the browser sent then, so bindings and
+    // handlers see the edits. They go out once this mount has returned, as the listeners call into .NET. A focused
+    // text field gets its change event when it loses focus, as it would have.
+    const edited = new Set([...s.typed, ...s.toggled]);
+    if (edited.size > 0) {
+      queueMicrotask(function () {
+        for (const a of edited) {
+          if (!a.isConnected) continue;
+          a.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+          if (a !== document.activeElement || s.toggled.has(a) || a.localName === "select") a.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+    }
     if (s.mismatches > 0) {
       console.warn(`NetWasm.UI: ${s.mismatches} prerendered or server-rendered node(s) did not match the client render and were replaced`);
     }

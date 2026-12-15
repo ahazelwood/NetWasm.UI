@@ -1,0 +1,18 @@
+<Project>
+  <!-- The cart/product example from designs/0003-application-builder.md, built only against packed NwUi packages
+       (the CI packages job copies this folder out of the repository, with its global.json and a nuget.config that
+       takes NwUi* from the fresh feed). This file also keeps the repository's Directory.Build.props out.
+
+       CartApp.Client   the builder startup: AddSingleton<CartStore>, AddServerClient<IProductService>, AddRouting,
+                        AddQueries and two roots.
+       CartApp.Legacy   BrowserApp.Start and App.Mount, unchanged from before the builder.
+       CartApp.Server   AddScoped<CartStore>, AddServerService<IProductService, ProductCatalog>, AddNetWasmUI and
+                        MapNetWasmUI<AppRoot>.
+       CartApp.Tests    proves one client cart across roots and navigation, and one server cart per request. -->
+  <PropertyGroup>
+    <!-- The newest NwUi in the configured sources: in CI, the packages just packed. -->
+    <NwUiVersion Condition="'$(NwUiVersion)' == ''">*</NwUiVersion>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

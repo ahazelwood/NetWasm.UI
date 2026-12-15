@@ -4,7 +4,7 @@
   "classifications": [ "Web", "WebAssembly", "NetWasm", "SPA", "ASP.NET Core" ],
   "identity": "NetWasm.UI.HostedApp",
   "name": "NetWasm.UI app with a server",
-  "description": "A NetWasm.UI client served by an ASP.NET Core or NetWasm (wasi:http) server with an API on the same origin, and a shared class library. Prerendered at publish time, or rendered on the server per request with --ssr.",
+  "description": "A NetWasm.UI client served by an ASP.NET Core or NetWasm (wasi:http) server with an API on the same origin, and a shared class library. Prerendered at publish time, rendered on the server per request with --ssr, or a fullstack app with Server Functions and queries with --fullstack.",
   "shortName": "netwasm-ui-hosted",
   "sourceName": "NwUiApp",
   "preferNameDirectory": true,
@@ -20,11 +20,25 @@
         { "choice": "netwasm", "description": "A NetWasm wasi:http component (net10.0-netwasm), run with wasmtime serve." }
       ]
     },
-    "ssr": {
+    "ssrOption": {
       "type": "parameter",
       "datatype": "bool",
       "description": "Render every page on the server per request, with its data, and hydrate it in the browser (preview). The pages and the root component move to the Shared project, which both sides reference.",
       "defaultValue": "false"
+    },
+    "fullstack": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "A fullstack app (preview): server rendering (implies --ssr), the API as a Server Functions contract in the Shared project, and the page's data as a query (NwUi.ServerFunctions, NwUi.Data). ASP.NET Core server only.",
+      "defaultValue": "false"
+    },
+    "ssr": {
+      "type": "computed",
+      "value": "(ssrOption || fullstack)"
+    },
+    "fullstackOnNetWasm": {
+      "type": "computed",
+      "value": "(fullstack && server == \"netwasm\")"
     },
     "aspnetcore": {
       "type": "computed",
@@ -62,12 +76,20 @@
   },
   "sources": [
     {
-      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user", "NwUiApp.Server.NetWasm/**", "ssr/**" ],
+      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user",       "NwUiApp.Server.NetWasm/**", "ssr/**", "fullstack/**" ],
       "modifiers": [
         {
+                "condition": "(fullstackOnNetWasm)",
+                "exclude": [ "**/*" ]
+              },
+              {
           "condition": "(ssr)",
           "exclude": [ "NwUiApp.Client/AppRoot.cs", "NwUiApp.Client/Pages/**" ]
         },
+              {
+                "condition": "(fullstack)",
+                "exclude": [ "NwUiApp.Client/WeatherApi.cs", "NwUiApp.Client/wwwroot/index.html", "NwUiApp.Client/wwwroot/app.mjs" ]
+              },
         {
           "condition": "(netwasmServer)",
           "exclude": [ "NwUiApp.Server/**" ]
@@ -75,18 +97,23 @@
       ]
     },
     {
-      "condition": "(ssr)",
+      "condition": "(ssr && !fullstackOnNetWasm)",
       "source": "./NwUiApp.Client/",
       "target": "./NwUiApp.Shared/",
       "include": [ "AppRoot.cs", "Pages/HomePage.nwui", "Pages/CounterPage.nwui" ]
     },
     {
-      "condition": "(ssr)",
+      "condition": "(ssr && !fullstack)",
       "source": "./ssr/",
       "target": "./NwUiApp.Shared/"
     },
     {
-      "condition": "(netwasmServer)",
+      "condition": "(fullstack && !fullstackOnNetWasm)",
+      "source": "./fullstack/",
+      "target": "./"
+    },
+    {
+      "condition": "(netwasmServer && !fullstackOnNetWasm)",
       "source": "./NwUiApp.Server.NetWasm/",
       "target": "./NwUiApp.Server/"
     }
@@ -98,7 +125,14 @@
   ],
   "postActions": [
     {
-      "condition": "(!skipRestore)",
+      "condition": "(fullstackOnNetWasm)",
+      "description": "Error: --fullstack needs the ASP.NET Core server (Server Functions run on ASP.NET Core only). No files were created.",
+      "manualInstructions": [ { "text": "Remove --server netwasm, or remove --fullstack." } ],
+      "actionId": "00000000-0000-0000-0000-000000000001",
+      "continueOnError": false
+    },
+    {
+      "condition": "(!skipRestore && !fullstackOnNetWasm)",
       "description": "Restore NuGet packages.",
       "manualInstructions": [ { "text": "Run 'dotnet restore'" } ],
       "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
