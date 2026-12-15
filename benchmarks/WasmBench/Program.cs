@@ -17,7 +17,7 @@ namespace NetWasmBench;
 /// render batch. Every run starts right after a collection, so the collections inside it fall in the same place
 /// each time and the allocation and batch figures are exact.
 /// </remarks>
-public static class Program
+public static partial class Program
 {
     private static readonly DiscardingHost Host = new();
     private static BenchApp app = null!;
@@ -29,6 +29,11 @@ public static class Program
         if (args.Length > 0 && args[0] == "reactive")
         {
             return Reactive(args);
+        }
+
+        if (args.Length > 0 && args[0] == "queries")
+        {
+            return Queries();
         }
 
         if (args.Length > 0)

@@ -172,6 +172,13 @@ var services = new Services()
     .Add(new HttpClient { BaseAddress = new Uri(origin) })
     .AddLazy<IWeatherApi, WeatherApi>();      // constructor-injected by a source generator
 BrowserApp.Start(new App(), services);
+
+// Or, for services shared by several roots (one instance per app, disposed by app.Stop()):
+var builder = NetWasmApp.CreateBuilder();
+builder.Services.AddSingleton<CartStore>();   // constructor-injected, like AddLazy
+builder.AddRouting();                         // only if the app has routes
+var app = builder.Build();
+app.Mount<App>("#app");
 ```
 
 Resolve with `Inject<T>()` while building, `@inject IWeatherApi Api` in a template, or a

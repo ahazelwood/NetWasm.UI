@@ -1,0 +1,24 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0 for contract projects shared with ASP.NET Core servers; net10.0-netwasm for browser apps. -->
+    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.ServerFunctions</RootNamespace>
+    <PackageId>NwUi.ServerFunctions</PackageId>
+    <Description>Typed Server Functions for NetWasm.UI: declare a [ServerContract] interface once, call it directly during server rendering and over HTTP from the browser (AddServerClient). Includes the source generator; the ASP.NET Core side is NwUi.ServerFunctions.AspNetCore.</Description>
+    <PackageTags>$(PackageTags);rpc;http</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+  </ItemGroup>
+
+  <!-- The Server Functions source generator ships in this package (analyzers/dotnet/cs). -->
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <None Include="..\NetWasm.UI.ServerFunctions.Generator\bin\$(Configuration)\netstandard2.0\NetWasm.UI.ServerFunctions.Generator.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="build\NetWasm.UI.ServerFunctions.props" Pack="true" PackagePath="build\NwUi.ServerFunctions.props;buildTransitive\NwUi.ServerFunctions.props" />
+  </ItemGroup>
+</Project>

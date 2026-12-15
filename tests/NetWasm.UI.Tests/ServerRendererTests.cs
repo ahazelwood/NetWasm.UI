@@ -278,6 +278,80 @@ public class ServerRendererTests : IDisposable
         Assert.True((await busy).TimedOut);
     }
 
+    [Fact]
+    public async Task Hydration_data_is_kept_apart_from_keyed_resources_and_taken_only_while_the_first_root_mounts()
+    {
+        var result = await ServerRenderer.RenderAsync(() => new Lambda(() =>
+        {
+            HydrationData.Record("k", "first");
+            HydrationData.Record("k", "second");
+            HydrationData.Record("unused", "x");
+            HydrationData.Record("unused", "x");
+            var manual = Resource.Create("$:k", _ => Task.FromResult("manual"), s => s, s => s);
+            var plain = Resource.Create("k", _ => Task.FromResult("plain"), s => s, s => s);
+            return P(Text(() => manual.Value + plain.Value + HydrationData.IsServerRendering));
+        }));
+
+        Assert.Equal("<p>manualplainTrue</p>", result.Html);
+        Assert.Equal("{\"$:k\":\"first\",\"$:unused\":\"x\",\"$$:k\":\"manual\",\"k\":\"plain\"}", result.State);
+        Assert.False(HydrationData.IsServerRendering);
+
+        string? taken = null;
+        var calls = 0;
+        Resource<string>? late = null;
+        using var r = TestRenderer.Hydrate(new Lambda(() =>
+        {
+            HydrationData.TryTake("k", out taken);
+            Assert.False(HydrationData.TryTake("k", out _));
+            var manual = Resource.Create("$:k", _ => { calls++; return Task.FromResult("loaded"); }, s => s, s => s);
+            return P(Text(() => manual.Value));
+        }), result.State);
+
+        Assert.Equal("first", taken);
+        Assert.Equal("manual", r.Find("p").Text);
+        Assert.Equal(0, calls);
+
+        // After the first mount: query values are gone, values of keyed resources are still there.
+        Assert.False(HydrationData.TryTake("unused", out _));
+        using var scope = new Scope();
+        scope.Run(() => late = Resource.Create("k", _ => { calls++; return Task.FromResult("loaded"); }, s => s, s => s));
+        Assert.Equal("plain", late!.Value);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task A_load_tracker_holds_the_server_render_and_the_nearest_suspense()
+    {
+        var done = new TaskCompletionSource<string>();
+        LoadTracker? tracker = null;
+        var value = new Signal<string>("loading");
+        var render = ServerRenderer.RenderAsync(() => new Lambda(() => Div(Suspense(
+            () =>
+            {
+                tracker = LoadTracker.ForComponent();
+                tracker.Begin();
+                tracker.Begin();
+                _ = done.Task.ContinueWith(t => Scheduler.Batch(() =>
+                {
+                    value.Value = t.Result;
+                    tracker.End();
+                    tracker.End();
+                }), TaskScheduler.FromCurrentSynchronizationContext());
+                return P(Text(() => value.Value));
+            },
+            () => Span("wait")))));
+
+        await Task.Delay(30);
+        Assert.False(render.IsCompleted);
+        Assert.True(tracker!.IsLoading);
+        done.SetResult("ready");
+
+        var result = await render;
+        Assert.False(result.TimedOut);
+        Assert.Contains("<div><p>ready</p>", result.Html);
+        Assert.False(tracker.IsLoading);
+    }
+
     private sealed class ServerRenderResultBuilder(string html, string? state)
     {
         public ServerRenderResult Build() => new(html, state, timedOut: false);

@@ -16,15 +16,17 @@ public sealed class ServerRenderOptions
 
     /// <summary>
     /// How long the render waits for resources to load. When it passes, the HTML is written as it is (loading
-    /// states included) and the browser loads the rest. Default 2 seconds: renders in one process run one at a time,
-    /// so a slow resource delays the requests behind it.
+    /// states included) and the browser loads the rest. Default 2 seconds: a slow resource holds the render's turn
+    /// (with <see cref="ServerRenderer.RenderAsync"/>, which runs renders one at a time) or its permit (with ASP.NET
+    /// Core's <c>MapNetWasmUI</c>), delaying the requests behind it.
     /// </summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// How long the render waits for its turn behind other renders. When it passes, nothing is rendered
     /// (<see cref="ServerRenderResult.Rendered"/> is false), <see cref="ServerRenderer.InjectIntoPage"/> returns the page
-    /// unchanged, and the browser app renders the page itself. Default 1 second.
+    /// unchanged, and the browser app renders the page itself. Default 1 second; <c>MapNetWasmUI</c> starts each
+    /// request's options with <c>NetWasmUIOptions.QueueTimeout</c>.
     /// </summary>
     public TimeSpan QueueTimeout { get; set; } = TimeSpan.FromSeconds(1);
 }
