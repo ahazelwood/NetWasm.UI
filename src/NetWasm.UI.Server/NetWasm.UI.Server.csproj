@@ -16,6 +16,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NetWasm.UI.Tests" />
+    <!-- The isolated, concurrent render path (ServerRenderer.StartIsolated) for MapNetWasmUI. -->
+    <InternalsVisibleTo Include="NetWasm.UI.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
     <!-- NetWasmUIClientProject for NetWasm servers: embeds the client's published files. -->

@@ -29,6 +29,30 @@ See [Compatibility and versioning](docs/compatibility.md).
     `--ssr` template's Weather API: +5,152 bytes Brotli of `.wasm` against the hand-written client.
     See [Server Functions variant](docs/benchmarks.md#server-functions-variant).
 
+- Concurrent server rendering on ASP.NET Core (#196, part of #191). `MapNetWasmUI` renders requests
+  in parallel, each on its own runtime state (#194), behind one FIFO `ConcurrencyLimiter` per app;
+  a render that awaits data no longer blocks the others. See
+  [Concurrent renders](docs/ssr.md#concurrent-renders) and [design 0002](designs/0002-concurrent-ssr.md).
+  - `builder.Services.AddNetWasmUI(options => …)` (NwUi.AspNetCore) configures
+    `NetWasmUIOptions`: `PermitLimit` (default 64 renders at a time), `QueueLimit` (256 waiting
+    requests) and `QueueTimeout` (1 s); invalid values throw at startup. A request that finds the
+    queue full or is not admitted in time gets the client shell, as before.
+  - `app.MapNetWasmUI<TRoot>()` builds the root from the request's services (scoped services
+    included). The existing `MapNetWasmUI(root, …)` overload uses the same limiter.
+  - A render keeps its permit until every load it started has finished, even after its page was
+    sent on `ServerRenderOptions.Timeout`, so `PermitLimit` also caps concurrent data access and the
+    request's scoped services outlive the loads. An aborted request gives back its permit or queue
+    slot.
+  - Meter `NetWasm.UI.AspNetCore`: `nwui.ssr.active`, `nwui.ssr.queued`, `nwui.ssr.renders` (tag
+    `outcome`: full, partial, rejected, aborted, failed) and `nwui.ssr.queue.duration`.
+  - `SsrBench run --permits N --queue-limit N`; `verify` checks that B renders in full while A awaits
+    its data, and the shell and FIFO order of a saturated limiter.
+
+  On the SsrBench endpoint at 64 concurrent requests, full renders per second   go from 177 to 8,505
+    (`io`), 89 to 4,820 (`nested`), 521 to 1,479 (`list`) and 49 to 3,529 (`mixed`, which no longer
+    falls back to the shell); p95 latency for `io` drops from 394 to 10 ms (new baseline
+    `benchmarks/SsrBench/baselines/ssr-7c34395.json`). Direct `RenderAsync` is unchanged. The browser and NetWasm server builds are unchanged: the Counter sample's Wasm is
+  byte-identical. See [Server rendering](docs/benchmarks.md#server-rendering).
 - An application builder with app-wide service lifetimes (#195, part of #191). See
   [One app, several roots](docs/services.md#one-app-several-roots-netwasmappcreatebuilder) and
   [design 0003](designs/0003-application-builder.md).
@@ -159,6 +183,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   built. See "Declaring children with their parent" in docs/routing.md (#109).
 
 ### Changed
+
+- **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
+  that (a static cache filled during a render, a non-thread-safe singleton a component uses) must
+  now be safe for concurrent requests, or set `NetWasmUIOptions.PermitLimit = 1` while you migrate.
+  UI code a render starts outside its context (from `Task.Run`, a timer, or after an await with
+  `ConfigureAwait(false)`) now throws `InvalidOperationException` instead of using shared state; do
+  that work in a `Resource` fetcher and return its result. `ServerRenderer.RenderAsync` and the
+  NetWasm server keep rendering one at a time.
 
 - **Breaking for template authors:** the `dotnet new` replacement token in the `netwasm-ui` and
   `netwasm-ui-hosted` templates is now `NwUiApp` (was `NetWasmApp`), so the new `NetWasmApp` API

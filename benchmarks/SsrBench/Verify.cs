@@ -6,9 +6,10 @@ namespace SsrBench;
 
 /// <summary>
 /// <c>SsrBench verify</c>: the deterministic half of the harness, run in CI. Every load waits on a barrier the
-/// harness releases explicitly, so the checks do not depend on timing. It shows today's admission gate (while A awaits
-/// data, B waits or gets the client shell) and tells full, partial, fallback, aborted and failed renders apart, both
-/// on <c>ServerRenderer.RenderAsync</c> and on the <c>MapNetWasmUI</c> endpoint.
+/// harness releases explicitly, so the checks do not depend on timing. It shows the admission of both paths: the
+/// serial gate of <c>ServerRenderer.RenderAsync</c> (while A awaits data, B waits or gets the client shell) and the
+/// concurrent <c>MapNetWasmUI</c> endpoint (B renders while A awaits data; past the app's limit B queues or gets the
+/// shell), and tells full, partial, fallback, aborted and failed renders apart on both.
 /// </summary>
 internal sealed class Verify
 {
@@ -179,7 +180,7 @@ internal sealed class Verify
             using var client = LoadRunner.Client(16);
             var settings = new LoadSettings { Rows = 50 };
 
-            Task<LoadRunner.Page> Get(string workload, string user, string extra = "", CancellationToken ct = default)
+            Task<LoadRunner.Page> Get(string workload, string user, string extra = "", CancellationToken ct = default, Uri? at = null)
             {
                 settings.Workload = workload;
                 // Barriers, not limits, decide these renders: generous limits unless a check sets its own.
@@ -193,7 +194,7 @@ internal sealed class Verify
                     extra += "&timeout=30000";
                 }
 
-                return LoadRunner.GetAsync(client, LoadRunner.Url(server, settings, user, 0, "&manual=1" + extra), Stopwatch.GetTimestamp(), ct);
+                return LoadRunner.GetAsync(client, LoadRunner.Url(at ?? server, settings, user, 0, "&manual=1" + extra), Stopwatch.GetTimestamp(), ct);
             }
 
             async Task<Outcome> Page(string workload, string user, Task<LoadRunner.Page> get)
@@ -221,23 +222,45 @@ internal sealed class Verify
             var requestA = await BenchServer.Arrival(a).WaitAsync(Guard);
             await requestA.WhenEntered("io").WaitAsync(Guard);
 
+            // Concurrent renders (designs/0002): while A awaits data, B renders in full without queueing.
             var b = NextUser();
-            var getB = Get("sync", b, "&queue=50");
-            var shell = await getB.WaitAsync(Guard);
-            Expect(Classify.Page(b, "sync", shell.Status, shell.Body), Outcome.Fallback, "http gate: B gets the client shell while A awaits data");
-            Expect(shell.Status == 200 && shell.Body.Contains("<div id=\"app\"></div>", StringComparison.Ordinal), "http gate: the shell is the unrendered page");
-
-            var waiting = NextUser();
-            var getWaiting = Get("sync", waiting, "&queue=30000");
-            var requestWaiting = await BenchServer.Arrival(waiting).WaitAsync(Guard);
-            Expect(!getWaiting.IsCompleted && requestWaiting.Admitted == 0, "http gate: B with a longer queue timeout waits, not admitted");
-
-            var released = Stopwatch.GetTimestamp();
+            var getB = Get("sync", b, "&queue=0");
+            Expect(await Page("sync", b, getB), Outcome.Full, "http: B renders in full while A awaits data");
+            Expect(!getA.IsCompleted, "http: A still awaits its data");
+            Expect(!double.IsNaN((await getB).QueueMs), "http: queue time reported in Server-Timing");
             requestA.Release("io");
-            Expect(await Page("io", a, getA), Outcome.Full, "http gate: A completes");
-            Expect(await Page("sync", waiting, getWaiting), Outcome.Full, "http gate: B completes after A");
-            Expect(requestWaiting.Admitted >= released, "http gate: B was admitted only after A's data arrived");
-            Expect(!double.IsNaN((await getWaiting).QueueMs), "http: queue time reported in Server-Timing");
+            Expect(await Page("io", a, getA), Outcome.Full, "http: A completes after B");
+
+            // The app's limiter: one permit, one queue slot.
+            var (limited, limitedServer) = await BenchServer.StartAsync(o => (o.PermitLimit, o.QueueLimit) = (1, 1));
+            try
+            {
+                var holder = NextUser();
+                var getHolder = Get("io", holder, at: limitedServer);
+                var requestHolder = await BenchServer.Arrival(holder).WaitAsync(Guard);
+                await requestHolder.WhenEntered("io").WaitAsync(Guard);
+
+                var shellUser = NextUser();
+                var shell = await Get("sync", shellUser, "&queue=0", at: limitedServer).WaitAsync(Guard);
+                Expect(Classify.Page(shellUser, "sync", shell.Status, shell.Body), Outcome.Fallback, "http limit: with no permit free, B gets the client shell");
+                Expect(shell.Status == 200 && shell.Body.Contains("<div id=\"app\"></div>", StringComparison.Ordinal), "http limit: the shell is the unrendered page");
+
+                var waiting = NextUser();
+                var getWaiting = Get("sync", waiting, "&queue=30000", at: limitedServer);
+                var requestWaiting = await BenchServer.Arrival(waiting).WaitAsync(Guard);
+                Expect(!getWaiting.IsCompleted && requestWaiting.Admitted == 0, "http limit: C with a longer queue timeout waits, not admitted");
+
+                var released = Stopwatch.GetTimestamp();
+                requestHolder.Release("io");
+                Expect(await Page("io", holder, getHolder), Outcome.Full, "http limit: A completes");
+                Expect(await Page("sync", waiting, getWaiting), Outcome.Full, "http limit: C completes after A");
+                Expect(requestWaiting.Admitted >= released, "http limit: C was admitted only after A's data arrived");
+            }
+            finally
+            {
+                await limited.StopAsync();
+                await limited.DisposeAsync();
+            }
 
             var partial = NextUser();
             Expect(await Page("io", partial, Get("io", partial, "&timeout=30")), Outcome.Partial, "http: load outlives the render timeout");

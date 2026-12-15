@@ -1,6 +1,6 @@
 # 0002: Concurrent server rendering
 
-**Status: Proposed** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
+**Status: Implemented in #194 and #196** ([Concurrent renders](../docs/ssr.md#concurrent-renders)) | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
 
 ## Let a fast request finish while a slow one waits
 

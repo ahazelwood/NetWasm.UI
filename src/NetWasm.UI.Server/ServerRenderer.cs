@@ -24,7 +24,8 @@ namespace NetWasm.UI.Server;
 /// <para>
 /// In a NetWasm server, NetWasm.UI's renderer is global (one app per Wasm instance); on .NET each render has its own
 /// runtime state (renderer, scheduler, router, ids), and signals belong to the render they are used in (see
-/// docs/ssr.md, "State ownership"). Renders in one process still run one at a time. A
+/// docs/ssr.md, "State ownership"). Calls to <see cref="RenderAsync"/> in one process run one at a time (ASP.NET
+/// Core's <c>MapNetWasmUI</c> runs renders concurrently, behind a per-app limit; see <c>AddNetWasmUI</c>). A
 /// render that waits longer than <see cref="ServerRenderOptions.QueueTimeout"/> for its turn is skipped
 /// (<see cref="ServerRenderResult.Rendered"/> is false), and the browser renders that page.
 /// </para>
@@ -76,24 +77,38 @@ public static class ServerRenderer
 
 #if !NETWASM
     /// <summary>
-    /// One render with its own <see cref="RenderState"/>, without the gate (tests run two of these interleaved). Its
-    /// continuations run one at a time on a <see cref="SerialContext"/>, which binds the state while they run. Once
-    /// that loop has ended no code of the render can run, so the state goes back for the next render, cleared.
+    /// One render with its own <see cref="RenderState"/>, without the gate (tests run two of these interleaved): returns
+    /// its result as soon as it is ready (see <see cref="StartIsolated"/>).
     /// </summary>
-    internal static async Task<ServerRenderResult> RenderIsolatedAsync(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
+    internal static Task<ServerRenderResult> RenderIsolatedAsync(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
     {
-        var state = RenderState.Rent();
-        try
-        {
-            return await RenderOnAsync(state, root, options, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            RenderState.Return(state);
-        }
+        var run = StartIsolated(root, options, cancellationToken);
+        _ = run.Completion.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return run.Result;
     }
 
-    /// <summary>A render on <paramref name="state"/>, which the caller owns (see <see cref="RenderIsolatedAsync"/>).</summary>
+    /// <summary>
+    /// Starts one render with its own <see cref="RenderState"/>. Its continuations run one at a time on a
+    /// <see cref="SerialContext"/>, which binds the state while they run. <see cref="SerialRun{T}.Completion"/> completes
+    /// once the loads it started have finished too (after a timeout, a cancellation or an error, those that ignore
+    /// cancellation run on): then no code of the render can run, and the state goes back for the next render, cleared.
+    /// NwUi.AspNetCore holds the request (its services) and the render's permit until then.
+    /// </summary>
+    internal static SerialRun<ServerRenderResult> StartIsolated(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
+    {
+        var state = RenderState.Rent();
+        var run = SerialContext.Start(state, () => RenderCore(root, options, cancellationToken));
+        return new SerialRun<ServerRenderResult>(run.Result, ReturnWhenDone(state, run.Completion));
+    }
+
+    private static async Task ReturnWhenDone(RenderState state, Task completion)
+    {
+        // A render whose context failed is not reused.
+        await completion.ConfigureAwait(false);
+        RenderState.Return(state);
+    }
+
+    /// <summary>A render on <paramref name="state"/>, which the caller owns; returns once it is done (see <see cref="StartIsolated"/>).</summary>
     internal static Task<ServerRenderResult> RenderOnAsync(RenderState state, Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default) =>
         SerialContext.Run(state, () => RenderCore(root, options, cancellationToken));
 #endif
