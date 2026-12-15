@@ -6,7 +6,7 @@ These are priorities, not release dates or a list of available APIs. See the
 ## Now: Fullstack Preview
 
 Write a page once, serve it as HTML from ASP.NET Core and let a small Wasm client take over.
-`dotnet new netwasm-ui-hosted --fullstack` creates that app: a Shared page and contract, a
+`dotnet new netwasm-ui-hosted --fullstack --ssr` creates that app: a Shared page and contract, a
 Server that renders it with its data and a Client that hydrates it without a second request.
 See [Start from the template](docs/ssr.md#start-from-the-template). All parts are in preview:
 

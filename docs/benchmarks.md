@@ -321,7 +321,7 @@ $bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
 & $bench report ssr.json                         # its Markdown tables again
 & $bench compare base.json head.json             # see Comparing a change
 & $bench weather --loads 5 --out weather.json    # the hosted --ssr Weather reference
-& $bench weather --variant fullstack --checks 1  # the --fullstack template's end-to-end checks (CI)
+& $bench weather --variant fullstack --checks 1  # the --fullstack --ssr template's end-to-end checks (CI)
 & $bench weather --variant fullstack --throughput 1 --out fullstack.json   # and its req/s, allocations
 ```
 
@@ -640,9 +640,9 @@ wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.
 
 #### Fullstack template
 
-`SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack` as
+`SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack --ssr` as
 generated: Server Functions, a shared query and a `WeatherStore` that reads `weather.json`
-asynchronously on every call. `--checks 1` (run in CI with Playwright's Chromium) starts the
+asynchronously once, caches it and returns fresh copies. `--checks 1` (run in CI with Playwright's Chromium) starts the
 published server and fails unless all of these pass, at `/` and again under
 `--PathBase /weather-app`:
 
@@ -685,18 +685,19 @@ same feed, 5 loads each (medians); throughput is noisy on this machine:
 | TTFB ms | 3.1 | 4.4 | |
 | First contentful paint ms | 68 | 68 | |
 | Hydrated / first working Refresh click ms | 117.6 / 117.9 | 111 / 111.9 | within noise |
-| `GET /weather` req/s at 1 / 8 / 64 concurrent | 1,789 / 12,130 / 12,981 | 1,103 / 9,681 / 10,954 | |
-| Latency p50 / p95 at 64 ms | 4.65 / 7.49 | 5.58 / 9.02 | |
-| Server bytes allocated per request | ~141 KB | ~154–156 KB | +~14 KB |
+| `GET /weather` req/s at 1 / 8 / 64 concurrent | 1,743 / 13,725 / 13,602 | 1,604 / 13,565 / 13,426 | −8% / −1% / −1% |
+| Latency p50 / p95 at 64 ms | 4.42 / 7.21 | 4.52 / 7.02 | |
+| Server bytes allocated per request | ~144–145 KB | ~150–151 KB | +~6 KB |
 
-The `--variant queries` app (the same page, but with the `--ssr` template's in-memory store)
-serves 1,776 / 12,465 / 11,909 req/s with ~145 KB per request, the same as hand-written: the
-fullstack template's lower throughput is its store opening, reading and deserializing
-`weather.json` on every render, not the framework. The allocations count the whole request
-(ASP.NET Core, response compression and the render), so they are not comparable with the
-`RenderAsync`-only numbers above. The template has no hand-written HTTP client, JSON helpers or
-endpoint: the client's `WeatherApi.cs` (15 lines) is gone and the shared one is 17 lines instead
-of 33, for a 21-line `WeatherStore` and a 7-line `weather.json`.
+The last three rows come from a later run of both variants, back to back, after the template's
+`WeatherStore` started caching `weather.json`. Before that it opened, read and deserialized the
+file on every render: 1,103 / 9,681 / 10,954 req/s and ~155 KB per request against 1,789 /
+12,130 / 12,981 and ~141 KB for hand-written in the same session. The remaining ~6 KB is the
+Server Functions and query plumbing plus the store's per-call copies. The allocations count the
+whole request (ASP.NET Core, response compression and the render), so they are not comparable
+with the `RenderAsync`-only numbers above. The template has no hand-written HTTP client, JSON
+helpers or endpoint: the client's `WeatherApi.cs` (15 lines) is gone and the shared one is 17 lines
+instead of 33, for a `WeatherStore` that reads and caches a 7-line `weather.json`.
 
 ### Comparing a change
 

@@ -17,7 +17,7 @@ namespace SsrBench;
 /// <c>--variant functions</c> rewrites the generated app to Server Functions (<see cref="UseServerFunctions"/>): the same
 /// page, URL and response, with the hand-written endpoint and HTTP client replaced by generated ones. <c>--variant queries</c>
 /// adds NwUi.Data on top (<see cref="UseQueries"/>): the page reads a shared query instead of a keyed resource.
-/// <c>--variant fullstack</c> is <c>dotnet new netwasm-ui-hosted --fullstack</c> as generated (see WeatherChecks.cs for
+/// <c>--variant fullstack</c> is <c>dotnet new netwasm-ui-hosted --fullstack --ssr</c> as generated (see WeatherChecks.cs for
 /// <c>--checks</c> and <c>--throughput</c>).
 /// </summary>
 internal static partial class Weather
@@ -121,7 +121,7 @@ internal static partial class Weather
             Date = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture),
             Environment = await Report.EnvironmentAsync(),
             Variant = variant,
-            Command = (variant == "fullstack" ? "dotnet new netwasm-ui-hosted --fullstack; " : "dotnet new netwasm-ui-hosted --ssr; ") +
+            Command = (variant == "fullstack" ? "dotnet new netwasm-ui-hosted --fullstack --ssr; " : "dotnet new netwasm-ui-hosted --ssr; ") +
                 variant switch
                 {
                     "functions" => "Server Functions overlay; ",
@@ -229,7 +229,7 @@ internal static partial class Weather
         // The template and its packages come from this checkout only: own template hive, package cache and NwUi* source.
         var templates = Directory.GetFiles(feed, "NwUi.Templates.*.nupkg").Single();
         await Exec("dotnet", ["new", "install", templates, "--debug:custom-hive", hive], work, env);
-        await Exec("dotnet", ["new", "netwasm-ui-hosted", "-n", "WeatherRef", "-o", app, variant == "fullstack" ? "--fullstack" : "--ssr", "--skipRestore", "--debug:custom-hive", hive], work, env);
+        await Exec("dotnet", ["new", "netwasm-ui-hosted", "-n", "WeatherRef", "-o", app, "--ssr", .. (variant == "fullstack" ? (string[])["--fullstack"] : []), "--skipRestore", "--debug:custom-hive", hive], work, env);
         await File.WriteAllTextAsync(Path.Combine(app, "nuget.config"), $"""
             <configuration>
               <packageSources>

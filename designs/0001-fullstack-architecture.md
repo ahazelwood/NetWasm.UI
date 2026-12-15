@@ -12,7 +12,7 @@ one slow page can hold up every other server render in the process.
 The proposed template should produce a publishable ASP.NET Core app with no further edits:
 
 ```shell
-dotnet new netwasm-ui-hosted --fullstack -o Weather
+dotnet new netwasm-ui-hosted --fullstack --ssr -o Weather
 dotnet publish Weather/Weather.Server -c Release
 ```
 
@@ -99,7 +99,9 @@ drawing conclusions. Keep wall-clock comparisons off shared CI runners.
 
 ## Compatibility and release criteria
 
-`--fullstack` implies `--ssr` for ASP.NET Core. Passing both flags gives the same app. Reject
+`--fullstack --ssr` is the app above. `--fullstack` alone keeps the contract, store and query in a
+client-rendered app: the pages stay in Client and the server serves `index.html` without
+rendering or hydration. Reject
 `--fullstack --server netwasm` clearly rather than silently changing hosts. Keep hosted apps
 without either flag, manual `--ssr` and both WASI variants. Publish-time prerendering still
 uses its existing opt-in hydration setting. A standalone client must not need an HTTP client,

@@ -1,6 +1,6 @@
 <section class="container page">
     <h1>Weather</h1>
-    <p class="muted">The server rendered this page with its data; Refresh calls <code>GET /api/weatherforecast</code> on the same server.</p>
+    <p class="muted">The forecast is a query on the <code>IWeatherApi</code> contract; Refresh calls <code>GET /api/weatherforecast</code> on the same server.</p>
     @if (forecasts.Error != null) {
         <p class="field-error">Could not load: @(forecasts.Error!.Message)</p>
     } else if (forecasts.Latest == null) {
@@ -36,7 +36,7 @@
 @code {
     private Query<WeatherForecast[]> forecasts = null!;
 
-    // Generated from the contract: the server's render sends the result with the page, and the browser starts with it
-    // instead of fetching. Refetch() and client-side visits call GET /api/weatherforecast.
+    // Generated from the contract. In a server render (--ssr) the result is sent with the page, and the browser starts
+    // with it instead of fetching; otherwise the browser calls GET /api/weatherforecast, as Refetch() always does.
     partial void OnInit() => forecasts = Api.GetForecastQuery();
 }

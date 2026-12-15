@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+<!--#if (ssr || fullstack) -->
 <!--#if (ssr) -->
   <!-- The app's pages, root component and API types, shared by NwUiApp.Client (net10.0-netwasm), which runs them in the
        browser, and NwUiApp.Server, which renders them to HTML per request. net10.0 works in both, and NwUi feeds the
        .nwui templates in Pages to its source generator. -->
+<!--#else -->
+  <!-- The API contract (IWeatherApi), its JSON and DTOs, shared by NwUiApp.Server (net11.0), which implements it, and
+       NwUiApp.Client (net10.0-netwasm), which calls it. net10.0 works in both. -->
+<!--#endif -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>NwUiApp.Shared</RootNamespace>

@@ -29,12 +29,12 @@
     "fullstack": {
       "type": "parameter",
       "datatype": "bool",
-      "description": "A fullstack app (preview): server rendering (implies --ssr), the API as a Server Functions contract in the Shared project, and the page's data as a query (NwUi.ServerFunctions, NwUi.Data). ASP.NET Core server only.",
+      "description": "A fullstack app (preview): the API as a Server Functions contract in the Shared project, and the page's data as a query (NwUi.ServerFunctions, NwUi.Data). Rendered in the browser; add --ssr to render on the server and hydrate. ASP.NET Core server only.",
       "defaultValue": "false"
     },
     "ssr": {
       "type": "computed",
-      "value": "(ssrOption || fullstack)"
+      "value": "(ssrOption)"
     },
     "fullstackOnNetWasm": {
       "type": "computed",
@@ -76,20 +76,20 @@
   },
   "sources": [
     {
-      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user",       "NwUiApp.Server.NetWasm/**", "ssr/**", "fullstack/**" ],
+      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user", "NwUiApp.Server.NetWasm/**", "ssr/**", "fullstack/**" ],
       "modifiers": [
         {
-                "condition": "(fullstackOnNetWasm)",
-                "exclude": [ "**/*" ]
-              },
-              {
+          "condition": "(fullstackOnNetWasm)",
+          "exclude": [ "**/*" ]
+        },
+        {
           "condition": "(ssr)",
           "exclude": [ "NwUiApp.Client/AppRoot.cs", "NwUiApp.Client/Pages/**" ]
         },
-              {
-                "condition": "(fullstack)",
-                "exclude": [ "NwUiApp.Client/WeatherApi.cs", "NwUiApp.Client/wwwroot/index.html", "NwUiApp.Client/wwwroot/app.mjs" ]
-              },
+        {
+          "condition": "(fullstack)",
+          "exclude": [ "NwUiApp.Client/WeatherApi.cs", "NwUiApp.Client/Pages/WeatherPage.nwui", "NwUiApp.Client/wwwroot/index.html", "NwUiApp.Client/wwwroot/app.mjs" ]
+        },
         {
           "condition": "(netwasmServer)",
           "exclude": [ "NwUiApp.Server/**" ]
@@ -110,7 +110,18 @@
     {
       "condition": "(fullstack && !fullstackOnNetWasm)",
       "source": "./fullstack/",
-      "target": "./"
+      "target": "./",
+      "modifiers": [
+        {
+          "condition": "(!ssr)",
+          "exclude": [ "NwUiApp.Shared/Pages/**" ]
+        }
+      ]
+    },
+    {
+      "condition": "(fullstack && !ssr && !fullstackOnNetWasm)",
+      "source": "./fullstack/NwUiApp.Shared/Pages/",
+      "target": "./NwUiApp.Client/Pages/"
     },
     {
       "condition": "(netwasmServer && !fullstackOnNetWasm)",

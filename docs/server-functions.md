@@ -160,7 +160,7 @@ as before.
 
 ## Migrating a hand-written API
 
-`dotnet new netwasm-ui-hosted --fullstack` [creates an app](ssr.md#start-from-the-template) that
+`dotnet new netwasm-ui-hosted --fullstack [--ssr]` [creates an app](ssr.md#start-from-the-template) that
 already uses Server Functions and a shared query for its weather page.
 
 The [hosted `--ssr` template](ssr.md#start-from-the-template) has a hand-written `IWeatherApi`: an

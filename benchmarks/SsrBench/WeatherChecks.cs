@@ -22,8 +22,8 @@ internal static partial class Weather
 
     private static Task UseCheckHooks(string app) =>
         EditAsync(app, "WeatherRef.Server/WeatherStore.cs", [(
-            "        Reading(logger, DataFile);\n",
-            "        Reading(logger, DataFile);\n" +
+            "        Reading(logger);\n",
+            "        Reading(logger);\n" +
             "        if (int.TryParse(Environment.GetEnvironmentVariable(\"" + DelayVariable + "\"), out var delay))\n" +
             "        {\n" +
             "            await Task.Delay(delay, ct);\n" +

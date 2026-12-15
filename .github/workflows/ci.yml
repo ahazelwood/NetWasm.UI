@@ -187,6 +187,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           # A dotted name: the generated projects, namespaces and the client's .wasm all take it.
+          # --fullstack renders in the browser (pages in Client, no AddNetWasmUI); --fullstack --ssr renders on the server
+          # and hydrates (pages in Shared, MapNetWasmUI<AppRoot>). Neither prerenders at publish.
           for args in "Contoso.Weather --fullstack" "Contoso.WeatherSsr --fullstack --ssr"; do
             set -- $args
             dotnet new netwasm-ui-hosted -o $1 ${@:2} --skipRestore
@@ -194,6 +196,11 @@ jobs:
               && dotnet publish $1.Server -c Release -o out && test -f out/client/browser/$1.Client.wasm \
               && test -f out/weather.json && test ! -f out/client/counter.html && grep -q 'IWeatherApi' $1.Shared/WeatherApi.cs)
           done
+          test -f Contoso.Weather/Contoso.Weather.Client/Pages/WeatherPage.nwui && test ! -d Contoso.Weather/Contoso.Weather.Shared/Pages
+          grep -q 'app.MapNetWasmUI();' Contoso.Weather/Contoso.Weather.Server/Program.cs
+          test -z "$(grep -l 'AddNetWasmUI' Contoso.Weather/Contoso.Weather.Server/Program.cs)"
+          test -f Contoso.WeatherSsr/Contoso.WeatherSsr.Shared/Pages/WeatherPage.nwui && test ! -d Contoso.WeatherSsr/Contoso.WeatherSsr.Client/Pages
+          grep -q 'app.MapNetWasmUI<AppRoot>();' Contoso.WeatherSsr/Contoso.WeatherSsr.Server/Program.cs
           # Server Functions run on ASP.NET Core only: --server netwasm --fullstack fails and creates no project.
           if dotnet new netwasm-ui-hosted -o Rejected --server netwasm --fullstack --skipRestore > rejected.log 2>&1; then
             cat rejected.log; echo "--server netwasm --fullstack was accepted"; exit 1
