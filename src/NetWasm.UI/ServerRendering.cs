@@ -8,6 +8,43 @@ namespace NetWasm.UI;
 /// </summary>
 internal static class ServerRendering
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState); the fields below mirror the static members of the other builds.
+    internal sealed class State
+    {
+        internal bool Active;
+        internal int PendingLoads;
+        internal int Generation;
+        internal Action? Idle;
+    }
+
+    /// <summary>True while a server render runs.</summary>
+    internal static bool Active
+    {
+        get => RenderState.Current.Server.Active;
+        set => RenderState.Current.Server.Active = value;
+    }
+
+    /// <summary>Resource loads of the current render that have started and not finished.</summary>
+    internal static int PendingLoads
+    {
+        get => RenderState.Current.Server.PendingLoads;
+        private set => RenderState.Current.Server.PendingLoads = value;
+    }
+
+    private static int generation
+    {
+        get => RenderState.Current.Server.Generation;
+        set => RenderState.Current.Server.Generation = value;
+    }
+
+    /// <summary>Called when <see cref="PendingLoads"/> drops to zero during a server render.</summary>
+    internal static Action? Idle
+    {
+        get => RenderState.Current.Server.Idle;
+        set => RenderState.Current.Server.Idle = value;
+    }
+#else
     /// <summary>True while a server render runs.</summary>
     internal static bool Active { get; set; }
 
@@ -20,6 +57,7 @@ internal static class ServerRendering
 
     /// <summary>Called when <see cref="PendingLoads"/> drops to zero during a server render.</summary>
     internal static Action? Idle { get; set; }
+#endif
 
     /// <summary>Counts a load that started; returns the token to pass to <see cref="LoadFinished"/> (0 outside a render).</summary>
     internal static int LoadStarted()

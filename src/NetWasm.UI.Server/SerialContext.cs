@@ -8,18 +8,23 @@ namespace NetWasm.UI.Server;
 
 /// <summary>
 /// A synchronization context that runs what is posted to it one at a time, on the loop of <see cref="Run{T}"/>: the
-/// continuations of a render's awaits (resources completing) then never run in parallel, as in a browser.
+/// continuations of a render's awaits (resources completing) then never run in parallel, as in a browser. The render's
+/// <see cref="RenderState"/> is bound to the thread while its code runs, whichever thread that is, and only then.
 /// </summary>
 internal sealed class SerialContext : SynchronizationContext
 {
     private readonly Queue<(SendOrPostCallback Callback, object? State)> queue = new();
+    private readonly RenderState state;
     private TaskCompletionSource<bool>? signal;
 
-    public static async Task<T> Run<T>(Func<Task<T>> body)
+    private SerialContext(RenderState state) => this.state = state;
+
+    public static async Task<T> Run<T>(RenderState state, Func<Task<T>> body)
     {
-        var context = new SerialContext();
+        var context = new SerialContext(state);
         var previous = Current;
         SetSynchronizationContext(context);
+        var previousState = RenderState.Enter(state);
         Task<T> task;
         try
         {
@@ -27,6 +32,7 @@ internal sealed class SerialContext : SynchronizationContext
         }
         finally
         {
+            RenderState.Exit(previousState);
             SetSynchronizationContext(previous);
         }
 
@@ -78,6 +84,7 @@ internal sealed class SerialContext : SynchronizationContext
     {
         var previous = Current;
         SetSynchronizationContext(this);
+        var previousState = RenderState.Enter(state);
         try
         {
             while (true)
@@ -98,6 +105,7 @@ internal sealed class SerialContext : SynchronizationContext
         }
         finally
         {
+            RenderState.Exit(previousState);
             SetSynchronizationContext(previous);
         }
     }

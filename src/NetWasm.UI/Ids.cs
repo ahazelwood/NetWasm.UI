@@ -6,7 +6,12 @@ namespace NetWasm.UI;
 /// </summary>
 internal static class Ids
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState): each render's ids start at 1, as the hydrating client's do.
+    internal static int Next() => ++RenderState.Current.NextId;
+#else
     private static int next;
 
     internal static int Next() => ++next;
+#endif
 }

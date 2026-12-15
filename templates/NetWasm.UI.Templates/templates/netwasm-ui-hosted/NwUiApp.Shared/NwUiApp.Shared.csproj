@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <!--#if (ssr) -->
-  <!-- The app's pages, root component and API types, shared by NetWasmApp.Client (net10.0-netwasm), which runs them in the
-       browser, and NetWasmApp.Server, which renders them to HTML per request. net10.0 works in both, and NwUi feeds the
+  <!-- The app's pages, root component and API types, shared by NwUiApp.Client (net10.0-netwasm), which runs them in the
+       browser, and NwUiApp.Server, which renders them to HTML per request. net10.0 works in both, and NwUi feeds the
        .nwui templates in Pages to its source generator. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>NetWasmApp.Shared</RootNamespace>
+    <RootNamespace>NwUiApp.Shared</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
@@ -13,11 +13,11 @@
     <PackageReference Include="NwUi" Version="0.21.0" />
   </ItemGroup>
 <!--#else -->
-  <!-- Types shared by NetWasmApp.Server (net11.0) and NetWasmApp.Client (net10.0-netwasm). Plain C# with no UI can target
+  <!-- Types shared by NwUiApp.Server (net11.0) and NwUiApp.Client (net10.0-netwasm). Plain C# with no UI can target
        .NET Standard and be referenced from both; components and .nwui templates need a net10.0-netwasm library instead. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <RootNamespace>NetWasmApp.Shared</RootNamespace>
+    <RootNamespace>NwUiApp.Shared</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>

@@ -1,4 +1,4 @@
-import { open } from "/browser/NetWasmApp.Client.mjs";
+import { open } from "/browser/NwUiApp.Client.mjs";
 
 const app = await open();
 app.start(location.origin);

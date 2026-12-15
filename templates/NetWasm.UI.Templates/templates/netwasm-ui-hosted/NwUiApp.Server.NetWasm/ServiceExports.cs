@@ -16,20 +16,20 @@ using System.Threading.Tasks;
 using NetWasm.UI;
 using NetWasm.UI.Server;
 #endif
-using NetWasmApp.Shared;
+using NwUiApp.Shared;
 
-namespace NetWasmApp.Server;
+namespace NwUiApp.Server;
 
 #if (ssr)
 /// <summary>
 /// The wasi:http handler: <c>/api/weatherforecast</c>, the client's files (embedded resources), and every other path
-/// rendered on the server — AppRoot from NetWasmApp.Shared, into #app of the client's index.html, with the data the
+/// rendered on the server — AppRoot from NwUiApp.Shared, into #app of the client's index.html, with the data the
 /// page loaded. The browser app hydrates it.
 /// </summary>
 #else
 /// <summary>
 /// The wasi:http handler: <c>/api/weatherforecast</c>, the client's files (embedded resources), and a page for every
-/// other path. The client prerenders its routes (see NetWasmApp.Client.csproj), so /counter gets counter.html and shows
+/// other path. The client prerenders its routes (see NwUiApp.Client.csproj), so /counter gets counter.html and shows
 /// content before the Wasm has loaded; other routes get the bare shell.html and render in the browser.
 /// </summary>
 #endif

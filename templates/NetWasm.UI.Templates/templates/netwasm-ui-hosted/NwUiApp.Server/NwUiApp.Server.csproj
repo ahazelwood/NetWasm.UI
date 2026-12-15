@@ -5,13 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>NetWasmApp.Server</RootNamespace>
+    <RootNamespace>NwUiApp.Server</RootNamespace>
     <!-- NwUi.AspNetCore publishes the client into the output's (and the publish output's) client folder on every
          build; Program.cs serves it with MapNetWasmUI. -->
-    <NetWasmUIClientProject>..\NetWasmApp.Client\NetWasmApp.Client.csproj</NetWasmUIClientProject>
+    <NetWasmUIClientProject>..\NwUiApp.Client\NwUiApp.Client.csproj</NetWasmUIClientProject>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NwUi.AspNetCore" Version="0.21.0" />
-    <ProjectReference Include="..\NetWasmApp.Shared\NetWasmApp.Shared.csproj" />
+    <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>
 </Project>

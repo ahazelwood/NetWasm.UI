@@ -8,6 +8,28 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- An application builder with app-wide service lifetimes (#195, part of #191). See
+  [One app, several roots](docs/services.md#one-app-several-roots-netwasmappcreatebuilder) and
+  [design 0003](designs/0003-application-builder.md).
+  - `NetWasmApp.CreateBuilder()` (NwUi.Browser) returns a `NetWasmAppBuilder` (NwUi) with
+    `Services`, `BaseUri` (resolved once from the DOM host's `basePath` or `<base href>`),
+    `OnStart`, `OnStop` and `Build()`. Extensions such as server clients and queries build on this
+    public surface.
+  - `NetWasmAppServices`: `AddSingleton<T>()` and `AddSingleton<TService, TImpl>()`, rewritten by
+    the source generator with constructor injection like `AddLazy`, `AddSingleton<T>(factory)`,
+    `Add<T>(instance)` and `AddServiceProvider`. A singleton is created once per app, shared by
+    every root and page, and disposed by `Stop()`; instances you add are never disposed.
+  - `NetWasmApplication.Mount<TRoot>(selector)` mounts a root in a child scope of the app scope and
+    adopts prerendered markup when the element has the hydration marker. `Stop()` unmounts every
+    root, runs the stop callbacks and disposes the singletons; a new app can start afterwards.
+  - `builder.AddRouting(basePath)` installs the browser router when the app starts and removes it
+    and its `popstate` listener on `Stop()`. Without it nothing references browser history.
+  - `NetWasmApp.Run<TRoot>(selector)` mounts one root with no services or routing.
+  - `samples/AppBuilder`: two roots sharing a singleton, prerendered and hydrated.
+
+  `BrowserApp.Start` is unchanged. Counter (`Oz`) with `NetWasmApp.Run` is 3,080 bytes Brotli
+  smaller than with `BrowserApp.Start`; legacy startup changes by −15 bytes Brotli in the Wasm and
+  +50 in `netwasm.page.mjs`. See [Client size](docs/benchmarks.md#client-size).
 - `benchmarks/SsrBench`: the server-rendering baseline for the fullstack work (#193, part of #191).
   It times `ServerRenderer.RenderAsync` and a real `MapNetWasmUI` endpoint separately at 1, 8 and
   64 concurrent requests (a synchronous page, a 1,000-row template list, I/O that suspends, a child
@@ -17,6 +39,22 @@ See [Compatibility and versioning](docs/compatibility.md).
   `--ssr` template end to end: bytes, requests and the first working click. `SsrBench verify` and
   new unit tests check today's one-render-at-a-time gate in CI; timings stay off shared runners.
   See [Server rendering](docs/benchmarks.md#server-rendering).
+- Per-render runtime state on .NET (#194, part of #191). Each `ServerRenderer` render (and so each
+  ASP.NET Core request) gets its own renderer, scheduler, effects, router, ids, transfer state and
+  error handler, bound only while its code runs; static templates are shared. The rendering gate
+  stays (concurrent renders are #196). A `Signal` belongs to the render that creates or first uses
+  it, and using it from another render throws before anything is read, compared or written. New
+  `RenderLocal<T>`: one value per app in the browser and per render on a server, for a library's UI
+  environment state; NwUi.Primitives keeps the dismiss-layer stack in one. The browser and NetWasm
+  server builds keep plain static fields: no per-signal work, and the Counter sample's Wasm is
+  byte-identical (348,958 raw, 93,973 Brotli). A finished render's state is cleared and reused by
+  the next, so a render allocates no more than before. See [State ownership](docs/ssr.md#state-ownership).
+
+  If a server render used a signal kept in a static field or a singleton, the second render now
+  throws `InvalidOperationException` (before, it showed the first user's state to the second).
+  Move the signal into a scoped store you `Inject`; see the same section. `UseId` and form ids on a
+  .NET server now start at 1 in every render, as in the hydrating client; before, they continued
+  from the previous render.
 - Hooks for packages that extend `.nwui` templates (#175). See
   [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
   - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,
@@ -105,6 +143,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   docs/routing.md.
 
 ### Changed
+
+- **Breaking for template authors:** the `dotnet new` replacement token in the `netwasm-ui` and
+  `netwasm-ui-hosted` templates is now `NwUiApp` (was `NetWasmApp`), so the new `NetWasmApp` API
+  survives project-name replacement (#195). Generated apps are unaffected. If you keep a custom
+  template derived from these, rename `NetWasmApp` to `NwUiApp` in its `sourceName`, file and
+  folder names and contents, except calls to the `NetWasmApp` API. The templates now start with
+  `NetWasmApp.CreateBuilder()` and `AddRouting()` instead of `BrowserApp.Start`.
 
 - `Routes()` and `Routes(notFound)`, with no routes passed, render the children declared on the
   route whose page they are in, and throw `InvalidOperationException` anywhere else. Before, they

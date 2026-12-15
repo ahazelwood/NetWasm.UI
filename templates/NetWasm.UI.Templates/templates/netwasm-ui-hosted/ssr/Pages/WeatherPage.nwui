@@ -29,7 +29,7 @@
     </div>
 </section>
 
-@using NetWasmApp.Shared
+@using NwUiApp.Shared
 @inject IWeatherApi Api
 
 @code {
