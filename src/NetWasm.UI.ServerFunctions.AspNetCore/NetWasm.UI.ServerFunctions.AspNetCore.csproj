@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>NetWasm.UI.ServerFunctions</RootNamespace>
+    <PackageId>NwUi.ServerFunctions.AspNetCore</PackageId>
+    <Description>ASP.NET Core side of NetWasm.UI Server Functions: AddServerService registers a contract's implementation behind a guard that validates and authorizes every call (server rendering and HTTP alike), and MapServerFunctions maps its HTTP endpoints.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;rpc;http</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- PrivateAssets="none": the generator and its props reach the server project through this package. -->
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>

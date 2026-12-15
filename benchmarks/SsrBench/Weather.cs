@@ -14,13 +14,16 @@ namespace SsrBench;
 /// creates <c>dotnet new netwasm-ui-hosted --ssr</c> from it (own template hive and package cache), publishes the
 /// server in Release, and loads <c>/weather</c> in headless Chromium with an empty cache: the HTML and its transfer
 /// state, every request with its raw, Brotli and transferred bytes, and when the Refresh button first works.
+/// <c>--variant functions</c> rewrites the generated app to Server Functions (<see cref="UseServerFunctions"/>): the same
+/// page, URL and response, with the hand-written endpoint and HTTP client replaced by generated ones.
 /// </summary>
 internal static partial class Weather
 {
     private static readonly string[] Packages =
     [
         "src/NetWasm.UI", "src/NetWasm.UI.Browser", "src/NetWasm.UI.Server", "src/NetWasm.UI.AspNetCore",
-        "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "tools/DevServer", "templates/NetWasm.UI.Templates",
+        "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "src/NetWasm.UI.ServerFunctions",
+        "src/NetWasm.UI.ServerFunctions.AspNetCore", "tools/DevServer", "templates/NetWasm.UI.Templates",
     ];
 
     // Runs before the page's scripts: records hydration (app.mjs sets data-ready after app.start) and clicks Refresh
@@ -65,6 +68,7 @@ internal static partial class Weather
             clicks: t.clicks,
             apiFetchesBeforeInteraction: t.api.filter(x => t.interactive === undefined || x < t.interactive).length,
             rows: document.querySelectorAll('#forecast tbody tr').length,
+            error: document.querySelector('.field-error')?.textContent ?? null,
           });
         }
         """;
@@ -75,7 +79,13 @@ internal static partial class Weather
         var work = Path.GetFullPath(options.String("work", Path.Combine(Path.GetTempPath(), "ssrbench-weather")));
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
-        var app = Path.Combine(work, "WeatherRef");
+        var variant = options.String("variant", "manual");
+        if (variant is not ("manual" or "functions"))
+        {
+            throw new ArgumentException("--variant is manual or functions.");
+        }
+
+        var app = Path.Combine(work, variant == "functions" ? "WeatherRefFunctions" : "WeatherRef");
         var env = new Dictionary<string, string>
         {
             ["NUGET_PACKAGES"] = Path.Combine(work, "packages"),
@@ -86,7 +96,7 @@ internal static partial class Weather
         var output = Path.Combine(app, "out");
         if (options["no-build"] is null || !Directory.Exists(output))
         {
-            await PublishAsync(repo, work, feed, app, options["feed"] is null, env);
+            await PublishAsync(repo, work, feed, app, options["feed"] is null, env, variant);
         }
         var client = Path.Combine(output, "client");
         var report = new WeatherReport
@@ -95,13 +105,31 @@ internal static partial class Weather
             Dirty = (await Report.RunAsync("git", "status --porcelain --untracked-files=no", repo)).Trim().Length > 0,
             Date = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture),
             Environment = await Report.EnvironmentAsync(),
-            Command = "dotnet new netwasm-ui-hosted --ssr; dotnet publish WeatherRef.Server -c Release (template defaults)",
+            Variant = variant,
+            Command = "dotnet new netwasm-ui-hosted --ssr; " + (variant == "functions" ? "Server Functions overlay; " : "") +
+                "dotnet publish WeatherRef.Server -c Release (template defaults)",
             ClientFiles = ClientFiles(client),
         };
+        // The browser gets no ASP.NET Core or server-side Server Functions code.
+        var serverCode = report.ClientFiles
+            .Where(f => f.Path.Contains("AspNetCore", StringComparison.Ordinal) ||
+                (f.Path.EndsWith(".wasm", StringComparison.Ordinal) && Contains(File.ReadAllBytes(Path.Combine(client, f.Path)), "Microsoft.AspNetCore")))
+            .Select(f => f.Path)
+            .ToList();
+        if (serverCode.Count > 0)
+        {
+            throw new InvalidOperationException("Server code in the client: " + string.Join(", ", serverCode));
+        }
         report.ClientWasmRaw = report.ClientFiles.Where(f => f.Path.EndsWith(".wasm", StringComparison.Ordinal)).Sum(f => f.Raw);
         report.ClientWasmBrotli = report.ClientFiles.Where(f => f.Path.EndsWith(".wasm", StringComparison.Ordinal)).Sum(f => f.Brotli);
         report.ClientCodeRaw = report.ClientFiles.Where(f => IsCode(f.Path)).Sum(f => f.Raw);
         report.ClientCodeBrotli = report.ClientFiles.Where(f => IsCode(f.Path)).Sum(f => f.Brotli);
+        if (options["publish-only"] is not null)
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{variant}: .wasm {report.ClientWasmRaw} / {report.ClientWasmBrotli} B (raw / Brotli 11), .wasm + .mjs + .js {report.ClientCodeRaw} / {report.ClientCodeBrotli} B"));
+            return 0;
+        }
 
         using var server = StartServer(output);
         try
@@ -140,10 +168,13 @@ internal static partial class Weather
         }
 
         Console.Write(Markdown(report));
-        return report.Loads.All(l => l.FirstInteractionMs is not null && l.Rows == 5 && l.Hydrated && l.ApiFetchesBeforeInteraction == 0) ? 0 : 1;
+        return report.Loads.All(l => l.FirstInteractionMs is not null && l.Rows == 5 && l.Error is null && l.Hydrated && l.ApiFetchesBeforeInteraction == 0) ? 0 : 1;
     }
 
-    private static async Task PublishAsync(string repo, string work, string feed, string app, bool pack, Dictionary<string, string> env)
+    private static bool Contains(byte[] bytes, string ascii) =>
+        bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(ascii)) >= 0;
+
+    private static async Task PublishAsync(string repo, string work, string feed, string app, bool pack, Dictionary<string, string> env, string variant)
     {
         Delete(app);
         if (pack)
@@ -180,7 +211,63 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
+        if (variant == "functions")
+        {
+            await UseServerFunctions(app);
+        }
+
         await Exec("dotnet", ["publish", "WeatherRef.Server", "-c", "Release", "-o", Path.Combine(app, "out")], app, env);
+    }
+
+    /// <summary>
+    /// The migration in docs/server-functions.md, applied to the generated app: IWeatherApi becomes a [ServerContract],
+    /// the server registers WeatherStore behind its guard and maps the generated endpoint (same URL and JSON), the SSR
+    /// render injects the guarded service, and the client registers the generated proxy instead of HttpWeatherApi.
+    /// Every edit must match the template, so a template change fails here instead of measuring something else.
+    /// </summary>
+    private static async Task UseServerFunctions(string app)
+    {
+        var version = Regex.Match(await File.ReadAllTextAsync(Path.Combine(app, "WeatherRef.Shared", "WeatherRef.Shared.csproj")),
+            "<PackageReference Include=\"NwUi\" Version=\"([^\"]+)\" />").Groups[1].Value;
+        string Package(string id) => $"<PackageReference Include=\"{id}\" Version=\"{version}\" />";
+
+        await Edit("WeatherRef.Shared/WeatherRef.Shared.csproj", (Package("NwUi"), Package("NwUi") + Package("NwUi.ServerFunctions")));
+        await Edit("WeatherRef.Shared/WeatherApi.cs",
+            ("using System.Threading.Tasks;", "using System.Threading.Tasks;\nusing NetWasm.UI.ServerFunctions;"),
+            ("public interface IWeatherApi\n{\n", "[ServerContract(typeof(ApiJson))]\npublic interface IWeatherApi\n{\n    [Query(\"weather.forecast.v1\", Path = \"/api/weatherforecast\", Transfer = true)]\n"));
+
+        await Edit("WeatherRef.Server/WeatherRef.Server.csproj",
+            (Package("NwUi.AspNetCore"), Package("NwUi.AspNetCore") + Package("NwUi.ServerFunctions.AspNetCore")));
+        await Edit("WeatherRef.Server/Program.cs",
+            ("var builder = WebApplication.CreateBuilder(args);\n",
+                "var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());\n"),
+            ("app.MapGet(\"/api/weatherforecast\", () => Results.Text(ApiJson.Serialize(WeatherStore.Forecast()), \"application/json\"));", "app.MapServerFunctions();"),
+            ("configure: (_, options) => options.Services = new Services().Add<IWeatherApi>(new WeatherStore()));",
+                "configure: (context, options) => options.Services = new Services().Add(context.RequestServices.GetRequiredService<IWeatherApi>()));"));
+
+        await Edit("WeatherRef.Client/WeatherRef.Client.csproj", (Package("NwUi.Browser"), Package("NwUi.Browser") + Package("NwUi.ServerFunctions")));
+        await Edit("WeatherRef.Client/Program.cs",
+            ("using NetWasm.UI.Browser;", "using NetWasm.UI.Browser;\nusing NetWasm.UI.ServerFunctions;"),
+            ("builder.Services.Add<IWeatherApi>(new HttpWeatherApi(new HttpClient { BaseAddress = new Uri(origin + \"/\") }));",
+                "builder.Services.AddServerClient<IWeatherApi>();"));
+        File.Delete(Path.Combine(app, "WeatherRef.Client", "WeatherApi.cs"));
+
+        async Task Edit(string file, params (string Old, string New)[] edits)
+        {
+            var path = Path.Combine(app, file);
+            var text = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n", StringComparison.Ordinal);
+            foreach (var (old, replacement) in edits)
+            {
+                if (!text.Contains(old, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"The template changed: '{old}' is not in {file}.");
+                }
+
+                text = text.Replace(old, replacement, StringComparison.Ordinal);
+            }
+
+            await File.WriteAllTextAsync(path, text);
+        }
     }
 
     private static void Delete(string directory)
@@ -389,7 +476,7 @@ internal static partial class Weather
 
         var sb = new StringBuilder();
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"Revision `{report.Revision}`{(report.Dirty ? " (with uncommitted changes)" : "")}, {report.Date}, {report.Browser}, {report.Loads.Count} loads of {report.Url} with an empty cache (median, range).");
+            $"Revision `{report.Revision}`{(report.Dirty ? " (with uncommitted changes)" : "")}, {report.Variant} variant, {report.Date}, {report.Browser}, {report.Loads.Count} loads of {report.Url} with an empty cache (median, range).");
         sb.AppendLine();
         sb.AppendLine("| Client file | Raw | Brotli 11 |");
         sb.AppendLine("|---|---:|---:|");
@@ -436,6 +523,7 @@ public sealed class WeatherReport
     public string Date { get; set; } = "";
     public EnvironmentInfo Environment { get; set; } = new();
     public string Browser { get; set; } = "";
+    public string Variant { get; set; } = "manual";
     public string Command { get; set; } = "";
     public string Url { get; set; } = "";
     public long ClientWasmRaw { get; set; }
@@ -464,6 +552,7 @@ public sealed class WeatherLoad
     public int Clicks { get; set; }
     public int ApiFetchesBeforeInteraction { get; set; }
     public int Rows { get; set; }
+    public string? Error { get; set; }
     public bool Hydrated { get; set; }
     public long HtmlRaw { get; set; }
     public long HtmlBrotli { get; set; }

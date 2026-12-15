@@ -76,6 +76,7 @@ public class NetWasmAppTests : RendererTest
         var app = builder.Build();
 
         Assert.Equal("http://localhost/shop/", builder.BaseUri);
+        Assert.Equal(builder.BaseUri, services.BaseUri);
         Assert.False(app.IsRunning);
         Assert.Equal(0, starts);
         Assert.Equal(string.Empty, Dom.Html);
