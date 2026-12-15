@@ -290,6 +290,32 @@ public abstract class Computation : IDisposable
 /// <summary>Tracks which computation is currently executing so sources can register dependents.</summary>
 internal static class Tracker
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState).
+    public static Computation? Current
+    {
+        get => RenderState.Current.TrackerCurrent;
+        set => RenderState.Current.TrackerCurrent = value;
+    }
+
+    public static Scope? CurrentOwner
+    {
+        get => RenderState.Current.TrackerCurrentOwner;
+        set => RenderState.Current.TrackerCurrentOwner = value;
+    }
+
+    public static Scope? HandlerOwner
+    {
+        get => RenderState.Current.TrackerHandlerOwner;
+        set => RenderState.Current.TrackerHandlerOwner = value;
+    }
+
+    public static int PendingSettles
+    {
+        get => RenderState.Current.TrackerPendingSettles;
+        set => RenderState.Current.TrackerPendingSettles = value;
+    }
+#else
     public static Computation? Current;
     public static Scope? CurrentOwner;
 
@@ -305,6 +331,7 @@ internal static class Tracker
     /// check in front of every <see cref="Computed{T}.Value"/> read.
     /// </summary>
     public static int PendingSettles;
+#endif
 
     /// <summary>Runs <paramref name="action"/> without dependency tracking.</summary>
     public static void Untracked(Action action)

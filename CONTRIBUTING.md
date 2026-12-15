@@ -44,7 +44,8 @@ npm test
 
 `.github/workflows/ci.yml` runs on `ubuntu-latest` and has three jobs:
 
-- **`test`**: the build, the unit tests (including the generator snapshots), the `.nwui`
+- **`test`**: the build, the unit tests (including the generator snapshots), the server-rendering
+  gate and outcome checks (`SsrBench verify`), the `.nwui`
   grammar tests with the packaged VS Code extension, the Chromium E2E tests, and an `Oz` publish
   of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
 - **`e2e-browsers`**: the E2E tests in Firefox and WebKit.
@@ -99,6 +100,15 @@ node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwa
 
 `--write-budget` sets each budget to the current size plus 1%, rounded up to whole KiB.
 
+**Server-rendering outcomes** (`tests/NetWasm.UI.Tests/ServerRenderGateTests.cs` and the
+`SsrBench verify` step). With barriers the test releases by hand, never sleeps, they pin what
+`ServerRenderer` and `MapNetWasmUI` do today: while request A awaits its data, request B waits for
+the one-render gate and either gets its turn after A or returns the client shell; a pending load at
+the render timeout gives a partial page, a cancelled request an abort and a throwing page an error,
+and concurrent users never see each other's data. When a change alters one of these outcomes on
+purpose (designs/0002 does), update the check in the same pull request. The timings of the same
+harness are in [Server rendering](docs/benchmarks.md#server-rendering).
+
 ### Generator snapshots
 
 `GeneratorSnapshotTests` runs the `.nwui` generator over the samples, the website, the
@@ -150,7 +160,7 @@ rebuilt package with the same version.
 1. Update the [CHANGELOG](CHANGELOG.md) and move every `PublicAPI.Unshipped.txt` into
    `PublicAPI.Shipped.txt`; `release.yml` stops if an `Unshipped` file has more than its header.
 2. Bump `VersionPrefix` in `Directory.Build.props`, and the versions the template pins in
-   `templates/NetWasm.UI.Templates/templates/netwasm-ui/NetWasmApp.csproj` and
+   `templates/NetWasm.UI.Templates/templates/netwasm-ui/NwUiApp.csproj` and
    `.config/dotnet-tools.json`.
 3. Push a tag `v<version>` (for example `v0.1.0`). `.github/workflows/release.yml` builds, tests,
    publishes the packages to NuGet and the extension to the VS Code Marketplace, and creates a
@@ -166,7 +176,10 @@ profile name) and the secret `VSCE_PAT` for the Marketplace. Without them the st
 
 See [docs/benchmarks.md](docs/benchmarks.md). Run them before and after changes to the
 reactive core, the renderer or `dom.mjs`. For the C# side, `benchmarks/WasmBench` under Wasmtime
-gives figures that repeat within about 1 %.
+gives figures that repeat within about 1 %. For changes to server rendering (`NetWasm.UI.Server`,
+`NetWasm.UI.AspNetCore`, resources and transfer state), run `benchmarks/SsrBench` on the base and
+the head on the same machine and put the `compare` output in the pull request, see
+[Comparing a change](docs/benchmarks.md#comparing-a-change).
 
 ### The website
 
@@ -183,7 +196,8 @@ same rules, so keep them in sync:
 
 - `skills/netwasm-ui/SKILL.md`: update it when a public API, the `.nwui` syntax or a rule changes.
 - `templates/NetWasm.UI.Templates/templates/*/AGENTS.md`: one per template, with the rules and the
-  template's commands. `dotnet new` replaces `NetWasmApp` and `NetWasmLib` in them.
+  template's commands. `dotnet new` replaces `NwUiApp` and `NetWasmLib` in them;
+  keep the API name `NetWasmApp` (as in `NetWasmApp.CreateBuilder()`) distinct from them.
 - `context7.json`: the folders Context7 indexes, and rules it returns with every answer.
 - `llms.txt`: its links are written by hand. Add a new guide here as well as in `docs/README.md`.
   `llms-full.txt` follows `docs/README.md` by itself.
@@ -256,16 +270,8 @@ not matter on localhost.
 
 ## Roadmap ideas
 
-- **Templates:** type inference for generic components, `@switch`, a language server for `.nwui`
-  (IntelliSense via the generated C#).
-- **Rendering speed** (see [Benchmarks](docs/benchmarks.md#still-open)): push-pull `Computed` to
-  avoid glitchy eager recomputes; cheaper per-row Wasm work (fewer allocations per effect).
-- Microtask-coalesced batching across multiple JS→Wasm events in one frame.
-- **Accessibility:** focus management after navigation, announcing route changes.
-- **Wasm size:** a size report per feature in CI; a slimmer JS host for page-only apps (needs
-  NetWasm).
-- **Dev loop:** keep list/object signals across live reloads, CSS swap without reload,
-  faster incremental NetWasm publish.
-- **Production caching:** NetWasm emits stable file names but a `buildFingerprint` in
-  `deployment.json`. An opt-in publish step could move `browser/` to `v/<fingerprint>/` (import
-  map in `index.html`) so hosts can serve it with `Cache-Control: immutable`.
+See the [roadmap](ROADMAP.md) for priorities and open ideas. For a change that spans packages
+or changes how apps are written, discuss the problem in an issue and link the relevant
+[design](designs/README.md). Keep implementation progress in the issue and the reasons for
+the decisions in the design. Update the user guides when the feature lands, not when it is
+proposed.

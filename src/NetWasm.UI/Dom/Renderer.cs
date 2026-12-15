@@ -11,6 +11,99 @@ namespace NetWasm.UI.Dom;
 /// </summary>
 public static class Renderer
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState); the fields below mirror the static fields of the other builds.
+    internal sealed class State
+    {
+        internal IDomHost? Host;
+        internal readonly BatchWriter Batch = new();
+        internal readonly Dictionary<int, UI.Listener> Handlers = new();
+        internal int NextNodeId = 1;
+        internal readonly Stack<int> FreeNodeIds = new();
+        internal readonly Dictionary<int, Stack<int>> FreeNodeBlocks = new();
+        internal int NextHandlerId = 1;
+        internal TemplateRow?[] Rows = Array.Empty<TemplateRow?>();
+        internal int Generation;
+        internal int FlushCount;
+        internal bool BindingUsed;
+
+        // The templates defined for this host, by template id (see Template.Defined).
+        internal bool[] Defined = Array.Empty<bool>();
+    }
+
+    private static IDomHost? host
+    {
+        get => RenderState.Current.Renderer.Host;
+        set => RenderState.Current.Renderer.Host = value;
+    }
+
+    private static BatchWriter batch => RenderState.Current.Renderer.Batch;
+
+    private static Dictionary<int, UI.Listener> handlers => RenderState.Current.Renderer.Handlers;
+
+    private static int nextNodeId
+    {
+        get => RenderState.Current.Renderer.NextNodeId;
+        set => RenderState.Current.Renderer.NextNodeId = value;
+    }
+
+    private static Stack<int> freeNodeIds => RenderState.Current.Renderer.FreeNodeIds;
+
+    private static Dictionary<int, Stack<int>> freeNodeBlocks => RenderState.Current.Renderer.FreeNodeBlocks;
+
+    private static int nextHandlerId
+    {
+        get => RenderState.Current.Renderer.NextHandlerId;
+        set => RenderState.Current.Renderer.NextHandlerId = value;
+    }
+
+    private static TemplateRow?[] rows
+    {
+        get => RenderState.Current.Renderer.Rows;
+        set => RenderState.Current.Renderer.Rows = value;
+    }
+
+    private static bool bindingUsed
+    {
+        get => RenderState.Current.Renderer.BindingUsed;
+        set => RenderState.Current.Renderer.BindingUsed = value;
+    }
+
+    /// <summary>Bumped by <see cref="Reset"/> so templates know they must be defined again for a new host.</summary>
+    internal static int Generation
+    {
+        get => RenderState.Current.Renderer.Generation;
+        private set => RenderState.Current.Renderer.Generation = value;
+    }
+
+    /// <summary>Number of batches pushed to the host. Useful for asserting the "one crossing per update" rule.</summary>
+    internal static int FlushCount
+    {
+        get => RenderState.Current.Renderer.FlushCount;
+        private set => RenderState.Current.Renderer.FlushCount = value;
+    }
+
+    /// <summary>
+    /// Records that the template with <paramref name="templateId"/> is defined for this host; false if it already was.
+    /// </summary>
+    internal static bool Define(int templateId)
+    {
+        var state = RenderState.Current.Renderer;
+        var defined = state.Defined;
+        if (templateId < defined.Length && defined[templateId])
+        {
+            return false;
+        }
+
+        if (templateId >= defined.Length)
+        {
+            Array.Resize(ref state.Defined, Math.Max(templateId + 1, defined.Length * 2));
+        }
+
+        state.Defined[templateId] = true;
+        return true;
+    }
+#else
     private static IDomHost? host;
     private static readonly BatchWriter batch = new();
     private static readonly Dictionary<int, UI.Listener> handlers = new();
@@ -24,6 +117,7 @@ public static class Renderer
     // Rows that take events through their template's listeners (Template.Listen), by their first node id. The host
     // dispatches such an event to RowEventHandler with the row's first node id and the listener's slot.
     private static TemplateRow?[] rows = Array.Empty<TemplateRow?>();
+#endif
 
     /// <summary>The handler id the host dispatches a template listener's event to. Listener ids start at 1.</summary>
     internal const int RowEventHandler = 0;
@@ -32,11 +126,13 @@ public static class Renderer
 
     internal static IDomHost? Host => host;
 
+#if !NWUI_ISOLATED
     /// <summary>Bumped by <see cref="Reset"/> so templates know they must be defined again for a new host.</summary>
     internal static int Generation { get; private set; }
 
     /// <summary>Number of batches pushed to the host. Useful for asserting the "one crossing per update" rule.</summary>
     internal static int FlushCount { get; private set; }
+#endif
 
     public static void Initialize(IDomHost domHost)
     {
@@ -57,6 +153,10 @@ public static class Renderer
         freeNodeBlocks.Clear();
         nextHandlerId = 1;
         Array.Clear(rows, 0, rows.Length);
+#if NWUI_ISOLATED
+        var defined = RenderState.Current.Renderer.Defined;
+        Array.Clear(defined, 0, defined.Length);
+#endif
         FlushCount = 0;
         Generation++;
         App.ForgetMounted();
@@ -137,7 +237,13 @@ public static class Renderer
     {
         if (first >= rows.Length)
         {
+#if NWUI_ISOLATED
+            var grown = rows;
+            Array.Resize(ref grown, Math.Max(first + 1, grown.Length * 2));
+            rows = grown;
+#else
             Array.Resize(ref rows, Math.Max(first + 1, rows.Length * 2));
+#endif
         }
 
         rows[first] = row;
@@ -222,7 +328,9 @@ public static class Renderer
         batch.Bool(value);
     }
 
+#if !NWUI_ISOLATED
     private static bool bindingUsed;
+#endif
 
     /// <summary>
     /// Tells the host, once, that the app binds (see <see cref="IBindingHost"/>). The binders and

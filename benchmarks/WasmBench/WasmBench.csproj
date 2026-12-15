@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <!-- For "queries" mode. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Data\NetWasm.UI.Data.csproj" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false"
                       UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />

@@ -205,13 +205,14 @@ public sealed class RoutePattern
 
     /// <summary>
     /// Appends this pattern's path to <paramref name="sb"/> with each parameter taken from <paramref name="values"/>
-    /// and encoded (a catch-all keeps its slashes). A prefix pattern's <c>/*</c> is left out. Marks the values used.
+    /// and encoded (a catch-all keeps its slashes), found through <paramref name="byName"/> (name to index in
+    /// <paramref name="values"/>). A prefix pattern's <c>/*</c> is left out. Marks the values used.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// A value is missing, empty, or a <c>.</c> or <c>..</c> segment. Browsers resolve dot segments, even encoded
     /// ones (<c>%2E%2E</c>), so such a value would lead to another path than the route's.
     /// </exception>
-    internal void AppendPath(System.Text.StringBuilder sb, (string Name, string Value)[] values, bool[] used, string routeName)
+    internal void AppendPath(System.Text.StringBuilder sb, (string Name, string Value)[] values, Dictionary<string, int> byName, bool[] used, string routeName)
     {
         for (var i = 0; i < segments.Length; i++)
         {
@@ -222,17 +223,7 @@ public sealed class RoutePattern
                 continue;
             }
 
-            var found = -1;
-            for (var v = 0; v < values.Length; v++)
-            {
-                if (values[v].Name == name)
-                {
-                    found = v;
-                    break;
-                }
-            }
-
-            if (found < 0)
+            if (!byName.TryGetValue(name, out var found))
             {
                 throw new ArgumentException($"Route '{routeName}' needs a value for '{name}'.", nameof(values));
             }

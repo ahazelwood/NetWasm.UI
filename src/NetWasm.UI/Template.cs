@@ -37,11 +37,22 @@ public sealed class Template
     internal const byte TextHole = 1;
     internal const byte AnchorHole = 2;
 
+#if NWUI_ISOLATED
+    // Templates are static and shared by concurrent server renders: ids are taken atomically, each render's renderer
+    // records which templates it defined (Renderer.Define), and the listeners are frozen, under a lock on `kinds` (a
+    // private array, so no object just for this), by the first clone in any render.
+    private static int nextId;
+#else
     private static int nextId = 1;
+#endif
 
     private readonly byte[] kinds;
     private readonly string[] tags;
+#if NWUI_ISOLATED
+    private bool frozen;
+#else
     private int definedIn = -1;
+#endif
     private byte[]? listenerHoles;
     private string[]? listenerEvents;
     private ListenerFlags[]? listenerFlags;
@@ -56,7 +67,11 @@ public sealed class Template
     {
         Html = html ?? throw new ArgumentNullException(nameof(html));
         IsSvg = svg;
+#if NWUI_ISOLATED
+        Id = System.Threading.Interlocked.Increment(ref nextId);
+#else
         Id = nextId++;
+#endif
         Scan(html, out kinds, out tags);
     }
 
@@ -89,6 +104,22 @@ public sealed class Template
     // Queues a clone and returns its first node id. The caller releases the block.
     internal int CloneBlock()
     {
+#if NWUI_ISOLATED
+        if (Renderer.Define(Id))
+        {
+            // Once per template and render. The lock makes the listeners Listen declared visible to this thread.
+            lock (kinds)
+            {
+                frozen = true;
+            }
+
+            Renderer.DefineTemplate(Id, Html, IsSvg);
+            for (var slot = 0; slot < listenerCount; slot++)
+            {
+                Renderer.TemplateListener(Id, listenerHoles![slot], listenerEvents![slot], slot, listenerFlags![slot]);
+            }
+        }
+#else
         if (definedIn != Renderer.Generation)
         {
             Renderer.DefineTemplate(Id, Html, IsSvg);
@@ -99,6 +130,7 @@ public sealed class Template
 
             definedIn = Renderer.Generation;
         }
+#endif
 
         return Renderer.CloneTemplate(Id, kinds.Length);
     }
@@ -120,28 +152,37 @@ public sealed class Template
             throw new ArgumentOutOfRangeException(nameof(hole), "Hole " + hole.ToString() + " is not an element.");
         }
 
-        if (definedIn != -1 || listenerCount == 255)
+#if NWUI_ISOLATED
+        lock (kinds)
         {
-            throw new InvalidOperationException("Template listeners are declared before the first clone, at most 255 of them.");
+            if (frozen || listenerCount == 255)
+#else
+        {
+            if (definedIn != -1 || listenerCount == 255)
+#endif
+            {
+                throw new InvalidOperationException("Template listeners are declared before the first clone, at most 255 of them.");
+            }
+
+            if ((flags & (ListenerFlags.Capture | ListenerFlags.Passive)) != 0)
+            {
+                throw new ArgumentException("A template listener is delegated, so it cannot be Capture or Passive.", nameof(flags));
+            }
+
+            if (listenerHoles is null || listenerCount == listenerHoles.Length)
+            {
+                var size = listenerCount == 0 ? 4 : listenerCount * 2;
+                Array.Resize(ref listenerHoles, size);
+                Array.Resize(ref listenerEvents, size);
+                Array.Resize(ref listenerFlags, size);
+            }
+
+            listenerHoles![listenerCount] = (byte)hole;
+            listenerEvents![listenerCount] = eventName;
+            listenerFlags![listenerCount] = flags;
+            listenerCount++;
         }
 
-        if ((flags & (ListenerFlags.Capture | ListenerFlags.Passive)) != 0)
-        {
-            throw new ArgumentException("A template listener is delegated, so it cannot be Capture or Passive.", nameof(flags));
-        }
-
-        if (listenerHoles is null || listenerCount == listenerHoles.Length)
-        {
-            var size = listenerCount == 0 ? 4 : listenerCount * 2;
-            Array.Resize(ref listenerHoles, size);
-            Array.Resize(ref listenerEvents, size);
-            Array.Resize(ref listenerFlags, size);
-        }
-
-        listenerHoles![listenerCount] = (byte)hole;
-        listenerEvents![listenerCount] = eventName;
-        listenerFlags![listenerCount] = flags;
-        listenerCount++;
         return this;
     }
 

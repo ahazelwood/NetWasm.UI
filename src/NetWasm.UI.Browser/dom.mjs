@@ -1121,6 +1121,8 @@ export function historyPosition() { return host().historyPosition(); }
 export function historyGo(delta) { host().historyGo(delta); }
 export function setUnloadWarning(on) { host().setUnloadWarning(on); }
 export function basePath() { return host().basePath(); }
+// The absolute URL the app is served under, with a trailing slash (NetWasmAppBuilder.BaseUri). The prerender host has its own.
+export function baseUri() { const h = host(); return h.baseUri?.() ?? new URL(("/" + h.basePath() + "/").replace(/\/+/g, "/"), globalThis.document.baseURI).href; }
 export function devState() { return host().devState(); }
 export function consoleWarn(message) { console.warn(message); }
 export function devConnect(fn) { return host().devConnect(fn); }

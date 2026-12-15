@@ -113,6 +113,10 @@ internal sealed class NavigationPipeline
     internal const int MaxRedirects = 20;
 
     private readonly List<Entry> entries = new();
+
+    // Disposed entries still in the list. A page's guards are disposed together; removing each one with
+    // List.Remove would scan the list once per guard, so they are dropped in one pass instead (see Compact).
+    private int disposed;
     private Run? pending;
     private int position;
 
@@ -126,6 +130,11 @@ internal sealed class NavigationPipeline
     public IDisposable Add(Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
     {
         var entry = new Entry(this, guard, page);
+        if (disposed > entries.Count / 2)
+        {
+            Compact(); // Pages can add and drop guards without any navigation running.
+        }
+
         entries.Add(entry);
         Scope.Current?.Register(entry);
         return entry;
@@ -139,6 +148,35 @@ internal sealed class NavigationPipeline
 
     private ValueTask<bool> StartChain(string to, NavigationKind kind, RouteLevel level, int hops, bool traversed)
     {
+        // One pass per redirect that guards make synchronously. Redirect ends the chain once Hops reaches
+        // MaxRedirects, and each pass adds one hop, so this runs at most MaxRedirects + 1 times.
+        var redirected = false;
+        while (true)
+        {
+            var run = Begin(to, kind, level, hops, traversed);
+            if (run is null)
+            {
+                return new ValueTask<bool>(!redirected);
+            }
+
+            var done = Continue(run, 0);
+            if (run.Next is { } next)
+            {
+                // A redirected navigation's own result is not this call's: it reports false, as a refusal does.
+                redirected = true;
+                (to, kind, hops, traversed) = next;
+                level = RouteLevel.Page; // A redirect is a navigation of its own, never a reload.
+                continue;
+            }
+
+            return redirected ? new ValueTask<bool>(false)
+                : done is { } committed ? new ValueTask<bool>(committed) : new ValueTask<bool>(run.Done!.Task);
+        }
+    }
+
+    /// <summary>Sets up a navigation's guards and makes it the pending one; null when it goes to the current path.</summary>
+    private Run? Begin(string to, NavigationKind kind, RouteLevel level, int hops, bool traversed)
+    {
         var from = router.PeekPath();
         Cancel();
         if (to == from && kind != NavigationKind.Reload)
@@ -150,7 +188,7 @@ internal sealed class NavigationPipeline
                 Router.SameLinkNavigated?.Invoke(router);
             }
 
-            return new ValueTask<bool>(true);
+            return null;
         }
 
         var run = new Run(new NavigationRequest(from, to, kind))
@@ -162,6 +200,8 @@ internal sealed class NavigationPipeline
         {
             run.Rebuild = router.ReloadTargets(level);
         }
+
+        Compact();
 
         // Leave guards of the pages this navigation disposes, newest (innermost) first, then the app-wide guards.
         for (var i = entries.Count - 1; i >= 0; i--)
@@ -181,8 +221,16 @@ internal sealed class NavigationPipeline
         }
 
         pending = run;
-        var done = Continue(run, 0);
-        return done is { } committed ? new ValueTask<bool>(committed) : new ValueTask<bool>(run.Done!.Task);
+        return run;
+    }
+
+    private void Compact()
+    {
+        if (disposed > 0)
+        {
+            entries.RemoveAll(e => e.Disposed);
+            disposed = 0;
+        }
     }
 
     private void Cancel()
@@ -229,7 +277,7 @@ internal sealed class NavigationPipeline
 
             if (request.RedirectTo is not null)
             {
-                Redirect(run);
+                run.Next = Redirect(run); // StartChain's loop runs the next hop.
                 return false;
             }
 
@@ -282,7 +330,13 @@ internal sealed class NavigationPipeline
 
         if (run.Request.RedirectTo is not null)
         {
-            Scheduler.Batch(() => Redirect(run));
+            Scheduler.Batch(() =>
+            {
+                if (Redirect(run) is { } next)
+                {
+                    _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                }
+            });
         }
         else if (!allowed)
         {
@@ -290,7 +344,14 @@ internal sealed class NavigationPipeline
         }
         else
         {
-            Scheduler.Batch(() => Continue(run, index + 1));
+            Scheduler.Batch(() =>
+            {
+                Continue(run, index + 1);
+                if (run.Next is { } next)
+                {
+                    _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                }
+            });
         }
     }
 
@@ -314,7 +375,8 @@ internal sealed class NavigationPipeline
         }
     }
 
-    private void Redirect(Run run)
+    /// <summary>Ends <paramref name="run"/> for its redirect; returns the navigation to start next, or null when the chain stops.</summary>
+    private (string To, NavigationKind Kind, int Hops, bool Traversed)? Redirect(Run run)
     {
         Finish(run, false);
         var request = run.Request;
@@ -322,13 +384,12 @@ internal sealed class NavigationPipeline
         if (request.Kind == NavigationKind.Traverse && to == request.From)
         {
             Restore(request); // Redirected to where we were: same as a refusal.
-            return;
+            return null;
         }
 
         if (run.Hops >= MaxRedirects)
         {
-            // Guards that keep redirecting (A to B to A…) would never end, and with synchronous guards each hop
-            // nests deeper in the stack. Stop, stay where the app is, and report it.
+            // Guards that keep redirecting (A to B to A…) would never end. Stop, stay where the app is, and report it.
             if (run.Traversed)
             {
                 Restore(request);
@@ -337,10 +398,10 @@ internal sealed class NavigationPipeline
             // Plain concatenation: formatting the count would pull number formatting into every app with guards.
             ErrorHandling.Report(new InvalidOperationException(
                 "Navigation guards kept redirecting (20 times in a row, last to '" + to + "'); the navigation was dropped."), null);
-            return;
+            return null;
         }
 
-        _ = StartChain(to, request.Kind == NavigationKind.Push ? NavigationKind.Push : NavigationKind.Replace, RouteLevel.Page, run.Hops + 1, run.Traversed);
+        return (to, request.Kind == NavigationKind.Push ? NavigationKind.Push : NavigationKind.Replace, run.Hops + 1, run.Traversed);
     }
 
     /// <summary>
@@ -421,6 +482,9 @@ internal sealed class NavigationPipeline
         /// <summary>True when the chain started with back or forward, so the browser's URL has already moved.</summary>
         public bool Traversed { get; init; }
 
+        /// <summary>The navigation a synchronous redirect starts next, for <see cref="StartChain"/>'s loop.</summary>
+        public (string To, NavigationKind Kind, int Hops, bool Traversed)? Next { get; set; }
+
         /// <summary>Created when a guard answers later, for <see cref="Start"/>'s result.</summary>
         public TaskCompletionSource<bool>? Done { get; set; }
     }
@@ -446,10 +510,15 @@ internal sealed class NavigationPipeline
 
         public RouteOutlet? Page { get; }
 
+        public bool Disposed => owner is null;
+
         public void Dispose()
         {
-            owner?.entries.Remove(this);
-            owner = null;
+            if (owner is not null)
+            {
+                owner.disposed++;
+                owner = null;
+            }
         }
     }
 }

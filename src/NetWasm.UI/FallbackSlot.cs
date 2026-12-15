@@ -48,8 +48,78 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     // How many regions of the current renderer generation are live. Effect.Reran is set while there is at least one
     // and cleared when the last is disposed, so effect reruns stop paying for the hook once no region is left. A new
     // renderer generation starts the count again; regions of an earlier one no longer count.
+#if NWUI_ISOLATED
+    // Per server render (see RenderState); the fields below mirror the static fields of the other builds.
+    internal sealed class State
+    {
+        internal int Live;
+        internal int LiveGeneration = -1;
+        internal List<FallbackSlot> Pending = new();
+        internal List<FallbackSlot> Batch = new();
+        internal int[] Anchors = new int[16];
+        internal bool[] Answers = new bool[8];
+        internal int BatchCount;
+        internal bool RoundQueued;
+        internal bool Queried;
+    }
+
+    private static int live
+    {
+        get => RenderState.Current.FallbackSlots.Live;
+        set => RenderState.Current.FallbackSlots.Live = value;
+    }
+
+    private static int liveGeneration
+    {
+        get => RenderState.Current.FallbackSlots.LiveGeneration;
+        set => RenderState.Current.FallbackSlots.LiveGeneration = value;
+    }
+
+    private static List<FallbackSlot> pending
+    {
+        get => RenderState.Current.FallbackSlots.Pending;
+        set => RenderState.Current.FallbackSlots.Pending = value;
+    }
+
+    private static List<FallbackSlot> batch
+    {
+        get => RenderState.Current.FallbackSlots.Batch;
+        set => RenderState.Current.FallbackSlots.Batch = value;
+    }
+
+    private static int[] anchors
+    {
+        get => RenderState.Current.FallbackSlots.Anchors;
+        set => RenderState.Current.FallbackSlots.Anchors = value;
+    }
+
+    private static bool[] answers
+    {
+        get => RenderState.Current.FallbackSlots.Answers;
+        set => RenderState.Current.FallbackSlots.Answers = value;
+    }
+
+    private static int batchCount
+    {
+        get => RenderState.Current.FallbackSlots.BatchCount;
+        set => RenderState.Current.FallbackSlots.BatchCount = value;
+    }
+
+    private static bool roundQueued
+    {
+        get => RenderState.Current.FallbackSlots.RoundQueued;
+        set => RenderState.Current.FallbackSlots.RoundQueued = value;
+    }
+
+    private static bool queried
+    {
+        get => RenderState.Current.FallbackSlots.Queried;
+        set => RenderState.Current.FallbackSlots.Queried = value;
+    }
+#else
     private static int live;
     private static int liveGeneration = -1;
+#endif
 
     public FallbackSlot(Fragment slot, Func<Node> fallback)
     {
@@ -124,6 +194,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     private const byte Pending = 1;    // in `pending`, waiting for the next round
     private const byte Answered = 2;   // in this round's batch, with its answer in `answers`
 
+#if !NWUI_ISOLATED
     private static List<FallbackSlot> pending = new();
     private static List<FallbackSlot> batch = new();
     private static int[] anchors = new int[16];
@@ -131,6 +202,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     private static int batchCount;
     private static bool roundQueued;
     private static bool queried;
+#endif
     private static readonly Action checkRound = CheckRound;
     private static readonly Action queryHost = QueryHost;
 

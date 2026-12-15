@@ -9,10 +9,10 @@ using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
 
-#line 32 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
- using NetWasmApp.Shared;
+#line 32 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
+ using NwUiApp.Shared;
 #line hidden
-namespace NetWasmApp.Client.Pages;
+namespace NwUiApp.Client.Pages;
 
 public partial class WeatherPage : global::NetWasm.UI.Component
 {
@@ -23,11 +23,11 @@ public partial class WeatherPage : global::NetWasm.UI.Component
     private static readonly global::NetWasm.UI.Template __nwT4 = new("<tr><td><!--$--></td><td class=\"num\"><!--$--></td><td class=\"num\"><!--$--></td><td><!--$--></td></tr>");
 
     private 
-#line 33 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 33 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
         WeatherApi
 #line hidden
     
-#line 33 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 33 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                    Api
 #line hidden
     = default!;
@@ -40,49 +40,49 @@ public partial class WeatherPage : global::NetWasm.UI.Component
         Api = global::NetWasm.UI.Html.Inject<WeatherApi>();
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.TemplateRuntime.Chain(() => (
-#line 4 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 4 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
          forecasts.Error != null
 #line hidden
 ) ? 0 : (
-#line 6 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 6 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                forecasts.Latest == null
 #line hidden
 ) ? 1 : 2, () => __nwT1.Clone().Text(1, () => 
-#line 5 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 5 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                                  forecasts.Error!.Message
 #line hidden
 ).Root, () => __nwT2.Clone().Root, () => __nwT3.Clone().With(1, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 15 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 15 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                        forecasts.Latest ?? []
 #line hidden
 , __nwT4, 4, null, (__nwRow, f) => { __nwRow.Text(0, 1, 
-#line 17 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 17 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                  f.Date.ToString("yyyy-MM-dd")
 #line hidden
 ); __nwRow.Text(1, 2, 
-#line 18 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 18 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                              f.TemperatureC
 #line hidden
 ); __nwRow.Text(2, 3, 
-#line 19 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 19 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                              f.TemperatureF
 #line hidden
 ); __nwRow.Text(3, 4, 
-#line 20 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 20 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                   f.Summary ?? ""
 #line hidden
 );  })).Root)).With(2, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 28 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 28 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                        forecasts.Loading
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 28 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 28 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
                                                                     () => forecasts.Refetch()
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Root;
     }
 
-#line 35 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/WeatherPage.nwui"
+#line 35 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
        
     private Resource<WeatherForecast[]> forecasts = null!;
 

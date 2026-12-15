@@ -523,15 +523,30 @@ public static class Html
     public static Fragment PageTitle(Func<string?> title) => new Routing.PageTitle(title);
 
     /// <summary>
-    /// Renders the first matching route; <paramref name="notFound"/> when none matches. With no routes, renders the
-    /// children declared on the route whose page this is in.
+    /// Renders the first matching route in <paramref name="routes"/>; <paramref name="notFound"/> when none matches.
+    /// The array is always the table, even when it's empty: <c>Routes(notFound)</c> with no routes renders the
+    /// children declared on the current route instead.
     /// </summary>
-    public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) =>
-        routes.Length == 0 ? Routing.Routes.ChildrenOfCurrent(notFound) : new(routes, notFound);
+    public static Routing.Routes Routes(Func<Node>? notFound, params Routing.Route[] routes) => new(routes, notFound);
 
-    /// <summary>Renders the first matching route. With no routes, renders the children declared on the route whose page this is in.</summary>
-    public static Routing.Routes Routes(params Routing.Route[] routes) =>
-        routes.Length == 0 ? Routing.Routes.ChildrenOfCurrent(null) : new(routes);
+    /// <summary>
+    /// Renders the first matching route in <paramref name="routes"/>. The array is always the table, even when it's
+    /// empty: <c>Routes()</c> renders the children declared on the current route instead.
+    /// </summary>
+    public static Routing.Routes Routes(params Routing.Route[] routes) => new(routes);
+
+    /// <summary>
+    /// Renders the children declared (with <c>children:</c>) on the route whose page this is in. Throws
+    /// <see cref="InvalidOperationException"/> when shown anywhere else.
+    /// </summary>
+    public static Routing.Routes Routes() => Routing.Routes.ChildrenOfCurrent(null);
+
+    /// <summary>
+    /// Renders the children declared (with <c>children:</c>) on the route whose page this is in;
+    /// <paramref name="notFound"/> when none of them matches. Throws <see cref="InvalidOperationException"/> when
+    /// shown anywhere else.
+    /// </summary>
+    public static Routing.Routes Routes(Func<Node>? notFound) => Routing.Routes.ChildrenOfCurrent(notFound);
 
     /// <summary>Spreads a content array (e.g. from <see cref="Bind(Signal{string})"/>) into an element.</summary>
     public static Content Spread(params Content[] content) => Content.Of(new SpreadContent(content));
