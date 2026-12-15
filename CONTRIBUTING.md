@@ -256,16 +256,8 @@ not matter on localhost.
 
 ## Roadmap ideas
 
-- **Templates:** type inference for generic components, `@switch`, a language server for `.nwui`
-  (IntelliSense via the generated C#).
-- **Rendering speed** (see [Benchmarks](docs/benchmarks.md#still-open)): push-pull `Computed` to
-  avoid glitchy eager recomputes; cheaper per-row Wasm work (fewer allocations per effect).
-- Microtask-coalesced batching across multiple JS→Wasm events in one frame.
-- **Accessibility:** focus management after navigation, announcing route changes.
-- **Wasm size:** a size report per feature in CI; a slimmer JS host for page-only apps (needs
-  NetWasm).
-- **Dev loop:** keep list/object signals across live reloads, CSS swap without reload,
-  faster incremental NetWasm publish.
-- **Production caching:** NetWasm emits stable file names but a `buildFingerprint` in
-  `deployment.json`. An opt-in publish step could move `browser/` to `v/<fingerprint>/` (import
-  map in `index.html`) so hosts can serve it with `Cache-Control: immutable`.
+See the [roadmap](ROADMAP.md) for priorities and open ideas. For a change that spans packages
+or changes how apps are written, discuss the problem in an issue and link the relevant
+[design](designs/README.md). Keep implementation progress in the issue and the reasons for
+the decisions in the design. Update the user guides when the feature lands, not when it is
+proposed.
