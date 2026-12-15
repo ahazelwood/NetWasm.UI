@@ -257,7 +257,8 @@ public static class NetWasmUIWebApplicationExtensions
         }
 
         context.Response.ContentType = "text/html; charset=utf-8";
-        context.Response.Headers.CacheControl = "no-cache";
+        // Rendered pages can carry per-user query results for hydration: never store them in a shared cache.
+        context.Response.Headers.CacheControl = "private, no-cache";
         return context.Response.WriteAsync(html, context.RequestAborted);
     }
 
