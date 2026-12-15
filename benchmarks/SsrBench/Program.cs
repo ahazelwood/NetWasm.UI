@@ -18,6 +18,7 @@ return command switch
     "cell" => await Orchestrator.CellAsync(options),
     "serve" => await BenchServer.ServeAsync(),
     "compare" when options.Positional.Count == 2 => Report.Compare(options.Positional[0], options.Positional[1]),
+    "report" when options.Positional.Count == 1 => PrintReport(options.Positional[0]),
     "weather" => await Weather.RunAsync(options),
     "help" or "--help" or "-h" => Help(0),
     _ => Help(2),
@@ -33,10 +34,17 @@ static int Help(int exitCode)
               [--repeats 3] [--warmup 2] [--duration 5] [--io 5] [--slow 100] [--slow-every 8] [--rows 1000]
               [--out file.json]                  the timed matrix, one fresh process per cell
           compare <base.json> <head.json>        change per cell, flagged above the noise threshold
+          report <file.json>                     the Markdown tables of a saved run
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
                   [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
         """);
     return exitCode;
+}
+
+static int PrintReport(string path)
+{
+    Console.Write(Report.Markdown(Report.Load(path)));
+    return 0;
 }
 
 internal sealed class Options
