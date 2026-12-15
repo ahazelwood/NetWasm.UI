@@ -44,7 +44,8 @@ npm test
 
 `.github/workflows/ci.yml` runs on `ubuntu-latest` and has three jobs:
 
-- **`test`**: the build, the unit tests (including the generator snapshots), the `.nwui`
+- **`test`**: the build, the unit tests (including the generator snapshots), the server-rendering
+  gate and outcome checks (`SsrBench verify`), the `.nwui`
   grammar tests with the packaged VS Code extension, the Chromium E2E tests, and an `Oz` publish
   of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
 - **`e2e-browsers`**: the E2E tests in Firefox and WebKit.
@@ -98,6 +99,15 @@ node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwa
 ```
 
 `--write-budget` sets each budget to the current size plus 1%, rounded up to whole KiB.
+
+**Server-rendering outcomes** (`tests/NetWasm.UI.Tests/ServerRenderGateTests.cs` and the
+`SsrBench verify` step). With barriers the test releases by hand, never sleeps, they pin what
+`ServerRenderer` and `MapNetWasmUI` do today: while request A awaits its data, request B waits for
+the one-render gate and either gets its turn after A or returns the client shell; a pending load at
+the render timeout gives a partial page, a cancelled request an abort and a throwing page an error,
+and concurrent users never see each other's data. When a change alters one of these outcomes on
+purpose (designs/0002 does), update the check in the same pull request. The timings of the same
+harness are in [Server rendering](docs/benchmarks.md#server-rendering).
 
 ### Generator snapshots
 
@@ -166,7 +176,10 @@ profile name) and the secret `VSCE_PAT` for the Marketplace. Without them the st
 
 See [docs/benchmarks.md](docs/benchmarks.md). Run them before and after changes to the
 reactive core, the renderer or `dom.mjs`. For the C# side, `benchmarks/WasmBench` under Wasmtime
-gives figures that repeat within about 1 %.
+gives figures that repeat within about 1 %. For changes to server rendering (`NetWasm.UI.Server`,
+`NetWasm.UI.AspNetCore`, resources and transfer state), run `benchmarks/SsrBench` on the base and
+the head on the same machine and put the `compare` output in the pull request, see
+[Comparing a change](docs/benchmarks.md#comparing-a-change).
 
 ### The website
 

@@ -8,6 +8,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `benchmarks/SsrBench`: the server-rendering baseline for the fullstack work (#193, part of #191).
+  It times `ServerRenderer.RenderAsync` and a real `MapNetWasmUI` endpoint separately at 1, 8 and
+  64 concurrent requests (a synchronous page, a 1,000-row template list, I/O that suspends, a child
+  load started by its parent and mixed fast/slow requests, each request with its own user and
+  barriers), classifies every response as full, partial, fallback, aborted or error, and compares
+  two runs against a noise threshold (`SsrBench compare`). `SsrBench weather` measures the hosted
+  `--ssr` template end to end: bytes, requests and the first working click. `SsrBench verify` and
+  new unit tests check today's one-render-at-a-time gate in CI; timings stay off shared runners.
+  See [Server rendering](docs/benchmarks.md#server-rendering).
 - Hooks for packages that extend `.nwui` templates (#175). See
   [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
   - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,

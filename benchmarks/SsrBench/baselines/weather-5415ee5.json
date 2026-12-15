@@ -1,0 +1,1260 @@
+{
+  "tool": "SsrBench weather",
+  "revision": "5415ee5b75fcb5f89c987b187f30507de02b6b72",
+  "dirty": false,
+  "date": "2026-12-15 11:08 UTC",
+  "environment": {
+    "os": "Microsoft Windows 10.0.28000",
+    "architecture": "Arm64",
+    "cpu": "NVIDIA RTX Spark N1X (6144-core GPU, 20-core CPU)",
+    "logicalCores": 20,
+    "memoryGB": 64,
+    "runtime": ".NET 10.0.16",
+    "sdk": "11.0.100",
+    "serverGc": true,
+    "ioClock": "high-resolution waitable timer",
+    "ioClockLatenessMs": 0.394,
+    "load": "closed loop, one fresh process per cell; HTTP cells load the server from this process over loopback"
+  },
+  "browser": "Chrome 159.0.8154.58 (headless)",
+  "command": "dotnet new netwasm-ui-hosted --ssr; dotnet publish WeatherRef.Server -c Release (template defaults)",
+  "url": "http://127.0.0.1:58626/weather",
+  "clientWasmRaw": 1851267,
+  "clientWasmBrotli": 433477,
+  "clientCodeRaw": 2167146,
+  "clientCodeBrotli": 504673,
+  "clientFiles": [
+    {
+      "path": "browser/WeatherRef.Client.wasm",
+      "raw": 1851267,
+      "brotli": 433477
+    },
+    {
+      "path": "browser/netwasm.runtime.DqTgN-QX.mjs",
+      "raw": 176868,
+      "brotli": 36859
+    },
+    {
+      "path": "browser/netwasm.page.mjs",
+      "raw": 34958,
+      "brotli": 7869
+    },
+    {
+      "path": "browser/WeatherRef.Client.raw-adapter.mjs",
+      "raw": 46557,
+      "brotli": 7816
+    },
+    {
+      "path": "browser/netwasm.runtime.filesystem.Sa93wYYc.mjs",
+      "raw": 26051,
+      "brotli": 7281
+    },
+    {
+      "path": "site.css",
+      "raw": 19227,
+      "brotli": 4184
+    },
+    {
+      "path": "browser/netwasm.runtime.http.C9CMEiiV.mjs",
+      "raw": 9074,
+      "brotli": 2890
+    },
+    {
+      "path": "browser/netwasm.runtime.C_zQd_o6.mjs",
+      "raw": 7180,
+      "brotli": 2336
+    },
+    {
+      "path": "browser/netwasm.runtime.page.B1ZktpGW.mjs",
+      "raw": 6616,
+      "brotli": 2284
+    },
+    {
+      "path": "browser/deployment.json",
+      "raw": 8726,
+      "brotli": 1410
+    },
+    {
+      "path": "browser/WeatherRef.Client.wasm.type-symbols",
+      "raw": 6648,
+      "brotli": 1170
+    },
+    {
+      "path": "browser/netwasm.runtime.CeS-oneZ.mjs",
+      "raw": 2065,
+      "brotli": 1017
+    },
+    {
+      "path": "browser/interop.json",
+      "raw": 7766,
+      "brotli": 867
+    },
+    {
+      "path": "browser/WeatherRef.Client.mjs",
+      "raw": 1816,
+      "brotli": 715
+    },
+    {
+      "path": "browser/netwasm.runtime.lqDkKBc_.mjs",
+      "raw": 1662,
+      "brotli": 697
+    },
+    {
+      "path": "browser/netwasm.runtime.DOOVqDDl.mjs",
+      "raw": 1579,
+      "brotli": 680
+    },
+    {
+      "path": "index.html",
+      "raw": 2089,
+      "brotli": 449
+    },
+    {
+      "path": "browser/WeatherRef.Client.d.mts",
+      "raw": 1280,
+      "brotli": 438
+    },
+    {
+      "path": "browser/netwasm.runtime.BtsZq8ua.mjs",
+      "raw": 883,
+      "brotli": 387
+    },
+    {
+      "path": "browser/netwasm.runtime.DFloXpyi.mjs",
+      "raw": 406,
+      "brotli": 246
+    },
+    {
+      "path": "browser/runtime-layout.json",
+      "raw": 402,
+      "brotli": 213
+    },
+    {
+      "path": "favicon.svg",
+      "raw": 175,
+      "brotli": 139
+    },
+    {
+      "path": "app.css",
+      "raw": 224,
+      "brotli": 134
+    },
+    {
+      "path": "app.mjs",
+      "raw": 164,
+      "brotli": 119
+    }
+  ],
+  "loads": [
+    {
+      "ttfbMs": 2.800000011920929,
+      "domContentLoadedMs": 35.6000000089407,
+      "loadMs": 36.70000000298023,
+      "firstContentfulPaintMs": 80,
+      "hydratedMs": 110,
+      "firstInteractionMs": 110.30000001192093,
+      "clicks": 7,
+      "apiFetchesBeforeInteraction": 0,
+      "rows": 5,
+      "hydrated": true,
+      "htmlRaw": 8316,
+      "htmlBrotli": 2325,
+      "stateRaw": 524,
+      "totalRaw": 2225278,
+      "totalBrotli": 516285,
+      "totalTransferred": 668747,
+      "requests": [
+        {
+          "path": "/app.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 224,
+          "brotli": 134,
+          "transferred": 475
+        },
+        {
+          "path": "/app.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 164,
+          "brotli": 119,
+          "transferred": 448
+        },
+        {
+          "path": "/browser/WeatherRef.Client.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1816,
+          "brotli": 715,
+          "transferred": 1180
+        },
+        {
+          "path": "/browser/WeatherRef.Client.raw-adapter.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 46557,
+          "brotli": 7816,
+          "transferred": 9951
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1851267,
+          "brotli": 433477,
+          "transferred": 557336
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 241
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 6901
+        },
+        {
+          "path": "/browser/deployment.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8726,
+          "brotli": 1410,
+          "transferred": 2172
+        },
+        {
+          "path": "/browser/interop.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7766,
+          "brotli": 867,
+          "transferred": 1438
+        },
+        {
+          "path": "/browser/netwasm.page.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 34958,
+          "brotli": 7869,
+          "transferred": 9727
+        },
+        {
+          "path": "/browser/netwasm.runtime.BtsZq8ua.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 883,
+          "brotli": 387,
+          "transferred": 788
+        },
+        {
+          "path": "/browser/netwasm.runtime.C_zQd_o6.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7180,
+          "brotli": 2336,
+          "transferred": 3046
+        },
+        {
+          "path": "/browser/netwasm.runtime.CeS-oneZ.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 2065,
+          "brotli": 1017,
+          "transferred": 1521
+        },
+        {
+          "path": "/browser/netwasm.runtime.DFloXpyi.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 406,
+          "brotli": 246,
+          "transferred": 598
+        },
+        {
+          "path": "/browser/netwasm.runtime.DOOVqDDl.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1579,
+          "brotli": 680,
+          "transferred": 1113
+        },
+        {
+          "path": "/browser/netwasm.runtime.DqTgN-QX.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 176868,
+          "brotli": 36859,
+          "transferred": 45486
+        },
+        {
+          "path": "/browser/netwasm.runtime.filesystem.Sa93wYYc.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 26051,
+          "brotli": 7281,
+          "transferred": 8786
+        },
+        {
+          "path": "/browser/netwasm.runtime.http.C9CMEiiV.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 9074,
+          "brotli": 2890,
+          "transferred": 3668
+        },
+        {
+          "path": "/browser/netwasm.runtime.lqDkKBc_.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1662,
+          "brotli": 697,
+          "transferred": 1103
+        },
+        {
+          "path": "/browser/netwasm.runtime.page.B1ZktpGW.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 6616,
+          "brotli": 2284,
+          "transferred": 2977
+        },
+        {
+          "path": "/browser/runtime-layout.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 402,
+          "brotli": 213,
+          "transferred": 579
+        },
+        {
+          "path": "/favicon.svg",
+          "status": 200,
+          "encoding": "",
+          "raw": 175,
+          "brotli": 139,
+          "transferred": 416
+        },
+        {
+          "path": "/site.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 19227,
+          "brotli": 4184,
+          "transferred": 5643
+        },
+        {
+          "path": "/weather",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8316,
+          "brotli": 2325,
+          "transferred": 3154
+        }
+      ],
+      "interactionRequests": [
+        {
+          "path": "/api/weatherforecast",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 432,
+          "brotli": 137,
+          "transferred": 349
+        }
+      ]
+    },
+    {
+      "ttfbMs": 8,
+      "domContentLoadedMs": 43,
+      "loadMs": 44,
+      "firstContentfulPaintMs": 76,
+      "hydratedMs": 121.20000000298023,
+      "firstInteractionMs": 121.5,
+      "clicks": 8,
+      "apiFetchesBeforeInteraction": 0,
+      "rows": 5,
+      "hydrated": true,
+      "htmlRaw": 8282,
+      "htmlBrotli": 2330,
+      "stateRaw": 507,
+      "totalRaw": 2225244,
+      "totalBrotli": 516290,
+      "totalTransferred": 668756,
+      "requests": [
+        {
+          "path": "/app.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 224,
+          "brotli": 134,
+          "transferred": 475
+        },
+        {
+          "path": "/app.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 164,
+          "brotli": 119,
+          "transferred": 448
+        },
+        {
+          "path": "/browser/WeatherRef.Client.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1816,
+          "brotli": 715,
+          "transferred": 1180
+        },
+        {
+          "path": "/browser/WeatherRef.Client.raw-adapter.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 46557,
+          "brotli": 7816,
+          "transferred": 9951
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1851267,
+          "brotli": 433477,
+          "transferred": 557336
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 6901
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 241
+        },
+        {
+          "path": "/browser/deployment.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8726,
+          "brotli": 1410,
+          "transferred": 2172
+        },
+        {
+          "path": "/browser/interop.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7766,
+          "brotli": 867,
+          "transferred": 1438
+        },
+        {
+          "path": "/browser/netwasm.page.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 34958,
+          "brotli": 7869,
+          "transferred": 9727
+        },
+        {
+          "path": "/browser/netwasm.runtime.BtsZq8ua.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 883,
+          "brotli": 387,
+          "transferred": 788
+        },
+        {
+          "path": "/browser/netwasm.runtime.C_zQd_o6.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7180,
+          "brotli": 2336,
+          "transferred": 3046
+        },
+        {
+          "path": "/browser/netwasm.runtime.CeS-oneZ.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 2065,
+          "brotli": 1017,
+          "transferred": 1521
+        },
+        {
+          "path": "/browser/netwasm.runtime.DFloXpyi.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 406,
+          "brotli": 246,
+          "transferred": 598
+        },
+        {
+          "path": "/browser/netwasm.runtime.DOOVqDDl.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1579,
+          "brotli": 680,
+          "transferred": 1113
+        },
+        {
+          "path": "/browser/netwasm.runtime.DqTgN-QX.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 176868,
+          "brotli": 36859,
+          "transferred": 45486
+        },
+        {
+          "path": "/browser/netwasm.runtime.filesystem.Sa93wYYc.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 26051,
+          "brotli": 7281,
+          "transferred": 8786
+        },
+        {
+          "path": "/browser/netwasm.runtime.http.C9CMEiiV.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 9074,
+          "brotli": 2890,
+          "transferred": 3668
+        },
+        {
+          "path": "/browser/netwasm.runtime.lqDkKBc_.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1662,
+          "brotli": 697,
+          "transferred": 1103
+        },
+        {
+          "path": "/browser/netwasm.runtime.page.B1ZktpGW.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 6616,
+          "brotli": 2284,
+          "transferred": 2977
+        },
+        {
+          "path": "/browser/runtime-layout.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 402,
+          "brotli": 213,
+          "transferred": 579
+        },
+        {
+          "path": "/favicon.svg",
+          "status": 200,
+          "encoding": "",
+          "raw": 175,
+          "brotli": 139,
+          "transferred": 416
+        },
+        {
+          "path": "/site.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 19227,
+          "brotli": 4184,
+          "transferred": 5643
+        },
+        {
+          "path": "/weather",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8282,
+          "brotli": 2330,
+          "transferred": 3163
+        }
+      ],
+      "interactionRequests": [
+        {
+          "path": "/api/weatherforecast",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 442,
+          "brotli": 141,
+          "transferred": 359
+        }
+      ]
+    },
+    {
+      "ttfbMs": 3.7000000029802322,
+      "domContentLoadedMs": 34.099999994039536,
+      "loadMs": 35.099999994039536,
+      "firstContentfulPaintMs": 72,
+      "hydratedMs": 112,
+      "firstInteractionMs": 112.5,
+      "clicks": 8,
+      "apiFetchesBeforeInteraction": 0,
+      "rows": 5,
+      "hydrated": true,
+      "htmlRaw": 8298,
+      "htmlBrotli": 2346,
+      "stateRaw": 515,
+      "totalRaw": 2225260,
+      "totalBrotli": 516306,
+      "totalTransferred": 668754,
+      "requests": [
+        {
+          "path": "/app.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 224,
+          "brotli": 134,
+          "transferred": 475
+        },
+        {
+          "path": "/app.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 164,
+          "brotli": 119,
+          "transferred": 448
+        },
+        {
+          "path": "/browser/WeatherRef.Client.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1816,
+          "brotli": 715,
+          "transferred": 1180
+        },
+        {
+          "path": "/browser/WeatherRef.Client.raw-adapter.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 46557,
+          "brotli": 7816,
+          "transferred": 9951
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1851267,
+          "brotli": 433477,
+          "transferred": 557336
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 241
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 6901
+        },
+        {
+          "path": "/browser/deployment.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8726,
+          "brotli": 1410,
+          "transferred": 2172
+        },
+        {
+          "path": "/browser/interop.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7766,
+          "brotli": 867,
+          "transferred": 1438
+        },
+        {
+          "path": "/browser/netwasm.page.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 34958,
+          "brotli": 7869,
+          "transferred": 9727
+        },
+        {
+          "path": "/browser/netwasm.runtime.BtsZq8ua.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 883,
+          "brotli": 387,
+          "transferred": 788
+        },
+        {
+          "path": "/browser/netwasm.runtime.C_zQd_o6.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7180,
+          "brotli": 2336,
+          "transferred": 3046
+        },
+        {
+          "path": "/browser/netwasm.runtime.CeS-oneZ.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 2065,
+          "brotli": 1017,
+          "transferred": 1521
+        },
+        {
+          "path": "/browser/netwasm.runtime.DFloXpyi.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 406,
+          "brotli": 246,
+          "transferred": 598
+        },
+        {
+          "path": "/browser/netwasm.runtime.DOOVqDDl.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1579,
+          "brotli": 680,
+          "transferred": 1113
+        },
+        {
+          "path": "/browser/netwasm.runtime.DqTgN-QX.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 176868,
+          "brotli": 36859,
+          "transferred": 45486
+        },
+        {
+          "path": "/browser/netwasm.runtime.filesystem.Sa93wYYc.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 26051,
+          "brotli": 7281,
+          "transferred": 8786
+        },
+        {
+          "path": "/browser/netwasm.runtime.http.C9CMEiiV.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 9074,
+          "brotli": 2890,
+          "transferred": 3668
+        },
+        {
+          "path": "/browser/netwasm.runtime.lqDkKBc_.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1662,
+          "brotli": 697,
+          "transferred": 1103
+        },
+        {
+          "path": "/browser/netwasm.runtime.page.B1ZktpGW.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 6616,
+          "brotli": 2284,
+          "transferred": 2977
+        },
+        {
+          "path": "/browser/runtime-layout.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 402,
+          "brotli": 213,
+          "transferred": 579
+        },
+        {
+          "path": "/favicon.svg",
+          "status": 200,
+          "encoding": "",
+          "raw": 175,
+          "brotli": 139,
+          "transferred": 416
+        },
+        {
+          "path": "/site.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 19227,
+          "brotli": 4184,
+          "transferred": 5643
+        },
+        {
+          "path": "/weather",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8298,
+          "brotli": 2346,
+          "transferred": 3161
+        }
+      ],
+      "interactionRequests": [
+        {
+          "path": "/api/weatherforecast",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 430,
+          "brotli": 133,
+          "transferred": 356
+        }
+      ]
+    },
+    {
+      "ttfbMs": 3.1000000089406967,
+      "domContentLoadedMs": 32.70000000298023,
+      "loadMs": 33.900000005960464,
+      "firstContentfulPaintMs": 68,
+      "hydratedMs": 120.90000000596046,
+      "firstInteractionMs": 120.90000000596046,
+      "clicks": 8,
+      "apiFetchesBeforeInteraction": 0,
+      "rows": 5,
+      "hydrated": true,
+      "htmlRaw": 8272,
+      "htmlBrotli": 2320,
+      "stateRaw": 502,
+      "totalRaw": 2225234,
+      "totalBrotli": 516280,
+      "totalTransferred": 668747,
+      "requests": [
+        {
+          "path": "/app.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 224,
+          "brotli": 134,
+          "transferred": 475
+        },
+        {
+          "path": "/app.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 164,
+          "brotli": 119,
+          "transferred": 448
+        },
+        {
+          "path": "/browser/WeatherRef.Client.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1816,
+          "brotli": 715,
+          "transferred": 1180
+        },
+        {
+          "path": "/browser/WeatherRef.Client.raw-adapter.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 46557,
+          "brotli": 7816,
+          "transferred": 9951
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1851267,
+          "brotli": 433477,
+          "transferred": 557336
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 241
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 6901
+        },
+        {
+          "path": "/browser/deployment.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8726,
+          "brotli": 1410,
+          "transferred": 2172
+        },
+        {
+          "path": "/browser/interop.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7766,
+          "brotli": 867,
+          "transferred": 1438
+        },
+        {
+          "path": "/browser/netwasm.page.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 34958,
+          "brotli": 7869,
+          "transferred": 9727
+        },
+        {
+          "path": "/browser/netwasm.runtime.BtsZq8ua.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 883,
+          "brotli": 387,
+          "transferred": 788
+        },
+        {
+          "path": "/browser/netwasm.runtime.C_zQd_o6.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7180,
+          "brotli": 2336,
+          "transferred": 3046
+        },
+        {
+          "path": "/browser/netwasm.runtime.CeS-oneZ.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 2065,
+          "brotli": 1017,
+          "transferred": 1521
+        },
+        {
+          "path": "/browser/netwasm.runtime.DFloXpyi.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 406,
+          "brotli": 246,
+          "transferred": 598
+        },
+        {
+          "path": "/browser/netwasm.runtime.DOOVqDDl.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1579,
+          "brotli": 680,
+          "transferred": 1113
+        },
+        {
+          "path": "/browser/netwasm.runtime.DqTgN-QX.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 176868,
+          "brotli": 36859,
+          "transferred": 45486
+        },
+        {
+          "path": "/browser/netwasm.runtime.filesystem.Sa93wYYc.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 26051,
+          "brotli": 7281,
+          "transferred": 8786
+        },
+        {
+          "path": "/browser/netwasm.runtime.http.C9CMEiiV.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 9074,
+          "brotli": 2890,
+          "transferred": 3668
+        },
+        {
+          "path": "/browser/netwasm.runtime.lqDkKBc_.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1662,
+          "brotli": 697,
+          "transferred": 1103
+        },
+        {
+          "path": "/browser/netwasm.runtime.page.B1ZktpGW.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 6616,
+          "brotli": 2284,
+          "transferred": 2977
+        },
+        {
+          "path": "/browser/runtime-layout.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 402,
+          "brotli": 213,
+          "transferred": 579
+        },
+        {
+          "path": "/favicon.svg",
+          "status": 200,
+          "encoding": "",
+          "raw": 175,
+          "brotli": 139,
+          "transferred": 416
+        },
+        {
+          "path": "/site.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 19227,
+          "brotli": 4184,
+          "transferred": 5643
+        },
+        {
+          "path": "/weather",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8272,
+          "brotli": 2320,
+          "transferred": 3154
+        }
+      ],
+      "interactionRequests": [
+        {
+          "path": "/api/weatherforecast",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 447,
+          "brotli": 131,
+          "transferred": 357
+        }
+      ]
+    },
+    {
+      "ttfbMs": 2.5,
+      "domContentLoadedMs": 63.099999994039536,
+      "loadMs": 63.29999999701977,
+      "firstContentfulPaintMs": 72,
+      "hydratedMs": 122.79999999701977,
+      "firstInteractionMs": 123.09999999403954,
+      "clicks": 8,
+      "apiFetchesBeforeInteraction": 0,
+      "rows": 5,
+      "hydrated": true,
+      "htmlRaw": 8304,
+      "htmlBrotli": 2334,
+      "stateRaw": 518,
+      "totalRaw": 2225266,
+      "totalBrotli": 516294,
+      "totalTransferred": 668759,
+      "requests": [
+        {
+          "path": "/app.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 224,
+          "brotli": 134,
+          "transferred": 475
+        },
+        {
+          "path": "/app.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 164,
+          "brotli": 119,
+          "transferred": 448
+        },
+        {
+          "path": "/browser/WeatherRef.Client.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1816,
+          "brotli": 715,
+          "transferred": 1180
+        },
+        {
+          "path": "/browser/WeatherRef.Client.raw-adapter.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 46557,
+          "brotli": 7816,
+          "transferred": 9951
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1851267,
+          "brotli": 433477,
+          "transferred": 557336
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 241
+        },
+        {
+          "path": "/browser/WeatherRef.Client.wasm.type-symbols",
+          "status": 200,
+          "encoding": "",
+          "raw": 6648,
+          "brotli": 1170,
+          "transferred": 6901
+        },
+        {
+          "path": "/browser/deployment.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8726,
+          "brotli": 1410,
+          "transferred": 2172
+        },
+        {
+          "path": "/browser/interop.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7766,
+          "brotli": 867,
+          "transferred": 1438
+        },
+        {
+          "path": "/browser/netwasm.page.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 34958,
+          "brotli": 7869,
+          "transferred": 9727
+        },
+        {
+          "path": "/browser/netwasm.runtime.BtsZq8ua.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 883,
+          "brotli": 387,
+          "transferred": 788
+        },
+        {
+          "path": "/browser/netwasm.runtime.C_zQd_o6.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 7180,
+          "brotli": 2336,
+          "transferred": 3046
+        },
+        {
+          "path": "/browser/netwasm.runtime.CeS-oneZ.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 2065,
+          "brotli": 1017,
+          "transferred": 1521
+        },
+        {
+          "path": "/browser/netwasm.runtime.DFloXpyi.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 406,
+          "brotli": 246,
+          "transferred": 598
+        },
+        {
+          "path": "/browser/netwasm.runtime.DOOVqDDl.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1579,
+          "brotli": 680,
+          "transferred": 1113
+        },
+        {
+          "path": "/browser/netwasm.runtime.DqTgN-QX.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 176868,
+          "brotli": 36859,
+          "transferred": 45486
+        },
+        {
+          "path": "/browser/netwasm.runtime.filesystem.Sa93wYYc.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 26051,
+          "brotli": 7281,
+          "transferred": 8786
+        },
+        {
+          "path": "/browser/netwasm.runtime.http.C9CMEiiV.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 9074,
+          "brotli": 2890,
+          "transferred": 3668
+        },
+        {
+          "path": "/browser/netwasm.runtime.lqDkKBc_.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 1662,
+          "brotli": 697,
+          "transferred": 1103
+        },
+        {
+          "path": "/browser/netwasm.runtime.page.B1ZktpGW.mjs",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 6616,
+          "brotli": 2284,
+          "transferred": 2977
+        },
+        {
+          "path": "/browser/runtime-layout.json",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 402,
+          "brotli": 213,
+          "transferred": 579
+        },
+        {
+          "path": "/favicon.svg",
+          "status": 200,
+          "encoding": "",
+          "raw": 175,
+          "brotli": 139,
+          "transferred": 416
+        },
+        {
+          "path": "/site.css",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 19227,
+          "brotli": 4184,
+          "transferred": 5643
+        },
+        {
+          "path": "/weather",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 8304,
+          "brotli": 2334,
+          "transferred": 3166
+        }
+      ],
+      "interactionRequests": [
+        {
+          "path": "/api/weatherforecast",
+          "status": 200,
+          "encoding": "zstd",
+          "raw": 436,
+          "brotli": 123,
+          "transferred": 354
+        }
+      ]
+    }
+  ]
+}

@@ -32,6 +32,9 @@ jobs:
       - name: Unit tests
         run: dotnet test tests/NetWasm.UI.Tests --no-build
 
+      - name: SSR gate and outcome checks (deterministic; timings stay off shared runners)
+        run: dotnet run --project benchmarks/SsrBench --no-build -- verify
+
       - name: .nwui grammar tests
         working-directory: tools/vscode-nwui
         run: npm ci && npm test && npm run package
