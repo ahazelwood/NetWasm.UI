@@ -34,6 +34,7 @@ public class StaticStateInventoryTests
 
         // Process-wide by design, safe across threads.
         ["Routing.RouteOutlet.TitleChanged"] = "process-wide: always Router.UpdateTitle, which reads the render's Router.Current",
+        ["Routing.Router.SameLinkNavigated"] = "process-wide: always Router.ReloadIfSameLink, which takes the render's router",
         ["Routing.RouteOutlet.LearnParents"] = "process-wide: always Route.Learn, which links routes of the render's own tables",
         ["Template.nextId"] = "process-wide: template identity, taken with Interlocked.Increment",
         ["RenderState.Standalone"] = "process-wide: the state outside server renders (browser, tests, console)",
