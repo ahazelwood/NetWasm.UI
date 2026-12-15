@@ -70,6 +70,7 @@ namespaces are `NetWasm.UI`.
 | [`NwUi.Workers`](https://www.nuget.org/packages/NwUi.Workers) (preview) | Typed C# Web Workers: a shared interface, `AddWorker<T>()` / `AddWorkerPool<T>()` and a source generator. See [Web Workers](docs/workers.md). | `dotnet add package NwUi.Workers` in the app, the worker and the contracts project. |
 | [`NwUi.ServerFunctions`](https://www.nuget.org/packages/NwUi.ServerFunctions) (preview) | Typed Server Functions: a shared `[ServerContract]` interface, `AddServerClient<T>()` in the browser and a source generator. See [Server Functions](docs/server-functions.md). | `dotnet add package NwUi.ServerFunctions` in the shared project and the client. |
 | [`NwUi.ServerFunctions.AspNetCore`](https://www.nuget.org/packages/NwUi.ServerFunctions.AspNetCore) (preview) | The server side: `AddServerService<T, TImpl>()` and `MapServerFunctions()`, with authorization and validation on every call. | `dotnet add package NwUi.ServerFunctions.AspNetCore` in the server. |
+| [`NwUi.Data`](https://www.nuget.org/packages/NwUi.Data) (preview) | Shared queries: one load per key for all the components that read it, transferred from a server render to hydration. With Server Functions, generated `…Query()` helpers. See [Shared queries](docs/data.md). | `dotnet add package NwUi.Data` in the shared project (or the app). |
 | [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, accordion, tabs, popover, tooltip, menu, dialog and alert dialog, select, combobox, multi-select combobox, command menu, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
 | VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See below. |
 
@@ -274,6 +275,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.AspNetCore`  | `NwUi.AspNetCore`: hosting in ASP.NET Core, live reload and client publishing. |
 | `src/NetWasm.UI.ServerFunctions` | `NwUi.ServerFunctions`: Server Functions contracts, the HTTP client transport and (in `src/NetWasm.UI.ServerFunctions.Generator`) the source generator. |
 | `src/NetWasm.UI.ServerFunctions.AspNetCore` | `NwUi.ServerFunctions.AspNetCore`: Server Functions registration, guard and endpoints in ASP.NET Core. |
+| `src/NetWasm.UI.Data` | `NwUi.Data`: shared queries and their transfer to hydration. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
 | `samples/Fetch`              | `HttpClient` + `System.Text.Json` with `Resource` and `Suspense`.    |

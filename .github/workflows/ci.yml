@@ -186,6 +186,10 @@ jobs:
         # publishes it, and fails if ASP.NET Core code reaches the client (docs/server-functions.md#cost).
         run: dotnet run --project benchmarks/SsrBench -c Release -- weather --variant functions --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather"
 
+      - name: Shared queries smoke test (the Server Functions Weather app reading a NwUi.Data query)
+        # Adds NwUi.Data, AddQueries() and Api.GetForecastQuery() to the app above and publishes it (docs/data.md).
+        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant queries --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-queries"
+
       - name: Library template smoke test (new → test → pack → use from an app)
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget-template

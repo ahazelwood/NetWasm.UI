@@ -131,6 +131,10 @@ forecasts = Resource.Create(
     WeatherApiOperations.GetForecastAsync.Serialize, WeatherApiOperations.GetForecastAsync.Deserialize);
 ```
 
+When the contract project also references `NwUi.Data`, the generator adds query helpers instead:
+`forecasts = Api.GetForecastQuery();` shares the read between components and transfers it under
+the operation's ID and signature. See [Shared queries](data.md).
+
 ## Errors
 
 Failures are `ServerFunctionException`s with an `Error`, the same in a server render and in the

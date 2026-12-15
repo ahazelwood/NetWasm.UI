@@ -1,6 +1,6 @@
 # 0005: Reactive queries and hydration
 
-**Status: Proposed** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
+**Status: Implemented in #198** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
 
 ## Share a read, not a history of pages
 
@@ -50,6 +50,13 @@ must fail rather than share one user's results with another. Client registration
 not matter. A direct proxy works without `AddQueries()`. Using a query helper without the
 required service should report how to register it on that side. Keep the data layer usable
 without Server Functions.
+
+As implemented, the server needs no registration: when no client is injected during a server
+render, the helper creates one for that render (per-render state, like the render's signals). An
+explicit registration still wins, and a registered client reused by a second render throws. A
+result that cannot be written into the page, or a transferred one with another version or that
+cannot be read, is reported through `QueryClient.OnDiagnostic` and loaded again; by default one
+line with the operation ID goes to `Console.Error`.
 
 Call the helper while building, like `Html.Inject<T>()`: it resolves the client and attaches
 the subscription to the calling component's scope. During SSR, an entry's load counts as a

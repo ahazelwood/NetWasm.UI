@@ -591,6 +591,51 @@ Measured at the same revision from the same feed, 5 loads each (`--variant manua
 The difference is the shared transport (status and error mapping, the contract check, the JSON
 error reader); each further operation adds only its generated proxy method.
 
+#### Shared queries variant
+
+`SsrBench weather --variant queries` applies the Server Functions migration, then reads the
+forecast as a [shared query](data.md): it adds `NwUi.Data` to the shared project,
+`builder.AddQueries()` to the client and `forecasts = Api.GetForecastQuery();` (a `Query<…>`
+instead of a keyed `Resource<…>`) to `WeatherPage.nwui`. The server needs no change.
+
+Measured at the same revision from the same feed, 5 loads each (medians):
+
+| Per load | Server Functions + keyed `Resource` | Server Functions + query | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,879,514 / 440,174 | 1,818,057 / 428,863 | −61,457 / −11,311 |
+| .wasm + .mjs + .js Brotli 11 | 511,429 | 500,100 | −11,329 |
+| Total raw / Brotli 11 | 2,254,782 / 523,181 | 2,193,469 / 511,923 | −61,313 / −11,258 |
+| HTML raw (of which transferred state) | 8,288 (510) | 8,338 (560) | +50 (+50) |
+| API fetches before the first interaction | 0 | 0 | |
+| First working Refresh click ms | 112.5 | 107.3 | within noise |
+
+The client is smaller because the page no longer references the template's own `ApiJson`
+serialize and deserialize helpers: the query uses the operation's generated codec. Kept alive
+next to the query, they bring the `.wasm` to 1,899,153 / 444,913 (+4,739 Brotli against the
+keyed resource), which is what `NwUi.Data` itself costs in this app; 1,313 bytes of that is the
+default diagnostic writer (`Console.Error`). The state is 50 bytes larger: the entry's key is
+`$:` plus the length-prefixed operation ID, and the value starts with the operation's signature,
+so a client built from other code loads again instead of misreading it. The hand-written
+(`--variant manual`) client at this revision is 1,856,524 / 434,928, unchanged from the table
+above, and the `Oz` Counter grows by 10 bytes raw / 29 Brotli (the core hooks
+for data libraries).
+
+Allocations on the query hot paths, in Wasm (`WasmBench queries`; each line is a case, bytes
+allocated per operation and nanoseconds per operation):
+
+```powershell
+dotnet publish benchmarks/WasmBench -c Release -p:NetWasmOptimization=Oz
+wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.wasm queries
+```
+
+| Operation | Bytes | ns |
+|---|---:|---:|
+| `key.With(term)` (the key string) | 72 | 50 |
+| Reading `Value` of a loaded query | 0 | 10 |
+| A reader joining and leaving an entry another reader keeps | 248 | 600 |
+| The same with its key and request built | 320 | 750 |
+| `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
+
 ### Comparing a change
 
 Timing comparisons are noisy, so they stay off shared CI runners; CI only runs `verify` and the
