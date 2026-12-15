@@ -1,18 +1,18 @@
 #if (ssr)
-using NetWasmApp.Shared.Pages;
+using NwUiApp.Shared.Pages;
 #else
-using NetWasmApp.Client.Pages;
+using NwUiApp.Client.Pages;
 #endif
 using NetWasm.UI;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
 
 #if (ssr)
-namespace NetWasmApp.Shared;
+namespace NwUiApp.Shared;
 
 /// <summary>The layout: header with navigation, routes and footer. The server renders it, and the client hydrates it.</summary>
 #else
-namespace NetWasmApp.Client;
+namespace NwUiApp.Client;
 
 /// <summary>The layout: header with navigation, routes and footer.</summary>
 #endif
@@ -25,7 +25,7 @@ public sealed class AppRoot : Component
                 Class("site-header"),
                 Div(
                     Class("container header-inner"),
-                    Link("/", Class("brand"), Span(Class("brand-mark"), "N"), Span("NetWasmApp")),
+                    Link("/", Class("brand"), Span(Class("brand-mark"), "N"), Span("NwUiApp")),
                     Nav(
                         Class("site-nav"),
                         Attr("aria-label", "Main"),

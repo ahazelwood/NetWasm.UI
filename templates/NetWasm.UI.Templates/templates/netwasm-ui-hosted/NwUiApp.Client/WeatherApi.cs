@@ -5,9 +5,9 @@ using System.Text.Json.Serialization;
 #endif
 using System.Threading;
 using System.Threading.Tasks;
-using NetWasmApp.Shared;
+using NwUiApp.Shared;
 
-namespace NetWasmApp.Client;
+namespace NwUiApp.Client;
 
 #if (ssr)
 /// <summary>The weather page's data in the browser: the server's API. Only used after the first page, which comes with its data.</summary>

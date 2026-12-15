@@ -74,3 +74,21 @@ static NetWasm.UI.Routing.QueryValues.implicit operator string?(NetWasm.UI.Routi
 static NetWasm.UI.Routing.RouteQuery.Parse(string! query) -> NetWasm.UI.Routing.RouteQuery!
 static readonly NetWasm.UI.Routing.QueryValues.Empty -> NetWasm.UI.Routing.QueryValues
 static readonly NetWasm.UI.Routing.RouteQuery.Empty -> NetWasm.UI.Routing.RouteQuery!
+NetWasm.UI.NetWasmAppBuilder
+NetWasm.UI.NetWasmAppBuilder.BaseUri.get -> string!
+NetWasm.UI.NetWasmAppBuilder.Build() -> NetWasm.UI.NetWasmApplication!
+NetWasm.UI.NetWasmAppBuilder.NetWasmAppBuilder(string! baseUri) -> void
+NetWasm.UI.NetWasmAppBuilder.OnStart(System.Action! callback) -> NetWasm.UI.NetWasmAppBuilder!
+NetWasm.UI.NetWasmAppBuilder.OnStop(System.Action! callback) -> NetWasm.UI.NetWasmAppBuilder!
+NetWasm.UI.NetWasmAppBuilder.Services.get -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmAppServices
+NetWasm.UI.NetWasmAppServices.Add<T>(T instance) -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmAppServices.AddServiceProvider(System.IServiceProvider! provider) -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmAppServices.AddSingleton<T>() -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmAppServices.AddSingleton<T>(System.Func<T>! factory) -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmAppServices.AddSingleton<TService, TImplementation>() -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmApplication
+NetWasm.UI.NetWasmApplication.IsRunning.get -> bool
+NetWasm.UI.NetWasmApplication.Mount(NetWasm.UI.Component! root, string! selector = "#app") -> NetWasm.UI.NetWasmApplication!
+NetWasm.UI.NetWasmApplication.Mount<TRoot>(string! selector = "#app") -> NetWasm.UI.NetWasmApplication!
+NetWasm.UI.NetWasmApplication.Stop() -> void

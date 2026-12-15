@@ -1,5 +1,5 @@
 <Project Sdk="NetWasm.Sdk">
-  <!-- The browser half of the app: a NetWasm.UI app. NetWasmApp.Server publishes it and serves it. -->
+  <!-- The browser half of the app: a NetWasm.UI app. NwUiApp.Server publishes it and serves it. -->
   <PropertyGroup>
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <OutputType>JsModule</OutputType>
@@ -9,14 +9,14 @@
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
     <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
     <NetWasmTypeNames>false</NetWasmTypeNames>
-    <RootNamespace>NetWasmApp.Client</RootNamespace>
+    <RootNamespace>NwUiApp.Client</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- NetWasm.UI, its browser host and the .nwui source generator. -->
     <PackageReference Include="NwUi.Browser" Version="0.21.0" />
-    <ProjectReference Include="..\NetWasmApp.Shared\NetWasmApp.Shared.csproj" />
+    <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- index.html, app.mjs and the styles, at the root of the published app. -->

@@ -1,6 +1,6 @@
 # 0003: Application builder and service lifetimes
 
-**Status: Proposed** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
+**Status: Implemented in #195** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
 
 ## One startup model for browser apps
 
@@ -38,13 +38,35 @@ app.Mount<AppRoot>("#app");
 registrations and a routed app needs neither package. Extensions register with the
 builder; the browser package must not call into optional packages.
 
-Define the small contract that extensions target, the builder and its `Services`, in core
-`NwUi`. `NwUi.Browser` only creates and starts it. Shared projects reference
+The small contract that extensions target lives in core `NwUi`: `NetWasmAppBuilder`
+(`Services`, `BaseUri`, `OnStart`, `OnStop`, `Build`), `NetWasmAppServices` and
+`NetWasmApplication` (`Mount`, `Stop`). `NwUi.Browser` only creates the builder
+(`NetWasmApp.CreateBuilder`, `Run`) and adds `AddRouting`. Shared projects reference
 `NwUi.ServerFunctions` for contract attributes and `NwUi.Data` for `Query<T>`. If either
 package extended a type in `NwUi.Browser`, every Shared project, and through it the server,
-would reference the browser host. Alternatively, the generators could emit the registration
-methods into the client compilation only. Choose one before implementing #195 and confirm
-that an unused builder adds no bytes to Counter.
+would reference the browser host. Extensions use only that public surface, never
+`InternalsVisibleTo`: an extension in a user's Shared project could not.
+
+**Decision: core, not generator-emitted methods.** Measured on identical Counter builds
+(Release, Oz, published `_framework`, bytes raw / Brotli):
+
+| Startup | Counter.wasm | All published files |
+|---|---|---|
+| Baseline before #195 (`BrowserApp.Start`) | 348,925 / 93,988 | 583,491 / 150,833 |
+| Legacy `BrowserApp.Start` after #195 | 348,958 / 93,973 | 583,668 / 150,868 |
+| `NetWasmApp.Run<AppRoot>()` | 335,087 / 90,893 | 569,797 / 147,787 |
+| Bare `CreateBuilder().Build().Mount<AppRoot>()` | 336,035 / 91,014 | 570,745 / 147,906 |
+| `CreateBuilder().AddRouting().Build().Mount<AppRoot>()` | 353,846 / 95,195 | 588,556 / 152,090 |
+
+An app that does not use the builder pays nothing material: +33 raw / −15 Brotli in the
+Wasm, from sharing DOM initialization, plus +144 / +50 in `page.mjs` for the `baseUri`
+export. `Run` and the bare builder are about 3 KB Brotli smaller than legacy startup,
+because nothing references the history installer. The routed builder costs +4.9 KB raw /
++1.2 KB Brotli over legacy. Removing pieces one at a time attributes about 0.5 KB raw to
+`AddRouting` itself (closures, the stop hook, the base path). The rest is the app runtime
+(start, stop, the app scope and its singletons) and the builder, which generator-emitted
+methods would also need. Moving the contract out of core would therefore save nothing for
+routed apps and nothing for the others, while making extensions depend on generator output.
 
 `builder.Services` is a builder-specific registration type that the app scope applies, not
 the existing `Services`. `AddSingleton` exists only there. On `Services` the name would be

@@ -53,6 +53,37 @@ In a `.nwui` template, declare the service with `@inject Type Name`. The field i
 }
 ```
 
+### One app, several roots: `NetWasmApp.CreateBuilder`
+
+Services passed to `BrowserApp.Start` belong to that one root. When an app mounts several roots
+(a page and a header badge, say) that must share state, build the app first. Its services are
+created once per app and every root and page sees the same instances:
+
+```csharp
+var builder = NetWasmApp.CreateBuilder();
+builder.Services
+    .AddSingleton<CartStore>()                 // one per app, constructor injected, disposed on Stop
+    .AddSingleton<IClock>(() => new SystemClock())
+    .Add(new HttpClient());                    // yours: never disposed
+builder.AddRouting();                          // browser history; leave it out for a page without routes
+
+var app = builder.Build();
+app.Mount<AppRoot>("#app");
+app.Mount<CartBadge>("#badge");
+
+// Later, for example before a live reload:
+app.Stop();                                    // unmounts both roots and disposes CartStore
+```
+
+- `AddSingleton<T>()` is rewritten by the source generator like `AddLazy<TService, TImpl>()`:
+  constructor parameters are injected from the app services, without reflection.
+- `Mount` adopts prerendered markup when the element has the hydration marker, and renders
+  fresh otherwise. `NetWasmApp.Run<AppRoot>()` mounts one root with no services or routing.
+- A subtree can still `Provide` its own instance; that overrides the app service for that
+  subtree only, and singletons never see it.
+- One app runs per Wasm instance. A stopped app cannot mount again: build a new one, which gets
+  new singletons. Extensions use `builder.BaseUri`, `OnStart` and `OnStop`.
+
 ### Constructor injection
 
 A component can also take its services as constructor parameters:
@@ -204,7 +235,8 @@ protected override Node Build()
 
 | You want | Register | Lives until |
 |---|---|---|
-| One instance for the whole app | `Add<T>(instance)`, `AddLazy<T>(factory)` or `AddLazy<TService, TImpl>()` in `BrowserApp.Start` | `BrowserApp.Stop()` / `App.Unmount()` |
+| One instance for the whole app, shared by all its roots | `builder.Services.AddSingleton<T>()` or `AddSingleton<T>(factory)` | `app.Stop()` |
+| One instance for one root | `Add<T>(instance)`, `AddLazy<T>(factory)` or `AddLazy<TService, TImpl>()` in `BrowserApp.Start` | `BrowserApp.Stop()` / `App.Unmount()` |
 | One instance per subtree (for example per page) | `AddLazy<T>(factory)` or `AddLazy<TService, TImpl>()` in `Provide(...)` | the providing component or branch is removed |
 | A new instance on every resolve | `Add<Func<T>>(() => new T())`, then `Inject<Func<T>>()()` | — |
 

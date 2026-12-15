@@ -5,13 +5,12 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
 #endif
-using NetWasm.UI;
 using NetWasm.UI.Browser;
 #if (ssr)
-using NetWasmApp.Shared;
+using NwUiApp.Shared;
 #endif
 
-namespace NetWasmApp.Client;
+namespace NwUiApp.Client;
 
 public static partial class Program
 {
@@ -23,20 +22,17 @@ public static partial class Program
     [JSExport("start")]
     public static void Start(string origin)
     {
-        var services = new Services()
-            .Add<IWeatherApi>(new HttpWeatherApi(new HttpClient { BaseAddress = new Uri(origin + "/") }));
-        BrowserApp.Start(new AppRoot(), services, "#app");
+        var builder = NetWasmApp.CreateBuilder();
+        builder.Services.Add<IWeatherApi>(new HttpWeatherApi(new HttpClient { BaseAddress = new Uri(origin + "/") }));
+        builder.AddRouting();
+
+        var app = builder.Build();
+        app.Mount<AppRoot>("#app");
     }
 #else
     /// <summary>The page passes its origin: the API is served by the same ASP.NET Core app.</summary>
     [JSExport("start")]
-    public static void Start(string origin)
-    {
-        var services = new Services()
-            .Add(new HttpClient { BaseAddress = new Uri(origin + "/") })
-            .AddLazy<WeatherApi>();
-        BrowserApp.Start(new AppRoot(), services, "#app");
-    }
+    public static void Start(string origin) => Run(new HttpClient { BaseAddress = new Uri(origin + "/") });
 
     /// <summary>
     /// Called by publish-time prerendering (NetWasmUIPrerenderExport), which runs the app in Node without a page or a
@@ -44,12 +40,20 @@ public static partial class Program
     /// browser loads the data once the app has started.
     /// </summary>
     [JSExport("prerender")]
-    public static void Prerender()
+    public static void Prerender() => Run(new HttpClient(new PendingHandler()) { BaseAddress = new Uri("http://localhost/") });
+
+    private static void Run(HttpClient http)
     {
-        var services = new Services()
-            .Add(new HttpClient(new PendingHandler()) { BaseAddress = new Uri("http://localhost/") })
-            .AddLazy<WeatherApi>();
-        BrowserApp.Start(new AppRoot(), services, "#app");
+        var builder = NetWasmApp.CreateBuilder();
+
+        // One WeatherApi for the whole app, created on first use with the HttpClient injected.
+        builder.Services
+            .Add(http)
+            .AddSingleton<WeatherApi>();
+        builder.AddRouting();
+
+        var app = builder.Build();
+        app.Mount<AppRoot>("#app");
     }
 
     private sealed class PendingHandler : HttpMessageHandler

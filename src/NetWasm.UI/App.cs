@@ -44,6 +44,33 @@ public static class App
         });
     }
 
+    /// <summary>
+    /// Mounts <paramref name="root"/> in a child scope of <paramref name="app"/>, the scope holding the app services of a
+    /// <see cref="NetWasmApplication"/>. Kept apart from <see cref="MountCore"/> so apps that don't use the builder don't pay for it.
+    /// </summary>
+    internal static void MountInApp(Component root, string selector, Scope app)
+    {
+        if (!Renderer.IsInitialized)
+        {
+            throw new System.InvalidOperationException("The app's host is not initialized. Create the builder with NetWasmApp.CreateBuilder() or initialize the renderer in an OnStart callback.");
+        }
+
+        Scheduler.Batch(() =>
+        {
+            var scope = new Scope(app);
+            mounted.Add(new MountedRoot(root, scope));
+            try
+            {
+                var node = scope.Run(root.Render);
+                Renderer.Mount(node.Id, selector);
+            }
+            catch (System.Exception ex)
+            {
+                ErrorHandling.Report(ex, null);
+            }
+        });
+    }
+
     private readonly struct MountedRoot
     {
         public MountedRoot(Component component, Scope scope)

@@ -1,7 +1,7 @@
 #if (ssr)
 using NetWasm.UI;
 #endif
-using NetWasmApp.Shared;
+using NwUiApp.Shared;
 using Microsoft.AspNetCore.ResponseCompression;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,8 +27,8 @@ app.MapGet("/api/weatherforecast", () => Results.Text(ApiJson.Serialize(WeatherS
 // Unknown API paths are 404s, not client routes.
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 
-// The NetWasm.UI client (NetWasmUIClientProject in NetWasmApp.Server.csproj): its files, and every other path rendered
-// on the server — AppRoot from NetWasmApp.Shared, into #app of the client's index.html, with the data the page loaded.
+// The NetWasm.UI client (NetWasmUIClientProject in NwUiApp.Server.csproj): its files, and every other path rendered
+// on the server — AppRoot from NwUiApp.Shared, into #app of the client's index.html, with the data the page loaded.
 // The browser app hydrates it.
 app.MapNetWasmUI(
     () => new AppRoot(),
@@ -46,8 +46,8 @@ app.MapGet("/api/weatherforecast", () => Enumerable.Range(1, 5).Select(i => new 
 // Unknown API paths are 404s, not client routes.
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 
-// The NetWasm.UI client (NetWasmUIClientProject in NetWasmApp.Server.csproj): its files, and a page for every other path.
-// The client prerenders its routes (see NetWasmApp.Client.csproj), so /counter gets counter.html and shows content before
+// The NetWasm.UI client (NetWasmUIClientProject in NwUiApp.Server.csproj): its files, and a page for every other path.
+// The client prerenders its routes (see NwUiApp.Client.csproj), so /counter gets counter.html and shows content before
 // the Wasm has loaded; other routes get the bare shell.html and render in the browser.
 app.MapNetWasmUI();
 #endif

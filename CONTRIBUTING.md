@@ -160,7 +160,7 @@ rebuilt package with the same version.
 1. Update the [CHANGELOG](CHANGELOG.md) and move every `PublicAPI.Unshipped.txt` into
    `PublicAPI.Shipped.txt`; `release.yml` stops if an `Unshipped` file has more than its header.
 2. Bump `VersionPrefix` in `Directory.Build.props`, and the versions the template pins in
-   `templates/NetWasm.UI.Templates/templates/netwasm-ui/NetWasmApp.csproj` and
+   `templates/NetWasm.UI.Templates/templates/netwasm-ui/NwUiApp.csproj` and
    `.config/dotnet-tools.json`.
 3. Push a tag `v<version>` (for example `v0.1.0`). `.github/workflows/release.yml` builds, tests,
    publishes the packages to NuGet and the extension to the VS Code Marketplace, and creates a
@@ -196,7 +196,8 @@ same rules, so keep them in sync:
 
 - `skills/netwasm-ui/SKILL.md`: update it when a public API, the `.nwui` syntax or a rule changes.
 - `templates/NetWasm.UI.Templates/templates/*/AGENTS.md`: one per template, with the rules and the
-  template's commands. `dotnet new` replaces `NetWasmApp` and `NetWasmLib` in them.
+  template's commands. `dotnet new` replaces `NwUiApp` and `NetWasmLib` in them;
+  keep the API name `NetWasmApp` (as in `NetWasmApp.CreateBuilder()`) distinct from them.
 - `context7.json`: the folders Context7 indexes, and rules it returns with every answer.
 - `llms.txt`: its links are written by hand. Add a new guide here as well as in `docs/README.md`.
   `llms-full.txt` follows `docs/README.md` by itself.
