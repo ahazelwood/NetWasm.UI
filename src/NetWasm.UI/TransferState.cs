@@ -24,9 +24,37 @@ internal interface ITransferStateSource
 /// </remarks>
 internal static class TransferState
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState); the fields below mirror the static fields of the other builds.
+    internal sealed class State
+    {
+        internal Dictionary<string, string>? Incoming;
+        internal Dictionary<string, string>? Outgoing;
+        internal bool Loaded;
+    }
+
+    private static Dictionary<string, string>? incoming
+    {
+        get => RenderState.Current.Transfer.Incoming;
+        set => RenderState.Current.Transfer.Incoming = value;
+    }
+
+    private static Dictionary<string, string>? outgoing
+    {
+        get => RenderState.Current.Transfer.Outgoing;
+        set => RenderState.Current.Transfer.Outgoing = value;
+    }
+
+    private static bool loaded
+    {
+        get => RenderState.Current.Transfer.Loaded;
+        set => RenderState.Current.Transfer.Loaded = value;
+    }
+#else
     private static Dictionary<string, string>? incoming;
     private static Dictionary<string, string>? outgoing;
     private static bool loaded;
+#endif
 
     /// <summary>The element id of the state script in a server-rendered page.</summary>
     internal const string ElementId = "nwui-state";
