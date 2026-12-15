@@ -69,6 +69,9 @@ created in SSR, or atomically on first SSR use if created earlier in request con
 Reject another render's read or write before reading the value, comparing it or calling an
 updater, including `Peek`, `Update` and `Touch`. Explain how to use a scoped store in the
 error. Do not retain the render itself. This check cannot isolate arbitrary mutable objects.
+Compile the token field and its checks only into NwUi's `net10.0` build. The
+`net10.0-netwasm` build used by browsers and WASI keeps today's `Signal<T>` layout: no extra
+field per signal and no check per read. Live heap size drives allocation cost in Wasm.
 
 ## 2. Schedule one render at a time per context
 

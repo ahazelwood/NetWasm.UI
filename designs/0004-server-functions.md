@@ -12,7 +12,7 @@ into an endpoint or make the server send HTTP requests to itself.
 In `Weather.Shared`, declare the contract and JSON types in ordinary C# source:
 
 ```csharp
-[ServerContract]
+[ServerContract(typeof(ApiJson))]
 public interface IWeatherApi
 {
     [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
@@ -68,9 +68,11 @@ in the actual consuming projects, not just by referencing a generator project in
 Start with `Task<T>`, a final `CancellationToken` and a small, documented set of scalar
 arguments. Cover no arguments, an integer ID and a string. Require unique versioned operation
 IDs and unambiguous GET routes. Diagnose collisions across registered contracts, unsupported
-signatures and missing JSON declarations at build time. Use declared `JsonSerializerContext`
-metadata: a generator cannot assume the JSON generator sees attributes emitted by another
-generator in the same compilation. Do not fall back to reflection.
+signatures and missing JSON declarations at build time. The contract names its
+`JsonSerializerContext`, which must declare every result and complex argument type. Use
+that metadata for HTTP and transfer state. A generator cannot assume the JSON generator sees
+attributes emitted by another generator in the same compilation. Do not fall back to
+reflection.
 
 ## Dispatch and failures
 
@@ -80,8 +82,9 @@ Endpoint-only authorization would leave direct calls unprotected. Require an exp
 anonymous registration or named policy. Use the current request's identity and cancellation
 token. Never use the presence of a query key as evidence of authorization.
 
-The proxy uses `HttpClient` and source-generated JSON first. Resolve paths under the app's
-base path, encode arguments unambiguously and propagate cancellation. Preserve the distinction
+The proxy uses `HttpClient` and source-generated JSON first, with the client and base
+address the [app builder](0003-application-builder.md#startup-and-shutdown) resolves. Resolve
+paths under the app's base path, encode arguments unambiguously and propagate cancellation. Preserve the distinction
 between invalid input, unauthenticated or forbidden access, missing results, cancellation,
 invalid responses and server failures. Do not include internal exceptions in HTML or state.
 An unknown API path must return an API error, never the UI shell. A client/server contract

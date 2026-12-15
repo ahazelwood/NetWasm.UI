@@ -49,15 +49,17 @@ consumer tests can be reviewed together. Do not add a mandatory fullstack packag
 
 | Package | Responsibility in the proposal |
 |---|---|
-| `NwUi` | Existing UI primitives, scopes, resources and the transfer format |
-| `NwUi.Browser` | Client startup, service ownership and optional routing |
+| `NwUi` | Existing UI primitives, scopes, resources, the transfer format and the app builder contract |
+| `NwUi.Browser` | Client startup and optional routing |
 | `NwUi.Server` and `NwUi.AspNetCore` | Isolated rendering and ASP.NET Core admission policy, respectively |
 | `NwUi.ServerFunctions` | Optional contract attributes, generator and client registration |
 | `NwUi.ServerFunctions.AspNetCore` | Server registration, local dispatch and HTTP mapping |
 | `NwUi.Data` | Optional shared queries, with browser registration only in the client |
 
-The Shared project must not bring in a browser host or ASP.NET Core. Extensions depend on
-the packages they extend, not the reverse. The target framework alone cannot distinguish
+The Shared project must not bring in a browser host or ASP.NET Core. It references
+`NwUi.ServerFunctions` and `NwUi.Data`, so client registration in those packages targets a
+[builder contract in core](0003-application-builder.md#one-startup-model-for-browser-apps),
+not `NwUi.Browser`. Extensions depend on the packages they extend, not the reverse. The target framework alone cannot distinguish
 a shared component from a server-only type.
 
 ## Delivery order

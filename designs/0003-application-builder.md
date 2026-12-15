@@ -33,10 +33,23 @@ var app = builder.Build();
 app.Mount<AppRoot>("#app");
 ```
 
-`NwUi.Browser` provides startup, singleton registration and routing. Remove the
+`NwUi.Browser` provides startup and routing. Remove the
 [server client](0004-server-functions.md) and [query](0005-queries-and-hydration.md)
 registrations and a routed app needs neither package. Extensions register with the
 builder; the browser package must not call into optional packages.
+
+Define the small contract that extensions target, the builder and its `Services`, in core
+`NwUi`. `NwUi.Browser` only creates and starts it. Shared projects reference
+`NwUi.ServerFunctions` for contract attributes and `NwUi.Data` for `Query<T>`. If either
+package extended a type in `NwUi.Browser`, every Shared project, and through it the server,
+would reference the browser host. Alternatively, the generators could emit the registration
+methods into the client compilation only. Choose one before implementing #195 and confirm
+that an unused builder adds no bytes to Counter.
+
+`builder.Services` is a builder-specific registration type that the app scope applies, not
+the existing `Services`. `AddSingleton` exists only there. On `Services` the name would be
+wrong: `Html.Provide` gives one instance per subtree. `AddLazy` keeps its current meaning
+everywhere.
 
 ## Lifetime and ownership
 
@@ -66,8 +79,10 @@ not a cost imposed on all Wasm clients.
    Reject repeated builds and changes through a retained services reference.
 2. Support one active app per Wasm instance with multiple roots. Reuse DOM initialization
    and connection from `BrowserApp`. Only `AddRouting()` installs browser history on the new
-   path, once before the first render. Resolve the same base path for routing and HTTP,
-   even under a subdirectory.
+   path, once before the first render. Resolve the document's base URI once and use it for
+   routing and HTTP, even under a subdirectory. Server clients use an `HttpClient` the app
+   registered or one app-owned client with that base address. The `origin` argument in the
+   hosted template's `start` then becomes optional.
 3. `Mount<TRoot>(selector)` creates the root and follows the existing hydration marker.
    No separate `AddHydration()` is required. `Run<TRoot>()` takes the direct path without
    constructing an unused builder or referencing the history installer.

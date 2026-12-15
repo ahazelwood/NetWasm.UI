@@ -41,10 +41,20 @@ expression trees, reflection or a delegate's identity.
 ## Who owns the read?
 
 `AddQueries()` provides one `QueryClient` per [browser app](0003-application-builder.md),
-shared across roots. The server integration provides one per [render](0002-concurrent-ssr.md),
-not one per contract or process. Client registration order must not matter. A direct proxy
-works without `AddQueries()`; using a query helper without the required service should
-report how to register it. Keep the data layer usable without Server Functions.
+shared across roots. On the server there is one per [render](0002-concurrent-ssr.md), not
+one per contract or process. In ASP.NET Core register `builder.Services.AddScoped<QueryClient>()`.
+The request services bridge resolves it, and each request is one render. For direct
+`ServerRenderer.RenderAsync` calls, add it to the per-render `ServerRenderOptions.Services`.
+Bind it to the first render that uses it, like a signal. A client registered as a singleton
+must fail rather than share one user's results with another. Client registration order must
+not matter. A direct proxy works without `AddQueries()`. Using a query helper without the
+required service should report how to register it on that side. Keep the data layer usable
+without Server Functions.
+
+Call the helper while building, like `Html.Inject<T>()`: it resolves the client and attaches
+the subscription to the calling component's scope. During SSR, an entry's load counts as a
+pending load of the current render. The render waits for it within the resource deadline,
+like a keyed `Resource`.
 
 - **Identity:** combine a versioned operation ID with unambiguous typed arguments. Use
   length prefixes or equivalent framing. Distinguish null, empty, delimiters and argument
@@ -76,8 +86,11 @@ background revalidation, prefetch or a general invalidation system in this propo
    successful eligible results.
 3. Keep the existing [DOM adoption](../docs/ssr.md#hydration) and mismatch fallback. At the
    end of initial hydration discard unclaimed **query** data, not manual `Resource` values.
-   A later navigation must never resurrect unused SSR results. Expose only a narrow bridge
-   to [TransferState](../src/NetWasm.UI/TransferState.cs); core must not depend on `NwUi.Data`.
+   A later navigation must never resurrect unused SSR results.
+   [TransferState](../src/NetWasm.UI/TransferState.cs) and pending-load tracking are
+   internal today. Add one narrow public API to core so a package can take or record a value
+   and register a load for the current render. Do not use `InternalsVisibleTo`: an app can
+   restore `NwUi` and `NwUi.Data` at different versions. Core must not depend on `NwUi.Data`.
 4. A missing value starts one shared client read. For corrupt or incompatible transfer data,
    also report a diagnostic without the payload. Do not loop or silently replay a failed
    request. An ordinary service failure is not a reason to re-run SSR.
