@@ -84,9 +84,10 @@ Selectors are a small subset of CSS:
 - attributes: `[disabled]`, `[role=dialog]`, `[data-id="2"]`
 - compounds of these (`li.active[aria-selected=true]`) and the descendant combinator (`ul li`)
 
-A `>` combinator or a selector list (`a, b`) throws a `FormatException`. Pseudo-classes such as
-`:focus` are not supported either: they don't throw, they match nothing. Use `Focused` to check
-focus.
+A `>` combinator or a selector list (`a, b`) throws a `FormatException`. Pseudo-classes are not
+supported either. Most are read as part of a name and match nothing (`:focus`, `li:focus`,
+`.active:focus`); one with parentheses (`li:not(.active)`) or right after an attribute
+(`[disabled]:focus`) throws a `FormatException`. Use `Focused` to check focus.
 
 ## Limits
 
