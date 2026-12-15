@@ -1,2 +1,7 @@
 #nullable enable
 NetWasm.UI.Browser.BrowserDomHost.ComparePosition(int firstId, int secondId) -> int
+NetWasm.UI.Browser.NetWasmApp
+NetWasm.UI.Browser.NetWasmAppBuilderExtensions
+static NetWasm.UI.Browser.NetWasmApp.CreateBuilder() -> NetWasm.UI.NetWasmAppBuilder!
+static NetWasm.UI.Browser.NetWasmApp.Run<TRoot>(string! selector = "#app") -> NetWasm.UI.NetWasmApplication!
+static NetWasm.UI.Browser.NetWasmAppBuilderExtensions.AddRouting(this NetWasm.UI.NetWasmAppBuilder! builder, string? basePath = null) -> NetWasm.UI.NetWasmAppBuilder!

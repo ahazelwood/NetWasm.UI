@@ -8,7 +8,7 @@ using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
-namespace NetWasmApp.Pages;
+namespace NwUiApp.Pages;
 
 public partial class HomePage : global::NetWasm.UI.Component
 {

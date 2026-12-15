@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The ASP.NET Core half of the app: the API, and the host of the NetWasm.UI client on the same origin. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>NwUiApp.Server</RootNamespace>
+    <!-- NwUi.AspNetCore publishes the client into the output's (and the publish output's) client folder on every
+         build; Program.cs serves it with MapNetWasmUI. -->
+    <NetWasmUIClientProject>..\NwUiApp.Client\NwUiApp.Client.csproj</NetWasmUIClientProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NwUi.AspNetCore" Version="0.21.0" />
+    <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
+  </ItemGroup>
+</Project>

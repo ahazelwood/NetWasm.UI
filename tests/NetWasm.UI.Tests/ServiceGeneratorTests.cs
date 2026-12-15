@@ -70,6 +70,46 @@ public class ServiceGeneratorTests
     }
 
     [Fact]
+    public void AddSingleton_on_the_app_builder_services_is_rewritten()
+    {
+        var (generated, diagnostics, errors) = Run("""
+            namespace App;
+            public interface IClock { }
+            internal sealed class Clock : IClock { }
+            internal sealed class CartStore(IClock clock) { }
+            public static class Setup
+            {
+                public static void Configure(NetWasm.UI.NetWasmAppBuilder builder) =>
+                    builder.Services.AddSingleton<IClock, Clock>().AddSingleton<CartStore>();
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(errors);
+        Assert.Contains("public static global::NetWasm.UI.NetWasmAppServices AddSingleton", generated);
+        Assert.Contains("services.AddSingleton<global::App.IClock>(static () => new global::App.Clock());", generated);
+        Assert.Contains(
+            "services.AddSingleton<global::App.CartStore>(static () => new global::App.CartStore(global::NetWasm.UI.Html.Inject<global::App.IClock>()));",
+            generated);
+    }
+
+    [Fact]
+    public void Unconstructable_singletons_report_NWUI010_with_the_method_name()
+    {
+        var (_, diagnostics, _) = Run("""
+            public abstract class Svc { }
+            public static class Setup
+            {
+                public static void Configure(NetWasm.UI.NetWasmAppBuilder builder) => builder.Services.AddSingleton<Svc>();
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal("NWUI010", d.Id);
+        Assert.Contains("created by AddSingleton<…>()", d.GetMessage());
+    }
+
+    [Fact]
     public void Factory_overloads_and_other_AddLazy_methods_are_ignored()
     {
         var (generated, diagnostics, errors) = Run("""
@@ -80,6 +120,7 @@ public class ServiceGeneratorTests
                 public static NetWasm.UI.Services Create()
                 {
                     new Other().AddLazy<Svc>();
+                    new NetWasm.UI.NetWasmAppBuilder("http://localhost/").Services.AddSingleton(() => new Svc());
                     return new NetWasm.UI.Services().AddLazy(() => new Svc());
                 }
             }

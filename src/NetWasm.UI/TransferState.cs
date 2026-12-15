@@ -24,9 +24,49 @@ internal interface ITransferStateSource
 /// </remarks>
 internal static class TransferState
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState); the fields below mirror the static fields of the other builds.
+    internal sealed class State
+    {
+        internal Dictionary<string, string>? Incoming;
+        internal Dictionary<string, string>? Outgoing;
+        internal bool Loaded;
+        internal bool Mounted;
+    }
+
+    private static Dictionary<string, string>? incoming
+    {
+        get => RenderState.Current.Transfer.Incoming;
+        set => RenderState.Current.Transfer.Incoming = value;
+    }
+
+    private static Dictionary<string, string>? outgoing
+    {
+        get => RenderState.Current.Transfer.Outgoing;
+        set => RenderState.Current.Transfer.Outgoing = value;
+    }
+
+    private static bool loaded
+    {
+        get => RenderState.Current.Transfer.Loaded;
+        set => RenderState.Current.Transfer.Loaded = value;
+    }
+
+    private static bool mounted
+    {
+        get => RenderState.Current.Transfer.Mounted;
+        set => RenderState.Current.Transfer.Mounted = value;
+    }
+#else
     private static Dictionary<string, string>? incoming;
     private static Dictionary<string, string>? outgoing;
     private static bool loaded;
+    private static bool mounted;
+#endif
+
+    // Values of data libraries (HydrationData) are stored under "$:" + key. A manual key that starts with '$' gets
+    // another '$', so manual keys never collide with them; every other manual key is stored as it is.
+    private const string OwnedPrefix = "$:";
 
     /// <summary>The element id of the state script in a server-rendered page.</summary>
     internal const string ElementId = "nwui-state";
@@ -48,9 +88,12 @@ internal static class TransferState
     {
         if (outgoing is not null)
         {
-            outgoing[key] = value;
+            outgoing[Manual(key)] = value;
         }
     }
+
+    /// <summary>Records a data library's value for <paramref name="key"/>; the first value recorded for a key is kept.</summary>
+    internal static void RecordOwned(string key, string value) => outgoing?.TryAdd(OwnedPrefix + key, value);
 
     /// <summary>Loads the state a server rendered into the page. Malformed JSON is ignored (the client then loads the data itself).</summary>
     internal static void Load(string? json)
@@ -73,7 +116,59 @@ internal static class TransferState
     }
 
     /// <summary>Takes (and forgets) the value the server recorded for <paramref name="key"/>.</summary>
-    internal static bool TryTake(string key, out string value)
+    internal static bool TryTake(string key, out string value) => TryTakeStored(Manual(key), out value);
+
+    /// <summary>
+    /// Takes a data library's value for <paramref name="key"/>: only while the first root mounts, so a later navigation
+    /// never starts from data the server loaded for another page state.
+    /// </summary>
+    internal static bool TryTakeOwned(string key, out string value)
+    {
+        if (mounted)
+        {
+            DropOwned();
+            value = string.Empty;
+            return false;
+        }
+
+        return TryTakeStored(OwnedPrefix + key, out value);
+    }
+
+    /// <summary>
+    /// Called after each root has mounted; the first call ends initial hydration. From then on the data libraries' values
+    /// nobody took are dropped (on their next <see cref="TryTakeOwned"/>; only a flag here, so apps without them pay
+    /// nothing). Values of keyed resources stay, as before.
+    /// </summary>
+    internal static void EndInitialMount() => mounted = true;
+
+    private static void DropOwned()
+    {
+        if (incoming is not { Count: > 0 } values)
+        {
+            return;
+        }
+
+        List<string>? owned = null;
+        foreach (var key in values.Keys)
+        {
+            if (key.Length > 1 && key[0] == '$' && key[1] == ':')
+            {
+                (owned ??= new List<string>()).Add(key);
+            }
+        }
+
+        if (owned is not null)
+        {
+            foreach (var key in owned)
+            {
+                values.Remove(key);
+            }
+        }
+    }
+
+    private static string Manual(string key) => key.Length > 0 && key[0] == '$' ? "$" + key : key;
+
+    private static bool TryTakeStored(string key, out string value)
     {
         // Read on first use, so an app without keyed resources never links the host's reader or the parser below.
         if (!loaded)
@@ -101,6 +196,7 @@ internal static class TransferState
         incoming = null;
         outgoing = null;
         loaded = false;
+        mounted = false;
     }
 
     /// <summary>

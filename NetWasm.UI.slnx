@@ -3,9 +3,11 @@
     <Project Path="benchmarks/BlazorBench/BlazorBench.csproj" />
     <Project Path="benchmarks/NetWasmBench/NetWasmBench.csproj" />
     <Project Path="benchmarks/Runner/Runner.csproj" />
+    <Project Path="benchmarks/SsrBench/SsrBench.csproj" />
     <Project Path="benchmarks/WasmBench/WasmBench.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/AppBuilder/AppBuilder.csproj" />
     <Project Path="samples/Counter/Counter.csproj" />
     <Project Path="samples/Fetch/Fetch.csproj" />
     <Project Path="samples/Interop/Interop.csproj" />
@@ -40,6 +42,10 @@
     <Project Path="src/NetWasm.UI.Generator/NetWasm.UI.Generator.csproj" />
     <Project Path="src/NetWasm.UI.Primitives/NetWasm.UI.Primitives.csproj" />
     <Project Path="src/NetWasm.UI.Server/NetWasm.UI.Server.csproj" />
+    <Project Path="src/NetWasm.UI.Data/NetWasm.UI.Data.csproj" />
+    <Project Path="src/NetWasm.UI.ServerFunctions/NetWasm.UI.ServerFunctions.csproj" />
+    <Project Path="src/NetWasm.UI.ServerFunctions.AspNetCore/NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
+    <Project Path="src/NetWasm.UI.ServerFunctions.Generator/NetWasm.UI.ServerFunctions.Generator.csproj" />
     <Project Path="src/NetWasm.UI.Testing/NetWasm.UI.Testing.csproj" />
     <Project Path="src/NetWasm.UI.Workers/NetWasm.UI.Workers.csproj" />
     <Project Path="src/NetWasm.UI.Workers.Generator/NetWasm.UI.Workers.Generator.csproj" />
@@ -49,7 +55,9 @@
     <Project Path="templates/NetWasm.UI.Templates/NetWasm.UI.Templates.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/NetWasm.UI.Data.Tests/NetWasm.UI.Data.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.E2E/NetWasm.UI.E2E.csproj" />
+    <Project Path="tests/NetWasm.UI.ServerFunctions.Tests/NetWasm.UI.ServerFunctions.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.Tests/NetWasm.UI.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
