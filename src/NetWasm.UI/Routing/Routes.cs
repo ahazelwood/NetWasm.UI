@@ -85,6 +85,10 @@ public sealed class Route
     /// <summary>The route this one is nested under, once known: from <c>children</c>, or when a layout's own Routes first shows it.</summary>
     internal Route? Parent { get; private set; }
 
+    // True once Parent comes from a children: list rather than from a layout's Routes. A flag rather than a search of
+    // the earlier parent's children: Adopt checks every child, and a search would scan that list once per child.
+    private bool parentDeclared;
+
     /// <summary>
     /// Makes this route the declared parent of <paramref name="routes"/>. A route declared under a parent with the
     /// same pattern takes the newer one: that's the same parent built again (a page that rebuilds its table around
@@ -96,34 +100,17 @@ public sealed class Route
         for (var i = 0; i < routes.Count; i++)
         {
             var child = routes[i];
-            if (child.Parent is { } earlier && earlier != this && earlier.Declares(child) && earlier.Pattern.Pattern != Pattern.Pattern)
+            if (child.parentDeclared && child.Parent is { } earlier && earlier != this && earlier.Pattern.Pattern != Pattern.Pattern)
             {
                 throw new ArgumentException(
-                    $"The route '{child.Pattern.Pattern}' is already declared under '{child.Parent.Pattern.Pattern}', so it can't also be " +
+                    $"The route '{child.Pattern.Pattern}' is already declared under '{earlier.Pattern.Pattern}', so it can't also be " +
                     $"declared under '{Pattern.Pattern}'. A route has one parent: create a separate Route for each place.",
                     "children");
             }
 
             child.Parent = this;
+            child.parentDeclared = true;
         }
-    }
-
-    /// <summary>
-    /// True when <paramref name="child"/> is in this route's <c>children</c>: its parent was declared, not learned.
-    /// Checked here rather than kept in a field, so apps that don't declare children pay nothing for it.
-    /// </summary>
-    private bool Declares(Route child)
-    {
-        var declared = Children;
-        for (var i = 0; declared is not null && i < declared.Count; i++)
-        {
-            if (declared[i] == child)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -142,41 +129,25 @@ public sealed class Route
 /// <summary>Named routes, for <see cref="Router.PathFor"/>. Reached only by apps that name a route.</summary>
 internal static class RouteNames
 {
-    // A list, not a Dictionary: apps have few names, and a Dictionary<string, Route> costs kilobytes of Wasm.
-    private static List<Route>? named;
+    // Pages build their route tables, so the names belong to the render that built them: a server keeps one set
+    // per render (see RenderState), and the browser one for the app.
+#if NWUI_ISOLATED
+    private static Dictionary<string, Route>? Named
+    {
+        get => RenderState.Current.RouteNames;
+        set => RenderState.Current.RouteNames = value;
+    }
+#else
+    private static Dictionary<string, Route>? Named;
+#endif
 
     public static void Add(string name, Route route)
     {
-        if (named is null)
-        {
-            named = new List<Route>();
-            RouteOutlet.LearnParents = (parent, table) => parent.Learn(table);
-        }
-
-        for (var i = 0; i < named.Count; i++)
-        {
-            if (named[i].Name == name)
-            {
-                named[i] = route;
-                return;
-            }
-        }
-
-        named.Add(route);
+        RouteOutlet.LearnParents ??= (parent, table) => parent.Learn(table);
+        (Named ??= new Dictionary<string, Route>())[name] = route;
     }
 
-    public static Route? Find(string name)
-    {
-        for (var i = 0; named is not null && i < named.Count; i++)
-        {
-            if (named[i].Name == name)
-            {
-                return named[i];
-            }
-        }
-
-        return null;
-    }
+    public static Route? Find(string name) => Named is { } named && named.TryGetValue(name, out var route) ? route : null;
 }
 
 /// <summary>

@@ -34,6 +34,7 @@ public class StaticStateInventoryTests
 
         // Process-wide by design, safe across threads.
         ["Routing.RouteOutlet.TitleChanged"] = "process-wide: always Router.UpdateTitle, which reads the render's Router.Current",
+        ["Routing.RouteOutlet.LearnParents"] = "process-wide: always Route.Learn, which links routes of the render's own tables",
         ["Template.nextId"] = "process-wide: template identity, taken with Interlocked.Increment",
         ["RenderState.Standalone"] = "process-wide: the state outside server renders (browser, tests, console)",
         ["RenderState.current"] = "per thread: the render bound by SerialContext",
@@ -52,6 +53,7 @@ public class StaticStateInventoryTests
         ["Reactive.DevState.saved"] = "browser only (dev reload)",
         ["Reactive.DevState.savedCount"] = "browser only (dev reload)",
         ["Reactive.DevState.savedCursor"] = "browser only (dev reload)",
+        ["DevWarnings.Handler"] = "browser only: DevReload (Debug builds) sends warnings to console.warn; never set on a server",
         ["NetWasmApplication.running"] = "browser only: one NetWasmApplication per Wasm instance; server renders take services from ServerRenderOptions",
 
         // Test infrastructure (NwUi.Testing).
