@@ -108,8 +108,9 @@ internal static partial class Weather
         {
             var address = await ListeningAsync(server);
             using var playwright = await Playwright.CreateAsync();
-            await using var browser = await LaunchAsync(playwright, options["channel"]);
-            report.Browser = "Chromium " + browser.Version + (options["channel"] is { } channel ? " (" + channel + ")" : "");
+            var (launched, browserName) = await LaunchAsync(playwright, options["channel"]);
+            await using var browser = launched;
+            report.Browser = browserName;
             report.Url = address + "weather";
             // One load warms the server (JIT, first file reads); the measured loads follow, each with an empty cache.
             for (var i = 0; i <= loads; i++)
@@ -193,24 +194,23 @@ internal static partial class Weather
     private static bool IsCode(string path) =>
         path.EndsWith(".wasm", StringComparison.Ordinal) || path.EndsWith(".mjs", StringComparison.Ordinal) || path.EndsWith(".js", StringComparison.Ordinal);
 
-    private static async Task<IBrowser> LaunchAsync(IPlaywright playwright, string? channel)
+    /// <summary>
+    /// Playwright's Chromium, or <paramref name="channel"/>. As in benchmarks/Runner, Windows ARM64 defaults to the
+    /// installed Chrome (or Edge): Playwright only ships an x64 Chromium there, which would run emulated.
+    /// </summary>
+    private static async Task<(IBrowser Browser, string Name)> LaunchAsync(IPlaywright playwright, string? channel)
     {
-        try
+        if (channel is null && OperatingSystem.IsWindows()
+            && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
         {
-            return await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = channel });
+            var chromeInstalled = new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }
+                .Any(f => File.Exists(Path.Combine(Environment.GetFolderPath(f), "Google", "Chrome", "Application", "chrome.exe")));
+            channel = chromeInstalled ? "chrome" : "msedge";
         }
-        catch (PlaywrightException) when (channel is null)
-        {
-            // No Playwright Chromium for this platform (or not installed): the installed Chrome, then Edge.
-            try
-            {
-                return await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = "chrome" });
-            }
-            catch (PlaywrightException)
-            {
-                return await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = "msedge" });
-            }
-        }
+
+        var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = channel == "chromium" ? null : channel });
+        var name = channel switch { "chrome" => "Chrome", "msedge" => "Edge", _ => "Chromium" };
+        return (browser, name + " " + browser.Version + " (headless)");
     }
 
     private static async Task<WeatherLoad> LoadAsync(IBrowser browser, string url)

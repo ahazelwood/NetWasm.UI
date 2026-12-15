@@ -34,7 +34,7 @@ static int Help(int exitCode)
               [--out file.json]                  the timed matrix, one fresh process per cell
           compare <base.json> <head.json>        change per cell, flagged above the noise threshold
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
-                  [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge]
+                  [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
         """);
     return exitCode;
 }
