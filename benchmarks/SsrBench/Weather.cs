@@ -15,7 +15,8 @@ namespace SsrBench;
 /// server in Release, and loads <c>/weather</c> in headless Chromium with an empty cache: the HTML and its transfer
 /// state, every request with its raw, Brotli and transferred bytes, and when the Refresh button first works.
 /// <c>--variant functions</c> rewrites the generated app to Server Functions (<see cref="UseServerFunctions"/>): the same
-/// page, URL and response, with the hand-written endpoint and HTTP client replaced by generated ones.
+/// page, URL and response, with the hand-written endpoint and HTTP client replaced by generated ones. <c>--variant queries</c>
+/// adds NwUi.Data on top (<see cref="UseQueries"/>): the page reads a shared query instead of a keyed resource.
 /// </summary>
 internal static partial class Weather
 {
@@ -23,7 +24,7 @@ internal static partial class Weather
     [
         "src/NetWasm.UI", "src/NetWasm.UI.Browser", "src/NetWasm.UI.Server", "src/NetWasm.UI.AspNetCore",
         "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "src/NetWasm.UI.ServerFunctions",
-        "src/NetWasm.UI.ServerFunctions.AspNetCore", "tools/DevServer", "templates/NetWasm.UI.Templates",
+        "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "tools/DevServer", "templates/NetWasm.UI.Templates",
     ];
 
     // Runs before the page's scripts: records hydration (app.mjs sets data-ready after app.start) and clicks Refresh
@@ -80,12 +81,12 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions"))
+        if (variant is not ("manual" or "functions" or "queries"))
         {
-            throw new ArgumentException("--variant is manual or functions.");
+            throw new ArgumentException("--variant is manual, functions or queries.");
         }
 
-        var app = Path.Combine(work, variant == "functions" ? "WeatherRefFunctions" : "WeatherRef");
+        var app = Path.Combine(work, variant switch { "functions" => "WeatherRefFunctions", "queries" => "WeatherRefQueries", _ => "WeatherRef" });
         var env = new Dictionary<string, string>
         {
             ["NUGET_PACKAGES"] = Path.Combine(work, "packages"),
@@ -106,7 +107,8 @@ internal static partial class Weather
             Date = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture),
             Environment = await Report.EnvironmentAsync(),
             Variant = variant,
-            Command = "dotnet new netwasm-ui-hosted --ssr; " + (variant == "functions" ? "Server Functions overlay; " : "") +
+            Command = "dotnet new netwasm-ui-hosted --ssr; " +
+                variant switch { "functions" => "Server Functions overlay; ", "queries" => "Server Functions and queries overlay; ", _ => "" } +
                 "dotnet publish WeatherRef.Server -c Release (template defaults)",
             ClientFiles = ClientFiles(client),
         };
@@ -211,9 +213,14 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
-        if (variant == "functions")
+        if (variant is "functions" or "queries")
         {
             await UseServerFunctions(app);
+        }
+
+        if (variant == "queries")
+        {
+            await UseQueries(app);
         }
 
         await Exec("dotnet", ["publish", "WeatherRef.Server", "-c", "Release", "-o", Path.Combine(app, "out")], app, env);
@@ -227,8 +234,7 @@ internal static partial class Weather
     /// </summary>
     private static async Task UseServerFunctions(string app)
     {
-        var version = Regex.Match(await File.ReadAllTextAsync(Path.Combine(app, "WeatherRef.Shared", "WeatherRef.Shared.csproj")),
-            "<PackageReference Include=\"NwUi\" Version=\"([^\"]+)\" />").Groups[1].Value;
+        var version = await PackageVersionAsync(app);
         string Package(string id) => $"<PackageReference Include=\"{id}\" Version=\"{version}\" />";
 
         await Edit("WeatherRef.Shared/WeatherRef.Shared.csproj", (Package("NwUi"), Package("NwUi") + Package("NwUi.ServerFunctions")));
@@ -252,22 +258,50 @@ internal static partial class Weather
                 "builder.Services.AddServerClient<IWeatherApi>();"));
         File.Delete(Path.Combine(app, "WeatherRef.Client", "WeatherApi.cs"));
 
-        async Task Edit(string file, params (string Old, string New)[] edits)
-        {
-            var path = Path.Combine(app, file);
-            var text = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n", StringComparison.Ordinal);
-            foreach (var (old, replacement) in edits)
-            {
-                if (!text.Contains(old, StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException($"The template changed: '{old}' is not in {file}.");
-                }
+        Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);
+    }
 
-                text = text.Replace(old, replacement, StringComparison.Ordinal);
+    /// <summary>
+    /// NwUi.Data on top of <see cref="UseServerFunctions"/> (docs/data.md): the page reads the generated
+    /// <c>GetForecastQuery()</c> instead of a keyed resource, and the browser app adds queries. The server render gets its
+    /// own QueryClient without registering one.
+    /// </summary>
+    private static async Task UseQueries(string app)
+    {
+        var version = await PackageVersionAsync(app);
+        string Package(string id) => $"<PackageReference Include=\"{id}\" Version=\"{version}\" />";
+
+        await Edit("WeatherRef.Shared/WeatherRef.Shared.csproj", (Package("NwUi"), Package("NwUi") + Package("NwUi.Data")));
+        await Edit("WeatherRef.Client/Program.cs",
+            ("using NetWasm.UI.Browser;", "using NetWasm.UI.Browser;\nusing NetWasm.UI.Data;"),
+            ("builder.Services.AddServerClient<IWeatherApi>();", "builder.Services.AddServerClient<IWeatherApi>();\n        builder.AddQueries();"));
+        await Edit("WeatherRef.Shared/Pages/WeatherPage.nwui",
+            ("@using WeatherRef.Shared", "@using WeatherRef.Shared\n@using NetWasm.UI.Data"),
+            ("private Resource<WeatherForecast[]> forecasts = null!;", "private Query<WeatherForecast[]> forecasts = null!;"),
+            ("forecasts = Resource.Create(\"weather\", Api.GetForecastAsync, ApiJson.Serialize, ApiJson.Deserialize);", "forecasts = Api.GetForecastQuery();"));
+
+        Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);
+    }
+
+    private static async Task<string> PackageVersionAsync(string app) =>
+        Regex.Match(await File.ReadAllTextAsync(Path.Combine(app, "WeatherRef.Shared", "WeatherRef.Shared.csproj")),
+            "<PackageReference Include=\"NwUi\" Version=\"([^\"]+)\" />").Groups[1].Value;
+
+    private static async Task EditAsync(string app, string file, (string Old, string New)[] edits)
+    {
+        var path = Path.Combine(app, file);
+        var text = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n", StringComparison.Ordinal);
+        foreach (var (old, replacement) in edits)
+        {
+            if (!text.Contains(old, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"The template changed: '{old}' is not in {file}.");
             }
 
-            await File.WriteAllTextAsync(path, text);
+            text = text.Replace(old, replacement, StringComparison.Ordinal);
         }
+
+        await File.WriteAllTextAsync(path, text);
     }
 
     private static void Delete(string directory)
