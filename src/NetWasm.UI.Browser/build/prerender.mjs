@@ -649,12 +649,18 @@ function contributions(nodes, options) {
       const target = nodes.get(id);
       if (!target || !Array.isArray(list)) return false;
       if (before) {
-        if (!target.parent) return false;
-        for (const n of fromPlain(list, target.parent)) insertBefore(target, n);
+        const parent = target.parent;
+        if (!parent) return false;
+        // One pass over the siblings for the whole list: insertBefore per node would find the anchor again each time.
+        const added = fromPlain(list, parent, inForeign(parent.parent));
+        const kids = parent.children;
+        const tail = kids.splice(kids.indexOf(target));
+        for (const n of added) { n.parent = parent; kids.push(n); }
+        for (const n of tail) kids.push(n);
         return true;
       }
       if (target.type !== 1 || target.children.length || VOID.has(target.tag)) return false;
-      for (const n of fromPlain(list, target)) append(target, n);
+      for (const n of fromPlain(list, target, inForeign(target.parent))) append(target, n);
       return true;
     },
   });
@@ -667,21 +673,26 @@ function toPlain(n) {
     children: n.children.map(toPlain), source: true };
 }
 
+const isForeign = n => n?.tag === "svg" || n?.tag === "math";
+
+// Walks up once per insert, from the target.
 function inForeign(n) {
-  for (; n; n = n.parent) if (n.tag === "svg" || n.tag === "math") return true;
+  for (; n; n = n.parent) if (isForeign(n)) return true;
   return false;
 }
 
 // Plain nodes -> the host's nodes, applying the page-integrity rules above. `parent` is where they will go, so
-// text knows its context.
-function fromPlain(list, parent) {
+// text knows its context. `foreignAbove`: whether an ancestor of `parent` is svg or math. It is carried down rather
+// than found by walking up from each node, which would cost the depth of the tree for every node.
+function fromPlain(list, parent, foreignAbove) {
+  const foreign = foreignAbove || isForeign(parent);
   const out = [];
   for (const p of list) {
     if (!p || typeof p !== "object") continue;
     if (p.type === "text") {
       const data = String(p.data ?? "");
       const tag = parent?.type === 1 ? parent.tag : "";
-      if (VERBATIM.has(tag) && !inForeign(parent.parent)) {
+      if (VERBATIM.has(tag) && !foreignAbove) {
         if (data.toLowerCase().includes("</" + tag) || data.includes("nwui:prerender")) continue;
         out.push(text(data, true));
       } else {
@@ -698,16 +709,14 @@ function fromPlain(list, parent) {
       const lower = tag.toLowerCase();
       if (lower === "script") continue;
       const el = element(lower);
-      el.parent = parent;   // context for the children; reset below
       for (const a of Array.isArray(p.attrs) ? p.attrs : []) {
         const name = String(a?.[0] ?? "").toLowerCase();
         if (!ATTR_NAME.test(name) || name === "data-nwui-prerender") continue;
         el.attrs.set(name, { value: String(a[1] ?? ""), raw: !!p.source });
       }
       let kids = VOID.has(lower) ? [] : Array.isArray(p.children) ? p.children : [];
-      if (SKIP_CHILDREN.has(lower) && !inForeign(parent)) kids = kids.filter(k => k?.type === "text");
-      const children = fromPlain(kids, el);
-      el.parent = null;
+      if (SKIP_CHILDREN.has(lower) && !foreign) kids = kids.filter(k => k?.type === "text");
+      const children = fromPlain(kids, el, foreign);
       if (lower === "plaintext") { out.push(...children); continue; }
       for (const c of children) append(el, c);
       out.push(el);
