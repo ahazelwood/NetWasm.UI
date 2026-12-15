@@ -182,6 +182,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   its page renders the children with `Routes()`. The whole table is then known before any page is
   built. See "Declaring children with their parent" in docs/routing.md (#109).
 
+- `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
+  overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
+  custom outlet render declared children as `Routes()` does. See "Custom outlets" in
+  docs/routing.md.
+
 ### Changed
 
 - **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
@@ -199,10 +204,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   folder names and contents, except calls to the `NetWasmApp` API. The templates now start with
   `NetWasmApp.CreateBuilder()` and `AddRouting()` instead of `BrowserApp.Start`.
 
-- `Routes()` and `Routes(notFound)` with no routes render the children declared on the route whose
-  page they are in, and throw `InvalidOperationException` anywhere else. Before, they rendered an
-  empty table (only the not-found page). If you relied on that, pass an explicit empty table:
-  `new Routes([], notFound)` (#109).
+- `Routes()` and `Routes(notFound)`, with no routes passed, render the children declared on the
+  route whose page they are in, and throw `InvalidOperationException` anywhere else. Before, they
+  rendered an empty table (only the not-found page). A passed array is still always the table, even
+  when it's empty, so `Routes(notFound, routesFromConfig.ToArray())` shows the not-found page for an
+  empty list as before (#109).
 
 - A change of the query alone keeps the page. Before, `/todos?page=2` → `/todos?page=3` disposed
   and rebuilt the page, against what docs/routing.md said, so a search box that kept its text in
