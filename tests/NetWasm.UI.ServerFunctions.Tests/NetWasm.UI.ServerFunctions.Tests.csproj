@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.0" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Testing\NetWasm.UI.Testing.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Data\NetWasm.UI.Data.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.AspNetCore\NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
+    <!-- Runs on this project (the contracts, clients and services in the tests) and is driven directly by the generator tests. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+  </ItemGroup>
+  <!-- The generator tests run the System.Text.Json source generator too: generated operations use JsonSerializerContext.Default. -->
+  <Target Name="CopyJsonSourceGenerator" AfterTargets="ResolveTargetingPackAssets">
+    <ItemGroup>
+      <None Include="@(Analyzer)" Condition="'%(Filename)' == 'System.Text.Json.SourceGeneration'" TargetPath="generators/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

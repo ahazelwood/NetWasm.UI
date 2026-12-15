@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="NwUiApp.Client/NwUiApp.Client.csproj" />
+  <Project Path="NwUiApp.Server/NwUiApp.Server.csproj">
+    <!-- The server publishes the client into its output; build the client first so they never build it concurrently. -->
+    <BuildDependency Project="NwUiApp.Client/NwUiApp.Client.csproj" />
+  </Project>
+  <Project Path="NwUiApp.Shared/NwUiApp.Shared.csproj" />
+</Solution>

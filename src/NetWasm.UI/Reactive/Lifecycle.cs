@@ -27,7 +27,15 @@ public static class Lifecycle
     /// The scope whose <c>OnMount</c> callback is running, or null. A document listener added there belongs to that
     /// scope, as one added while building it does, not to its component (see <c>GlobalListener</c>).
     /// </summary>
+#if NWUI_ISOLATED
+    internal static Scope? Mounting
+    {
+        get => RenderState.Current.Mounting;
+        set => RenderState.Current.Mounting = value;
+    }
+#else
     internal static Scope? Mounting;
+#endif
 
     /// <summary>
     /// Runs <paramref name="callback"/> once, after the DOM ops of the current update have been applied

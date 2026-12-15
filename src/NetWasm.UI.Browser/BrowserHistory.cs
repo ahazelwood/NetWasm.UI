@@ -60,4 +60,15 @@ public sealed class BrowserHistory : IHistory
     void IHistory.SetTitle(string? title) => SetTitleJs(title);
 
     private static void OnPopState(string path) => instance?.Raise(path);
+
+    // Stops listening for popstate, so a stopped app leaves no listener behind for the next one.
+    internal void Detach()
+    {
+        subscription?.Dispose();
+        subscription = null;
+        if (instance == this)
+        {
+            instance = null;
+        }
+    }
 }

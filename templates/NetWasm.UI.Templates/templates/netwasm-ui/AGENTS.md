@@ -18,6 +18,9 @@ habits do not apply.
   are read once. Lists mutated in place need `signal.Touch()`.
 - NetWasm has no reflection. Use a source-generated `JsonSerializerContext`. `HttpClient`,
   `System.Text.Json` and LINQ are built in; do not add `NetWasm.System.*` packages.
+- The client starts in `Program.cs` with `NetWasmApp.CreateBuilder()`. Register app-wide state there
+  with `builder.Services.AddSingleton<T>()` (one instance shared by every page, constructor
+  injected) and resolve it with `@inject` or `Inject<T>()`, not with static fields.
 - Packages are `NwUi.*`; namespaces are `NetWasm.UI.*`.
 
 ## Commands

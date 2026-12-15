@@ -26,6 +26,13 @@ public static partial class ServiceExports
             return Text(HttpStatusCode.OK, QuoteStore.Serialize(QuoteStore.All), "text/plain");
         }
 
+        const string Term = "?term=";
+        if (path == "/api/quotes/search" && request.RequestUri.Query.StartsWith(Term, StringComparison.Ordinal))
+        {
+            var term = Uri.UnescapeDataString(request.RequestUri.Query.Substring(Term.Length));
+            return Text(HttpStatusCode.OK, QuoteStore.Serialize(QuoteStore.Search(term)), "text/plain");
+        }
+
         if (path.StartsWith("/api/", StringComparison.Ordinal))
         {
             return new HttpResponseMessage(HttpStatusCode.NotFound);
