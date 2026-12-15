@@ -327,6 +327,21 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void Pseudo_classes_match_nothing_or_throw()
+    {
+        using var r = TestRenderer.Render(new Lambda(() => Ul(Li(Class("a"), Attr("disabled", ""), "x"))));
+
+        // Read as part of a name, so they match nothing.
+        Assert.Empty(r.FindAll(":focus"));
+        Assert.Empty(r.FindAll("li:focus"));
+        Assert.Empty(r.FindAll(".a:focus"));
+
+        // With parentheses or right after an attribute, they don't parse.
+        Assert.Throws<FormatException>(() => r.FindAll("li:not(.b)"));
+        Assert.Throws<FormatException>(() => r.FindAll("[disabled]:focus"));
+    }
+
+    [Fact]
     public void Netstandard_library_component_traps_and_restores_focus()
     {
         // NwUi.Primitives targets netstandard2.1, so this net10.0 project consumes it unchanged.
