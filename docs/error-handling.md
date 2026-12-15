@@ -41,8 +41,9 @@ Rules:
 
 - The content and the fallback must each have one root node.
 - `<ErrorBoundary>` takes no attributes, and it cannot be the only content of a template or a
-  block: an `@if`/`else` branch, a `@switch` case, an `@foreach` body or a `@render` fallback. Wrap
-  it in an element, like `@if`.
+  block, such as an `@if`/`else` branch, a `@switch` case, an `@foreach` body, a `@render`
+  fallback, or the content or fallback of another `<ErrorBoundary>` or `<Suspense>`. Wrap it in an
+  element, like `@if`.
 
 `BoundaryError` has:
 
