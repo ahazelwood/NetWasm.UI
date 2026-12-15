@@ -1,1 +1,2 @@
 #nullable enable
+static NetWasm.UI.Testing.TestRenderer.Hydrate(NetWasm.UI.Component! root, string? state, NetWasm.UI.Services? services = null) -> NetWasm.UI.Testing.TestRenderer!

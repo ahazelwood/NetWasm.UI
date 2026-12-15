@@ -16,6 +16,10 @@ internal static class ServerRendering
         internal int PendingLoads;
         internal int Generation;
         internal Action? Idle;
+
+        // Loads this render started whose continuation has not run yet, whether or not the render still waits for
+        // them: NwUi.Server's SerialContext keeps running the render's continuations until none is left.
+        internal int InFlight;
     }
 
     /// <summary>True while a server render runs.</summary>
@@ -57,6 +61,9 @@ internal static class ServerRendering
 
     /// <summary>Called when <see cref="PendingLoads"/> drops to zero during a server render.</summary>
     internal static Action? Idle { get; set; }
+
+    /// <summary>Identifies the running server render (never 0), or 0 outside one.</summary>
+    internal static int Render => Active ? generation + 1 : 0;
 #endif
 
     /// <summary>Counts a load that started; returns the token to pass to <see cref="LoadFinished"/> (0 outside a render).</summary>
@@ -67,16 +74,41 @@ internal static class ServerRendering
             return 0;
         }
 
+#if NWUI_ISOLATED
+        var server = RenderState.Current.Server;
+        server.PendingLoads++;
+        server.InFlight++;
+        return server.Generation + 1;
+#else
         PendingLoads++;
         return generation + 1;
+#endif
     }
 
     internal static void LoadFinished(int render)
     {
+#if NWUI_ISOLATED
+        var server = RenderState.Current.Server;
+        if (render == 0 || render != server.Generation + 1)
+        {
+            return;
+        }
+
+        if (server.InFlight > 0)
+        {
+            server.InFlight--;
+        }
+
+        if (server.Active && server.PendingLoads > 0 && --server.PendingLoads == 0)
+        {
+            server.Idle?.Invoke();
+        }
+#else
         if (render != 0 && render == generation + 1 && Active && PendingLoads > 0 && --PendingLoads == 0)
         {
             Idle?.Invoke();
         }
+#endif
     }
 
     internal static void Reset()

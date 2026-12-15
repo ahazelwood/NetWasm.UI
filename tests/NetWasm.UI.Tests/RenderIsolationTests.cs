@@ -315,6 +315,116 @@ public class RenderIsolationTests
         Assert.Throws<InvalidOperationException>(() => new RenderLocal<string>(() => null!).Value);
     }
 
+    [Fact]
+    public async Task UI_code_a_render_starts_outside_its_context_throws_with_guidance()
+    {
+        Exception? escaped = null;
+        Component Escaping() => new Lambda(() =>
+        {
+            var signal = new Signal<int>(1);
+            var data = Resource.Create("bg", async ct =>
+            {
+                try
+                {
+                    await Task.Run(() => signal.Value = 2, ct);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    escaped = ex;
+                }
+
+                return "done";
+            }, s => s, s => s);
+            return P(Text(() => data.Value ?? "loading"));
+        });
+
+        var result = await ServerRenderer.RenderIsolatedAsync(Escaping, new ServerRenderOptions { Timeout = Guard }).WaitAsync(Guard);
+
+        Assert.Equal("<p>done</p>", result.Html);
+        Assert.NotNull(escaped);
+        Assert.Contains("Task.Run", escaped!.Message);
+        Assert.Contains("State ownership", escaped.Message);
+
+        // Outside renders, a Task.Run still uses the standalone state.
+        var standalone = new Signal<int>(1);
+        await Task.Run(() => standalone.Value = 2);
+        Assert.Equal(2, standalone.Value);
+    }
+
+    [Fact]
+    public async Task A_render_completes_once_the_loads_it_no_longer_waits_for_have_returned()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RenderState? used = null;
+        Component Stubborn() => new Lambda(() =>
+        {
+            used = RenderState.Current;
+            var data = Resource.Create("slow", async ct =>
+            {
+                entered.TrySetResult();
+                await release.Task; // Ignores cancellation.
+                return "late";
+            }, s => s, s => s);
+            return P(Text(() => data.Value ?? "loading"));
+        });
+
+        var run = ServerRenderer.StartIsolated(Stubborn, new ServerRenderOptions { Timeout = TimeSpan.FromMilliseconds(30) });
+        var result = await run.Result.WaitAsync(Guard);
+        await entered.Task.WaitAsync(Guard);
+
+        // The result is ready (the loading state); the render is not over while its load runs on.
+        Assert.True(result.TimedOut);
+        Assert.Equal("<p>loading</p>", result.Html);
+        Assert.False(run.Completion.IsCompleted);
+        var token = used!.Token;
+
+        release.TrySetResult();
+        await run.Completion.WaitAsync(Guard);
+
+        // Then the state was cleared for the next render: a new token, no in-flight load.
+        Assert.NotSame(token, used.Token);
+        Assert.Equal(0, used.Server.InFlight);
+    }
+
+    [Fact]
+    public async Task Code_posted_after_a_render_closed_cannot_reach_its_signals()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ran = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Signal<int>? owned = null;
+        Component Untracked() => new Lambda(() =>
+        {
+            owned = new Signal<int>(1);
+            Later();
+            return P(Text(() => owned.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        });
+
+        // An async void continuation the render does not track: it is posted to the render's context after it closed.
+        async void Later()
+        {
+            await release.Task;
+            try
+            {
+                owned!.Value = 2;
+                ran.TrySetResult(null);
+            }
+            catch (Exception ex)
+            {
+                ran.TrySetResult(ex);
+            }
+        }
+
+        var run = ServerRenderer.StartIsolated(Untracked, new ServerRenderOptions { Timeout = Guard });
+        Assert.Equal("<p>1</p>", (await run.Result.WaitAsync(Guard)).Html);
+        await run.Completion.WaitAsync(Guard);
+
+        release.TrySetResult();
+        var error = await ran.Task.WaitAsync(Guard);
+        Assert.IsType<InvalidOperationException>(error);
+        Assert.Contains("State ownership", error!.Message);
+    }
+
     // A state of its own, not the pooled one (which is kept on purpose for the next render), created out of the
     // caller's frame so no stack slot of the caller keeps it alive.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

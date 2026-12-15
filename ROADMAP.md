@@ -6,9 +6,11 @@ These are priorities, not release dates or a list of available APIs. See the
 ## Now: Fullstack Preview
 
 Write a page once, serve it as HTML from ASP.NET Core and let a small Wasm client take over.
-[Server rendering and hydration](docs/ssr.md) already work in preview. Today renders wait for
-one another, and the hosted Weather example wires up the client, endpoint and data transfer
-by hand. The next step is to remove both limitations without adding work to standalone apps.
+[Server rendering and hydration](docs/ssr.md) already work in preview, and ASP.NET Core
+[renders requests concurrently](docs/ssr.md#concurrent-renders) behind a bounded queue.
+[Shared queries](docs/data.md) load once per render and hydrate without a second request. The
+hosted Weather example still wires up the client, endpoint and data transfer by hand. The next
+step is to remove that limitation without adding work to standalone apps.
 
 - Measure full server renders separately from requests that fall back to client rendering.
 - Isolate each render and allow concurrent ASP.NET Core requests with a bounded queue.

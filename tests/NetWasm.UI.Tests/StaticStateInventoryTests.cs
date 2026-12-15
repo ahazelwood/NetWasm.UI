@@ -37,10 +37,11 @@ public class StaticStateInventoryTests
         ["Template.nextId"] = "process-wide: template identity, taken with Interlocked.Increment",
         ["RenderState.Standalone"] = "process-wide: the state outside server renders (browser, tests, console)",
         ["RenderState.current"] = "per thread: the render bound by SerialContext",
-        ["RenderState.spare"] = "process-wide: a cleared state no render uses, given to the next (see RenderIsolationTests)",
+        ["RenderState.pool"] = "process-wide: cleared states no render uses, taken and given back with Interlocked (see RenderIsolationTests)",
+        ["RenderState.flowing"] = "per async flow: AsyncLocal marker of the render whose code started it, so escaped UI work throws",
         ["Primitives.DismissLayer.Shared"] = "per render: a RenderLocal",
         ["Server.HtmlDomHost.Parsed"] = "process-wide cache under a lock, keyed by template markup",
-        ["Server.ServerRenderer.Gate"] = "process-wide: the admission gate (#196 replaces it)",
+        ["Server.ServerRenderer.Gate"] = "process-wide: the gate of direct RenderAsync calls (MapNetWasmUI uses a limit per app instead)",
         ["Server.ServerRenderer.HydrateScript"] = "process-wide: Lazy, thread-safe, an embedded resource",
 
         // Browser only: DevReload (NwUi.Browser, Debug builds) is what sets Tracker; never set on a server.

@@ -25,8 +25,15 @@ internal sealed class RenderState
     [ThreadStatic]
     private static RenderState? current;
 
-    // The state the last render gave back (see Return). One is enough while renders run one at a time.
-    private static RenderState? spare;
+    // The render whose code runs in this execution context (set by NwUi.Server's SerialContext): it flows into
+    // continuations and Task.Run, so UI work that escapes the render's context is rejected (see Current).
+    private static readonly AsyncLocal<RenderToken?> flowing = new();
+
+    // Cleared states no render uses, given to the next renders (see Rent and Return). A few cover concurrent renders;
+    // a slot is taken and filled with Interlocked.Exchange.
+    private static readonly RenderState?[] pool = new RenderState?[PoolSize];
+
+    internal const int PoolSize = 8;
 
     /// <summary>The state used outside server renders.</summary>
     internal static readonly RenderState Standalone = new(render: false);
@@ -38,14 +45,32 @@ internal sealed class RenderState
 
     private RenderState(bool render) => Token = render ? new RenderToken() : null;
 
-    /// <summary>The state of the render bound to this thread, or <see cref="Standalone"/>.</summary>
-    internal static RenderState Current => current ?? Standalone;
+    /// <summary>
+    /// The state of the render bound to this thread, or <see cref="Standalone"/>. Code a render started outside its
+    /// context (<c>Task.Run</c>, an await with <c>ConfigureAwait(false)</c>) has neither: it throws rather than use the
+    /// standalone state.
+    /// </summary>
+    internal static RenderState Current => current ?? Unbound();
 
     /// <summary>The ownership token of the render bound to this thread; null outside a render.</summary>
-    internal static RenderToken? CurrentToken => current?.Token;
+    internal static RenderToken? CurrentToken => current is { } state ? state.Token : Unbound().Token;
 
     /// <summary>Whether a server render is bound to this thread.</summary>
     internal static bool InRender => current is not null;
+
+    private static RenderState Unbound() => flowing.Value is null ? Standalone : throw Escaped();
+
+    /// <summary>Marks the execution context as running render <paramref name="token"/>'s code; returns the previous mark.</summary>
+    internal static RenderToken? Flow(RenderToken? token)
+    {
+        var previous = flowing.Value;
+        if (previous != token)
+        {
+            flowing.Value = token;
+        }
+
+        return previous;
+    }
 
     /// <summary>
     /// What signals created or first used in this render are bound to (see <see cref="Signal{T}"/>). A separate small
@@ -89,17 +114,28 @@ internal sealed class RenderState
     internal static void Exit(RenderState? previous) => current = previous;
 
     /// <summary>
-    /// A state for a new render: the one the last render gave back (see <see cref="Return"/>), whose buffers and tables
+    /// A state for a new render: one a finished render gave back (see <see cref="Return"/>), whose buffers and tables
     /// keep their capacity, as the global state of the other builds does across renders; else a new one.
     /// </summary>
-    internal static RenderState Rent() => Interlocked.Exchange(ref spare, null) ?? new RenderState();
+    internal static RenderState Rent()
+    {
+        for (var i = 0; i < pool.Length; i++)
+        {
+            if (Volatile.Read(ref pool[i]) is not null && Interlocked.Exchange(ref pool[i], null) is { } state)
+            {
+                return state;
+            }
+        }
+
+        return new RenderState();
+    }
 
     /// <summary>
-    /// Gives back the state of a render none of whose code can run any more (its <c>SerialContext</c> loop has ended,
+    /// Gives back the state of a render none of whose code can run any more (its <c>SerialContext</c> has closed,
     /// and nothing else binds the state). Everything is cleared as in a new state, with a new <see cref="Token"/>, so
     /// nothing reaches the next render; references that may have escaped (the transfer state, the router, the host,
     /// <see cref="RenderLocal{T}"/> values) are dropped rather than cleared. <c>RenderIsolationTests</c> compares a
-    /// cleared state with a new one.
+    /// cleared state with a new one. When the pool is full the state is left to the GC.
     /// </summary>
     internal static void Return(RenderState state)
     {
@@ -109,7 +145,13 @@ internal sealed class RenderState
         }
 
         state.Clear();
-        Volatile.Write(ref spare, state);
+        for (var i = 0; i < pool.Length; i++)
+        {
+            if (Volatile.Read(ref pool[i]) is null && Interlocked.CompareExchange(ref pool[i], state, null) is null)
+            {
+                return;
+            }
+        }
     }
 
     internal void Clear()
@@ -165,11 +207,17 @@ internal sealed class RenderState
         Transfer.Incoming = null;
         Transfer.Outgoing = null;
         Transfer.Loaded = false;
+        Transfer.Mounted = false;
 
-        // Server.Generation is kept: each render advances it, so a load of the last render never counts in the next.
+        // Each use of the state advances the generation, so a load of the last render never counts in the next.
         Server.Active = false;
         Server.PendingLoads = 0;
+        Server.InFlight = 0;
         Server.Idle = null;
+        if (++Server.Generation == -1)
+        {
+            Server.Generation = 0;
+        }
 
         Mounted.Clear();
         PendingError = null;
@@ -194,6 +242,13 @@ internal sealed class RenderState
 
         return (T)value;
     }
+
+    /// <summary>The error for UI work that a render started outside its context.</summary>
+    internal static InvalidOperationException Escaped() => new(
+        "A server render's UI code ran outside the render (from Task.Run, a timer, or after an await with " +
+        "ConfigureAwait(false)). Renders run concurrently on the server, so read and write signals and other UI state " +
+        "only in the component's own code and continuations; do the work in the background and return its result " +
+        "(for example from a Resource fetcher). See docs/ssr.md, \"State ownership\".");
 
     /// <summary>The error for a signal used by a render that does not own it.</summary>
     internal static InvalidOperationException CrossRender() => new(

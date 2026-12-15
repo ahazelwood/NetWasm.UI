@@ -16,7 +16,7 @@ return command switch
     "verify" => await Verify.RunAsync(),
     "run" => await Orchestrator.RunAsync(options),
     "cell" => await Orchestrator.CellAsync(options),
-    "serve" => await BenchServer.ServeAsync(),
+    "serve" => await BenchServer.ServeAsync(options),
     "compare" when options.Positional.Count == 2 => Report.Compare(options.Positional[0], options.Positional[1]),
     "report" when options.Positional.Count == 1 => PrintReport(options.Positional[0]),
     "weather" => await Weather.RunAsync(options),
@@ -32,11 +32,14 @@ static int Help(int exitCode)
           verify                                 deterministic gate and outcome checks (run in CI)
           run [--modes direct,http] [--workloads sync,list,io,nested,mixed] [--concurrency 1,8,64]
               [--repeats 3] [--warmup 2] [--duration 5] [--io 5] [--slow 100] [--slow-every 8] [--rows 1000]
+              [--permits N] [--queue-limit N]    the endpoint's admission limits (default: NetWasmUIOptions')
               [--out file.json]                  the timed matrix, one fresh process per cell
           compare <base.json> <head.json>        change per cell, flagged above the noise threshold
           report <file.json>                     the Markdown tables of a saved run
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
                   [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
+                  [--variant manual|functions]   functions: the same app on generated Server Functions
+                  [--publish-only 1]             publish and check the client (no server code), no browser
         """);
     return exitCode;
 }
@@ -79,6 +82,22 @@ internal sealed class Options
         this[name] is { } v ? double.Parse(v, CultureInfo.InvariantCulture) : fallback;
 
     public string[] List(string name, string fallback) => String(name, fallback).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>The endpoint's admission limits from <c>--permits</c> and <c>--queue-limit</c>; the defaults otherwise.</summary>
+    public NetWasm.UI.AspNetCore.NetWasmUIOptions Admission()
+    {
+        var admission = new NetWasm.UI.AspNetCore.NetWasmUIOptions();
+        admission.PermitLimit = (int)Number("permits", admission.PermitLimit);
+        admission.QueueLimit = (int)Number("queue-limit", admission.QueueLimit);
+        return admission;
+    }
+
+    /// <summary>The arguments that pass <see cref="Admission"/> on to <c>serve</c>.</summary>
+    public string[] AdmissionArguments()
+    {
+        var admission = Admission();
+        return ["--permits", admission.PermitLimit.ToString(CultureInfo.InvariantCulture), "--queue-limit", admission.QueueLimit.ToString(CultureInfo.InvariantCulture)];
+    }
 
     public LoadSettings Load() => new()
     {
@@ -125,6 +144,7 @@ internal static class Orchestrator
                 SlowMs = template.SlowMs,
                 SlowEvery = template.SlowEvery,
                 Rows = template.Rows,
+                Admission = Describe(options.Admission()),
             },
         };
 
@@ -143,7 +163,7 @@ internal static class Orchestrator
                 settings.Mode = cell.mode;
                 settings.Workload = cell.workload;
                 settings.Concurrency = cell.c;
-                var metrics = cell.mode == "http" ? await HttpCellAsync(settings) : await DirectCellAsync(settings);
+                var metrics = cell.mode == "http" ? await HttpCellAsync(settings, options.AdmissionArguments()) : await DirectCellAsync(settings);
                 runs[cell].Add(metrics);
                 Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"[{++done}/{total}] {cell.mode} {cell.workload} x{cell.c}: {metrics.FullPerSecond} full/s, p95 {metrics.LatencyP95Ms} ms, " +
@@ -189,9 +209,12 @@ internal static class Orchestrator
         return JsonSerializer.Deserialize(line, BenchJson.Default.RunMetrics)!;
     }
 
-    private static async Task<RunMetrics> HttpCellAsync(LoadSettings settings)
+    private static string Describe(NetWasm.UI.AspNetCore.NetWasmUIOptions admission) =>
+        string.Create(CultureInfo.InvariantCulture, $"{admission.PermitLimit} permits, queue {admission.QueueLimit}");
+
+    private static async Task<RunMetrics> HttpCellAsync(LoadSettings settings, string[] admission)
     {
-        using var process = Start("serve");
+        using var process = Start(["serve", .. admission]);
         try
         {
             var server = new Uri(await ReadUntilAsync(process, ListeningMarker));

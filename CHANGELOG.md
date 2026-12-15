@@ -24,6 +24,73 @@ See [Compatibility and versioning](docs/compatibility.md).
   untouched. Without code splitting, each lazy view builds its content at once. Apps that don't use these helpers
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
+- Shared queries (preview, #198, part of #191): reads that several components share, loaded once
+  per server render and transferred to hydration. See [Shared queries](docs/data.md) and
+  [design 0005](designs/0005-queries-and-hydration.md).
+  - `NwUi.Data`: `Query.Create(request)` returns a `Query<T>` (`Value`, `Latest`, `State`,
+    `Loading`, `Error`, `Refetch()`) that shares one load per `QueryKey` among its readers and
+    disposes with the calling component. A result is transferred only with a `QueryTransfer<T>`
+    (a version and a codec); the browser takes it during hydration instead of loading again, and a
+    value with another version loads again and reports through `QueryClient.OnDiagnostic`.
+    `builder.AddQueries()` registers the browser app's client; server renders need no
+    registration (one client per render).
+  - When a Server Functions contract project references `NwUi.Data`, the generator adds
+    `{Contract}Queries` helpers: `Api.GetForecastQuery()` keys the read with the operation's ID and
+    arguments and transfers it under the operation's signature when the operation allows it.
+  - NwUi: `HydrationData` (record and take transferred values), `LoadTracker` (count a library's
+    loads as pending loads of the render and of `Suspense`) and `Scheduler.Untracked(…)` for data
+    libraries; `TestRenderer.Hydrate(root, state)` (NwUi.Testing) builds a root from a server
+    render's state.
+  - `SsrBench weather --variant queries` and `WasmBench queries`: `NwUi.Data` adds 4,739 bytes
+    Brotli of `.wasm` to the Server Functions Weather client (the measured variant is 11,311 smaller,
+    because it no longer uses the template's own JSON helpers); reading `Value` allocates nothing.
+    See [Shared queries variant](docs/benchmarks.md#shared-queries-variant).
+
+- Server Functions (preview, #197, part of #191): typed reads that server renders call directly and
+  the browser calls over HTTP, generated from a shared interface. See
+  [Server Functions](docs/server-functions.md) and [design 0004](designs/0004-server-functions.md).
+  - `NwUi.ServerFunctions`: `[ServerContract(typeof(JsonContext))]` and `[Query("id.v1", Path = …,
+    Transfer = …)]` on an interface; the source generator writes `…Operations` metadata (ID,
+    route, arguments, JSON codec, transfer policy) and, at `AddServerClient<T>()` on
+    `NetWasmAppServices`, a typed HTTP proxy. Unsupported contracts are build errors
+    `NWUI201`–`NWUI206`.
+  - `NwUi.ServerFunctions.AspNetCore`: `AddServerService<T, TImpl>(options => …)` registers the
+    implementation behind a guard that authorizes (`AllowAnonymous()` or `RequireAuthorization(…)`,
+    required) and validates the arguments (`[Range]`, `[Required]`, `[StringLength]`,
+    `[MinLength]`, `[MaxLength]`) on both the in-process and the HTTP path;
+    `MapServerFunctions()` maps only registered contracts. Failures are `ServerFunctionException`s
+    with a `ServerFunctionError`, internal exception details are not sent, and an
+    `NwUi-Contract` header turns a stale client into `ContractMismatch`.
+  - `NetWasmAppServices.BaseUri` (NwUi): the builder's base URI, for extensions that register
+    services.
+  - `SsrBench weather --variant functions` (and `--publish-only 1`, run in CI) migrates the hosted
+    `--ssr` template's Weather API: +5,152 bytes Brotli of `.wasm` against the hand-written client.
+    See [Server Functions variant](docs/benchmarks.md#server-functions-variant).
+
+- Concurrent server rendering on ASP.NET Core (#196, part of #191). `MapNetWasmUI` renders requests
+  in parallel, each on its own runtime state (#194), behind one FIFO `ConcurrencyLimiter` per app;
+  a render that awaits data no longer blocks the others. See
+  [Concurrent renders](docs/ssr.md#concurrent-renders) and [design 0002](designs/0002-concurrent-ssr.md).
+  - `builder.Services.AddNetWasmUI(options => …)` (NwUi.AspNetCore) configures
+    `NetWasmUIOptions`: `PermitLimit` (default 64 renders at a time), `QueueLimit` (256 waiting
+    requests) and `QueueTimeout` (1 s); invalid values throw at startup. A request that finds the
+    queue full or is not admitted in time gets the client shell, as before.
+  - `app.MapNetWasmUI<TRoot>()` builds the root from the request's services (scoped services
+    included). The existing `MapNetWasmUI(root, …)` overload uses the same limiter.
+  - A render keeps its permit until every load it started has finished, even after its page was
+    sent on `ServerRenderOptions.Timeout`, so `PermitLimit` also caps concurrent data access and the
+    request's scoped services outlive the loads. An aborted request gives back its permit or queue
+    slot.
+  - Meter `NetWasm.UI.AspNetCore`: `nwui.ssr.active`, `nwui.ssr.queued`, `nwui.ssr.renders` (tag
+    `outcome`: full, partial, rejected, aborted, failed) and `nwui.ssr.queue.duration`.
+  - `SsrBench run --permits N --queue-limit N`; `verify` checks that B renders in full while A awaits
+    its data, and the shell and FIFO order of a saturated limiter.
+
+  On the SsrBench endpoint at 64 concurrent requests, full renders per second   go from 177 to 8,505
+    (`io`), 89 to 4,820 (`nested`), 521 to 1,479 (`list`) and 49 to 3,529 (`mixed`, which no longer
+    falls back to the shell); p95 latency for `io` drops from 394 to 10 ms (new baseline
+    `benchmarks/SsrBench/baselines/ssr-7c34395.json`). Direct `RenderAsync` is unchanged. The browser and NetWasm server builds are unchanged: the Counter sample's Wasm is
+  byte-identical. See [Server rendering](docs/benchmarks.md#server-rendering).
 - An application builder with app-wide service lifetimes (#195, part of #191). See
   [One app, several roots](docs/services.md#one-app-several-roots-netwasmappcreatebuilder) and
   [design 0003](designs/0003-application-builder.md).
@@ -153,7 +220,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   its page renders the children with `Routes()`. The whole table is then known before any page is
   built. See "Declaring children with their parent" in docs/routing.md (#109).
 
+- `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
+  overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
+  custom outlet render declared children as `Routes()` does. See "Custom outlets" in
+  docs/routing.md.
+
 ### Changed
+
+- Pages that `MapNetWasmUI` renders are sent with `Cache-Control: private, no-cache` (was
+  `no-cache`): they can carry per-user query results, so shared caches must not store them (#198).
+
+- **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
+  that (a static cache filled during a render, a non-thread-safe singleton a component uses) must
+  now be safe for concurrent requests, or set `NetWasmUIOptions.PermitLimit = 1` while you migrate.
+  UI code a render starts outside its context (from `Task.Run`, a timer, or after an await with
+  `ConfigureAwait(false)`) now throws `InvalidOperationException` instead of using shared state; do
+  that work in a `Resource` fetcher and return its result. `ServerRenderer.RenderAsync` and the
+  NetWasm server keep rendering one at a time.
 
 - **Breaking for template authors:** the `dotnet new` replacement token in the `netwasm-ui` and
   `netwasm-ui-hosted` templates is now `NwUiApp` (was `NetWasmApp`), so the new `NetWasmApp` API
@@ -162,10 +245,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   folder names and contents, except calls to the `NetWasmApp` API. The templates now start with
   `NetWasmApp.CreateBuilder()` and `AddRouting()` instead of `BrowserApp.Start`.
 
-- `Routes()` and `Routes(notFound)` with no routes render the children declared on the route whose
-  page they are in, and throw `InvalidOperationException` anywhere else. Before, they rendered an
-  empty table (only the not-found page). If you relied on that, pass an explicit empty table:
-  `new Routes([], notFound)` (#109).
+- `Routes()` and `Routes(notFound)`, with no routes passed, render the children declared on the
+  route whose page they are in, and throw `InvalidOperationException` anywhere else. Before, they
+  rendered an empty table (only the not-found page). A passed array is still always the table, even
+  when it's empty, so `Routes(notFound, routesFromConfig.ToArray())` shows the not-found page for an
+  empty list as before (#109).
 
 - A change of the query alone keeps the page. Before, `/todos?page=2` → `/todos?page=3` disposed
   and rebuilt the page, against what docs/routing.md said, so a search box that kept its text in

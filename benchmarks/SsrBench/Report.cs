@@ -40,6 +40,9 @@ public sealed class RunSettings
     public int Rows { get; set; }
     public string QueueTimeout { get; set; } = "default (1 s)";
     public string RenderTimeout { get; set; } = "default (2 s)";
+
+    /// <summary>The endpoint's admission limits (<c>NetWasmUIOptions</c>); empty in baselines from before they existed (one render per process).</summary>
+    public string Admission { get; set; } = "";
 }
 
 public sealed class EnvironmentInfo
@@ -168,7 +171,9 @@ internal static class Report
         sb.AppendLine();
         foreach (var mode in report.Cells.Select(c => c.Mode).Distinct())
         {
-            sb.AppendLine(mode == "direct" ? "`ServerRenderer.RenderAsync` (in process):" : "`MapNetWasmUI` endpoint (Kestrel, loopback):");
+            sb.AppendLine(mode == "direct" ? "`ServerRenderer.RenderAsync` (in process):"
+                : s.Admission.Length == 0 ? "`MapNetWasmUI` endpoint (Kestrel, loopback):"
+                : $"`MapNetWasmUI` endpoint (Kestrel, loopback; {s.Admission}):");
             sb.AppendLine();
             sb.AppendLine("| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |");
             sb.AppendLine("|---|---:|---:|---|---|---|---|---:|---:|---:|---|");
@@ -214,6 +219,12 @@ internal static class Report
             a.Settings.IoMs != b.Settings.IoMs || a.Settings.Rows != b.Settings.Rows || a.Settings.SlowMs != b.Settings.SlowMs)
         {
             sb.AppendLine("**Warning:** the two runs used different settings.");
+        }
+
+        if (a.Settings.Admission != b.Settings.Admission)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"Endpoint admission: base {(a.Settings.Admission.Length == 0 ? "one render per process" : a.Settings.Admission)}, head {(b.Settings.Admission.Length == 0 ? "one render per process" : b.Settings.Admission)}.");
         }
 
         var floor = Math.Max(a.NoiseThresholdPercent, b.NoiseThresholdPercent);

@@ -11,6 +11,9 @@ namespace Ssr.App;
 public interface IQuoteSource
 {
     Task<string[]> GetQuotesAsync(CancellationToken ct);
+
+    /// <summary>The quotes that contain <paramref name="term"/>.</summary>
+    Task<string[]> SearchAsync(string term, CancellationToken ct);
 }
 
 /// <summary>The data, in the server.</summary>
@@ -24,6 +27,10 @@ public sealed class QuoteStore : IQuoteSource
     };
 
     public Task<string[]> GetQuotesAsync(CancellationToken ct) => Task.FromResult(All);
+
+    public Task<string[]> SearchAsync(string term, CancellationToken ct) => Task.FromResult(Search(term));
+
+    public static string[] Search(string term) => Array.FindAll(All, q => q.IndexOf(term, StringComparison.Ordinal) >= 0);
 
     /// <summary>The text format of <c>/api/quotes</c> and of the page's transfer state: one quote per line.</summary>
     public static string Serialize(string[] quotes) => string.Join("\n", quotes);
