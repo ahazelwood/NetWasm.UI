@@ -247,8 +247,9 @@ quiet runs above show that was noise. The fixes made after earlier runs are list
 
 `benchmarks/SsrBench` is the baseline for the fullstack work in
 [#191](https://github.com/matengo/NetWasm.UI/issues/191): it tells whether a change completes more
-server renders without slowing down standalone Wasm clients. It measures today's renderer
-unchanged; the designs it compares against are in
+server renders without slowing down standalone Wasm clients. The first baseline below measured the
+serial renderer before [concurrent SSR](ssr.md#concurrent-renders) (#196); the second measures the
+concurrent endpoint. The designs it compares against are in
 [designs/0001](../designs/0001-fullstack-architecture.md#what-to-measure-before-changing-the-runtime)
 and [designs/0002](../designs/0002-concurrent-ssr.md).
 
@@ -278,25 +279,37 @@ Each response is classified by inspecting what came back:
 |---|---|
 | full | Rendered with all of the request user's data (and transfer state for keyed loads). |
 | partial | Rendered, but a load was still pending at `ServerRenderOptions.Timeout` (2 s): loading markup, no data. |
-| fallback | The request never got a turn within `QueueTimeout` (1 s); the client shell was returned for the browser to render. |
+| fallback | The request was never admitted: no turn (direct) or permit (http) within `QueueTimeout` (1 s), or the endpoint's queue was full; the client shell was returned for the browser to render. |
 | abort | The request was cancelled (client gone) before it finished. |
 | error | The page threw, or the server answered with an error status. |
 | foreign | The response contained another request's user. This must never happen; `run` exits 1 if it does. |
 
-### Today's gate
+### Admission
 
-`ServerRenderer` admits one render per process (`SemaphoreSlim(1, 1)`), held while the render
-awaits its data. `SsrBench verify` and `tests/NetWasm.UI.Tests/ServerRenderGateTests.cs` show it
-deterministically, on both `RenderAsync` and the endpoint: while A awaits its data, B either gets
-the client shell (fallback, its root never built) or, with a longer queue timeout, waits and is
-admitted only after A's data arrives. They also produce partial, abort and error and check that
-each one releases the gate, and that 32 users, 8 at a time, never see each other's data. CI runs
-`verify` after the unit tests; it takes a few seconds and has no timing assertions.
+The two modes admit renders differently:
 
-The timed run below shows the same gate as throughput: `io` stays at ~179 renders/s (one per
-5.5 ms) and `nested` at ~89/s (one per two loads) at 1, 8 and 64 concurrent requests, while
-queue time grows linearly with concurrency. At 64, `mixed` hits the 1 s queue timeout and about a
-third of the requests fall back to the client shell.
+- `ServerRenderer.RenderAsync` (direct) admits one render per process (`SemaphoreSlim(1, 1)`), held
+  while the render awaits its data. `SsrBench verify` and
+  `tests/NetWasm.UI.Tests/ServerRenderGateTests.cs` show it deterministically: while A awaits its
+  data, B either gets the client shell (fallback, its root never built) or, with a longer queue
+  timeout, waits and is admitted only after A's data arrives.
+- The `MapNetWasmUI` endpoint (http) renders concurrently behind the app's FIFO limiter
+  ([`NetWasmUIOptions`](ssr.md#concurrent-renders)). `verify` checks that B renders in full while A
+  awaits its data and that A completes after B. On a second server limited to one permit and a
+  queue of one, it checks that B gets the shell when B does not wait and the queue is full, and
+  that C waits in the queue and is admitted only after A releases its permit.
+  `tests/NetWasm.UI.Tests/AspNetCoreRenderTests.cs` covers the limiter, cancellation and
+  request-scoped services.
+
+`verify` also produces partial, abort and error results on both modes and checks that each one
+releases its turn or permit. It also checks that 32 users, 8 at a time, never see each other's
+data. CI runs `verify` after the unit tests; it takes a few seconds and has no timing assertions.
+
+In the first baseline below, the endpoint was still behind the process-wide gate, and the timed run
+shows that gate as throughput. `io` stays at ~179 renders/s (one per 5.5 ms) and `nested` at ~89/s
+(one per two loads) at 1, 8 and 64 concurrent requests, while queue time grows linearly with
+concurrency. At 64, `mixed` hits the 1 s queue timeout and about a third of the requests fall back
+to the client shell. The second baseline shows the concurrent endpoint; `RenderAsync` is unchanged.
 
 ### Reproducing
 
@@ -312,7 +325,8 @@ $bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
 
 `run` options: `--modes direct,http`, `--workloads sync,list,io,nested,mixed`,
 `--concurrency 1,8,64`, `--repeats`, `--warmup` (s), `--duration` (s), `--io` (ms), `--slow` (ms),
-`--slow-every`, `--rows`. Every cell (mode × page × concurrency) runs in a fresh process: warm-up,
+`--slow-every`, `--rows`, and the endpoint's `--permits` and `--queue-limit` (default: those of
+`NetWasmUIOptions`). Every cell (mode × page × concurrency) runs in a fresh process: warm-up,
 then a measured window, then repeated. Closed loop: each of the N concurrent clients sends its next
 request when the previous one has answered.
 
@@ -569,10 +583,10 @@ benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe compare base.json head.json
 render and peak memory for every cell. A change counts only when it is larger than the noise:
 the larger of the two baselines' noise thresholds and the cell's own run-to-run spread. Better
 changes are bold, worse ones italic. It warns when the two runs come from different machines,
-runtimes or settings. Paste its output into the pull request. When a change alters an outcome on
-purpose (designs/0002 lets B render while A awaits data instead of falling back), update `verify`
-and the gate tests in the same pull request; the timed `mixed` and `nested` cells then show the
-effect.
+runtimes or settings, and prints both endpoints' admission limits when they differ. Paste its output into the pull request. When a change alters an outcome on
+purpose (as #196 did, letting B render while A awaits data instead of falling back), update
+`verify` and the gate tests in the same pull request; the timed `mixed` and `nested` cells then
+show the effect.
 
 A change to the client (core, generator, `NetWasm.UI.Browser`) also reports the Counter size and
 guard numbers above, and a change to hosting or the templates reruns `SsrBench weather`. When a

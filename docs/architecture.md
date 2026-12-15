@@ -233,7 +233,10 @@ and mounts the root. `HtmlDomHost` decodes the [render protocol](#render-protoco
 Resources count their loads in `ServerRendering.PendingLoads`. The render waits until that is zero (or
 the timeout), then serializes the tree and the values that keyed resources recorded in `TransferState`.
 On .NET, each render's runtime state is an internal `RenderState`, bound to the thread while the render's
-code runs (see [Globals](#globals)). Renders still run one at a time, behind a semaphore.
+code runs (see [Globals](#globals)). `MapNetWasmUI` renders requests concurrently, each on its own state,
+behind one FIFO `ConcurrencyLimiter` per app ([Concurrent renders](ssr.md#concurrent-renders)); a request
+keeps its permit until every load its render started has finished. Direct `RenderAsync` calls and the
+NetWasm server still run one at a time, behind a semaphore.
 
 In the browser, `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target builds the client tree detached and walks it
 against the server's nodes (`hydrate` in `dom.mjs`). Matching nodes are adopted: the renderer's node ids

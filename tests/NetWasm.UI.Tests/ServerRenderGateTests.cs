@@ -5,10 +5,11 @@ using static NetWasm.UI.Html;
 namespace NetWasm.UI.Tests;
 
 /// <summary>
-/// Today's admission gate in <see cref="ServerRenderer"/> (the baseline for #191): one render at a time per process,
-/// held while a page awaits data. Each render gets its own user and its own barrier through its services, so the
-/// tests control every load without sleeps or a shared loader. When renders become concurrent (designs/0002), the
-/// waiting test flips: B must complete full SSR while A is still held.
+/// The admission gate of the direct <see cref="ServerRenderer.RenderAsync"/> path, which stays serial: one render at a
+/// time per process, held while a page awaits data. Each render gets its own user and its own barrier through its
+/// services, so the tests control every load without sleeps or a shared loader. The ASP.NET Core path renders
+/// concurrently behind a per-app limiter (designs/0002); <see cref="AspNetCoreRenderTests"/> covers it, including B
+/// completing full SSR while A is still held.
 /// </summary>
 public class ServerRenderGateTests
 {
