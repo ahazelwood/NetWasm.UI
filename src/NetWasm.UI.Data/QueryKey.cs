@@ -38,7 +38,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
         header[1] = '.';
         var n = 2 + Digits((ulong)operation.Length, header.Slice(2));
         header[n++] = ':';
-        return new QueryKey(string.Concat(header.Slice(0, n), operation.AsSpan()));
+        return new QueryKey(Concat(header.Slice(0, n), operation.AsSpan()));
     }
 
     /// <summary>Adds a string argument (<c>null</c> and <c>""</c> differ).</summary>
@@ -53,7 +53,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
         header[0] = 's';
         var n = 1 + Digits((ulong)argument.Length, header.Slice(1));
         header[n++] = ':';
-        return new QueryKey(string.Concat(Value.AsSpan(), header.Slice(0, n), argument.AsSpan()));
+        return new QueryKey(Concat(Value.AsSpan(), header.Slice(0, n), argument.AsSpan()));
     }
 
     /// <summary>Adds an <see cref="int"/> argument.</summary>
@@ -109,7 +109,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
     {
         Span<char> one = stackalloc char[1];
         one[0] = c;
-        return new QueryKey(string.Concat(Value.AsSpan(), one));
+        return new QueryKey(Concat(Value.AsSpan(), one));
     }
 
     private QueryKey Number(char type, long number)
@@ -130,7 +130,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
 
         n += Digits(magnitude, text.Slice(n));
         text[n++] = ';';
-        return new QueryKey(string.Concat(Value.AsSpan(), text.Slice(0, n)));
+        return new QueryKey(Concat(Value.AsSpan(), text.Slice(0, n)));
     }
 
     // <length>:<text>, as the key writes a string.
@@ -139,8 +139,20 @@ public readonly struct QueryKey : IEquatable<QueryKey>
         Span<char> header = stackalloc char[16];
         var n = Digits((ulong)text.Length, header);
         header[n++] = ':';
-        return string.Concat(header.Slice(0, n), text.AsSpan());
+        return Concat(header.Slice(0, n), text.AsSpan());
     }
+
+#if NETSTANDARD2_1
+    // Compile-time only: apps run the net10.0 or net10.0-netwasm build, which concatenates spans without copies.
+    private static string Concat(ReadOnlySpan<char> a, ReadOnlySpan<char> b) => a.ToString() + b.ToString();
+
+    private static string Concat(ReadOnlySpan<char> a, ReadOnlySpan<char> b, ReadOnlySpan<char> c) => a.ToString() + b.ToString() + c.ToString();
+#else
+    private static string Concat(ReadOnlySpan<char> a, ReadOnlySpan<char> b) => string.Concat(a, b);
+
+    private static string Concat(ReadOnlySpan<char> a, ReadOnlySpan<char> b, ReadOnlySpan<char> c) => string.Concat(a, b, c);
+#endif
+
     // Decimal digits without culture data (number formatting would pull it into the Wasm module).
     private static int Digits(ulong number, Span<char> into)
     {

@@ -135,6 +135,43 @@ public abstract class SsrTests : PageTest
         await Expect(Page.Locator("#quotes li")).ToHaveCountAsync(3);
         Assert.Equal(1, await Page.EvaluateAsync<int>("() => window.__apiCalls"));
     }
+
+    private const string SharedMatch = "1: Programs must be written for people to read. — Harold Abelson";
+
+    [Fact]
+    public async Task Readers_of_one_query_share_one_server_load_and_one_transferred_result()
+    {
+        await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });
+        var page = await context.NewPageAsync();
+
+        await page.GotoAsync("/shared");
+        await Expect(page.Locator("#first")).ToHaveTextAsync(SharedMatch);
+        await Expect(page.Locator("#second")).ToHaveTextAsync(SharedMatch);
+        var state = await page.Locator("script#nwui-state").TextContentAsync() ?? "";
+        Assert.Equal(1, state.Split("\"$:").Length - 1);
+    }
+
+    [Fact]
+    public async Task Hydrated_queries_start_with_the_transferred_result()
+    {
+        await OpenSsrAsync("/shared");
+
+        await Expect(Page.Locator("#first")).ToHaveTextAsync(SharedMatch);
+        await Expect(Page.Locator("#second")).ToHaveTextAsync(SharedMatch);
+        Assert.Equal(0, await Page.EvaluateAsync<int>("() => window.__apiCalls"));
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public async Task Client_side_navigation_loads_a_shared_query_once()
+    {
+        await OpenSsrAsync("/");
+
+        await Page.ClickAsync("nav a[href='/shared']");
+        await Expect(Page.Locator("#first")).ToHaveTextAsync(SharedMatch);
+        await Expect(Page.Locator("#second")).ToHaveTextAsync(SharedMatch);
+        Assert.Equal(1, await Page.EvaluateAsync<int>("() => window.__apiCalls"));
+    }
 }
 
 /// <summary>Server rendering in ASP.NET Core (<c>MapNetWasmUI(root)</c>).</summary>

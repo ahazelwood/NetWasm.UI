@@ -1,7 +1,7 @@
 <Project Sdk="NetWasm.Sdk">
   <PropertyGroup>
-    <!-- net10.0 for server renders and shared projects; net10.0-netwasm for browser apps. -->
-    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <!-- net10.0 for server renders, net10.0-netwasm for browser apps, netstandard2.1 for shared component libraries. -->
+    <TargetFrameworks>net10.0-netwasm;net10.0;netstandard2.1</TargetFrameworks>
     <OutputType>Library</OutputType>
     <RootNamespace>NetWasm.UI.Data</RootNamespace>
     <PackageId>NwUi.Data</PackageId>

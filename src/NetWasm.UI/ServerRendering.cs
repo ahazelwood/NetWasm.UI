@@ -61,6 +61,9 @@ internal static class ServerRendering
 
     /// <summary>Called when <see cref="PendingLoads"/> drops to zero during a server render.</summary>
     internal static Action? Idle { get; set; }
+
+    /// <summary>Identifies the running server render (never 0), or 0 outside one.</summary>
+    internal static int Render => Active ? generation + 1 : 0;
 #endif
 
     /// <summary>Counts a load that started; returns the token to pass to <see cref="LoadFinished"/> (0 outside a render).</summary>
