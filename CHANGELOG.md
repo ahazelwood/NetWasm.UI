@@ -47,7 +47,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   `RenderLocal<T>`: one value per app in the browser and per render on a server, for a library's UI
   environment state; NwUi.Primitives keeps the dismiss-layer stack in one. The browser and NetWasm
   server builds keep plain static fields: no per-signal work, and the Counter sample's Wasm is
-  byte-identical (348,925 raw, 93,988 Brotli). A finished render's state is cleared and reused by
+  byte-identical (348,958 raw, 93,973 Brotli). A finished render's state is cleared and reused by
   the next, so a render allocates no more than before. See [State ownership](docs/ssr.md#state-ownership).
 
   If a server render used a signal kept in a static field or a singleton, the second render now
