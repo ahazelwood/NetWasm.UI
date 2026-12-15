@@ -8,7 +8,7 @@ using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
-namespace NetWasmApp.Client.Pages;
+namespace NwUiApp.Client.Pages;
 
 public partial class CounterPage : global::NetWasm.UI.Component
 {
@@ -21,17 +21,17 @@ public partial class CounterPage : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(1, () => 
-#line 7 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/CounterPage.nwui"
+#line 7 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/CounterPage.nwui"
                                        Count
 #line hidden
 ).With(2, global::NetWasm.UI.Html.On("click", 
-#line 9 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/CounterPage.nwui"
+#line 9 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/CounterPage.nwui"
                                                                    () => Count++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Root;
     }
 
-#line 15 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NetWasmApp.Client/Pages/CounterPage.nwui"
+#line 15 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/CounterPage.nwui"
        
     [Reactive] private partial int Count { get; set; }
 

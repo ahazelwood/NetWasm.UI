@@ -172,8 +172,12 @@ public abstract class RouteOutlet : Fragment
         _ = new Effect(Sync);
     }
 
-    /// <summary>Called once <see cref="Outer"/> is known, before the first match.</summary>
-    internal virtual void Attached()
+    /// <summary>
+    /// Called each time the outlet is shown, once <see cref="Outer"/> is known and before the first match: the place
+    /// to read where the outlet is, for example <c>Outer?.ShownRoute</c>, and to throw if it can't be shown there.
+    /// Does nothing by default.
+    /// </summary>
+    protected internal virtual void Attached()
     {
     }
 

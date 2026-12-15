@@ -20,11 +20,19 @@ public sealed class Signal<T> : IReadOnlySignal<T>
     private readonly SourceNode observers = new();
     private readonly IEqualityComparer<T> comparer;
     private T value;
+#if NWUI_ISOLATED
+    // The server render this signal belongs to: the one it was created or first used in (see RenderState.Token).
+    // Another render using it throws, so a signal in a static field cannot carry one request's state into another.
+    private RenderToken? owner;
+#endif
 
     public Signal(T initial, IEqualityComparer<T>? comparer = null)
     {
         value = initial;
         this.comparer = comparer ?? EqualityComparer<T>.Default;
+#if NWUI_ISOLATED
+        owner = RenderState.CurrentToken;
+#endif
         DevState.Tracker?.Invoke(this);
     }
 
@@ -32,11 +40,17 @@ public sealed class Signal<T> : IReadOnlySignal<T>
     {
         get
         {
+#if NWUI_ISOLATED
+            CheckOwner();
+#endif
             observers.Track();
             return value;
         }
         set
         {
+#if NWUI_ISOLATED
+            CheckOwner();
+#endif
             if (comparer.Equals(value, this.value))
             {
                 return;
@@ -48,12 +62,50 @@ public sealed class Signal<T> : IReadOnlySignal<T>
     }
 
     /// <summary>Reads the value without registering a dependency.</summary>
-    public T Peek() => value;
+    public T Peek()
+    {
+#if NWUI_ISOLATED
+        CheckOwner();
+#endif
+        return value;
+    }
 
-    public void Update(System.Func<T, T> updater) => Value = updater(value);
+    public void Update(System.Func<T, T> updater)
+    {
+#if NWUI_ISOLATED
+        CheckOwner();
+#endif
+        Value = updater(value);
+    }
 
     /// <summary>Forces dependents to re-run even if the value compares equal (useful for mutated collections).</summary>
-    public void Touch() => Notify();
+    public void Touch()
+    {
+#if NWUI_ISOLATED
+        CheckOwner();
+#endif
+        Notify();
+    }
+
+#if NWUI_ISOLATED
+    private void CheckOwner()
+    {
+        var token = RenderState.CurrentToken;
+        if (token is not null && owner != token)
+        {
+            Bind(token);
+        }
+    }
+
+    private void Bind(RenderToken token)
+    {
+        var existing = System.Threading.Interlocked.CompareExchange(ref owner, token, null);
+        if (existing is not null && existing != token)
+        {
+            throw RenderState.CrossRender();
+        }
+    }
+#endif
 
     private void Notify()
     {

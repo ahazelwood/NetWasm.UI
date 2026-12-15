@@ -42,10 +42,19 @@ public static class BrowserApp
     {
         if (host is null)
         {
+            InitializeHost();
+            Router.Install(new BrowserHistory(), basePath ?? BrowserHistory.DocumentBasePath());
+        }
+    }
+
+    // Shared by BrowserApp.Start and NetWasmApp: render into the browser DOM and route its events, once per Wasm instance.
+    internal static void InitializeHost()
+    {
+        if (host is null)
+        {
             host = new BrowserDomHost();
             Renderer.Initialize(host);
             host.Connect();
-            Router.Install(new BrowserHistory(), basePath ?? BrowserHistory.DocumentBasePath());
         }
     }
 

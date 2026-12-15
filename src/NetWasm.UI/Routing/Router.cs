@@ -30,7 +30,15 @@ public sealed class Router
     public string BasePath { get; }
 
     /// <summary>The router installed for this app, or null before <see cref="Install"/>.</summary>
+#if NWUI_ISOLATED
+    public static Router? Current
+    {
+        get => RenderState.Current.Router;
+        private set => RenderState.Current.Router = value;
+    }
+#else
     public static Router? Current { get; private set; }
+#endif
 
     /// <summary>Installs a router on top of <paramref name="history"/> and makes it <see cref="Current"/>.</summary>
     /// <param name="history">The history to read and drive.</param>

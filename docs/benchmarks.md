@@ -53,6 +53,7 @@ the snapshot above.
 | `react` | The official keyed `react-hooks` implementation (React 19, `memo` rows), built with Vite. |
 | `BlazorBench` | The same app in Blazor WebAssembly (.NET 10, row components with `ShouldRender`, `InvariantGlobalization`), published both as default (interpreter) and with `RunAOTCompilation`. It links `Labels.cs` and `PlainBench.cs` from NetWasmBench, so `sort`/`sieve` run the same C#. |
 | `Runner` | Publishes and builds all apps, serves them with Kestrel and drives Chromium (or Firefox) with Playwright. |
+| `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference. See [Server rendering](#server-rendering). |
 
 ## Running
 
@@ -241,3 +242,427 @@ quiet runs above show that was noise. The fixes made after earlier runs are list
   JS for Solid). On a local server the download and compile take only a few ms. Most of the time
   goes to the serial module chain before the Wasm request, which
   [startup preloading](deployment.md#startup-preloading) removes on a real network.
+
+## Server rendering
+
+`benchmarks/SsrBench` is the baseline for the fullstack work in
+[#191](https://github.com/matengo/NetWasm.UI/issues/191): it tells whether a change completes more
+server renders without slowing down standalone Wasm clients. The first baseline below measured the
+serial renderer before [concurrent SSR](ssr.md#concurrent-renders) (#196); the second measures the
+concurrent endpoint. The designs it compares against are in
+[designs/0001](../designs/0001-fullstack-architecture.md#what-to-measure-before-changing-the-runtime)
+and [designs/0002](../designs/0002-concurrent-ssr.md).
+
+### What it renders
+
+Two modes are measured separately: `direct` calls `ServerRenderer.RenderAsync` in process, and
+`http` sends GETs to a real `MapNetWasmUI` endpoint (Kestrel on loopback, in its own process; the
+load generator runs in another process on the same machine). Five pages:
+
+| Page | What it does |
+|---|---|
+| `sync` | A synchronous page, no loads. |
+| `list` | A template-heavy `.nwui` table: an `@foreach` of 1,000 rows of the user's data, a class hole and three text holes per row. |
+| `io` | One keyed load that genuinely suspends: the render yields and is resumed from another thread. |
+| `nested` | A parent load whose completion mounts a child that starts its own load (two round trips). |
+| `mixed` | Like `io`, but one request in 8 is slow (100 ms instead of 5 ms). |
+
+Every request has its own user, and the page and transfer state carry that user's data, so a
+response with another user's data is caught. Loads are not sleeps and there is no shared static
+loader: each load is a barrier owned by its request. In timed runs one clock thread
+(`IoClock`, a high-resolution waitable timer on Windows) releases each barrier after its delay; in
+`verify` the harness releases them by hand.
+
+Each response is classified by inspecting what came back:
+
+| Outcome | Meaning |
+|---|---|
+| full | Rendered with all of the request user's data (and transfer state for keyed loads). |
+| partial | Rendered, but a load was still pending at `ServerRenderOptions.Timeout` (2 s): loading markup, no data. |
+| fallback | The request was never admitted: no turn (direct) or permit (http) within `QueueTimeout` (1 s), or the endpoint's queue was full; the client shell was returned for the browser to render. |
+| abort | The request was cancelled (client gone) before it finished. |
+| error | The page threw, or the server answered with an error status. |
+| foreign | The response contained another request's user. This must never happen; `run` exits 1 if it does. |
+
+### Admission
+
+The two modes admit renders differently:
+
+- `ServerRenderer.RenderAsync` (direct) admits one render per process (`SemaphoreSlim(1, 1)`), held
+  while the render awaits its data. `SsrBench verify` and
+  `tests/NetWasm.UI.Tests/ServerRenderGateTests.cs` show it deterministically: while A awaits its
+  data, B either gets the client shell (fallback, its root never built) or, with a longer queue
+  timeout, waits and is admitted only after A's data arrives.
+- The `MapNetWasmUI` endpoint (http) renders concurrently behind the app's FIFO limiter
+  ([`NetWasmUIOptions`](ssr.md#concurrent-renders)). `verify` checks that B renders in full while A
+  awaits its data and that A completes after B. On a second server limited to one permit and a
+  queue of one, it checks that B gets the shell when B does not wait and the queue is full, and
+  that C waits in the queue and is admitted only after A releases its permit.
+  `tests/NetWasm.UI.Tests/AspNetCoreRenderTests.cs` covers the limiter, cancellation and
+  request-scoped services.
+
+`verify` also produces partial, abort and error results on both modes and checks that each one
+releases its turn or permit. It also checks that 32 users, 8 at a time, never see each other's
+data. CI runs `verify` after the unit tests; it takes a few seconds and has no timing assertions.
+
+In the first baseline below, the endpoint was still behind the process-wide gate, and the timed run
+shows that gate as throughput. `io` stays at ~179 renders/s (one per 5.5 ms) and `nested` at ~89/s
+(one per two loads) at 1, 8 and 64 concurrent requests, while queue time grows linearly with
+concurrency. At 64, `mixed` hits the 1 s queue timeout and about a third of the requests fall back
+to the client shell. The second baseline shows the concurrent endpoint; `RenderAsync` is unchanged.
+
+### Reproducing
+
+```powershell
+dotnet build benchmarks/SsrBench -c Release
+$bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
+& $bench verify                                  # the deterministic checks CI runs
+& $bench run --repeats 3 --out ssr.json          # the timed matrix below (~12 min)
+& $bench report ssr.json                         # its Markdown tables again
+& $bench compare base.json head.json             # see Comparing a change
+& $bench weather --loads 5 --out weather.json    # the hosted --ssr Weather reference
+```
+
+`run` options: `--modes direct,http`, `--workloads sync,list,io,nested,mixed`,
+`--concurrency 1,8,64`, `--repeats`, `--warmup` (s), `--duration` (s), `--io` (ms), `--slow` (ms),
+`--slow-every`, `--rows`, and the endpoint's `--permits` and `--queue-limit` (default: those of
+`NetWasmUIOptions`). Every cell (mode × page × concurrency) runs in a fresh process: warm-up,
+then a measured window, then repeated. Closed loop: each of the N concurrent clients sends its next
+request when the previous one has answered.
+
+Per cell it reports:
+
+- **Full/s**: full renders per second; the other outcomes are counted, not included.
+- **TTFB** (http only): request start to the first byte of the body. The endpoint writes the page
+  after rendering it, so TTFB ≈ latency today.
+- **Latency p50/p95/p99**: request start to the result (direct) or the whole response (http), every
+  outcome.
+- **Queue p50/p95/p99**: arrival to admission, for admitted requests (http reads it from the
+  response's `Server-Timing`).
+- **CPU ms / full** and **Alloc KB / full**: the rendering process's CPU time and allocated bytes
+  (`GC.GetTotalAllocatedBytes`) in the window, divided by full renders. They are process-wide, so
+  they include Kestrel and the harness, not only the renderer.
+- **Peak MB**: the rendering process's peak working set, warm-up included.
+- **Spread**: (max − min) / median over the repeated runs, for full/s and latency p95.
+
+The **noise threshold** of a baseline is the largest spread of full/s over all its cells. Results
+are stored as JSON (every run of every cell, the environment and the settings).
+
+### Timing results
+
+Baseline [`baselines/ssr-002fcd4.json`](../benchmarks/SsrBench/baselines/ssr-002fcd4.json),
+run on a quiet machine (Release, `run --repeats 3`):
+Revision `002fcd4a472d6c919712665cdcb5443beac5ec7d`, 2026-12-15 10:53 UTC. Microsoft Windows 10.0.28000, Arm64, NVIDIA RTX Spark N1X (6144-core GPU, 20-core CPU), 20 logical cores, 64 GB; .NET 10.0.16, SDK 11.0.100, server GC on.
+Warm-up 2 s, measured 5 s, 3 runs per cell (median shown), I/O 5 ms (mixed: one in 8 at 100 ms), list 1000 rows; I/O clock high-resolution waitable timer, 0.464 ms late. Noise threshold 22.9 %.
+
+`ServerRenderer.RenderAsync` (in process):
+
+| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---|
+| sync | 1 | 293003.4 | 1465017 / 0 / 0 / 0 / 0 | – | 0 / 0 / 0.01 | 0 / 0 / 0 | 0.006 | 10.8 | 101 | 6.2 %, 0 % |
+| sync | 8 | 245781.4 | 1228907 / 0 / 0 / 0 / 0 | – | 0.02 / 0.05 / 0.13 | 0.02 / 0.04 / 0.11 | 0.012 | 11.3 | 101 | 11.8 %, 37.8 % |
+| sync | 64 | 237375.4 | 1186877 / 0 / 0 / 0 / 0 | – | 0.2 / 0.57 / 1.58 | 0.19 / 0.56 / 1.58 | 0.013 | 11.3 | 108 | 11.1 %, 12.9 % |
+| list | 1 | 585.6 | 2928 / 0 / 0 / 0 / 0 | – | 1.01 / 4.63 / 11.89 | 0 / 0.01 / 0.01 | 3.554 | 3052.8 | 100 | 15.5 %, 20.8 % |
+| list | 8 | 471.8 | 2359 / 0 / 0 / 0 / 0 | – | 15.15 / 33.68 / 40.14 | 13.16 / 30.54 / 37.56 | 4.267 | 3055 | 113 | 3.2 %, 8.9 % |
+| list | 64 | 489.8 | 2449 / 0 / 0 / 0 / 0 | – | 130.12 / 157.71 / 163.83 | 128.04 / 154.87 / 161.3 | 3.795 | 3054.8 | 103 | 22.9 %, 27.5 % |
+| io | 1 | 178.6 | 893 / 0 / 0 / 0 / 0 | – | 5.52 / 6.24 / 7.85 | 0.01 / 0.02 / 0.04 | 0.46 | 14.1 | 43 | 1.8 %, 3.4 % |
+| io | 8 | 179.4 | 897 / 0 / 0 / 0 / 0 | – | 44.39 / 46.57 / 50.34 | 38.83 / 40.92 / 44.62 | 0.383 | 14.5 | 44 | 1.9 %, 3.9 % |
+| io | 64 | 179.6 | 898 / 0 / 0 / 0 / 0 | – | 356.62 / 362.72 / 369.09 | 351.07 / 356.84 / 363.39 | 0.452 | 14.5 | 44 | 0.8 %, 3.2 % |
+| nested | 1 | 89.4 | 447 / 0 / 0 / 0 / 0 | – | 11.07 / 12.17 / 13.18 | 0.01 / 0.02 / 0.03 | 0.561 | 19.7 | 43 | 0.4 %, 2.7 % |
+| nested | 8 | 89.6 | 448 / 0 / 0 / 0 / 0 | – | 89.14 / 93.09 / 95.44 | 78 / 81.63 / 84.04 | 0.523 | 20.1 | 44 | 0.4 %, 0.7 % |
+| nested | 64 | 88.6 | 443 / 0 / 0 / 0 / 0 | – | 720.16 / 739.41 / 744.23 | 708.89 / 728.45 / 733.05 | 0.487 | 20.2 | 44 | 1.8 %, 1 % |
+| mixed | 1 | 57 | 285 / 0 / 0 / 0 / 0 | – | 5.53 / 100.66 / 101.27 | 0.01 / 0.02 / 0.09 | 0.33 | 14.1 | 43 | 1.4 %, 0.1 % |
+| mixed | 8 | 57.2 | 286 / 0 / 0 / 0 / 0 | – | 139.28 / 143.81 / 146.26 | 133.63 / 138.09 / 140.59 | 0.601 | 14.5 | 43 | 0.3 %, 1.2 % |
+| mixed | 64 | 42.4 | 212 / 0 / 108 / 0 / 0 | – | 1004.27 / 1015 / 1083.3 | 997.54 / 1004.4 / 1008.41 | 0.673 | 16.1 | 44 | 3.8 %, 0.7 % |
+
+`MapNetWasmUI` endpoint (Kestrel, loopback):
+
+| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---|
+| sync | 1 | 3111.6 | 15558 / 0 / 0 / 0 / 0 | 0.23 / 0.58 / 1.4 | 0.24 / 0.63 / 1.66 | 0 / 0.01 / 0.02 | 0.335 | 56.1 | 79 | 19.7 %, 24.7 % |
+| sync | 8 | 14913.6 | 74568 / 0 / 0 / 0 / 0 | 0.46 / 0.88 / 2.12 | 0.47 / 0.95 / 2.21 | 0 / 0.04 / 0.1 | 0.328 | 56.2 | 100 | 6.4 %, 18.9 % |
+| sync | 64 | 15106 | 75530 / 0 / 0 / 0 / 0 | 3.93 / 6.89 / 8.6 | 3.95 / 6.92 / 8.63 | 0 / 0.15 / 1.3 | 0.261 | 56.3 | 105 | 30.5 %, 29.7 % |
+| list | 1 | 290.6 | 1453 / 0 / 0 / 0 / 0 | 2.03 / 6.97 / 22.96 | 2.2 / 7.85 / 23.4 | 0.01 / 0.03 / 0.05 | 6.667 | 3193.9 | 133 | 2.8 %, 16.7 % |
+| list | 8 | 505.8 | 2529 / 0 / 0 / 0 / 0 | 12.86 / 33.8 / 46.78 | 13.17 / 34.32 / 47.68 | 9.37 / 28.96 / 41.96 | 6.385 | 3205.4 | 184 | 7.4 %, 6.3 % |
+| list | 64 | 521 | 2605 / 0 / 0 / 0 / 0 | 111.29 / 232.89 / 261.58 | 111.61 / 233.07 / 261.81 | 108.19 / 227.95 / 257.86 | 6.903 | 3200.9 | 189 | 13 %, 24.9 % |
+| io | 1 | 146.8 | 734 / 0 / 0 / 0 / 0 | 6.54 / 8.14 / 9.71 | 6.59 / 8.2 / 10.04 | 0.02 / 0.05 / 0.07 | 2.278 | 67.6 | 69 | 5.4 %, 4.6 % |
+| io | 8 | 176.4 | 882 / 0 / 0 / 0 / 0 | 44.94 / 47.77 / 52.8 | 44.98 / 47.82 / 52.83 | 38.19 / 40.96 / 45.37 | 2.294 | 68.1 | 70 | 3.1 %, 4.2 % |
+| io | 64 | 176.8 | 884 / 0 / 0 / 0 / 0 | 361.58 / 394.31 / 400.54 | 361.61 / 394.33 / 400.57 | 354.69 / 386.63 / 391.74 | 2.473 | 68 | 86 | 1.4 %, 5.7 % |
+| nested | 1 | 79.8 | 399 / 0 / 0 / 0 / 0 | 12.32 / 13.97 / 15.97 | 12.4 / 14.07 / 16.01 | 0.02 / 0.06 / 0.11 | 3.672 | 73.5 | 69 | 3 %, 5.3 % |
+| nested | 8 | 89 | 445 / 0 / 0 / 0 / 0 | 89.52 / 93.55 / 96.54 | 89.59 / 93.59 / 96.57 | 76.94 / 80.93 / 83.46 | 3.125 | 74 | 70 | 0.9 %, 1.4 % |
+| nested | 64 | 89 | 445 / 0 / 0 / 0 / 0 | 715.65 / 728.08 / 729.67 | 715.7 / 728.23 / 729.74 | 703.25 / 714.84 / 717.06 | 3.209 | 73.9 | 81 | 0.7 %, 0.6 % |
+| mixed | 1 | 52.8 | 264 / 0 / 0 / 0 / 0 | 6.8 / 101.83 / 103.7 | 6.85 / 101.88 / 103.79 | 0.02 / 0.04 / 0.09 | 3.831 | 67.8 | 69 | 1.5 %, 0.8 % |
+| mixed | 8 | 56.6 | 283 / 0 / 0 / 0 / 0 | 140.03 / 143.42 / 146.14 | 140.06 / 143.51 / 146.17 | 133.04 / 135.8 / 139.71 | 3.158 | 68 | 70 | 2.5 %, 1 % |
+| mixed | 64 | 49.2 | 246 / 0 / 75 / 0 / 0 | 1003.71 / 1017.52 / 1094.78 | 1003.76 / 1017.54 / 1094.82 | 994.22 / 1002.2 / 1008.24 | 4.832 | 72.5 | 79 | 15.4 %, 1.8 % |
+
+Baseline [`baselines/ssr-7c34395.json`](../benchmarks/SsrBench/baselines/ssr-7c34395.json), the
+concurrent endpoint (#196) on the same machine and settings: revision `7c34395`, 2026-12-15 15:32
+UTC. Noise threshold 21.6 %. `RenderAsync` is still serial: its cells stay within noise of the
+first baseline (and of `main` before #196 in an interleaved rerun), so only the endpoint is shown.
+Against the first baseline, at 64 concurrent requests `io` renders 8,505/s instead of 177 (p95
+10 ms instead of 394), `nested` 4,820/s instead of 89, `list` 1,479/s instead of 521 (CPU-bound,
+peak memory 535 MB instead of 189) and `mixed` 3,529/s with no fallbacks instead of 49/s with 75.
+Throughput is limited by the permits: with 16 and 32 permits `io` ×64 drops by about 66 % and 33 %.
+
+`MapNetWasmUI` endpoint (Kestrel, loopback; 64 permits, queue 256):
+
+| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---|
+| sync | 1 | 3777.2 | 18886 / 0 / 0 / 0 / 0 | 0.2 / 0.5 / 1.31 | 0.2 / 0.53 / 1.66 | 0 / 0.01 / 0.03 | 0.349 | 56.1 | 82 | 17.6 %, 29.9 % |
+| sync | 8 | 16244 | 81220 / 0 / 0 / 0 / 0 | 0.43 / 0.68 / 2.32 | 0.44 / 0.73 / 2.44 | 0 / 0.01 / 0.02 | 0.302 | 56.1 | 104 | 5.5 %, 6.2 % |
+| sync | 64 | 16745 | 83725 / 0 / 0 / 0 / 0 | 3.41 / 6.68 / 8.2 | 3.42 / 6.7 / 8.23 | 0 / 0.01 / 0.04 | 0.263 | 56.1 | 110 | 5.1 %, 2 % |
+| list | 1 | 287.2 | 1436 / 0 / 0 / 0 / 0 | 2.16 / 7.69 / 18.14 | 2.35 / 8.16 / 18.37 | 0.01 / 0.04 / 0.07 | 7.355 | 3193.6 | 144 | 15.1 %, 12.1 % |
+| list | 8 | 1324.4 | 6622 / 0 / 0 / 0 / 0 | 4.07 / 16.11 / 25.69 | 4.34 / 18.02 / 26.08 | 0.01 / 0.03 / 0.38 | 6.721 | 3201.9 | 250 | 8.7 %, 12.5 % |
+| list | 64 | 1478.6 | 7393 / 0 / 0 / 0 / 0 | 32.93 / 79.97 / 107.61 | 36.34 / 85.98 / 113.99 | 0.02 / 0.05 / 5.72 | 8.666 | 3248.7 | 535 | 0.5 %, 10.4 % |
+| io | 1 | 139 | 695 / 0 / 0 / 0 / 0 | 7.04 / 8.18 / 9.66 | 7.08 / 8.27 / 9.89 | 0.02 / 0.06 / 0.1 | 3.116 | 68 | 69 | 3.2 %, 2.8 % |
+| io | 8 | 1130 | 5650 / 0 / 0 / 0 / 0 | 6.82 / 8.91 / 10.27 | 6.84 / 8.95 / 10.36 | 0.01 / 0.03 / 0.08 | 0.987 | 68 | 77 | 2.4 %, 3.2 % |
+| io | 64 | 8505 | 42525 / 0 / 0 / 0 / 0 | 7.17 / 10.26 / 12.66 | 7.18 / 10.28 / 12.69 | 0 / 0.02 / 0.03 | 0.359 | 69.8 | 121 | 3.3 %, 7.1 % |
+| nested | 1 | 78.2 | 391 / 0 / 0 / 0 / 0 | 12.43 / 13.91 / 15.13 | 12.5 / 13.96 / 15.25 | 0.02 / 0.06 / 0.09 | 3.876 | 74 | 69 | 3.6 %, 0.2 % |
+| nested | 8 | 621.6 | 3108 / 0 / 0 / 0 / 0 | 12.51 / 15.28 / 19.26 | 12.54 / 15.33 / 19.3 | 0.01 / 0.04 / 0.08 | 1.415 | 74.1 | 76 | 5.4 %, 8.3 % |
+| nested | 64 | 4820.4 | 24102 / 0 / 0 / 0 / 0 | 12.91 / 16.95 / 20.5 | 12.92 / 17.01 / 20.52 | 0 / 0.02 / 0.04 | 0.44 | 75.8 | 113 | 1.2 %, 4.4 % |
+| mixed | 1 | 51.4 | 257 / 0 / 0 / 0 / 0 | 7.04 / 102.44 / 102.9 | 7.08 / 102.51 / 102.98 | 0.02 / 0.04 / 0.16 | 4.073 | 67.9 | 69 | 2.7 %, 0.5 % |
+| mixed | 8 | 425.8 | 2129 / 0 / 0 / 0 / 0 | 6.78 / 101.84 / 102.66 | 6.81 / 101.87 / 102.72 | 0.02 / 0.05 / 0.07 | 1.783 | 68.1 | 71 | 2.3 %, 0.5 % |
+| mixed | 64 | 3528.8 | 17644 / 0 / 0 / 0 / 0 | 6.05 / 101.08 / 102.31 | 6.07 / 101.1 / 102.36 | 0.01 / 0.02 / 0.03 | 0.509 | 68.4 | 115 | 0.2 %, 0 % |
+
+### Client size
+
+Server rendering must not grow the standalone client. The baseline for that is the `Oz` Counter
+sample, which CI checks against [`size-budget.json`](../size-budget.json), and the allocation
+guards in `tests/NetWasm.UI.Tests/PerformanceGuardTests.cs`. Both are deterministic and run in CI
+([performance guards](../CONTRIBUTING.md#performance-guards)); this branch changes no client code.
+
+```powershell
+dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
+node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish --name Counter
+```
+
+| Counter (`Oz`, revision `002fcd4`) | Raw | gzip -9 | Brotli 11 | Budget raw / Brotli |
+|---|---:|---:|---:|---:|
+| `Counter.wasm` | 348,925 | 116,107 | 93,988 | 352,256 / 95,232 |
+| 9 runtime and page modules, `Counter.mjs`, `Counter.raw-adapter.mjs`, `app.mjs` | 234,566 | 64,794 | 56,845 | |
+| **Total** | **583,491** | **180,901** | **150,833** | 589,824 / 152,576 |
+
+The largest module is the NetWasm runtime (`netwasm.runtime.*.mjs`, 183,826 raw / 39,049
+Brotli), then `netwasm.page.mjs` (19,551 / 6,686).
+
+| Allocation guard | Bytes |
+|---|---:|
+| 100 slot fallback regions | 904 |
+| Signal write → effect | 40 |
+| Effect with cleanup | 128 |
+| DOM attribute | 40 |
+| Template click | 272 |
+| `@bind` text / checkbox | 800 / 864 |
+| Keyed row selection click | 3,528 |
+| Template row created and removed | 277 |
+
+The guards fail on any increase, so these are today's exact values.
+
+The same Counter with each startup from [design 0003](../designs/0003-application-builder.md)
+(#195), replacing `BrowserApp.Start` in `Program.cs`:
+
+| Counter startup (`Oz`) | `Counter.wasm` raw / Brotli | Total raw / Brotli |
+|---|---:|---:|
+| `BrowserApp.Start(new AppRoot())` (the sample) | 348,958 / 93,973 | 583,668 / 150,868 |
+| `NetWasmApp.Run<AppRoot>()` | 335,087 / 90,893 | 569,797 / 147,787 |
+| `NetWasmApp.CreateBuilder().Build().Mount<AppRoot>()` | 336,035 / 91,014 | 570,745 / 147,906 |
+| `NetWasmApp.CreateBuilder().AddRouting().Build().Mount<AppRoot>()` | 353,846 / 95,195 | 588,556 / 152,090 |
+
+`Run` and the bare builder never reference the history installer. The routed builder adds the
+app runtime (start, stop, app scope, singletons) on top of routing.
+
+### Hosted `--ssr` Weather reference
+
+`SsrBench weather` is the manual end-to-end reference: it packs this checkout's packages into a
+local feed, runs `dotnet new netwasm-ui-hosted --ssr` from it (own template hive and package
+cache), publishes the server in Release, starts it in `Production` and loads `/weather` in headless
+Chrome with an empty cache, one warm-up and then `--loads` measured loads, each in a new context.
+It records the HTML and its transfer state, every request with its raw, Brotli and transferred
+bytes, and when the Refresh button first works: from `DOMContentLoaded` on, it clicks until the
+button turns disabled or `/api/weatherforecast` is requested. It exits 1 unless every load
+renders the five server-rendered rows, hydrates, makes no API request before the first
+interaction and ends interactive. On Windows ARM64 it uses the installed Chrome (or Edge) like the
+`Runner`; `--channel chromium` forces Playwright's emulated x64 Chromium.
+
+Baseline [`baselines/weather-5415ee5.json`](../benchmarks/SsrBench/baselines/weather-5415ee5.json),
+revision `5415ee5`, Chrome 159 (headless), same machine as above, 5 loads (median, range).
+The server uses response compression and Chrome negotiated zstd, so "Transferred" is zstd plus
+headers; "Brotli 11" is the same file compressed by the harness, for comparison with the Counter.
+| Client file | Raw | Brotli 11 |
+|---|---:|---:|
+| browser/WeatherRef.Client.wasm | 1851267 | 433477 |
+| browser/netwasm.runtime.DqTgN-QX.mjs | 176868 | 36859 |
+| browser/netwasm.page.mjs | 34958 | 7869 |
+| browser/WeatherRef.Client.raw-adapter.mjs | 46557 | 7816 |
+| browser/netwasm.runtime.filesystem.Sa93wYYc.mjs | 26051 | 7281 |
+| site.css | 19227 | 4184 |
+| browser/netwasm.runtime.http.C9CMEiiV.mjs | 9074 | 2890 |
+| browser/netwasm.runtime.C_zQd_o6.mjs | 7180 | 2336 |
+| browser/netwasm.runtime.page.B1ZktpGW.mjs | 6616 | 2284 |
+| browser/deployment.json | 8726 | 1410 |
+| browser/WeatherRef.Client.wasm.type-symbols | 6648 | 1170 |
+| browser/netwasm.runtime.CeS-oneZ.mjs | 2065 | 1017 |
+| browser/interop.json | 7766 | 867 |
+| browser/WeatherRef.Client.mjs | 1816 | 715 |
+| browser/netwasm.runtime.lqDkKBc_.mjs | 1662 | 697 |
+| browser/netwasm.runtime.DOOVqDDl.mjs | 1579 | 680 |
+| index.html | 2089 | 449 |
+| browser/WeatherRef.Client.d.mts | 1280 | 438 |
+| browser/netwasm.runtime.BtsZq8ua.mjs | 883 | 387 |
+| browser/netwasm.runtime.DFloXpyi.mjs | 406 | 246 |
+| browser/runtime-layout.json | 402 | 213 |
+| favicon.svg | 175 | 139 |
+| app.css | 224 | 134 |
+| app.mjs | 164 | 119 |
+| **.wasm** | 1851267 | 433477 |
+| **.wasm + .mjs + .js** | 2167146 | 504673 |
+
+| Request (first measured load) | Status | Encoding | Raw | Brotli 11 | Transferred |
+|---|---:|---|---:|---:|---:|
+| /app.css | 200 | zstd | 224 | 134 | 475 |
+| /app.mjs | 200 | zstd | 164 | 119 | 448 |
+| /browser/WeatherRef.Client.mjs | 200 | zstd | 1816 | 715 | 1180 |
+| /browser/WeatherRef.Client.raw-adapter.mjs | 200 | zstd | 46557 | 7816 | 9951 |
+| /browser/WeatherRef.Client.wasm | 200 | zstd | 1851267 | 433477 | 557336 |
+| /browser/WeatherRef.Client.wasm.type-symbols | 200 | – | 6648 | 1170 | 241 |
+| /browser/WeatherRef.Client.wasm.type-symbols | 200 | – | 6648 | 1170 | 6901 |
+| /browser/deployment.json | 200 | zstd | 8726 | 1410 | 2172 |
+| /browser/interop.json | 200 | zstd | 7766 | 867 | 1438 |
+| /browser/netwasm.page.mjs | 200 | zstd | 34958 | 7869 | 9727 |
+| /browser/netwasm.runtime.BtsZq8ua.mjs | 200 | zstd | 883 | 387 | 788 |
+| /browser/netwasm.runtime.C_zQd_o6.mjs | 200 | zstd | 7180 | 2336 | 3046 |
+| /browser/netwasm.runtime.CeS-oneZ.mjs | 200 | zstd | 2065 | 1017 | 1521 |
+| /browser/netwasm.runtime.DFloXpyi.mjs | 200 | zstd | 406 | 246 | 598 |
+| /browser/netwasm.runtime.DOOVqDDl.mjs | 200 | zstd | 1579 | 680 | 1113 |
+| /browser/netwasm.runtime.DqTgN-QX.mjs | 200 | zstd | 176868 | 36859 | 45486 |
+| /browser/netwasm.runtime.filesystem.Sa93wYYc.mjs | 200 | zstd | 26051 | 7281 | 8786 |
+| /browser/netwasm.runtime.http.C9CMEiiV.mjs | 200 | zstd | 9074 | 2890 | 3668 |
+| /browser/netwasm.runtime.lqDkKBc_.mjs | 200 | zstd | 1662 | 697 | 1103 |
+| /browser/netwasm.runtime.page.B1ZktpGW.mjs | 200 | zstd | 6616 | 2284 | 2977 |
+| /browser/runtime-layout.json | 200 | zstd | 402 | 213 | 579 |
+| /favicon.svg | 200 | – | 175 | 139 | 416 |
+| /site.css | 200 | zstd | 19227 | 4184 | 5643 |
+| /weather | 200 | zstd | 8316 | 2325 | 3154 |
+| /api/weatherforecast | 200 | zstd | 432 | 137 | 349 |
+
+| Per load | Value |
+|---|---|
+| Requests until the first interaction | 24 |
+| HTML raw / Brotli bytes | 8298 (8272–8316) / 2330 (2320–2346) |
+| Transfer state bytes (inside the HTML) | 515 (502–524) |
+| Total raw / Brotli / transferred bytes | 2225260 (2225234–2225278) / 516290 (516280–516306) / 668754 (668747–668759) |
+| API fetches before the first interaction | 0 |
+| TTFB ms | 3.1 (2.5–8) |
+| First contentful paint ms | 72 (68–80) |
+| DOMContentLoaded / load ms | 35.6 (32.7–63.1) / 36.7 (33.9–63.3) |
+| Hydrated (app.start returned) ms | 120.9 (110–122.8) |
+| First working Refresh click ms | 120.9 (110.3–123.1) |
+
+The Weather client is much larger than the Counter because it pulls in `HttpClient` and
+`System.Text.Json`. The first interaction needs 24 requests (the API call the click makes comes
+after them); no data is fetched before it, because the forecasts come with the page as transfer
+state.
+
+One finding, recorded here and not fixed by this baseline: although the template sets
+`NetWasmTypeNames=false`, the client still fetches `WeatherRef.Client.wasm.type-symbols` twice
+(a 241-byte and a 6,901-byte response), because the generated `WeatherRef.Client.mjs` lists it
+among its preload paths.
+
+#### Server Functions variant
+
+`SsrBench weather --variant functions` applies the [Server Functions migration](server-functions.md#migrating-a-hand-written-api)
+to the generated template before it publishes (it fails if the template text it edits has
+changed): `[ServerContract]` and `[Query]` on `IWeatherApi`, `AddServerService` and
+`MapServerFunctions()` on the server, `AddServerClient<IWeatherApi>()` in the client. The URL, the
+JSON and the transferred state stay the same, and the same checks apply. It also fails if a client
+file contains ASP.NET Core code. `--publish-only 1` stops after these checks of the published
+output, without starting the server; CI runs it that way.
+
+Measured at the same revision from the same feed, 5 loads each (`--variant manual` is the default):
+
+| Per load | Hand-written | Server Functions | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,856,466 / 434,963 | 1,879,456 / 440,115 | +22,990 / +5,152 |
+| .wasm + .mjs + .js Brotli 11 | 506,226 | 511,375 | +5,149 |
+| Total raw / Brotli 11 | 2,231,272 / 517,935 | 2,254,736 / 523,101 | +23,464 / +5,166 |
+| API fetches before the first interaction | 0 | 0 | |
+| First working Refresh click ms (median) | 113.6 | 117.4 | within noise |
+
+The difference is the shared transport (status and error mapping, the contract check, the JSON
+error reader); each further operation adds only its generated proxy method.
+
+#### Shared queries variant
+
+`SsrBench weather --variant queries` applies the Server Functions migration, then reads the
+forecast as a [shared query](data.md): it adds `NwUi.Data` to the shared project,
+`builder.AddQueries()` to the client and `forecasts = Api.GetForecastQuery();` (a `Query<…>`
+instead of a keyed `Resource<…>`) to `WeatherPage.nwui`. The server needs no change.
+
+Measured at the same revision from the same feed, 5 loads each (medians):
+
+| Per load | Server Functions + keyed `Resource` | Server Functions + query | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,879,514 / 440,174 | 1,818,057 / 428,863 | −61,457 / −11,311 |
+| .wasm + .mjs + .js Brotli 11 | 511,429 | 500,100 | −11,329 |
+| Total raw / Brotli 11 | 2,254,782 / 523,181 | 2,193,469 / 511,923 | −61,313 / −11,258 |
+| HTML raw (of which transferred state) | 8,288 (510) | 8,338 (560) | +50 (+50) |
+| API fetches before the first interaction | 0 | 0 | |
+| First working Refresh click ms | 112.5 | 107.3 | within noise |
+
+The client is smaller because the page no longer references the template's own `ApiJson`
+serialize and deserialize helpers: the query uses the operation's generated codec. Kept alive
+next to the query, they bring the `.wasm` to 1,899,153 / 444,913 (+4,739 Brotli against the
+keyed resource), which is what `NwUi.Data` itself costs in this app; 1,313 bytes of that is the
+default diagnostic writer (`Console.Error`). The state is 50 bytes larger: the entry's key is
+`$:` plus the length-prefixed operation ID, and the value starts with the operation's signature,
+so a client built from other code loads again instead of misreading it. The hand-written
+(`--variant manual`) client at this revision is 1,856,524 / 434,928, unchanged from the table
+above, and the `Oz` Counter grows by 10 bytes raw / 29 Brotli (the core hooks
+for data libraries).
+
+Allocations on the query hot paths, in Wasm (`WasmBench queries`; each line is a case, bytes
+allocated per operation and nanoseconds per operation):
+
+```powershell
+dotnet publish benchmarks/WasmBench -c Release -p:NetWasmOptimization=Oz
+wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.wasm queries
+```
+
+| Operation | Bytes | ns |
+|---|---:|---:|
+| `key.With(term)` (the key string) | 72 | 50 |
+| Reading `Value` of a loaded query | 0 | 10 |
+| A reader joining and leaving an entry another reader keeps | 248 | 600 |
+| The same with its key and request built | 320 | 750 |
+| `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
+
+### Comparing a change
+
+Timing comparisons are noisy, so they stay off shared CI runners; CI only runs `verify` and the
+deterministic size and allocation guards. A pull request that may change server-rendering
+performance (`NetWasm.UI.Server`, `NetWasm.UI.AspNetCore`, resources, transfer state, the render
+path in core) measures base and head on the same quiet machine, one after the other, with the same
+settings:
+
+```powershell
+git worktree add ../nwui-base origin/main
+dotnet build ../nwui-base/benchmarks/SsrBench -c Release
+../nwui-base/benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe run --repeats 3 --out base.json
+dotnet build benchmarks/SsrBench -c Release
+benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe run --repeats 3 --out head.json
+benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe compare base.json head.json
+```
+
+`compare` prints the change of full/s, latency p95/p99, queue p95, CPU and allocations per full
+render and peak memory for every cell. A change counts only when it is larger than the noise:
+the larger of the two baselines' noise thresholds and the cell's own run-to-run spread. Better
+changes are bold, worse ones italic. It warns when the two runs come from different machines,
+runtimes or settings, and prints both endpoints' admission limits when they differ. Paste its output into the pull request. When a change alters an outcome on
+purpose (as #196 did, letting B render while A awaits data instead of falling back), update
+`verify` and the gate tests in the same pull request; the timed `mixed` and `nested` cells then
+show the effect.
+
+A change to the client (core, generator, `NetWasm.UI.Browser`) also reports the Counter size and
+guard numbers above, and a change to hosting or the templates reruns `SsrBench weather`. When a
+change is merged that moves the baseline, add a new `baselines/ssr-<revision>.json` (or
+`weather-<revision>.json`) and update the tables here.

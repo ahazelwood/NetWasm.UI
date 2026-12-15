@@ -73,6 +73,8 @@ private static Node SettingsLayout() =>
 The page builds the same way. The difference is that the whole table is known before any page is
 built, so [names](#route-names) work for nested routes at any time. Routes in a layout's own `Routes(...)` keep working; they are known only once that
 layout has been shown. `Routes()` with no routes outside the page of a route with children throws.
+A passed array is always the table, even when it's empty: `Routes(notFound, routes.ToArray())` with
+an empty list shows the not-found page, wherever it is.
 
 Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
 that both follow the path, say. Each matches the path on its own. Titles and `Router.Match` take
@@ -183,6 +185,7 @@ page matches the rest of the path.
 
 | Override | Called | Default |
 |---|---|---|
+| `Attached()` | Each time the outlet is shown, once `Outer` is known, before the first match | Nothing |
 | `GetRoutes()` (required) | To match; inside an effect, so signals it reads are tracked | — |
 | `Match(routes, path, out parameters, out rest)` | For the path relative to the outlet | The first route that matches |
 | `BuildPage(route, parameters)` | In the new page's scope; `route` is null when nothing matches | `route.Render(parameters)`, or nothing |
@@ -191,6 +194,24 @@ page matches the rest of the path.
 
 `ShownRoute`, `ShownParams`, `Page` and `Outer` tell what the outlet shows and where it's nested.
 A page is rebuilt when the matched route or its parameters change, as with `Routes`.
+
+To render the children declared on the route whose page the outlet is in, as `Routes()` does, read
+`Route.Children` of `Outer?.ShownRoute`. `Attached()` is the place to find it, and to throw if the
+outlet isn't in such a page:
+
+```csharp
+sealed class ChildTabs : RouteOutlet
+{
+    private Route? parent;
+
+    protected override void Attached() =>
+        parent = Outer?.ShownRoute is { Children: not null } shown
+            ? shown
+            : throw new InvalidOperationException("ChildTabs must be in the page of a route with children.");
+
+    protected override IReadOnlyList<Route> GetRoutes() => parent!.Children!;
+}
+```
 
 `RemovePage` must take the page out of the DOM before it returns: the page's scope is disposed right
 after, which releases the page, so an exit animation isn't possible there yet. An outlet is shown in
