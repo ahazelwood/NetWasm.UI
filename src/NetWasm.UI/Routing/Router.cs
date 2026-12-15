@@ -293,11 +293,21 @@ public sealed class Router
                 "Declare it with children: on its parent route so PathFor knows its full path from the start.");
         }
 
+        // Built once, so each parameter of each pattern in the chain is found without scanning the values.
+        var byName = new Dictionary<string, int>(values.Length);
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (values[v].Name is { } valueName)
+            {
+                byName.TryAdd(valueName, v);
+            }
+        }
+
         var sb = new System.Text.StringBuilder();
         var used = new bool[values.Length];
         for (var i = chain.Count - 1; i >= 0; i--)
         {
-            chain[i].Pattern.AppendPath(sb, values, used, name);
+            chain[i].Pattern.AppendPath(sb, values, byName, used, name);
         }
 
         for (var v = 0; v < values.Length; v++)
