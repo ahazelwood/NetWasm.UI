@@ -33,7 +33,7 @@ public sealed class Route
         Meta = meta;
         if (children is not null)
         {
-            Children = () => children;
+            childTable = () => children;
             Adopt(children);
         }
 
@@ -62,8 +62,14 @@ public sealed class Route
     /// <summary>The app's metadata for this route, or null.</summary>
     public object? Meta { get; }
 
-    /// <summary>The declared nested routes, or null.</summary>
-    internal Func<IReadOnlyList<Route>>? Children { get; }
+    private readonly Func<IReadOnlyList<Route>>? childTable;
+
+    /// <summary>
+    /// The routes declared under this one with <c>children</c>, or null. A custom <see cref="RouteOutlet"/> in this
+    /// route's page can return them from <see cref="RouteOutlet.GetRoutes"/>, as <c>Routes()</c> does:
+    /// <c>Outer?.ShownRoute?.Children</c>.
+    /// </summary>
+    public IReadOnlyList<Route>? Children => childTable?.Invoke();
 
     /// <summary>The route this one is declared under with <c>children</c>, or null.</summary>
     internal Route? Parent { get; set; }
@@ -93,7 +99,7 @@ public sealed class Route
 public sealed class Routes : RouteOutlet
 {
     private IReadOnlyList<Route>? routes;
-    private Func<IReadOnlyList<Route>>? children;
+    private Route? parent;
     private readonly Func<Node>? notFound;
 
     public Routes(IReadOnlyList<Route> routes, Func<Node>? notFound = null)
@@ -109,14 +115,16 @@ public sealed class Routes : RouteOutlet
     internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);
 
     /// <inheritdoc/>
-    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? children!();
+    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? parent!.Children!;
 
-    internal override void Attached()
+    /// <inheritdoc/>
+    protected internal override void Attached()
     {
         if (routes is null)
         {
-            children = Outer?.ShownRoute?.Children
-                ?? throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
+            parent = Outer?.ShownRoute is { Children: not null } shown
+                ? shown
+                : throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
         }
     }
 
