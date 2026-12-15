@@ -132,10 +132,11 @@ public class RouterChildrenApiTests : RendererTest
         var overview = Route("/", () => P("Overview"));
         var profile = Route("/profile", p => P("Profile"));
         var settings = Route("/settings", () => Div(), children: [overview, profile]);
-        var viaCtor = new Route("/account", _ => Div(), children: [profile]);
+        var accountProfile = Route("/profile", p => P("Profile")); // a route has one parent
+        var viaCtor = new Route("/account", _ => Div(), children: [accountProfile]);
 
         Assert.Equal(new[] { overview, profile }, settings.Children);
-        Assert.Equal(new[] { profile }, viaCtor.Children);
+        Assert.Equal(new[] { accountProfile }, viaCtor.Children);
     }
 
     [Fact]
