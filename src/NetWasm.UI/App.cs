@@ -71,7 +71,7 @@ public static class App
         });
     }
 
-    private readonly struct MountedRoot
+    internal readonly struct MountedRoot
     {
         public MountedRoot(Component component, Scope scope)
         {
@@ -84,7 +84,11 @@ public static class App
         public Scope Scope { get; }
     }
 
+#if NWUI_ISOLATED
+    private static System.Collections.Generic.List<MountedRoot> mounted => RenderState.Current.Mounted;
+#else
     private static readonly System.Collections.Generic.List<MountedRoot> mounted = new();
+#endif
 
     internal static void ForgetMounted() => mounted.Clear();
 

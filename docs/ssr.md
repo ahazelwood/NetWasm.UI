@@ -132,6 +132,54 @@ loads them again.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 
+## State ownership
+
+On ASP.NET Core (and any .NET server), each render has its own runtime state: the renderer, the
+scheduler, effects, the router, `UseId` and form ids (which start at 1, as in the browser), the
+transfer state, and `App.OnError`. Nothing a render does is seen by another render, or by code
+that runs outside renders (a console, `TestRenderer`). Templates, which are static, are shared;
+they hold only compile-time markup.
+
+A `Signal` belongs to the render that creates it, or to the first render that uses it if it was
+created outside one. Using it in another render (reading or writing `Value`, `Peek`, `Update`,
+`Touch`) throws `InvalidOperationException` before anything is read, compared or written: a signal
+in a static field (or a singleton service) would show one user's state to another. Keep
+per-request state in a store you create for each render:
+
+```csharp
+// Not: public static readonly Signal<string?> User = new(null);
+public sealed class Session
+{
+    public Signal<string?> User { get; } = new(null);
+}
+
+app.MapNetWasmUI(
+    () => new AppRoot(),
+    configure: (http, options) =>
+        options.Services = new Services().Add(new Session()));   // one Session per request
+
+// In a component:
+var session = Inject<Session>();
+```
+
+With `ServerRenderer`, pass a new store in `ServerRenderOptions.Services` for each render (or a
+scope of your DI container, with `AddServiceProvider`). A signal
+that outlives its render (in a cache, say) does not keep the render's state alive, and still
+throws if another render uses it. Outside renders, signals work as before, whoever created them.
+
+A component library that keeps UI environment state behind the scenes, such as a stack of open
+overlays, keeps it in a static `RenderLocal<T>`: one value per app in the browser, one per render
+on a server.
+
+```csharp
+private static readonly RenderLocal<OverlayStack> Overlays = new(() => new OverlayStack());
+
+// Overlays.Value is this render's (or this app's) stack.
+```
+
+In a NetWasm server (`net10.0-netwasm`, `wasmtime serve`) and in the browser, the runtime state is
+plain static fields, as before: one app per Wasm instance, with no per-render lookups or checks.
+
 ## Hydration
 
 The client renders its tree, then walks it together with the server's DOM. Where the nodes match
@@ -151,9 +199,11 @@ or drop because it is empty, so that hydration can put it back.
 ## Limitations (preview)
 
 - The response status is always 200; the not-found route also returns 200.
-- Renders run one at a time per process: the reactive runtime and the router are global. On
-  ASP.NET Core, concurrent requests wait for each other, up to `QueueTimeout`, and are then served
-  as plain client pages. Keep `Timeout` short if your data sources can be slow.
+- Renders run one at a time per process. On .NET each render already has its own state (see
+  [State ownership](#state-ownership)), but the gate is still in place; in a NetWasm server the
+  runtime is global. On ASP.NET Core, concurrent requests wait for each other, up to
+  `QueueTimeout`, and are then served as plain client pages. Keep `Timeout` short if your data
+  sources can be slow.
 - Streaming (sending the shell before the data) is not supported yet.
 - Only keyed resources are transferred. Other state, such as signals set in `OnInit` from a
   service, must render the same on both sides.

@@ -39,6 +39,22 @@ See [Compatibility and versioning](docs/compatibility.md).
   `--ssr` template end to end: bytes, requests and the first working click. `SsrBench verify` and
   new unit tests check today's one-render-at-a-time gate in CI; timings stay off shared runners.
   See [Server rendering](docs/benchmarks.md#server-rendering).
+- Per-render runtime state on .NET (#194, part of #191). Each `ServerRenderer` render (and so each
+  ASP.NET Core request) gets its own renderer, scheduler, effects, router, ids, transfer state and
+  error handler, bound only while its code runs; static templates are shared. The rendering gate
+  stays (concurrent renders are #196). A `Signal` belongs to the render that creates or first uses
+  it, and using it from another render throws before anything is read, compared or written. New
+  `RenderLocal<T>`: one value per app in the browser and per render on a server, for a library's UI
+  environment state; NwUi.Primitives keeps the dismiss-layer stack in one. The browser and NetWasm
+  server builds keep plain static fields: no per-signal work, and the Counter sample's Wasm is
+  byte-identical (348,958 raw, 93,973 Brotli). A finished render's state is cleared and reused by
+  the next, so a render allocates no more than before. See [State ownership](docs/ssr.md#state-ownership).
+
+  If a server render used a signal kept in a static field or a singleton, the second render now
+  throws `InvalidOperationException` (before, it showed the first user's state to the second).
+  Move the signal into a scoped store you `Inject`; see the same section. `UseId` and form ids on a
+  .NET server now start at 1 in every render, as in the hydrating client; before, they continued
+  from the previous render.
 - Hooks for packages that extend `.nwui` templates (#175). See
   [Hooks for packages](docs/templates.md#hooks-for-packages) and [Libraries](docs/libraries.md).
   - `NetWasmUITemplateBlocks`: `;`-separated tags of top-level blocks a package owns (`<docs>`,

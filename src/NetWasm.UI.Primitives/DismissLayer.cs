@@ -31,17 +31,34 @@ internal sealed class DismissLayer
     /// <summary>The nearest enclosing layer, for content (a Tooltip) that wants to nest in it.</summary>
     public static readonly Context<DismissLayer?> Context = new("NetWasm.UI.Primitives.DismissLayer", null);
 
-    private static readonly List<DismissLayer> Stack = new();
+    // The stack and Escape marks of the app's UI: in a server render (where nothing opens, but effects still read
+    // them), the render's own, so concurrent renders share nothing (see RenderLocal).
+    private static readonly RenderLocal<Layers> Shared = new(static () => new Layers());
+
+    private static List<DismissLayer> Stack => Shared.Value.Stack;
 
     // Bumped on every push and pop, so the layers can move the document listener to the new top.
-    private static readonly Signal<int> Version = new(0);
+    private static Signal<int> Version => Shared.Value.Version;
 
     // Set by the focused element's handlers during one Escape keydown, read and reset by the top layer's listener.
-    private static bool pendingCancelled;
-    private static bool pendingHandled;
+    private static bool pendingCancelled
+    {
+        get => Shared.Value.PendingCancelled;
+        set => Shared.Value.PendingCancelled = value;
+    }
+
+    private static bool pendingHandled
+    {
+        get => Shared.Value.PendingHandled;
+        set => Shared.Value.PendingHandled = value;
+    }
 
     // Set by the top layer's listener when the Escape is used up, read and reset by a Dialog's cancel.
-    private static bool escapeTaken;
+    private static bool escapeTaken
+    {
+        get => Shared.Value.EscapeTaken;
+        set => Shared.Value.EscapeTaken = value;
+    }
 
     private readonly Action close;
 
@@ -198,5 +215,14 @@ internal sealed class DismissLayer
 
         escapeTaken = !cancelled;
         close();
+    }
+
+    private sealed class Layers
+    {
+        public readonly List<DismissLayer> Stack = new();
+        public readonly Signal<int> Version = new(0);
+        public bool PendingCancelled;
+        public bool PendingHandled;
+        public bool EscapeTaken;
     }
 }

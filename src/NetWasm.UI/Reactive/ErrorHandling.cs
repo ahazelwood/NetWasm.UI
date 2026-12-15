@@ -10,9 +10,24 @@ namespace NetWasm.UI.Reactive;
 /// </summary>
 internal static class ErrorHandling
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState).
+    private static Exception? pending
+    {
+        get => RenderState.Current.PendingError;
+        set => RenderState.Current.PendingError = value;
+    }
+
+    internal static Action<Exception>? Global
+    {
+        get => RenderState.Current.GlobalErrorHandler;
+        set => RenderState.Current.GlobalErrorHandler = value;
+    }
+#else
     private static Exception? pending;
 
     internal static Action<Exception>? Global;
+#endif
 
     internal static void Report(Exception error, Scope? owner)
     {

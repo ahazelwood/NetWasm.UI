@@ -11,6 +11,70 @@ namespace NetWasm.UI.Reactive;
 /// </summary>
 public static class Scheduler
 {
+#if NWUI_ISOLATED
+    // Per server render (see RenderState); the fields below mirror the static fields of the other builds.
+    internal sealed class State
+    {
+        internal readonly Queue<Effect> Queue = new();
+        internal readonly Queue<Action> AfterFlush = new();
+        internal readonly List<Action> Flushed = new();
+        internal Computation?[] First = new Computation?[4];
+        internal int Depth;
+        internal int FlushDepth;
+        internal bool Flushing;
+        internal bool FlushRequested;
+        internal bool DrainingAfterFlush;
+        internal bool Settling;
+    }
+
+    private static Queue<Effect> queue => RenderState.Current.Scheduler.Queue;
+
+    private static Queue<Action> afterFlush => RenderState.Current.Scheduler.AfterFlush;
+
+    private static List<Action> flushed => RenderState.Current.Scheduler.Flushed;
+
+    private static Computation?[] first
+    {
+        get => RenderState.Current.Scheduler.First;
+        set => RenderState.Current.Scheduler.First = value;
+    }
+
+    private static int depth
+    {
+        get => RenderState.Current.Scheduler.Depth;
+        set => RenderState.Current.Scheduler.Depth = value;
+    }
+
+    private static int flushDepth
+    {
+        get => RenderState.Current.Scheduler.FlushDepth;
+        set => RenderState.Current.Scheduler.FlushDepth = value;
+    }
+
+    private static bool flushing
+    {
+        get => RenderState.Current.Scheduler.Flushing;
+        set => RenderState.Current.Scheduler.Flushing = value;
+    }
+
+    private static bool flushRequested
+    {
+        get => RenderState.Current.Scheduler.FlushRequested;
+        set => RenderState.Current.Scheduler.FlushRequested = value;
+    }
+
+    private static bool drainingAfterFlush
+    {
+        get => RenderState.Current.Scheduler.DrainingAfterFlush;
+        set => RenderState.Current.Scheduler.DrainingAfterFlush = value;
+    }
+
+    private static bool settling
+    {
+        get => RenderState.Current.Scheduler.Settling;
+        set => RenderState.Current.Scheduler.Settling = value;
+    }
+#else
     private static readonly Queue<Effect> queue = new();
     private static readonly Queue<Action> afterFlush = new();
     private static int depth;
@@ -24,15 +88,22 @@ public static class Scheduler
     // overflows, and the cycle guard below sees every callback.
     private static bool drainingAfterFlush;
 
+    // A list instead of a field-like event: avoids pulling multicast delegate code into the Wasm module.
+    private static readonly List<Action> flushed = new();
+
+    // Computations (selectors) that settle before the next effect runs: they read their sources only once every
+    // observer of those sources has been marked, and the effects they mark then join the queue.
+    private static Computation?[] first = new Computation?[4];
+
+    private static bool settling;
+#endif
+
     /// <summary>Raised after queued effects ran. The DOM renderer uses this to push its op batch.</summary>
     public static event Action? Flushed
     {
         add => flushed.Add(value!);
         remove => flushed.Remove(value!);
     }
-
-    // A list instead of a field-like event: avoids pulling multicast delegate code into the Wasm module.
-    private static readonly List<Action> flushed = new();
 
     public static bool InBatch => depth > 0;
 
@@ -41,15 +112,17 @@ public static class Scheduler
 
     internal static void Enqueue(Effect effect) => queue.Enqueue(effect);
 
-    // Computations (selectors) that settle before the next effect runs: they read their sources only once every
-    // observer of those sources has been marked, and the effects they mark then join the queue.
-    private static Computation?[] first = new Computation?[4];
-
     internal static void EnqueueFirst(Computation computation)
     {
         if (Tracker.PendingSettles == first.Length)
         {
+#if NWUI_ISOLATED
+            var grown = first;
+            Array.Resize(ref grown, Tracker.PendingSettles * 2);
+            first = grown;
+#else
             Array.Resize(ref first, Tracker.PendingSettles * 2);
+#endif
         }
 
         first[Tracker.PendingSettles++] = computation;
@@ -85,8 +158,6 @@ public static class Scheduler
             settling = false;
         }
     }
-
-    private static bool settling;
 
     public static void Batch(Action action)
     {
