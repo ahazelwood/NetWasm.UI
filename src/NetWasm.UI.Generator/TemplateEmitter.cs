@@ -3328,22 +3328,32 @@ internal sealed class TemplateEmitter
     /// component named <c>Lazy</c> of its own. A template that used a component of that name before <c>&lt;Lazy&gt;</c>
     /// was built in keeps it.
     /// </summary>
+    // Null until the first <Lazy> tag: whether the project has a component named Lazy. Computed once per template, so
+    // a template with many <Lazy> tags reads componentProps once rather than once per tag.
+    private bool? projectHasLazyComponent;
+
     private bool IsBuiltInLazy(TElement el)
     {
-        if (!el.Attributes.Exists(static a => a.Name == "piece") || componentEvents.Contains("Lazy."))
+        if (!el.Attributes.Exists(static a => a.Name == "piece"))
         {
             return false;
         }
 
-        foreach (var prop in componentProps)
-        {
-            if (prop.StartsWith("Lazy.", System.StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
+        projectHasLazyComponent ??= componentEvents.Contains("Lazy.") || HasLazyProp(componentProps);
+        return !projectHasLazyComponent.Value;
 
-        return true;
+        static bool HasLazyProp(ISet<string> props)
+        {
+            foreach (var prop in props)
+            {
+                if (prop.StartsWith("Lazy.", System.StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     // The rule code splitting has for a piece's name, which names its file.
