@@ -48,10 +48,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   - `SsrBench run --permits N --queue-limit N`; `verify` checks that B renders in full while A awaits
     its data, and the shell and FIFO order of a saturated limiter.
 
-  On the SsrBench endpoint at 64 concurrent requests, full renders per second go from 177 to 8,405
-  (`io`), 89 to 4,933 (`nested`), 521 to 1,463 (`list`) and 49 to 3,513 (`mixed`, which no longer
-  falls back to the shell); p95 latency for `io` drops from 394 to 10 ms. Direct `RenderAsync` is
-  unchanged. The browser and NetWasm server builds are unchanged: the Counter sample's Wasm is
+  On the SsrBench endpoint at 64 concurrent requests, full renders per second   go from 177 to 8,505
+    (`io`), 89 to 4,820 (`nested`), 521 to 1,479 (`list`) and 49 to 3,529 (`mixed`, which no longer
+    falls back to the shell); p95 latency for `io` drops from 394 to 10 ms (new baseline
+    `benchmarks/SsrBench/baselines/ssr-7c34395.json`). Direct `RenderAsync` is unchanged. The browser and NetWasm server builds are unchanged: the Counter sample's Wasm is
   byte-identical. See [Server rendering](docs/benchmarks.md#server-rendering).
 - An application builder with app-wide service lifetimes (#195, part of #191). See
   [One app, several roots](docs/services.md#one-app-several-roots-netwasmappcreatebuilder) and

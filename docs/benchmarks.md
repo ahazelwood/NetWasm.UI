@@ -395,6 +395,35 @@ Warm-up 2 s, measured 5 s, 3 runs per cell (median shown), I/O 5 ms (mixed: one 
 | mixed | 8 | 56.6 | 283 / 0 / 0 / 0 / 0 | 140.03 / 143.42 / 146.14 | 140.06 / 143.51 / 146.17 | 133.04 / 135.8 / 139.71 | 3.158 | 68 | 70 | 2.5 %, 1 % |
 | mixed | 64 | 49.2 | 246 / 0 / 75 / 0 / 0 | 1003.71 / 1017.52 / 1094.78 | 1003.76 / 1017.54 / 1094.82 | 994.22 / 1002.2 / 1008.24 | 4.832 | 72.5 | 79 | 15.4 %, 1.8 % |
 
+Baseline [`baselines/ssr-7c34395.json`](../benchmarks/SsrBench/baselines/ssr-7c34395.json), the
+concurrent endpoint (#196) on the same machine and settings: revision `7c34395`, 2026-12-15 15:32
+UTC. Noise threshold 21.6 %. `RenderAsync` is still serial: its cells stay within noise of the
+first baseline (and of `main` before #196 in an interleaved rerun), so only the endpoint is shown.
+Against the first baseline, at 64 concurrent requests `io` renders 8,505/s instead of 177 (p95
+10 ms instead of 394), `nested` 4,820/s instead of 89, `list` 1,479/s instead of 521 (CPU-bound,
+peak memory 535 MB instead of 189) and `mixed` 3,529/s with no fallbacks instead of 49/s with 75.
+Throughput is limited by the permits: with 16 and 32 permits `io` ×64 drops by about 66 % and 33 %.
+
+`MapNetWasmUI` endpoint (Kestrel, loopback; 64 permits, queue 256):
+
+| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---|
+| sync | 1 | 3777.2 | 18886 / 0 / 0 / 0 / 0 | 0.2 / 0.5 / 1.31 | 0.2 / 0.53 / 1.66 | 0 / 0.01 / 0.03 | 0.349 | 56.1 | 82 | 17.6 %, 29.9 % |
+| sync | 8 | 16244 | 81220 / 0 / 0 / 0 / 0 | 0.43 / 0.68 / 2.32 | 0.44 / 0.73 / 2.44 | 0 / 0.01 / 0.02 | 0.302 | 56.1 | 104 | 5.5 %, 6.2 % |
+| sync | 64 | 16745 | 83725 / 0 / 0 / 0 / 0 | 3.41 / 6.68 / 8.2 | 3.42 / 6.7 / 8.23 | 0 / 0.01 / 0.04 | 0.263 | 56.1 | 110 | 5.1 %, 2 % |
+| list | 1 | 287.2 | 1436 / 0 / 0 / 0 / 0 | 2.16 / 7.69 / 18.14 | 2.35 / 8.16 / 18.37 | 0.01 / 0.04 / 0.07 | 7.355 | 3193.6 | 144 | 15.1 %, 12.1 % |
+| list | 8 | 1324.4 | 6622 / 0 / 0 / 0 / 0 | 4.07 / 16.11 / 25.69 | 4.34 / 18.02 / 26.08 | 0.01 / 0.03 / 0.38 | 6.721 | 3201.9 | 250 | 8.7 %, 12.5 % |
+| list | 64 | 1478.6 | 7393 / 0 / 0 / 0 / 0 | 32.93 / 79.97 / 107.61 | 36.34 / 85.98 / 113.99 | 0.02 / 0.05 / 5.72 | 8.666 | 3248.7 | 535 | 0.5 %, 10.4 % |
+| io | 1 | 139 | 695 / 0 / 0 / 0 / 0 | 7.04 / 8.18 / 9.66 | 7.08 / 8.27 / 9.89 | 0.02 / 0.06 / 0.1 | 3.116 | 68 | 69 | 3.2 %, 2.8 % |
+| io | 8 | 1130 | 5650 / 0 / 0 / 0 / 0 | 6.82 / 8.91 / 10.27 | 6.84 / 8.95 / 10.36 | 0.01 / 0.03 / 0.08 | 0.987 | 68 | 77 | 2.4 %, 3.2 % |
+| io | 64 | 8505 | 42525 / 0 / 0 / 0 / 0 | 7.17 / 10.26 / 12.66 | 7.18 / 10.28 / 12.69 | 0 / 0.02 / 0.03 | 0.359 | 69.8 | 121 | 3.3 %, 7.1 % |
+| nested | 1 | 78.2 | 391 / 0 / 0 / 0 / 0 | 12.43 / 13.91 / 15.13 | 12.5 / 13.96 / 15.25 | 0.02 / 0.06 / 0.09 | 3.876 | 74 | 69 | 3.6 %, 0.2 % |
+| nested | 8 | 621.6 | 3108 / 0 / 0 / 0 / 0 | 12.51 / 15.28 / 19.26 | 12.54 / 15.33 / 19.3 | 0.01 / 0.04 / 0.08 | 1.415 | 74.1 | 76 | 5.4 %, 8.3 % |
+| nested | 64 | 4820.4 | 24102 / 0 / 0 / 0 / 0 | 12.91 / 16.95 / 20.5 | 12.92 / 17.01 / 20.52 | 0 / 0.02 / 0.04 | 0.44 | 75.8 | 113 | 1.2 %, 4.4 % |
+| mixed | 1 | 51.4 | 257 / 0 / 0 / 0 / 0 | 7.04 / 102.44 / 102.9 | 7.08 / 102.51 / 102.98 | 0.02 / 0.04 / 0.16 | 4.073 | 67.9 | 69 | 2.7 %, 0.5 % |
+| mixed | 8 | 425.8 | 2129 / 0 / 0 / 0 / 0 | 6.78 / 101.84 / 102.66 | 6.81 / 101.87 / 102.72 | 0.02 / 0.05 / 0.07 | 1.783 | 68.1 | 71 | 2.3 %, 0.5 % |
+| mixed | 64 | 3528.8 | 17644 / 0 / 0 / 0 / 0 | 6.05 / 101.08 / 102.31 | 6.07 / 101.1 / 102.36 | 0.01 / 0.02 / 0.03 | 0.509 | 68.4 | 115 | 0.2 %, 0 % |
+
 ### Client size
 
 Server rendering must not grow the standalone client. The baseline for that is the `Oz` Counter
