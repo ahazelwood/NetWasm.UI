@@ -1101,6 +1101,8 @@ export function navigate(path, replace) { host().navigate(path, replace); }
 export function onPopState(fn) { return host().onPopState(fn); }
 export function setTitle(title) { host().setTitle(title); }
 export function basePath() { return host().basePath(); }
+// The absolute URL the app is served under, with a trailing slash (NetWasmAppBuilder.BaseUri). The prerender host has its own.
+export function baseUri() { const h = host(); return h.baseUri?.() ?? new URL(("/" + h.basePath() + "/").replace(/\/+/g, "/"), globalThis.document.baseURI).href; }
 export function devState() { return host().devState(); }
 export function devConnect(fn) { return host().devConnect(fn); }
 export function devPut(state) { host().devPut(state); }

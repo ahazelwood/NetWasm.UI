@@ -39,19 +39,19 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           # The template pins the package and tool versions; they must match the release.
-          grep -q "Include=\"NwUi.Browser\" Version=\"$VERSION\"" templates/NetWasm.UI.Templates/templates/netwasm-ui/NetWasmApp.csproj \
-            || { echo "::error::NetWasmApp.csproj does not reference NwUi.Browser $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi.Browser\" Version=\"$VERSION\"" templates/NetWasm.UI.Templates/templates/netwasm-ui/NwUiApp.csproj \
+            || { echo "::error::NwUiApp.csproj does not reference NwUi.Browser $VERSION"; exit 1; }
           grep -q "\"version\": \"$VERSION\"" templates/NetWasm.UI.Templates/templates/netwasm-ui/.config/dotnet-tools.json \
             || { echo "::error::dotnet-tools.json does not pin nwui.devserver $VERSION"; exit 1; }
           HOSTED=templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted
-          grep -q "Include=\"NwUi.Browser\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Client/NetWasmApp.Client.csproj \
-            || { echo "::error::NetWasmApp.Client.csproj does not reference NwUi.Browser $VERSION"; exit 1; }
-          grep -q "Include=\"NwUi.AspNetCore\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Server/NetWasmApp.Server.csproj \
-            || { echo "::error::NetWasmApp.Server.csproj does not reference NwUi.AspNetCore $VERSION"; exit 1; }
-          grep -q "Include=\"NwUi.Server\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Server.NetWasm/NetWasmApp.Server.csproj \
-            || { echo "::error::NetWasmApp.Server.NetWasm/NetWasmApp.Server.csproj does not reference NwUi.Server $VERSION"; exit 1; }
-          grep -q "Include=\"NwUi\" Version=\"$VERSION\"" $HOSTED/NetWasmApp.Shared/NetWasmApp.Shared.csproj \
-            || { echo "::error::NetWasmApp.Shared.csproj (--ssr) does not reference NwUi $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi.Browser\" Version=\"$VERSION\"" $HOSTED/NwUiApp.Client/NwUiApp.Client.csproj \
+            || { echo "::error::NwUiApp.Client.csproj does not reference NwUi.Browser $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi.AspNetCore\" Version=\"$VERSION\"" $HOSTED/NwUiApp.Server/NwUiApp.Server.csproj \
+            || { echo "::error::NwUiApp.Server.csproj does not reference NwUi.AspNetCore $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi.Server\" Version=\"$VERSION\"" $HOSTED/NwUiApp.Server.NetWasm/NwUiApp.Server.csproj \
+            || { echo "::error::NwUiApp.Server.NetWasm/NwUiApp.Server.csproj does not reference NwUi.Server $VERSION"; exit 1; }
+          grep -q "Include=\"NwUi\" Version=\"$VERSION\"" $HOSTED/NwUiApp.Shared/NwUiApp.Shared.csproj \
+            || { echo "::error::NwUiApp.Shared.csproj (--ssr) does not reference NwUi $VERSION"; exit 1; }
           LIB=templates/NetWasm.UI.Templates/templates/netwasm-ui-lib
           grep -q "Include=\"NwUi\" Version=\"$VERSION\"" $LIB/NetWasmLib/NetWasmLib.csproj \
             || { echo "::error::NetWasmLib.csproj does not reference NwUi $VERSION"; exit 1; }

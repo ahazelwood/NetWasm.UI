@@ -8,6 +8,28 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- An application builder with app-wide service lifetimes (#195, part of #191). See
+  [One app, several roots](docs/services.md#one-app-several-roots-netwasmappcreatebuilder) and
+  [design 0003](designs/0003-application-builder.md).
+  - `NetWasmApp.CreateBuilder()` (NwUi.Browser) returns a `NetWasmAppBuilder` (NwUi) with
+    `Services`, `BaseUri` (resolved once from the DOM host's `basePath` or `<base href>`),
+    `OnStart`, `OnStop` and `Build()`. Extensions such as server clients and queries build on this
+    public surface.
+  - `NetWasmAppServices`: `AddSingleton<T>()` and `AddSingleton<TService, TImpl>()`, rewritten by
+    the source generator with constructor injection like `AddLazy`, `AddSingleton<T>(factory)`,
+    `Add<T>(instance)` and `AddServiceProvider`. A singleton is created once per app, shared by
+    every root and page, and disposed by `Stop()`; instances you add are never disposed.
+  - `NetWasmApplication.Mount<TRoot>(selector)` mounts a root in a child scope of the app scope and
+    adopts prerendered markup when the element has the hydration marker. `Stop()` unmounts every
+    root, runs the stop callbacks and disposes the singletons; a new app can start afterwards.
+  - `builder.AddRouting(basePath)` installs the browser router when the app starts and removes it
+    and its `popstate` listener on `Stop()`. Without it nothing references browser history.
+  - `NetWasmApp.Run<TRoot>(selector)` mounts one root with no services or routing.
+  - `samples/AppBuilder`: two roots sharing a singleton, prerendered and hydrated.
+
+  `BrowserApp.Start` is unchanged. Counter (`Oz`) with `NetWasmApp.Run` is 3,080 bytes Brotli
+  smaller than with `BrowserApp.Start`; legacy startup changes by −15 bytes Brotli in the Wasm and
+  +50 in `netwasm.page.mjs`. See [Client size](docs/benchmarks.md#client-size).
 - `benchmarks/SsrBench`: the server-rendering baseline for the fullstack work (#193, part of #191).
   It times `ServerRenderer.RenderAsync` and a real `MapNetWasmUI` endpoint separately at 1, 8 and
   64 concurrent requests (a synchronous page, a 1,000-row template list, I/O that suspends, a child
@@ -100,6 +122,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   built. See "Declaring children with their parent" in docs/routing.md (#109).
 
 ### Changed
+
+- **Breaking for template authors:** the `dotnet new` replacement token in the `netwasm-ui` and
+  `netwasm-ui-hosted` templates is now `NwUiApp` (was `NetWasmApp`), so the new `NetWasmApp` API
+  survives project-name replacement (#195). Generated apps are unaffected. If you keep a custom
+  template derived from these, rename `NetWasmApp` to `NwUiApp` in its `sourceName`, file and
+  folder names and contents, except calls to the `NetWasmApp` API. The templates now start with
+  `NetWasmApp.CreateBuilder()` and `AddRouting()` instead of `BrowserApp.Start`.
 
 - `Routes()` and `Routes(notFound)` with no routes render the children declared on the route whose
   page they are in, and throw `InvalidOperationException` anywhere else. Before, they rendered an

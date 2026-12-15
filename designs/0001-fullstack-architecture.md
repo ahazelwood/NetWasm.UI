@@ -105,8 +105,8 @@ without either flag, manual `--ssr` and both WASI variants. Publish-time prerend
 uses its existing opt-in hydration setting. A standalone client must not need an HTTP client,
 JSON, the data package or ASP.NET Core.
 
-Both app templates currently use `NetWasmApp` as the `dotnet new` replacement token. Separate
-the project placeholder from the proposed framework type before emitting builder calls.
+Both app templates use `NwUiApp` as the `dotnet new` replacement token (it was `NetWasmApp`
+before the builder, #195), so the framework type `NetWasmApp` survives template expansion.
 Generate apps with different names and verify namespaces, references, filenames, imports and
 the literal `NetWasmApp.CreateBuilder()` in the **generated** projects.
 

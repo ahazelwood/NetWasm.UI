@@ -6,7 +6,7 @@
   "name": "NetWasm.UI app with a server",
   "description": "A NetWasm.UI client served by an ASP.NET Core or NetWasm (wasi:http) server with an API on the same origin, and a shared class library. Prerendered at publish time, or rendered on the server per request with --ssr.",
   "shortName": "netwasm-ui-hosted",
-  "sourceName": "NetWasmApp",
+  "sourceName": "NwUiApp",
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "solution" },
   "symbols": {
@@ -62,39 +62,39 @@
   },
   "sources": [
     {
-      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user", "NetWasmApp.Server.NetWasm/**", "ssr/**" ],
+      "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user", "NwUiApp.Server.NetWasm/**", "ssr/**" ],
       "modifiers": [
         {
           "condition": "(ssr)",
-          "exclude": [ "NetWasmApp.Client/AppRoot.cs", "NetWasmApp.Client/Pages/**" ]
+          "exclude": [ "NwUiApp.Client/AppRoot.cs", "NwUiApp.Client/Pages/**" ]
         },
         {
           "condition": "(netwasmServer)",
-          "exclude": [ "NetWasmApp.Server/**" ]
+          "exclude": [ "NwUiApp.Server/**" ]
         }
       ]
     },
     {
       "condition": "(ssr)",
-      "source": "./NetWasmApp.Client/",
-      "target": "./NetWasmApp.Shared/",
+      "source": "./NwUiApp.Client/",
+      "target": "./NwUiApp.Shared/",
       "include": [ "AppRoot.cs", "Pages/HomePage.nwui", "Pages/CounterPage.nwui" ]
     },
     {
       "condition": "(ssr)",
       "source": "./ssr/",
-      "target": "./NetWasmApp.Shared/"
+      "target": "./NwUiApp.Shared/"
     },
     {
       "condition": "(netwasmServer)",
-      "source": "./NetWasmApp.Server.NetWasm/",
-      "target": "./NetWasmApp.Server/"
+      "source": "./NwUiApp.Server.NetWasm/",
+      "target": "./NwUiApp.Server/"
     }
   ],
   "primaryOutputs": [
-    { "path": "NetWasmApp.Shared/NetWasmApp.Shared.csproj" },
-    { "path": "NetWasmApp.Client/NetWasmApp.Client.csproj" },
-    { "path": "NetWasmApp.Server/NetWasmApp.Server.csproj" }
+    { "path": "NwUiApp.Shared/NwUiApp.Shared.csproj" },
+    { "path": "NwUiApp.Client/NwUiApp.Client.csproj" },
+    { "path": "NwUiApp.Server/NwUiApp.Server.csproj" }
   ],
   "postActions": [
     {

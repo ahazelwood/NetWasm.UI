@@ -415,6 +415,19 @@ Brotli), then `netwasm.page.mjs` (19,551 / 6,686).
 
 The guards fail on any increase, so these are today's exact values.
 
+The same Counter with each startup from [design 0003](../designs/0003-application-builder.md)
+(#195), replacing `BrowserApp.Start` in `Program.cs`:
+
+| Counter startup (`Oz`) | `Counter.wasm` raw / Brotli | Total raw / Brotli |
+|---|---:|---:|
+| `BrowserApp.Start(new AppRoot())` (the sample) | 348,958 / 93,973 | 583,668 / 150,868 |
+| `NetWasmApp.Run<AppRoot>()` | 335,087 / 90,893 | 569,797 / 147,787 |
+| `NetWasmApp.CreateBuilder().Build().Mount<AppRoot>()` | 336,035 / 91,014 | 570,745 / 147,906 |
+| `NetWasmApp.CreateBuilder().AddRouting().Build().Mount<AppRoot>()` | 353,846 / 95,195 | 588,556 / 152,090 |
+
+`Run` and the bare builder never reference the history installer. The routed builder adds the
+app runtime (start, stop, app scope, singletons) on top of routing.
+
 ### Hosted `--ssr` Weather reference
 
 `SsrBench weather` is the manual end-to-end reference: it packs this checkout's packages into a

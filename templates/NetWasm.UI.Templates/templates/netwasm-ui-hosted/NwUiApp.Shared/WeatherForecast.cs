@@ -1,6 +1,6 @@
 using System;
 
-namespace NetWasmApp.Shared;
+namespace NwUiApp.Shared;
 
 /// <summary>Returned by the server's API and deserialized by the client.</summary>
 public sealed class WeatherForecast
