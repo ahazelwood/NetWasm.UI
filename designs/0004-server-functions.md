@@ -1,0 +1,107 @@
+# 0004: Source-generated Server Functions
+
+**Status: Proposed** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
+
+## One read contract, two ways to call it
+
+In the [hosted SSR template](../docs/ssr.md#start-from-the-template), the application author
+keeps a service interface, HTTP client, endpoint and JSON conversions in sync. Generate the
+plumbing for explicitly exposed reads. Do not discover arbitrary services, turn every method
+into an endpoint or make the server send HTTP requests to itself.
+
+In `Weather.Shared`, declare the contract and JSON types in ordinary C# source:
+
+```csharp
+[ServerContract]
+public interface IWeatherApi
+{
+    [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
+    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);
+}
+
+[JsonSerializable(typeof(WeatherForecast[]))]
+public partial class ApiJson : JsonSerializerContext { }
+```
+
+In `Weather.Server`, keep `WeatherStore` and the access decision out of the client:
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddServerService<IWeatherApi, WeatherStore>(
+    options => options.AllowAnonymous());
+builder.Services.AddNetWasmUI();
+
+var app = builder.Build();
+app.MapServerFunctions();
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+app.MapNetWasmUI<AppRoot>();
+app.Run();
+```
+
+In `Weather.Client`, register the proxy with the [app builder](0003-application-builder.md):
+
+```csharp
+builder.Services.AddServerClient<IWeatherApi>();
+```
+
+On either side `await api.GetForecastAsync(ct)` is an ordinary call. It is **not** cached
+or transferred implicitly. The [query helper](0005-queries-and-hydration.md) is opt-in.
+`Transfer = true` permits transferring successful query data; it does not grant access.
+
+## Generate only what the project uses
+
+Use an incremental generator in `NwUi.ServerFunctions`, following the
+[worker generator](../src/NetWasm.UI.Workers.Generator/WorkerGenerator.cs) pattern. The
+ASP.NET Core integration lives in `NwUi.ServerFunctions.AspNetCore`.
+
+| Input | Generated output |
+|---|---|
+| Shared contract declarations | Operation identity, argument and result metadata, typed helpers when using Queries; no browser transport or ASP.NET Core code |
+| Client `AddServerClient<T>()` | Typed HTTP proxy and client registration for the named contract |
+| Server `AddServerService<T, TImpl>(...)` | Scoped implementation, guarded dispatcher and Minimal API mapping for that contract |
+
+Read referenced contracts as symbols in the host projects. Neither a `net10.0` target nor
+the presence of an interface in a referenced assembly implies that a project should expose
+an endpoint. `MapServerFunctions()` maps only explicit registrations. Test analyzer delivery
+in the actual consuming projects, not just by referencing a generator project in tests.
+
+Start with `Task<T>`, a final `CancellationToken` and a small, documented set of scalar
+arguments. Cover no arguments, an integer ID and a string. Require unique versioned operation
+IDs and unambiguous GET routes. Diagnose collisions across registered contracts, unsupported
+signatures and missing JSON declarations at build time. Use declared `JsonSerializerContext`
+metadata: a generator cannot assume the JSON generator sees attributes emitted by another
+generator in the same compilation. Do not fall back to reflection.
+
+## Dispatch and failures
+
+Both paths must validate inputs and check the same access policy **before** invoking the
+scoped implementation. Inject the guarded service, not `WeatherStore`, into SSR components.
+Endpoint-only authorization would leave direct calls unprotected. Require an explicit
+anonymous registration or named policy. Use the current request's identity and cancellation
+token. Never use the presence of a query key as evidence of authorization.
+
+The proxy uses `HttpClient` and source-generated JSON first. Resolve paths under the app's
+base path, encode arguments unambiguously and propagate cancellation. Preserve the distinction
+between invalid input, unauthenticated or forbidden access, missing results, cancellation,
+invalid responses and server failures. Do not include internal exceptions in HTML or state.
+An unknown API path must return an API error, never the UI shell. A client/server contract
+mismatch must fail explicitly rather than interpret unrelated data as a valid result.
+
+HTTP/JSON keeps the current public Weather endpoint usable and gives us a reference for
+size and latency. Compare any future `fetch` bridge or binary format with equivalent
+payloads, cancellation and error handling before switching. Writes, retries and automatic
+service discovery are outside this preview.
+
+## Migration and acceptance
+
+Move one implementation to Server, declare its contract and JSON context, register both
+ends and remove the corresponding hand-written endpoint and proxy. Keep the URL and
+response shape for already loaded clients. Other manual endpoints can remain alongside the
+generated ones; never register two owners of the same route.
+
+Publish all three projects from local packages. Run the same calls directly and over HTTP
+for anonymous, unauthorized and authorized users. Check validation, encoded arguments,
+path base, cancellation, malformed payloads and version skew. Count actual invocations:
+one allowed SSR read means one local call and no loopback HTTP. Verify the browser output
+has no server implementation or ASP.NET Core dependency. Report the generated client's
+cost against [manual Weather](0001-fullstack-architecture.md#what-to-measure-before-changing-the-runtime).
