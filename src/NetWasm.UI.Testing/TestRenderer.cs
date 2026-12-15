@@ -33,7 +33,16 @@ public sealed class TestRenderer : IDisposable
     }
 
     /// <summary>Mounts <paramref name="root"/>, with optional app <paramref name="services"/>, and returns once it has rendered.</summary>
-    public static TestRenderer Render(Component root, Services? services = null)
+    public static TestRenderer Render(Component root, Services? services = null) => Mount(root, services, hydrate: false, null);
+
+    /// <summary>
+    /// Mounts <paramref name="root"/> as the browser does after a server render that wrote <paramref name="state"/>
+    /// (<c>ServerRenderResult.State</c>): keyed resources and queries start from the values the server sent. Previous
+    /// state is discarded, and the window to take values closes when the mount ends, as on a page.
+    /// </summary>
+    public static TestRenderer Hydrate(Component root, string? state, Services? services = null) => Mount(root, services, hydrate: true, state);
+
+    private static TestRenderer Mount(Component root, Services? services, bool hydrate, string? state)
     {
         ArgumentNullException.ThrowIfNull(root);
         if (!Gate.Wait(GateTimeout))
@@ -48,6 +57,12 @@ public sealed class TestRenderer : IDisposable
             ResetGlobals();
             Timers.Schedule = renderer.clock.Schedule;
             Renderer.Initialize(renderer.dom);
+            if (hydrate)
+            {
+                TransferState.Reset();
+                TransferState.Load(state);
+            }
+
             if (services is null)
             {
                 App.Mount(root, "#app");
