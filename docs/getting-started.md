@@ -73,12 +73,24 @@ namespace MyApp;
 public static partial class Program
 {
     [JSExport("start")]
-    public static void Start() => BrowserApp.Start(new App(), "#app");
+    public static void Start()
+    {
+        var builder = NetWasmApp.CreateBuilder();
+
+        // App-wide services go here, one instance shared by every page:
+        // builder.Services.AddSingleton<CartStore>();
+        builder.AddRouting();
+
+        var app = builder.Build();
+        app.Mount<App>("#app");
+    }
 }
 ```
 
-`BrowserApp.Start` connects the DOM host, installs the browser router and mounts the root
-component into the element that matches the selector.
+`NetWasmApp.CreateBuilder` creates the app, `AddRouting` installs the browser router and
+`Mount` connects the DOM host and mounts the root component into the element that matches the
+selector. A page without routes or services can call `NetWasmApp.Run<App>()` instead. See
+[Services](services.md#one-app-several-roots-netwasmappcreatebuilder).
 
 **`App.cs`** – the root component:
 

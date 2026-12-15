@@ -251,13 +251,17 @@ Nothing changes for an app without such a package: no new output, and the option
 
 ## Server rendering
 
-The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` resets the
-globals, installs `HtmlDomHost` as the renderer's host and a `MemoryHistory` router at the request path,
+The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` gives the
+render its own runtime state (on .NET) or resets the globals (in a NetWasm server), installs `HtmlDomHost` as the renderer's host and a `MemoryHistory` router at the request path,
 and mounts the root. `HtmlDomHost` decodes the [render protocol](#render-protocol) into a small tree
 (`HtmlNode`, `HtmlText`) and parses `DefineTemplate` HTML with the same hole rules as `dom.mjs`.
 Resources count their loads in `ServerRendering.PendingLoads`. The render waits until that is zero (or
 the timeout), then serializes the tree and the values that keyed resources recorded in `TransferState`.
-Because the globals below are static, renders run one at a time, behind a semaphore.
+On .NET, each render's runtime state is an internal `RenderState`, bound to the thread while the render's
+code runs (see [Globals](#globals)). `MapNetWasmUI` renders requests concurrently, each on its own state,
+behind one FIFO `ConcurrencyLimiter` per app ([Concurrent renders](ssr.md#concurrent-renders)); a request
+keeps its permit until every load its render started has finished. Direct `RenderAsync` calls and the
+NetWasm server still run one at a time, behind a semaphore.
 
 In the browser, `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target builds the client tree detached and walks it
 against the server's nodes (`hydrate` in `dom.mjs`). Matching nodes are adopted: the renderer's node ids
@@ -267,4 +271,10 @@ replaced and counted in a console warning.
 ## Globals
 
 `Scheduler`, `Renderer`, the dependency tracker and `Router.Current` are static. That keeps the
-code small and fast, but it means one app per Wasm module instance.
+code small and fast, but it means one app per Wasm module instance. In the `net10.0` build used by
+.NET servers, these statics are properties that forward to the current `RenderState`: one per server
+render, plus one for code that runs outside renders (tests, a console). A finished render's state is
+cleared and kept for the next render, so its buffers and tables are not allocated again; it gets a new
+token, so its old signals still count as another render's. A signal records the state it
+belongs to and throws when another render uses it. The browser and NetWasm builds compile the plain
+fields, with no lookup or check.

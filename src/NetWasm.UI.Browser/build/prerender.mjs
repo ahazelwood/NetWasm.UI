@@ -438,6 +438,7 @@ function createPrerenderHost({ path, base }) {
     // A route title becomes the prerendered page's <title>; null (none) keeps index.html's.
     setTitle(title) { globalThis.document.title = title ?? ""; },
     basePath: () => base,
+    baseUri: () => "http://localhost" + base + "/",
     devState: () => "",
     devConnect() { return { dispose() {} }; },
     devPut() {},
