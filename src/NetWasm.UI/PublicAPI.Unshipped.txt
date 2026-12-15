@@ -105,8 +105,9 @@ NetWasm.UI.Reactive.LoadTracker
 NetWasm.UI.Reactive.LoadTracker.Begin() -> void
 NetWasm.UI.Reactive.LoadTracker.End() -> void
 NetWasm.UI.Reactive.LoadTracker.IsLoading.get -> bool
-NetWasm.UI.Reactive.LoadTracker.LoadTracker(System.IDisposable? disposeWith = null) -> void
+NetWasm.UI.Reactive.LoadTracker.LoadTracker() -> void
 static NetWasm.UI.HydrationData.IsServerRendering.get -> bool
 static NetWasm.UI.HydrationData.Record(string! key, string! value) -> void
 static NetWasm.UI.HydrationData.TryTake(string! key, out string! value) -> bool
 static NetWasm.UI.Reactive.Scheduler.Untracked(System.Action! action) -> void
+static NetWasm.UI.Reactive.LoadTracker.ForComponent(System.IDisposable? disposeWith = null) -> NetWasm.UI.Reactive.LoadTracker!

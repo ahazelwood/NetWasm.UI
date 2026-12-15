@@ -1,0 +1,14 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0 for server renders and shared projects; net10.0-netwasm for browser apps. -->
+    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.Data</RootNamespace>
+    <PackageId>NwUi.Data</PackageId>
+    <Description>Shared reactive queries for NetWasm.UI: components that read the same data share one load and its result, and a server render hands its results to the hydrating browser. With NwUi.ServerFunctions, typed query helpers are generated from the contract.</Description>
+    <PackageTags>$(PackageTags);query;data;hydration</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+  </ItemGroup>
+</Project>

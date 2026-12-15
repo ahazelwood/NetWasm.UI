@@ -328,7 +328,7 @@ public class ServerRendererTests : IDisposable
         var render = ServerRenderer.RenderAsync(() => new Lambda(() => Div(Suspense(
             () =>
             {
-                tracker = new LoadTracker();
+                tracker = LoadTracker.ForComponent();
                 tracker.Begin();
                 tracker.Begin();
                 _ = done.Task.ContinueWith(t => Scheduler.Batch(() =>
