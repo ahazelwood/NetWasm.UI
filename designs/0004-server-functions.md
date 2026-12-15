@@ -1,6 +1,6 @@
 # 0004: Source-generated Server Functions
 
-**Status: Proposed** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
+**Status: Implemented in #197** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
 
 ## One read contract, two ways to call it
 

@@ -29,7 +29,8 @@ dotnet new netwasm-ui-hosted -o MyApp --ssr --server netwasm   # NetWasm wasi:ht
 server and the client reference. The weather page loads its data through `IWeatherApi`: the server
 registers `WeatherStore`, which reads the data directly, and the client `HttpWeatherApi`, which
 calls `/api/weatherforecast`. Its keyed resource sends the data with the page. Without `--ssr`, the
-template prerenders at publish time instead.
+template prerenders at publish time instead. [Server Functions](server-functions.md) can generate
+the client, the endpoint and an authorization guard from the interface instead.
 
 With `--server netwasm`, run the server with:
 
@@ -68,6 +69,61 @@ Every extension-less path that no endpoint handles is rendered at its path and q
 rest works as in [ASP.NET Core with an API on the same origin](deployment.md#aspnet-core-with-an-api-on-the-same-origin):
 client publishing, client files and `UseNetWasmUIDevServer`.
 
+With the app's DI container, register the NetWasm.UI services and let the root component inject
+from each request's scope:
+
+```csharp
+builder.Services.AddScoped<IQuoteSource, QuoteStore>();
+builder.Services.AddNetWasmUI();          // the render limit, see below
+var app = builder.Build();
+app.MapNetWasmUI<AppRoot>();             // Inject<IQuoteSource>() resolves from the request's scope
+```
+
+## Concurrent renders
+
+On ASP.NET Core, renders run at the same time, each with its own state (see
+[State ownership](#state-ownership)): while one page awaits its data, others render. Each app has
+one limit, shared by its render endpoints (API endpoints are not counted):
+
+```csharp
+builder.Services.AddNetWasmUI(o =>
+{
+    o.PermitLimit = 64;                          // renders at once, including those awaiting data
+    o.QueueLimit = 256;                          // requests waiting for a permit, oldest first
+    o.QueueTimeout = TimeSpan.FromSeconds(1);    // then the request gets the client shell
+});
+```
+
+The values above are the defaults, which `MapNetWasmUI(root, ...)` also uses without
+`AddNetWasmUI`. Invalid values throw when the app starts.
+
+- A request that finds every permit taken waits in the queue. When the queue is full, or the
+  request has waited `QueueTimeout` (`ServerRenderOptions.QueueTimeout` in `configure` overrides it
+  per request; `TimeSpan.Zero` means "don't wait"), it gets the client shell unchanged and the
+  browser renders the page. That is a 200, not an error.
+- A render holds its permit, its request and the request's services until every load it started
+  has finished. When `Timeout` passes first, the page is sent with the loading state and the
+  loads are cancelled; a load that ignores its `CancellationToken` keeps the permit (and its
+  scoped services, such as a `DbContext`) until it returns. Honor the token.
+- Because loads hold permits, `PermitLimit` also caps the concurrent calls renders make to a
+  database or an API. Set it at or below what that dependency allows, such as its connection pool
+  size; requests above it then queue instead of timing out inside the pool.
+- When the client aborts a request, its queue slot or permit is given back.
+- UI code must run on its render: a component that starts work with `Task.Run` (or anything that
+  runs outside the render's context) and touches signals, effects or the router there gets an
+  `InvalidOperationException` that says so. Load data with `Resource` and await it instead.
+
+The meter `NetWasm.UI.AspNetCore` reports the limiter: `nwui.ssr.active` (renders holding a
+permit), `nwui.ssr.queued` (requests waiting), `nwui.ssr.queue.duration` (seconds a request waited)
+and `nwui.ssr.renders`, counted by `outcome`: `full`, `partial` (sent at `Timeout`), `rejected`
+(client shell), `aborted` and `failed`. Collect it with `dotnet-counters` or OpenTelemetry
+(`AddMeter("NetWasm.UI.AspNetCore")`).
+
+Moving from earlier previews: the `MapNetWasmUI(root, ...)` overload is concurrent by default.
+Keep per-request state in services you create per render or resolve from the request's scope
+(see [State ownership](#state-ownership)); a `Signal` shared by two renders throws. To render one
+page at a time as before, set `PermitLimit = 1`.
+
 ## Any other server: `ServerRenderer`
 
 ```csharp
@@ -80,9 +136,10 @@ string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount eleme
 - `RenderAsync` runs the components as the browser would, with the router at `Path`. It waits
   until no resource is loading, or until `Timeout` (default 2 s) has passed. Then
   `result.TimedOut` is true and the HTML shows the loading state, which the client completes.
-  If another render holds the server for longer than `QueueTimeout` (default 1 s), it does not
-  render: `result.Rendered` is false and `InjectIntoPage` returns the page unchanged, so the
-  browser renders it as a plain client page.
+  `RenderAsync` renders one page at a time per process. If another render holds the server for
+  longer than `QueueTimeout` (default 1 s), it does not render: `result.Rendered` is false and
+  `InjectIntoPage` returns the page unchanged, so the browser renders it as a plain client page.
+  (`MapNetWasmUI` does not use this gate; see [Concurrent renders](#concurrent-renders).)
 - `InjectIntoPage` writes `result.Html` into the mount element, marks it `data-nwui-hydrate`, and
   adds a small inline script that hydrates the page, then the data as
   `<script type="application/json" id="nwui-state">`, before `</body>`. Pages that are not
@@ -199,11 +256,11 @@ or drop because it is empty, so that hydration can put it back.
 ## Limitations (preview)
 
 - The response status is always 200; the not-found route also returns 200.
-- Renders run one at a time per process. On .NET each render already has its own state (see
-  [State ownership](#state-ownership)), but the gate is still in place; in a NetWasm server the
-  runtime is global. On ASP.NET Core, concurrent requests wait for each other, up to
-  `QueueTimeout`, and are then served as plain client pages. Keep `Timeout` short if your data
-  sources can be slow.
+- `ServerRenderer.RenderAsync` and NetWasm servers (wasi:http) render one page at a time per
+  process: in a NetWasm server the runtime is global. Concurrent requests wait for each other, up
+  to `QueueTimeout`, and are then served as plain client pages. Keep `Timeout` short if your data
+  sources can be slow. On ASP.NET Core, renders are concurrent (see
+  [Concurrent renders](#concurrent-renders)).
 - Streaming (sending the shell before the data) is not supported yet.
 - Only keyed resources are transferred. Other state, such as signals set in `OnInit` from a
   service, must render the same on both sides.

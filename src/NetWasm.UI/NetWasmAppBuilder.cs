@@ -34,10 +34,11 @@ public sealed class NetWasmAppBuilder
         }
 
         BaseUri = baseUri.Length > 0 && baseUri[baseUri.Length - 1] == '/' ? baseUri : baseUri + "/";
+        Services = new NetWasmAppServices(BaseUri);
     }
 
     /// <summary>The app's singleton and borrowed services.</summary>
-    public NetWasmAppServices Services { get; } = new();
+    public NetWasmAppServices Services { get; }
 
     /// <summary>
     /// The absolute URL the app is served under, with a trailing slash (<c>https://example.com/my-app/</c>). In the

@@ -91,6 +91,7 @@ NetWasm.UI.NetWasmAppServices.AddServiceProvider(System.IServiceProvider! provid
 NetWasm.UI.NetWasmAppServices.AddSingleton<T>() -> NetWasm.UI.NetWasmAppServices!
 NetWasm.UI.NetWasmAppServices.AddSingleton<T>(System.Func<T>! factory) -> NetWasm.UI.NetWasmAppServices!
 NetWasm.UI.NetWasmAppServices.AddSingleton<TService, TImplementation>() -> NetWasm.UI.NetWasmAppServices!
+NetWasm.UI.NetWasmAppServices.BaseUri.get -> string!
 NetWasm.UI.NetWasmApplication
 NetWasm.UI.NetWasmApplication.IsRunning.get -> bool
 NetWasm.UI.NetWasmApplication.Mount(NetWasm.UI.Component! root, string! selector = "#app") -> NetWasm.UI.NetWasmApplication!

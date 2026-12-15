@@ -10,9 +10,9 @@ using NetWasm.UI.Server;
 namespace SsrBench;
 
 /// <summary>
-/// The ASP.NET Core endpoint under test: <c>MapNetWasmUI</c> with a root component, on Kestrel over loopback. A
-/// request picks its page by path (<c>/io</c>) and its user, I/O delay and barriers by query
-/// (<c>?user=u1x&amp;io=5&amp;manual=1</c>); the configure callback turns those into the render's own services.
+/// The ASP.NET Core endpoint under test: <c>MapNetWasmUI</c> with a root component and <c>AddNetWasmUI</c> admission
+/// limits, on Kestrel over loopback. A request picks its page by path (<c>/io</c>) and its user, I/O delay and barriers
+/// by query (<c>?user=u1x&amp;io=5&amp;manual=1</c>); the configure callback turns those into the render's own services.
 /// </summary>
 internal static class BenchServer
 {
@@ -27,7 +27,7 @@ internal static class BenchServer
     private static TaskCompletionSource<BenchRequest> ArrivalSource(string user) =>
         Arrivals.GetOrAdd(user, static _ => new TaskCompletionSource<BenchRequest>(TaskCreationOptions.RunContinuationsAsynchronously));
 
-    public static async Task<(WebApplication App, Uri Address)> StartAsync()
+    public static async Task<(WebApplication App, Uri Address)> StartAsync(Action<NetWasmUIOptions>? limits = null)
     {
         var client = Path.Combine(Path.GetTempPath(), "ssrbench-client-" + Environment.ProcessId);
         Directory.CreateDirectory(client);
@@ -38,6 +38,7 @@ internal static class BenchServer
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.Logging.ClearProviders();
         builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
+        builder.Services.AddNetWasmUI(limits);
         var app = builder.Build();
 
         app.Use(async (context, next) =>
@@ -123,9 +124,10 @@ internal static class BenchServer
         double.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : fallback;
 
     /// <summary><c>SsrBench serve</c>: runs the endpoint in this process until stdin closes or it is killed.</summary>
-    public static async Task<int> ServeAsync()
+    public static async Task<int> ServeAsync(Options options)
     {
-        var (app, address) = await StartAsync();
+        var admission = options.Admission();
+        var (app, address) = await StartAsync(o => (o.PermitLimit, o.QueueLimit) = (admission.PermitLimit, admission.QueueLimit));
         Console.WriteLine("SSRBENCH_LISTENING " + address);
         await Console.In.ReadLineAsync();
         await app.StopAsync();
