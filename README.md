@@ -312,8 +312,9 @@ See [Troubleshooting](docs/troubleshooting.md#known-limitations).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for building, tests, the public API workflow and the
-roadmap. See [CHANGELOG.md](CHANGELOG.md) for what has changed.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building, tests and the public API workflow.
+The [roadmap](ROADMAP.md) and [design proposals](designs/README.md) describe future work.
+See the [changelog](CHANGELOG.md) for what has changed.
 
 ## License
 

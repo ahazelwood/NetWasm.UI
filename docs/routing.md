@@ -51,6 +51,30 @@ private static Node SettingsLayout() =>
 Links and `Navigate` always take full app paths (`/settings/profile`), not paths relative to
 the prefix.
 
+### Declaring children with their parent
+
+A route can also declare its nested routes itself. A route with children is a prefix, so the `/*`
+is optional: `/settings` matches `/settings` and the paths below it. The layout renders the
+children with `Routes()` (no arguments, or only a not-found function):
+
+```csharp
+Routes(
+    Route("/", Home),
+    Route("/settings", SettingsLayout, children: [
+        Route("/", () => P("Choose a section")),
+        Route("/profile", () => new ProfilePage().Render()),
+        Route("/billing", () => new BillingPage().Render(), meta: new Access("owner")),
+    ]));
+
+private static Node SettingsLayout() =>
+    Div(Nav(…), Routes(() => P("No such setting")));
+```
+
+The page builds the same way. The difference is that the whole table is known before any page is
+built, so later features (route names, a guard checking the target's routes) can see nested routes
+at any time. Routes in a layout's own `Routes(...)` keep working; they are known only once that
+layout has been shown. `Routes()` with no routes outside the page of a route with children throws.
+
 Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
 that both follow the path, say. Each matches the path on its own. Titles and `Router.Match` take
 them all into account (see below).

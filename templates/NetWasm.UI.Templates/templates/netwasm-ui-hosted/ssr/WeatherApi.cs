@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace NetWasmApp.Shared;
+namespace NwUiApp.Shared;
 
 /// <summary>
 /// Where the weather page gets its data. The server reads it directly (<see cref="WeatherStore"/>); the browser asks the

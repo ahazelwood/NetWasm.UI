@@ -1,9 +1,9 @@
 using NetWasm.UI;
 using NetWasm.UI.Routing;
-using NetWasmApp.Pages;
+using NwUiApp.Pages;
 using static NetWasm.UI.Html;
 
-namespace NetWasmApp;
+namespace NwUiApp;
 
 /// <summary>The root component: a header with navigation and the routed page.</summary>
 public sealed class App : Component
@@ -12,7 +12,7 @@ public sealed class App : Component
         Div(
             Class("layout"),
             Header(
-                Strong(Class("brand"), "NetWasmApp"),
+                Strong(Class("brand"), "NwUiApp"),
                 Nav(
                     NavLink("/", "active", "Home"),
                     NavLink("/counter", "active", "Counter"))),

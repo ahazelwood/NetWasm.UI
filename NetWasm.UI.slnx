@@ -3,9 +3,11 @@
     <Project Path="benchmarks/BlazorBench/BlazorBench.csproj" />
     <Project Path="benchmarks/NetWasmBench/NetWasmBench.csproj" />
     <Project Path="benchmarks/Runner/Runner.csproj" />
+    <Project Path="benchmarks/SsrBench/SsrBench.csproj" />
     <Project Path="benchmarks/WasmBench/WasmBench.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/AppBuilder/AppBuilder.csproj" />
     <Project Path="samples/Counter/Counter.csproj" />
     <Project Path="samples/Fetch/Fetch.csproj" />
     <Project Path="samples/Interop/Interop.csproj" />

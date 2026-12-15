@@ -32,8 +32,7 @@ public sealed class SlotFallbackLifecycleTests : RendererTest
     private int Count(string cls) => Dom.Document.Descendants().Count(n => HasClass(cls)(n));
 
     // Checks run as after-flush callbacks: none may be left queued once an update is done.
-    private static int PendingChecks() =>
-        ((Queue<Action>)typeof(Scheduler).GetField("afterFlush", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!).Count;
+    private static int PendingChecks() => RenderState.Current.Scheduler.AfterFlush.Count;
 
     // ---- the host read: FakeDomHost and dom.mjs (E2E HasContentParityTests) answer the same cases ----
 

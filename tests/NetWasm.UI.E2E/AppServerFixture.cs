@@ -265,6 +265,15 @@ public sealed class LazyRoutingServerFixture : AppServerFixture
     }
 }
 
+/// <summary>Serves <c>samples/AppBuilder</c>: two roots of one NetWasmApp sharing a singleton, routed and hydrated.</summary>
+public sealed class AppBuilderServerFixture : AppServerFixture
+{
+    public AppBuilderServerFixture()
+        : base("AppBuilder")
+    {
+    }
+}
+
 /// <summary>Serves <c>samples/Workers</c>: CPU work in NwUi.Workers web workers and a worker pool.</summary>
 public sealed class WorkersServerFixture : AppServerFixture
 {
@@ -373,7 +382,7 @@ public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>
 }
 
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
 {
     public const string Name = "app";
 }
