@@ -1,0 +1,27 @@
+@* The template-heavy workload: a table of the request user's rows, built by the .nwui generator. *@
+<section class="list">
+    <h1>Rows of @Request.User</h1>
+    <table>
+        <thead>
+            <tr><th>#</th><th>Label</th><th>Score</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in rows) {
+                <tr class="@(row.Score > 50 ? "high" : "low")">
+                    <td>@row.Id</td>
+                    <td>@row.Label</td>
+                    <td class="num">@row.Score</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="done" data-user="@Request.User">@rows.Length rows</p>
+</section>
+
+@inject BenchRequest Request
+
+@code {
+    private Row[] rows = null!;
+
+    partial void OnInit() => rows = Row.For(Request.User, Request.Rows);
+}

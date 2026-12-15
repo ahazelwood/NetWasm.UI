@@ -1,0 +1,491 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+
+namespace SsrBench;
+
+/// <summary>
+/// <c>SsrBench weather</c>: the hosted <c>--ssr</c> reference. Packs this checkout's packages into a local feed,
+/// creates <c>dotnet new netwasm-ui-hosted --ssr</c> from it (own template hive and package cache), publishes the
+/// server in Release, and loads <c>/weather</c> in headless Chromium with an empty cache: the HTML and its transfer
+/// state, every request with its raw, Brotli and transferred bytes, and when the Refresh button first works.
+/// </summary>
+internal static partial class Weather
+{
+    private static readonly string[] Packages =
+    [
+        "src/NetWasm.UI", "src/NetWasm.UI.Browser", "src/NetWasm.UI.Server", "src/NetWasm.UI.AspNetCore",
+        "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "tools/DevServer", "templates/NetWasm.UI.Templates",
+    ];
+
+    // Runs before the page's scripts: records hydration (app.mjs sets data-ready after app.start) and clicks Refresh
+    // from DOMContentLoaded on until a click works: the button turns disabled while loading, or the API is requested.
+    private const string Probe = """
+        (() => {
+          const t = window.__bench = { clicks: 0, api: [] };
+          const worked = () => { if (t.lastClick !== undefined && t.interactive === undefined) t.interactive = t.lastClick; };
+          new PerformanceObserver(list => {
+            for (const e of list.getEntries()) {
+              if (e.name.includes('/api/weatherforecast')) { t.api.push(e.startTime); worked(); }
+            }
+          }).observe({ type: 'resource', buffered: true });
+          new MutationObserver(records => {
+            for (const r of records) {
+              if (r.target === document.documentElement && document.documentElement.dataset.ready && t.ready === undefined) t.ready = performance.now();
+              if (r.attributeName === 'disabled' && r.target.matches && r.target.matches('.cta button') && r.target.disabled) worked();
+            }
+          }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-ready', 'disabled'] });
+          const tick = () => {
+            if (t.interactive !== undefined) return;
+            const b = document.querySelector('.cta button');
+            if (b && !b.disabled) { t.lastClick = performance.now(); t.clicks++; b.click(); }
+            setTimeout(tick, 1);
+          };
+          document.addEventListener('DOMContentLoaded', tick);
+        })();
+        """;
+
+    private const string Timings = """
+        () => {
+          const n = performance.getEntriesByType('navigation')[0];
+          const fcp = performance.getEntriesByName('first-contentful-paint')[0];
+          const t = window.__bench;
+          return JSON.stringify({
+            ttfbMs: n.responseStart - n.startTime,
+            domContentLoadedMs: n.domContentLoadedEventEnd - n.startTime,
+            loadMs: n.loadEventEnd - n.startTime,
+            firstContentfulPaintMs: fcp ? fcp.startTime : null,
+            hydratedMs: t.ready ?? null,
+            firstInteractionMs: t.interactive ?? null,
+            clicks: t.clicks,
+            apiFetchesBeforeInteraction: t.api.filter(x => t.interactive === undefined || x < t.interactive).length,
+            rows: document.querySelectorAll('#forecast tbody tr').length,
+          });
+        }
+        """;
+
+    public static async Task<int> RunAsync(Options options)
+    {
+        var repo = FindRepo();
+        var work = Path.GetFullPath(options.String("work", Path.Combine(Path.GetTempPath(), "ssrbench-weather")));
+        var loads = (int)options.Number("loads", 5);
+        var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
+        var app = Path.Combine(work, "WeatherRef");
+        var env = new Dictionary<string, string>
+        {
+            ["NUGET_PACKAGES"] = Path.Combine(work, "packages"),
+            ["DOTNET_NOLOGO"] = "1",
+            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+        };
+
+        var output = Path.Combine(app, "out");
+        if (options["no-build"] is null || !Directory.Exists(output))
+        {
+            await PublishAsync(repo, work, feed, app, options["feed"] is null, env);
+        }
+        var client = Path.Combine(output, "client");
+        var report = new WeatherReport
+        {
+            Revision = (await Report.RunAsync("git", "rev-parse HEAD", repo)).Trim(),
+            Dirty = (await Report.RunAsync("git", "status --porcelain --untracked-files=no", repo)).Trim().Length > 0,
+            Date = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture),
+            Environment = await Report.EnvironmentAsync(),
+            Command = "dotnet new netwasm-ui-hosted --ssr; dotnet publish WeatherRef.Server -c Release (template defaults)",
+            ClientFiles = ClientFiles(client),
+        };
+        report.ClientWasmRaw = report.ClientFiles.Where(f => f.Path.EndsWith(".wasm", StringComparison.Ordinal)).Sum(f => f.Raw);
+        report.ClientWasmBrotli = report.ClientFiles.Where(f => f.Path.EndsWith(".wasm", StringComparison.Ordinal)).Sum(f => f.Brotli);
+        report.ClientCodeRaw = report.ClientFiles.Where(f => IsCode(f.Path)).Sum(f => f.Raw);
+        report.ClientCodeBrotli = report.ClientFiles.Where(f => IsCode(f.Path)).Sum(f => f.Brotli);
+
+        using var server = StartServer(output);
+        try
+        {
+            var address = await ListeningAsync(server);
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await LaunchAsync(playwright, options["channel"]);
+            report.Browser = "Chromium " + browser.Version + (options["channel"] is { } channel ? " (" + channel + ")" : "");
+            report.Url = address + "weather";
+            // One load warms the server (JIT, first file reads); the measured loads follow, each with an empty cache.
+            for (var i = 0; i <= loads; i++)
+            {
+                var load = await LoadAsync(browser, report.Url);
+                if (i > 0)
+                {
+                    report.Loads.Add(load);
+                }
+
+                Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"{(i == 0 ? "warm-up" : "load " + i)}: {load.Requests.Count} requests, html {load.HtmlRaw} B (state {load.StateRaw} B), " +
+                    $"ttfb {load.TtfbMs:0.#} ms, hydrated {load.HydratedMs:0.#} ms, first interaction {load.FirstInteractionMs:0.#} ms"));
+            }
+        }
+        finally
+        {
+            server.Kill(entireProcessTree: true);
+        }
+
+        var json = JsonSerializer.Serialize(report, WeatherJson.Default.WeatherReport);
+        if (options["out"] is { } path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            await File.WriteAllTextAsync(path, json + "\n");
+            Console.Error.WriteLine("wrote " + path);
+        }
+
+        Console.Write(Markdown(report));
+        return report.Loads.All(l => l.FirstInteractionMs is not null && l.Rows == 5 && l.Hydrated && l.ApiFetchesBeforeInteraction == 0) ? 0 : 1;
+    }
+
+    private static async Task PublishAsync(string repo, string work, string feed, string app, bool pack, Dictionary<string, string> env)
+    {
+        Delete(app);
+        if (pack)
+        {
+            Delete(feed);
+            foreach (var project in Packages)
+            {
+                await Exec("dotnet", ["pack", Path.Combine(repo, project), "-c", "Release", "-o", feed], repo);
+            }
+        }
+
+        // The packages keep their version between checkouts: drop the cached copies so restore takes this feed's.
+        foreach (var cached in Directory.Exists(env["NUGET_PACKAGES"]) ? Directory.GetDirectories(env["NUGET_PACKAGES"], "nwui.*") : [])
+        {
+            Delete(cached);
+        }
+
+        var hive = Path.Combine(work, "hive");
+        Delete(hive);
+        // The template and its packages come from this checkout only: own template hive, package cache and NwUi* source.
+        var templates = Directory.GetFiles(feed, "NwUi.Templates.*.nupkg").Single();
+        await Exec("dotnet", ["new", "install", templates, "--debug:custom-hive", hive], work, env);
+        await Exec("dotnet", ["new", "netwasm-ui-hosted", "-n", "WeatherRef", "-o", app, "--ssr", "--skipRestore", "--debug:custom-hive", hive], work, env);
+        await File.WriteAllTextAsync(Path.Combine(app, "nuget.config"), $"""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+                <add key="local" value="{feed}" />
+              </packageSources>
+              <packageSourceMapping>
+                <packageSource key="local"><package pattern="NwUi*" /></packageSource>
+                <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+        await Exec("dotnet", ["publish", "WeatherRef.Server", "-c", "Release", "-o", Path.Combine(app, "out")], app, env);
+    }
+
+    private static void Delete(string directory)
+    {
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static bool IsCode(string path) =>
+        path.EndsWith(".wasm", StringComparison.Ordinal) || path.EndsWith(".mjs", StringComparison.Ordinal) || path.EndsWith(".js", StringComparison.Ordinal);
+
+    private static async Task<IBrowser> LaunchAsync(IPlaywright playwright, string? channel)
+    {
+        try
+        {
+            return await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = channel });
+        }
+        catch (PlaywrightException) when (channel is null)
+        {
+            // No Playwright Chromium for this platform (or not installed): the installed Chrome, then Edge.
+            try
+            {
+                return await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = "chrome" });
+            }
+            catch (PlaywrightException)
+            {
+                return await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = "msedge" });
+            }
+        }
+    }
+
+    private static async Task<WeatherLoad> LoadAsync(IBrowser browser, string url)
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.AddInitScriptAsync(Probe);
+        var responses = new List<IResponse>();
+        page.Response += (_, r) =>
+        {
+            lock (responses)
+            {
+                responses.Add(r);
+            }
+        };
+
+        var document = await page.GotoAsync(url, new() { WaitUntil = WaitUntilState.Load });
+        try
+        {
+            await page.WaitForFunctionAsync("() => window.__bench.interactive !== undefined", null, new() { Timeout = 30_000, PollingInterval = 5 });
+        }
+        catch (TimeoutException)
+        {
+            Console.Error.WriteLine("no working click: " + await page.EvaluateAsync<string>("() => JSON.stringify(window.__bench)") +
+                " " + await page.EvaluateAsync<string>("() => document.querySelector('.cta')?.outerHTML ?? 'no .cta'"));
+            throw;
+        }
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        var load = JsonSerializer.Deserialize(await page.EvaluateAsync<string>(Timings), WeatherJson.Default.WeatherLoad)!;
+        var html = await document!.TextAsync();
+        var state = StatePattern().Match(html);
+        load.HtmlRaw = Encoding.UTF8.GetByteCount(html);
+        load.HtmlBrotli = Brotli(Encoding.UTF8.GetBytes(html));
+        load.StateRaw = state.Success ? Encoding.UTF8.GetByteCount(state.Groups[1].Value) : 0;
+        load.Hydrated = html.Contains("data-nwui-hydrate", StringComparison.Ordinal);
+
+        List<IResponse> all;
+        lock (responses)
+        {
+            all = [.. responses];
+        }
+
+        foreach (var response in all)
+        {
+            // blob: and data: URLs are not network requests (the runtime instantiates the adapter from a blob).
+            if (!response.Url.StartsWith("http", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var body = await response.BodyAsync();
+            var sizes = await response.Request.SizesAsync();
+            var path = new Uri(response.Url).PathAndQuery;
+            var request = new WeatherRequest
+            {
+                Path = path,
+                Status = response.Status,
+                Encoding = response.Headers.TryGetValue("content-encoding", out var e) ? e : "",
+                Raw = body.Length,
+                Brotli = Brotli(body),
+                Transferred = sizes.ResponseBodySize + sizes.ResponseHeadersSize,
+            };
+            (path.StartsWith("/api/", StringComparison.Ordinal) ? load.InteractionRequests : load.Requests).Add(request);
+        }
+
+        load.Requests.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
+        load.TotalRaw = load.Requests.Sum(r => r.Raw);
+        load.TotalBrotli = load.Requests.Sum(r => r.Brotli);
+        load.TotalTransferred = load.Requests.Sum(r => r.Transferred);
+        return load;
+    }
+
+    private static List<WeatherFile> ClientFiles(string client) =>
+        Directory.EnumerateFiles(client, "*", SearchOption.AllDirectories)
+            .Where(f => !f.EndsWith(".br", StringComparison.Ordinal) && !f.EndsWith(".gz", StringComparison.Ordinal))
+            .Select(f =>
+            {
+                var bytes = File.ReadAllBytes(f);
+                return new WeatherFile { Path = Path.GetRelativePath(client, f).Replace('\\', '/'), Raw = bytes.Length, Brotli = Brotli(bytes) };
+            })
+            .OrderByDescending(f => f.Brotli)
+            .ToList();
+
+    /// <summary>Brotli quality 11, window 22: the setting of tools/size-report (Node's default window).</summary>
+    public static long Brotli(byte[] bytes)
+    {
+        using var encoder = new BrotliEncoder(11, 22);
+        var output = new byte[BrotliEncoder.GetMaxCompressedLength(bytes.Length)];
+        encoder.Compress(bytes, output, out _, out var written, isFinalBlock: true);
+        return written;
+    }
+
+    private static Process StartServer(string output)
+    {
+        var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false, WorkingDirectory = output };
+        info.ArgumentList.Add(Path.Combine(output, "WeatherRef.Server.dll"));
+        info.ArgumentList.Add("--urls");
+        info.ArgumentList.Add("http://127.0.0.1:0");
+        info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        return Process.Start(info)!;
+    }
+
+    private static async Task<string> ListeningAsync(Process server)
+    {
+        while (await server.StandardOutput.ReadLineAsync() is { } line)
+        {
+            var at = line.IndexOf("Now listening on: ", StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                // Keep draining the log so the server never blocks on a full pipe.
+                _ = server.StandardOutput.ReadToEndAsync();
+                return line[(at + "Now listening on: ".Length)..].Trim().TrimEnd('/') + "/";
+            }
+        }
+
+        throw new InvalidOperationException("The Weather server exited without listening.");
+    }
+
+    private static async Task Exec(string file, string[] arguments, string directory, Dictionary<string, string>? environment = null)
+    {
+        Console.Error.WriteLine("> " + file + " " + string.Join(' ', arguments));
+        var info = new ProcessStartInfo(file) { UseShellExecute = false, WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        foreach (var (key, value) in environment ?? [])
+        {
+            info.Environment[key] = value;
+        }
+
+        Directory.CreateDirectory(directory);
+        using var process = Process.Start(info)!;
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0)
+        {
+            Console.Error.WriteLine(await stdout);
+            Console.Error.WriteLine(await stderr);
+            throw new InvalidOperationException($"'{file} {string.Join(' ', arguments)}' failed ({process.ExitCode}).");
+        }
+    }
+
+    private static string FindRepo()
+    {
+        for (var dir = new DirectoryInfo(Environment.CurrentDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "NetWasm.UI.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Run SsrBench weather from inside the NetWasm.UI checkout.");
+    }
+
+    [GeneratedRegex("<script type=\"application/json\" id=\"nwui-state\">(.*?)</script>", RegexOptions.Singleline)]
+    private static partial Regex StatePattern();
+
+    private static string Markdown(WeatherReport report)
+    {
+        static string Range(IEnumerable<double?> values, string format)
+        {
+            var v = values.Where(x => x is not null).Select(x => x!.Value).Order().ToList();
+            if (v.Count == 0)
+            {
+                return "–";
+            }
+
+            var median = v.Count % 2 == 1 ? v[v.Count / 2] : (v[v.Count / 2 - 1] + v[v.Count / 2]) / 2;
+            var text = median.ToString(format, CultureInfo.InvariantCulture);
+            return v[0] == v[^1] ? text : text + " (" + v[0].ToString(format, CultureInfo.InvariantCulture) + "–" + v[^1].ToString(format, CultureInfo.InvariantCulture) + ")";
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine(CultureInfo.InvariantCulture,
+            $"Revision `{report.Revision}`{(report.Dirty ? " (with uncommitted changes)" : "")}, {report.Date}, {report.Browser}, {report.Loads.Count} loads of {report.Url} with an empty cache (median, range).");
+        sb.AppendLine();
+        sb.AppendLine("| Client file | Raw | Brotli 11 |");
+        sb.AppendLine("|---|---:|---:|");
+        foreach (var f in report.ClientFiles)
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {f.Path} | {f.Raw} | {f.Brotli} |");
+        }
+
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| **.wasm** | {report.ClientWasmRaw} | {report.ClientWasmBrotli} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| **.wasm + .mjs + .js** | {report.ClientCodeRaw} | {report.ClientCodeBrotli} |");
+        sb.AppendLine();
+        var first = report.Loads[0];
+        sb.AppendLine("| Request (first measured load) | Status | Encoding | Raw | Brotli 11 | Transferred |");
+        sb.AppendLine("|---|---:|---|---:|---:|---:|");
+        foreach (var r in first.Requests.Concat(first.InteractionRequests))
+        {
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {r.Path} | {r.Status} | {(r.Encoding.Length == 0 ? "–" : r.Encoding)} | {r.Raw} | {r.Brotli} | {r.Transferred} |");
+        }
+
+        sb.AppendLine();
+        var l = report.Loads;
+        sb.AppendLine("| Per load | Value |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Requests until the first interaction | {Range(l.Select(x => (double?)x.Requests.Count), "0")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| HTML raw / Brotli bytes | {Range(l.Select(x => (double?)x.HtmlRaw), "0")} / {Range(l.Select(x => (double?)x.HtmlBrotli), "0")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Transfer state bytes (inside the HTML) | {Range(l.Select(x => (double?)x.StateRaw), "0")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture,
+            $"| Total raw / Brotli / transferred bytes | {Range(l.Select(x => (double?)x.TotalRaw), "0")} / {Range(l.Select(x => (double?)x.TotalBrotli), "0")} / {Range(l.Select(x => (double?)x.TotalTransferred), "0")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| API fetches before the first interaction | {Range(l.Select(x => (double?)x.ApiFetchesBeforeInteraction), "0")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| TTFB ms | {Range(l.Select(x => x.TtfbMs), "0.#")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| First contentful paint ms | {Range(l.Select(x => x.FirstContentfulPaintMs), "0.#")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| DOMContentLoaded / load ms | {Range(l.Select(x => x.DomContentLoadedMs), "0.#")} / {Range(l.Select(x => x.LoadMs), "0.#")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Hydrated (app.start returned) ms | {Range(l.Select(x => x.HydratedMs), "0.#")} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| First working Refresh click ms | {Range(l.Select(x => x.FirstInteractionMs), "0.#")} |");
+        return sb.ToString();
+    }
+}
+
+public sealed class WeatherReport
+{
+    public string Tool { get; set; } = "SsrBench weather";
+    public string Revision { get; set; } = "";
+    public bool Dirty { get; set; }
+    public string Date { get; set; } = "";
+    public EnvironmentInfo Environment { get; set; } = new();
+    public string Browser { get; set; } = "";
+    public string Command { get; set; } = "";
+    public string Url { get; set; } = "";
+    public long ClientWasmRaw { get; set; }
+    public long ClientWasmBrotli { get; set; }
+    public long ClientCodeRaw { get; set; }
+    public long ClientCodeBrotli { get; set; }
+    public List<WeatherFile> ClientFiles { get; set; } = [];
+    public List<WeatherLoad> Loads { get; set; } = [];
+}
+
+public sealed class WeatherFile
+{
+    public string Path { get; set; } = "";
+    public long Raw { get; set; }
+    public long Brotli { get; set; }
+}
+
+public sealed class WeatherLoad
+{
+    public double? TtfbMs { get; set; }
+    public double? DomContentLoadedMs { get; set; }
+    public double? LoadMs { get; set; }
+    public double? FirstContentfulPaintMs { get; set; }
+    public double? HydratedMs { get; set; }
+    public double? FirstInteractionMs { get; set; }
+    public int Clicks { get; set; }
+    public int ApiFetchesBeforeInteraction { get; set; }
+    public int Rows { get; set; }
+    public bool Hydrated { get; set; }
+    public long HtmlRaw { get; set; }
+    public long HtmlBrotli { get; set; }
+    public long StateRaw { get; set; }
+    public long TotalRaw { get; set; }
+    public long TotalBrotli { get; set; }
+    public long TotalTransferred { get; set; }
+    public List<WeatherRequest> Requests { get; set; } = [];
+    public List<WeatherRequest> InteractionRequests { get; set; } = [];
+}
+
+public sealed class WeatherRequest
+{
+    public string Path { get; set; } = "";
+    public int Status { get; set; }
+    public string Encoding { get; set; } = "";
+    public long Raw { get; set; }
+    public long Brotli { get; set; }
+    public long Transferred { get; set; }
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(WeatherReport))]
+internal sealed partial class WeatherJson : JsonSerializerContext;
