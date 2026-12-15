@@ -243,7 +243,9 @@ and content policy stays in the package.
 - Nodes are serialized, never pasted as a string, so every element and comment is closed.
 - `<script>` is dropped (inserted at runtime it would never run, in a page it would), and `<plaintext>` is unwrapped.
 - A tag or attribute name that isn't valid drops the element with its content, or the attribute.
-- A comment that could end early, or that looks like the prerender markers, is dropped.
+- A comment that could end early, or that looks like the prerender or hydration markers, is dropped,
+  and so are `data-nwui-*` attributes and `id="nwui-state"`: hydration reads them, the last as the
+  transfer state.
 - Raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`) keep text only,
   as written, and are dropped if the text contains their end tag; inside `svg` and `math` all text is escaped.
 

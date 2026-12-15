@@ -47,6 +47,9 @@ public class PrerenderContributionTests
                   { type: "element", tag: "style", children: [{ type: "text", data: "a{} </style><b>" }] },
                   { type: "element", tag: "style", children: [{ type: "text", data: "a { color: red }" }] },
                   { type: "element", tag: "p", attrs: [["on click", "x"], ["title", "a\" b=\"c"]], children: [{ type: "text", data: "<&>" }] },
+                  { type: "comment", data: "nw" },
+                  { type: "comment", data: "/nwui:hydrate" },
+                  { type: "element", tag: "span", attrs: [["id", "nwui-state"], ["data-nwui-hydrate", ""], ["class", "k"]], children: [] },
                 ]),
               };
             },
@@ -93,6 +96,12 @@ public class PrerenderContributionTests
             Assert.DoesNotContain("a{} </style>", page);
             Assert.DoesNotContain("on click", page);
             Assert.Contains("<p title=\"a&quot; b=&quot;c\">&lt;&amp;&gt;</p>", page);
+            // Hydration's own markers stay the app's: its text boundary, the hydrate block and the transfer state.
+            Assert.DoesNotContain("<!--nw-->", page);
+            Assert.DoesNotContain("nwui:hydrate", page);
+            Assert.DoesNotContain("data-nwui-", page);
+            Assert.DoesNotContain("nwui-state", page);
+            Assert.Contains("<span class=\"k\"></span>", page);
         }
         finally
         {

@@ -618,7 +618,8 @@ function parseHtml(html, root) {
 //   - nodes are serialized, never pasted as a string, so every element and comment is closed;
 //   - <script> is dropped (inserted at runtime it would never run; in a page it would), <plaintext> unwrapped;
 //   - names that aren't valid tag or attribute names drop the element (with its content) or the attribute;
-//   - a comment that could end early or that looks like the prerender markers is dropped;
+//   - a comment that could end early or that looks like the prerender or hydration markers is dropped, and so are
+//     data-nwui-* attributes and id="nwui-state": hydration reads them (the latter as the transfer state);
 //   - raw text elements (style, xmp, iframe, noembed, noframes, noscript) keep text only, written as it is, and
 //     drop any that contains their end tag; inside svg and math all text is escaped.
 
@@ -626,6 +627,10 @@ const SKIP_CHILDREN = new Set(["style", "xmp", "iframe", "noembed", "noframes", 
 const VERBATIM = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript"]);
 const TAG_NAME = /^[a-zA-Z][\w:-]*$/;
 const ATTR_NAME = /^[^\s"'>/=\u0000-\u001f\u007f]+$/;
+// The page's own markers: the prerender and hydration blocks strip() removes on the next publish, and <!--nw-->, which
+// hydration reads as the boundary between two text nodes.
+const MARKER = /nwui:(?:prerender|hydrate)/;
+const MARKER_COMMENT = /^-?>|<!--|--!?>|<!-?$|nwui:(?:prerender|hydrate)|^nw$/;
 
 function parseOptions(list) {
   const o = Object.create(null);
@@ -693,7 +698,7 @@ function fromPlain(list, parent, foreignAbove) {
       const data = String(p.data ?? "");
       const tag = parent?.type === 1 ? parent.tag : "";
       if (VERBATIM.has(tag) && !foreignAbove) {
-        if (data.toLowerCase().includes("</" + tag) || data.includes("nwui:prerender")) continue;
+        if (data.toLowerCase().includes("</" + tag) || MARKER.test(data)) continue;
         out.push(text(data, true));
       } else {
         // Escaped here and marked raw: serialize() writes text in style as it is, whatever its namespace.
@@ -701,7 +706,7 @@ function fromPlain(list, parent, foreignAbove) {
       }
     } else if (p.type === "comment") {
       const data = String(p.data ?? "");
-      if (/^-?>|<!--|--!?>|<!-?$|nwui:prerender/.test(data)) continue;
+      if (MARKER_COMMENT.test(data)) continue;
       out.push(comment(data));
     } else if (p.type === "element") {
       const tag = String(p.tag ?? "");
@@ -711,8 +716,9 @@ function fromPlain(list, parent, foreignAbove) {
       const el = element(lower);
       for (const a of Array.isArray(p.attrs) ? p.attrs : []) {
         const name = String(a?.[0] ?? "").toLowerCase();
-        if (!ATTR_NAME.test(name) || name === "data-nwui-prerender") continue;
-        el.attrs.set(name, { value: String(a[1] ?? ""), raw: !!p.source });
+        const value = String(a[1] ?? "");
+        if (!ATTR_NAME.test(name) || name.startsWith("data-nwui-") || (name === "id" && value === "nwui-state")) continue;
+        el.attrs.set(name, { value, raw: !!p.source });
       }
       let kids = VOID.has(lower) ? [] : Array.isArray(p.children) ? p.children : [];
       if (SKIP_CHILDREN.has(lower) && !foreign) kids = kids.filter(k => k?.type === "text");
