@@ -238,6 +238,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Server Functions: a generated operation passes the JSON context's typed property
+  (`ApiJson.Default.WeatherForecastArray`) to `ServerOperation<TResult>` instead of the context, and
+  `Result` no longer looks the type up with `GetTypeInfo(Type)` (#207). The client `.wasm` is about
+  1.3 KB smaller raw (up to 0.8 KB Brotli) in the Server Functions and fullstack Weather apps. The
+  metadata is now read when the contract's operations class is first used, not on each operation's
+  first call. The `ServerOperation<TResult>` constructor (called by generated code) takes a
+  `JsonTypeInfo<TResult>` instead of a `JsonSerializerContext`.
+
 - `MapNetWasmUI` keeps up to `NetWasmUIOptions.PermitLimit` cleared render states for reuse
   (was 8, capped at 256), so every admitted concurrent render reuses one instead of allocating it
   (#209). In `SsrBench` at 64 concurrent requests, allocations per render drop by 0.9 to 2.4 % to
