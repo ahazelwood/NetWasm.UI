@@ -20,6 +20,9 @@ public static partial class ServiceExports
 {
     public static async partial Task<HttpResponseMessage> Handle(HttpRequestMessage request)
     {
+        // Dispose the request, even without a body: an unconsumed request body keeps the wasi:http task running, so
+        // wasmtime serve never frees the instance and stops serving after about 250 requests.
+        using var _ = request;
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/quotes")
         {

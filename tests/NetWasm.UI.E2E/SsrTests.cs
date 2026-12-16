@@ -127,6 +127,47 @@ public abstract class SsrTests : PageTest
     }
 
     [Fact]
+    public async Task Edits_focus_and_selection_made_before_the_app_starts_survive_hydration()
+    {
+        // Holds the client's .wasm until the user has worked in the server's form, so the edits precede hydration.
+        var release = new TaskCompletionSource();
+        await Page.RouteAsync("**/*.wasm", async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        await Page.AddInitScriptAsync("""
+            document.addEventListener("readystatechange", () => {
+                if (document.readyState === "interactive") window.__name = document.querySelector("#name");
+            });
+            """);
+        await Page.GotoAsync("/form", new() { WaitUntil = WaitUntilState.Commit });
+        await Page.Locator("#name").WaitForAsync();
+        Assert.False(await Page.EvaluateAsync<bool>("() => document.documentElement.dataset.ready === 'true'"));
+
+        await Page.UncheckAsync("#subscribe");
+        await Page.SelectOptionAsync("#size", "Medium");
+        await Page.FillAsync("#name", "Ada Lovelace");
+        await Page.EvaluateAsync("() => document.querySelector('#name').setSelectionRange(4, 12)");
+        release.SetResult();
+        await Page.Locator("html[data-ready=true]").WaitForAsync();
+
+        // The server's input is the app's: it kept the edit, the focus and the selection, and the model has the edits.
+        Assert.True(await Page.EvaluateAsync<bool>("() => document.querySelector('#name') === window.__name"));
+        await Expect(Page.Locator("#name")).ToHaveValueAsync("Ada Lovelace");
+        await Expect(Page.Locator("#name")).ToBeFocusedAsync();
+        Assert.Equal(new[] { 4, 12 }, await Page.EvaluateAsync<int[]>("() => { const n = document.querySelector('#name'); return [n.selectionStart, n.selectionEnd]; }"));
+        await Expect(Page.Locator("#subscribe")).Not.ToBeCheckedAsync();
+        await Expect(Page.Locator("#size")).ToHaveValueAsync("Medium");
+        await Expect(Page.Locator("#echo")).ToHaveTextAsync("Ada Lovelace|False|Medium|cheese,olives|first line/second line");
+
+        // Typing goes on from the selection, into the bound model.
+        await Page.Keyboard.TypeAsync("Byron");
+        await Expect(Page.Locator("#name")).ToHaveValueAsync("Ada Byron");
+        await Expect(Page.Locator("#echo")).ToHaveTextAsync("Ada Byron|False|Medium|cheese,olives|first line/second line");
+    }
+
+    [Fact]
     public async Task Client_side_navigation_loads_data_from_the_api()
     {
         await OpenSsrAsync("/");
@@ -180,4 +221,18 @@ public sealed class AspNetCoreSsrTests(SsrServerFixture app) : SsrTests(app);
 
 /// <summary>Server rendering in a NetWasm wasi:http component under wasmtime.</summary>
 [Collection(WasiSsrCollection.Name)]
-public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app);
+public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app)
+{
+    [Fact]
+    public async Task Keeps_serving_after_more_requests_than_wasmtime_has_instances()
+    {
+        // wasmtime serve allows 1000 core instances (about 250 of these components) at once. A handler whose
+        // instances never finish, e.g. one that leaves the request undisposed, fails from about request 250 on.
+        using var http = new HttpClient();
+        for (var i = 0; i < 400; i++)
+        {
+            using var response = await http.GetAsync(App.BaseUrl + "/api/quotes");
+            Assert.True(response.IsSuccessStatusCode, $"request {i}: {(int)response.StatusCode}");
+        }
+    }
+}

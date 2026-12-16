@@ -27,6 +27,33 @@ See [Compatibility and versioning](docs/compatibility.md).
   Counter (Oz, Brotli): `Counter.wasm` −6 B (+264 B raw), `netwasm.page.mjs` +232 B (+547 B raw),
   for reading and checking the key list in `dom.mjs`.
 
+- `dotnet new netwasm-ui-hosted --fullstack [--ssr]` (preview, #199, completes #191): the hosted
+  Weather app built on the Fullstack Preview parts. See [Start from the template](docs/ssr.md#start-from-the-template)
+  and [design 0001](designs/0001-fullstack-architecture.md).
+  - Shared holds the page (with `--ssr`), DTO, `[ServerContract]` interface and JSON context;
+    Server holds a cancellable `WeatherStore` (reads a packaged `weather.json` once and caches it,
+    returning fresh copies per call) registered with
+    `AddServerService` and `MapServerFunctions`; Client starts with `NetWasmApp.CreateBuilder()`,
+    `AddServerClient<IWeatherApi>()` and `AddQueries()`. The page reads `Api.GetForecastQuery()`.
+    The client proxy, hand-mapped endpoint and keyed serialization of `--ssr` are gone (the client
+    `WeatherApi.cs` and 16 lines of the shared one).
+  - `--fullstack` alone renders in the browser: the page lives in Client, the server serves
+    `index.html` with `MapNetWasmUI()`, and the query calls the API. `--fullstack --ssr` renders on
+    the server (`AddNetWasmUI`, `MapNetWasmUI<AppRoot>()`) and hydrates. `--fullstack --server netwasm`
+    is rejected with a message and creates nothing. Other template choices are unchanged.
+  - The client `.wasm` is 39,079 bytes smaller raw (6,653 Brotli) than the `--ssr` Weather app, with
+    the same 24 requests until the first click. A render makes no loopback request and hydration
+    makes no API request.
+  - `SsrBench weather --variant fullstack --checks 1` publishes the generated app from a local feed
+    and checks it in Chromium at `/` and under a path base: the forecast without JS, the same
+    root, rows and button after a delayed Wasm start, request counts for SSR, hydration, Refresh,
+    a client visit and history, partial render, queue fallback and concurrent users. CI runs it on
+    the packed packages. `--throughput 1` adds requests per second and server allocations per
+    request at 1, 8 and 64 concurrent requests. See [Fullstack template](docs/benchmarks.md#fullstack-template).
+  - `tests/PackageConsumers/CartApp`: a cart and product app compiled against the packages in CI.
+    It checks that a client singleton is shared by mounted roots and pages, that the server
+    creates one scoped cart per request, and that `BrowserApp.Start` startup still builds.
+
 - Shared queries (preview, #198, part of #191): reads that several components share, loaded once
   per server render and transferred to hydration. See [Shared queries](docs/data.md) and
   [design 0005](designs/0005-queries-and-hydration.md).
@@ -230,8 +257,37 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Server Functions: a generated operation passes the JSON context's typed property
+  (`ApiJson.Default.WeatherForecastArray`) to `ServerOperation<TResult>` instead of the context, and
+  `Result` no longer looks the type up with `GetTypeInfo(Type)` (#207). The client `.wasm` is about
+  1.3 KB smaller raw (up to 0.8 KB Brotli) in the Server Functions and fullstack Weather apps. The
+  metadata is now read when the contract's operations class is first used, not on each operation's
+  first call. The `ServerOperation<TResult>` constructor (called by generated code) takes a
+  `JsonTypeInfo<TResult>` instead of a `JsonSerializerContext`.
+
+- `MapNetWasmUI` keeps up to `NetWasmUIOptions.PermitLimit` cleared render states for reuse
+  (was 8, capped at 256), so every admitted concurrent render reuses one instead of allocating it
+  (#209). In `SsrBench` at 64 concurrent requests, allocations per render drop by 0.9 to 2.4 % to
+  about the 1-request level (1.8 KB on the I/O page, 47 KB on the 1000-row list), and the list page
+  has fewer gen 1 (−9 %) and gen 2 (−29 %) collections. An idle server keeps the states its busiest
+  moment used: 0.2 MB more for small pages, 3.9 MB more after 64 concurrent 1000-row lists. Taking and
+  giving back a state starts at a slot picked from the current processor instead of the first slot,
+  so concurrent renders do not contend for the same cache lines: 3–4× faster under contention in the
+  new `SsrBench pool` (about 1 µs a pair at 64 threads, against 4 µs), about 15 ns slower alone. Direct
+  `RenderAsync`, the NetWasm server and the browser are unchanged.
+
 - Pages that `MapNetWasmUI` renders are sent with `Cache-Control: private, no-cache` (was
   `no-cache`): they can carry per-user query results, so shared caches must not store them (#198).
+
+- `MapNetWasmUI` no longer reads the client's `index.html` (or `shell.html`) from disk on every
+  request (#214). It reads the page once, keeps it as UTF-8 parts split at `<base href>`, the mount
+  element and `</body>`, and writes them and the render straight to the response (a rendered
+  page chunked, without a pass to count its bytes; the shell with a `Content-Length`). With
+  `ClientDevServer` running, each rebuild replaces the cached page, so edits to `index.html`
+  still show up on reload. In SsrBench the `sync` page renders 5 to 17 times as many pages per
+  second (177,470/s instead of 10,542 at 64 concurrent requests) and allocates 11.3 KB instead of
+  59.2; the other pages allocate 74 % to 79 % less (`list` 11 % to 14 % less) and use 26 % to 78 %
+  less CPU per page.
 
 - **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
   that (a static cache filled during a render, a non-thread-safe singleton a component uses) must
@@ -261,6 +317,33 @@ See [Compatibility and versioning](docs/compatibility.md).
   query reads `Router.Query` instead (#109).
 
 ### Fixed
+
+- NetWasm servers under `wasmtime serve` no longer stop serving after about 250 requests (#212,
+  part of #191). The wasi:http handlers of samples/Ssr/Ssr.Wasi and of `netwasm-ui-hosted
+  --server netwasm` now dispose the request. An undisposed request kept its wasi:http task running
+  after the response, so wasmtime neither reused nor freed the instance, and from about request 250
+  on (1000 core instances) every request failed with a 500. Instances are now reused for later
+  requests. Ssr.Wasi serves 1,444 pages/s at 1 connection and 37,202 at 64 (`/api/quotes`: 3,043
+  and 53,270), all successful. Before, even with `--post-return-timeout 200ms` as a workaround, it
+  served 524 and 1,083 with errors at 8 or more connections. The Wasm grows by 651 bytes raw (206
+  Brotli). Dispose the request in your own `Handle` too; see
+  [NetWasm servers under wasmtime serve](docs/ssr.md#netwasm-servers-under-wasmtime-serve).
+  `tests/NetWasm.UI.WasiRender` and its E2E tests check that renders overlapping in one instance,
+  late loads of a timed-out render, and requests on a reused instance each keep their own state.
+- Server rendering: an exception from cleanup after a render (an `OnCleanup` callback, or the
+  `Dispose` of a scoped service) is now reported instead of swallowed. `MapNetWasmUI` logs it
+  (category `NetWasm.UI.ServerRendering`) after the response and counts it in the new
+  `nwui.ssr.cleanup.errors` counter; the page is sent as rendered, and the render permit and pooled
+  state are still released. `ServerRenderer.RenderAsync` writes it to stderr. When the render
+  itself fails, its error is still the one thrown (#210).
+- `MapNetWasmUI` under a path base (`app.UsePathBase("/weather-app")`): a page whose shell has
+  `<base href="/">` is sent with `<base href="/weather-app/">`, so its scripts, the router and
+  `AddServerClient` requests use the base. Before, the browser loaded them from the site root (#199).
+- Hydration: text typed, boxes checked and options selected in server-rendered or prerendered
+  controls before the app started now reach their bindings and handlers. The kept edits are sent as
+  `input` (and `change`) events once the app has mounted; a field that still has focus gets its
+  `change` when it loses focus. Before, the page showed the edit while the bound signal kept the
+  server value (#199).
 
 - Templates: with `NetWasmUIModelBinding` off, a signal, form field or model bound to a
   `Model<T>` property of a generic component tag whose type arguments are inferred from it

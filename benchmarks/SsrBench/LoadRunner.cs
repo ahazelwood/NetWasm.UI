@@ -92,7 +92,7 @@ internal static class LoadRunner
 
         await Task.WhenAll(workers);
         var (start, stop) = await snapshots;
-        return samples.ToMetrics(settings.DurationSeconds, start, stop);
+        return samples.ToMetrics(settings.DurationSeconds, start, stop, await ProcessSnapshot.TakeIdleAsync());
     }
 
     public static HttpClient Client(int connections) => new(new SocketsHttpHandler
@@ -143,12 +143,12 @@ internal static class LoadRunner
             Console.Error.WriteLine($"server: {stop.Aborts - start.Aborts} aborts, {stop.Errors - start.Errors} errors in the window");
         }
 
-        return samples.ToMetrics(settings.DurationSeconds, start, stop);
+        return samples.ToMetrics(settings.DurationSeconds, start, stop, await StatsAsync(client, server, "_bench/idle"));
     }
 
-    public static async Task<ProcessSnapshot> StatsAsync(HttpClient client, Uri server)
+    public static async Task<ProcessSnapshot> StatsAsync(HttpClient client, Uri server, string path = "_bench/stats")
     {
-        var json = await client.GetStringAsync(server + "_bench/stats");
+        var json = await client.GetStringAsync(server + path);
         return JsonSerializer.Deserialize(json, BenchJson.Default.ProcessSnapshot)!;
     }
 

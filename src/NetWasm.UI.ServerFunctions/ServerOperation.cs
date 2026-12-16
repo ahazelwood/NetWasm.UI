@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace NetWasm.UI.ServerFunctions;
@@ -55,14 +54,11 @@ public abstract class ServerOperation
 /// <typeparam name="TResult">The result type, declared in the contract's JSON context.</typeparam>
 public sealed class ServerOperation<TResult> : ServerOperation
 {
-    private readonly JsonSerializerContext json;
-    private JsonTypeInfo<TResult>? result;
-
     /// <summary>Called by generated code.</summary>
-    public ServerOperation(string id, string route, bool transfer, string signature, ServerParameter[] parameters, JsonSerializerContext json, bool resultNullable)
+    public ServerOperation(string id, string route, bool transfer, string signature, ServerParameter[] parameters, JsonTypeInfo<TResult> result, bool resultNullable)
         : base(id, route, transfer, signature, parameters)
     {
-        this.json = json ?? throw new ArgumentNullException(nameof(json));
+        Result = result ?? throw new ArgumentNullException(nameof(result));
         ResultNullable = resultNullable;
     }
 
@@ -73,8 +69,7 @@ public sealed class ServerOperation<TResult> : ServerOperation
     public bool ResultNullable { get; }
 
     /// <summary>The result's source-generated JSON metadata, from the contract's JSON context: the codec of HTTP responses and transfer state.</summary>
-    public JsonTypeInfo<TResult> Result => result ??= json.GetTypeInfo(typeof(TResult)) as JsonTypeInfo<TResult>
-        ?? throw new InvalidOperationException($"The JSON context {json.GetType().Name} does not declare {typeof(TResult).Name}: add [JsonSerializable(typeof({typeof(TResult).Name}))].");
+    public JsonTypeInfo<TResult> Result { get; }
 
     /// <summary>Serializes a result to JSON with <see cref="Result"/>, for example for <c>Resource.Create</c>'s transfer state.</summary>
     public string Serialize(TResult value) => JsonSerializer.Serialize(value, Result);
