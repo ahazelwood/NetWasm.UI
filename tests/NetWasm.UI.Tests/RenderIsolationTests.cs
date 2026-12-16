@@ -236,6 +236,23 @@ public class RenderIsolationTests
         Assert.NotSame(token, state.Token);
     }
 
+    [Fact]
+    public void The_pool_grows_to_the_concurrent_renders_asked_for_up_to_its_cap_and_never_shrinks()
+    {
+        // The pool is process-wide (other tests' admissions grow it too), so only lower bounds hold.
+        Assert.True(RenderState.PoolCapacity >= RenderState.DefaultPoolSize);
+
+        ServerRenderer.ReserveConcurrentRenders(48);
+        Assert.True(RenderState.PoolCapacity >= 48);
+
+        var grown = RenderState.PoolCapacity;
+        ServerRenderer.ReserveConcurrentRenders(1);
+        Assert.Equal(grown, RenderState.PoolCapacity);
+
+        ServerRenderer.ReserveConcurrentRenders(int.MaxValue);
+        Assert.Equal(RenderState.MaxPoolSize, RenderState.PoolCapacity);
+    }
+
     // The fields of a state (and of its subsystems' State objects) that differ from a new state's: an array or table
     // with anything in it, a writer with ops, or another value. The generations advance on purpose.
     private static List<string> Differences(object actual, object fresh, string path = "")
