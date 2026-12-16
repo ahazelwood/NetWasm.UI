@@ -196,6 +196,14 @@ The difference is the shared transport: status and error mapping, the contract c
 error reader. It does not grow much per operation; each one adds its generated proxy method. The
 first interaction, hydration and requests are unchanged: the page makes no API request until Refresh.
 
+Each operation reads its result's metadata from the context's typed property
+(`ApiJson.Default.WeatherForecastArray`), not with `GetTypeInfo(Type)`. That saves about 1.3 KB raw
+in the client, but System.Text.Json's generated context still keeps the metadata of every type it
+declares: a second contract the client never registers, with five more `[JsonSerializable]` types in
+the same `ApiJson`, adds 482 KB raw (42 KB Brotli). With its own JSON context, the same contract adds
+nothing to the client. Declare only the types a contract returns in its context, and give a contract
+the client doesn't call its own context.
+
 ## Limitations (preview)
 
 - Reads only: no `POST`, request bodies, complex arguments, streaming or retries.
