@@ -130,7 +130,8 @@ internal sealed class RenderState
     internal static RenderState Rent()
     {
         var slots = Volatile.Read(ref pool);
-        for (var i = 0; i < slots.Length; i++)
+        var i = ScanStart(slots.Length);
+        for (var n = 0; n < slots.Length; n++, i = i + 1 == slots.Length ? 0 : i + 1)
         {
             if (Volatile.Read(ref slots[i]) is not null && Interlocked.Exchange(ref slots[i], null) is { } state)
             {
@@ -140,6 +141,11 @@ internal sealed class RenderState
 
         return new RenderState();
     }
+
+    // Where Rent and Return start scanning: a slot picked from the current processor, eight slots (a cache line of
+    // references) apart, so concurrent renders on different cores neither fight over the first slots nor walk the same
+    // lines (docs/benchmarks.md, "SsrBench pool"). The scan wraps around, so every slot is still tried.
+    private static int ScanStart(int length) => Thread.GetCurrentProcessorId() * 8 % length;
 
     /// <summary>
     /// Lets the pool keep at least <paramref name="capacity"/> states (at most <see cref="MaxPoolSize"/>), so that many
@@ -188,7 +194,8 @@ internal sealed class RenderState
 
         state.Clear();
         var slots = Volatile.Read(ref pool);
-        for (var i = 0; i < slots.Length; i++)
+        var i = ScanStart(slots.Length);
+        for (var n = 0; n < slots.Length; n++, i = i + 1 == slots.Length ? 0 : i + 1)
         {
             if (Volatile.Read(ref slots[i]) is null && Interlocked.CompareExchange(ref slots[i], state, null) is null)
             {

@@ -323,6 +323,7 @@ $bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
 & $bench weather --loads 5 --out weather.json    # the hosted --ssr Weather reference
 & $bench weather --variant fullstack --checks 1  # the --fullstack --ssr template's end-to-end checks (CI)
 & $bench weather --variant fullstack --throughput 1 --out fullstack.json   # and its req/s, allocations
+& $bench pool --repeats 5                        # the render-state pool's Rent + Return alone (#209)
 ```
 
 `run` options: `--modes direct,http`, `--workloads sync,list,io,nested,mixed`,
@@ -352,6 +353,10 @@ Per cell it reports:
 
 The **noise threshold** of a baseline is the largest spread of full/s over all its cells. Results
 are stored as JSON (every run of every cell, the environment and the settings).
+
+`pool` options: `--items renderstate,object`, `--designs` (from
+`linear8,linear64,linear256,hint64,queue64,stack64,current`; `current` is the shipped
+`RenderState.Rent` and `Return`), `--repeats`, `--warmup` (s), `--duration` (s).
 
 ### Timing results
 
@@ -448,6 +453,27 @@ At 64 concurrent requests a render now allocates what it does at 1 (`io` 71.7, `
 states were already enough. An idle server keeps the states its busiest moment used, with the
 buffers they grew: 3.9 MB after 64 concurrent 1000-row lists, under 1 % of that cell's peak working
 set (about 500 MB).
+
+The pool itself, on its own (`SsrBench pool`, the real `RenderState` items, CPU ns per Rent + Return
+pair, median of 5 × 2 s, 20 logical cores; every pair allocates the 24 B `RenderToken` a render
+gets, and pool 8 at 64 also its misses). Each thread rents and returns back to back, so this is the
+worst case of contention; a real render does one pair in 0.26 ms (`sync`) to 8.7 ms (`list`) of CPU.
+*x64 parked* runs 8 threads with 56 states held outside a 64-slot pool, so it is nearly drained.
+
+| Design | ×1 | ×8 | ×64 | ×64 parked |
+|---|---:|---:|---:|---:|
+| Linear scan from slot 0, 8 slots (before #209) | 48 | 1,586 | 6,462 (287 B) | 1,423 |
+| Linear scan from slot 0, 64 slots | 48 | 1,087 | 4,068 | 1,129 |
+| Linear scan from slot 0, 256 slots | 44 | 1,158 | 4,033 | 1,139 |
+| `ConcurrentQueue` + count guard, 64 | 56 | 2,671 | 11,437 | 2,630 |
+| Array stack under a lock, 64 | 59 | 1,283 | 2,050 | 1,352 |
+| Scan from a processor-picked slot, 64 (a copy) | 60 | 416 | 1,185 | 384 |
+| Scan from a processor-picked slot: `RenderState`, 64 | 61 | 126 | 966 | 303 |
+
+Scanning from slot 0, every thread contends for the first slots' cache lines: about 4 µs a pair at
+64, 1.5 % of a `sync` render. `RenderState` starts each scan at a slot picked from the current
+processor, eight slots (one cache line of references) apart, and wraps around: 3–4× less under
+contention (under 0.4 % of a `sync` render at 64), about 15 ns more at 1.
 
 ### Client size
 

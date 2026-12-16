@@ -243,7 +243,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   (#209). In `SsrBench` at 64 concurrent requests, allocations per render drop by 0.9 to 2.4 % to
   about the 1-request level (1.8 KB on the I/O page, 47 KB on the 1000-row list), and the list page
   has fewer gen 1 (−9 %) and gen 2 (−29 %) collections. An idle server keeps the states its busiest
-  moment used: 0.2 MB more for small pages, 3.9 MB more after 64 concurrent 1000-row lists. Direct
+  moment used: 0.2 MB more for small pages, 3.9 MB more after 64 concurrent 1000-row lists. Taking and
+  giving back a state starts at a slot picked from the current processor instead of the first slot,
+  so concurrent renders do not contend for the same cache lines: 3–4× faster under contention in the
+  new `SsrBench pool` (about 1 µs a pair at 64 threads, against 4 µs), about 15 ns slower alone. Direct
   `RenderAsync`, the NetWasm server and the browser are unchanged.
 
 - Pages that `MapNetWasmUI` renders are sent with `Cache-Control: private, no-cache` (was
