@@ -98,7 +98,6 @@ internal sealed class RenderState
     internal Action<Scope?>? Reran;
     internal int NextId;
     internal Router? Router;
-    internal Dictionary<string, Route>? RouteNames;
 
     // RenderLocal values (UI environment state of component libraries), created on first use.
     private Dictionary<object, object>? locals;
@@ -228,7 +227,6 @@ internal sealed class RenderState
         Reran = null;
         NextId = 0;
         Router = null;
-        RouteNames = null;
         locals = null;
     }
 

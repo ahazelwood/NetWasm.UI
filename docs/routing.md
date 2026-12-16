@@ -93,17 +93,19 @@ Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
 - Values are encoded, so `?`, `#`, `/` and `%` stay inside their segment; a catch-all (`{*path}`)
   keeps its slashes. A missing value, a value for a parameter the route doesn't have, an empty
   value, a `.` or `..` segment (browsers resolve those, even encoded), or an unknown name throws.
-- A nested route's path includes its parents' patterns (`PathFor("billing")` gives `/settings/billing`)
-  when it is declared with `children:`. A route in a layout's own `Routes(...)` learns its parent
-  only when that layout is first shown; until then debug builds warn in the console.
-- A route has one parent. Declaring the same `Route` object in the `children:` of two parents with
-  different patterns throws `ArgumentException`, because `PathFor` could give only one of its paths:
-  create a separate `Route` for each place. A parent with the same pattern built again (a page
-  that rebuilds its table around a shared children array) takes the children over. A declared
-  parent wins over one learned from a layout's own `Routes(...)`; among learned ones, the first wins.
+- `PathFor` and `HasRoute` look the name up in the tables of the `Routes` built now and in the
+  `children:` declared under them. A route table can therefore be built once (a `static readonly`
+  array, say) and shared by every server render. A route in a layout's own `Routes(...)` is found
+  once that layout is shown. A link built before any `Routes` (a top bar beside the outermost
+  `Routes`, say) can't use `PathFor` on the first render: put it in the page of a layout route.
+- A nested route's path includes its parents' patterns: `PathFor("billing")` gives
+  `/settings/billing`.
+- A `children:` array can be shared by several parents, and matching works under each. A name
+  inside it then leads to several paths, so `PathFor` for that name throws
+  `InvalidOperationException`; create a separate `Route` for each place if you need its path. Two
+  routes with one name throw the same way, unless they give the same path.
 - `Router.Current!.HasRoute("billing")` is true while the route is in a table that is built, or
-  under a parent that is. Before any `Routes` is built, every named route counts.
-- The latest route created with a name owns it.
+  under a parent that is.
 
 ## Route parameters
 

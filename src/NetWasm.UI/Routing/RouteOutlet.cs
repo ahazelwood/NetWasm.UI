@@ -28,9 +28,6 @@ public abstract class RouteOutlet : Fragment
     /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
     internal static Action? TitleChanged;
 
-    /// <summary>Set by the first route name; lets routes in a layout's own Routes learn their parent.</summary>
-    internal static Action<Route, IReadOnlyList<Route>>? LearnParents;
-
     private Router? router;
     private Scope? owner;
     private IReadOnlySignal<string>? outer;
@@ -154,6 +151,7 @@ public abstract class RouteOutlet : Fragment
         }
 
         Attached();
+        router.NamesChanged();
 
         if (Outer is null)
         {
@@ -184,14 +182,11 @@ public abstract class RouteOutlet : Fragment
     private void Sync()
     {
         var path = outer is null ? router!.Path.Value : outer.Value;
-        var table = GetRoutes();
-        if (LearnParents is not null && Outer?.ShownRoute is { } parentRoute)
-        {
-            // Routes shown under a layout learn their parent, so PathFor can build their full path.
-            LearnParents(parentRoute, table);
-        }
 
-        var route = Match(table, path, out var parameters, out var rest);
+        // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
+        router!.NamesChanged();
+
+        var route = Match(GetRoutes(), path, out var parameters, out var rest);
         shownRest = rest;
 
         if (hasShown && route == ShownRoute && (route is null || parameters.SameAs(ShownParams!)))
@@ -233,6 +228,7 @@ public abstract class RouteOutlet : Fragment
                 Unlink(ref level.Outer.FirstInner, level);
             }
 
+            router.NamesChanged();
             router.LevelChanged?.Invoke();
             TitleChanged?.Invoke();
         }

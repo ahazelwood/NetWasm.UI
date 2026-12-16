@@ -269,28 +269,36 @@ public sealed class Router
     /// Pass the result to <see cref="Navigate(string, bool)"/> or <c>Link</c>.
     /// </summary>
     /// <remarks>
-    /// Routes declared with <c>children:</c> know their parents from the start. A route in a layout's own
-    /// <see cref="Routes"/> learns its parent only when that layout is first shown; until then its pattern is taken as
-    /// a top-level one. Declare nested routes with <c>children:</c> to name them.
+    /// The route is looked up in the tables of the <see cref="Routes"/> built now and in the <c>children:</c> declared
+    /// under them, so a table shared by many renders works in each of them. A route in a layout's own
+    /// <see cref="Routes"/> is found once that layout is shown; declare it with <c>children:</c> to find it before.
     /// </remarks>
-    /// <exception cref="InvalidOperationException">No route has that name.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No route with that name is in a table built now, or the name leads to two different paths.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// A parameter has no value, a value names no parameter, or a value is empty or a <c>.</c> or <c>..</c> segment.
     /// </exception>
     public string PathFor(string name, params (string Name, string Value)[] values)
     {
-        var route = RouteNames.Find(name) ?? throw new InvalidOperationException($"No route is named '{name}'.");
-        var chain = new List<Route>();
-        for (var r = route; r is not null; r = r.Parent)
+        if (!Names().TryGetValue(name, out var found))
         {
-            chain.Add(r);
+            throw new InvalidOperationException(
+                $"No route named '{name}' is in a Routes built now or declared with children: under one. A route in a " +
+                "layout's own Routes(...) is found once that layout is shown; declare it with children: to find it before.");
         }
 
-        if (DevWarnings.Handler is { } warn && !InSomeRoot(chain[chain.Count - 1]))
+        if (found.Other is { } other)
         {
-            warn($"PathFor(\"{name}\"): the route isn't in any outermost Routes, so its parents aren't known yet and its " +
-                "pattern was taken as a top-level one. It's probably in a layout's own Routes(...) that hasn't been shown. " +
-                "Declare it with children: on its parent route so PathFor knows its full path from the start.");
+            throw new InvalidOperationException(
+                $"The route name '{name}' leads to two paths, {found.Describe()} and {other.Describe()}: a route declared " +
+                "under two parents, or two routes with one name. Create a separate Route, with its own name, for each place.");
+        }
+
+        var chain = new List<Route> { found.Route };
+        for (var up = found.Parents; up is not null; up = up.Up)
+        {
+            chain.Add(up.Route);
         }
 
         // Built once, so each parameter of each pattern in the chain is found without scanning the values.
@@ -322,48 +330,148 @@ public sealed class Router
     }
 
     /// <summary>
-    /// True when a route named <paramref name="name"/> exists and is in a table now: an outermost <see cref="Routes"/>,
-    /// or under a parent that is. Before any <see cref="Routes"/> is built, every named route counts. A route in a
-    /// layout's own <see cref="Routes"/> counts only once that layout has been shown; declare it with
-    /// <c>children:</c> instead.
+    /// True when a route named <paramref name="name"/> is in a table built now: in a <see cref="Routes"/>, or
+    /// declared with <c>children:</c> under a route that is. A route in a layout's own <see cref="Routes"/> counts
+    /// once that layout is shown.
     /// </summary>
-    public bool HasRoute(string name)
+    public bool HasRoute(string name) => Names().ContainsKey(name);
+
+    // The named routes of the tables built now, made by the first PathFor or HasRoute after a table changes, so a page
+    // of links walks the tables once. Dropped rather than updated when an outlet is shown, matches or goes, so it never
+    // keeps the routes of a page that is gone. Only PathFor and HasRoute reach the code that fills it.
+    private Dictionary<string, NamedRoute>? names;
+
+    /// <summary>Called by outlets when the tables, or the routes shown in them, may have changed.</summary>
+    internal void NamesChanged() => names = null;
+
+    private Dictionary<string, NamedRoute> Names() => names ??= Tracker.Untracked(() =>
     {
-        var top = RouteNames.Find(name);
-        if (top is null)
-        {
-            return false;
-        }
+        var found = new Dictionary<string, NamedRoute>();
+        AddTables(FirstRoot, null, found);
+        return found;
+    });
 
-        while (top.Parent is not null)
-        {
-            top = top.Parent;
-        }
-
-        return InSomeRoot(top);
-    }
-
-    /// <summary>True when <paramref name="route"/> is in an outermost table, or when none is built yet (nothing to check).</summary>
-    private bool InSomeRoot(Route route)
+    private static void AddTables(RouteOutlet? first, ParentLink? parents, Dictionary<string, NamedRoute> found)
     {
-        var any = false;
-        for (var root = FirstRoot; root is not null; root = root.Next)
+        for (var level = first; level is not null; level = level.Next)
         {
-            if (root.IsLive)
+            if (!level.IsLive)
             {
-                any = true;
-                var table = root.GetRoutes();
+                continue;
+            }
+
+            // Routes() in a route's page shows that route's declared children, which were walked with it.
+            var table = level.GetRoutes();
+            if (level.Outer?.ShownRoute is not { } around || table != around.Children)
+            {
                 for (var i = 0; i < table.Count; i++)
                 {
-                    if (table[i] == route)
-                    {
-                        return true;
-                    }
+                    AddRoute(table[i], parents, found);
                 }
+            }
+
+            // Outlets in the shown page of a prefix route match the rest of its path; in another page, the same path.
+            var inner = level.ShownRoute is { Pattern.IsPrefix: true } shown ? new ParentLink(shown, parents) : parents;
+            AddTables(level.FirstInner, inner, found);
+        }
+    }
+
+    private static void AddRoute(Route route, ParentLink? parents, Dictionary<string, NamedRoute> found)
+    {
+        if (route.Name is { } name)
+        {
+            if (!found.TryGetValue(name, out var known))
+            {
+                found.Add(name, new NamedRoute(route, parents));
+            }
+            else if (known.Other is null && !known.SamePath(route, parents))
+            {
+                // Kept for PathFor to report: matching doesn't need one path per route, so an app that never asks for
+                // this name's path can share the route under two parents.
+                known.Other = new NamedRoute(route, parents);
             }
         }
 
-        return !any;
+        if (route.Children is { } children)
+        {
+            var under = new ParentLink(route, parents);
+            for (var i = 0; i < children.Count; i++)
+            {
+                AddRoute(children[i], under, found);
+            }
+        }
+    }
+
+    /// <summary>A route's parent, and the parents above it, as one walk of the tables met them.</summary>
+    private sealed class ParentLink
+    {
+        public readonly Route Route;
+        public readonly ParentLink? Up;
+
+        public ParentLink(Route route, ParentLink? up)
+        {
+            Route = route;
+            Up = up;
+        }
+    }
+
+    /// <summary>A named route with the parents it was found under, and another place the name leads to, if any.</summary>
+    private sealed class NamedRoute
+    {
+        public readonly Route Route;
+        public readonly ParentLink? Parents;
+        public NamedRoute? Other;
+
+        public NamedRoute(Route route, ParentLink? parents)
+        {
+            Route = route;
+            Parents = parents;
+        }
+
+        /// <summary>
+        /// True when <paramref name="route"/> under <paramref name="parents"/> gives the same path: the same route in
+        /// two tables of one shape, or a route built again with the same patterns.
+        /// </summary>
+        public bool SamePath(Route route, ParentLink? parents)
+        {
+            if (route.Pattern.Pattern != Route.Pattern.Pattern)
+            {
+                return false;
+            }
+
+            var a = Parents;
+            var b = parents;
+            while (a is not null && b is not null)
+            {
+                if (a == b)
+                {
+                    return true;
+                }
+
+                if (a.Route.Pattern.Pattern != b.Route.Pattern.Pattern)
+                {
+                    return false;
+                }
+
+                a = a.Up;
+                b = b.Up;
+            }
+
+            return a is null && b is null;
+        }
+
+        /// <summary>The patterns from the outermost parent down, for an error message: <c>'/a/*' &gt; '/x/*' &gt; '/p'</c>.</summary>
+        public string Describe()
+        {
+            var patterns = new List<string> { "'" + Route.Pattern.Pattern + "'" };
+            for (var up = Parents; up is not null; up = up.Up)
+            {
+                patterns.Add("'" + up.Route.Pattern.Pattern + "'");
+            }
+
+            patterns.Reverse();
+            return string.Join(" > ", patterns);
+        }
     }
 
     /// <summary>The browser URL for an app path: <see cref="BasePath"/> + <paramref name="appPath"/>. Other URLs are returned unchanged.</summary>

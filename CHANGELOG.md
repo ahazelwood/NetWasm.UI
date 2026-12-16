@@ -206,10 +206,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Route names: `Route(pattern, render, name:)` (also on `Html.Route`), `Router.PathFor(name,
   ("id", "42"))` builds the route's app path with its values encoded and its parents' patterns,
   and `Router.HasRoute(name)` tells whether it's in a table now. `PathFor` throws for a value that
-  is empty or a `.` or `..` segment, which browsers would resolve to another path. Debug builds
-  warn in the console when `PathFor` has to guess a route's parents. A route declared in the
-  `children:` of two parents with different patterns throws `ArgumentException`, since its path
-  would be ambiguous. See "Route names" in docs/routing.md (#109).
+  is empty or a `.` or `..` segment, which browsers would resolve to another path. Names are
+  looked up in the tables built now and the `children:` declared under them, so a route table
+  shared by many server renders works in each. `PathFor` throws when a name leads to two paths
+  (a route declared under two parents, or two routes with one name). See "Route names" in
+  docs/routing.md (#109).
 
 - `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
   overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
