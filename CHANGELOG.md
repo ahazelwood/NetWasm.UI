@@ -303,6 +303,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   [NetWasm servers under wasmtime serve](docs/ssr.md#netwasm-servers-under-wasmtime-serve).
   `tests/NetWasm.UI.WasiRender` and its E2E tests check that renders overlapping in one instance,
   late loads of a timed-out render, and requests on a reused instance each keep their own state.
+- Server rendering: an exception from cleanup after a render (an `OnCleanup` callback, or the
+  `Dispose` of a scoped service) is now reported instead of swallowed. `MapNetWasmUI` logs it
+  (category `NetWasm.UI.ServerRendering`) after the response and counts it in the new
+  `nwui.ssr.cleanup.errors` counter; the page is sent as rendered, and the render permit and pooled
+  state are still released. `ServerRenderer.RenderAsync` writes it to stderr. When the render
+  itself fails, its error is still the one thrown (#210).
 - `MapNetWasmUI` under a path base (`app.UsePathBase("/weather-app")`): a page whose shell has
   `<base href="/">` is sent with `<base href="/weather-app/">`, so its scripts, the router and
   `AddServerClient` requests use the base. Before, the browser loaded them from the site root (#199).

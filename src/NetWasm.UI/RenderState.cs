@@ -103,6 +103,9 @@ internal sealed class RenderState
     internal readonly List<App.MountedRoot> Mounted = new();
     internal Exception? PendingError;
     internal Action<Exception>? GlobalErrorHandler;
+
+    // What App.Unmount threw after the render (NwUi.Server reports it once the render is done).
+    internal Exception? CleanupError;
     internal Action<int, Action> Schedule = Timers.Real;
     internal Scope? Mounting;
     internal Action<Scope?>? Reran;
@@ -272,6 +275,7 @@ internal sealed class RenderState
         Mounted.Clear();
         PendingError = null;
         GlobalErrorHandler = null;
+        CleanupError = null;
         Schedule = Timers.Real;
         Mounting = null;
         Reran = null;

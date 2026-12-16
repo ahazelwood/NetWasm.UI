@@ -84,12 +84,13 @@ public static class ServerRenderer
 #if !NETWASM
     /// <summary>
     /// One render with its own <see cref="RenderState"/>, without the gate (tests run two of these interleaved): returns
-    /// its result as soon as it is ready (see <see cref="StartIsolated"/>).
+    /// its result as soon as it is ready (see <see cref="StartIsolated"/>). An error after the result (from its unmount,
+    /// or a callback posted to it) goes to standard error.
     /// </summary>
     internal static Task<ServerRenderResult> RenderIsolatedAsync(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
     {
         var run = StartIsolated(root, options, cancellationToken);
-        _ = run.Completion.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _ = run.Completion.ContinueWith(static t => ErrorHandling.Unobserved(t.Exception!.InnerException!), CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         return run.Result;
     }
 
@@ -98,7 +99,8 @@ public static class ServerRenderer
     /// <see cref="SerialContext"/>, which binds the state while they run. <see cref="SerialRun{T}.Completion"/> completes
     /// once the loads it started have finished too (after a timeout, a cancellation or an error, those that ignore
     /// cancellation run on): then no code of the render can run, and the state goes back for the next render, cleared.
-    /// NwUi.AspNetCore holds the request (its services) and the render's permit until then.
+    /// It faults with what the render's unmount threw (<c>OnCleanup</c> callbacks, disposed services), after the state
+    /// went back. NwUi.AspNetCore holds the request (its services) and the render's permit until then.
     /// </summary>
     internal static SerialRun<ServerRenderResult> StartIsolated(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
     {
@@ -116,9 +118,23 @@ public static class ServerRenderer
 
     private static async Task ReturnWhenDone(RenderState state, Task completion)
     {
-        // A render whose context failed is not reused.
-        await completion.ConfigureAwait(false);
+        try
+        {
+            await completion.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (state.CleanupError is { } cleanup)
+        {
+            // A render whose context failed is not reused; both errors are reported.
+            throw new AggregateException(ex, cleanup);
+        }
+
+        // A render whose context failed is not reused; one whose unmount threw is: Return clears everything.
+        var error = state.CleanupError;
         RenderState.Return(state);
+        if (error is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
     }
 
     /// <summary>A render on <paramref name="state"/>, which the caller owns; returns once it is done (see <see cref="StartIsolated"/>).</summary>
@@ -187,10 +203,15 @@ public static class ServerRenderer
                 ServerRendering.Active = false;
                 App.Unmount();
             }
-            catch
+            catch (Exception ex)
             {
-                // The render's result (or its exception) is what counts; the next render starts from a reset (in
-                // .NET, from a new RenderState).
+                // The render's result (or its exception) is what the caller gets; a cleanup error is reported apart, so
+                // it never hides a render error. On .NET it faults the render's Completion (see ReturnWhenDone).
+#if NETWASM
+                ErrorHandling.Unobserved(ex);
+#else
+                RenderState.Current.CleanupError = ex;
+#endif
             }
 
 #if NETWASM
