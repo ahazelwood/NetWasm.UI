@@ -102,20 +102,24 @@ public class ClientPageTests
     }
 
     [Fact]
-    public async Task The_split_page_sends_its_length_for_the_hot_paths()
+    public async Task The_shell_sends_its_length_and_a_render_is_chunked()
     {
         const string Html = "<html><head><base href=\"/\"></head><body><div id=\"app\"></div></body></html>";
         var page = new ClientPage(Html, reload: false, version: 0);
         var result = new ServerRenderResult("<p>å</p>", "{}", timedOut: false);
 
-        var (rendered, body) = Context("/app");
+        var (rendered, _) = Context("/app");
         await page.WriteAsync(rendered, result);
-        Assert.Equal(body.Length, rendered.Response.ContentLength);
+        Assert.Null(rendered.Response.ContentLength);
 
         var (shell, shellBody) = Context("");
         await page.WriteAsync(shell, null);
         Assert.Equal(Html.Length, shell.Response.ContentLength);
         Assert.Equal(Html, Encoding.UTF8.GetString(shellBody.ToArray()));
+
+        var (based, basedBody) = Context("/å");
+        await page.WriteAsync(based, null);
+        Assert.Equal(basedBody.Length, based.Response.ContentLength);
     }
 
     [Fact]

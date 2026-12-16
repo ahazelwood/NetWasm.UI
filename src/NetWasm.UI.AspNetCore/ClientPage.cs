@@ -11,7 +11,7 @@ namespace NetWasm.UI.AspNetCore;
 /// A client page (shell.html, index.html or a prerendered route), read once and split where a request changes it:
 /// the path base in <c>&lt;base href="/"&gt;</c>, the render and its scripts (<see cref="ServerRenderer.InjectIntoPage"/>)
 /// and the live-reload tag. The parts in between are encoded once; a request writes them and its own values to the
-/// response with its exact length. The bytes are those of
+/// response (a shell with its exact length; a render chunked). The bytes are those of
 /// <c>InjectReloadClient(InjectIntoPage(WithPathBase(page)))</c>.
 /// </summary>
 internal sealed class ClientPage
@@ -78,22 +78,13 @@ internal sealed class ClientPage
 
         var layout = render is null ? plain : rendered!;
         var pathBase = layout.HasPathBase && context.Request.PathBase.HasValue ? context.Request.PathBase.ToUriComponent() : null;
-        var length = layout.Length;
-        if (pathBase is not null)
+        // A shell's length is known up front. A render is written chunked: an exact length needs a second pass over
+        // its HTML and state, and measured no faster, with a higher peak working set (#216).
+        if (render is null)
         {
-            length += Encoding.UTF8.GetByteCount(pathBase);
+            response.ContentLength = pathBase is null ? layout.Length : layout.Length + Encoding.UTF8.GetByteCount(pathBase);
         }
 
-        if (render is not null)
-        {
-            length += Encoding.UTF8.GetByteCount(render.Html);
-            if (render.State is { } state)
-            {
-                length += StateStart.Length + Encoding.UTF8.GetByteCount(state) + StateEnd.Length;
-            }
-        }
-
-        response.ContentLength = length;
         var writer = response.BodyWriter;
         foreach (var part in layout.Parts)
         {
