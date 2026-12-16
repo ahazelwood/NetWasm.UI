@@ -16,5 +16,6 @@
     <Compile Include="..\..\tools\DevServer\SourceWatcher.cs;..\..\tools\DevServer\ReloadHub.cs" Link="DevServer\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\DevServer\reload-client.js" LogicalName="reload-client.js" Link="DevServer\reload-client.js" />
     <None Include="build\NwUi.AspNetCore.targets" Pack="true" PackagePath="build" />
+    <InternalsVisibleTo Include="NetWasm.UI.Tests" />
   </ItemGroup>
 </Project>

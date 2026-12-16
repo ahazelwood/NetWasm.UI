@@ -29,11 +29,21 @@ internal sealed class RenderState
     // continuations and Task.Run, so UI work that escapes the render's context is rejected (see Current).
     private static readonly AsyncLocal<RenderToken?> flowing = new();
 
-    // Cleared states no render uses, given to the next renders (see Rent and Return). A few cover concurrent renders;
-    // a slot is taken and filled with Interlocked.Exchange.
-    private static readonly RenderState?[] pool = new RenderState?[PoolSize];
+    // Cleared states no render uses, given to the next renders (see Rent and Return); a slot is taken and filled with
+    // Interlocked.Exchange. Slots only hold states renders gave back, so an idle process keeps as many as it ran at
+    // once. NwUi.AspNetCore grows it to the renders its limiter admits at once (see EnsurePoolCapacity).
+    private static RenderState?[] pool = new RenderState?[DefaultPoolSize];
 
-    internal const int PoolSize = 8;
+    private static readonly object poolGrowth = new();
+
+    /// <summary>The pool's size until a render endpoint asks for more (the serial <c>RenderAsync</c> needs one).</summary>
+    internal const int DefaultPoolSize = 8;
+
+    /// <summary>The largest pool <see cref="EnsurePoolCapacity"/> makes, whatever the permit limit.</summary>
+    internal const int MaxPoolSize = 256;
+
+    /// <summary>How many cleared states the pool can keep.</summary>
+    internal static int PoolCapacity => Volatile.Read(ref pool).Length;
 
     /// <summary>The state used outside server renders.</summary>
     internal static readonly RenderState Standalone = new(render: false);
@@ -93,12 +103,14 @@ internal sealed class RenderState
     internal readonly List<App.MountedRoot> Mounted = new();
     internal Exception? PendingError;
     internal Action<Exception>? GlobalErrorHandler;
+
+    // What App.Unmount threw after the render (NwUi.Server reports it once the render is done).
+    internal Exception? CleanupError;
     internal Action<int, Action> Schedule = Timers.Real;
     internal Scope? Mounting;
     internal Action<Scope?>? Reran;
     internal int NextId;
     internal Router? Router;
-    internal Dictionary<string, Route>? RouteNames;
 
     // RenderLocal values (UI environment state of component libraries), created on first use.
     private Dictionary<object, object>? locals;
@@ -120,15 +132,53 @@ internal sealed class RenderState
     /// </summary>
     internal static RenderState Rent()
     {
-        for (var i = 0; i < pool.Length; i++)
+        var slots = Volatile.Read(ref pool);
+        var i = ScanStart(slots.Length);
+        for (var n = 0; n < slots.Length; n++, i = i + 1 == slots.Length ? 0 : i + 1)
         {
-            if (Volatile.Read(ref pool[i]) is not null && Interlocked.Exchange(ref pool[i], null) is { } state)
+            if (Volatile.Read(ref slots[i]) is not null && Interlocked.Exchange(ref slots[i], null) is { } state)
             {
                 return state;
             }
         }
 
         return new RenderState();
+    }
+
+    // Where Rent and Return start scanning: a slot picked from the current processor, eight slots (a cache line of
+    // references) apart, so concurrent renders on different cores neither fight over the first slots nor walk the same
+    // lines (docs/benchmarks.md, "SsrBench pool"). The scan wraps around, so every slot is still tried.
+    private static int ScanStart(int length) => Thread.GetCurrentProcessorId() * 8 % length;
+
+    /// <summary>
+    /// Lets the pool keep at least <paramref name="capacity"/> states (at most <see cref="MaxPoolSize"/>), so that many
+    /// concurrent renders reuse states instead of allocating them; it never shrinks. A state given back to the old
+    /// pool while it grows is left to the GC.
+    /// </summary>
+    internal static void EnsurePoolCapacity(int capacity)
+    {
+        capacity = Math.Min(capacity, MaxPoolSize);
+        if (capacity <= PoolCapacity)
+        {
+            return;
+        }
+
+        lock (poolGrowth)
+        {
+            var old = pool;
+            if (capacity <= old.Length)
+            {
+                return;
+            }
+
+            var grown = new RenderState?[capacity];
+            for (var i = 0; i < old.Length; i++)
+            {
+                grown[i] = Interlocked.Exchange(ref old[i], null);
+            }
+
+            Volatile.Write(ref pool, grown);
+        }
     }
 
     /// <summary>
@@ -146,9 +196,11 @@ internal sealed class RenderState
         }
 
         state.Clear();
-        for (var i = 0; i < pool.Length; i++)
+        var slots = Volatile.Read(ref pool);
+        var i = ScanStart(slots.Length);
+        for (var n = 0; n < slots.Length; n++, i = i + 1 == slots.Length ? 0 : i + 1)
         {
-            if (Volatile.Read(ref pool[i]) is null && Interlocked.CompareExchange(ref pool[i], state, null) is null)
+            if (Volatile.Read(ref slots[i]) is null && Interlocked.CompareExchange(ref slots[i], state, null) is null)
             {
                 return;
             }
@@ -223,12 +275,12 @@ internal sealed class RenderState
         Mounted.Clear();
         PendingError = null;
         GlobalErrorHandler = null;
+        CleanupError = null;
         Schedule = Timers.Real;
         Mounting = null;
         Reran = null;
         NextId = 0;
         Router = null;
-        RouteNames = null;
         locals = null;
     }
 

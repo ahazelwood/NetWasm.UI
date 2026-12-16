@@ -20,6 +20,7 @@ return command switch
     "compare" when options.Positional.Count == 2 => Report.Compare(options.Positional[0], options.Positional[1]),
     "report" when options.Positional.Count == 1 => PrintReport(options.Positional[0]),
     "weather" => await Weather.RunAsync(options),
+    "pool" => PoolBench.Run(options),
     "help" or "--help" or "-h" => Help(0),
     _ => Help(2),
 };
@@ -38,8 +39,15 @@ static int Help(int exitCode)
           report <file.json>                     the Markdown tables of a saved run
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
                   [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
-                  [--variant manual|functions]   functions: the same app on generated Server Functions
+                  [--variant manual|functions|queries|fullstack]
+                                                 functions, queries: the --ssr app migrated; fullstack: --fullstack --ssr
                   [--publish-only 1]             publish and check the client (no server code), no browser
+                  [--checks 1]                   fullstack only: end-to-end hydration, request and fallback checks
+                  [--throughput 1] [--concurrency 1,8,64] [--warmup 2] [--duration 5]
+                                                 GET /weather req/s and server allocations per request
+          pool [--items renderstate,object] [--designs linear8,linear64,linear256,queue64,stack64]
+               [--repeats 3] [--warmup 0.5] [--duration 2]
+                                                 render-state pool Rent + Return, ns per pair at 1, 8, 64 threads
         """);
     return exitCode;
 }

@@ -1,0 +1,23 @@
+<section>
+    <h1>Products</h1>
+    @if (products.Latest == null) {
+        <p>Loading…</p>
+    } else {
+        <ul id="products">
+            @foreach (var p in products.Latest ?? []) {
+                <li>@p.Name <button @onclick="() => Cart.Add(p)">Add</button></li>
+            }
+        </ul>
+    }
+</section>
+
+@using NetWasm.UI.Data
+@using CartApp.Shared
+@inject IProductService Api
+@inject CartStore Cart
+
+@code {
+    private Query<Product[]> products = null!;
+
+    partial void OnInit() => products = Api.GetProductsQuery();
+}

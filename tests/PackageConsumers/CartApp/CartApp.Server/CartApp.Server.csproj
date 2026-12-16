@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NetWasmUIClientProject>..\CartApp.Client\CartApp.Client.csproj</NetWasmUIClientProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NwUi.AspNetCore" Version="$(NwUiVersion)" />
+    <PackageReference Include="NwUi.ServerFunctions.AspNetCore" Version="$(NwUiVersion)" />
+    <ProjectReference Include="..\CartApp.Shared\CartApp.Shared.csproj" />
+  </ItemGroup>
+</Project>

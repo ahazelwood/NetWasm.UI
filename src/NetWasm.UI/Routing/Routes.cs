@@ -16,7 +16,10 @@ public sealed class Route
 
     /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>.</param>
     /// <param name="render">Builds the page.</param>
-    /// <param name="name">A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>. The latest route created with a name owns it.</param>
+    /// <param name="name">
+    /// A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>, which find it in the tables shown
+    /// now. Giving one costs nothing until they're called.
+    /// </param>
     /// <param name="title">
     /// The document title while this route's page is shown. The innermost shown route with a title wins; with several
     /// <see cref="Routes"/> side by side at the same depth, the one built first. Prerendered pages get it too.
@@ -43,12 +46,6 @@ public sealed class Route
         if (title is not null)
         {
             RouteOutlet.TitleChanged ??= Router.UpdateTitle;
-        }
-
-        // Only apps that name a route reach the name lookup and PathFor's parent learning.
-        if (name is not null)
-        {
-            RouteNames.Add(name, this);
         }
     }
 
@@ -82,72 +79,17 @@ public sealed class Route
     /// </summary>
     public IReadOnlyList<Route>? Children => childTable?.Invoke();
 
-    /// <summary>The route this one is nested under, once known: from <c>children</c>, or when a layout's own Routes first shows it.</summary>
-    internal Route? Parent { get; private set; }
+    /// <summary>The route this one is declared under with <c>children</c>, or null.</summary>
+    internal Route? Parent { get; set; }
 
-    // True once Parent comes from a children: list rather than from a layout's Routes. A flag rather than a search of
-    // the earlier parent's children: Adopt checks every child, and a search would scan that list once per child.
-    private bool parentDeclared;
-
-    /// <summary>
-    /// Makes this route the declared parent of <paramref name="routes"/>. A route declared under a parent with the
-    /// same pattern takes the newer one: that's the same parent built again (a page that rebuilds its table around
-    /// a shared children array). Under a parent with another pattern it throws: <see cref="Router.PathFor"/> could
-    /// give only one of its paths.
-    /// </summary>
+    /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
     internal void Adopt(IReadOnlyList<Route> routes)
-    {
-        for (var i = 0; i < routes.Count; i++)
-        {
-            var child = routes[i];
-            if (child.parentDeclared && child.Parent is { } earlier && earlier != this && earlier.Pattern.Pattern != Pattern.Pattern)
-            {
-                throw new ArgumentException(
-                    $"The route '{child.Pattern.Pattern}' is already declared under '{earlier.Pattern.Pattern}', so it can't also be " +
-                    $"declared under '{Pattern.Pattern}'. A route has one parent: create a separate Route for each place.",
-                    "children");
-            }
-
-            child.Parent = this;
-            child.parentDeclared = true;
-        }
-    }
-
-    /// <summary>
-    /// Links routes shown in this route's page by a layout's own Routes to this route, unless they already have a
-    /// parent (declared, or learned first).
-    /// </summary>
-    internal void Learn(IReadOnlyList<Route> routes)
     {
         for (var i = 0; i < routes.Count; i++)
         {
             routes[i].Parent ??= this;
         }
     }
-}
-
-/// <summary>Named routes, for <see cref="Router.PathFor"/>. Reached only by apps that name a route.</summary>
-internal static class RouteNames
-{
-    // Pages build their route tables, so the names belong to the render that built them: a server keeps one set
-    // per render (see RenderState), and the browser one for the app.
-#if NWUI_ISOLATED
-    private static Dictionary<string, Route>? Named
-    {
-        get => RenderState.Current.RouteNames;
-        set => RenderState.Current.RouteNames = value;
-    }
-#else
-    private static Dictionary<string, Route>? Named;
-#endif
-
-    public static void Add(string name, Route route)
-    {
-        RouteOutlet.LearnParents ??= (parent, table) => parent.Learn(table);
-        (Named ??= new Dictionary<string, Route>())[name] = route;
-    }
-
-    public static Route? Find(string name) => Named is { } named && named.TryGetValue(name, out var route) ? route : null;
 }
 
 /// <summary>

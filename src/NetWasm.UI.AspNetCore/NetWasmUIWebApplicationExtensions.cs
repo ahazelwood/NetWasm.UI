@@ -142,33 +142,19 @@ public static class NetWasmUIWebApplicationExtensions
             OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache",
         });
 
+        var pages = new ClientPages(app, files, render is not null);
         return app.MapFallback("{*path:nonfile}", async context =>
         {
-            var route = context.Request.Path.Value!.Trim('/');
-            var page = render is not null
-                ? files.GetFileInfo("shell.html")
-                : route.Length == 0 ? files.GetFileInfo("index.html") : files.GetFileInfo(route + ".html");
-            foreach (var name in render is not null ? new[] { "index.html" } : new[] { "shell.html", "404.html", "index.html" })
-            {
-                if (page.Exists)
-                {
-                    break;
-                }
-
-                page = files.GetFileInfo(name);
-            }
-
-            if (!page.Exists)
+            var page = await pages.GetAsync(context.Request.Path.Value!, context.RequestAborted);
+            if (page is null)
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }
 
-            var html = await File.ReadAllTextAsync(page.PhysicalPath!, context.RequestAborted);
-            var reload = ((IApplicationBuilder)app).Properties.TryGetValue(ClientDevServer.PropertyKey, out var dev) && dev is ClientDevServer;
             if (render is null)
             {
-                await WritePageAsync(context, html, reload);
+                await page.WriteAsync(context, null);
                 return;
             }
 
@@ -180,14 +166,13 @@ public static class NetWasmUIWebApplicationExtensions
                 QueueTimeout = admission!.QueueTimeout,
             };
             configure?.Invoke(context, options);
-            await RenderPageAsync(context, html, reload, render, options, admission);
+            await RenderPageAsync(context, page, render, options, admission);
         });
     }
 
     private static async Task RenderPageAsync(
         HttpContext context,
-        string page,
-        bool reload,
+        ClientPage page,
         Func<Component> render,
         ServerRenderOptions options,
         RenderAdmission admission)
@@ -208,7 +193,7 @@ public static class NetWasmUIWebApplicationExtensions
         {
             // No permit in time: the client shell, and the browser renders the page. The root was not created.
             admission.Count(RenderAdmission.Rejected);
-            await WritePageAsync(context, page, reload);
+            await page.WriteAsync(context, null);
             return;
         }
 
@@ -219,7 +204,7 @@ public static class NetWasmUIWebApplicationExtensions
             run = ServerRenderer.StartIsolated(render, options, aborted);
             var result = await run.Result;
             outcome = result.TimedOut ? RenderAdmission.Partial : RenderAdmission.Full;
-            await WritePageAsync(context, ServerRenderer.InjectIntoPage(page, result), reload);
+            await page.WriteAsync(context, result);
             // Send the page now: the render may still wait for loads it no longer needs (after a timeout).
             await context.Response.CompleteAsync();
         }
@@ -239,8 +224,10 @@ public static class NetWasmUIWebApplicationExtensions
                 }
                 catch (Exception ex)
                 {
+                    // An unmount (OnCleanup, a disposed service) or a late callback threw: the response stands.
+                    admission.CountCleanupError();
                     context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("NetWasm.UI.ServerRendering")
-                        .LogError(ex, "A server render of {Path} failed after its result.", options.Path);
+                        .LogError(ex, "A server render of {Path} failed after its result (in its cleanup or a late callback).", options.Path);
                 }
             }
 
@@ -249,17 +236,24 @@ public static class NetWasmUIWebApplicationExtensions
         }
     }
 
-    private static Task WritePageAsync(HttpContext context, string html, bool reload)
+    // A page with <base href="/"> served under a path base (UsePathBase) gets that base instead, so its relative URLs,
+    // the browser router and the API clients (which read the document's base) follow it.
+    internal static string WithPathBase(string html, PathString pathBase)
     {
-        if (reload)
+        const string Root = "<base href=\"/\"";
+        if (!pathBase.HasValue)
         {
-            html = ClientDevServer.InjectReloadClient(html);
+            return html;
         }
 
-        context.Response.ContentType = "text/html; charset=utf-8";
-        // Rendered pages can carry per-user query results for hydration: never store them in a shared cache.
-        context.Response.Headers.CacheControl = "private, no-cache";
-        return context.Response.WriteAsync(html, context.RequestAborted);
+        var at = html.IndexOf(Root, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return html;
+        }
+
+        var slash = at + Root.Length - 2;
+        return string.Concat(html.AsSpan(0, slash), pathBase.ToUriComponent(), html.AsSpan(slash));
     }
 
     /// <summary>
