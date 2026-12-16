@@ -12,6 +12,16 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NwUi.AspNetCore" Version="0.21.0" />
+<!--#if (fullstack) -->
+    <!-- The generated IWeatherApi endpoint and its guard (AddServerService and MapServerFunctions in Program.cs). -->
+    <PackageReference Include="NwUi.ServerFunctions.AspNetCore" Version="0.21.0" />
+<!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>
+<!--#if (fullstack) -->
+  <ItemGroup>
+    <!-- WeatherStore's data, next to the app. -->
+    <Content Update="weather.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+<!--#endif -->
 </Project>

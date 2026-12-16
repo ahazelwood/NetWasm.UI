@@ -236,6 +236,23 @@ public class RenderIsolationTests
         Assert.NotSame(token, state.Token);
     }
 
+    [Fact]
+    public void The_pool_grows_to_the_concurrent_renders_asked_for_up_to_its_cap_and_never_shrinks()
+    {
+        // The pool is process-wide (other tests' admissions grow it too), so only lower bounds hold.
+        Assert.True(RenderState.PoolCapacity >= RenderState.DefaultPoolSize);
+
+        ServerRenderer.ReserveConcurrentRenders(48);
+        Assert.True(RenderState.PoolCapacity >= 48);
+
+        var grown = RenderState.PoolCapacity;
+        ServerRenderer.ReserveConcurrentRenders(1);
+        Assert.Equal(grown, RenderState.PoolCapacity);
+
+        ServerRenderer.ReserveConcurrentRenders(int.MaxValue);
+        Assert.Equal(RenderState.MaxPoolSize, RenderState.PoolCapacity);
+    }
+
     // The fields of a state (and of its subsystems' State objects) that differ from a new state's: an array or table
     // with anything in it, a writer with ops, or another value. The generations advance on purpose.
     private static List<string> Differences(object actual, object fresh, string path = "")
@@ -385,6 +402,61 @@ public class RenderIsolationTests
         // Then the state was cleared for the next render: a new token, no in-flight load.
         Assert.NotSame(token, used.Token);
         Assert.Equal(0, used.Server.InFlight);
+    }
+
+    private sealed class Throwing : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException("dispose");
+    }
+
+    [Fact]
+    public async Task An_error_from_OnCleanup_faults_the_completion_after_the_result_and_the_state_is_cleared()
+    {
+        RenderState? used = null;
+        object? token = null;
+        Component Page() => new Lambda(() =>
+        {
+            used = RenderState.Current;
+            token = used.Token;
+            OnCleanup(() => throw new InvalidOperationException("cleanup"));
+            return P("page");
+        });
+
+        var run = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard });
+        Assert.Equal("<p>page</p>", (await run.Result.WaitAsync(Guard)).Html);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion.WaitAsync(Guard));
+        Assert.Equal("cleanup", error.Message);
+        Assert.NotSame(token, used!.Token);
+    }
+
+    [Fact]
+    public async Task An_error_from_a_disposed_service_faults_the_completion_after_the_result()
+    {
+        Component Page() => new Lambda(() =>
+        {
+            _ = Inject<Throwing>();
+            return P("page");
+        });
+
+        var run = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard, Services = new Services().AddLazy(() => new Throwing()) });
+        Assert.Equal("<p>page</p>", (await run.Result.WaitAsync(Guard)).Html);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion.WaitAsync(Guard));
+        Assert.Equal("dispose", error.Message);
+    }
+
+    [Fact]
+    public async Task A_cleanup_error_does_not_hide_the_render_error()
+    {
+        Component Page() => new Lambda(() =>
+        {
+            OnCleanup(() => throw new InvalidOperationException("cleanup"));
+            throw new InvalidOperationException("render");
+        });
+
+        var run = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard });
+        Assert.Equal("render", (await Assert.ThrowsAsync<InvalidOperationException>(() => run.Result.WaitAsync(Guard))).Message);
+        Assert.Equal("cleanup", (await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion.WaitAsync(Guard))).Message);
     }
 
     [Fact]
