@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsTestProject>true</IsTestProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+    <PackageReference Include="NwUi.Testing" Version="$(NwUiVersion)" />
+    <PackageReference Include="NwUi.Data" Version="$(NwUiVersion)" />
+    <ProjectReference Include="..\CartApp.Server\CartApp.Server.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <!-- MapNetWasmUI serves the client from the app's base directory: here, the tests' output. -->
+  <Target Name="CopyServerClient" AfterTargets="Build">
+    <ItemGroup>
+      <_ServerClient Include="..\CartApp.Server\bin\$(Configuration)\$(TargetFramework)\client\**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ServerClient)" DestinationFiles="@(_ServerClient->'$(OutDir)client\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

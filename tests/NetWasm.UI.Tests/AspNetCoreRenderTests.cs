@@ -443,6 +443,81 @@ public class AspNetCoreRenderTests
         Assert.Contains("<p class=\"user\">ned</p>", await Get(client, "ned", queueMs: 30_000).WaitAsync(Guard));
     }
 
+    /// <summary>Keeps the errors of one logger category.</summary>
+    private sealed class ErrorLog(string category) : ILoggerProvider
+    {
+        public ConcurrentQueue<Exception?> Errors { get; } = new();
+
+        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<Exception?> errors) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel == LogLevel.Error)
+                {
+                    errors.Enqueue(exception);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_cleanup_error_is_logged_and_counted_and_the_page_and_the_permit_stand()
+    {
+        var log = new ErrorLog("NetWasm.UI.ServerRendering");
+        var builder = Builder();
+        builder.Logging.AddProvider(log);
+        builder.Services.AddNetWasmUI(o => (o.PermitLimit, o.QueueLimit) = (1, 1));
+        await using var app = builder.Build();
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            OnCleanup(() => throw new InvalidOperationException("cleanup"));
+            return P("page");
+        }), ClientFolder.Value);
+
+        var factory = app.Services.GetRequiredService<IMeterFactory>();
+        var counts = new ConcurrentQueue<string>();
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == "NetWasm.UI.AspNetCore" && instrument.Meter.Scope == factory
+                    && instrument.Name is "nwui.ssr.renders" or "nwui.ssr.cleanup.errors")
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, tags, _) =>
+        {
+            var outcome = tags.Length > 0 ? (string)tags[0].Value! : "";
+            counts.Enqueue(instrument.Name + ":" + outcome);
+        });
+        listener.Start();
+        await app.StartAsync();
+        var client = app.GetTestClient();
+
+        // The page is sent; the next request gets the one permit.
+        Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+        Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+
+        await Eventually(() => log.Errors.Count == 2 && counts.Count == 4);
+        Assert.All(log.Errors, e => Assert.Equal("cleanup", Assert.IsType<InvalidOperationException>(e).Message));
+        Assert.Equal(
+            ["nwui.ssr.cleanup.errors:", "nwui.ssr.cleanup.errors:", "nwui.ssr.renders:full", "nwui.ssr.renders:full"],
+            counts.Order(StringComparer.Ordinal));
+    }
+
     // TestServer surfaces an exception the app does not handle to the client, or answers 500.
     private static async Task AssertFails<TException>(Task<HttpResponseMessage> send, string message)
         where TException : Exception
@@ -535,6 +610,30 @@ public class AspNetCoreRenderTests
     }
 
     [Fact]
+    public async Task Under_a_path_base_the_page_gets_that_base_href_and_rendered_links()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "nwui-aspnetcore-base-" + Environment.ProcessId);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "shell.html"),
+            "<!doctype html><html><head><base href=\"/\" /></head><body><div id=\"app\"></div></body></html>");
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.UsePathBase("/weather app");
+        app.UseRouting();
+        app.MapNetWasmUI(() => new Lambda(() => Link("/counter", "Counter")), folder);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        var page = await client.GetStringAsync("/weather%20app/").WaitAsync(Guard);
+        Assert.Contains("<base href=\"/weather%20app/\" />", page);
+        Assert.Contains("href=\"/weather app/counter\"", page);
+
+        // At the root, the page is unchanged.
+        Assert.Contains("<base href=\"/\" />", await client.GetStringAsync("/").WaitAsync(Guard));
+    }
+
+    [Fact]
     public async Task MapNetWasmUI_of_a_root_type_requires_AddNetWasmUI()
     {
         var builder = WebApplication.CreateBuilder();
@@ -581,6 +680,7 @@ public class AspNetCoreRenderTests
         builder.Logging.ClearProviders();
         await using var app = builder.Build();
         app.MapNetWasmUI(() => Root("user"), ClientFolder.Value, (context, o) => Configure(users, context, o));
+        Assert.True(RenderState.PoolCapacity >= options.PermitLimit, "every admitted render can reuse a pooled state");
         await app.StartAsync();
         var client = app.GetTestClient();
 

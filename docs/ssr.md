@@ -21,9 +21,22 @@ The same package runs in two kinds of server:
 ## Start from the template
 
 ```shell
+dotnet new netwasm-ui-hosted -o MyApp --fullstack --ssr        # ASP.NET Core, Server Functions and shared queries
 dotnet new netwasm-ui-hosted -o MyApp --ssr                    # ASP.NET Core server (.NET 11)
 dotnet new netwasm-ui-hosted -o MyApp --ssr --server netwasm   # NetWasm wasi:http server
 ```
+
+`--fullstack --ssr` is the shortest way to a server-rendered data page: the weather page reads a
+[Server Functions](server-functions.md) contract through a [shared query](data.md). The server
+implements `IWeatherApi` with `WeatherStore`, which reads `weather.json` once, asynchronously, and
+`MapServerFunctions()` maps it to `GET /api/weatherforecast`. The client registers the generated
+client with `AddServerClient<IWeatherApi>()` and `AddQueries()`; there is no hand-written HTTP
+code. A server render reads the store directly and sends the result with the page, so hydrating
+makes no API request; Refresh and client-side visits call the endpoint. Run the server with
+`--PathBase /weather-app` to serve it under a path. `--fullstack` without `--ssr` creates the same
+contract, store and query in a client-rendered app: the pages stay in `MyApp.Client`, the server
+serves `index.html` for every page (`MapNetWasmUI()`), and the browser loads the forecast from the
+API. `--fullstack --server netwasm` is rejected: Server Functions need ASP.NET Core.
 
 `--ssr` moves the pages and `AppRoot` into `MyApp.Shared` (`net10.0`, with `NwUi`), which both the
 server and the client reference. The weather page loads its data through `IWeatherApi`: the server
@@ -108,6 +121,9 @@ The values above are the defaults, which `MapNetWasmUI(root, ...)` also uses wit
 - Because loads hold permits, `PermitLimit` also caps the concurrent calls renders make to a
   database or an API. Set it at or below what that dependency allows, such as its connection pool
   size; requests above it then queue instead of timing out inside the pool.
+- Each permit can reuse a cleared render state from a process-wide pool (up to 256), so a render
+  doesn't allocate its runtime state. An idle server keeps as many as were in use at once, with the
+  buffers their pages grew: a few MB after 64 concurrent 1000-row lists.
 - When the client aborts a request, its queue slot or permit is given back.
 - UI code must run on its render: a component that starts work with `Task.Run` (or anything that
   runs outside the render's context) and touches signals, effects or the router there gets an
@@ -116,7 +132,8 @@ The values above are the defaults, which `MapNetWasmUI(root, ...)` also uses wit
 The meter `NetWasm.UI.AspNetCore` reports the limiter: `nwui.ssr.active` (renders holding a
 permit), `nwui.ssr.queued` (requests waiting), `nwui.ssr.queue.duration` (seconds a request waited)
 and `nwui.ssr.renders`, counted by `outcome`: `full`, `partial` (sent at `Timeout`), `rejected`
-(client shell), `aborted` and `failed`. Collect it with `dotnet-counters` or OpenTelemetry
+(client shell), `aborted` and `failed`. `nwui.ssr.cleanup.errors` counts renders whose cleanup
+threw after the page was sent; each is also logged. Collect them with `dotnet-counters` or OpenTelemetry
 (`AddMeter("NetWasm.UI.AspNetCore")`).
 
 Moving from earlier previews: the `MapNetWasmUI(root, ...)` overload is concurrent by default.
@@ -189,7 +206,9 @@ it during hydration.
 - Components, templates, signals, effects, `Resource`, `Suspense`, the router and services run as
   in the browser.
 - `OnMount` callbacks do not run: there is no DOM. Start timers, observers and JS interop there.
-  `OnCleanup` and `OnInit` run.
+  `OnCleanup` and `OnInit` run. An exception from cleanup (an `OnCleanup` callback or a scoped
+  service's `Dispose`) does not change the page: `MapNetWasmUI` logs it after the response, and
+  `ServerRenderer.RenderAsync` writes it to stderr. If the render failed too, its error is thrown.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 
@@ -246,6 +265,9 @@ plain static fields, as before: one app per Wasm instance, with no per-render lo
 The client renders its tree, then walks it together with the server's DOM. Where the nodes match
 (same element names, in the same places), it keeps the server's node, updates its attributes and
 text, and moves its listeners there. Focus, scroll position and what the user has typed are kept.
+The app also receives what the user typed, checked or selected before it started: hydration
+replays those fields' `input` and `change` events, so their bindings and handlers see the edits.
+A field that still has focus gets its `change` when the user leaves it.
 Where they differ, the client's node replaces the server's, and the console shows a warning with
 the number of nodes that did not match. Common causes:
 

@@ -1,0 +1,16 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- A browser app that starts the way apps did before NetWasmApp.CreateBuilder, with no changes. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NwUi.Browser" Version="$(NwUiVersion)" />
+    <ProjectReference Include="..\CartApp.Shared\CartApp.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="wwwroot\**" CopyToPublishDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

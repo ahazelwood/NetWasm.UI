@@ -17,6 +17,8 @@ namespace SsrBench;
 /// <c>--variant functions</c> rewrites the generated app to Server Functions (<see cref="UseServerFunctions"/>): the same
 /// page, URL and response, with the hand-written endpoint and HTTP client replaced by generated ones. <c>--variant queries</c>
 /// adds NwUi.Data on top (<see cref="UseQueries"/>): the page reads a shared query instead of a keyed resource.
+/// <c>--variant fullstack</c> is <c>dotnet new netwasm-ui-hosted --fullstack --ssr</c> as generated (see WeatherChecks.cs for
+/// <c>--checks</c> and <c>--throughput</c>).
 /// </summary>
 internal static partial class Weather
 {
@@ -81,12 +83,24 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions" or "queries"))
+        if (variant is not ("manual" or "functions" or "queries" or "fullstack"))
         {
-            throw new ArgumentException("--variant is manual, functions or queries.");
+            throw new ArgumentException("--variant is manual, functions, queries or fullstack.");
         }
 
-        var app = Path.Combine(work, variant switch { "functions" => "WeatherRefFunctions", "queries" => "WeatherRefQueries", _ => "WeatherRef" });
+        var checks = options["checks"] is not null;
+        if (checks && variant != "fullstack")
+        {
+            throw new ArgumentException("--checks needs --variant fullstack.");
+        }
+
+        var app = Path.Combine(work, variant switch
+        {
+            "functions" => "WeatherRefFunctions",
+            "queries" => "WeatherRefQueries",
+            "fullstack" => checks ? "WeatherRefFullstackChecks" : "WeatherRefFullstack",
+            _ => "WeatherRef",
+        });
         var env = new Dictionary<string, string>
         {
             ["NUGET_PACKAGES"] = Path.Combine(work, "packages"),
@@ -97,7 +111,7 @@ internal static partial class Weather
         var output = Path.Combine(app, "out");
         if (options["no-build"] is null || !Directory.Exists(output))
         {
-            await PublishAsync(repo, work, feed, app, options["feed"] is null, env, variant);
+            await PublishAsync(repo, work, feed, app, options["feed"] is null, env, variant, checks);
         }
         var client = Path.Combine(output, "client");
         var report = new WeatherReport
@@ -107,8 +121,14 @@ internal static partial class Weather
             Date = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture),
             Environment = await Report.EnvironmentAsync(),
             Variant = variant,
-            Command = "dotnet new netwasm-ui-hosted --ssr; " +
-                variant switch { "functions" => "Server Functions overlay; ", "queries" => "Server Functions and queries overlay; ", _ => "" } +
+            Command = (variant == "fullstack" ? "dotnet new netwasm-ui-hosted --fullstack --ssr; " : "dotnet new netwasm-ui-hosted --ssr; ") +
+                variant switch
+                {
+                    "functions" => "Server Functions overlay; ",
+                    "queries" => "Server Functions and queries overlay; ",
+                    "fullstack" when checks => $"check hook (WeatherStore waits {DelayVariable}); ",
+                    _ => "",
+                } +
                 "dotnet publish WeatherRef.Server -c Release (template defaults)",
             ClientFiles = ClientFiles(client),
         };
@@ -133,32 +153,40 @@ internal static partial class Weather
             return 0;
         }
 
-        using var server = StartServer(output);
-        try
+        using (var playwright = await Playwright.CreateAsync())
         {
-            var address = await ListeningAsync(server);
-            using var playwright = await Playwright.CreateAsync();
             var (launched, browserName) = await LaunchAsync(playwright, options["channel"]);
             await using var browser = launched;
             report.Browser = browserName;
-            report.Url = address + "weather";
-            // One load warms the server (JIT, first file reads); the measured loads follow, each with an empty cache.
-            for (var i = 0; i <= loads; i++)
+            if (checks)
             {
-                var load = await LoadAsync(browser, report.Url);
-                if (i > 0)
+                report.Checks = await CheckAsync(output, browser);
+            }
+            else if (loads > 0)
+            {
+                await using var server = await WeatherServer.StartAsync(output, null, null);
+                report.Url = server.Address + "weather";
+                // One load warms the server (JIT, first file reads); the measured loads follow, each with an empty cache.
+                for (var i = 0; i <= loads; i++)
                 {
-                    report.Loads.Add(load);
-                }
+                    var load = await LoadAsync(browser, report.Url);
+                    if (i > 0)
+                    {
+                        report.Loads.Add(load);
+                    }
 
-                Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"{(i == 0 ? "warm-up" : "load " + i)}: {load.Requests.Count} requests, html {load.HtmlRaw} B (state {load.StateRaw} B), " +
-                    $"ttfb {load.TtfbMs:0.#} ms, hydrated {load.HydratedMs:0.#} ms, first interaction {load.FirstInteractionMs:0.#} ms"));
+                    Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"{(i == 0 ? "warm-up" : "load " + i)}: {load.Requests.Count} requests, html {load.HtmlRaw} B (state {load.StateRaw} B), " +
+                        $"ttfb {load.TtfbMs:0.#} ms, hydrated {load.HydratedMs:0.#} ms, first interaction {load.FirstInteractionMs:0.#} ms"));
+                }
             }
         }
-        finally
+
+        if (options["throughput"] is not null)
         {
-            server.Kill(entireProcessTree: true);
+            report.Throughput = await ThroughputAsync(output,
+                options.List("concurrency", "1,8,64").Select(c => int.Parse(c, CultureInfo.InvariantCulture)).ToArray(),
+                options.Number("warmup", 2), options.Number("duration", 5));
         }
 
         var json = JsonSerializer.Serialize(report, WeatherJson.Default.WeatherReport);
@@ -170,13 +198,15 @@ internal static partial class Weather
         }
 
         Console.Write(Markdown(report));
-        return report.Loads.All(l => l.FirstInteractionMs is not null && l.Rows == 5 && l.Error is null && l.Hydrated && l.ApiFetchesBeforeInteraction == 0) ? 0 : 1;
+        return report.Loads.All(l => l.FirstInteractionMs is not null && l.Rows == 5 && l.Error is null && l.Hydrated && l.ApiFetchesBeforeInteraction == 0)
+            && (report.Checks ?? []).All(c => c.Passed)
+            && (report.Throughput ?? []).All(t => t.Errors == 0 && t.Requests > 0) ? 0 : 1;
     }
 
     private static bool Contains(byte[] bytes, string ascii) =>
         bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes(ascii)) >= 0;
 
-    private static async Task PublishAsync(string repo, string work, string feed, string app, bool pack, Dictionary<string, string> env, string variant)
+    private static async Task PublishAsync(string repo, string work, string feed, string app, bool pack, Dictionary<string, string> env, string variant, bool checks)
     {
         Delete(app);
         if (pack)
@@ -199,7 +229,7 @@ internal static partial class Weather
         // The template and its packages come from this checkout only: own template hive, package cache and NwUi* source.
         var templates = Directory.GetFiles(feed, "NwUi.Templates.*.nupkg").Single();
         await Exec("dotnet", ["new", "install", templates, "--debug:custom-hive", hive], work, env);
-        await Exec("dotnet", ["new", "netwasm-ui-hosted", "-n", "WeatherRef", "-o", app, "--ssr", "--skipRestore", "--debug:custom-hive", hive], work, env);
+        await Exec("dotnet", ["new", "netwasm-ui-hosted", "-n", "WeatherRef", "-o", app, "--ssr", .. (variant == "fullstack" ? (string[])["--fullstack"] : []), "--skipRestore", "--debug:custom-hive", hive], work, env);
         await File.WriteAllTextAsync(Path.Combine(app, "nuget.config"), $"""
             <configuration>
               <packageSources>
@@ -221,6 +251,11 @@ internal static partial class Weather
         if (variant == "queries")
         {
             await UseQueries(app);
+        }
+
+        if (checks)
+        {
+            await UseCheckHooks(app);
         }
 
         await Exec("dotnet", ["publish", "WeatherRef.Server", "-c", "Release", "-o", Path.Combine(app, "out")], app, env);
@@ -394,7 +429,7 @@ internal static partial class Weather
                 Brotli = Brotli(body),
                 Transferred = sizes.ResponseBodySize + sizes.ResponseHeadersSize,
             };
-            (path.StartsWith("/api/", StringComparison.Ordinal) ? load.InteractionRequests : load.Requests).Add(request);
+            (path.Contains("/api/", StringComparison.Ordinal) ? load.InteractionRequests : load.Requests).Add(request);
         }
 
         load.Requests.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
@@ -422,32 +457,6 @@ internal static partial class Weather
         var output = new byte[BrotliEncoder.GetMaxCompressedLength(bytes.Length)];
         encoder.Compress(bytes, output, out _, out var written, isFinalBlock: true);
         return written;
-    }
-
-    private static Process StartServer(string output)
-    {
-        var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false, WorkingDirectory = output };
-        info.ArgumentList.Add(Path.Combine(output, "WeatherRef.Server.dll"));
-        info.ArgumentList.Add("--urls");
-        info.ArgumentList.Add("http://127.0.0.1:0");
-        info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
-        return Process.Start(info)!;
-    }
-
-    private static async Task<string> ListeningAsync(Process server)
-    {
-        while (await server.StandardOutput.ReadLineAsync() is { } line)
-        {
-            var at = line.IndexOf("Now listening on: ", StringComparison.Ordinal);
-            if (at >= 0)
-            {
-                // Keep draining the log so the server never blocks on a full pipe.
-                _ = server.StandardOutput.ReadToEndAsync();
-                return line[(at + "Now listening on: ".Length)..].Trim().TrimEnd('/') + "/";
-            }
-        }
-
-        throw new InvalidOperationException("The Weather server exited without listening.");
     }
 
     private static async Task Exec(string file, string[] arguments, string directory, Dictionary<string, string>? environment = null)
@@ -509,8 +518,9 @@ internal static partial class Weather
         }
 
         var sb = new StringBuilder();
+        var loadsText = report.Loads.Count > 0 ? $", {report.Loads.Count} loads of {report.Url} with an empty cache (median, range)." : ".";
         sb.AppendLine(CultureInfo.InvariantCulture,
-            $"Revision `{report.Revision}`{(report.Dirty ? " (with uncommitted changes)" : "")}, {report.Variant} variant, {report.Date}, {report.Browser}, {report.Loads.Count} loads of {report.Url} with an empty cache (median, range).");
+            $"Revision `{report.Revision}`{(report.Dirty ? " (with uncommitted changes)" : "")}, {report.Variant} variant, {report.Date}, {report.Browser}{loadsText}");
         sb.AppendLine();
         sb.AppendLine("| Client file | Raw | Brotli 11 |");
         sb.AppendLine("|---|---:|---:|");
@@ -522,6 +532,35 @@ internal static partial class Weather
         sb.AppendLine(CultureInfo.InvariantCulture, $"| **.wasm** | {report.ClientWasmRaw} | {report.ClientWasmBrotli} |");
         sb.AppendLine(CultureInfo.InvariantCulture, $"| **.wasm + .mjs + .js** | {report.ClientCodeRaw} | {report.ClientCodeBrotli} |");
         sb.AppendLine();
+        if (report.Checks is { } checks)
+        {
+            sb.AppendLine("| Check | Result | Detail |");
+            sb.AppendLine("|---|---|---|");
+            foreach (var c in checks)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"| {c.Name} | {(c.Passed ? "pass" : "**FAIL**")} | {c.Detail} |");
+            }
+
+            sb.AppendLine();
+        }
+
+        if (report.Throughput is { } throughput)
+        {
+            sb.AppendLine("| GET /weather, concurrency | Requests/s | Latency p50 / p95 ms | Server alloc KB / request | Errors |");
+            sb.AppendLine("|---:|---:|---|---:|---:|");
+            foreach (var t in throughput)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"| {t.Concurrency} | {t.RequestsPerSecond} | {t.LatencyP50Ms} / {t.LatencyP95Ms} | {t.AllocKBPerRequest} | {t.Errors} |");
+            }
+
+            sb.AppendLine();
+        }
+
+        if (report.Loads.Count == 0)
+        {
+            return sb.ToString();
+        }
+
         var first = report.Loads[0];
         sb.AppendLine("| Request (first measured load) | Status | Encoding | Raw | Brotli 11 | Transferred |");
         sb.AppendLine("|---|---:|---|---:|---:|---:|");
@@ -566,6 +605,8 @@ public sealed class WeatherReport
     public long ClientCodeBrotli { get; set; }
     public List<WeatherFile> ClientFiles { get; set; } = [];
     public List<WeatherLoad> Loads { get; set; } = [];
+    public List<WeatherCheck>? Checks { get; set; }
+    public List<WeatherThroughput>? Throughput { get; set; }
 }
 
 public sealed class WeatherFile
