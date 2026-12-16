@@ -18,7 +18,6 @@ public class RouterNamesTests : RendererTest
     public override void Dispose()
     {
         Router.Reset();
-        DevWarnings.Handler = null;
         base.Dispose();
     }
 
@@ -39,10 +38,12 @@ public class RouterNamesTests : RendererTest
         ]),
     ];
 
+    private void MountTable() => App.Mount(new Lambda(() => Div(Routes(Table()))), "#app");
+
     [Fact]
-    public void PathFor_builds_paths_before_any_Routes_is_built()
+    public void PathFor_builds_paths_from_the_tables_built_now()
     {
-        _ = Table();
+        MountTable();
 
         Assert.Equal("/", router.PathFor("t-home"));
         Assert.Equal("/users/42", router.PathFor("t-user", ("id", "42")));
@@ -57,7 +58,7 @@ public class RouterNamesTests : RendererTest
     [Fact]
     public void PathFor_reports_missing_and_extra_values_and_unknown_names()
     {
-        _ = Table();
+        MountTable();
 
         Assert.Throws<ArgumentException>(() => router.PathFor("t-user"));
         Assert.Throws<ArgumentException>(() => router.PathFor("t-user", ("id", "1"), ("page", "2")));
@@ -75,13 +76,12 @@ public class RouterNamesTests : RendererTest
     [InlineData(".hidden", "/users/.hidden")]
     public void PathFor_encodes_values_so_they_stay_in_their_segment(string value, string expected)
     {
-        _ = Table();
+        MountTable();
 
         var path = router.PathFor("t-user", ("id", value));
 
         Assert.Equal(expected, path);
         router.Navigate(path);
-        App.Mount(new Lambda(() => Div(Routes(Table()))), "#app");
         Assert.Contains("User " + value.Replace("&", "&amp;"), Dom.Html);   // round-trips to the same route and value
     }
 
@@ -91,7 +91,7 @@ public class RouterNamesTests : RendererTest
     [InlineData("..")]
     public void PathFor_rejects_values_the_browser_would_resolve_elsewhere(string value)
     {
-        _ = Table();
+        MountTable();
 
         // "/users/.." would resolve to "/", and browsers treat %2E%2E as ".." too, so encoding can't help.
         Assert.Throws<ArgumentException>(() => router.PathFor("t-user", ("id", value)));
@@ -103,7 +103,7 @@ public class RouterNamesTests : RendererTest
     [InlineData("a/./b")]
     public void A_catch_all_keeps_its_slashes_but_not_dot_segments(string value)
     {
-        _ = Table();
+        MountTable();
 
         Assert.Throws<ArgumentException>(() => router.PathFor("t-file", ("path", value)));
     }
@@ -111,31 +111,39 @@ public class RouterNamesTests : RendererTest
     [Fact]
     public void A_catch_all_encodes_each_segment_and_drops_empty_ones()
     {
-        _ = Table();
+        MountTable();
 
         Assert.Equal("/files/a/b%3Fc/d%23e", router.PathFor("t-file", ("path", "/a//b?c/d#e/")));
     }
 
     [Fact]
-    public void A_route_in_a_layouts_own_Routes_learns_its_parent_when_the_layout_is_shown()
+    public void A_route_in_a_layouts_own_Routes_is_found_once_the_layout_is_shown()
     {
         var inner = Route("/edit", () => P("Edit"), name: "t-own-edit");
         App.Mount(new Lambda(() => Div(Routes(
             Route("/", () => H1("Home")),
             Route("/docs/*", () => Section(Routes(Route("/", () => P("Docs")), inner)))))), "#app");
 
-        var warnings = new List<string>();
-        DevWarnings.Handler = warnings.Add;
-
-        Assert.Equal("/edit", router.PathFor("t-own-edit"));          // not known yet: taken as top-level
-        Assert.Single(warnings);                                     // debug builds say so
-        Assert.Contains("children:", warnings[0]);
+        var error = Assert.Throws<InvalidOperationException>(() => router.PathFor("t-own-edit"));
+        Assert.Contains("children:", error.Message);                 // says how to find it before
         Assert.False(router.HasRoute("t-own-edit"));
 
         router.Navigate("/docs");
         Assert.Equal("/docs/edit", router.PathFor("t-own-edit"));
-        Assert.Single(warnings);
         Assert.True(router.HasRoute("t-own-edit"));
+
+        router.Navigate("/");                                        // the layout is gone, and its table with it
+        Assert.False(router.HasRoute("t-own-edit"));
+    }
+
+    [Fact]
+    public void PathFor_finds_nothing_before_any_Routes_is_built()
+    {
+        _ = Table();
+
+        var error = Assert.Throws<InvalidOperationException>(() => router.PathFor("t-home"));
+        Assert.Contains("No route named 't-home'", error.Message);
+        Assert.False(router.HasRoute("t-home"));
     }
 
     [Fact]
@@ -176,21 +184,67 @@ public class RouterNamesTests : RendererTest
     }
 
     [Fact]
-    public void The_latest_route_with_a_name_owns_it()
+    public void Two_routes_with_one_name_and_one_path_are_fine()
     {
-        _ = Route("/old", () => P("Old"), name: "t-dup");
-        _ = Route("/new", () => P("New"), name: "t-dup");
+        App.Mount(new Lambda(() => Div(
+            Main(Routes(Route("/help", () => H1("Help"), name: "t-same"))),
+            El("aside", Routes(Route("/help", () => P("Help"), name: "t-same"))))), "#app");
 
-        Assert.Equal("/new", router.PathFor("t-dup"));
+        Assert.Equal("/help", router.PathFor("t-same"));
     }
 
     [Fact]
-    public void Without_a_handler_PathFor_warns_nobody()
+    public void Two_routes_with_one_name_and_two_paths_throw_from_PathFor()
     {
-        _ = Route("/x", () => P("x"), name: "t-quiet");
-        App.Mount(new Lambda(() => Div(Routes(Route("/", () => H1("Home"))))), "#app");
+        App.Mount(new Lambda(() => Div(Routes(
+            Route("/old", () => P("Old"), name: "t-dup"),
+            Route("/new", () => P("New"), name: "t-dup")))), "#app");
 
-        Assert.Equal("/x", router.PathFor("t-quiet"));               // release builds: no handler, no warning code run
+        var error = Assert.Throws<InvalidOperationException>(() => router.PathFor("t-dup"));
+
+        Assert.Contains("'/old' and '/new'", error.Message);
+        Assert.True(router.HasRoute("t-dup"));
+    }
+
+    [Fact]
+    public void A_page_of_links_walks_the_tables_once()
+    {
+        var reads = 0;
+        var counted = new Counted(() => reads++, [Route("/users/{id}", p => H1("User"), name: "t-counted")]);
+        App.Mount(new Lambda(() => Div(counted)), "#app");
+        var before = reads;
+
+        for (var i = 0; i < 100; i++)
+        {
+            _ = router.PathFor("t-counted", ("id", i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        Assert.Equal(1, reads - before);
+
+        router.Navigate("/users/1");                                 // a match may change the tables: walked again
+        before = reads;
+        _ = router.PathFor("t-counted", ("id", "2"));
+        _ = router.PathFor("t-counted", ("id", "3"));
+        Assert.Equal(1, reads - before);
+    }
+
+    /// <summary>An outlet that counts the reads of its table.</summary>
+    private sealed class Counted : RouteOutlet
+    {
+        private readonly Action read;
+        private readonly Route[] table;
+
+        public Counted(Action read, Route[] table)
+        {
+            this.read = read;
+            this.table = table;
+        }
+
+        protected internal override IReadOnlyList<Route> GetRoutes()
+        {
+            read();
+            return table;
+        }
     }
 
     private sealed class Lambda : Component

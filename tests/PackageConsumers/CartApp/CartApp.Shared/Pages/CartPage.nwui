@@ -1,0 +1,7 @@
+<section>
+    <h1>Cart</h1>
+    <p id="cart" data-cart="@Cart.Id">@Cart.Count.Value item(s)</p>
+</section>
+
+@using CartApp.Shared
+@inject CartStore Cart

@@ -264,7 +264,8 @@ internal readonly struct SerialRun<T>(Task<T> result, Task completion)
 
     /// <summary>
     /// Completes when the result is ready and every load the render started has finished, after which none of the
-    /// render's code runs on its state. Faults only when a callback posted to the render throws.
+    /// render's code runs on its state. Faults when a callback posted to the render throws, and (from
+    /// <c>ServerRenderer.StartIsolated</c>) when its unmount throws.
     /// </summary>
     public Task Completion { get; } = completion;
 }

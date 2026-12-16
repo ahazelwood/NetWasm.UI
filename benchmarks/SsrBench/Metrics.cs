@@ -41,6 +41,12 @@ public sealed class RunMetrics
     /// <summary>The rendering process's peak working set over its lifetime (warm-up included).</summary>
     public double PeakWorkingSetMB { get; set; }
 
+    /// <summary>
+    /// The rendering process's live managed heap after the load (once in-flight renders have finished, after a full
+    /// compacting GC): what the process keeps between bursts, such as pooled render states. Null in older baselines.
+    /// </summary>
+    public double? IdleHeapMB { get; set; }
+
     public int Gen0 { get; set; }
     public int Gen1 { get; set; }
     public int Gen2 { get; set; }
@@ -57,6 +63,24 @@ public sealed class ProcessSnapshot
     public int Gen2 { get; set; }
     public long Aborts { get; set; }
     public long Errors { get; set; }
+
+    /// <summary>The live heap after a full compacting GC (see <see cref="TakeIdleAsync"/>); 0 in other snapshots.</summary>
+    public long IdleHeap { get; set; }
+
+    /// <summary>
+    /// A snapshot once the load has stopped: waits for renders still finishing their loads to give their state
+    /// back, then collects everything collectable and reads the live heap.
+    /// </summary>
+    public static async Task<ProcessSnapshot> TakeIdleAsync(long aborts = 0, long errors = 0)
+    {
+        await Task.Delay(500);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        var snapshot = Take(aborts, errors);
+        snapshot.IdleHeap = GC.GetTotalMemory(forceFullCollection: false);
+        return snapshot;
+    }
 
     public static ProcessSnapshot Take(long aborts = 0, long errors = 0)
     {
@@ -103,7 +127,7 @@ internal sealed class Samples
 
     public int this[Outcome outcome] => outcomes[(int)outcome];
 
-    public RunMetrics ToMetrics(double seconds, ProcessSnapshot start, ProcessSnapshot end)
+    public RunMetrics ToMetrics(double seconds, ProcessSnapshot start, ProcessSnapshot end, ProcessSnapshot? idle = null)
     {
         var full = this[Outcome.Full];
         var cpu = end.CpuMs - start.CpuMs;
@@ -125,6 +149,7 @@ internal sealed class Samples
             CpuMsPerFull = full == 0 ? null : Math.Round(cpu / full, 4),
             AllocatedBytesPerFull = full == 0 ? null : Math.Round((double)(end.Allocated - start.Allocated) / full),
             PeakWorkingSetMB = Math.Round(end.PeakWorkingSet / (1024.0 * 1024.0), 1),
+            IdleHeapMB = idle is null ? null : Math.Round(idle.IdleHeap / (1024.0 * 1024.0), 2),
             Gen0 = end.Gen0 - start.Gen0,
             Gen1 = end.Gen1 - start.Gen1,
             Gen2 = end.Gen2 - start.Gen2,
