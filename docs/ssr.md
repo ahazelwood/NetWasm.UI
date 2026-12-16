@@ -132,7 +132,8 @@ The values above are the defaults, which `MapNetWasmUI(root, ...)` also uses wit
 The meter `NetWasm.UI.AspNetCore` reports the limiter: `nwui.ssr.active` (renders holding a
 permit), `nwui.ssr.queued` (requests waiting), `nwui.ssr.queue.duration` (seconds a request waited)
 and `nwui.ssr.renders`, counted by `outcome`: `full`, `partial` (sent at `Timeout`), `rejected`
-(client shell), `aborted` and `failed`. Collect it with `dotnet-counters` or OpenTelemetry
+(client shell), `aborted` and `failed`. `nwui.ssr.cleanup.errors` counts renders whose cleanup
+threw after the page was sent; each is also logged. Collect them with `dotnet-counters` or OpenTelemetry
 (`AddMeter("NetWasm.UI.AspNetCore")`).
 
 Moving from earlier previews: the `MapNetWasmUI(root, ...)` overload is concurrent by default.
@@ -205,7 +206,9 @@ it during hydration.
 - Components, templates, signals, effects, `Resource`, `Suspense`, the router and services run as
   in the browser.
 - `OnMount` callbacks do not run: there is no DOM. Start timers, observers and JS interop there.
-  `OnCleanup` and `OnInit` run.
+  `OnCleanup` and `OnInit` run. An exception from cleanup (an `OnCleanup` callback or a scoped
+  service's `Dispose`) does not change the page: `MapNetWasmUI` logs it after the response, and
+  `ServerRenderer.RenderAsync` writes it to stderr. If the render failed too, its error is thrown.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 

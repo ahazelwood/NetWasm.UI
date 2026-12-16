@@ -224,8 +224,10 @@ public static class NetWasmUIWebApplicationExtensions
                 }
                 catch (Exception ex)
                 {
+                    // An unmount (OnCleanup, a disposed service) or a late callback threw: the response stands.
+                    admission.CountCleanupError();
                     context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("NetWasm.UI.ServerRendering")
-                        .LogError(ex, "A server render of {Path} failed after its result.", options.Path);
+                        .LogError(ex, "A server render of {Path} failed after its result (in its cleanup or a late callback).", options.Path);
                 }
             }
 
