@@ -345,6 +345,9 @@ Per cell it reports:
   (`GC.GetTotalAllocatedBytes`) in the window, divided by full renders. They are process-wide, so
   they include Kestrel and the harness, not only the renderer.
 - **Peak MB**: the rendering process's peak working set, warm-up included.
+- **Idle MB**: the rendering process's live managed heap a moment after the window, once two full
+  compacting collections have run (`GC.GetTotalMemory`): what an idle server keeps, such as the
+  pooled render states.
 - **Spread**: (max − min) / median over the repeated runs, for full/s and latency p95.
 
 The **noise threshold** of a baseline is the largest spread of full/s over all its cells. Results
@@ -425,6 +428,26 @@ Throughput is limited by the permits: with 16 and 32 permits `io` ×64 drops by 
 | mixed | 1 | 51.4 | 257 / 0 / 0 / 0 / 0 | 7.04 / 102.44 / 102.9 | 7.08 / 102.51 / 102.98 | 0.02 / 0.04 / 0.16 | 4.073 | 67.9 | 69 | 2.7 %, 0.5 % |
 | mixed | 8 | 425.8 | 2129 / 0 / 0 / 0 / 0 | 6.78 / 101.84 / 102.66 | 6.81 / 101.87 / 102.72 | 0.02 / 0.05 / 0.07 | 1.783 | 68.1 | 71 | 2.3 %, 0.5 % |
 | mixed | 64 | 3528.8 | 17644 / 0 / 0 / 0 / 0 | 6.05 / 101.08 / 102.31 | 6.07 / 101.1 / 102.36 | 0.01 / 0.02 / 0.03 | 0.509 | 68.4 | 115 | 0.2 %, 0 % |
+
+Render states pooled up to the permit limit (#209), against 8 before, back to back on the same
+machine (endpoint, 64 permits, `run --modes http --repeats 3`). Allocations are deterministic; the
+machine had background load, so full/s and latency were rerun twice more, interleaved, for `sync`
+and `list` at 1 and 64: no change above the noise in any of the three pairs, and the head was
+ahead at 64 in both reruns.
+
+| Page ×64 | Alloc KB / full, 8 → limit | Gen 1 / gen 2 collections | Idle MB |
+|---|---:|---:|---:|
+| sync | 59.1 → 59.2 | 1 / 1 → 0 / 0 | 3.2 → 3.3 |
+| list | 3,256.6 → 3,209.9 (−1.4 %) | 267 / 83 → 243 / 59 | 9.2 → 13.1 |
+| io | 73.6 → 71.8 (−2.4 %) | 27 / 1 → 26 / 1 | 3.2 → 3.4 |
+| nested | 79.7 → 78.0 (−2.1 %) | 23 / 0 → 24 / 1 | 3.2 → 3.4 |
+| mixed | 72.5 → 71.8 (−0.9 %) | 19 / 1 → 21 / 1 | 3.2 → 3.4 |
+
+At 64 concurrent requests a render now allocates what it does at 1 (`io` 71.7, `list` 3,197.3,
+`nested` 77.6 KB with 8). The `sync` page renders without awaiting, so few renders overlap and 8
+states were already enough. An idle server keeps the states its busiest moment used, with the
+buffers they grew: 3.9 MB after 64 concurrent 1000-row lists, under 1 % of that cell's peak working
+set (about 500 MB).
 
 ### Client size
 

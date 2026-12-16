@@ -38,6 +38,9 @@ internal sealed class RenderAdmission : IDisposable
 
         QueueLimit = options.QueueLimit;
         QueueTimeout = options.QueueTimeout;
+
+        // Every admitted render can reuse a cleared render state instead of allocating one.
+        NetWasm.UI.Server.ServerRenderer.ReserveConcurrentRenders(options.PermitLimit);
         limiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
         {
             PermitLimit = options.PermitLimit,
