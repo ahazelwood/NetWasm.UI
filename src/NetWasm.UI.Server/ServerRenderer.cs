@@ -34,8 +34,9 @@ public static class ServerRenderer
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    // hydrate.js (NwUi.Browser's hydration code): the browser app calls it when it mounts into a server-rendered element.
-    private static readonly Lazy<string> HydrateScript = new(LoadHydrateScript);
+    // hydrate.js (NwUi.Browser's hydration code) in a <script>: the browser app calls it when it mounts into a
+    // server-rendered element.
+    private static readonly Lazy<string> HydrateScript = new(static () => "<script>" + LoadHydrateScript() + "</script>");
 
     /// <summary>The attribute <see cref="InjectIntoPage"/> puts on the mount element; the browser app hydrates an element that has it.</summary>
     public const string HydrateAttribute = "data-nwui-hydrate";
@@ -265,36 +266,54 @@ public static class ServerRenderer
             return page;
         }
 
-        var id = selector.Substring(1);
+        var mount = FindMount(page, selector.Substring(1));
+        var sb = new StringBuilder(page.Length + result.Html.Length + (result.State?.Length ?? 0) + HydrateScriptTag.Length + 96);
+        sb.Append(page, 0, mount.AttributeAt).Append(' ').Append(HydrateAttribute)
+            .Append(page, mount.AttributeAt, mount.ContentStart - mount.AttributeAt);
+        sb.Append(result.Html);
+        var scriptsAt = mount.BodyEnd < 0 ? page.Length : mount.BodyEnd;
+        sb.Append(page, mount.ContentEnd, scriptsAt - mount.ContentEnd).Append(HydrateScriptTag);
+        if (result.State is { } state)
+        {
+            sb.Append(StateScriptStart).Append(state).Append(StateScriptEnd);
+        }
+
+        sb.Append(page, scriptsAt, page.Length - scriptsAt);
+        return sb.ToString();
+    }
+
+    /// <summary>The inline script <see cref="InjectIntoPage"/> puts before <c>&lt;/body&gt;</c>.</summary>
+    internal static string HydrateScriptTag => HydrateScript.Value;
+
+    internal const string StateScriptStart = "<script type=\"application/json\" id=\"" + TransferState.ElementId + "\">";
+
+    internal const string StateScriptEnd = "</script>";
+
+    /// <summary>
+    /// Where <see cref="InjectIntoPage"/> edits a page: the hydrate attribute goes in at <see cref="PageMount.AttributeAt"/>,
+    /// the render replaces <c>[ContentStart, ContentEnd)</c> and the scripts go in at <see cref="PageMount.BodyEnd"/>
+    /// (the page's end when it is -1).
+    /// </summary>
+    /// <exception cref="ArgumentException">The page has no element with the id, or it has no end tag.</exception>
+    internal static PageMount FindMount(string page, string id)
+    {
         var (start, openEnd, tag) = FindElementById(page, id);
         if (start < 0)
         {
-            throw new ArgumentException($"The page has no element with id=\"{id}\".", nameof(selector));
+            throw new ArgumentException($"The page has no element with id=\"{id}\".", "selector");
         }
 
         var close = FindClose(page, tag, openEnd);
         if (close < 0)
         {
-            throw new ArgumentException($"The element with id=\"{id}\" has no end tag.", nameof(selector));
+            throw new ArgumentException($"The element with id=\"{id}\" has no end tag.", "selector");
         }
 
-        var sb = new StringBuilder(page.Length + result.Html.Length + (result.State?.Length ?? 0) + 96);
         // Before the tag's '>' (or "/>"): " data-nwui-hydrate".
         var attrAt = page[openEnd - 2] == '/' ? openEnd - 2 : openEnd - 1;
-        sb.Append(page, 0, attrAt).Append(' ').Append(HydrateAttribute).Append(page, attrAt, openEnd - attrAt);
-        sb.Append(result.Html);
-        var rest = page.Substring(close);
-        var scripts = "<script>" + HydrateScript.Value + "</script>";
-        if (result.State is { } state)
-        {
-            scripts += "<script type=\"application/json\" id=\"" + TransferState.ElementId + "\">" + state + "</script>";
-        }
-
-        var body = HtmlTemplate.LastIndexOfAsciiIgnoreCase(rest, "</body");
-        rest = body < 0 ? rest + scripts : rest.Substring(0, body) + scripts + rest.Substring(body);
-
-        sb.Append(rest);
-        return sb.ToString();
+        // The last "</body" after the element; one that starts before its end tag cannot reach past that '<'.
+        var body = HtmlTemplate.LastIndexOfAsciiIgnoreCase(page, "</body");
+        return new PageMount(attrAt, openEnd, close, body >= close ? body : -1);
     }
 
     // Finds the start tag with id="<id>": its start, the index after its '>', and its tag name.

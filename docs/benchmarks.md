@@ -414,26 +414,6 @@ Against the first baseline, at 64 concurrent requests `io` renders 8,505/s inste
 peak memory 535 MB instead of 189) and `mixed` 3,529/s with no fallbacks instead of 49/s with 75.
 Throughput is limited by the permits: with 16 and 32 permits `io` ×64 drops by about 66 % and 33 %.
 
-`MapNetWasmUI` endpoint (Kestrel, loopback; 64 permits, queue 256):
-
-| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |
-|---|---:|---:|---|---|---|---|---:|---:|---:|---|
-| sync | 1 | 3777.2 | 18886 / 0 / 0 / 0 / 0 | 0.2 / 0.5 / 1.31 | 0.2 / 0.53 / 1.66 | 0 / 0.01 / 0.03 | 0.349 | 56.1 | 82 | 17.6 %, 29.9 % |
-| sync | 8 | 16244 | 81220 / 0 / 0 / 0 / 0 | 0.43 / 0.68 / 2.32 | 0.44 / 0.73 / 2.44 | 0 / 0.01 / 0.02 | 0.302 | 56.1 | 104 | 5.5 %, 6.2 % |
-| sync | 64 | 16745 | 83725 / 0 / 0 / 0 / 0 | 3.41 / 6.68 / 8.2 | 3.42 / 6.7 / 8.23 | 0 / 0.01 / 0.04 | 0.263 | 56.1 | 110 | 5.1 %, 2 % |
-| list | 1 | 287.2 | 1436 / 0 / 0 / 0 / 0 | 2.16 / 7.69 / 18.14 | 2.35 / 8.16 / 18.37 | 0.01 / 0.04 / 0.07 | 7.355 | 3193.6 | 144 | 15.1 %, 12.1 % |
-| list | 8 | 1324.4 | 6622 / 0 / 0 / 0 / 0 | 4.07 / 16.11 / 25.69 | 4.34 / 18.02 / 26.08 | 0.01 / 0.03 / 0.38 | 6.721 | 3201.9 | 250 | 8.7 %, 12.5 % |
-| list | 64 | 1478.6 | 7393 / 0 / 0 / 0 / 0 | 32.93 / 79.97 / 107.61 | 36.34 / 85.98 / 113.99 | 0.02 / 0.05 / 5.72 | 8.666 | 3248.7 | 535 | 0.5 %, 10.4 % |
-| io | 1 | 139 | 695 / 0 / 0 / 0 / 0 | 7.04 / 8.18 / 9.66 | 7.08 / 8.27 / 9.89 | 0.02 / 0.06 / 0.1 | 3.116 | 68 | 69 | 3.2 %, 2.8 % |
-| io | 8 | 1130 | 5650 / 0 / 0 / 0 / 0 | 6.82 / 8.91 / 10.27 | 6.84 / 8.95 / 10.36 | 0.01 / 0.03 / 0.08 | 0.987 | 68 | 77 | 2.4 %, 3.2 % |
-| io | 64 | 8505 | 42525 / 0 / 0 / 0 / 0 | 7.17 / 10.26 / 12.66 | 7.18 / 10.28 / 12.69 | 0 / 0.02 / 0.03 | 0.359 | 69.8 | 121 | 3.3 %, 7.1 % |
-| nested | 1 | 78.2 | 391 / 0 / 0 / 0 / 0 | 12.43 / 13.91 / 15.13 | 12.5 / 13.96 / 15.25 | 0.02 / 0.06 / 0.09 | 3.876 | 74 | 69 | 3.6 %, 0.2 % |
-| nested | 8 | 621.6 | 3108 / 0 / 0 / 0 / 0 | 12.51 / 15.28 / 19.26 | 12.54 / 15.33 / 19.3 | 0.01 / 0.04 / 0.08 | 1.415 | 74.1 | 76 | 5.4 %, 8.3 % |
-| nested | 64 | 4820.4 | 24102 / 0 / 0 / 0 / 0 | 12.91 / 16.95 / 20.5 | 12.92 / 17.01 / 20.52 | 0 / 0.02 / 0.04 | 0.44 | 75.8 | 113 | 1.2 %, 4.4 % |
-| mixed | 1 | 51.4 | 257 / 0 / 0 / 0 / 0 | 7.04 / 102.44 / 102.9 | 7.08 / 102.51 / 102.98 | 0.02 / 0.04 / 0.16 | 4.073 | 67.9 | 69 | 2.7 %, 0.5 % |
-| mixed | 8 | 425.8 | 2129 / 0 / 0 / 0 / 0 | 6.78 / 101.84 / 102.66 | 6.81 / 101.87 / 102.72 | 0.02 / 0.05 / 0.07 | 1.783 | 68.1 | 71 | 2.3 %, 0.5 % |
-| mixed | 64 | 3528.8 | 17644 / 0 / 0 / 0 / 0 | 6.05 / 101.08 / 102.31 | 6.07 / 101.1 / 102.36 | 0.01 / 0.02 / 0.03 | 0.509 | 68.4 | 115 | 0.2 %, 0 % |
-
 Render states pooled up to the permit limit (#209), against 8 before, back to back on the same
 machine (endpoint, 64 permits, `run --modes http --repeats 3`). Allocations are deterministic; the
 machine had background load, so full/s and latency were rerun twice more, interleaved, for `sync`
@@ -474,6 +454,57 @@ Scanning from slot 0, every thread contends for the first slots' cache lines: ab
 64, 1.5 % of a `sync` render. `RenderState` starts each scan at a slot picked from the current
 processor, eight slots (one cache line of references) apart, and wraps around: 3–4× less under
 contention (under 0.4 % of a `sync` render at 64), about 15 ns more at 1.
+
+Baseline [`baselines/ssr-60ff338.json`](../benchmarks/SsrBench/baselines/ssr-60ff338.json), the
+endpoint with a cached client page (#214), on the same machine and settings: revision `60ff338`,
+2026-12-16 10:56 UTC, endpoint cells only (`RenderAsync` did not change). Noise threshold 45.8 %:
+the `sync` cells finish in well under a millisecond, so their run-to-run spread is high.
+`MapNetWasmUI` reads `index.html` (or `shell.html`) once, keeps it as UTF-8 parts split at the
+`<base href>`, the mount element and `</body>`, and writes those and the render straight to the
+response; the dev server's reload replaces the cached page. Against `main` before it (`1b25799`,
+with #209), run back to back: `sync` ×64 renders 177,470/s instead of 10,542 and allocates 11.3 KB
+per page instead of 59.2; `io`, `nested` and `mixed` allocate 74 % to 79 % less (15 to 20 KB
+instead of 72 to 78) and use 57 % to 78 % less CPU at ×64; `list` allocates 11 % to 14 % less and
+uses 40 % to 66 % less CPU (×64 renders 1,800/s instead of 585; the base run was slow, about 690/s
+in the interleaved runs below). Its ×64 peak, 566 MB instead of 463, is within noise; in the
+interleaved runs it was 418 MB against 445.
+
+A rendered page is sent chunked; the shell keeps an exact `Content-Length`. An exact length for a
+render needs `Encoding.UTF8.GetByteCount` over its HTML and state. Interleaved on `list` (two
+rounds of `run --modes http --workloads list --concurrency 1,64 --repeats 3`; full/s is the
+median of the six runs, the rest their mean):
+
+| Write | ×1 full/s | ×1 CPU ms | ×64 full/s | ×64 CPU ms | ×64 alloc KB | ×64 peak MB |
+|---|---:|---:|---:|---:|---:|---:|
+| `main` (`1b25799`) | 214 | 9.09 | 691 | 17.78 | 3,192 | 445 |
+| Exact `Content-Length` | 270 | 6.48 | 694 | 15.12 | 2,827 | 475 |
+| Chunked | 273 | 6.39 | 754 | 14.92 | 2,831 | 418 |
+| Chunked, flush every 16 KB | 259 | 6.18 | 733 | 15.91 | 2,829 | 422 |
+| Chunked, flush every 64 KB | 266 | 6.59 | 683 | 15.37 | 2,841 | 420 |
+
+The four are within noise of each other in full/s; chunked was ahead at ×64 with the lowest peak.
+Flushing as the page is written does not lower the peak: a 1000-row render's HTML string (about
+2.8 MB allocated per page) dominates it, not the response buffered before the one flush.
+
+`MapNetWasmUI` endpoint (Kestrel, loopback; 64 permits, queue 256):
+
+| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Idle MB | Spread full/s, p95 |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---:|---|
+| sync | 1 | 15199.6 | 75998 / 0 / 0 / 0 / 0 | 0.04 / 0.11 / 0.24 | 0.05 / 0.12 / 0.27 | 0 / 0.01 / 0.01 | 0.083 | 11.3 | 79 | 1.1 | 39.5 %, 59 % |
+| sync | 8 | 92435.6 | 462178 / 0 / 0 / 0 / 0 | 0.06 / 0.11 / 0.18 | 0.06 / 0.12 / 0.53 | 0 / 0.01 / 0.01 | 0.062 | 11.3 | 101 | 1.4 | 36.8 %, 60.3 % |
+| sync | 64 | 177470 | 887350 / 0 / 0 / 0 / 0 | 0.23 / 1.01 / 1.94 | 0.24 / 1.06 / 2.03 | 0 / 0.01 / 0.04 | 0.047 | 11.3 | 115 | 3.7 | 45.8 %, 62.2 % |
+| list | 1 | 371 | 1855 / 0 / 0 / 0 / 0 | 1.41 / 6.49 / 14.81 | 1.57 / 7.05 / 18.84 | 0.01 / 0.02 / 0.05 | 4.893 | 2755.7 | 134 | 1.3 | 10.6 %, 4.3 % |
+| list | 8 | 1424.2 | 7121 / 0 / 0 / 0 / 0 | 3.34 / 14.09 / 25.63 | 3.76 / 17.32 / 26.86 | 0.01 / 0.02 / 0.08 | 5.558 | 2839.1 | 218 | 3 | 7.8 %, 11.7 % |
+| list | 64 | 1799.6 | 8998 / 0 / 0 / 0 / 0 | 27.45 / 64.2 / 86.17 | 31.51 / 70.23 / 91.81 | 0.01 / 0.04 / 8.6 | 6.876 | 2843 | 566 | 13.4 | 8.3 %, 10.6 % |
+| io | 1 | 160.6 | 803 / 0 / 0 / 0 / 0 | 6.05 / 7 / 8.44 | 6.09 / 7.06 / 8.5 | 0.02 / 0.05 / 0.09 | 1.732 | 15.1 | 70 | 1.1 | 4.5 %, 0.7 % |
+| io | 8 | 1281.4 | 6407 / 0 / 0 / 0 / 0 | 6.07 / 8.17 / 10.03 | 6.1 / 8.2 / 10.09 | 0.01 / 0.03 / 0.09 | 0.362 | 15 | 72 | 1.4 | 5.3 %, 13.9 % |
+| io | 64 | 8918.8 | 44594 / 0 / 0 / 0 / 0 | 6.87 / 9.44 / 12.3 | 6.88 / 9.58 / 12.38 | 0 / 0.02 / 0.05 | 0.13 | 15 | 105 | 3.7 | 7.2 %, 7.5 % |
+| nested | 1 | 84.2 | 421 / 0 / 0 / 0 / 0 | 11.62 / 12.8 / 14.1 | 11.66 / 12.87 / 14.14 | 0.02 / 0.06 / 0.11 | 2.906 | 20.4 | 70 | 1.1 | 3.8 %, 8.3 % |
+| nested | 8 | 665.2 | 3326 / 0 / 0 / 0 / 0 | 11.82 / 13.74 / 15.45 | 11.84 / 13.77 / 15.57 | 0.01 / 0.04 / 0.1 | 0.606 | 20.3 | 72 | 1.4 | 1.3 %, 5.8 % |
+| nested | 64 | 5069.4 | 25347 / 0 / 0 / 0 / 0 | 12.28 / 15.16 / 18.68 | 12.29 / 15.2 / 18.71 | 0 / 0.02 / 0.05 | 0.189 | 20.3 | 112 | 3.6 | 0.5 %, 5.4 % |
+| mixed | 1 | 55.4 | 277 / 0 / 0 / 0 / 0 | 6.19 / 101.29 / 102.28 | 6.26 / 101.36 / 102.34 | 0.02 / 0.05 / 0.13 | 2.136 | 15.1 | 70 | 1.1 | 2.2 %, 0.4 % |
+| mixed | 8 | 443.8 | 2219 / 0 / 0 / 0 / 0 | 6.06 / 101.07 / 101.73 | 6.1 / 101.1 / 101.82 | 0.01 / 0.04 / 0.07 | 0.817 | 15 | 72 | 1.4 | 0.5 %, 0.1 % |
+| mixed | 64 | 3582.6 | 17913 / 0 / 0 / 0 / 0 | 5.87 / 100.82 / 101.44 | 5.89 / 100.84 / 101.49 | 0.01 / 0.02 / 0.05 | 0.255 | 15.1 | 112 | 3.5 | 0.4 %, 0.1 % |
 
 ### Client size
 

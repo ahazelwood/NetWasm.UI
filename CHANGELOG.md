@@ -252,6 +252,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Pages that `MapNetWasmUI` renders are sent with `Cache-Control: private, no-cache` (was
   `no-cache`): they can carry per-user query results, so shared caches must not store them (#198).
 
+- `MapNetWasmUI` no longer reads the client's `index.html` (or `shell.html`) from disk on every
+  request (#214). It reads the page once, keeps it as UTF-8 parts split at `<base href>`, the mount
+  element and `</body>`, and writes them and the render straight to the response (a rendered
+  page chunked, without a pass to count its bytes; the shell with a `Content-Length`). With
+  `ClientDevServer` running, each rebuild replaces the cached page, so edits to `index.html`
+  still show up on reload. In SsrBench the `sync` page renders 5 to 17 times as many pages per
+  second (177,470/s instead of 10,542 at 64 concurrent requests) and allocates 11.3 KB instead of
+  59.2; the other pages allocate 74 % to 79 % less (`list` 11 % to 14 % less) and use 26 % to 78 %
+  less CPU per page.
+
 - **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
   that (a static cache filled during a render, a non-thread-safe singleton a component uses) must
   now be safe for concurrent requests, or set `NetWasmUIOptions.PermitLimit = 1` while you migrate.
