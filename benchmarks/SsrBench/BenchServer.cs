@@ -63,6 +63,8 @@ internal static class BenchServer
 
         app.MapGet("/_bench/stats", () =>
             Results.Json(ProcessSnapshot.Take(Interlocked.Read(ref aborts), Interlocked.Read(ref errors)), BenchJson.Default.ProcessSnapshot));
+        app.MapGet("/_bench/idle", async () =>
+            Results.Json(await ProcessSnapshot.TakeIdleAsync(Interlocked.Read(ref aborts), Interlocked.Read(ref errors)), BenchJson.Default.ProcessSnapshot));
 
         app.MapNetWasmUI(Workloads.Root, client, Configure);
 

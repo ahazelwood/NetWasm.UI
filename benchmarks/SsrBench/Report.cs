@@ -92,6 +92,7 @@ internal static class Report
         ("cpuMsPerFull", m => m.CpuMsPerFull, false),
         ("allocatedBytesPerFull", m => m.AllocatedBytesPerFull, false),
         ("peakWorkingSetMB", m => m.PeakWorkingSetMB, false),
+        ("idleHeapMB", m => m.IdleHeapMB, false),
     ];
 
     public const double MinimumNoisePercent = 5;
@@ -175,15 +176,15 @@ internal static class Report
                 : s.Admission.Length == 0 ? "`MapNetWasmUI` endpoint (Kestrel, loopback):"
                 : $"`MapNetWasmUI` endpoint (Kestrel, loopback; {s.Admission}):");
             sb.AppendLine();
-            sb.AppendLine("| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |");
-            sb.AppendLine("|---|---:|---:|---|---|---|---|---:|---:|---:|---|");
+            sb.AppendLine("| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Idle MB | Spread full/s, p95 |");
+            sb.AppendLine("|---|---:|---:|---|---|---|---|---:|---:|---:|---:|---|");
             foreach (var c in report.Cells.Where(c => c.Mode == mode))
             {
                 var m = c.Median;
                 sb.AppendLine(CultureInfo.InvariantCulture,
                     $"| {c.Workload} | {c.Concurrency} | {m.FullPerSecond:0.#} | {m.Full} / {m.Partial} / {m.Fallback} / {m.Abort} / {m.Error} | " +
                     $"{Triple(m.TtfbP50Ms, m.TtfbP95Ms, m.TtfbP99Ms)} | {Triple(m.LatencyP50Ms, m.LatencyP95Ms, m.LatencyP99Ms)} | {Triple(m.QueueP50Ms, m.QueueP95Ms, m.QueueP99Ms)} | " +
-                    $"{Num(m.CpuMsPerFull, "0.###")} | {Num(m.AllocatedBytesPerFull / 1024, "0.#")} | {m.PeakWorkingSetMB:0} | {Spread(c, "fullPerSecond")}, {Spread(c, "latencyP95Ms")} |");
+                    $"{Num(m.CpuMsPerFull, "0.###")} | {Num(m.AllocatedBytesPerFull / 1024, "0.#")} | {m.PeakWorkingSetMB:0} | {Num(m.IdleHeapMB, "0.#")} | {Spread(c, "fullPerSecond")}, {Spread(c, "latencyP95Ms")} |");
             }
 
             sb.AppendLine();
