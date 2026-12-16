@@ -1,0 +1,7 @@
+[
+  { "temperatureC": 14, "summary": "Mild" },
+  { "temperatureC": 22, "summary": "Warm" },
+  { "temperatureC": 9, "summary": "Cool" },
+  { "temperatureC": -3, "summary": "Freezing" },
+  { "temperatureC": 31, "summary": "Hot" }
+]

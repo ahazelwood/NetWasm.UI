@@ -164,7 +164,7 @@ public static class NetWasmUIWebApplicationExtensions
                 return;
             }
 
-            var html = await File.ReadAllTextAsync(page.PhysicalPath!, context.RequestAborted);
+            var html = WithPathBase(await File.ReadAllTextAsync(page.PhysicalPath!, context.RequestAborted), context.Request.PathBase);
             var reload = ((IApplicationBuilder)app).Properties.TryGetValue(ClientDevServer.PropertyKey, out var dev) && dev is ClientDevServer;
             if (render is null)
             {
@@ -260,6 +260,26 @@ public static class NetWasmUIWebApplicationExtensions
         // Rendered pages can carry per-user query results for hydration: never store them in a shared cache.
         context.Response.Headers.CacheControl = "private, no-cache";
         return context.Response.WriteAsync(html, context.RequestAborted);
+    }
+
+    // A page with <base href="/"> served under a path base (UsePathBase) gets that base instead, so its relative URLs,
+    // the browser router and the API clients (which read the document's base) follow it.
+    internal static string WithPathBase(string html, PathString pathBase)
+    {
+        const string Root = "<base href=\"/\"";
+        if (!pathBase.HasValue)
+        {
+            return html;
+        }
+
+        var at = html.IndexOf(Root, StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return html;
+        }
+
+        var slash = at + Root.Length - 2;
+        return string.Concat(html.AsSpan(0, slash), pathBase.ToUriComponent(), html.AsSpan(slash));
     }
 
     /// <summary>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- The path the app is served under. MapNetWasmUI replaces "/" with the request's PathBase (UsePathBase), so the
+       relative URLs below, the router and the API calls follow it. -->
+  <base href="/" />
+  <title>NwUiApp</title>
+  <meta name="theme-color" content="#0b0b14" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="site.css" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div class="boot" aria-hidden="true">
+    <div class="boot-mark">N</div>
+    <p>Loading C#…</p>
+  </div>
+  <div id="app"></div>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

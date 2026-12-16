@@ -8,6 +8,33 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `dotnet new netwasm-ui-hosted --fullstack [--ssr]` (preview, #199, completes #191): the hosted
+  Weather app built on the Fullstack Preview parts. See [Start from the template](docs/ssr.md#start-from-the-template)
+  and [design 0001](designs/0001-fullstack-architecture.md).
+  - Shared holds the page (with `--ssr`), DTO, `[ServerContract]` interface and JSON context;
+    Server holds a cancellable `WeatherStore` (reads a packaged `weather.json` once and caches it,
+    returning fresh copies per call) registered with
+    `AddServerService` and `MapServerFunctions`; Client starts with `NetWasmApp.CreateBuilder()`,
+    `AddServerClient<IWeatherApi>()` and `AddQueries()`. The page reads `Api.GetForecastQuery()`.
+    The client proxy, hand-mapped endpoint and keyed serialization of `--ssr` are gone (the client
+    `WeatherApi.cs` and 16 lines of the shared one).
+  - `--fullstack` alone renders in the browser: the page lives in Client, the server serves
+    `index.html` with `MapNetWasmUI()`, and the query calls the API. `--fullstack --ssr` renders on
+    the server (`AddNetWasmUI`, `MapNetWasmUI<AppRoot>()`) and hydrates. `--fullstack --server netwasm`
+    is rejected with a message and creates nothing. Other template choices are unchanged.
+  - The client `.wasm` is 39,079 bytes smaller raw (6,653 Brotli) than the `--ssr` Weather app, with
+    the same 24 requests until the first click. A render makes no loopback request and hydration
+    makes no API request.
+  - `SsrBench weather --variant fullstack --checks 1` publishes the generated app from a local feed
+    and checks it in Chromium at `/` and under a path base: the forecast without JS, the same
+    root, rows and button after a delayed Wasm start, request counts for SSR, hydration, Refresh,
+    a client visit and history, partial render, queue fallback and concurrent users. CI runs it on
+    the packed packages. `--throughput 1` adds requests per second and server allocations per
+    request at 1, 8 and 64 concurrent requests. See [Fullstack template](docs/benchmarks.md#fullstack-template).
+  - `tests/PackageConsumers/CartApp`: a cart and product app compiled against the packages in CI.
+    It checks that a client singleton is shared by mounted roots and pages, that the server
+    creates one scoped cart per request, and that `BrowserApp.Start` startup still builds.
+
 - Shared queries (preview, #198, part of #191): reads that several components share, loaded once
   per server render and transferred to hydration. See [Shared queries](docs/data.md) and
   [design 0005](designs/0005-queries-and-hydration.md).
@@ -242,6 +269,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   query reads `Router.Query` instead (#109).
 
 ### Fixed
+
+- `MapNetWasmUI` under a path base (`app.UsePathBase("/weather-app")`): a page whose shell has
+  `<base href="/">` is sent with `<base href="/weather-app/">`, so its scripts, the router and
+  `AddServerClient` requests use the base. Before, the browser loaded them from the site root (#199).
+- Hydration: text typed, boxes checked and options selected in server-rendered or prerendered
+  controls before the app started now reach their bindings and handlers. The kept edits are sent as
+  `input` (and `change`) events once the app has mounted; a field that still has focus gets its
+  `change` when it loses focus. Before, the page showed the edit while the bound signal kept the
+  server value (#199).
 
 - Templates: with `NetWasmUIModelBinding` off, a signal, form field or model bound to a
   `Model<T>` property of a generic component tag whose type arguments are inferred from it

@@ -535,6 +535,30 @@ public class AspNetCoreRenderTests
     }
 
     [Fact]
+    public async Task Under_a_path_base_the_page_gets_that_base_href_and_rendered_links()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "nwui-aspnetcore-base-" + Environment.ProcessId);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "shell.html"),
+            "<!doctype html><html><head><base href=\"/\" /></head><body><div id=\"app\"></div></body></html>");
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.UsePathBase("/weather app");
+        app.UseRouting();
+        app.MapNetWasmUI(() => new Lambda(() => Link("/counter", "Counter")), folder);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        var page = await client.GetStringAsync("/weather%20app/").WaitAsync(Guard);
+        Assert.Contains("<base href=\"/weather%20app/\" />", page);
+        Assert.Contains("href=\"/weather app/counter\"", page);
+
+        // At the root, the page is unchanged.
+        Assert.Contains("<base href=\"/\" />", await client.GetStringAsync("/").WaitAsync(Guard));
+    }
+
+    [Fact]
     public async Task MapNetWasmUI_of_a_root_type_requires_AddNetWasmUI()
     {
         var builder = WebApplication.CreateBuilder();
