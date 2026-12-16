@@ -303,6 +303,18 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- NetWasm servers under `wasmtime serve` no longer stop serving after about 250 requests (#212,
+  part of #191). The wasi:http handlers of samples/Ssr/Ssr.Wasi and of `netwasm-ui-hosted
+  --server netwasm` now dispose the request. An undisposed request kept its wasi:http task running
+  after the response, so wasmtime neither reused nor freed the instance, and from about request 250
+  on (1000 core instances) every request failed with a 500. Instances are now reused for later
+  requests. Ssr.Wasi serves 1,444 pages/s at 1 connection and 37,202 at 64 (`/api/quotes`: 3,043
+  and 53,270), all successful. Before, even with `--post-return-timeout 200ms` as a workaround, it
+  served 524 and 1,083 with errors at 8 or more connections. The Wasm grows by 651 bytes raw (206
+  Brotli). Dispose the request in your own `Handle` too; see
+  [NetWasm servers under wasmtime serve](docs/ssr.md#netwasm-servers-under-wasmtime-serve).
+  `tests/NetWasm.UI.WasiRender` and its E2E tests check that renders overlapping in one instance,
+  late loads of a timed-out render, and requests on a reused instance each keep their own state.
 - Server rendering: an exception from cleanup after a render (an `OnCleanup` callback, or the
   `Dispose` of a scoped service) is now reported instead of swallowed. `MapNetWasmUI` logs it
   (category `NetWasm.UI.ServerRendering`) after the response and counts it in the new
