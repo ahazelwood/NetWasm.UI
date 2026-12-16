@@ -605,6 +605,7 @@ public class AspNetCoreRenderTests
         builder.Logging.ClearProviders();
         await using var app = builder.Build();
         app.MapNetWasmUI(() => Root("user"), ClientFolder.Value, (context, o) => Configure(users, context, o));
+        Assert.True(RenderState.PoolCapacity >= options.PermitLimit, "every admitted render can reuse a pooled state");
         await app.StartAsync();
         var client = app.GetTestClient();
 

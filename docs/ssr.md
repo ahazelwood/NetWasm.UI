@@ -121,6 +121,9 @@ The values above are the defaults, which `MapNetWasmUI(root, ...)` also uses wit
 - Because loads hold permits, `PermitLimit` also caps the concurrent calls renders make to a
   database or an API. Set it at or below what that dependency allows, such as its connection pool
   size; requests above it then queue instead of timing out inside the pool.
+- Each permit can reuse a cleared render state from a process-wide pool (up to 256), so a render
+  doesn't allocate its runtime state. An idle server keeps as many as were in use at once, with the
+  buffers their pages grew: a few MB after 64 concurrent 1000-row lists.
 - When the client aborts a request, its queue slot or permit is given back.
 - UI code must run on its render: a component that starts work with `Task.Run` (or anything that
   runs outside the render's context) and touches signals, effects or the router there gets an

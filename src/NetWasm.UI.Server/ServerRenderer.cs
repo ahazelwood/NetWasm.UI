@@ -102,6 +102,13 @@ public static class ServerRenderer
         return new SerialRun<ServerRenderResult>(run.Result, ReturnWhenDone(state, run.Completion));
     }
 
+    /// <summary>
+    /// Lets up to <paramref name="renders"/> concurrent isolated renders (see <see cref="StartIsolated"/>) reuse their
+    /// runtime state instead of allocating it: NwUi.AspNetCore calls it with an app's permit limit. It never shrinks;
+    /// states are kept only once renders have used them.
+    /// </summary>
+    internal static void ReserveConcurrentRenders(int renders) => RenderState.EnsurePoolCapacity(renders);
+
     private static async Task ReturnWhenDone(RenderState state, Task completion)
     {
         // A render whose context failed is not reused.
