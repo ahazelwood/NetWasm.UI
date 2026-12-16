@@ -26,6 +26,7 @@ internal sealed class RenderAdmission : IDisposable
     private readonly UpDownCounter<long> active;
     private readonly UpDownCounter<long> queued;
     private readonly Counter<long> renders;
+    private readonly Counter<long> cleanupErrors;
     private readonly Histogram<double> queueDuration;
 
     public RenderAdmission(NetWasmUIOptions options, IMeterFactory? meters)
@@ -38,6 +39,9 @@ internal sealed class RenderAdmission : IDisposable
 
         QueueLimit = options.QueueLimit;
         QueueTimeout = options.QueueTimeout;
+
+        // Every admitted render can reuse a cleared render state instead of allocating one.
+        NetWasm.UI.Server.ServerRenderer.ReserveConcurrentRenders(options.PermitLimit);
         limiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
         {
             PermitLimit = options.PermitLimit,
@@ -51,6 +55,7 @@ internal sealed class RenderAdmission : IDisposable
         queued = meter.CreateUpDownCounter<long>("nwui.ssr.queued", "{request}", "Requests waiting for a server render permit.");
         renders = meter.CreateCounter<long>("nwui.ssr.renders", "{request}", "Requests for a server-rendered page, by outcome: full, partial (resource timeout), rejected (shell: no permit in time), aborted, failed.");
         queueDuration = meter.CreateHistogram<double>("nwui.ssr.queue.duration", "s", "How long requests waited in the queue for a permit (those that waited).");
+        cleanupErrors = meter.CreateCounter<long>("nwui.ssr.cleanup.errors", "{render}", "Server renders that failed after their result: their unmount (OnCleanup, disposed services) or a late callback threw. The response is not changed.");
     }
 
     /// <summary>The default for <c>ServerRenderOptions.QueueTimeout</c>.</summary>
@@ -123,6 +128,9 @@ internal sealed class RenderAdmission : IDisposable
 
     /// <summary>Counts a request for a server-rendered page by its outcome.</summary>
     public void Count(string outcome) => renders.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    /// <summary>Counts a render that failed after its result (see <c>nwui.ssr.cleanup.errors</c>).</summary>
+    public void CountCleanupError() => cleanupErrors.Add(1);
 
     public void Dispose()
     {

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pages, the root component, the cart and the product contract: run by CartApp.Client in the browser and rendered
+       by CartApp.Server per request. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NwUi" Version="$(NwUiVersion)" />
+    <PackageReference Include="NwUi.ServerFunctions" Version="$(NwUiVersion)" />
+    <PackageReference Include="NwUi.Data" Version="$(NwUiVersion)" />
+  </ItemGroup>
+</Project>

@@ -6,21 +6,25 @@ These are priorities, not release dates or a list of available APIs. See the
 ## Now: Fullstack Preview
 
 Write a page once, serve it as HTML from ASP.NET Core and let a small Wasm client take over.
-[Server rendering and hydration](docs/ssr.md) already work in preview, and ASP.NET Core
-[renders requests concurrently](docs/ssr.md#concurrent-renders) behind a bounded queue.
-[Shared queries](docs/data.md) load once per render and hydrate without a second request. The
-hosted Weather example still wires up the client, endpoint and data transfer by hand. The next
-step is to remove that limitation without adding work to standalone apps.
+`dotnet new netwasm-ui-hosted --fullstack --ssr` creates that app: a Shared page and contract, a
+Server that renders it with its data and a Client that hydrates it without a second request.
+See [Start from the template](docs/ssr.md#start-from-the-template). All parts are in preview:
 
-- Measure full server renders separately from requests that fall back to client rendering.
-- Isolate each render and allow concurrent ASP.NET Core requests with a bounded queue.
-- Give the client an app builder, app-wide services and opt-in routing.
-- Generate a browser client and ASP.NET Core endpoints from a shared C# contract.
-- Share active data reads and reuse the server result during hydration.
-- Bring these together in an optional `--fullstack` hosted template. Keep the existing
-  client, prerendering, SSR and NetWasm server options working.
+- Measure full server renders separately from requests that fall back to client rendering
+  ([SsrBench](docs/benchmarks.md#server-rendering)).
+- Isolate each render and allow concurrent ASP.NET Core requests with a bounded queue
+  ([Concurrent renders](docs/ssr.md#concurrent-renders)).
+- Give the client an app builder, app-wide services and opt-in routing
+  ([Services](docs/services.md)).
+- Generate a browser client and ASP.NET Core endpoints from a shared C# contract
+  ([Server Functions](docs/server-functions.md)).
+- Share active data reads and reuse the server result during hydration
+  ([Shared queries](docs/data.md)).
+- Bring these together in the optional `--fullstack` hosted template, checked end to end in CI.
+  The existing client, prerendering, SSR and NetWasm server options keep working.
 
-See the [designs](designs/README.md) for the trade-offs and the
+The remaining step is feedback on the preview before the APIs are called stable. See the
+[designs](designs/README.md) for the trade-offs and the
 [tracking issue](https://github.com/matengo/NetWasm.UI/issues/191) for progress.
 
 ## Next

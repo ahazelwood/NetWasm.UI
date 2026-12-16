@@ -50,6 +50,9 @@ internal sealed class ClientDevServer(ClientDevSettings settings, ILogger logger
 
     public static readonly string Script = ReadScript();
 
+    /// <summary>The tag <see cref="InjectReloadClient"/> puts before <c>&lt;/body&gt;</c>.</summary>
+    public const string ReloadTag = "<script src=\"" + ScriptPath + "\"></script>\n";
+
     private static readonly string[] ProjectFileExtensions = [".csproj", ".props", ".targets"];
 
     private readonly ReloadHub hub = new();
@@ -57,12 +60,21 @@ internal sealed class ClientDevServer(ClientDevSettings settings, ILogger logger
     private readonly CancellationTokenSource stopping = new();
     private readonly List<SourceWatcher> watchers = [];
     private bool restoreNext;
+    private int version;
+
+    /// <summary>
+    /// Bumped after each successful republish, before the pages are told to reload: <c>MapNetWasmUI</c> reads the
+    /// client's pages again when it changed.
+    /// </summary>
+    public int Version => Volatile.Read(ref version);
+
+    /// <summary>The client was published again: its pages are read again on their next request.</summary>
+    internal void Republished() => Interlocked.Increment(ref version);
 
     public static string InjectReloadClient(string html)
     {
-        var tag = $"<script src=\"{ScriptPath}\"></script>\n";
         var end = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
-        return end >= 0 ? html.Insert(end, tag) : html + tag;
+        return end >= 0 ? html.Insert(end, ReloadTag) : html + ReloadTag;
     }
 
     public async Task AcceptAsync(HttpContext context)
@@ -182,6 +194,7 @@ internal sealed class ClientDevServer(ClientDevSettings settings, ILogger logger
             if (code == 0)
             {
                 logger.LogInformation("NetWasm.UI client rebuilt in {Seconds:0.0} s; reloading.", sw.Elapsed.TotalSeconds);
+                Republished();
                 await hub.BroadcastAsync("""{"type":"reload"}""");
             }
             else
