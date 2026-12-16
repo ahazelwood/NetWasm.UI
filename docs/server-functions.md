@@ -160,6 +160,9 @@ as before.
 
 ## Migrating a hand-written API
 
+`dotnet new netwasm-ui-hosted --fullstack [--ssr]` [creates an app](ssr.md#start-from-the-template) that
+already uses Server Functions and a shared query for its weather page.
+
 The [hosted `--ssr` template](ssr.md#start-from-the-template) has a hand-written `IWeatherApi`: an
 endpoint, a `HttpWeatherApi` client and a manual server registration. To move it to Server Functions,
 keeping the URL and the JSON for pages that are already open:
@@ -192,6 +195,14 @@ response and transferred state.
 The difference is the shared transport: status and error mapping, the contract check and the JSON
 error reader. It does not grow much per operation; each one adds its generated proxy method. The
 first interaction, hydration and requests are unchanged: the page makes no API request until Refresh.
+
+Each operation reads its result's metadata from the context's typed property
+(`ApiJson.Default.WeatherForecastArray`), not with `GetTypeInfo(Type)`. That saves about 1.3 KB raw
+in the client, but System.Text.Json's generated context still keeps the metadata of every type it
+declares: a second contract the client never registers, with five more `[JsonSerializable]` types in
+the same `ApiJson`, adds 482 KB raw (42 KB Brotli). With its own JSON context, the same contract adds
+nothing to the client. Declare only the types a contract returns in its context, and give a contract
+the client doesn't call its own context.
 
 ## Limitations (preview)
 

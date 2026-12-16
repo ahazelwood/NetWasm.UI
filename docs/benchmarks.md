@@ -53,7 +53,7 @@ the snapshot above.
 | `react` | The official keyed `react-hooks` implementation (React 19, `memo` rows), built with Vite. |
 | `BlazorBench` | The same app in Blazor WebAssembly (.NET 10, row components with `ShouldRender`, `InvariantGlobalization`), published both as default (interpreter) and with `RunAOTCompilation`. It links `Labels.cs` and `PlainBench.cs` from NetWasmBench, so `sort`/`sieve` run the same C#. |
 | `Runner` | Publishes and builds all apps, serves them with Kestrel and drives Chromium (or Firefox) with Playwright. |
-| `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference. See [Server rendering](#server-rendering). |
+| `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference and `--fullstack` template checks. See [Server rendering](#server-rendering). |
 
 ## Running
 
@@ -321,6 +321,9 @@ $bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
 & $bench report ssr.json                         # its Markdown tables again
 & $bench compare base.json head.json             # see Comparing a change
 & $bench weather --loads 5 --out weather.json    # the hosted --ssr Weather reference
+& $bench weather --variant fullstack --checks 1  # the --fullstack --ssr template's end-to-end checks (CI)
+& $bench weather --variant fullstack --throughput 1 --out fullstack.json   # and its req/s, allocations
+& $bench pool --repeats 5                        # the render-state pool's Rent + Return alone (#209)
 ```
 
 `run` options: `--modes direct,http`, `--workloads sync,list,io,nested,mixed`,
@@ -343,10 +346,17 @@ Per cell it reports:
   (`GC.GetTotalAllocatedBytes`) in the window, divided by full renders. They are process-wide, so
   they include Kestrel and the harness, not only the renderer.
 - **Peak MB**: the rendering process's peak working set, warm-up included.
+- **Idle MB**: the rendering process's live managed heap a moment after the window, once two full
+  compacting collections have run (`GC.GetTotalMemory`): what an idle server keeps, such as the
+  pooled render states.
 - **Spread**: (max − min) / median over the repeated runs, for full/s and latency p95.
 
 The **noise threshold** of a baseline is the largest spread of full/s over all its cells. Results
 are stored as JSON (every run of every cell, the environment and the settings).
+
+`pool` options: `--items renderstate,object`, `--designs` (from
+`linear8,linear64,linear256,hint64,queue64,stack64,current`; `current` is the shipped
+`RenderState.Rent` and `Return`), `--repeats`, `--warmup` (s), `--duration` (s).
 
 ### Timing results
 
@@ -404,25 +414,97 @@ Against the first baseline, at 64 concurrent requests `io` renders 8,505/s inste
 peak memory 535 MB instead of 189) and `mixed` 3,529/s with no fallbacks instead of 49/s with 75.
 Throughput is limited by the permits: with 16 and 32 permits `io` ×64 drops by about 66 % and 33 %.
 
+Render states pooled up to the permit limit (#209), against 8 before, back to back on the same
+machine (endpoint, 64 permits, `run --modes http --repeats 3`). Allocations are deterministic; the
+machine had background load, so full/s and latency were rerun twice more, interleaved, for `sync`
+and `list` at 1 and 64: no change above the noise in any of the three pairs, and the head was
+ahead at 64 in both reruns.
+
+| Page ×64 | Alloc KB / full, 8 → limit | Gen 1 / gen 2 collections | Idle MB |
+|---|---:|---:|---:|
+| sync | 59.1 → 59.2 | 1 / 1 → 0 / 0 | 3.2 → 3.3 |
+| list | 3,256.6 → 3,209.9 (−1.4 %) | 267 / 83 → 243 / 59 | 9.2 → 13.1 |
+| io | 73.6 → 71.8 (−2.4 %) | 27 / 1 → 26 / 1 | 3.2 → 3.4 |
+| nested | 79.7 → 78.0 (−2.1 %) | 23 / 0 → 24 / 1 | 3.2 → 3.4 |
+| mixed | 72.5 → 71.8 (−0.9 %) | 19 / 1 → 21 / 1 | 3.2 → 3.4 |
+
+At 64 concurrent requests a render now allocates what it does at 1 (`io` 71.7, `list` 3,197.3,
+`nested` 77.6 KB with 8). The `sync` page renders without awaiting, so few renders overlap and 8
+states were already enough. An idle server keeps the states its busiest moment used, with the
+buffers they grew: 3.9 MB after 64 concurrent 1000-row lists, under 1 % of that cell's peak working
+set (about 500 MB).
+
+The pool itself, on its own (`SsrBench pool`, the real `RenderState` items, CPU ns per Rent + Return
+pair, median of 5 × 2 s, 20 logical cores; every pair allocates the 24 B `RenderToken` a render
+gets, and pool 8 at 64 also its misses). Each thread rents and returns back to back, so this is the
+worst case of contention; a real render does one pair in 0.26 ms (`sync`) to 8.7 ms (`list`) of CPU.
+*x64 parked* runs 8 threads with 56 states held outside a 64-slot pool, so it is nearly drained.
+
+| Design | ×1 | ×8 | ×64 | ×64 parked |
+|---|---:|---:|---:|---:|
+| Linear scan from slot 0, 8 slots (before #209) | 48 | 1,586 | 6,462 (287 B) | 1,423 |
+| Linear scan from slot 0, 64 slots | 48 | 1,087 | 4,068 | 1,129 |
+| Linear scan from slot 0, 256 slots | 44 | 1,158 | 4,033 | 1,139 |
+| `ConcurrentQueue` + count guard, 64 | 56 | 2,671 | 11,437 | 2,630 |
+| Array stack under a lock, 64 | 59 | 1,283 | 2,050 | 1,352 |
+| Scan from a processor-picked slot, 64 (a copy) | 60 | 416 | 1,185 | 384 |
+| Scan from a processor-picked slot: `RenderState`, 64 | 61 | 126 | 966 | 303 |
+
+Scanning from slot 0, every thread contends for the first slots' cache lines: about 4 µs a pair at
+64, 1.5 % of a `sync` render. `RenderState` starts each scan at a slot picked from the current
+processor, eight slots (one cache line of references) apart, and wraps around: 3–4× less under
+contention (under 0.4 % of a `sync` render at 64), about 15 ns more at 1.
+
+Baseline [`baselines/ssr-60ff338.json`](../benchmarks/SsrBench/baselines/ssr-60ff338.json), the
+endpoint with a cached client page (#214), on the same machine and settings: revision `60ff338`,
+2026-12-16 10:56 UTC, endpoint cells only (`RenderAsync` did not change). Noise threshold 45.8 %:
+the `sync` cells finish in well under a millisecond, so their run-to-run spread is high.
+`MapNetWasmUI` reads `index.html` (or `shell.html`) once, keeps it as UTF-8 parts split at the
+`<base href>`, the mount element and `</body>`, and writes those and the render straight to the
+response; the dev server's reload replaces the cached page. Against `main` before it (`1b25799`,
+with #209), run back to back: `sync` ×64 renders 177,470/s instead of 10,542 and allocates 11.3 KB
+per page instead of 59.2; `io`, `nested` and `mixed` allocate 74 % to 79 % less (15 to 20 KB
+instead of 72 to 78) and use 57 % to 78 % less CPU at ×64; `list` allocates 11 % to 14 % less and
+uses 40 % to 66 % less CPU (×64 renders 1,800/s instead of 585; the base run was slow, about 690/s
+in the interleaved runs below). Its ×64 peak, 566 MB instead of 463, is within noise; in the
+interleaved runs it was 418 MB against 445.
+
+A rendered page is sent chunked; the shell keeps an exact `Content-Length`. An exact length for a
+render needs `Encoding.UTF8.GetByteCount` over its HTML and state. Interleaved on `list` (two
+rounds of `run --modes http --workloads list --concurrency 1,64 --repeats 3`; full/s is the
+median of the six runs, the rest their mean):
+
+| Write | ×1 full/s | ×1 CPU ms | ×64 full/s | ×64 CPU ms | ×64 alloc KB | ×64 peak MB |
+|---|---:|---:|---:|---:|---:|---:|
+| `main` (`1b25799`) | 214 | 9.09 | 691 | 17.78 | 3,192 | 445 |
+| Exact `Content-Length` | 270 | 6.48 | 694 | 15.12 | 2,827 | 475 |
+| Chunked | 273 | 6.39 | 754 | 14.92 | 2,831 | 418 |
+| Chunked, flush every 16 KB | 259 | 6.18 | 733 | 15.91 | 2,829 | 422 |
+| Chunked, flush every 64 KB | 266 | 6.59 | 683 | 15.37 | 2,841 | 420 |
+
+The four are within noise of each other in full/s; chunked was ahead at ×64 with the lowest peak.
+Flushing as the page is written does not lower the peak: a 1000-row render's HTML string (about
+2.8 MB allocated per page) dominates it, not the response buffered before the one flush.
+
 `MapNetWasmUI` endpoint (Kestrel, loopback; 64 permits, queue 256):
 
-| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Spread full/s, p95 |
-|---|---:|---:|---|---|---|---|---:|---:|---:|---|
-| sync | 1 | 3777.2 | 18886 / 0 / 0 / 0 / 0 | 0.2 / 0.5 / 1.31 | 0.2 / 0.53 / 1.66 | 0 / 0.01 / 0.03 | 0.349 | 56.1 | 82 | 17.6 %, 29.9 % |
-| sync | 8 | 16244 | 81220 / 0 / 0 / 0 / 0 | 0.43 / 0.68 / 2.32 | 0.44 / 0.73 / 2.44 | 0 / 0.01 / 0.02 | 0.302 | 56.1 | 104 | 5.5 %, 6.2 % |
-| sync | 64 | 16745 | 83725 / 0 / 0 / 0 / 0 | 3.41 / 6.68 / 8.2 | 3.42 / 6.7 / 8.23 | 0 / 0.01 / 0.04 | 0.263 | 56.1 | 110 | 5.1 %, 2 % |
-| list | 1 | 287.2 | 1436 / 0 / 0 / 0 / 0 | 2.16 / 7.69 / 18.14 | 2.35 / 8.16 / 18.37 | 0.01 / 0.04 / 0.07 | 7.355 | 3193.6 | 144 | 15.1 %, 12.1 % |
-| list | 8 | 1324.4 | 6622 / 0 / 0 / 0 / 0 | 4.07 / 16.11 / 25.69 | 4.34 / 18.02 / 26.08 | 0.01 / 0.03 / 0.38 | 6.721 | 3201.9 | 250 | 8.7 %, 12.5 % |
-| list | 64 | 1478.6 | 7393 / 0 / 0 / 0 / 0 | 32.93 / 79.97 / 107.61 | 36.34 / 85.98 / 113.99 | 0.02 / 0.05 / 5.72 | 8.666 | 3248.7 | 535 | 0.5 %, 10.4 % |
-| io | 1 | 139 | 695 / 0 / 0 / 0 / 0 | 7.04 / 8.18 / 9.66 | 7.08 / 8.27 / 9.89 | 0.02 / 0.06 / 0.1 | 3.116 | 68 | 69 | 3.2 %, 2.8 % |
-| io | 8 | 1130 | 5650 / 0 / 0 / 0 / 0 | 6.82 / 8.91 / 10.27 | 6.84 / 8.95 / 10.36 | 0.01 / 0.03 / 0.08 | 0.987 | 68 | 77 | 2.4 %, 3.2 % |
-| io | 64 | 8505 | 42525 / 0 / 0 / 0 / 0 | 7.17 / 10.26 / 12.66 | 7.18 / 10.28 / 12.69 | 0 / 0.02 / 0.03 | 0.359 | 69.8 | 121 | 3.3 %, 7.1 % |
-| nested | 1 | 78.2 | 391 / 0 / 0 / 0 / 0 | 12.43 / 13.91 / 15.13 | 12.5 / 13.96 / 15.25 | 0.02 / 0.06 / 0.09 | 3.876 | 74 | 69 | 3.6 %, 0.2 % |
-| nested | 8 | 621.6 | 3108 / 0 / 0 / 0 / 0 | 12.51 / 15.28 / 19.26 | 12.54 / 15.33 / 19.3 | 0.01 / 0.04 / 0.08 | 1.415 | 74.1 | 76 | 5.4 %, 8.3 % |
-| nested | 64 | 4820.4 | 24102 / 0 / 0 / 0 / 0 | 12.91 / 16.95 / 20.5 | 12.92 / 17.01 / 20.52 | 0 / 0.02 / 0.04 | 0.44 | 75.8 | 113 | 1.2 %, 4.4 % |
-| mixed | 1 | 51.4 | 257 / 0 / 0 / 0 / 0 | 7.04 / 102.44 / 102.9 | 7.08 / 102.51 / 102.98 | 0.02 / 0.04 / 0.16 | 4.073 | 67.9 | 69 | 2.7 %, 0.5 % |
-| mixed | 8 | 425.8 | 2129 / 0 / 0 / 0 / 0 | 6.78 / 101.84 / 102.66 | 6.81 / 101.87 / 102.72 | 0.02 / 0.05 / 0.07 | 1.783 | 68.1 | 71 | 2.3 %, 0.5 % |
-| mixed | 64 | 3528.8 | 17644 / 0 / 0 / 0 / 0 | 6.05 / 101.08 / 102.31 | 6.07 / 101.1 / 102.36 | 0.01 / 0.02 / 0.03 | 0.509 | 68.4 | 115 | 0.2 %, 0 % |
+| Page | Conc. | Full/s | Full / partial / fallback / abort / error | TTFB p50 / p95 / p99 ms | Latency p50 / p95 / p99 ms | Queue p50 / p95 / p99 ms | CPU ms / full | Alloc KB / full | Peak MB | Idle MB | Spread full/s, p95 |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---:|---|
+| sync | 1 | 15199.6 | 75998 / 0 / 0 / 0 / 0 | 0.04 / 0.11 / 0.24 | 0.05 / 0.12 / 0.27 | 0 / 0.01 / 0.01 | 0.083 | 11.3 | 79 | 1.1 | 39.5 %, 59 % |
+| sync | 8 | 92435.6 | 462178 / 0 / 0 / 0 / 0 | 0.06 / 0.11 / 0.18 | 0.06 / 0.12 / 0.53 | 0 / 0.01 / 0.01 | 0.062 | 11.3 | 101 | 1.4 | 36.8 %, 60.3 % |
+| sync | 64 | 177470 | 887350 / 0 / 0 / 0 / 0 | 0.23 / 1.01 / 1.94 | 0.24 / 1.06 / 2.03 | 0 / 0.01 / 0.04 | 0.047 | 11.3 | 115 | 3.7 | 45.8 %, 62.2 % |
+| list | 1 | 371 | 1855 / 0 / 0 / 0 / 0 | 1.41 / 6.49 / 14.81 | 1.57 / 7.05 / 18.84 | 0.01 / 0.02 / 0.05 | 4.893 | 2755.7 | 134 | 1.3 | 10.6 %, 4.3 % |
+| list | 8 | 1424.2 | 7121 / 0 / 0 / 0 / 0 | 3.34 / 14.09 / 25.63 | 3.76 / 17.32 / 26.86 | 0.01 / 0.02 / 0.08 | 5.558 | 2839.1 | 218 | 3 | 7.8 %, 11.7 % |
+| list | 64 | 1799.6 | 8998 / 0 / 0 / 0 / 0 | 27.45 / 64.2 / 86.17 | 31.51 / 70.23 / 91.81 | 0.01 / 0.04 / 8.6 | 6.876 | 2843 | 566 | 13.4 | 8.3 %, 10.6 % |
+| io | 1 | 160.6 | 803 / 0 / 0 / 0 / 0 | 6.05 / 7 / 8.44 | 6.09 / 7.06 / 8.5 | 0.02 / 0.05 / 0.09 | 1.732 | 15.1 | 70 | 1.1 | 4.5 %, 0.7 % |
+| io | 8 | 1281.4 | 6407 / 0 / 0 / 0 / 0 | 6.07 / 8.17 / 10.03 | 6.1 / 8.2 / 10.09 | 0.01 / 0.03 / 0.09 | 0.362 | 15 | 72 | 1.4 | 5.3 %, 13.9 % |
+| io | 64 | 8918.8 | 44594 / 0 / 0 / 0 / 0 | 6.87 / 9.44 / 12.3 | 6.88 / 9.58 / 12.38 | 0 / 0.02 / 0.05 | 0.13 | 15 | 105 | 3.7 | 7.2 %, 7.5 % |
+| nested | 1 | 84.2 | 421 / 0 / 0 / 0 / 0 | 11.62 / 12.8 / 14.1 | 11.66 / 12.87 / 14.14 | 0.02 / 0.06 / 0.11 | 2.906 | 20.4 | 70 | 1.1 | 3.8 %, 8.3 % |
+| nested | 8 | 665.2 | 3326 / 0 / 0 / 0 / 0 | 11.82 / 13.74 / 15.45 | 11.84 / 13.77 / 15.57 | 0.01 / 0.04 / 0.1 | 0.606 | 20.3 | 72 | 1.4 | 1.3 %, 5.8 % |
+| nested | 64 | 5069.4 | 25347 / 0 / 0 / 0 / 0 | 12.28 / 15.16 / 18.68 | 12.29 / 15.2 / 18.71 | 0 / 0.02 / 0.05 | 0.189 | 20.3 | 112 | 3.6 | 0.5 %, 5.4 % |
+| mixed | 1 | 55.4 | 277 / 0 / 0 / 0 / 0 | 6.19 / 101.29 / 102.28 | 6.26 / 101.36 / 102.34 | 0.02 / 0.05 / 0.13 | 2.136 | 15.1 | 70 | 1.1 | 2.2 %, 0.4 % |
+| mixed | 8 | 443.8 | 2219 / 0 / 0 / 0 / 0 | 6.06 / 101.07 / 101.73 | 6.1 / 101.1 / 101.82 | 0.01 / 0.04 / 0.07 | 0.817 | 15 | 72 | 1.4 | 0.5 %, 0.1 % |
+| mixed | 64 | 3582.6 | 17913 / 0 / 0 / 0 / 0 | 5.87 / 100.82 / 101.44 | 5.89 / 100.84 / 101.49 | 0.01 / 0.02 / 0.05 | 0.255 | 15.1 | 112 | 3.5 | 0.4 %, 0.1 % |
 
 ### Client size
 
@@ -635,6 +717,67 @@ wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.
 | A reader joining and leaving an entry another reader keeps | 248 | 600 |
 | The same with its key and request built | 320 | 750 |
 | `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
+
+#### Fullstack template
+
+`SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack --ssr` as
+generated: Server Functions, a shared query and a `WeatherStore` that reads `weather.json`
+asynchronously once, caches it and returns fresh copies. `--checks 1` (run in CI with Playwright's Chromium) starts the
+published server and fails unless all of these pass, at `/` and again under
+`--PathBase /weather-app`:
+
+- **Direct SSR:** `GET /weather` has the five rows and their transfer state, from exactly one read
+  of the store.
+- **No JavaScript:** with scripts disabled, the forecast is visible.
+- **Hydration:** with the Wasm delayed, the server's root, rows and button are the same DOM nodes
+  after the app starts, and Refresh works on them.
+- **Requests:** no API call while hydrating, one `GET /api/weatherforecast` (under the base path)
+  on Refresh, one document request.
+- **Client visit:** navigating from `/` to the weather page makes one API `GET` and no document
+  request; **History:** back and forward make no document request (forward loads again: an
+  inactive query is not cached).
+
+and, at `/`, three server behaviours with the template's default admission limits:
+
+- **Concurrent users:** 128 requests at once each render in full, each with its own read.
+- **Partial render:** with a 4 s read, the 2 s render timeout sends the page in its loading state,
+  and the browser loads the forecast with one `GET`.
+- **Queue fallback:** while 64 slow renders hold every permit, the next request waits the 1 s
+  queue timeout and gets the shell, which the browser renders with one `GET`.
+
+The check build adds one hook to the generated `WeatherStore`, a delay from an environment
+variable, for the last two; everything else is the template. Separately,
+`tests/NetWasm.UI.E2E` checks that what the user typed, focused, checked and selected before the
+app started survives hydration and reaches the app's bindings.
+
+`--throughput 1` (any variant) also runs closed-loop `GET /weather` against the published server
+for `--duration` seconds at each `--concurrency`, and reads the server process's allocated bytes
+per request through a startup hook. Measured on the same machine, Chrome 159 (headless), from the
+same feed, 5 loads each (medians); throughput is noisy on this machine:
+
+| Per load | Hand-written `--ssr` | `--fullstack` | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,856,203 / 435,502 | 1,817,124 / 428,849 | −39,079 / −6,653 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,172,228 / 506,766 | 2,133,231 / 500,129 | −38,997 / −6,637 |
+| Requests until the first interaction | 24 | 24 | |
+| HTML raw / Brotli 11 (of which transferred state) | 8,298 / 2,334 (515) | 8,503 / 2,462 (552) | +205 / +128 (+37) |
+| API fetches before the first interaction | 0 | 0 | |
+| TTFB ms | 3.1 | 4.4 | |
+| First contentful paint ms | 68 | 68 | |
+| Hydrated / first working Refresh click ms | 117.6 / 117.9 | 111 / 111.9 | within noise |
+| `GET /weather` req/s at 1 / 8 / 64 concurrent | 1,743 / 13,725 / 13,602 | 1,604 / 13,565 / 13,426 | −8% / −1% / −1% |
+| Latency p50 / p95 at 64 ms | 4.42 / 7.21 | 4.52 / 7.02 | |
+| Server bytes allocated per request | ~144–145 KB | ~150–151 KB | +~6 KB |
+
+The last three rows come from a later run of both variants, back to back, after the template's
+`WeatherStore` started caching `weather.json`. Before that it opened, read and deserialized the
+file on every render: 1,103 / 9,681 / 10,954 req/s and ~155 KB per request against 1,789 /
+12,130 / 12,981 and ~141 KB for hand-written in the same session. The remaining ~6 KB is the
+Server Functions and query plumbing plus the store's per-call copies. The allocations count the
+whole request (ASP.NET Core, response compression and the render), so they are not comparable
+with the `RenderAsync`-only numbers above. The template has no hand-written HTTP client, JSON
+helpers or endpoint: the client's `WeatherApi.cs` (15 lines) is gone and the shared one is 17 lines
+instead of 33, for a `WeatherStore` that reads and caches a 7-line `weather.json`.
 
 ### Comparing a change
 

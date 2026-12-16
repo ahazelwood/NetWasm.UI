@@ -181,6 +181,44 @@ jobs:
               && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm)
           done
 
+      - name: Fullstack template smoke test (--fullstack, --fullstack --ssr, rejected with --server netwasm)
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
+        run: |
+          cd "$RUNNER_TEMP"
+          # A dotted name: the generated projects, namespaces and the client's .wasm all take it.
+          # --fullstack renders in the browser (pages in Client, no AddNetWasmUI); --fullstack --ssr renders on the server
+          # and hydrates (pages in Shared, MapNetWasmUI<AppRoot>). Neither prerenders at publish.
+          for args in "Contoso.Weather --fullstack" "Contoso.WeatherSsr --fullstack --ssr"; do
+            set -- $args
+            dotnet new netwasm-ui-hosted -o $1 ${@:2} --skipRestore
+            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
+              && dotnet publish $1.Server -c Release -o out && test -f out/client/browser/$1.Client.wasm \
+              && test -f out/weather.json && test ! -f out/client/counter.html && grep -q 'IWeatherApi' $1.Shared/WeatherApi.cs)
+          done
+          test -f Contoso.Weather/Contoso.Weather.Client/Pages/WeatherPage.nwui && test ! -d Contoso.Weather/Contoso.Weather.Shared/Pages
+          grep -q 'app.MapNetWasmUI();' Contoso.Weather/Contoso.Weather.Server/Program.cs
+          test -z "$(grep -l 'AddNetWasmUI' Contoso.Weather/Contoso.Weather.Server/Program.cs)"
+          test -f Contoso.WeatherSsr/Contoso.WeatherSsr.Shared/Pages/WeatherPage.nwui && test ! -d Contoso.WeatherSsr/Contoso.WeatherSsr.Client/Pages
+          grep -q 'app.MapNetWasmUI<AppRoot>();' Contoso.WeatherSsr/Contoso.WeatherSsr.Server/Program.cs
+          # Server Functions run on ASP.NET Core only: --server netwasm --fullstack fails and creates no project.
+          if dotnet new netwasm-ui-hosted -o Rejected --server netwasm --fullstack --skipRestore > rejected.log 2>&1; then
+            cat rejected.log; echo "--server netwasm --fullstack was accepted"; exit 1
+          fi
+          cat rejected.log
+          grep -q -- '--fullstack needs the ASP.NET Core server' rejected.log
+          test -z "$(find Rejected -name '*.csproj' 2>/dev/null)"
+
+      - name: Install Chromium (fullstack hydration checks)
+        run: |
+          dotnet build benchmarks/SsrBench -c Release
+          pwsh benchmarks/SsrBench/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+      - name: Fullstack hydration checks (the --fullstack Weather app in Chromium)
+        # Direct SSR, no-JS, hydration without replacing the server's DOM, request counts, client visit, history,
+        # a base path, 128 concurrent users, partial render and queue fallback (docs/benchmarks.md#fullstack-template).
+        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant fullstack --checks 1 --channel chromium --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-fullstack"
+
       - name: Server Functions smoke test (the --ssr Weather app on the packed NwUi.ServerFunctions packages)
         # Rewrites the generated app to [ServerContract] + AddServerService + MapServerFunctions + AddServerClient,
         # publishes it, and fails if ASP.NET Core code reaches the client (docs/server-functions.md#cost).
@@ -189,6 +227,31 @@ jobs:
       - name: Shared queries smoke test (the Server Functions Weather app reading a NwUi.Data query)
         # Adds NwUi.Data, AddQueries() and Api.GetForecastQuery() to the app above and publishes it (docs/data.md).
         run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant queries --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-queries"
+
+      - name: Cart example on the packages (client singleton, server scoped, legacy startup)
+        # designs/0003-application-builder.md's cart/product builder, outside the repository so only packages build it.
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
+        run: |
+          cp -r tests/PackageConsumers/CartApp "$RUNNER_TEMP/CartApp"
+          cp global.json "$RUNNER_TEMP/CartApp/"
+          cd "$RUNNER_TEMP/CartApp"
+          cat > nuget.config <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="local" value="$RUNNER_TEMP/feed" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local"><package pattern="NwUi*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          dotnet test CartApp.Tests
+          dotnet publish CartApp.Legacy -c Release -o out/legacy
+          test -f out/legacy/browser/CartApp.Legacy.wasm
 
       - name: Library template smoke test (new → test → pack → use from an app)
         env:
