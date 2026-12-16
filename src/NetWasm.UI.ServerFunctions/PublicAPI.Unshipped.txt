@@ -42,7 +42,7 @@ NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Deserialize(string! json) ->
 NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Result.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>!
 NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ResultNullable.get -> bool
 NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Serialize(TResult value) -> string!
-NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, System.Text.Json.Serialization.JsonSerializerContext! json, bool resultNullable) -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>! result, bool resultNullable) -> void
 NetWasm.UI.ServerFunctions.ServerParameter
 NetWasm.UI.ServerFunctions.ServerParameter.InPath.get -> bool
 NetWasm.UI.ServerFunctions.ServerParameter.IsNullable.get -> bool

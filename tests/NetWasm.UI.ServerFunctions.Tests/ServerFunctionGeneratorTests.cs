@@ -94,6 +94,45 @@ public sealed class ServerFunctionGeneratorTests
     }
 
     [Fact]
+    public void Operations_use_the_JSON_contexts_typed_property_for_each_result_type()
+    {
+        var (generated, diagnostics) = Run("""
+            public sealed record Row(int Id);
+            public sealed record Page<T>(T[] Rows);
+            public static class Outer<T> { public sealed record Inner(T Value); }
+            [JsonSerializable(typeof(System.Collections.Generic.List<Row>))]
+            [JsonSerializable(typeof(System.Collections.Generic.Dictionary<string, Row>))]
+            [JsonSerializable(typeof(int?))]
+            [JsonSerializable(typeof(Row[,]))]
+            [JsonSerializable(typeof(Row[][]))]
+            [JsonSerializable(typeof(Page<Row>))]
+            [JsonSerializable(typeof(Outer<long>.Inner))]
+            [JsonSerializable(typeof(Row), TypeInfoPropertyName = "SingleRow")]
+            internal sealed partial class RowJson : JsonSerializerContext;
+            [ServerContract(typeof(RowJson))]
+            public interface IRowsApi
+            {
+                [Query("rows.list.v1")] Task<System.Collections.Generic.List<Row>> ListAsync(CancellationToken ct);
+                [Query("rows.map.v1")] Task<System.Collections.Generic.Dictionary<string, Row>> MapAsync(CancellationToken ct);
+                [Query("rows.count.v1")] Task<int?> CountAsync(CancellationToken ct);
+                [Query("rows.grid.v1")] Task<Row[,]> GridAsync(CancellationToken ct);
+                [Query("rows.jagged.v1")] Task<Row[][]> JaggedAsync(CancellationToken ct);
+                [Query("rows.page.v1")] Task<Page<Row>> PageAsync(CancellationToken ct);
+                [Query("rows.inner.v1")] Task<Outer<long>.Inner> InnerAsync(CancellationToken ct);
+                [Query("rows.get.v1")] Task<Row?> GetAsync(int id, CancellationToken ct);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        foreach (var property in new[] { "ListRow", "DictionaryStringRow", "NullableInt32", "RowArray2D", "RowArrayArray", "PageRow", "InnerInt64", "SingleRow" })
+        {
+            Assert.Contains("RowJson.Default." + property + ",", generated);
+        }
+
+        Assert.DoesNotContain("GetTypeInfo", generated);
+    }
+
+    [Fact]
     public void The_signature_is_stable_and_changes_with_the_result_shape_the_route_or_the_arguments()
     {
         static string Signature(string contract)
