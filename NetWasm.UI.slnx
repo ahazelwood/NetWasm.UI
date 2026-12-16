@@ -59,6 +59,7 @@
     <Project Path="tests/NetWasm.UI.E2E/NetWasm.UI.E2E.csproj" />
     <Project Path="tests/NetWasm.UI.ServerFunctions.Tests/NetWasm.UI.ServerFunctions.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.Tests/NetWasm.UI.Tests.csproj" />
+    <Project Path="tests/NetWasm.UI.WasiRender/NetWasm.UI.WasiRender.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/DevServer/DevServer.csproj" />

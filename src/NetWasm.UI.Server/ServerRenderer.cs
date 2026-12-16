@@ -29,6 +29,11 @@ namespace NetWasm.UI.Server;
 /// render that waits longer than <see cref="ServerRenderOptions.QueueTimeout"/> for its turn is skipped
 /// (<see cref="ServerRenderResult.Rendered"/> is false), and the browser renders that page.
 /// </para>
+/// <para>
+/// <c>wasmtime serve</c> runs one request per instance at a time and reuses the instance for later requests: each
+/// render resets the global state, and loads that land after their render ended are dropped (see docs/ssr.md,
+/// "NetWasm servers under wasmtime serve").
+/// </para>
 /// </remarks>
 public static class ServerRenderer
 {
