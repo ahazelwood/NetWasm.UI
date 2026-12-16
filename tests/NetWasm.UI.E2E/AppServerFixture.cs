@@ -310,26 +310,30 @@ public sealed class SsrServerFixture : AppServerFixture
 }
 
 /// <summary>
-/// Runs <c>samples/Ssr/Ssr.Wasi</c>: the same app rendered by a NetWasm wasi:http component under <c>wasmtime serve</c>
-/// (wasmtime from <c>WASMTIME</c>, the PATH or its default Windows install folder).
+/// Runs <c>samples/Ssr/Ssr.Wasi</c>: the same app rendered by a NetWasm wasi:http component under <c>wasmtime serve</c>.
 /// </summary>
-public sealed class WasiSsrServerFixture : AppServerFixture
+public sealed class WasiSsrServerFixture() : WasmtimeServerFixture(Path.Combine("samples", "Ssr", "Ssr.Wasi"), "Ssr.Wasi");
+
+/// <summary>Runs <c>tests/NetWasm.UI.WasiRender</c>, the component that overlaps server renders inside one instance.</summary>
+public sealed class WasiRenderServerFixture() : WasmtimeServerFixture(Path.Combine("tests", "NetWasm.UI.WasiRender"), "NetWasm.UI.WasiRender");
+
+/// <summary>
+/// Publishes the wasi:http component <paramref name="project"/> (a path from the repo root) and serves it with
+/// <c>wasmtime serve</c>, as its default configuration does (wasmtime from <c>WASMTIME</c>, the PATH or its default
+/// Windows install folder).
+/// </summary>
+public abstract class WasmtimeServerFixture(string project, string name) : AppServerFixture("Ssr")
 {
     private string component = string.Empty;
-
-    public WasiSsrServerFixture()
-        : base("Ssr")
-    {
-    }
 
     protected override string ServerFileName => FindWasmtime();
 
     protected override async Task PrepareAsync(string root)
     {
-        var output = Path.Combine(root, "samples", "Ssr", "Ssr.Wasi", "bin", "e2e");
+        var output = Path.Combine(root, project, "bin", "e2e");
         var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
         NoNodeReuse(psi);
-        foreach (var a in new[] { "publish", Path.Combine("samples", "Ssr", "Ssr.Wasi"), "-o", output })
+        foreach (var a in new[] { "publish", project, "-o", output })
         {
             psi.ArgumentList.Add(a);
         }
@@ -340,10 +344,10 @@ public sealed class WasiSsrServerFixture : AppServerFixture
         await publish.WaitForExitAsync();
         if (publish.ExitCode != 0)
         {
-            throw new InvalidOperationException($"Publishing Ssr.Wasi failed ({publish.ExitCode}).\n{await stdout}\n{await stderr}");
+            throw new InvalidOperationException($"Publishing {name} failed ({publish.ExitCode}).\n{await stdout}\n{await stderr}");
         }
 
-        component = Path.Combine(output, "Ssr.Wasi.wasm");
+        component = Path.Combine(output, name + ".wasm");
     }
 
     protected override IEnumerable<string> ServerArguments(int port) =>
@@ -379,6 +383,12 @@ public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>
 public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>
 {
     public const string Name = "ssr-wasi";
+}
+/// <summary>tests/NetWasm.UI.WasiRender under wasmtime.</summary>
+[CollectionDefinition(Name)]
+public sealed class WasiRenderCollection : ICollectionFixture<WasiRenderServerFixture>
+{
+    public const string Name = "wasi-render";
 }
 
 [CollectionDefinition(Name)]

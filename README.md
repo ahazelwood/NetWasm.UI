@@ -42,7 +42,9 @@ dotnet watch --project MyApp.Server --no-hot-reload
 ```
 
 Add `--ssr` to render every page on the server per request and hydrate it in the browser
-([server-side rendering](docs/ssr.md), preview). Add `--server netwasm` for a NetWasm wasi:http
+([server-side rendering](docs/ssr.md), preview). Add `--fullstack` (preview) for a
+generated, typed API: the server implements a shared C# interface and the browser gets a generated
+client; with `--ssr` too, the page's data arrives with the page. Add `--server netwasm` for a NetWasm wasi:http
 server instead of ASP.NET Core, run with `wasmtime serve`.
 
 Building a component library? `dotnet new netwasm-ui-lib -o MyUi` creates a headless library and its
