@@ -60,8 +60,14 @@ internal sealed class ClientPages(IApplicationBuilder app, PhysicalFileProvider 
 
     private async ValueTask<ClientPage?> LoadRenderPageAsync(int version, CancellationToken cancellationToken)
     {
+        // Without a page, look again on the next request rather than keep the 404.
         var file = Find("shell.html", RenderFallbacks);
-        var page = file is null ? null : await ReadAsync(file.PhysicalPath!, version, cancellationToken);
+        if (file is null)
+        {
+            return null;
+        }
+
+        var page = await ReadAsync(file.PhysicalPath!, version, cancellationToken);
         renderPage = new Resolved(page, version);
         return page;
     }
@@ -93,5 +99,5 @@ internal sealed class ClientPages(IApplicationBuilder app, PhysicalFileProvider 
         return file.Exists ? file : null;
     }
 
-    private sealed record Resolved(ClientPage? Page, int Version);
+    private sealed record Resolved(ClientPage Page, int Version);
 }

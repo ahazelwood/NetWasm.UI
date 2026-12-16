@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using System.Text.Unicode;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using NetWasm.UI.Server;
@@ -102,14 +103,14 @@ internal sealed class ClientPage
                     writer.Write(part.Bytes);
                     break;
                 case Hole.PathBase when pathBase is not null:
-                    Encoding.UTF8.GetBytes(pathBase, writer);
+                    WriteUtf8(writer, pathBase);
                     break;
                 case Hole.Html:
-                    Encoding.UTF8.GetBytes(render!.Html, writer);
+                    WriteUtf8(writer, render!.Html);
                     break;
                 case Hole.State when render!.State is { } state:
                     writer.Write(StateStart);
-                    Encoding.UTF8.GetBytes(state, writer);
+                    WriteUtf8(writer, state);
                     writer.Write(StateEnd);
                     break;
             }
@@ -123,6 +124,20 @@ internal sealed class ClientPage
         }
 
         return flush.AsTask();
+    }
+
+    // Encodes into the writer's current block, block by block. Encoding.GetBytes(text, writer) asks for one span of the
+    // whole text's size, which for a large render is a large array per request instead of the server's pooled blocks.
+    private static void WriteUtf8(IBufferWriter<byte> writer, ReadOnlySpan<char> text)
+    {
+        while (!text.IsEmpty)
+        {
+            // Room for any one scalar, so every round makes progress; the last one is final, as Encoding.UTF8 is.
+            var span = writer.GetSpan(4);
+            Utf8.FromUtf16(text, span, out var read, out var written);
+            writer.Advance(written);
+            text = text[read..];
+        }
     }
 
     private static Layout? BuildRendered(string html, int baseAt, bool reload, int reloadEnd)

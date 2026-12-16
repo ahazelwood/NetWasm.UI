@@ -43,6 +43,8 @@ public class ClientPageTests
         yield return [new ServerRenderResult("", null, timedOut: false, rendered: false)];
         yield return [new ServerRenderResult("<p class=\"user\">ada</p>", null, timedOut: false)];
         yield return [new ServerRenderResult("<p>Åsa ✓</p></body>", "{\"user\":\"\\u003C/body\\u003E å\"}", timedOut: true)];
+        // Larger than a block of the response, with pairs and lone surrogates across the block edges.
+        yield return [new ServerRenderResult(string.Concat(Enumerable.Repeat("<p>a😀ö</p>", 2000)) + "\ud800x", "{\"rows\":\"" + new string('å', 5000) + "\"}", timedOut: false)];
     }
 
     public static IEnumerable<object?[]> Matrix()
@@ -92,7 +94,8 @@ public class ClientPageTests
         var (context, body) = Context(pathBase);
         await new ClientPage(html, reload, version: 0).WriteAsync(context, result);
 
-        Assert.Equal(expected, Encoding.UTF8.GetString(body.ToArray()));
+        // Lone surrogates go out as U+FFFD, as Response.WriteAsync(string) wrote them.
+        Assert.Equal(Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(expected)), Encoding.UTF8.GetString(body.ToArray()));
         Assert.True(context.Response.ContentLength is null || context.Response.ContentLength == body.Length);
         Assert.Equal("text/html; charset=utf-8", context.Response.ContentType);
         Assert.Equal("private, no-cache", context.Response.Headers.CacheControl.ToString());
