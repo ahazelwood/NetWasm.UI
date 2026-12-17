@@ -287,8 +287,9 @@ public sealed class Services
                 }
                 catch (Exception ex)
                 {
-                    // Reported like an OnCleanup error, so the rest of the scope (and of an unmount) is still disposed.
-                    ErrorHandling.Report(ex, owner);
+                    // Routed like a cleanup error (App.OnError, or rethrown after the update; never to an
+                    // ErrorBoundary), so the rest of the scope (and of an unmount) is still disposed.
+                    ErrorHandling.Report(ex, null);
                 }
             }
 
