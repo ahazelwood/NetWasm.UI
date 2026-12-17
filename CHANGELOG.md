@@ -238,6 +238,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- App builder: an app started with `NetWasmApp.CreateBuilder()` and `AddRouting()` is 1.6 KB smaller
+  raw (0.2 KB Brotli) in Counter, and `Run` and the bare builder shrink too; legacy `BrowserApp.Start`
+  is byte-identical (#203). `app.Mount<TRoot>()` with a known root type is rewritten by the generator
+  to `app.Mount(new TRoot(), selector)`, so it no longer pulls in `Activator.CreateInstance`. A start
+  callback that throws no longer unmounts every root: the app mounted nothing, so it only runs the
+  stop callbacks and disposes its singletons. `Stop()` now runs the stop callbacks and disposes the
+  singletons even if unmounting throws. The remaining 3.5 KB raw (1 KB Brotli) over legacy startup is
+  the builder's start and stop contract; see [design 0003](designs/0003-application-builder.md).
+
 - Server Functions: a generated operation passes the JSON context's typed property
   (`ApiJson.Default.WeatherForecastArray`) to `ServerOperation<TResult>` instead of the context, and
   `Result` no longer looks the type up with `GetTypeInfo(Type)` (#207). The client `.wasm` is about

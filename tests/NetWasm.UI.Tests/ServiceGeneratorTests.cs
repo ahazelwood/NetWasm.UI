@@ -131,7 +131,27 @@ public class ServiceGeneratorTests
         Assert.Null(generated);
     }
 
-    private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source)
+    [Fact]
+    public void Mount_of_a_root_type_is_rewritten_to_a_constructor_call()
+    {
+        var (generated, diagnostics, errors) = Run("""
+            namespace App;
+            public sealed class Root : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; }
+            public static class Setup
+            {
+                public static void Start(NetWasm.UI.NetWasmApplication app) => app.Mount<Root>("#a").Mount<Root>();
+                public static void Generic<T>(NetWasm.UI.NetWasmApplication app) where T : NetWasm.UI.Component, new() => app.Mount<T>();
+            }
+            """, new MountGenerator());
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(errors);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(generated!, "public static "));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(generated!, "InterceptsLocation(Attribute)?\\(1,").Count);
+        Assert.Contains("app.Mount(new global::App.Root(), selector);", generated);
+    }
+
+    private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source, IIncrementalGenerator? generator = null)
     {
         var refs = new List<MetadataReference>();
         foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
@@ -146,7 +166,7 @@ public class ServiceGeneratorTests
             refs,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = CSharpGeneratorDriver.Create(
-            new[] { new ServiceGenerator().AsSourceGenerator() },
+            new[] { (generator ?? new ServiceGenerator()).AsSourceGenerator() },
             parseOptions: Parse);
 
         var run = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);

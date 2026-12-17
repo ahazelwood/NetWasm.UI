@@ -74,10 +74,20 @@ public sealed class NetWasmApplication
         try
         {
             App.Unmount();
-            for (var h = stops; h is not null; h = h.Next)
-            {
-                appScope.Run(h.Run);
-            }
+        }
+        finally
+        {
+            Release(appScope);
+        }
+    }
+
+    // Runs the stop callbacks and disposes the app scope. A failed start comes here directly: it mounted nothing, and
+    // only Stop() reaches App.Unmount, so apps that never call Stop() don't carry the unmount code.
+    private void Release(Scope appScope)
+    {
+        try
+        {
+            RunAll(stops, appScope);
         }
         finally
         {
@@ -109,18 +119,34 @@ public sealed class NetWasmApplication
         try
         {
             services?.ApplyTo(appScope);
-            for (var h = starts; h is not null; h = h.Next)
-            {
-                appScope.Run(h.Run);
-            }
+            RunAll(starts, appScope);
         }
         catch
         {
-            Stop();
+            stopped = true;
+            Release(appScope);
             throw;
         }
 
         return appScope;
+    }
+
+    // Scope.Run for each callback, without a delegate per call: one owner switch for the whole list.
+    private static void RunAll(NetWasmAppBuilder.Hook? hooks, Scope appScope)
+    {
+        var previous = Tracker.CurrentOwner;
+        Tracker.CurrentOwner = appScope;
+        try
+        {
+            for (var h = hooks; h is not null; h = h.Next)
+            {
+                h.Run();
+            }
+        }
+        finally
+        {
+            Tracker.CurrentOwner = previous;
+        }
     }
 
     /// <summary>Forgets the running app without stopping it. For tests, alongside <c>Renderer.Reset</c>.</summary>
