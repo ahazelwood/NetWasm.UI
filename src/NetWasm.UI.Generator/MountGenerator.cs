@@ -45,6 +45,7 @@ public sealed class MountGenerator : IIncrementalGenerator
             || method.ContainingType is not { Name: "NetWasmApplication" } owner
             || owner.ContainingNamespace?.ToDisplayString() != "NetWasm.UI"
             || method.TypeArguments[0] is not INamedTypeSymbol root
+            || ReferencesTypeParameter(root)
             || !ctx.SemanticModel.Compilation.IsSymbolAccessibleWithin(root, ctx.SemanticModel.Compilation.Assembly))
         {
             return null;
@@ -60,6 +61,17 @@ public sealed class MountGenerator : IIncrementalGenerator
         return (interceptable.GetInterceptsLocationAttributeSyntax(), root.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
 #pragma warning restore RSEXPERIMENTAL002
     }
+
+    // An open type (Page<T>, or a type nested in Outer<T>) can't be named from the non-generic interceptor.
+    private static bool ReferencesTypeParameter(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => true,
+        IArrayTypeSymbol array => ReferencesTypeParameter(array.ElementType),
+        IPointerTypeSymbol pointer => ReferencesTypeParameter(pointer.PointedAtType),
+        INamedTypeSymbol named => named.TypeArguments.Any(ReferencesTypeParameter)
+            || (named.ContainingType is { } outer && ReferencesTypeParameter(outer)),
+        _ => false,
+    };
 
     private static string Emit(ImmutableArray<(string Attribute, string Root)> calls)
     {

@@ -151,6 +151,18 @@ public class ServiceGeneratorTests
         Assert.Contains("app.Mount(new global::App.Root(), selector);", generated);
     }
 
+    [Theory]
+    [InlineData("public sealed class Page<T> : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; }\npublic static class S { public static void Start<T>(NetWasm.UI.NetWasmApplication app) => app.Mount<Page<T>>(\"#a\"); }")]
+    [InlineData("public class Outer<T> { public void M(NetWasm.UI.NetWasmApplication a) => a.Mount<Inner>(\"#a\"); public sealed class Inner : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; } }")]
+    public void Mount_of_an_open_root_type_is_not_intercepted(string source)
+    {
+        var (generated, diagnostics, errors) = Run(source, new MountGenerator());
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(errors);
+        Assert.Null(generated);
+    }
+
     private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source, IIncrementalGenerator? generator = null)
     {
         var refs = new List<MetadataReference>();
