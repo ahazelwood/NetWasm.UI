@@ -358,8 +358,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
   `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
   keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
-  Brotli. The size budget is lowered to match. The templates and samples/Hosted still pin
-  NetWasm.Sdk 0.16.1 until the next release; see [Compatibility](docs/compatibility.md).
+  Brotli. The size budget is lowered to match.
+- The `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted pin
+  NetWasm.Sdk 0.17.0 (was 0.16.1) in `global.json`, so new apps get the smaller Wasm above.
+  **Upgrading:** set `"NetWasm.Sdk": "0.17.0"` under `msbuild-sdks` in your `global.json`; see
+  [Compatibility](docs/compatibility.md).
 
 ### Fixed
 
