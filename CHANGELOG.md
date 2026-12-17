@@ -317,6 +317,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   `nwui.ssr.cleanup.errors` counter; the page is sent as rendered, and the render permit and pooled
   state are still released. `ServerRenderer.RenderAsync` writes it to stderr. When the render
   itself fails, its error is still the one thrown (#210).
+- Server rendering: after a cleanup throws, the rest of the unmount still runs. An `OnCleanup`
+  callback or a scoped service's `Dispose` that throws no longer stops the cleanups and disposals of
+  the components, services and roots after it, which leaked subscriptions to singletons, timers and
+  the like one render at a time. All their errors are reported: one as itself, several as an
+  `AggregateException` (an app that sets `App.OnError` gets each there). In the browser too, a
+  service whose `Dispose` throws is reported like an `OnCleanup` error (to the nearest
+  `ErrorBoundary`, `App.OnError`, or rethrown after the update) instead of stopping its scope's
+  disposal, and `App.Unmount` unmounts every root when one throws. The Counter sample's Wasm is
+  unchanged (byte-identical); an app that uses `App.Unmount` and lazy services grows by about 80
+  bytes Brotli (#217).
 - `MapNetWasmUI` under a path base (`app.UsePathBase("/weather-app")`): a page whose shell has
   `<base href="/">` is sent with `<base href="/weather-app/">`, so its scripts, the router and
   `AddServerClient` requests use the base. Before, the browser loaded them from the site root (#199).
