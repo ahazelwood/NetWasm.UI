@@ -10,7 +10,7 @@ namespace Routing;
 /// <summary>
 /// Router guards: with "Unsaved changes" ticked, leaving the page (by a link or the back and forward buttons) asks
 /// first and waits for Stay or Leave, and closing the tab makes the browser ask. Changing the query keeps the page
-/// and doesn't ask.
+/// and doesn't ask. With "Ask on every step" ticked, every navigation asks, even one to the "Notes" fragment link.
 /// </summary>
 public static class Editor
 {
@@ -20,21 +20,29 @@ public static class Editor
     {
         var build = ++builds;
         var dirty = new Signal<bool>(false);
+        var strict = new Signal<bool>(false);
         var asking = new Signal<TaskCompletionSource<bool>?>(null);
         var router = Router.Current!;
 
-        router.BeforeLeave(nav =>
+        ValueTask<bool> Ask(NavigationRequest nav)
         {
-            if (!dirty.Peek())
-            {
-                return new ValueTask<bool>(true);
-            }
-
             var answer = new TaskCompletionSource<bool>();
-            nav.CancellationToken.Register(() => answer.TrySetResult(false));
+            nav.CancellationToken.Register(() =>
+            {
+                // A newer navigation replaced this one: the question is moot.
+                if (asking.Peek() == answer)
+                {
+                    asking.Value = null;
+                }
+
+                answer.TrySetResult(false);
+            });
             asking.Value = answer;
             return new ValueTask<bool>(answer.Task);
-        });
+        }
+
+        router.BeforeLeave(nav => dirty.Peek() ? Ask(nav) : new ValueTask<bool>(true));
+        router.BeforeNavigate(nav => strict.Peek() ? Ask(nav) : new ValueTask<bool>(true));
         router.BeforeUnload(() => dirty.Value);
 
         void Answer(bool leave)
@@ -48,6 +56,8 @@ public static class Editor
             H1(Id("page"), title),
             Span(Id("guard-build"), build.ToString(CultureInfo.InvariantCulture)),
             Label(Input(Type("checkbox"), Id("guard-dirty")).Add(Bind(dirty)), " Unsaved changes"),
+            Label(Input(Type("checkbox"), Id("guard-strict")).Add(Bind(strict)), " Ask on every step"),
+            A(Href("#notes"), Id("guard-hash"), "Notes"),
             Span(content),
             new Show(() => asking.Value is not null, () => P(
                 Id("guard-prompt"),

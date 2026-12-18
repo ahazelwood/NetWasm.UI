@@ -267,35 +267,37 @@ function encodeRecord(fields) {
   return out;
 }
 
-// The browser's own "leave site?" prompt, on while Router.BeforeUnload asks for it.
-function warnOnUnload(e) {
-  e.preventDefault();
-  e.returnValue = "";
-}
+const warnOnUnload = e => e.preventDefault(); // Router.BeforeUnload
 
 function windowHistory() {
   const currentPath = () => {
     const l = window.location;
     return l.pathname + l.search + l.hash;
   };
-  // Each entry the app adds records its index, so a back or forward step a guard refuses can be undone with
-  // history.go. The entry the app started on has no state: index 0.
-  const position = () => history.state?.nwuiPos ?? 0;
+  // Entry indexes, for undoing a refused back step with history.go. An entry without one (the first, when the
+  // router starts listening; a #fragment link's) gets the next.
+  let last = -1;
+  const position = () => {
+    let p = history.state?.nwuiPos;
+    if (p == null) history.replaceState({ ...history.state, nwuiPos: p = last + 1 }, "");
+    return last = p;
+  };
   return {
     currentPath,
     position,
-    go: delta => history.go(delta),
+    go: d => history.go(d),
     navigate(path, replace) {
       if (replace) {
         history.replaceState({ nwuiPos: position() }, "", path);
       } else {
-        history.pushState({ nwuiPos: position() + 1 }, "", path);
+        history.pushState({ nwuiPos: last = position() + 1 }, "", path);
         // A new page starts at the top, like a normal navigation; links to #fragments keep their position.
         if (!path.includes("#")) window.scrollTo(0, 0);
       }
     },
     onPopState(fn) {
-      const handler = () => fn(currentPath());
+      const handler = () => (position(), fn(currentPath()));
+      position();
       window.addEventListener("popstate", handler);
       return { dispose() { window.removeEventListener("popstate", handler); } };
     },
@@ -1013,9 +1015,9 @@ export function createDomHost(options = {}) {
     // Route titles. A custom history may take them over with setTitle(title); otherwise they go to the document.
     // null: no shown route has a title, so the document's own (saved on the first call) comes back.
     setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.querySelector('meta[name="nwui-title"]')?.content ?? doc.title, doc.title = title ?? originalTitle),
-    // Guards: without position() and go() on a custom history, a refused back or forward step replaces the URL.
+    // -1: a refused back step replaces the URL instead.
     historyPosition: () => hist.position?.() ?? -1,
-    historyGo: delta => hist.go?.(delta),
+    historyGo: d => hist.go?.(d),
     setUnloadWarning: on => doc.defaultView?.[on ? "addEventListener" : "removeEventListener"]("beforeunload", warnOnUnload),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
