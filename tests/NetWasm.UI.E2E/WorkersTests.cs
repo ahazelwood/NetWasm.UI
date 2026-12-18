@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>NwUi.Workers: results, progress, a responsive page, cooperative cancel, JSON, streams and a pool.</summary>
-[Collection(AppCollection.Name)]
+[Collection(WorkersCollection.Name)]
 public sealed class WorkersTests : PageTest
 {
     private static readonly Microsoft.Playwright.LocatorAssertionsToHaveTextOptions Slow = new() { Timeout = 60_000 };

@@ -6,7 +6,7 @@ namespace NetWasm.UI.E2E;
 /// Component contracts in a real browser (the Template language section of samples/Primitives): a declared event
 /// raised by a child component reaches the parent's @on… handler.
 /// </summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class ComponentContractTests : PageTest
 {
     public ComponentContractTests(PrimitivesServerFixture app) : base(app)

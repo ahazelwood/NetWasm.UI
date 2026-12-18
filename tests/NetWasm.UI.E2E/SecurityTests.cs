@@ -7,6 +7,7 @@ namespace NetWasm.UI.E2E;
 /// The app under a strict Content Security Policy with Trusted Types (see docs/security.md), and
 /// user data that looks like markup: it must always end up as text.
 /// </summary>
+[Collection(CounterCollection.Name)]
 public sealed class SecurityTests : PageTest
 {
     /// <summary>The policy docs/security.md recommends; keep the two in sync.</summary>

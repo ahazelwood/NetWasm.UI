@@ -7,7 +7,7 @@ namespace NetWasm.UI.E2E;
 /// Slot fallback content in a real browser (the Template language section of samples/Primitives): shown for an
 /// unset slot, and for a passed slot that renders nothing until a button fills it.
 /// </summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class SlotFallbackTests : PageTest
 {
     public SlotFallbackTests(PrimitivesServerFixture app) : base(app)

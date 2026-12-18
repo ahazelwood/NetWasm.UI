@@ -1,0 +1,29 @@
+# Weekly update pull requests, grouped so each ecosystem opens at most one a week. Security updates (repository
+# setting "Dependabot security updates") open their own pull requests as advisories appear.
+version: 2
+updates:
+  # Also moves the commits the workflows pin their actions to.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+
+  # The VS Code extension's build tools (it has no runtime dependencies).
+  - package-ecosystem: npm
+    directory: /tools/vscode-nwui
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]

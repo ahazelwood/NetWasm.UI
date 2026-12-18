@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>A JS library wrapped in a component: [JSImport], JSObject, JSSubscription and a Promise import.</summary>
-[Collection(AppCollection.Name)]
+[Collection(InteropCollection.Name)]
 public sealed class InteropTests : PageTest
 {
     public InteropTests(InteropServerFixture app) : base(app)

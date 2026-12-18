@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>@on event names written in another case, in a real browser (the Event names section of samples/Primitives).</summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class EventNameTests : PageTest
 {
     public EventNameTests(PrimitivesServerFixture app) : base(app)
