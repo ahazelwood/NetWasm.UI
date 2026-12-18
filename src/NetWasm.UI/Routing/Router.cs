@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
@@ -14,6 +15,11 @@ public sealed class Router
     private readonly Signal<string> path;
     private Computed<IReadOnlyList<RouteMatch>>? match;
     private Computed<RouteQuery>? query;
+    private NavigationPipeline? pipeline;
+    private int warnings;
+
+    // Set by the first guard. Navigations go through the pipeline only then, so apps without guards don't include that code.
+    private Func<string, NavigationKind, ValueTask<bool>>? start;
 
     private Router(IHistory history, string basePath)
     {
@@ -223,8 +229,19 @@ public sealed class Router
     }
 
     /// <summary>Navigates to <paramref name="to"/>, pushing a history entry unless <paramref name="replace"/>.</summary>
+    /// <remarks>
+    /// With guards (<see cref="BeforeNavigate"/>, <see cref="BeforeLeave"/>) the navigation happens once they all allow it,
+    /// at once when every guard answers synchronously; a newer navigation cancels one that is waiting. A navigation to the
+    /// current path does nothing.
+    /// </remarks>
     public void Navigate(string to, bool replace = false)
     {
+        if (start is not null)
+        {
+            _ = start(to, replace ? NavigationKind.Replace : NavigationKind.Push);
+            return;
+        }
+
         if (to == path.Value)
         {
             return;
@@ -232,6 +249,178 @@ public sealed class Router
 
         history.Navigate(Href(to), replace);
         path.Value = to;
+    }
+
+    /// <summary>
+    /// Like <see cref="Navigate(string, bool)"/>, and tells whether the navigation happened: true once it is
+    /// done (or the app is already there), false when a guard refused or redirected it, a newer navigation
+    /// replaced it, or a guard threw.
+    /// </summary>
+    public ValueTask<bool> NavigateAsync(string to, bool replace = false)
+    {
+        if (start is not null)
+        {
+            return start(to, replace ? NavigationKind.Replace : NavigationKind.Push);
+        }
+
+        Navigate(to, replace);
+        return new ValueTask<bool>(true);
+    }
+
+    /// <summary>Like <c>Navigate(to, query, replace)</c>, and tells whether the navigation happened.</summary>
+    public ValueTask<bool> NavigateAsync(string to, (string Name, string? Value)[] query, bool replace = false) =>
+        NavigateAsync(QueryString.Append(to, query), replace);
+
+    /// <summary>
+    /// Adds an app-wide guard that runs before every navigation, including back and forward. Return false to stay on
+    /// the current page, or call <see cref="NavigationRequest.Redirect"/> to go somewhere else. An async guard can
+    /// watch <see cref="NavigationRequest.CancellationToken"/>, cancelled when a newer navigation starts. Guards run in
+    /// the order they were added, after the leave guards of the pages being left; the first refusal stops the rest.
+    /// </summary>
+    /// <returns>Disposing it removes the guard. Added while building, it is also removed with the component.</returns>
+    public IDisposable BeforeNavigate(Func<NavigationRequest, ValueTask<bool>> guard) =>
+        Pipeline().Add(guard, null);
+
+    /// <summary>
+    /// Adds a guard for leaving the current page: it runs before a navigation that would dispose the page rendered by
+    /// the nearest <see cref="Routes"/>, for example to ask before discarding unsaved changes. A navigation that only
+    /// changes a nested part of the page (a child route under a layout) or the query doesn't run it. Must be called
+    /// while building inside a page.
+    /// </summary>
+    /// <returns>Disposing it removes the guard. It is also removed with the component that added it.</returns>
+    public IDisposable BeforeLeave(Func<NavigationRequest, ValueTask<bool>> guard)
+    {
+        var scope = Scope.Current;
+        if (scope is null || !scope.TryGetContext(RouteOutlet.PageKey, out var page))
+        {
+            throw new InvalidOperationException("BeforeLeave must be called while building a page rendered by Routes.");
+        }
+
+        return Pipeline().Add(guard, (RouteOutlet)page!);
+    }
+
+    /// <summary>
+    /// Asks the browser to warn before the tab is closed or reloaded while <paramref name="shouldWarn"/> returns
+    /// true. It is reactive: reading signals in it updates the warning when they change. In-app navigations use
+    /// <see cref="BeforeLeave"/> instead; the browser shows its own text.
+    /// </summary>
+    /// <returns>Disposing it removes the warning. Added while building, it is also removed with the component.</returns>
+    public IDisposable BeforeUnload(Func<bool> shouldWarn)
+    {
+        var warning = new UnloadWarning(this);
+        return new Effect(() =>
+        {
+            warning.Set(shouldWarn());
+            Lifecycle.OnCleanup(warning.Clear);
+        });
+    }
+
+    /// <summary>
+    /// The routes <paramref name="target"/> matches, outermost first, as far as they are known: through the shown
+    /// tables and declared <c>children:</c>, and through a layout's own <see cref="Routes"/> while it's shown. With
+    /// several <see cref="Routes"/> side by side, each one's matches follow in the order they were built.
+    /// </summary>
+    internal IReadOnlyList<RouteMatch> MatchOf(string target)
+    {
+        var list = new List<RouteMatch>();
+        for (var root = FirstRoot; root is not null; root = root.Next)
+        {
+            if (root.IsLive)
+            {
+                AddMatches(root, root.GetRoutes(), target, list);
+            }
+        }
+
+        return list;
+    }
+
+    private static void AddMatches(RouteOutlet? level, IReadOnlyList<Route> table, string input, List<RouteMatch> list)
+    {
+        // The outlet's own matching when it's built; children of a page not shown yet match the default way.
+        RouteParams parameters;
+        string rest;
+        var route = level is not null
+            ? level.Match(table, input, out parameters, out rest)
+            : RouteOutlet.FirstMatch(table, input, out parameters, out rest);
+        if (route is null)
+        {
+            return;
+        }
+
+        list.Add(new RouteMatch(route, parameters));
+        if (!route.Pattern.IsPrefix)
+        {
+            return;
+        }
+
+        // The levels shown in this route's page, if it's the page shown now.
+        var inners = level is not null && level.ShownRoute == route ? level.FirstInner : null;
+        if (route.Children is { } children)
+        {
+            while (inners is { IsLive: false })
+            {
+                inners = inners.Next;
+            }
+
+            AddMatches(inners, children, rest, list);
+            return;
+        }
+
+        for (var inner = inners; inner is not null; inner = inner.Next)
+        {
+            if (inner.IsLive)
+            {
+                AddMatches(inner, inner.GetRoutes(), rest, list);
+            }
+        }
+    }
+
+    internal string PeekPath() => path.Peek();
+
+    internal void Commit(NavigationRequest request)
+    {
+        if (request.Kind != NavigationKind.Traverse)
+        {
+            history.Navigate(Href(request.To), request.Kind == NavigationKind.Replace);
+        }
+
+        path.Value = request.To;
+    }
+
+    private NavigationPipeline Pipeline()
+    {
+        if (pipeline is null)
+        {
+            pipeline = new NavigationPipeline(this, history);
+            start = pipeline.Start;
+        }
+
+        return pipeline;
+    }
+
+    private sealed class UnloadWarning
+    {
+        private readonly Router router;
+        private bool on;
+
+        public UnloadWarning(Router router) => this.router = router;
+
+        public void Set(bool warn)
+        {
+            if (warn == on)
+            {
+                return;
+            }
+
+            on = warn;
+            router.warnings += warn ? 1 : -1;
+            if ((router.warnings == 0 || (warn && router.warnings == 1)) && router.history is IBrowserHistory browser)
+            {
+                browser.SetUnloadWarning(router.warnings > 0);
+            }
+        }
+
+        public void Clear() => Set(false);
     }
 
     /// <summary>
@@ -263,6 +452,296 @@ public sealed class Router
         });
     });
 
+    /// <summary>
+    /// The app path of the route named <paramref name="name"/>, with its parameters filled in and encoded:
+    /// <c>PathFor("user", ("id", "42"))</c> gives <c>/users/42</c>. Nested routes include their parents' patterns.
+    /// Pass the result to <see cref="Navigate(string, bool)"/> or <c>Link</c>.
+    /// </summary>
+    /// <remarks>
+    /// The route is looked up in the tables of the <see cref="Routes"/> built now and in the <c>children:</c> declared
+    /// under them, so a table shared by many renders works in each of them. A route in a layout's own
+    /// <see cref="Routes"/> is found once that layout is shown; declare it with <c>children:</c> to find it before.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// No route with that name is in a table built now, or the name leads to two different paths.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// A parameter has no value, a value names no parameter, or a value is empty or a <c>.</c> or <c>..</c> segment.
+    /// </exception>
+    public string PathFor(string name, params (string Name, string Value)[] values)
+    {
+        if (!Names().TryGetValue(name, out var found))
+        {
+            throw new InvalidOperationException(
+                $"No route named '{name}' is in a Routes built now or declared with children: under one. A route in a " +
+                "layout's own Routes(...) is found once that layout is shown; declare it with children: to find it before.");
+        }
+
+        if (found.Other is { } other)
+        {
+            throw new InvalidOperationException(
+                $"The route name '{name}' leads to two paths, {found.Describe()} and {other.Describe()}: a route declared " +
+                "under two parents, or two routes with one name. Create a separate Route, with its own name, for each place.");
+        }
+
+        var chain = new List<Route> { found.Route };
+        for (var up = found.Parents; up is not null; up = up.Up)
+        {
+            chain.Add(up.Route);
+        }
+
+        // Built once, so each parameter of each pattern in the chain is found without scanning the values.
+        var byName = new Dictionary<string, int>(values.Length);
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (values[v].Name is { } valueName)
+            {
+                byName.TryAdd(valueName, v);
+            }
+        }
+
+        var sb = new System.Text.StringBuilder();
+        var used = new bool[values.Length];
+        for (var i = chain.Count - 1; i >= 0; i--)
+        {
+            chain[i].Pattern.AppendPath(sb, values, byName, used, name);
+        }
+
+        for (var v = 0; v < values.Length; v++)
+        {
+            if (!used[v])
+            {
+                throw new ArgumentException($"Route '{name}' has no parameter '{values[v].Name}'.", nameof(values));
+            }
+        }
+
+        return sb.Length == 0 ? "/" : sb.ToString();
+    }
+
+    /// <summary>
+    /// True when a route named <paramref name="name"/> is in a table built now: in a <see cref="Routes"/>, or
+    /// declared with <c>children:</c> under a route that is. A route in a layout's own <see cref="Routes"/> counts
+    /// once that layout is shown.
+    /// </summary>
+    public bool HasRoute(string name) => Names().ContainsKey(name);
+
+    // The named routes of the tables built now, made by the first PathFor or HasRoute after a table changes, so a page
+    // of links walks the tables once. Dropped rather than updated when an outlet matches again or goes, so it never
+    // keeps the routes of a page that is gone. Only PathFor and HasRoute reach the code that fills it.
+    private Dictionary<string, NamedRoute>? names;
+
+    // Outlets shown since names was made, folded in by the next PathFor or HasRoute. A new outlet only adds names, so
+    // a list whose rows each show a Routes and ask for a path reads each table once, not every table once per row.
+    // Linked through RouteOutlet.NextAdded, so it brings in no list code.
+    private RouteOutlet? added;
+
+    // Installed by the first PathFor or HasRoute. Outlets reach the names only through it, so an app that never asks
+    // for a name keeps none of this code: its outlets only find it null.
+    private Action<RouteOutlet>? outletChanged;
+
+    /// <summary>
+    /// Called by an outlet each time it matches, and when it goes or is shown somewhere else: its table, or the route
+    /// shown in it, may have changed.
+    /// </summary>
+    internal void OutletChanged(RouteOutlet level) => outletChanged?.Invoke(level);
+
+    private void OnOutletChanged(RouteOutlet level)
+    {
+        if (level.Counted)
+        {
+            // Matched again, went or moved: its routes, or the parents of the tables inside it, may differ.
+            names = null;
+            ClearAdded();
+        }
+        else if (names is not null)
+        {
+            // Its first match: it only adds names, so the next lookup adds its table rather than walk every table.
+            level.Counted = true;
+            level.NextAdded = added;
+            added = level;
+        }
+    }
+
+    // Unlinks each queued outlet, so a live one never holds on to one that is gone.
+    private void ClearAdded()
+    {
+        for (var level = added; level is not null;)
+        {
+            var next = level.NextAdded;
+            level.NextAdded = null;
+            level = next;
+        }
+
+        added = null;
+    }
+
+    private Dictionary<string, NamedRoute> Names()
+    {
+        if (names is null)
+        {
+            outletChanged ??= OnOutletChanged;
+            ClearAdded();
+            names = Tracker.Untracked(() =>
+            {
+                var found = new Dictionary<string, NamedRoute>();
+                AddTables(FirstRoot, null, found);
+                return found;
+            });
+        }
+        else if (added is not null)
+        {
+            // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too.
+            var found = names;
+            Tracker.Untracked(() =>
+            {
+                for (var level = added; level is not null; level = level.NextAdded)
+                {
+                    if (level.IsLive)
+                    {
+                        AddTable(level, ParentsOf(level), found);
+                    }
+                }
+            });
+            ClearAdded();
+        }
+
+        return names;
+    }
+
+    private static void AddTables(RouteOutlet? first, ParentLink? parents, Dictionary<string, NamedRoute> found)
+    {
+        for (var level = first; level is not null; level = level.Next)
+        {
+            if (!level.IsLive)
+            {
+                continue;
+            }
+
+            level.Counted = true;
+            AddTable(level, parents, found);
+            AddTables(level.FirstInner, InnerParents(level, parents), found);
+        }
+    }
+
+    private static void AddTable(RouteOutlet level, ParentLink? parents, Dictionary<string, NamedRoute> found)
+    {
+        // Routes() in a route's page shows that route's declared children, which were walked with it.
+        var table = level.GetRoutes();
+        if (level.Outer?.ShownRoute is not { } around || table != around.Children)
+        {
+            for (var i = 0; i < table.Count; i++)
+            {
+                AddRoute(table[i], parents, found);
+            }
+        }
+    }
+
+    // Outlets in the shown page of a prefix route match the rest of its path; in another page, the same path.
+    private static ParentLink? InnerParents(RouteOutlet level, ParentLink? parents) =>
+        level.ShownRoute is { Pattern.IsPrefix: true } shown ? new ParentLink(shown, parents) : parents;
+
+    /// <summary>The parents AddTables would give <paramref name="level"/>: one step per outlet around it.</summary>
+    private static ParentLink? ParentsOf(RouteOutlet level) =>
+        level.Outer is { } outer ? InnerParents(outer, ParentsOf(outer)) : null;
+
+    private static void AddRoute(Route route, ParentLink? parents, Dictionary<string, NamedRoute> found)
+    {
+        if (route.Name is { } name)
+        {
+            if (!found.TryGetValue(name, out var known))
+            {
+                found.Add(name, new NamedRoute(route, parents));
+            }
+            else if (known.Other is null && !known.SamePath(route, parents))
+            {
+                // Kept for PathFor to report: matching doesn't need one path per route, so an app that never asks for
+                // this name's path can share the route under two parents.
+                known.Other = new NamedRoute(route, parents);
+            }
+        }
+
+        if (route.Children is { } children)
+        {
+            var under = new ParentLink(route, parents);
+            for (var i = 0; i < children.Count; i++)
+            {
+                AddRoute(children[i], under, found);
+            }
+        }
+    }
+
+    /// <summary>A route's parent, and the parents above it, as one walk of the tables met them.</summary>
+    private sealed class ParentLink
+    {
+        public readonly Route Route;
+        public readonly ParentLink? Up;
+
+        public ParentLink(Route route, ParentLink? up)
+        {
+            Route = route;
+            Up = up;
+        }
+    }
+
+    /// <summary>A named route with the parents it was found under, and another place the name leads to, if any.</summary>
+    private sealed class NamedRoute
+    {
+        public readonly Route Route;
+        public readonly ParentLink? Parents;
+        public NamedRoute? Other;
+
+        public NamedRoute(Route route, ParentLink? parents)
+        {
+            Route = route;
+            Parents = parents;
+        }
+
+        /// <summary>
+        /// True when <paramref name="route"/> under <paramref name="parents"/> gives the same path: the same route in
+        /// two tables of one shape, or a route built again with the same patterns.
+        /// </summary>
+        public bool SamePath(Route route, ParentLink? parents)
+        {
+            if (route.Pattern.Pattern != Route.Pattern.Pattern)
+            {
+                return false;
+            }
+
+            var a = Parents;
+            var b = parents;
+            while (a is not null && b is not null)
+            {
+                if (a == b)
+                {
+                    return true;
+                }
+
+                if (a.Route.Pattern.Pattern != b.Route.Pattern.Pattern)
+                {
+                    return false;
+                }
+
+                a = a.Up;
+                b = b.Up;
+            }
+
+            return a is null && b is null;
+        }
+
+        /// <summary>The patterns from the outermost parent down, for an error message: <c>'/a/*' &gt; '/x/*' &gt; '/p'</c>.</summary>
+        public string Describe()
+        {
+            var patterns = new List<string> { "'" + Route.Pattern.Pattern + "'" };
+            for (var up = Parents; up is not null; up = up.Up)
+            {
+                patterns.Add("'" + up.Route.Pattern.Pattern + "'");
+            }
+
+            patterns.Reverse();
+            return string.Join(" > ", patterns);
+        }
+    }
+
     /// <summary>The browser URL for an app path: <see cref="BasePath"/> + <paramref name="appPath"/>. Other URLs are returned unchanged.</summary>
     public string Href(string appPath)
     {
@@ -291,7 +770,16 @@ public sealed class Router
         return current.StartsWith(href, StringComparison.OrdinalIgnoreCase) && current.Length > href.Length && current[href.Length] == '/';
     }
 
-    private void OnHistoryChanged(string newPath) => path.Value = ToApp(newPath);
+    private void OnHistoryChanged(string newPath)
+    {
+        if (start is not null)
+        {
+            _ = start(ToApp(newPath), NavigationKind.Traverse);
+            return;
+        }
+
+        path.Value = ToApp(newPath);
+    }
 
     private string ToApp(string browserPath)
     {

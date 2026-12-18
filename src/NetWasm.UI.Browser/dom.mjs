@@ -297,24 +297,33 @@ function encodeRecord(fields) {
   return out;
 }
 
+const warnOnUnload = e => e.preventDefault(); // Router.BeforeUnload
+
 function windowHistory() {
   const currentPath = () => {
     const l = window.location;
     return l.pathname + l.search + l.hash;
   };
+  // Entry indexes, for undoing a refused back step with history.go. An entry without one (the first, when the
+  // router starts listening; a #fragment link's) gets the next.
+  let last = -1;
+  const position = () => last = history.state?.nwuiPos ?? (history.replaceState({ ...history.state, nwuiPos: ++last }, ""), last);
   return {
     currentPath,
+    position,
+    go: d => history.go(d),
     navigate(path, replace) {
       if (replace) {
-        history.replaceState(null, "", path);
+        history.replaceState({ nwuiPos: position() }, "", path);
       } else {
-        history.pushState(null, "", path);
+        history.pushState({ nwuiPos: last = position() + 1 }, "", path);
         // A new page starts at the top, like a normal navigation; links to #fragments keep their position.
         if (!path.includes("#")) window.scrollTo(0, 0);
       }
     },
     onPopState(fn) {
-      const handler = () => fn(currentPath());
+      const handler = () => (position(), fn(currentPath()));
+      position();
       window.addEventListener("popstate", handler);
       return { dispose() { window.removeEventListener("popstate", handler); } };
     },
@@ -345,7 +354,7 @@ function trustedTemplateHtml(html) {
 
 /**
  * Creates an independent DOM host: the import module "nwui.dom" for one Wasm instance.
- * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, setTitle?(title: string | null): void } }} [options]
+ * @param {{ root?: Document | Element, basePath?: string, history?: { currentPath(): string, navigate(path: string, replace: boolean): void, onPopState(fn: (path: string) => void): { dispose(): void }, setTitle?(title: string | null): void, position?(): number, go?(delta: number): void } }} [options]
  *   `root`: where events are delegated from and mount selectors are resolved (default: `document`).
  *   An empty mount selector mounts directly into `root`.
  *   `history`: replaces the browser History API, e.g. when a shell owns the URL.
@@ -1035,6 +1044,10 @@ export function createDomHost(options = {}) {
     // Route titles. A custom history may take them over with setTitle(title); otherwise they go to the document.
     // null: no shown route has a title, so the document's own (saved on the first call) comes back.
     setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.querySelector('meta[name="nwui-title"]')?.content ?? doc.title, doc.title = title ?? originalTitle),
+    // -1: a refused back step replaces the URL instead.
+    historyPosition: () => hist.position?.() ?? -1,
+    historyGo: d => hist.go?.(d),
+    setUnloadWarning: on => doc.defaultView?.[on ? "addEventListener" : "removeEventListener"]("beforeunload", warnOnUnload),
     basePath: () => options.basePath ?? documentBasePath(doc),
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.
@@ -1133,6 +1146,9 @@ export function currentPath() { return host().currentPath(); }
 export function navigate(path, replace) { host().navigate(path, replace); }
 export function onPopState(fn) { return host().onPopState(fn); }
 export function setTitle(title) { host().setTitle(title); }
+export function historyPosition() { return host().historyPosition(); }
+export function historyGo(delta) { host().historyGo(delta); }
+export function setUnloadWarning(on) { host().setUnloadWarning(on); }
 export function basePath() { return host().basePath(); }
 // The absolute URL the app is served under, with a trailing slash (NetWasmAppBuilder.BaseUri). The prerender host has its own.
 export function baseUri() { const h = host(); return h.baseUri?.() ?? new URL(("/" + h.basePath() + "/").replace(/\/+/g, "/"), globalThis.document.baseURI).href; }
