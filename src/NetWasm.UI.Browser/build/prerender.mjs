@@ -437,6 +437,10 @@ function createPrerenderHost({ path, base }) {
     onPopState() { return { dispose() {} }; },
     // A route title becomes the prerendered page's <title>; null (none) keeps index.html's.
     setTitle(title) { globalThis.document.title = title ?? ""; },
+    // Guards and the unload warning have no meaning without a browser.
+    historyPosition: () => 0,
+    historyGo() {},
+    setUnloadWarning() {},
     basePath: () => base,
     baseUri: () => "http://localhost" + base + "/",
     devState: () => "",

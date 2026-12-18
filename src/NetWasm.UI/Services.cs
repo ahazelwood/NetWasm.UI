@@ -281,7 +281,16 @@ public sealed class Services
             disposed = true;
             if (factory is null && value is IDisposable d)
             {
-                d.Dispose();
+                try
+                {
+                    d.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    // Routed like a cleanup error (App.OnError, or rethrown after the update; never to an
+                    // ErrorBoundary), so the rest of the scope (and of an unmount) is still disposed.
+                    ErrorHandling.Report(ex, null);
+                }
             }
 
             factory = null;

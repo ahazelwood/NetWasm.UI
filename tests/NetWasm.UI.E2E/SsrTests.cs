@@ -221,4 +221,18 @@ public sealed class AspNetCoreSsrTests(SsrServerFixture app) : SsrTests(app);
 
 /// <summary>Server rendering in a NetWasm wasi:http component under wasmtime.</summary>
 [Collection(WasiSsrCollection.Name)]
-public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app);
+public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app)
+{
+    [Fact]
+    public async Task Keeps_serving_after_more_requests_than_wasmtime_has_instances()
+    {
+        // wasmtime serve allows 1000 core instances (about 250 of these components) at once. A handler whose
+        // instances never finish, e.g. one that leaves the request undisposed, fails from about request 250 on.
+        using var http = new HttpClient();
+        for (var i = 0; i < 400; i++)
+        {
+            using var response = await http.GetAsync(App.BaseUrl + "/api/quotes");
+            Assert.True(response.IsSuccessStatusCode, $"request {i}: {(int)response.StatusCode}");
+        }
+    }
+}

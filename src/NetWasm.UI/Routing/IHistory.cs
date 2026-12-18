@@ -27,8 +27,25 @@ public interface IHistory
     }
 }
 
+/// <summary>
+/// The browser features the router uses beyond <see cref="IHistory"/>, implemented by the built-in histories.
+/// A custom <see cref="IHistory"/> without it still works: a back or forward step a guard refuses replaces the URL
+/// instead, and the unload warning is skipped. Titles go through <see cref="IHistory.SetTitle"/>.
+/// </summary>
+internal interface IBrowserHistory
+{
+    /// <summary>The index of the current entry in the session history, or -1 when unknown.</summary>
+    int Position { get; }
+
+    /// <summary>Moves <paramref name="delta"/> entries through the history, as <c>history.go</c> does.</summary>
+    void Go(int delta);
+
+    /// <summary>Turns the browser's "leave site?" prompt on or off.</summary>
+    void SetUnloadWarning(bool on);
+}
+
 /// <summary>In-memory history with a back stack. Used by tests; handy for non-browser hosts.</summary>
-public sealed class MemoryHistory : IHistory
+public sealed class MemoryHistory : IHistory, IBrowserHistory
 {
     private readonly System.Collections.Generic.List<string> stack = new();
     private int index;
@@ -100,5 +117,22 @@ public sealed class MemoryHistory : IHistory
     {
         Title = title;
         TitleSets++;
+    }
+
+    /// <summary>Whether the router asks the browser to warn before unloading, for tests.</summary>
+    internal bool UnloadWarning { get; private set; }
+
+    int IBrowserHistory.Position => index;
+
+    void IBrowserHistory.SetUnloadWarning(bool on) => UnloadWarning = on;
+
+    void IBrowserHistory.Go(int delta)
+    {
+        var to = Math.Max(0, Math.Min(stack.Count - 1, index + delta));
+        if (to != index)
+        {
+            index = to;
+            Raise(Path);
+        }
     }
 }
