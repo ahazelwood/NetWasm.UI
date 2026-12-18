@@ -1,1 +1,68 @@
 #nullable enable
+NetWasm.UI.ServerFunctions.QueryAttribute
+NetWasm.UI.ServerFunctions.QueryAttribute.Id.get -> string!
+NetWasm.UI.ServerFunctions.QueryAttribute.Path.get -> string?
+NetWasm.UI.ServerFunctions.QueryAttribute.Path.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.QueryAttribute(string! id) -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.Transfer.get -> bool
+NetWasm.UI.ServerFunctions.QueryAttribute.Transfer.set -> void
+NetWasm.UI.ServerFunctions.ServerClient
+NetWasm.UI.ServerFunctions.ServerClient.BaseUri.get -> string!
+NetWasm.UI.ServerFunctions.ServerClient.Dispose() -> void
+NetWasm.UI.ServerFunctions.ServerClient.GetAsync<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, string! path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult>!
+NetWasm.UI.ServerFunctions.ServerClient.ServerClient(System.Net.Http.HttpClient! http, string! baseUri) -> void
+NetWasm.UI.ServerFunctions.ServerClientExtensions
+NetWasm.UI.ServerFunctions.ServerContractAttribute
+NetWasm.UI.ServerFunctions.ServerContractAttribute.JsonContext.get -> System.Type!
+NetWasm.UI.ServerFunctions.ServerContractAttribute.ServerContractAttribute(System.Type! jsonContext) -> void
+NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.ContractMismatch = 4 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.Failed = 5 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.Forbidden = 2 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.InvalidArgument = 0 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.InvalidResponse = 7 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.NotFound = 3 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.Unauthenticated = 1 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionError.Unavailable = 6 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionException
+NetWasm.UI.ServerFunctions.ServerFunctionException.Error.get -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionException.ServerFunctionException(NetWasm.UI.ServerFunctions.ServerFunctionError error, string! message) -> void
+NetWasm.UI.ServerFunctions.ServerFunctionException.ServerFunctionException(NetWasm.UI.ServerFunctions.ServerFunctionError error, string! message, int statusCode) -> void
+NetWasm.UI.ServerFunctions.ServerFunctionException.StatusCode.get -> int?
+NetWasm.UI.ServerFunctions.ServerOperation
+NetWasm.UI.ServerFunctions.ServerOperation.Id.get -> string!
+NetWasm.UI.ServerFunctions.ServerOperation.Parameters.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.ServerParameter!>!
+NetWasm.UI.ServerFunctions.ServerOperation.Route.get -> string!
+NetWasm.UI.ServerFunctions.ServerOperation.Signature.get -> string!
+NetWasm.UI.ServerFunctions.ServerOperation.Transfer.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Deserialize(string! json) -> TResult
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Result.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>!
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ResultNullable.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Serialize(TResult value) -> string!
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>! result, bool resultNullable) -> void
+NetWasm.UI.ServerFunctions.ServerParameter
+NetWasm.UI.ServerFunctions.ServerParameter.InPath.get -> bool
+NetWasm.UI.ServerFunctions.ServerParameter.IsNullable.get -> bool
+NetWasm.UI.ServerFunctions.ServerParameter.MaxLength.get -> int
+NetWasm.UI.ServerFunctions.ServerParameter.Maximum.get -> long?
+NetWasm.UI.ServerFunctions.ServerParameter.MinLength.get -> int
+NetWasm.UI.ServerFunctions.ServerParameter.Minimum.get -> long?
+NetWasm.UI.ServerFunctions.ServerParameter.Name.get -> string!
+NetWasm.UI.ServerFunctions.ServerParameter.Required.get -> bool
+NetWasm.UI.ServerFunctions.ServerParameter.ServerParameter(string! name, NetWasm.UI.ServerFunctions.ServerParameterType type, bool nullable, bool inPath, long? minimum = null, long? maximum = null, int minLength = 0, int maxLength = -1, bool required = false) -> void
+NetWasm.UI.ServerFunctions.ServerParameter.Type.get -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameter.Validate(long? value) -> void
+NetWasm.UI.ServerFunctions.ServerParameter.Validate(string? value) -> void
+NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Boolean = 2 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Int32 = 0 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Int64 = 1 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.String = 3 -> NetWasm.UI.ServerFunctions.ServerParameterType
+abstract NetWasm.UI.ServerFunctions.ServerOperation.ResultType.get -> System.Type!
+const NetWasm.UI.ServerFunctions.ServerOperation.SignatureHeader = "NwUi-Contract" -> string!
+override NetWasm.UI.ServerFunctions.ServerOperation.ToString() -> string!
+override NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ResultType.get -> System.Type!
+override NetWasm.UI.ServerFunctions.ServerParameter.ToString() -> string!
+static NetWasm.UI.ServerFunctions.ServerClient.Register<T>(NetWasm.UI.NetWasmAppServices! services, System.Func<NetWasm.UI.ServerFunctions.ServerClient!, T>! create) -> NetWasm.UI.NetWasmAppServices!
+static NetWasm.UI.ServerFunctions.ServerClientExtensions.AddServerClient<T>(this NetWasm.UI.NetWasmAppServices! services) -> NetWasm.UI.NetWasmAppServices!
