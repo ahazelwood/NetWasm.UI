@@ -1,1 +1,31 @@
 #nullable enable
+Microsoft.AspNetCore.Builder.ServerFunctionsEndpointRouteBuilderExtensions
+Microsoft.Extensions.DependencyInjection.ServerServiceCollectionExtensions
+NetWasm.UI.ServerFunctions.ServerRequest
+NetWasm.UI.ServerFunctions.ServerRequest.Boolean(int index) -> bool
+NetWasm.UI.ServerFunctions.ServerRequest.Context.get -> Microsoft.AspNetCore.Http.HttpContext!
+NetWasm.UI.ServerFunctions.ServerRequest.Int32(int index) -> int
+NetWasm.UI.ServerFunctions.ServerRequest.Int64(int index) -> long
+NetWasm.UI.ServerFunctions.ServerRequest.NullableBoolean(int index) -> bool?
+NetWasm.UI.ServerFunctions.ServerRequest.NullableInt32(int index) -> int?
+NetWasm.UI.ServerFunctions.ServerRequest.NullableInt64(int index) -> long?
+NetWasm.UI.ServerFunctions.ServerRequest.Operation.get -> NetWasm.UI.ServerFunctions.ServerOperation!
+NetWasm.UI.ServerFunctions.ServerRequest.Registration.get -> NetWasm.UI.ServerFunctions.ServerServiceRegistration!
+NetWasm.UI.ServerFunctions.ServerRequest.String(int index) -> string?
+NetWasm.UI.ServerFunctions.ServerServiceOptions
+NetWasm.UI.ServerFunctions.ServerServiceOptions.AllowAnonymous() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceOptions.RequireAuthorization() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceOptions.RequireAuthorization(string! policy) -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.AllowsAnonymous.get -> bool
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.AuthorizeAsync(System.IServiceProvider! services, NetWasm.UI.ServerFunctions.ServerOperation! operation) -> System.Threading.Tasks.Task!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.Contract.get -> System.Type!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.Fail(System.IServiceProvider! services, NetWasm.UI.ServerFunctions.ServerOperation! operation, System.Exception! exception) -> NetWasm.UI.ServerFunctions.ServerFunctionException!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.Hides(System.Exception! exception, System.Threading.CancellationToken cancellationToken) -> bool
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.MapGet<TResult>(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, System.Func<Microsoft.AspNetCore.Http.HttpContext!, NetWasm.UI.ServerFunctions.ServerRequest!, System.Threading.Tasks.Task<TResult>!>! invoke) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.Operations.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.ServerOperation!>!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.Policy.get -> string?
+NetWasm.UI.ServerFunctions.ServerServices
+static Microsoft.AspNetCore.Builder.ServerFunctionsEndpointRouteBuilderExtensions.MapServerFunctions(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+static Microsoft.Extensions.DependencyInjection.ServerServiceCollectionExtensions.AddServerService<TService, TImplementation>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<NetWasm.UI.ServerFunctions.ServerServiceOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static NetWasm.UI.ServerFunctions.ServerServices.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Type! contract, System.Action<NetWasm.UI.ServerFunctions.ServerServiceOptions!>! configure, NetWasm.UI.ServerFunctions.ServerOperation![]! operations, System.Action<Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!, NetWasm.UI.ServerFunctions.ServerServiceRegistration!>! map) -> NetWasm.UI.ServerFunctions.ServerServiceRegistration!

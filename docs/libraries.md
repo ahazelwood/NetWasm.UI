@@ -107,7 +107,7 @@ is the reference for the components themselves. This section covers the project 
     <RootNamespace>MyComponents</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NwUi" Version="0.21.0" />
+    <PackageReference Include="NwUi" Version="0.22.0" />
   </ItemGroup>
 </Project>
 ```
@@ -206,13 +206,13 @@ say); a library that packs its own `buildTransitive/MyUi.props` keeps it instead
 dependency of the package. An app that uses the library still references
 `NwUi.Browser` itself, which brings the template compiler and the browser renderer.
 
-**Versions.** NetWasm.UI is 0.x, so a minor release (0.21 to 0.22) may change APIs. A
-`PackageReference` with `Version="0.21.0"` means "0.21.0 or later", so an app that moves to a newer
+**Versions.** NetWasm.UI is 0.x, so a minor release (0.22 to 0.23) may change APIs. A
+`PackageReference` with `Version="0.22.0"` means "0.22.0 or later", so an app that moves to a newer
 `NwUi` gets your library built against the older one. Either:
 
 - release a version of your library for each `NwUi` minor version and say in its README which one
   it needs, or
-- cap the range, `Version="[0.21.0, 0.22.0)"`, so NuGet reports a conflict instead of a build or
+- cap the range, `Version="[0.22.0, 0.23.0)"`, so NuGet reports a conflict instead of a build or
   runtime error when the versions do not match.
 
 Change your own major version when you rename or remove a public prop, a slot, a `data-*` or
