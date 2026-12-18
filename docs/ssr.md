@@ -243,8 +243,10 @@ it during hydration.
   in the browser.
 - `OnMount` callbacks do not run: there is no DOM. Start timers, observers and JS interop there.
   `OnCleanup` and `OnInit` run. An exception from cleanup (an `OnCleanup` callback or a scoped
-  service's `Dispose`) does not change the page: `MapNetWasmUI` logs it after the response, and
-  `ServerRenderer.RenderAsync` writes it to stderr. If the render failed too, its error is thrown.
+  service's `Dispose`) does not change the page, and the other cleanups and disposals still run:
+  `MapNetWasmUI` logs it after the response, and `ServerRenderer.RenderAsync` writes it to stderr.
+  Several such errors are reported together as an `AggregateException`. If the render failed too,
+  its error is thrown.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 

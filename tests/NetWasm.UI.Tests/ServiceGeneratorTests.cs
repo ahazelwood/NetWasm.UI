@@ -131,7 +131,39 @@ public class ServiceGeneratorTests
         Assert.Null(generated);
     }
 
-    private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source)
+    [Fact]
+    public void Mount_of_a_root_type_is_rewritten_to_a_constructor_call()
+    {
+        var (generated, diagnostics, errors) = Run("""
+            namespace App;
+            public sealed class Root : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; }
+            public static class Setup
+            {
+                public static void Start(NetWasm.UI.NetWasmApplication app) => app.Mount<Root>("#a").Mount<Root>();
+                public static void Generic<T>(NetWasm.UI.NetWasmApplication app) where T : NetWasm.UI.Component, new() => app.Mount<T>();
+            }
+            """, new MountGenerator());
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(errors);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(generated!, "public static "));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(generated!, "InterceptsLocation(Attribute)?\\(1,").Count);
+        Assert.Contains("app.Mount(new global::App.Root(), selector);", generated);
+    }
+
+    [Theory]
+    [InlineData("public sealed class Page<T> : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; }\npublic static class S { public static void Start<T>(NetWasm.UI.NetWasmApplication app) => app.Mount<Page<T>>(\"#a\"); }")]
+    [InlineData("public class Outer<T> { public void M(NetWasm.UI.NetWasmApplication a) => a.Mount<Inner>(\"#a\"); public sealed class Inner : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; } }")]
+    public void Mount_of_an_open_root_type_is_not_intercepted(string source)
+    {
+        var (generated, diagnostics, errors) = Run(source, new MountGenerator());
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(errors);
+        Assert.Null(generated);
+    }
+
+    private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source, IIncrementalGenerator? generator = null)
     {
         var refs = new List<MetadataReference>();
         foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
@@ -146,7 +178,7 @@ public class ServiceGeneratorTests
             refs,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var driver = CSharpGeneratorDriver.Create(
-            new[] { new ServiceGenerator().AsSourceGenerator() },
+            new[] { (generator ?? new ServiceGenerator()).AsSourceGenerator() },
             parseOptions: Parse);
 
         var run = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);

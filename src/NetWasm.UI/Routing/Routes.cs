@@ -5,7 +5,7 @@ using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
 
-/// <summary>A pattern paired with the page builder it renders, with an optional title, metadata and nested routes.</summary>
+/// <summary>A pattern paired with the page builder it renders, with an optional name, title, metadata and nested routes.</summary>
 public sealed class Route
 {
     public Route(string pattern, Func<RouteParams, Node> render)
@@ -16,6 +16,10 @@ public sealed class Route
 
     /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>.</param>
     /// <param name="render">Builds the page.</param>
+    /// <param name="name">
+    /// A name for <see cref="Router.PathFor"/> and <see cref="Router.HasRoute"/>, which find it in the tables shown
+    /// now. Giving one costs nothing until they're called.
+    /// </param>
     /// <param name="title">
     /// The document title while this route's page is shown. The innermost shown route with a title wins; with several
     /// <see cref="Routes"/> side by side at the same depth, the one built first. Prerendered pages get it too.
@@ -26,9 +30,10 @@ public sealed class Route
     /// and the paths below it, as <c>/settings/*</c> does. The page renders them with <c>Routes()</c>. Declared here,
     /// the whole table is known before any page is built.
     /// </param>
-    public Route(string pattern, Func<RouteParams, Node> render, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null)
+    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null)
         : this(children is null ? pattern : AsPrefix(pattern), render)
     {
+        Name = name;
         Title = title;
         Meta = meta;
         if (children is not null)
@@ -61,6 +66,9 @@ public sealed class Route
 
     /// <summary>The app's metadata for this route, or null.</summary>
     public object? Meta { get; }
+
+    /// <summary>The name given to the constructor, or null.</summary>
+    public string? Name { get; }
 
     private readonly Func<IReadOnlyList<Route>>? childTable;
 
