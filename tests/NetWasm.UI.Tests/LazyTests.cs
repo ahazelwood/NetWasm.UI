@@ -304,6 +304,47 @@ public class LazyTests : RendererTest
     }
 
     [Fact]
+    public void A_named_lazy_route_has_a_path_before_its_piece_loads()
+    {
+        pieces.Install();
+        var router = Router.Install(new MemoryHistory("/"));
+        App.Mount(new Lambda(() => Main(Routes(
+            Route("/", () => H1("home"), name: "home"),
+            Route("/users/{id}", LazyPage("user", p => H1("user " + p.Get("id"))), name: "user"),
+            Route("/settings", LazyPage("settings", _ => Section(Routes())), name: "settings", children:
+            [
+                Route("/", () => P("overview")),
+                Route("/profile", () => P("profile"), name: "profile"),
+            ]),
+            Route("/docs/*", LazyPage("docs", _ => Section(Routes(
+                Route("/intro", () => H1("intro"), name: "docs-intro")))), name: "docs")))), "#app");
+
+        // The table and its declared children are known before any piece is requested.
+        Assert.Empty(pieces.Requested);
+        Assert.True(router.HasRoute("user"));
+        Assert.Equal("/users/42", router.PathFor("user", ("id", "42")));
+        Assert.Equal("/settings/profile", router.PathFor("profile"));
+        Assert.Equal("/docs", router.PathFor("docs"));
+
+        // A table built inside the lazy page is known once the page is built, which waits for the piece.
+        Assert.False(router.HasRoute("docs-intro"));
+        router.Navigate(router.PathFor("docs") + "/intro");
+        Assert.Equal(["docs"], pieces.Requested);
+        Assert.False(router.HasRoute("docs-intro"));
+
+        pieces.Resolve("docs");
+        Assert.True(router.HasRoute("docs-intro"));
+        Assert.Equal("/docs/intro", router.PathFor("docs-intro"));
+        Assert.Equal("<main><div><section><h1>intro</h1><!----></section><!----></div><!----></main>", Dom.Html);
+
+        // The children of a lazy layout render once its piece loads.
+        router.Navigate(router.PathFor("profile"));
+        pieces.Resolve("settings");
+        Assert.Equal("<main><div><section><p>profile</p><!----></section><!----></div><!----></main>", Dom.Html);
+        Assert.False(router.HasRoute("docs-intro"));                   // its page is gone
+    }
+
+    [Fact]
     public void Navigating_away_while_a_page_loads_builds_nothing()
     {
         pieces.Install();
