@@ -19,10 +19,14 @@ public sealed class Router
     private int warnings;
 
     // Set by the first guard. Navigations go through the pipeline only then, so apps without guards don't include that code.
-    private Func<string, NavigationKind, RouteLevel, ValueTask<bool>>? start;
+    // The last argument is the pages a reload rebuilds, null for any other navigation.
+    private Func<string, NavigationKind, List<RouteOutlet>?, ValueTask<bool>>? start;
 
     /// <summary>Set by the first <see cref="Route.ReloadOnSameLink"/>; called for a navigation to the current path.</summary>
     internal static Action<Router>? SameLinkNavigated;
+
+    /// <summary>Set by the first <see cref="Reload"/>; rebuilds the pages when a reload that waited on guards commits.</summary>
+    internal static Action<Router, NavigationRequest, List<RouteOutlet>>? ReloadCommitted;
 
     private Router(IHistory history, string basePath)
     {
@@ -241,7 +245,7 @@ public sealed class Router
     {
         if (start is not null)
         {
-            _ = start(to, replace ? NavigationKind.Replace : NavigationKind.Push, RouteLevel.Page);
+            _ = start(to, replace ? NavigationKind.Replace : NavigationKind.Push, null);
             return;
         }
 
@@ -264,7 +268,7 @@ public sealed class Router
     {
         if (start is not null)
         {
-            return start(to, replace ? NavigationKind.Replace : NavigationKind.Push, RouteLevel.Page);
+            return start(to, replace ? NavigationKind.Replace : NavigationKind.Push, null);
         }
 
         Navigate(to, replace);
@@ -286,15 +290,18 @@ public sealed class Router
     /// </param>
     public void Reload(RouteLevel level = RouteLevel.Page)
     {
+        var targets = ReloadTargets(level);
         if (start is not null)
         {
-            _ = start(path.Peek(), NavigationKind.Reload, level);
+            // Reached only from here, so an app with guards that never reloads doesn't keep the rebuild code.
+            ReloadCommitted ??= static (router, request, rebuild) => router.Rebuild(request, rebuild);
+            _ = start(path.Peek(), NavigationKind.Reload, targets);
             return;
         }
 
         // Without guards there's nothing to ask: rebuild at once, without the guard code.
         var current = path.Peek();
-        Commit(new NavigationRequest(current, current, NavigationKind.Reload), ReloadTargets(level));
+        Rebuild(new NavigationRequest(current, current, NavigationKind.Reload), targets);
     }
 
     /// <summary>
@@ -405,24 +412,9 @@ public sealed class Router
 
     internal void Commit(NavigationRequest request, List<RouteOutlet>? rebuild)
     {
-        if (request.Kind == NavigationKind.Reload)
+        if (rebuild is not null)
         {
-            Scheduler.Batch(() =>
-            {
-                foreach (var level in rebuild!)
-                {
-                    if (level.IsLive)
-                    {
-                        level.Rebuild();
-                    }
-                }
-            });
-
-            if (request.To.IndexOf('#') < 0 && history is IBrowserHistory browser)
-            {
-                browser.ScrollToTop();
-            }
-
+            ReloadCommitted!(this, request, rebuild);
             return;
         }
 
@@ -432,6 +424,26 @@ public sealed class Router
         }
 
         path.Value = request.To;
+    }
+
+    /// <summary>Commits a reload: rebuilds <paramref name="rebuild"/> and scrolls to the top.</summary>
+    private void Rebuild(NavigationRequest request, List<RouteOutlet> rebuild)
+    {
+        Scheduler.Batch(() =>
+            {
+            foreach (var level in rebuild)
+            {
+                if (level.IsLive)
+                {
+                    level.Rebuild();
+                }
+            }
+        });
+
+        if (request.To.IndexOf('#') < 0 && history is IBrowserHistory browser)
+        {
+            browser.ScrollToTop();
+        }
     }
 
     /// <summary>
@@ -865,7 +877,7 @@ public sealed class Router
     {
         if (start is not null)
         {
-            _ = start(ToApp(newPath), NavigationKind.Traverse, RouteLevel.Page);
+            _ = start(ToApp(newPath), NavigationKind.Traverse, null);
             return;
         }
 

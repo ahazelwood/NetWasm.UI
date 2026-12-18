@@ -144,16 +144,17 @@ internal sealed class NavigationPipeline
     /// Starts a navigation: runs the guards that apply, then commits it unless one refuses or redirects, or a
     /// newer one starts. The result says whether it was committed.
     /// </summary>
-    public ValueTask<bool> Start(string to, NavigationKind kind, RouteLevel level) => StartChain(to, kind, level, 0, false);
+    /// <param name="rebuild">For a reload, the pages it rebuilds (from <see cref="Router.ReloadTargets"/>); otherwise null.</param>
+    public ValueTask<bool> Start(string to, NavigationKind kind, List<RouteOutlet>? rebuild) => StartChain(to, kind, rebuild, 0, false);
 
-    private ValueTask<bool> StartChain(string to, NavigationKind kind, RouteLevel level, int hops, bool traversed)
+    private ValueTask<bool> StartChain(string to, NavigationKind kind, List<RouteOutlet>? rebuild, int hops, bool traversed)
     {
         // One pass per redirect that guards make synchronously. Redirect ends the chain once Hops reaches
         // MaxRedirects, and each pass adds one hop, so this runs at most MaxRedirects + 1 times.
         var redirected = false;
         while (true)
         {
-            var run = Begin(to, kind, level, hops, traversed);
+            var run = Begin(to, kind, rebuild, hops, traversed);
             if (run is null)
             {
                 return new ValueTask<bool>(!redirected);
@@ -165,7 +166,7 @@ internal sealed class NavigationPipeline
                 // A redirected navigation's own result is not this call's: it reports false, as a refusal does.
                 redirected = true;
                 (to, kind, hops, traversed) = next;
-                level = RouteLevel.Page; // A redirect is a navigation of its own, never a reload.
+                rebuild = null; // A redirect is a navigation of its own, never a reload.
                 continue;
             }
 
@@ -175,7 +176,7 @@ internal sealed class NavigationPipeline
     }
 
     /// <summary>Sets up a navigation's guards and makes it the pending one; null when it goes to the current path.</summary>
-    private Run? Begin(string to, NavigationKind kind, RouteLevel level, int hops, bool traversed)
+    private Run? Begin(string to, NavigationKind kind, List<RouteOutlet>? rebuild, int hops, bool traversed)
     {
         var from = router.PeekPath();
 
@@ -210,11 +211,8 @@ internal sealed class NavigationPipeline
         {
             Hops = hops,
             Traversed = traversed || moved || kind == NavigationKind.Traverse,
+            Rebuild = rebuild,
         };
-        if (kind == NavigationKind.Reload)
-        {
-            run.Rebuild = router.ReloadTargets(level);
-        }
 
         Compact();
 
@@ -368,7 +366,7 @@ internal sealed class NavigationPipeline
                 {
                     if (Redirect(run) is { } next)
                     {
-                        _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                        _ = StartChain(next.To, next.Kind, null, next.Hops, next.Traversed);
                     }
                 }
                 else if (!allowed)
@@ -380,7 +378,7 @@ internal sealed class NavigationPipeline
                     Continue(run, index + 1);
                     if (run.Next is { } next)
                     {
-                        _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                        _ = StartChain(next.To, next.Kind, null, next.Hops, next.Traversed);
                     }
                 }
             });
@@ -511,7 +509,7 @@ internal sealed class NavigationPipeline
         public List<Func<NavigationRequest, ValueTask<bool>>> Guards { get; } = new();
 
         /// <summary>For a reload, the levels whose pages it rebuilds.</summary>
-        public List<RouteOutlet>? Rebuild { get; set; }
+        public List<RouteOutlet>? Rebuild { get; init; }
 
         /// <summary>How many redirects led to this navigation.</summary>
         public int Hops { get; init; }
