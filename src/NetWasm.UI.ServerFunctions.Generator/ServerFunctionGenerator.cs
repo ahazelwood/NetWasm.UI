@@ -270,7 +270,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append(",\n");
-            b.Append(indent).Append("        ").Append(contract.JsonContext).Append(".Default, ").Append(Bool(op.ResultNullable)).Append(");\n\n");
+            b.Append(indent).Append("        ").Append(op.ResultInfo).Append(", ").Append(Bool(op.ResultNullable)).Append(");\n\n");
         }
 
         b.Append(indent).Append("}\n");

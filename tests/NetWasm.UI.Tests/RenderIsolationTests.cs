@@ -446,6 +446,60 @@ public class RenderIsolationTests
     }
 
     [Fact]
+    public async Task Every_cleanup_runs_after_one_throws_and_all_their_errors_are_reported()
+    {
+        var disposed = false;
+        Component Page() => new Lambda(() => Div(
+            new Lambda(() =>
+            {
+                OnCleanup(() => disposed = true);
+                return P("a");
+            }),
+            new Lambda(() =>
+            {
+                OnCleanup(() => throw new InvalidOperationException("first"));
+                return P("b");
+            }),
+            new Lambda(() =>
+            {
+                OnCleanup(() => throw new InvalidOperationException("second"));
+                return P("c");
+            })));
+
+        var run = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard });
+        await run.Result.WaitAsync(Guard);
+
+        var error = await Assert.ThrowsAsync<AggregateException>(() => run.Completion.WaitAsync(Guard));
+        Assert.True(disposed);
+        // Disposed in reverse creation order.
+        Assert.Equal(["second", "first"], error.InnerExceptions.Select(e => Assert.IsType<InvalidOperationException>(e).Message));
+    }
+
+    [Fact]
+    public async Task A_service_whose_Dispose_throws_does_not_stop_the_rest_of_the_unmount()
+    {
+        var disposed = false;
+        Component Page() => new Lambda(() => Div(
+            new Lambda(() =>
+            {
+                OnCleanup(() => disposed = true);
+                return P("a");
+            }),
+            // Built after the component above, so disposed before it.
+            new Lambda(() => Provide(new Services().AddLazy(() => new Throwing()), () =>
+            {
+                _ = Inject<Throwing>();
+                return P("b");
+            }))));
+
+        var run = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard });
+        await run.Result.WaitAsync(Guard);
+
+        Assert.Equal("dispose", (await Assert.ThrowsAsync<InvalidOperationException>(() => run.Completion.WaitAsync(Guard))).Message);
+        Assert.True(disposed);
+    }
+
+    [Fact]
     public async Task A_cleanup_error_does_not_hide_the_render_error()
     {
         Component Page() => new Lambda(() =>

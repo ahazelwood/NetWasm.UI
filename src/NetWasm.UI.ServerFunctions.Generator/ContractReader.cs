@@ -59,11 +59,27 @@ internal sealed class OperationModel
     public string NormalizedRoute = "";
     public bool Transfer;
     public string ResultType = "";
+    public string ResultInfo = "";
     public bool ResultNullable;
     public string Signature = "";
     public string Token = "";
     public List<ParamModel> Params = new();
     public Location? Location;
+}
+
+/// <summary>A <c>[JsonSerializable]</c> type of a contract's JSON context.</summary>
+internal sealed class Serializable
+{
+    public Serializable(ITypeSymbol type, string property)
+    {
+        Type = type;
+        Property = property;
+    }
+
+    public ITypeSymbol Type { get; }
+
+    /// <summary>The JSON context's generated <c>JsonTypeInfo&lt;T&gt;</c> property.</summary>
+    public string Property { get; }
 }
 
 /// <summary>A <c>[ServerContract]</c> interface, read from source or metadata.</summary>
@@ -149,7 +165,7 @@ internal static class ContractReader
         }
 
         // The JSON context: every result must be declared with [JsonSerializable] on it.
-        var serializable = new List<ITypeSymbol>();
+        var serializable = new List<Serializable>();
         var attribute = type.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == ContractAttribute);
         if (attribute is { ConstructorArguments.Length: 1 } && attribute.ConstructorArguments[0].Value is INamedTypeSymbol json)
         {
@@ -164,7 +180,16 @@ internal static class ContractReader
                 if (a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSerializableAttribute"
                     && a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is ITypeSymbol t)
                 {
-                    serializable.Add(t);
+                    string? property = null;
+                    foreach (var named in a.NamedArguments)
+                    {
+                        if (named.Key == "TypeInfoPropertyName" && named.Value.Value is string { Length: > 0 } s)
+                        {
+                            property = s;
+                        }
+                    }
+
+                    serializable.Add(new Serializable(t, property ?? TypeInfoPropertyName(t)));
                 }
             }
         }
@@ -234,7 +259,7 @@ internal static class ContractReader
         return model;
     }
 
-    private static OperationModel? ReadOperation(ContractModel model, IMethodSymbol method, AttributeData query, List<ITypeSymbol> serializable, Location? at, System.Action<DiagnosticDescriptor, Location?, string> fail)
+    private static OperationModel? ReadOperation(ContractModel model, IMethodSymbol method, AttributeData query, List<Serializable> serializable, Location? at, System.Action<DiagnosticDescriptor, Location?, string> fail)
     {
         var where = model.Display + "." + method.Name;
         var id = query.ConstructorArguments.Length == 1 ? query.ConstructorArguments[0].Value as string : null;
@@ -317,7 +342,12 @@ internal static class ContractReader
             op.ResultType = result.ToDisplayString(TypeFormat);
             op.ResultNullable = result.NullableAnnotation == NullableAnnotation.Annotated
                 || result is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
-            if (!serializable.Any(t => SymbolEqualityComparer.Default.Equals(t, result)))
+            var declared = serializable.FirstOrDefault(s => SymbolEqualityComparer.Default.Equals(s.Type, result));
+            if (declared is not null)
+            {
+                op.ResultInfo = model.JsonContext + ".Default." + declared.Property;
+            }
+            else
             {
                 fail(Descriptors.MissingJson, at, $"The JSON context of '{model.Display}' does not declare the result of '{method.Name}': add [JsonSerializable(typeof({result.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}))].");
                 ok = false;
@@ -341,6 +371,35 @@ internal static class ContractReader
         op.NormalizedRoute = normalized;
         op.Signature = id + "@" + Hash(id, route, op.Params, result);
         return op;
+    }
+
+    // The name of the JsonTypeInfo<T> property System.Text.Json's source generator gives a [JsonSerializable] type
+    // without TypeInfoPropertyName: List<Order> is ListOrder, int? NullableInt32, int[,] Int32Array2D.
+    private static string TypeInfoPropertyName(ITypeSymbol type)
+    {
+        if (type is IArrayTypeSymbol array)
+        {
+            return TypeInfoPropertyName(array.ElementType) + (array.Rank == 1 ? "Array" : "Array" + array.Rank + "D");
+        }
+
+        if (type is not INamedTypeSymbol { IsGenericType: true } named)
+        {
+            return type.Name;
+        }
+
+        var arguments = new List<ITypeSymbol>();
+        for (var t = named; t is not null; t = t.ContainingType)
+        {
+            arguments.InsertRange(0, t.TypeArguments);
+        }
+
+        var b = new StringBuilder(named.Name);
+        foreach (var argument in arguments)
+        {
+            b.Append(TypeInfoPropertyName(argument));
+        }
+
+        return b.ToString();
     }
 
     private static ParamModel? ReadParameter(IParameterSymbol p, string where, System.Action<DiagnosticDescriptor, Location?, string> fail)
