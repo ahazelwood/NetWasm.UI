@@ -259,8 +259,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   is empty or a `.` or `..` segment, which browsers would resolve to another path. Names are
   looked up in the tables built now and the `children:` declared under them, so a route table
   shared by many server renders works in each. `PathFor` throws when a name leads to two paths
-  (a route declared under two parents, or two routes with one name). See "Route names" in
-  docs/routing.md (#109).
+  (a route declared under two parents, or two routes with one name). A `Routes` shown after the
+  names were looked up adds only its own table, so a list whose rows each show a `Routes` and call
+  `PathFor` reads each table once. See "Route names" in docs/routing.md (#109).
 
 - `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
   overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
