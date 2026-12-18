@@ -173,7 +173,10 @@ Router.Current!.BeforeLeave(async nav =>
   `nav.CancellationToken` of one that is waiting, and the older answer is ignored. Read the token only
   in guards that need it: it is created on first read, and apps that never read it are smaller.
 - **Back and forward:** the browser has already changed the URL. If a guard refuses, the router
-  steps back to the entry it came from, so the history stays intact.
+  steps back to the entry it came from, so the history stays intact. A navigation that starts while
+  such a step waits takes over from it: if that one goes to the page shown (a "Stay" link) or is
+  refused, the URL comes back too. Entries the app didn't add itself, such as a plain
+  `<a href="#section">` link's, get a position when the router first sees them.
 - **`NavigateAsync`** tells whether a navigation happened: `true` once it's done, `false` when a guard
   refused or redirected it, a newer navigation replaced it, or a guard threw.
 - **`nav.ToMatch`** lists the routes the target matches, outermost first, with their `Meta`, before
@@ -196,7 +199,9 @@ Router.Current!.BeforeLeave(async nav =>
 - A custom history passed to `createDomHost({ history })` may offer `position()` and `go(delta)`;
   without them a refused back or forward step gets the old URL back with a replace.
 - A guard added while building is removed with its component. Both methods also return an
-  `IDisposable`. A guard that throws cancels the navigation.
+  `IDisposable`. A guard that throws cancels the navigation. Its exception reaches the caller of
+  `Navigate` when every guard before it answered at once; after a guard that answered later, it goes
+  to the error boundaries and `App.OnError`, as does an exception from the commit that follows.
 
 ## Warning before the tab closes
 

@@ -22,9 +22,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 ### Changed
 
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
-  `null`, so a back or forward step a guard refuses can be undone exactly. An app that calls
-  `pushState` itself keeps working; a refused step over such an entry gets the old URL back with
-  a replace (#109).
+  `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
+  for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
+  first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
+  fields of that state (#109).
 
 ## [0.22.0] - 2026-12-18
 
