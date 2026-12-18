@@ -8,6 +8,28 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
+  `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
+  that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
+  (`ValueTask<bool>`), and a newer navigation cancels `nav.CancellationToken`. `nav.ToMatch`
+  lists the target's routes with their `Meta` before any page is built. A refused back or forward
+  step is undone with `history.go`, so the history stays intact. After 20 redirects in a row the
+  navigation is dropped and reported to `App.OnError`. `Router.NavigateAsync`
+  tells whether a navigation happened. Without guards, navigation runs the same code as before.
+- `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
+  returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
+
+### Changed
+
+- History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
+  `null`, so a back or forward step a guard refuses can be undone exactly. An app that calls
+  `pushState` itself keeps working; a refused step over such an entry gets the old URL back with
+  a replace (#109).
+
+## [0.22.0] - 2026-12-18
+
+### Added
+
 - `dotnet new netwasm-ui-hosted --fullstack [--ssr]` (preview, #199, completes #191): the hosted
   Weather app built on the Fullstack Preview parts. See [Start from the template](docs/ssr.md#start-from-the-template)
   and [design 0001](designs/0001-fullstack-architecture.md).
@@ -238,16 +260,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   shared by many server renders works in each. `PathFor` throws when a name leads to two paths
   (a route declared under two parents, or two routes with one name). See "Route names" in
   docs/routing.md (#109).
-- Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
-  `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
-  that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
-  (`ValueTask<bool>`), and a newer navigation cancels `nav.CancellationToken`. `nav.ToMatch`
-  lists the target's routes with their `Meta` before any page is built. A refused back or forward
-  step is undone with `history.go`, so the history stays intact. After 20 redirects in a row the
-  navigation is dropped and reported to `App.OnError`. `Router.NavigateAsync`
-  tells whether a navigation happened. Without guards, navigation runs the same code as before.
-- `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
-  returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
 
 - `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
   overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
@@ -264,7 +276,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   stop callbacks and disposes its singletons. `Stop()` now runs the stop callbacks and disposes the
   singletons even if unmounting throws. The remaining 3.5 KB raw (1 KB Brotli) over legacy startup is
   the builder's start and stop contract; see [design 0003](designs/0003-application-builder.md).
-
 - Server Functions: a generated operation passes the JSON context's typed property
   (`ApiJson.Default.WeatherForecastArray`) to `ServerOperation<TResult>` instead of the context, and
   `Result` no longer looks the type up with `GetTypeInfo(Type)` (#207). The client `.wasm` is about
@@ -272,7 +283,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   metadata is now read when the contract's operations class is first used, not on each operation's
   first call. The `ServerOperation<TResult>` constructor (called by generated code) takes a
   `JsonTypeInfo<TResult>` instead of a `JsonSerializerContext`.
-
 - `MapNetWasmUI` keeps up to `NetWasmUIOptions.PermitLimit` cleared render states for reuse
   (was 8, capped at 256), so every admitted concurrent render reuses one instead of allocating it
   (#209). In `SsrBench` at 64 concurrent requests, allocations per render drop by 0.9 to 2.4 % to
@@ -283,10 +293,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   so concurrent renders do not contend for the same cache lines: 3–4× faster under contention in the
   new `SsrBench pool` (about 1 µs a pair at 64 threads, against 4 µs), about 15 ns slower alone. Direct
   `RenderAsync`, the NetWasm server and the browser are unchanged.
-
 - Pages that `MapNetWasmUI` renders are sent with `Cache-Control: private, no-cache` (was
   `no-cache`): they can carry per-user query results, so shared caches must not store them (#198).
-
 - `MapNetWasmUI` no longer reads the client's `index.html` (or `shell.html`) from disk on every
   request (#214). It reads the page once, keeps it as UTF-8 parts split at `<base href>`, the mount
   element and `</body>`, and writes them and the render straight to the response (a rendered
@@ -296,7 +304,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   second (177,470/s instead of 10,542 at 64 concurrent requests) and allocates 11.3 KB instead of
   59.2; the other pages allocate 74 % to 79 % less (`list` 11 % to 14 % less) and use 26 % to 78 %
   less CPU per page.
-
 - **Behavior:** `MapNetWasmUI` no longer renders one request at a time (#196). Code that relied on
   that (a static cache filled during a render, a non-thread-safe singleton a component uses) must
   now be safe for concurrent requests, or set `NetWasmUIOptions.PermitLimit = 1` while you migrate.
@@ -304,29 +311,36 @@ See [Compatibility and versioning](docs/compatibility.md).
   `ConfigureAwait(false)`) now throws `InvalidOperationException` instead of using shared state; do
   that work in a `Resource` fetcher and return its result. `ServerRenderer.RenderAsync` and the
   NetWasm server keep rendering one at a time.
-
 - **Breaking for template authors:** the `dotnet new` replacement token in the `netwasm-ui` and
   `netwasm-ui-hosted` templates is now `NwUiApp` (was `NetWasmApp`), so the new `NetWasmApp` API
   survives project-name replacement (#195). Generated apps are unaffected. If you keep a custom
   template derived from these, rename `NetWasmApp` to `NwUiApp` in its `sourceName`, file and
   folder names and contents, except calls to the `NetWasmApp` API. The templates now start with
   `NetWasmApp.CreateBuilder()` and `AddRouting()` instead of `BrowserApp.Start`.
-
 - `Routes()` and `Routes(notFound)`, with no routes passed, render the children declared on the
   route whose page they are in, and throw `InvalidOperationException` anywhere else. Before, they
   rendered an empty table (only the not-found page). A passed array is still always the table, even
   when it's empty, so `Routes(notFound, routesFromConfig.ToArray())` shows the not-found page for an
   empty list as before (#109).
-
 - A change of the query alone keeps the page. Before, `/todos?page=2` → `/todos?page=3` disposed
   and rebuilt the page, against what docs/routing.md said, so a search box that kept its text in
   the URL lost its focus on every keystroke. `RouteParams.SameAs` no longer compares the query,
   and `RouteParams.Query` keeps the query the page was built with. A page that should follow the
   query reads `Router.Query` instead (#109).
-- History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
-  `null`, so a back or forward step a guard refuses can be undone exactly. An app that calls
-  `pushState` itself keeps working; a refused step over such an entry gets the old URL back with
-  a replace (#109).
+- A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
+  delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
+  directly, and the row's event handlers get a scope on its first event, disposed with the row.
+  Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
+  allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
+  subscriptions a row's handler starts work as before. A new allocation guard covers it.
+- The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
+  `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
+  keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
+  Brotli. The size budget is lowered to match.
+- The `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted pin
+  NetWasm.Sdk 0.17.0 (was 0.16.1) in `global.json`, so new apps get the smaller Wasm above.
+  **Upgrading:** set `"NetWasm.Sdk": "0.17.0"` under `msbuild-sdks` in your `global.json`; see
+  [Compatibility](docs/compatibility.md).
 
 ### Fixed
 
@@ -365,38 +379,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   `input` (and `change`) events once the app has mounted; a field that still has focus gets its
   `change` when it loses focus. Before, the page showed the edit while the bound signal kept the
   server value (#199).
-
 - Templates: with `NetWasmUIModelBinding` off, a signal, form field or model bound to a
   `Model<T>` property of a generic component tag whose type arguments are inferred from it
   (`<GEditor @bind-Value="Nick" />`) no longer fails with `CS0411`. It's passed through
   `TemplateRuntime.ModelOf`, as with model binding on since 0.21.0. Other bound properties are
   passed as before.
-
-### Fixed
-
 - Routing: a `?` inside the `#fragment` is no longer read as the query. `/docs#?a=1` gave
   `RouteParams.Query` `a=1`, so a change of the fragment alone could rebuild the page, and a prefix
   route passed `?a=1` on to its nested `Routes`. The query now ends at the first `#`.
-
-### Changed
-
-- A template row with no setup content (an `@foreach` row of only `@expr` text, bound attributes and
-  delegated `@on…` handlers) no longer gets a scope of its own: its list owns and disposes the row
-  directly, and the row's event handlers get a scope on its first event, disposed with the row.
-  Creating and removing such a row allocates 277 bytes instead of 341, and rendering 10,000 rows
-  allocates about 8 % less in all. Context, error boundaries, cleanups, and the timers and channel
-  subscriptions a row's handler starts work as before. A new allocation guard covers it.
-- The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
-  `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
-  keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
-  Brotli. The size budget is lowered to match.
-- The `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted pin
-  NetWasm.Sdk 0.17.0 (was 0.16.1) in `global.json`, so new apps get the smaller Wasm above.
-  **Upgrading:** set `"NetWasm.Sdk": "0.17.0"` under `msbuild-sdks` in your `global.json`; see
-  [Compatibility](docs/compatibility.md).
-
-### Fixed
-
 - A document or window listener or a resize observation (`OnDocument`, `OnWindow`, `OnResize`) added
   from an event handler is now removed when that handler's component, or `@foreach` row, goes, even
   when the handler hides the `@if` branch its own element is in; one added from `OnMount` is removed
