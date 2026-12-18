@@ -195,7 +195,10 @@ internal sealed class NavigationPipeline
                 position = ReadPosition();
             }
 
-            if (kind != NavigationKind.Traverse)
+            // Only a link or call by the app asks for the same-link behaviour. A redirect hop that lands here is a
+            // guard saying "stay", which must stay a no-op; it must not reload either, since a reload runs the
+            // guards again from hop 0 and a guard that redirects to From would never end.
+            if (hops == 0 && kind != NavigationKind.Traverse)
             {
                 Router.SameLinkNavigated?.Invoke(router);
             }
