@@ -34,6 +34,42 @@ public class MountLifecycleTests : RendererTest
         Assert.Equal(before, Dom.BatchCount);
     }
 
+    private sealed class Throwing : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException("dispose");
+    }
+
+    [Fact]
+    public void A_root_whose_disposal_throws_does_not_stop_the_other_roots_from_unmounting()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        try
+        {
+            var disposed = false;
+            App.Mount(new Lambda(() =>
+            {
+                OnCleanup(() => disposed = true);
+                return P("a");
+            }), "#app");
+            // Unmounted first (roots go in reverse order); a disposable its scope owns throws past it.
+            App.Mount(new Lambda(() =>
+            {
+                Tracker.CurrentOwner!.Register(new Throwing());
+                return P("b");
+            }), "#app");
+
+            App.Unmount();
+
+            Assert.True(disposed);
+            Assert.Equal("dispose", Assert.Single(errors).Message);
+        }
+        finally
+        {
+            App.OnError = null;
+        }
+    }
+
     private sealed class ReentrantHost : IDomHost
     {
         public readonly FakeDomHost Inner = new();

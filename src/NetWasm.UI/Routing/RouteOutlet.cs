@@ -151,6 +151,7 @@ public abstract class RouteOutlet : Fragment
         }
 
         Attached();
+        router.NamesChanged();
 
         if (Outer is null)
         {
@@ -181,6 +182,10 @@ public abstract class RouteOutlet : Fragment
     private void Sync()
     {
         var path = outer is null ? router!.Path.Value : outer.Value;
+
+        // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
+        router!.NamesChanged();
+
         var route = Match(GetRoutes(), path, out var parameters, out var rest);
         shownRest = rest;
 
@@ -223,6 +228,7 @@ public abstract class RouteOutlet : Fragment
                 Unlink(ref level.Outer.FirstInner, level);
             }
 
+            router.NamesChanged();
             router.LevelChanged?.Invoke();
             TitleChanged?.Invoke();
         }

@@ -247,6 +247,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Html.Route`). A route with children is a prefix, so `/settings` works like `/settings/*`, and
   its page renders the children with `Routes()`. The whole table is then known before any page is
   built. See "Declaring children with their parent" in docs/routing.md (#109).
+- Route names: `Route(pattern, render, name:)` (also on `Html.Route`), `Router.PathFor(name,
+  ("id", "42"))` builds the route's app path with its values encoded and its parents' patterns,
+  and `Router.HasRoute(name)` tells whether it's in a table now. `PathFor` throws for a value that
+  is empty or a `.` or `..` segment, which browsers would resolve to another path. Names are
+  looked up in the tables built now and the `children:` declared under them, so a route table
+  shared by many server renders works in each. `PathFor` throws when a name leads to two paths
+  (a route declared under two parents, or two routes with one name). See "Route names" in
+  docs/routing.md (#109).
 
 - `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
   overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
@@ -254,6 +262,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   docs/routing.md.
 
 ### Changed
+
+- App builder: an app started with `NetWasmApp.CreateBuilder()` and `AddRouting()` is 1.6 KB smaller
+  raw (0.2 KB Brotli) in Counter, and `Run` and the bare builder shrink too; legacy `BrowserApp.Start`
+  is byte-identical (#203). `app.Mount<TRoot>()` with a known root type is rewritten by the generator
+  to `app.Mount(new TRoot(), selector)`, so it no longer pulls in `Activator.CreateInstance`. A start
+  callback that throws no longer unmounts every root: the app mounted nothing, so it only runs the
+  stop callbacks and disposes its singletons. `Stop()` now runs the stop callbacks and disposes the
+  singletons even if unmounting throws. The remaining 3.5 KB raw (1 KB Brotli) over legacy startup is
+  the builder's start and stop contract; see [design 0003](designs/0003-application-builder.md).
 
 - Server Functions: a generated operation passes the JSON context's typed property
   (`ApiJson.Default.WeatherForecastArray`) to `ServerOperation<TResult>` instead of the context, and
@@ -334,6 +351,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   `nwui.ssr.cleanup.errors` counter; the page is sent as rendered, and the render permit and pooled
   state are still released. `ServerRenderer.RenderAsync` writes it to stderr. When the render
   itself fails, its error is still the one thrown (#210).
+- Server rendering: a scoped service whose `Dispose` throws no longer stops the unmount after a
+  render, which skipped the cleanups and disposals of the components, services and roots after it
+  and leaked subscriptions to singletons, timers and the like one render at a time. All cleanup
+  errors are now reported, not just the first: one as itself, several as an `AggregateException`
+  (an app that sets `App.OnError` gets each there). In the browser too, a service whose `Dispose`
+  throws no longer stops its scope's disposal (the error goes to `App.OnError`, or is rethrown after
+  the update), and `App.Unmount` unmounts every root when one throws. The Counter sample's Wasm is
+  unchanged (byte-identical); an app that uses `App.Unmount` and lazy services grows by about 80
+  bytes Brotli (#217).
 - `MapNetWasmUI` under a path base (`app.UsePathBase("/weather-app")`): a page whose shell has
   `<base href="/">` is sent with `<base href="/weather-app/">`, so its scripts, the router and
   `AddServerClient` requests use the base. Before, the browser loaded them from the site root (#199).
@@ -366,8 +392,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
   `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
   keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
-  Brotli. The size budget is lowered to match. The templates and samples/Hosted still pin
-  NetWasm.Sdk 0.16.1 until the next release; see [Compatibility](docs/compatibility.md).
+  Brotli. The size budget is lowered to match.
+- The `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted pin
+  NetWasm.Sdk 0.17.0 (was 0.16.1) in `global.json`, so new apps get the smaller Wasm above.
+  **Upgrading:** set `"NetWasm.Sdk": "0.17.0"` under `msbuild-sdks` in your `global.json`; see
+  [Compatibility](docs/compatibility.md).
 
 ### Fixed
 
