@@ -61,7 +61,7 @@ public class RouterReloadEdgeTests : RendererTest
     [Fact]
     public void Same_link_on_a_not_found_page_does_nothing()
     {
-        _ = Route("/never", () => H1("Never"), sameLink: SameLink.Reload);   // a same-link handler exists
+        _ = Route("/never", () => H1("Never")).ReloadOnSameLink();   // a same-link handler exists
         var lost = new MemoryHistory("/nowhere");
         var onLost = Router.Install(lost);
         App.Mount(new Lambda(() => Div(Routes(
@@ -81,7 +81,7 @@ public class RouterReloadEdgeTests : RendererTest
     public void Same_link_in_an_app_without_reload_routes_does_nothing(bool withGuard)
     {
         var saved = Router.SameLinkNavigated;
-        Router.SameLinkNavigated = null;                   // as in an app that never declares sameLink: Reload
+        Router.SameLinkNavigated = null;                   // as in an app that never calls ReloadOnSameLink
         try
         {
             App.Mount(new Lambda(() => Div(Routes(Route("/", () => { homeBuilds++; return H1("Home"); })))), "#app");

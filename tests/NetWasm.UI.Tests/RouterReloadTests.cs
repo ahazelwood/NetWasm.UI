@@ -6,13 +6,15 @@ using static NetWasm.UI.Html;
 
 namespace NetWasm.UI.Tests;
 
-/// <summary>Router.Reload, SameLink, and Link/NavLink with reload, also in templates.</summary>
+/// <summary>Router.Reload, Route.ReloadOnSameLink, and Link/NavLink with reload, also in templates.</summary>
 public class RouterReloadTests : RendererTest
 {
     private readonly MemoryHistory history = new("/");
     private readonly Router router;
     private int layoutBuilds;
     private int pageBuilds;
+    private int leaves;
+    private bool watchLeaves;
 
     public RouterReloadTests()
     {
@@ -31,9 +33,21 @@ public class RouterReloadTests : RendererTest
         Div(Routes(
             () => P("404"),
             Route("/", () => H1("Home"), title: "Home"),
-            Route("/alerts", () => { pageBuilds++; return H1("Alerts " + pageBuilds); }, title: "Alerts", sameLink: SameLink.Reload),
+            Route("/alerts", Alerts, title: "Alerts").ReloadOnSameLink(),
             Route("/todos", () => { pageBuilds++; return H1("Todos " + pageBuilds); }),
             Route("/settings/*", Settings, title: "Settings")));
+
+    private Node Alerts()
+    {
+        pageBuilds++;
+        if (watchLeaves)
+        {
+            // Only where asked: a leave guard sends every navigation through the guard pipeline.
+            router.BeforeLeave(_ => { leaves++; return Allow(true); });
+        }
+
+        return H1("Alerts " + pageBuilds);
+    }
 
     private Node Settings()
     {
@@ -140,7 +154,7 @@ public class RouterReloadTests : RendererTest
         Assert.Contains("Alerts 2", Dom.Html);
 
         router.Navigate("/todos");
-        router.Navigate("/todos");                  // SameLink.Ignore: nothing happens
+        router.Navigate("/todos");                  // no ReloadOnSameLink: nothing happens
         Assert.Contains("Todos 3", Dom.Html);
     }
 
@@ -213,10 +227,10 @@ public class RouterReloadTests : RendererTest
     }
 
     [Fact]
-    public void Routes_declared_positionally_as_in_0_22_still_work_and_sameLink_comes_last()
+    public void Routes_declared_positionally_as_in_0_22_still_work_and_ReloadOnSameLink_chains_on_them()
     {
-        // Name, title, meta and children by position, as the shipped signature takes them; sameLink after them.
-        var child = new Route("/inner", _ => P("Inner " + ++pageBuilds), "inner", "Inner", null, null, SameLink.Reload);
+        // Name, title, meta and children by position, as the shipped signature takes them.
+        var child = new Route("/inner", _ => P("Inner " + ++pageBuilds), "inner", "Inner", null, null).ReloadOnSameLink();
         App.Mount(new Lambda(() => Div(Routes(
             Route("/", () => H1("Home")),
             Route("/outer", () => Section(Routes()), "outer", "Outer", "meta", new[] { child })))), "#app");
@@ -224,11 +238,80 @@ public class RouterReloadTests : RendererTest
         router.Navigate("/outer/inner");
         Assert.Contains("<p>Inner 1</p>", Dom.Html);
         Assert.Equal("meta", router.Match.Value[0].Route.Meta);
-        Assert.Equal(SameLink.Ignore, router.Match.Value[0].Route.SameLink);
-        Assert.Equal(SameLink.Reload, child.SameLink);
+        Assert.False(router.Match.Value[0].Route.ReloadsOnSameLink);
+        Assert.True(child.ReloadsOnSameLink);
 
         router.Navigate("/outer/inner");                   // the deepest route reloads on a link to itself
         Assert.Contains("<p>Inner 2</p>", Dom.Html);
+    }
+
+    [Fact]
+    public void The_route_signatures_shipped_in_0_22_are_still_there_unchanged()
+    {
+        // Code compiled against 0.22.0 binds to these exact signatures; a new parameter, even an optional one,
+        // would make it fail with MissingMethodException.
+        Type[] full = [typeof(string), typeof(Func<RouteParams, Node>), typeof(string), typeof(string), typeof(object), typeof(IReadOnlyList<Route>)];
+        Assert.NotNull(typeof(Route).GetConstructor(full));
+        Assert.Equal(typeof(Route), typeof(Html).GetMethod(nameof(Html.Route), full)!.ReturnType);
+        full[1] = typeof(Func<Node>);
+        Assert.Equal(typeof(Route), typeof(Html).GetMethod(nameof(Html.Route), full)!.ReturnType);
+
+        var shortCtor = typeof(Route).GetConstructor([typeof(string), typeof(Func<RouteParams, Node>)]);
+        Assert.NotNull(shortCtor);
+        Assert.Equal(6, typeof(Route).GetConstructors().Max(c => c.GetParameters().Length));
+    }
+
+    [Fact]
+    public void A_guard_that_redirects_a_link_back_to_From_on_a_same_link_route_leaves_the_page_alone()
+    {
+        watchLeaves = true;
+        App.Mount(new Lambda(Shell), "#app");
+        router.Navigate("/alerts");
+        var kinds = new List<NavigationKind>();
+        router.BeforeNavigate(nav =>
+        {
+            kinds.Add(nav.Kind);
+            if (nav.Kind == NavigationKind.Push && nav.To == "/todos")
+            {
+                nav.Redirect(nav.From);                     // "stay here"
+            }
+
+            return Allow(true);
+        });
+
+        router.Navigate("/todos");
+
+        Assert.Equal("/alerts", history.Path);
+        Assert.Contains("Alerts 1", Dom.Html);              // not rebuilt
+        Assert.Equal(1, leaves);                            // its leave guard ran for /todos only, not for a reload
+        Assert.Equal([NavigationKind.Push], kinds);         // no reload was started
+    }
+
+    [Fact]
+    public void A_guard_that_redirects_a_reload_back_to_From_ends_the_reload()
+    {
+        watchLeaves = true;
+        App.Mount(new Lambda(Shell), "#app");
+        router.Navigate("/alerts");
+        var asked = 0;
+        router.BeforeNavigate(nav =>
+        {
+            // Bounded so the test fails instead of overflowing the stack if each redirect starts a new reload.
+            if (nav.Kind == NavigationKind.Reload && ++asked < 50)
+            {
+                nav.Redirect(nav.From);
+            }
+
+            return Allow(true);
+        });
+
+        router.Reload();
+        router.Navigate("/alerts");                         // a same-link reload, with the same guard
+
+        Assert.Equal(2, asked);                             // once per reload, not again for its redirect
+        Assert.Contains("Alerts 1", Dom.Html);
+        Assert.Equal(2, leaves);                            // asked once per reload, before the guard redirected it
+        Assert.Equal("/alerts", history.Path);
     }
 
     private sealed class Lambda : Component

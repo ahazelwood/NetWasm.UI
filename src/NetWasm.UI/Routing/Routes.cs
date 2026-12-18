@@ -5,7 +5,7 @@ using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
 
-/// <summary>A pattern paired with the page builder it renders, with an optional name, title, metadata, same-link behaviour and nested routes.</summary>
+/// <summary>A pattern paired with the page builder it renders, with an optional name, title, metadata and nested routes.</summary>
 public sealed class Route
 {
     public Route(string pattern, Func<RouteParams, Node> render)
@@ -30,20 +30,12 @@ public sealed class Route
     /// and the paths below it, as <c>/settings/*</c> does. The page renders them with <c>Routes()</c>. Declared here,
     /// the whole table is known before any page is built.
     /// </param>
-    /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown in its branch.</param>
-    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null, SameLink sameLink = SameLink.Ignore)
+    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null)
         : this(children is null ? pattern : AsPrefix(pattern), render)
     {
         Name = name;
         Title = title;
         Meta = meta;
-        SameLink = sameLink;
-
-        if (sameLink == SameLink.Reload)
-        {
-            Router.SameLinkNavigated ??= Router.ReloadIfSameLink;
-        }
-
         if (children is not null)
         {
             childTable = () => children;
@@ -75,9 +67,6 @@ public sealed class Route
     /// <summary>The app's metadata for this route, or null.</summary>
     public object? Meta { get; }
 
-    /// <summary>What a navigation to the current path does while this route is the deepest one shown.</summary>
-    public SameLink SameLink { get; }
-
     /// <summary>The name given to the constructor, or null.</summary>
     public string? Name { get; }
 
@@ -93,6 +82,24 @@ public sealed class Route
     /// <summary>The route this one is declared under with <c>children</c>, or null.</summary>
     internal Route? Parent { get; set; }
 
+    /// <summary>Set by <see cref="ReloadOnSameLink"/>.</summary>
+    internal bool ReloadsOnSameLink { get; private set; }
+
+    /// <summary>
+    /// Makes a navigation (or a link click) to the path already shown rebuild this route's page, as
+    /// <see cref="Router.Reload"/> does, while it is the deepest page shown in its branch. Without it such a
+    /// navigation does nothing. Call it where the table is declared: <c>Route("/feed", Feed).ReloadOnSameLink()</c>.
+    /// </summary>
+    /// <returns>This route.</returns>
+    public Route ReloadOnSameLink()
+    {
+        ReloadsOnSameLink = true;
+
+        // Registered here rather than in a constructor, so only apps that call this keep the reload code.
+        Router.SameLinkNavigated ??= Router.ReloadIfSameLink;
+        return this;
+    }
+
     /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
     internal void Adopt(IReadOnlyList<Route> routes)
     {
@@ -101,16 +108,6 @@ public sealed class Route
             routes[i].Parent ??= this;
         }
     }
-}
-
-/// <summary>What a navigation (or a link click) to the path already shown does.</summary>
-public enum SameLink
-{
-    /// <summary>Nothing: the page stays as it is. The default.</summary>
-    Ignore,
-
-    /// <summary>Rebuilds the page, as <see cref="Router.Reload"/> does.</summary>
-    Reload,
 }
 
 /// <summary>

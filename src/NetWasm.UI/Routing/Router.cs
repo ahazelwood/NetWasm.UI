@@ -21,7 +21,7 @@ public sealed class Router
     // Set by the first guard. Navigations go through the pipeline only then, so apps without guards don't include that code.
     private Func<string, NavigationKind, RouteLevel, ValueTask<bool>>? start;
 
-    /// <summary>Set by the first <see cref="Route"/> with <see cref="SameLink.Reload"/>; called for a navigation to the current path.</summary>
+    /// <summary>Set by the first <see cref="Route.ReloadOnSameLink"/>; called for a navigation to the current path.</summary>
     internal static Action<Router>? SameLinkNavigated;
 
     private Router(IHistory history, string basePath)
@@ -235,7 +235,7 @@ public sealed class Router
     /// <remarks>
     /// With guards (<see cref="BeforeNavigate"/>, <see cref="BeforeLeave"/>) the navigation happens once they all allow it,
     /// at once when every guard answers synchronously; a newer navigation cancels one that is waiting. A navigation to the
-    /// current path does nothing, unless the deepest shown route has <see cref="SameLink.Reload"/>.
+    /// current path does nothing, unless the deepest shown route has <see cref="Route.ReloadOnSameLink"/>.
     /// </remarks>
     public void Navigate(string to, bool replace = false)
     {
@@ -470,7 +470,7 @@ public sealed class Router
     {
         foreach (var level in router.ReloadTargets(RouteLevel.Page))
         {
-            if (level.ShownRoute is { SameLink: SameLink.Reload })
+            if (level.ShownRoute is { ReloadsOnSameLink: true })
             {
                 router.Reload();
                 return;

@@ -21,7 +21,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Reloading the current page, opt-in: `Router.Reload()` throws the shown page away and builds it
   again, keeping the layouts around it (`Reload(RouteLevel.All)` rebuilds from the outermost
   `Routes`). `Link(href, reload: true, …)`, `NavLink(…, reload: true, …)` and `<Link reload>` in
-  templates reload when they point at the page shown, and `Route(…, sameLink: SameLink.Reload)`
+  templates reload when they point at the page shown, and `Route(…).ReloadOnSameLink()`
   makes any navigation to the current path reload. A reload is a navigation of kind `Reload`, so
   guards can ask first. It adds no history entry and scrolls to the top unless the path has a
   `#fragment`. A link to the current page still does nothing by default. See "Reloading the

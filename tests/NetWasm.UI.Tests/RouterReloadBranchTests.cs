@@ -39,7 +39,7 @@ public class RouterReloadBranchTests : RendererTest
         layoutBuilds++;
         return Section(Routes(
             Route("/", () => P("Inbox")),
-            Route("/{id}", p => P("Message " + p.Get("id")), sameLink: SameLink.Reload)));
+            Route("/{id}", p => P("Message " + p.Get("id"))).ReloadOnSameLink()));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class RouterReloadBranchTests : RendererTest
     {
         App.Mount(new Lambda(Shell), "#app");
 
-        router.Navigate("/");                              // the home page has no sameLink
+        router.Navigate("/");                              // the home page has no ReloadOnSameLink
 
         Assert.Equal(1, mainBuilds);
         Assert.Equal(0, history.ScrollsToTop);

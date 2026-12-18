@@ -1,7 +1,4 @@
 #nullable enable
-NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> void
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null, NetWasm.UI.Routing.SameLink sameLink = NetWasm.UI.Routing.SameLink.Ignore) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.NavigationKind
 NetWasm.UI.Routing.NavigationKind.Push = 0 -> NetWasm.UI.Routing.NavigationKind
 NetWasm.UI.Routing.NavigationKind.Replace = 1 -> NetWasm.UI.Routing.NavigationKind
@@ -23,12 +20,6 @@ NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
-NetWasm.UI.Routing.Route.SameLink.get -> NetWasm.UI.Routing.SameLink
-NetWasm.UI.Routing.SameLink
-NetWasm.UI.Routing.SameLink.Ignore = 0 -> NetWasm.UI.Routing.SameLink
-NetWasm.UI.Routing.SameLink.Reload = 1 -> NetWasm.UI.Routing.SameLink
 static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
-*REMOVED*NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> void
-*REMOVED*static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
-*REMOVED*static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, string? name = null, string? title = null, object? meta = null, System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>? children = null) -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!

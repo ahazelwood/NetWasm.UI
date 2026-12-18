@@ -211,8 +211,10 @@ A link to the page you're on does nothing by default. To throw the page away and
 - **From code:** `Router.Current!.Reload()`.
 - **Per link:** `Link("/alerts", reload: true, "Alerts")`, or `<Link href="/alerts" reload>` in
   templates (`reload="@expr"` also works). From another page it's a normal navigation.
-- **Per route:** `Route("/alerts", Alerts, sameLink: SameLink.Reload)`. Every navigation to the
-  current path reloads while that route is the deepest one shown.
+- **Per route:** `Route("/alerts", Alerts).ReloadOnSameLink()` (it chains after any `Route`
+  overload, `title:` and `children:` included). Every navigation to the current path reloads while
+  that route is the deepest one shown. A guard that redirects to `From` still means "stay": it
+  doesn't reload. Apps that never call it don't include the reload code.
 
 A reload rebuilds the deepest shown page and keeps the layouts around it; `Reload(RouteLevel.All)`
 rebuilds from the outermost `Routes`. With several `Routes` side by side, each rebuilds its own
