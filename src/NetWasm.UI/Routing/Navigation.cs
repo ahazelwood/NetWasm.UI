@@ -178,11 +178,23 @@ internal sealed class NavigationPipeline
     private Run? Begin(string to, NavigationKind kind, RouteLevel level, int hops, bool traversed)
     {
         var from = router.PeekPath();
-        Cancel();
+
+        // A back or forward step that was waiting on a guard has already moved the URL away from the app's path.
+        // A newer back or forward step moves it again, but any other navigation takes that over: if it goes nowhere
+        // or is refused, the URL must be put back just as a refusal of the step would have.
+        var moved = Cancel() && kind != NavigationKind.Traverse;
         if (to == from && kind != NavigationKind.Reload)
         {
-            // A link to the current page, or the browser putting back the URL after a refusal.
-            position = ReadPosition();
+            if (moved)
+            {
+                Restore(from); // "Stay" while a back step waits: the app stays, so the URL comes back.
+            }
+            else
+            {
+                // A link to the current page, or the browser putting back the URL after a refusal.
+                position = ReadPosition();
+            }
+
             if (kind != NavigationKind.Traverse)
             {
                 Router.SameLinkNavigated?.Invoke(router);
@@ -194,7 +206,7 @@ internal sealed class NavigationPipeline
         var run = new Run(new NavigationRequest(from, to, kind))
         {
             Hops = hops,
-            Traversed = traversed || kind == NavigationKind.Traverse,
+            Traversed = traversed || moved || kind == NavigationKind.Traverse,
         };
         if (kind == NavigationKind.Reload)
         {
@@ -233,15 +245,19 @@ internal sealed class NavigationPipeline
         }
     }
 
-    private void Cancel()
+    /// <summary>Drops the pending navigation; returns whether it was a back or forward step that had moved the URL.</summary>
+    private bool Cancel()
     {
         var run = pending;
         pending = null;
-        if (run is not null)
+        if (run is null)
         {
-            run.Request.Cancel();
-            run.Done?.TrySetResult(false);
+            return false;
         }
+
+        run.Request.Cancel();
+        run.Done?.TrySetResult(false);
+        return run.Traversed;
     }
 
     /// <summary>Runs the guards from <paramref name="index"/>. Returns whether it committed, or null while a guard is pending.</summary>
@@ -297,7 +313,17 @@ internal sealed class NavigationPipeline
 
         pending = null;
         router.Commit(request, run.Rebuild);
-        position = ReadPosition();
+        if (run.Traversed && request.Kind == NavigationKind.Reload)
+        {
+            // A reload keeps the app's path, so the URL a dropped back or forward step moved comes back. Restoring
+            // only now, not when the reload starts, keeps the browser's popstate from cancelling a reload that waits.
+            Restore(request.From);
+        }
+        else
+        {
+            position = ReadPosition();
+        }
+
         run.Done?.TrySetResult(true);
         return true;
     }
@@ -328,30 +354,38 @@ internal sealed class NavigationPipeline
             return; // A newer navigation started, or the browser moved on.
         }
 
-        if (run.Request.RedirectTo is not null)
+        // Nobody awaits this method's task, so an exception from here on (a later guard, the commit, a redirect's
+        // next hop) would vanish with it. On the synchronous path the same exception reaches the caller; here it
+        // goes to the error boundaries and App.OnError instead.
+        try
         {
             Scheduler.Batch(() =>
             {
-                if (Redirect(run) is { } next)
+                if (run.Request.RedirectTo is not null)
                 {
-                    _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                    if (Redirect(run) is { } next)
+                    {
+                        _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                    }
+                }
+                else if (!allowed)
+                {
+                    Refuse(run);
+                }
+                else
+                {
+                    Continue(run, index + 1);
+                    if (run.Next is { } next)
+                    {
+                        _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
+                    }
                 }
             });
         }
-        else if (!allowed)
+        catch (Exception ex)
         {
-            Scheduler.Batch(() => Refuse(run));
-        }
-        else
-        {
-            Scheduler.Batch(() =>
-            {
-                Continue(run, index + 1);
-                if (run.Next is { } next)
-                {
-                    _ = StartChain(next.To, next.Kind, RouteLevel.Page, next.Hops, next.Traversed);
-                }
-            });
+            Finish(run, false);
+            ErrorHandling.Report(ex, null);
         }
     }
 
@@ -369,9 +403,9 @@ internal sealed class NavigationPipeline
     private void Refuse(Run run)
     {
         Finish(run, false);
-        if (run.Request.Kind == NavigationKind.Traverse)
+        if (run.Traversed)
         {
-            Restore(run.Request);
+            Restore(run.Request.From);
         }
     }
 
@@ -381,9 +415,9 @@ internal sealed class NavigationPipeline
         Finish(run, false);
         var request = run.Request;
         var to = request.RedirectTo!;
-        if (request.Kind == NavigationKind.Traverse && to == request.From)
+        if (run.Traversed && to == request.From)
         {
-            Restore(request); // Redirected to where we were: same as a refusal.
+            Restore(request.From); // Redirected to where we were: same as a refusal.
             return null;
         }
 
@@ -392,7 +426,7 @@ internal sealed class NavigationPipeline
             // Guards that keep redirecting (A to B to A…) would never end. Stop, stay where the app is, and report it.
             if (run.Traversed)
             {
-                Restore(request);
+                Restore(request.From);
             }
 
             // Plain concatenation: formatting the count would pull number formatting into every app with guards.
@@ -409,7 +443,7 @@ internal sealed class NavigationPipeline
     /// from, or replace the URL if the history can't tell where that is. The popstate this causes lands on the
     /// current path and is ignored.
     /// </summary>
-    private void Restore(NavigationRequest request)
+    private void Restore(string from)
     {
         var now = ReadPosition();
         if (position >= 0 && now >= 0 && now != position && history is IBrowserHistory h)
@@ -418,7 +452,7 @@ internal sealed class NavigationPipeline
         }
         else
         {
-            history.Navigate(router.Href(request.From), replace: true);
+            history.Navigate(router.Href(from), replace: true);
         }
     }
 
@@ -479,7 +513,10 @@ internal sealed class NavigationPipeline
         /// <summary>How many redirects led to this navigation.</summary>
         public int Hops { get; init; }
 
-        /// <summary>True when the chain started with back or forward, so the browser's URL has already moved.</summary>
+        /// <summary>
+        /// True when the browser's URL has already moved: the chain started with back or forward, or replaced one
+        /// that did while it waited on a guard.
+        /// </summary>
         public bool Traversed { get; init; }
 
         /// <summary>The navigation a synchronous redirect starts next, for <see cref="StartChain"/>'s loop.</summary>

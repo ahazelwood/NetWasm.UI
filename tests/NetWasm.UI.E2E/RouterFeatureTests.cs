@@ -204,6 +204,74 @@ public sealed class RouterFeatureTests : PageTest
     }
 
     [Fact]
+    public async Task A_link_to_the_current_page_while_a_back_step_waits_puts_the_url_back()
+    {
+        await OpenAsync("/");
+        await Page.Locator("#nav-edit").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+        await Page.Locator("#guard-dirty").CheckAsync();
+
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#guard-prompt")).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/");          // the browser has moved, the page waits
+
+        await Page.Locator("#nav-edit").ClickAsync();                     // the page already shown
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");
+        await Expect(Page.Locator("#guard-prompt")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+        await Expect(Page.Locator("#guard-dirty")).ToBeCheckedAsync();
+
+        // The history is intact: back asks again, and leaving lands on Home.
+        await Page.GoBackAsync();
+        await Page.Locator("#guard-leave").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Home");
+    }
+
+    [Fact]
+    public async Task A_refused_step_to_a_fragment_link_puts_the_url_back()
+    {
+        await OpenAsync("/");
+        await Page.Locator("#nav-edit").ClickAsync();                     // not the first entry: a real back step is needed
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+        await Page.Locator("#guard-strict").CheckAsync();
+
+        await Page.Locator("#guard-hash").ClickAsync();                   // a plain <a href="#notes">: no state of ours
+        await Expect(Page.Locator("#guard-prompt")).ToBeVisibleAsync();
+        await Page.Locator("#guard-stay").ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");
+        await Expect(Page.Locator("#guard-prompt")).ToHaveCountAsync(0);
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+    }
+
+    [Fact]
+    public async Task A_refused_back_step_from_a_fragment_link_stays_there()
+    {
+        await OpenAsync("/");
+        await Page.Locator("#nav-edit").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+        await Page.Locator("#guard-hash").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit#notes");
+        await Page.Locator("#guard-strict").CheckAsync();
+
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#guard-prompt")).ToBeVisibleAsync();
+        await Page.Locator("#guard-stay").ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit#notes");
+        await Expect(Page.Locator("#guard-prompt")).ToHaveCountAsync(0);  // not asked again for a step never made
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+
+        // Back with nothing to ask about: to /edit, then Home.
+        await Page.Locator("#guard-strict").UncheckAsync();
+        await Page.GoBackAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Home");
+    }
+
+    [Fact]
     public async Task BeforeUnload_makes_the_browser_ask_while_there_are_unsaved_changes()
     {
         await OpenAsync("/edit");

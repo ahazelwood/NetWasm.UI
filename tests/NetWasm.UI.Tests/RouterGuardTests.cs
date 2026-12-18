@@ -573,7 +573,7 @@ public class RouterGuardTests : RendererTest
         Assert.Equal("/todos/2", router.Path.Value);
     }
 
-    private sealed class PlainHistory : IHistory
+    internal sealed class PlainHistory : IHistory
     {
         private readonly List<Action<string>> changed = new();
 
@@ -583,6 +583,9 @@ public class RouterGuardTests : RendererTest
 
         public List<string> Calls { get; } = new();
 
+        /// <summary>Makes <see cref="Navigate"/> throw, as a broken custom history might.</summary>
+        public bool ThrowOnNavigate { get; init; }
+
         public event Action<string>? Changed
         {
             add => changed.Add(value!);
@@ -591,6 +594,11 @@ public class RouterGuardTests : RendererTest
 
         public void Navigate(string path, bool replace)
         {
+            if (ThrowOnNavigate)
+            {
+                throw new InvalidOperationException("history failed");
+            }
+
             Calls.Add((replace ? "replace " : "push ") + path);
             Path = path;
         }
