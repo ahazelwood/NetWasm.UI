@@ -53,6 +53,12 @@ public abstract class RouteOutlet : Fragment
     /// <summary>The route matching <paramref name="path"/> in this outlet's table, or null.</summary>
     internal Route? MatchPath(string path, out RouteParams parameters, out string rest) => Match(GetRoutes(), path, out parameters, out rest);
 
+    /// <summary>The next outlet queued for the router's route names; see <see cref="Router.OutletChanged"/>.</summary>
+    internal RouteOutlet? NextAdded;
+
+    /// <summary>True once the router's route names hold this outlet's table; set only by the router.</summary>
+    internal bool Counted;
+
     /// <summary>False once the component or page that built this outlet is gone.</summary>
     internal bool IsLive => owner is null || !owner.IsDisposed;
 
@@ -131,6 +137,8 @@ public abstract class RouteOutlet : Fragment
             {
                 Unlink(ref Outer.FirstInner, this);
             }
+
+            router!.OutletChanged(this);
         }
 
         router = current;
@@ -157,7 +165,6 @@ public abstract class RouteOutlet : Fragment
         }
 
         Attached();
-        router.NamesChanged();
 
         if (Outer is null)
         {
@@ -190,7 +197,7 @@ public abstract class RouteOutlet : Fragment
         var path = outer is null ? router!.Path.Value : outer.Value;
 
         // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
-        router!.NamesChanged();
+        router!.OutletChanged(this);
 
         var route = Match(GetRoutes(), path, out var parameters, out var rest);
         shownRest = rest;
@@ -234,7 +241,7 @@ public abstract class RouteOutlet : Fragment
                 Unlink(ref level.Outer.FirstInner, level);
             }
 
-            router.NamesChanged();
+            router.OutletChanged(level);
             router.LevelChanged?.Invoke();
             TitleChanged?.Invoke();
         }
