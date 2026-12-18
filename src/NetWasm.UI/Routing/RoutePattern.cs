@@ -203,6 +203,66 @@ public sealed class RoutePattern
         return true;
     }
 
+    /// <summary>
+    /// Appends this pattern's path to <paramref name="sb"/> with each parameter taken from <paramref name="values"/>
+    /// and encoded (a catch-all keeps its slashes), found through <paramref name="byName"/> (name to index in
+    /// <paramref name="values"/>). A prefix pattern's <c>/*</c> is left out. Marks the values used.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A value is missing, empty, or a <c>.</c> or <c>..</c> segment. Browsers resolve dot segments, even encoded
+    /// ones (<c>%2E%2E</c>), so such a value would lead to another path than the route's.
+    /// </exception>
+    internal void AppendPath(System.Text.StringBuilder sb, (string Name, string Value)[] values, Dictionary<string, int> byName, bool[] used, string routeName)
+    {
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var name = paramNames[i];
+            if (name is null)
+            {
+                sb.Append('/').Append(segments[i]);
+                continue;
+            }
+
+            if (!byName.TryGetValue(name, out var found))
+            {
+                throw new ArgumentException($"Route '{routeName}' needs a value for '{name}'.", nameof(values));
+            }
+
+            used[found] = true;
+            var value = values[found].Value ?? string.Empty;
+            if (catchAll && i == segments.Length - 1)
+            {
+                var start = 0;
+                for (var c = 0; c <= value.Length; c++)
+                {
+                    if (c == value.Length || value[c] == '/')
+                    {
+                        if (c > start)
+                        {
+                            AppendSegment(sb, value.Substring(start, c - start), routeName, name);
+                        }
+
+                        start = c + 1;
+                    }
+                }
+            }
+            else
+            {
+                AppendSegment(sb, value, routeName, name);
+            }
+        }
+    }
+
+    private static void AppendSegment(System.Text.StringBuilder sb, string segment, string routeName, string name)
+    {
+        if (segment.Length == 0 || segment == "." || segment == "..")
+        {
+            throw new ArgumentException($"Route '{routeName}': '{segment}' isn't a valid value for '{name}'.", "values");
+        }
+
+        sb.Append('/').Append(Url.Encode(segment));
+    }
+
     private static string StripQuery(string path)
     {
         var end = path.Length;

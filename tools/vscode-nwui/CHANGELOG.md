@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - Highlight `@switch`: its header, and `case`/`default` labels with their C# patterns and `when`
   clauses, `break;` and the block's closing brace. In a one-line `@switch`, the first label and any
