@@ -180,6 +180,42 @@ Each build of the server then publishes the client (`O0` in Debug, set
 (`.dll`, `.pdb` and `.json` at the top level) and debugging sidecars are left out: the browser never
 downloads them.
 
+## NetWasm servers under `wasmtime serve`
+
+Dispose the request in `Handle`, also for requests without a body:
+
+```csharp
+public static async partial Task<HttpResponseMessage> Handle(HttpRequestMessage request)
+{
+    using var _ = request;
+    ...
+}
+```
+
+Until the request body is read or disposed, the component's wasi:http task does not finish after
+the response, so wasmtime neither reuses nor frees the instance. With wasmtime's limit of 1000 core
+instances, every request from about the 250th on then fails with a 500. The template and
+samples/Ssr/Ssr.Wasi do this.
+
+How requests share an instance:
+
+- One request runs in an instance at a time. While a request runs, NetWasm's handler applies
+  backpressure, so wasmtime starts another instance for a concurrent request instead of reusing
+  this one (`-Sp3` could otherwise reuse an instance for up to 16 concurrent requests).
+  `--max-instance-concurrent-reuse-count 1` makes no measurable difference.
+- Later requests reuse the instance. Each render resets NetWasm.UI's global runtime state (renderer,
+  scheduler, router, transfer state) and gets new `RenderLocal` values, including the query cache.
+  A load that ignored its `CancellationToken` and finishes after its render ended is dropped.
+- `ServerRenderer.RenderAsync` still runs one render at a time per instance, for a handler that
+  starts several renders itself.
+- Your own static fields keep their values between requests on an instance. Keep per-request state
+  in the services you pass to the render (see [State ownership](#state-ownership)). Code that
+  ignores the `CancellationToken` and keeps running after its render ended runs during later
+  requests on that instance. Honor the token.
+
+`tests/NetWasm.UI.WasiRender` checks this under `wasmtime serve`: renders that overlap in one
+instance, late loads of a timed-out render, and renders on a reused instance.
+
 ## Data: keyed resources
 
 A `Resource` created with a key carries its value from the server to the client:
@@ -207,8 +243,10 @@ it during hydration.
   in the browser.
 - `OnMount` callbacks do not run: there is no DOM. Start timers, observers and JS interop there.
   `OnCleanup` and `OnInit` run. An exception from cleanup (an `OnCleanup` callback or a scoped
-  service's `Dispose`) does not change the page: `MapNetWasmUI` logs it after the response, and
-  `ServerRenderer.RenderAsync` writes it to stderr. If the render failed too, its error is thrown.
+  service's `Dispose`) does not change the page, and the other cleanups and disposals still run:
+  `MapNetWasmUI` logs it after the response, and `ServerRenderer.RenderAsync` writes it to stderr.
+  Several such errors are reported together as an `AggregateException`. If the render failed too,
+  its error is thrown.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 
@@ -285,8 +323,9 @@ or drop because it is empty, so that hydration can put it back.
 - `ServerRenderer.RenderAsync` and NetWasm servers (wasi:http) render one page at a time per
   process: in a NetWasm server the runtime is global. Concurrent requests wait for each other, up
   to `QueueTimeout`, and are then served as plain client pages. Keep `Timeout` short if your data
-  sources can be slow. On ASP.NET Core, renders are concurrent (see
-  [Concurrent renders](#concurrent-renders)).
+  sources can be slow. Under `wasmtime serve` each concurrent request gets its own instance (see
+  [NetWasm servers under wasmtime serve](#netwasm-servers-under-wasmtime-serve)). On ASP.NET Core,
+  renders are concurrent (see [Concurrent renders](#concurrent-renders)).
 - Streaming (sending the shell before the data) is not supported yet.
 - Only keyed resources are transferred. Other state, such as signals set in `OnInit` from a
   service, must render the same on both sides.

@@ -115,10 +115,32 @@ public static class App
             mounted.Clear();
             for (var i = roots.Length - 1; i >= 0; i--)
             {
-                roots[i].Component.Dispose();
-                roots[i].Scope.Dispose();
+                UnmountRoot(roots[i]);
             }
         });
+    }
+
+    // One try per root, not per disposed item: an error that escapes a root's tree is reported, and the other roots
+    // still unmount. Cleanups and services report their own errors and let the rest of their tree go too.
+    private static void UnmountRoot(MountedRoot root)
+    {
+        try
+        {
+            root.Component.Dispose();
+        }
+        catch (System.Exception ex)
+        {
+            ErrorHandling.Report(ex, null);
+        }
+
+        try
+        {
+            root.Scope.Dispose();
+        }
+        catch (System.Exception ex)
+        {
+            ErrorHandling.Report(ex, null);
+        }
     }
 
     /// <summary>

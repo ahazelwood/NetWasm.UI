@@ -45,6 +45,8 @@ public class StaticStateInventoryTests
         ["Server.HtmlDomHost.Parsed"] = "process-wide cache under a lock, keyed by template markup",
         ["Server.ServerRenderer.Gate"] = "process-wide: the gate of direct RenderAsync calls (MapNetWasmUI uses a limit per app instead)",
         ["Server.ServerRenderer.HydrateScript"] = "process-wide: Lazy, thread-safe, an embedded resource",
+        ["Server.ServerRenderer.CollectCleanupError"] = "immutable: cached delegate to a static method",
+        ["Server.ServerRenderer.cleanupErrors"] = "per thread: [ThreadStatic], set and taken within one synchronous App.Unmount",
 
         // Browser only: DevReload (NwUi.Browser, Debug builds) is what sets Tracker; never set on a server.
         ["Reactive.DevState.Tracker"] = "browser only (dev reload)",

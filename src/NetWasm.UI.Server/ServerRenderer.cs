@@ -29,6 +29,11 @@ namespace NetWasm.UI.Server;
 /// render that waits longer than <see cref="ServerRenderOptions.QueueTimeout"/> for its turn is skipped
 /// (<see cref="ServerRenderResult.Rendered"/> is false), and the browser renders that page.
 /// </para>
+/// <para>
+/// <c>wasmtime serve</c> runs one request per instance at a time and reuses the instance for later requests: each
+/// render resets the global state, and loads that land after their render ended are dropped (see docs/ssr.md,
+/// "NetWasm servers under wasmtime serve").
+/// </para>
 /// </remarks>
 public static class ServerRenderer
 {
@@ -193,19 +198,25 @@ public static class ServerRenderer
         }
         finally
         {
+            Exception? cleanup;
             try
             {
                 ServerRendering.Active = false;
-                App.Unmount();
+                cleanup = Unmount();
             }
             catch (Exception ex)
+            {
+                cleanup = ex;
+            }
+
+            if (cleanup is not null)
             {
                 // The render's result (or its exception) is what the caller gets; a cleanup error is reported apart, so
                 // it never hides a render error. On .NET it faults the render's Completion (see ReturnWhenDone).
 #if NETWASM
-                ErrorHandling.Unobserved(ex);
+                ErrorHandling.Unobserved(cleanup);
 #else
-                RenderState.Current.CleanupError = ex;
+                RenderState.Current.CleanupError = cleanup;
 #endif
             }
 
@@ -213,6 +224,43 @@ public static class ServerRenderer
             ResetGlobals();
 #endif
         }
+    }
+
+#if !NETWASM
+    [ThreadStatic]
+#endif
+    private static System.Collections.Generic.List<Exception>? cleanupErrors;
+
+    private static readonly Action<Exception> CollectCleanupError = static ex => (cleanupErrors ??= new()).Add(ex);
+
+    /// <summary>
+    /// Unmounts the render's app and returns what its cleanups threw: the one error, all of them in an
+    /// <see cref="AggregateException"/>, or null. Every cleanup runs, not only those before the first error. An app that
+    /// set <see cref="App.OnError"/> gets the errors there instead.
+    /// </summary>
+    private static Exception? Unmount()
+    {
+        if (ErrorHandling.Global is not null)
+        {
+            App.Unmount();
+            return null;
+        }
+
+        // Unmount runs synchronously on this thread, so the collected errors are this render's.
+        cleanupErrors = null;
+        ErrorHandling.Global = CollectCleanupError;
+        try
+        {
+            App.Unmount();
+        }
+        finally
+        {
+            ErrorHandling.Global = null;
+        }
+
+        var errors = cleanupErrors;
+        cleanupErrors = null;
+        return errors is null ? null : errors.Count == 1 ? errors[0] : new AggregateException(errors);
     }
 
     private static string LoadHydrateScript()
