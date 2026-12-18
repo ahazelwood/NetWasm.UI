@@ -212,6 +212,25 @@ public class RouterReloadTests : RendererTest
         Assert.Contains("'reload' must be true, false or a C# expression", result.Diagnostic!.Message);
     }
 
+    [Fact]
+    public void Routes_declared_positionally_as_in_0_22_still_work_and_sameLink_comes_last()
+    {
+        // Name, title, meta and children by position, as the shipped signature takes them; sameLink after them.
+        var child = new Route("/inner", _ => P("Inner " + ++pageBuilds), "inner", "Inner", null, null, SameLink.Reload);
+        App.Mount(new Lambda(() => Div(Routes(
+            Route("/", () => H1("Home")),
+            Route("/outer", () => Section(Routes()), "outer", "Outer", "meta", new[] { child })))), "#app");
+
+        router.Navigate("/outer/inner");
+        Assert.Contains("<p>Inner 1</p>", Dom.Html);
+        Assert.Equal("meta", router.Match.Value[0].Route.Meta);
+        Assert.Equal(SameLink.Ignore, router.Match.Value[0].Route.SameLink);
+        Assert.Equal(SameLink.Reload, child.SameLink);
+
+        router.Navigate("/outer/inner");                   // the deepest route reloads on a link to itself
+        Assert.Contains("<p>Inner 2</p>", Dom.Html);
+    }
+
     private sealed class Lambda : Component
     {
         private readonly Func<Node> build;

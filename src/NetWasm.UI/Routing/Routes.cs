@@ -25,13 +25,13 @@ public sealed class Route
     /// <see cref="Routes"/> side by side at the same depth, the one built first. Prerendered pages get it too.
     /// </param>
     /// <param name="meta">Any object the app chooses, for example an access rule, read back from <see cref="Router.Match"/>.</param>
-    /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown in its branch.</param>
     /// <param name="children">
     /// The routes nested under this one. A route with children is a prefix: <c>/settings</c> matches <c>/settings</c>
     /// and the paths below it, as <c>/settings/*</c> does. The page renders them with <c>Routes()</c>. Declared here,
     /// the whole table is known before any page is built.
     /// </param>
-    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, SameLink sameLink = SameLink.Ignore, IReadOnlyList<Route>? children = null)
+    /// <param name="sameLink">What a navigation to the current path does while this route is the deepest one shown in its branch.</param>
+    public Route(string pattern, Func<RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Route>? children = null, SameLink sameLink = SameLink.Ignore)
         : this(children is null ? pattern : AsPrefix(pattern), render)
     {
         Name = name;

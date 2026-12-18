@@ -499,13 +499,13 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render) => new(pattern, render);
     public static Routing.Route Route(string pattern, Func<Node> render) => new(pattern, _ => render());
 
-    /// <summary>A route with a name, title, metadata, same-link behaviour or children; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null) =>
-        new(pattern, render, name, title, meta, sameLink, children);
+    /// <summary>A route with a name, title, metadata, children or same-link behaviour; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
+        new(pattern, render, name, title, meta, children, sameLink);
 
-    /// <summary>A route with a name, title, metadata, same-link behaviour or children; see <see cref="Routing.Route"/>.</summary>
-    public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, Routing.SameLink sameLink = Routing.SameLink.Ignore, IReadOnlyList<Routing.Route>? children = null) =>
-        new(pattern, _ => render(), name, title, meta, sameLink, children);
+    /// <summary>A route with a name, title, metadata, children or same-link behaviour; see <see cref="Routing.Route"/>.</summary>
+    public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null, Routing.SameLink sameLink = Routing.SameLink.Ignore) =>
+        new(pattern, _ => render(), name, title, meta, children, sameLink);
 
     /// <summary>
     /// Sets the document title while it's in the page, over the title of the page's route and of the layouts around
