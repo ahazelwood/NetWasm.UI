@@ -343,21 +343,31 @@ public sealed class Router
 
     // Outlets shown since names was made, folded in by the next PathFor or HasRoute. A new outlet only adds names, so
     // a list whose rows each show a Routes and ask for a path reads each table once, not every table once per row.
-    // Linked through RouteOutlet.NextAdded, so outlets of an app that never asks for a name bring in no list code.
+    // Linked through RouteOutlet.NextAdded, so it brings in no list code.
     private RouteOutlet? added;
 
-    /// <summary>Called by outlets when a table, or the route shown in one, may have changed or gone.</summary>
-    internal void NamesChanged()
-    {
-        names = null;
-        ClearAdded();
-    }
+    // Installed by the first PathFor or HasRoute. Outlets reach the names only through it, so an app that never asks
+    // for a name keeps none of this code: its outlets only find it null.
+    private Action<RouteOutlet>? outletChanged;
 
-    /// <summary>Called by an outlet when it is shown: its table, and later the tables inside it, add to the names.</summary>
-    internal void OutletAdded(RouteOutlet level)
+    /// <summary>
+    /// Called by an outlet each time it matches, and when it goes or is shown somewhere else: its table, or the route
+    /// shown in it, may have changed.
+    /// </summary>
+    internal void OutletChanged(RouteOutlet level) => outletChanged?.Invoke(level);
+
+    private void OnOutletChanged(RouteOutlet level)
     {
-        if (names is not null)
+        if (level.Counted)
         {
+            // Matched again, went or moved: its routes, or the parents of the tables inside it, may differ.
+            names = null;
+            ClearAdded();
+        }
+        else if (names is not null)
+        {
+            // Its first match: it only adds names, so the next lookup adds its table rather than walk every table.
+            level.Counted = true;
             level.NextAdded = added;
             added = level;
         }
@@ -380,6 +390,7 @@ public sealed class Router
     {
         if (names is null)
         {
+            outletChanged ??= OnOutletChanged;
             ClearAdded();
             names = Tracker.Untracked(() =>
             {
@@ -417,6 +428,7 @@ public sealed class Router
                 continue;
             }
 
+            level.Counted = true;
             AddTable(level, parents, found);
             AddTables(level.FirstInner, InnerParents(level, parents), found);
         }
