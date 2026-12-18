@@ -8,7 +8,7 @@ set -euo pipefail
 export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
 
 # The dev server's publish (Publisher.cs): Debug, NetWasmOptimization O0.
-for sample in Counter Widgets Fetch Interop Primitives Workers Tsp; do
+for sample in Counter Widgets Fetch Interop Primitives Routing Workers Tsp; do
   dotnet publish "samples/$sample" -c Debug -p:NetWasmOptimization=O0 -nologo -v q -clp:NoSummary
 done
 

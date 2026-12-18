@@ -1,0 +1,6 @@
+@* Snapshot corpus (hooks): both hooks on one template: a listed block, and attributes from two packages,
+   NwUiElementAttributes="data-component=&quot;Tagged&quot; data-theme=dark". *@
+<docs>The attribute takes a value too.</docs>
+<p class="tagged">@Text</p>
+
+@prop string Text = "";

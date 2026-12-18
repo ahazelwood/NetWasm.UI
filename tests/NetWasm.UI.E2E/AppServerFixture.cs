@@ -256,6 +256,15 @@ public sealed class PrimitivesServerFixture : AppServerFixture
     }
 }
 
+/// <summary>Serves <c>samples/Routing</c>: the router's opt-in features, prerendered at publish time.</summary>
+public sealed class RoutingServerFixture : AppServerFixture
+{
+    public RoutingServerFixture()
+        : base("Routing")
+    {
+    }
+}
+
 /// <summary>Serves <c>samples/Workers</c>: CPU work in NwUi.Workers web workers and a worker pool.</summary>
 public sealed class WorkersServerFixture : AppServerFixture
 {
@@ -408,6 +417,12 @@ public sealed class InteropCollection : ICollectionFixture<InteropServerFixture>
 public sealed class PrimitivesCollection : ICollectionFixture<PrimitivesServerFixture>
 {
     public const string Name = "primitives";
+}
+
+[CollectionDefinition(Name)]
+public sealed class RoutingCollection : ICollectionFixture<RoutingServerFixture>
+{
+    public const string Name = "routing";
 }
 
 [CollectionDefinition(Name)]
