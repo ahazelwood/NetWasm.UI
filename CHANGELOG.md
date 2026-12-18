@@ -256,6 +256,23 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- App builder: an app started with `NetWasmApp.CreateBuilder()` and `AddRouting()` is 1.6 KB smaller
+  raw (0.2 KB Brotli) in Counter, and `Run` and the bare builder shrink too; legacy `BrowserApp.Start`
+  is byte-identical (#203). `app.Mount<TRoot>()` with a known root type is rewritten by the generator
+  to `app.Mount(new TRoot(), selector)`, so it no longer pulls in `Activator.CreateInstance`. A start
+  callback that throws no longer unmounts every root: the app mounted nothing, so it only runs the
+  stop callbacks and disposes its singletons. `Stop()` now runs the stop callbacks and disposes the
+  singletons even if unmounting throws. The remaining 3.5 KB raw (1 KB Brotli) over legacy startup is
+  the builder's start and stop contract; see [design 0003](designs/0003-application-builder.md).
+
+- Server Functions: a generated operation passes the JSON context's typed property
+  (`ApiJson.Default.WeatherForecastArray`) to `ServerOperation<TResult>` instead of the context, and
+  `Result` no longer looks the type up with `GetTypeInfo(Type)` (#207). The client `.wasm` is about
+  1.3 KB smaller raw (up to 0.8 KB Brotli) in the Server Functions and fullstack Weather apps. The
+  metadata is now read when the contract's operations class is first used, not on each operation's
+  first call. The `ServerOperation<TResult>` constructor (called by generated code) takes a
+  `JsonTypeInfo<TResult>` instead of a `JsonSerializerContext`.
+
 - `MapNetWasmUI` keeps up to `NetWasmUIOptions.PermitLimit` cleared render states for reuse
   (was 8, capped at 256), so every admitted concurrent render reuses one instead of allocating it
   (#209). In `SsrBench` at 64 concurrent requests, allocations per render drop by 0.9 to 2.4 % to
@@ -313,12 +330,33 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- NetWasm servers under `wasmtime serve` no longer stop serving after about 250 requests (#212,
+  part of #191). The wasi:http handlers of samples/Ssr/Ssr.Wasi and of `netwasm-ui-hosted
+  --server netwasm` now dispose the request. An undisposed request kept its wasi:http task running
+  after the response, so wasmtime neither reused nor freed the instance, and from about request 250
+  on (1000 core instances) every request failed with a 500. Instances are now reused for later
+  requests. Ssr.Wasi serves 1,444 pages/s at 1 connection and 37,202 at 64 (`/api/quotes`: 3,043
+  and 53,270), all successful. Before, even with `--post-return-timeout 200ms` as a workaround, it
+  served 524 and 1,083 with errors at 8 or more connections. The Wasm grows by 651 bytes raw (206
+  Brotli). Dispose the request in your own `Handle` too; see
+  [NetWasm servers under wasmtime serve](docs/ssr.md#netwasm-servers-under-wasmtime-serve).
+  `tests/NetWasm.UI.WasiRender` and its E2E tests check that renders overlapping in one instance,
+  late loads of a timed-out render, and requests on a reused instance each keep their own state.
 - Server rendering: an exception from cleanup after a render (an `OnCleanup` callback, or the
   `Dispose` of a scoped service) is now reported instead of swallowed. `MapNetWasmUI` logs it
   (category `NetWasm.UI.ServerRendering`) after the response and counts it in the new
   `nwui.ssr.cleanup.errors` counter; the page is sent as rendered, and the render permit and pooled
   state are still released. `ServerRenderer.RenderAsync` writes it to stderr. When the render
   itself fails, its error is still the one thrown (#210).
+- Server rendering: a scoped service whose `Dispose` throws no longer stops the unmount after a
+  render, which skipped the cleanups and disposals of the components, services and roots after it
+  and leaked subscriptions to singletons, timers and the like one render at a time. All cleanup
+  errors are now reported, not just the first: one as itself, several as an `AggregateException`
+  (an app that sets `App.OnError` gets each there). In the browser too, a service whose `Dispose`
+  throws no longer stops its scope's disposal (the error goes to `App.OnError`, or is rethrown after
+  the update), and `App.Unmount` unmounts every root when one throws. The Counter sample's Wasm is
+  unchanged (byte-identical); an app that uses `App.Unmount` and lazy services grows by about 80
+  bytes Brotli (#217).
 - `MapNetWasmUI` under a path base (`app.UsePathBase("/weather-app")`): a page whose shell has
   `<base href="/">` is sent with `<base href="/weather-app/">`, so its scripts, the router and
   `AddServerClient` requests use the base. Before, the browser loaded them from the site root (#199).
@@ -351,8 +389,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - The repository builds with NetWasm.Sdk 0.17.0 (was 0.16.1). The Counter sample's Wasm (Release,
   `Oz`) shrinks from 384,746 to 348,443 bytes raw (105,329 to 94,071 Brotli): the SDK no longer
   keeps `AggregateException`'s full formatting. The SDK's runtime JavaScript grows by about 2.2 KB
-  Brotli. The size budget is lowered to match. The templates and samples/Hosted still pin
-  NetWasm.Sdk 0.16.1 until the next release; see [Compatibility](docs/compatibility.md).
+  Brotli. The size budget is lowered to match.
+- The `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted pin
+  NetWasm.Sdk 0.17.0 (was 0.16.1) in `global.json`, so new apps get the smaller Wasm above.
+  **Upgrading:** set `"NetWasm.Sdk": "0.17.0"` under `msbuild-sdks` in your `global.json`; see
+  [Compatibility](docs/compatibility.md).
 
 ### Fixed
 

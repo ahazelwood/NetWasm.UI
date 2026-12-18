@@ -68,6 +68,38 @@ because nothing references the history installer. The routed builder costs +4.9 
 methods would also need. Moving the contract out of core would therefore save nothing for
 routed apps and nothing for the others, while making extensions depend on generator output.
 
+**Follow-up (#203): trimming the routed builder.** Re-measured on NetWasm.Sdk 0.17.0 with
+a per-function diff of the pre-`wasm-opt` name section (Counter.wasm, raw / Brotli):
+
+| Startup | Before #203 | After #203 |
+|---|---|---|
+| Legacy `BrowserApp.Start` | 348,678 / 94,005 | 348,678 / 94,005 (byte-identical) |
+| `NetWasmApp.Run<AppRoot>()` | 335,168 / 90,756 | 333,902 / 90,701 |
+| Bare builder, `Mount<AppRoot>()` | 336,106 / 91,123 | 334,463 / 90,854 |
+| Routed builder, `Mount<AppRoot>()` | 353,792 / 95,193 | 352,152 / 94,966 |
+
+The gap from the routed builder to legacy startup dropped from +5,114 / +1,188 to
++3,474 / +961. Three things that only the builder paid for were removed:
+
+- A failed start called `Stop()`, which made `App.Unmount` (and its batch and root list
+  copy) reachable in every builder app. A failed start mounted nothing, so it now only runs
+  the stop callbacks and disposes the app scope. `App.Unmount` is only linked in when the app
+  calls `Stop()`.
+- Start and stop callbacks each ran through `Scope.Run(Action)`. They now share one owner
+  switch for the whole list.
+- `Mount<TRoot>()` compiled `new TRoot()` into `Activator.CreateInstance<TRoot>` and its
+  reflection exceptions. The generator now intercepts calls with a known root type and
+  rewrites them to `Mount(new TRoot(), selector)`.
+
+What remains is the builder contract itself, which legacy startup does not have: the
+builder and its hooks (`CreateBuilder`, constructor, `OnStart`/`OnStop`, `Build`; about
+1.4 KB before `wasm-opt`), starting and releasing the app scope (`Start`, `Release`,
+`RunAll`; about 1.3 KB), `AddRouting` and its two closures (about 1 KB), the path of
+`BaseUri` as the router's base (`PathOf`, about 0.45 KB; legacy startup asks the DOM host
+instead, but the builder takes any `BaseUri` through its public constructor), and the stop
+path for routing (`BrowserHistory.Detach`, `Router.Reset`). Legacy startup can never stop,
+so it has none of these.
+
 `builder.Services` is a builder-specific registration type that the app scope applies, not
 the existing `Services`. `AddSingleton` exists only there. On `Services` the name would be
 wrong: `Html.Provide` gives one instance per subtree. `AddLazy` keeps its current meaning

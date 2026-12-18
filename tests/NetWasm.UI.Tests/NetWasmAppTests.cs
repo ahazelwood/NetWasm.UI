@@ -270,18 +270,23 @@ public class NetWasmAppTests : RendererTest
     public void A_failing_start_callback_stops_the_app_and_frees_the_instance()
     {
         Tracked? owned = null;
-        var builder = new NetWasmAppBuilder(Base).OnStart(() =>
+        var stops = 0;
+        var builder = new NetWasmAppBuilder(Base).OnStop(() => stops++).OnStart(() =>
         {
             Inject<Tracked>();
             throw new InvalidOperationException("no host");
         });
         builder.Services.AddSingleton(() => owned = new Tracked());
         var app = builder.Build();
+        App.Mount(new Root(), "#legacy");
 
         Assert.Throws<InvalidOperationException>(() => app.Mount(new Root()));
 
         Assert.False(app.IsRunning);
+        Assert.Equal(1, stops);
         Assert.Equal(1, owned!.Disposals);
+        Assert.Contains("root", Dom.Html); // a failed start mounted nothing, so it unmounts nothing
+        App.Unmount();
         new NetWasmAppBuilder(Base).Build().Mount(new Root()).Stop();
     }
 
