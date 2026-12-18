@@ -228,6 +228,51 @@ public class RouterNamesTests : RendererTest
         Assert.Equal(1, reads - before);
     }
 
+    [Fact]
+    public void Rows_that_each_show_a_Routes_and_ask_for_a_path_read_the_outer_table_once()
+    {
+        var reads = 0;
+        var rows = new Signal<IReadOnlyList<int>>(Enumerable.Range(0, 50).ToArray());
+        Node Row(int i) => Div(
+            Routes(Route("/", () => P("Row"), name: "t-row-" + i)),
+            P(router.PathFor("t-list")));                             // asked while the page is built, row by row
+        var counted = new Counted(() => reads++, [Route("/", () => Div(Each(rows, i => i, Row)), name: "t-list")]);
+        App.Mount(new Lambda(() => Div(counted)), "#app");
+
+        // One read to match, one for the first PathFor; each later row adds only its own table.
+        Assert.Equal(2, reads);
+        Assert.True(router.HasRoute("t-row-49"));
+        Assert.Equal("/", router.PathFor("t-row-7"));
+
+        // A row shown after the names were made is found without walking the outer table again.
+        rows.Value = [.. rows.Peek(), 50];
+        Assert.Equal("/", router.PathFor("t-row-50"));
+        Assert.Equal(2, reads);
+
+        // A row that goes drops the names: walked again, without it.
+        rows.Value = rows.Peek().Where(i => i != 3).ToArray();
+        Assert.False(router.HasRoute("t-row-3"));
+        Assert.True(router.HasRoute("t-row-50"));
+        Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public void A_Routes_shown_later_in_a_prefix_routes_page_gets_that_route_as_its_parent()
+    {
+        router.Navigate("/org/acme");
+        var tabs = new Signal<bool>(false);
+        App.Mount(new Lambda(() => Div(Routes(
+            Route("/", () => H1("Home"), name: "t-home"),
+            Route("/org/{org}/*", () => Section(When(() => tabs.Value, () => Div(Routes(
+                Route("/", () => P("Overview")),
+                Route("/members/{member}", p => P("Member"), name: "t-member"))))), name: "t-org")))), "#app");
+
+        Assert.False(router.HasRoute("t-member"));                     // names made before the tabs are shown
+
+        tabs.Value = true;
+        Assert.Equal("/org/acme/members/ada", router.PathFor("t-member", ("org", "acme"), ("member", "ada")));
+    }
+
     /// <summary>An outlet that counts the reads of its table.</summary>
     private sealed class Counted : RouteOutlet
     {

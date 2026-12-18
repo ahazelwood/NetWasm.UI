@@ -337,19 +337,87 @@ public sealed class Router
     public bool HasRoute(string name) => Names().ContainsKey(name);
 
     // The named routes of the tables built now, made by the first PathFor or HasRoute after a table changes, so a page
-    // of links walks the tables once. Dropped rather than updated when an outlet is shown, matches or goes, so it never
+    // of links walks the tables once. Dropped rather than updated when an outlet matches again or goes, so it never
     // keeps the routes of a page that is gone. Only PathFor and HasRoute reach the code that fills it.
     private Dictionary<string, NamedRoute>? names;
 
-    /// <summary>Called by outlets when the tables, or the routes shown in them, may have changed.</summary>
-    internal void NamesChanged() => names = null;
+    // Outlets shown since names was made, folded in by the next PathFor or HasRoute. A new outlet only adds names, so
+    // a list whose rows each show a Routes and ask for a path reads each table once, not every table once per row.
+    // Linked through RouteOutlet.NextAdded, so it brings in no list code.
+    private RouteOutlet? added;
 
-    private Dictionary<string, NamedRoute> Names() => names ??= Tracker.Untracked(() =>
+    // Installed by the first PathFor or HasRoute. Outlets reach the names only through it, so an app that never asks
+    // for a name keeps none of this code: its outlets only find it null.
+    private Action<RouteOutlet>? outletChanged;
+
+    /// <summary>
+    /// Called by an outlet each time it matches, and when it goes or is shown somewhere else: its table, or the route
+    /// shown in it, may have changed.
+    /// </summary>
+    internal void OutletChanged(RouteOutlet level) => outletChanged?.Invoke(level);
+
+    private void OnOutletChanged(RouteOutlet level)
     {
-        var found = new Dictionary<string, NamedRoute>();
-        AddTables(FirstRoot, null, found);
-        return found;
-    });
+        if (level.Counted)
+        {
+            // Matched again, went or moved: its routes, or the parents of the tables inside it, may differ.
+            names = null;
+            ClearAdded();
+        }
+        else if (names is not null)
+        {
+            // Its first match: it only adds names, so the next lookup adds its table rather than walk every table.
+            level.Counted = true;
+            level.NextAdded = added;
+            added = level;
+        }
+    }
+
+    // Unlinks each queued outlet, so a live one never holds on to one that is gone.
+    private void ClearAdded()
+    {
+        for (var level = added; level is not null;)
+        {
+            var next = level.NextAdded;
+            level.NextAdded = null;
+            level = next;
+        }
+
+        added = null;
+    }
+
+    private Dictionary<string, NamedRoute> Names()
+    {
+        if (names is null)
+        {
+            outletChanged ??= OnOutletChanged;
+            ClearAdded();
+            names = Tracker.Untracked(() =>
+            {
+                var found = new Dictionary<string, NamedRoute>();
+                AddTables(FirstRoot, null, found);
+                return found;
+            });
+        }
+        else if (added is not null)
+        {
+            // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too.
+            var found = names;
+            Tracker.Untracked(() =>
+            {
+                for (var level = added; level is not null; level = level.NextAdded)
+                {
+                    if (level.IsLive)
+                    {
+                        AddTable(level, ParentsOf(level), found);
+                    }
+                }
+            });
+            ClearAdded();
+        }
+
+        return names;
+    }
 
     private static void AddTables(RouteOutlet? first, ParentLink? parents, Dictionary<string, NamedRoute> found)
     {
@@ -360,21 +428,32 @@ public sealed class Router
                 continue;
             }
 
-            // Routes() in a route's page shows that route's declared children, which were walked with it.
-            var table = level.GetRoutes();
-            if (level.Outer?.ShownRoute is not { } around || table != around.Children)
-            {
-                for (var i = 0; i < table.Count; i++)
-                {
-                    AddRoute(table[i], parents, found);
-                }
-            }
-
-            // Outlets in the shown page of a prefix route match the rest of its path; in another page, the same path.
-            var inner = level.ShownRoute is { Pattern.IsPrefix: true } shown ? new ParentLink(shown, parents) : parents;
-            AddTables(level.FirstInner, inner, found);
+            level.Counted = true;
+            AddTable(level, parents, found);
+            AddTables(level.FirstInner, InnerParents(level, parents), found);
         }
     }
+
+    private static void AddTable(RouteOutlet level, ParentLink? parents, Dictionary<string, NamedRoute> found)
+    {
+        // Routes() in a route's page shows that route's declared children, which were walked with it.
+        var table = level.GetRoutes();
+        if (level.Outer?.ShownRoute is not { } around || table != around.Children)
+        {
+            for (var i = 0; i < table.Count; i++)
+            {
+                AddRoute(table[i], parents, found);
+            }
+        }
+    }
+
+    // Outlets in the shown page of a prefix route match the rest of its path; in another page, the same path.
+    private static ParentLink? InnerParents(RouteOutlet level, ParentLink? parents) =>
+        level.ShownRoute is { Pattern.IsPrefix: true } shown ? new ParentLink(shown, parents) : parents;
+
+    /// <summary>The parents AddTables would give <paramref name="level"/>: one step per outlet around it.</summary>
+    private static ParentLink? ParentsOf(RouteOutlet level) =>
+        level.Outer is { } outer ? InnerParents(outer, ParentsOf(outer)) : null;
 
     private static void AddRoute(Route route, ParentLink? parents, Dictionary<string, NamedRoute> found)
     {
