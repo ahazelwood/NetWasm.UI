@@ -62,8 +62,8 @@ Routes(
     Route("/", Home),
     Route("/settings", SettingsLayout, children: [
         Route("/", () => P("Choose a section")),
-        Route("/profile", () => new ProfilePage().Render()),
-        Route("/billing", () => new BillingPage().Render(), meta: new Access("owner")),
+        Route("/profile", () => new ProfilePage().Render(), name: "profile"),
+        Route("/billing", () => new BillingPage().Render(), name: "billing", meta: new Access("owner")),
     ]));
 
 private static Node SettingsLayout() =>
@@ -71,8 +71,7 @@ private static Node SettingsLayout() =>
 ```
 
 The page builds the same way. The difference is that the whole table is known before any page is
-built, so later features (route names, a guard checking the target's routes) can see nested routes
-at any time. Routes in a layout's own `Routes(...)` keep working; they are known only once that
+built, so [names](#route-names) work for nested routes at any time. Routes in a layout's own `Routes(...)` keep working; they are known only once that
 layout has been shown. `Routes()` with no routes outside the page of a route with children throws.
 A passed array is always the table, even when it's empty: `Routes(notFound, routes.ToArray())` with
 an empty list shows the not-found page, wherever it is.
@@ -80,6 +79,33 @@ an empty list shows the not-found page, wherever it is.
 Several `Routes` can sit side by side, at the top level or in one page: a main area and a sidebar
 that both follow the path, say. Each matches the path on its own. Titles and `Router.Match` take
 them all into account (see below).
+
+## Route names
+
+Give a route a `name` and build its path with `PathFor`, so links don't repeat path strings:
+
+```csharp
+Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), name: "user")
+
+Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
+```
+
+- Values are encoded, so `?`, `#`, `/` and `%` stay inside their segment; a catch-all (`{*path}`)
+  keeps its slashes. A missing value, a value for a parameter the route doesn't have, an empty
+  value, a `.` or `..` segment (browsers resolve those, even encoded), or an unknown name throws.
+- `PathFor` and `HasRoute` look the name up in the tables of the `Routes` built now and in the
+  `children:` declared under them. A route table can therefore be built once (a `static readonly`
+  array, say) and shared by every server render. A route in a layout's own `Routes(...)` is found
+  once that layout is shown. A link built before any `Routes` (a top bar beside the outermost
+  `Routes`, say) can't use `PathFor` on the first render: put it in the page of a layout route.
+- A nested route's path includes its parents' patterns: `PathFor("billing")` gives
+  `/settings/billing`.
+- A `children:` array can be shared by several parents, and matching works under each. A name
+  inside it then leads to several paths, so `PathFor` for that name throws
+  `InvalidOperationException`; create a separate `Route` for each place if you need its path. Two
+  routes with one name throw the same way, unless they give the same path.
+- `Router.Current!.HasRoute("billing")` is true while the route is in a table that is built, or
+  under a parent that is.
 
 ## Route parameters
 

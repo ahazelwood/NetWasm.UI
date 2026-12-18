@@ -230,6 +230,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Html.Route`). A route with children is a prefix, so `/settings` works like `/settings/*`, and
   its page renders the children with `Routes()`. The whole table is then known before any page is
   built. See "Declaring children with their parent" in docs/routing.md (#109).
+- Route names: `Route(pattern, render, name:)` (also on `Html.Route`), `Router.PathFor(name,
+  ("id", "42"))` builds the route's app path with its values encoded and its parents' patterns,
+  and `Router.HasRoute(name)` tells whether it's in a table now. `PathFor` throws for a value that
+  is empty or a `.` or `..` segment, which browsers would resolve to another path. Names are
+  looked up in the tables built now and the `children:` declared under them, so a route table
+  shared by many server renders works in each. `PathFor` throws when a name leads to two paths
+  (a route declared under two parents, or two routes with one name). See "Route names" in
+  docs/routing.md (#109).
 
 - `Route.Children` lists the routes declared with `children:`, and `RouteOutlet.Attached()` can be
   overridden: it runs each time an outlet is shown, once `Outer` is known. Together they let a
