@@ -6,6 +6,27 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
+  `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
+  that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
+  (`ValueTask<bool>`), and a newer navigation cancels `nav.CancellationToken`. `nav.ToMatch`
+  lists the target's routes with their `Meta` before any page is built. A refused back or forward
+  step is undone with `history.go`, so the history stays intact. After 20 redirects in a row the
+  navigation is dropped and reported to `App.OnError`. `Router.NavigateAsync`
+  tells whether a navigation happened. Without guards, navigation runs the same code as before.
+- `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
+  returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
+
+### Changed
+
+- History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
+  `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
+  for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
+  first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
+  fields of that state (#109).
+
 ## [0.22.0] - 2026-12-18
 
 ### Added

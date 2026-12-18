@@ -32,7 +32,7 @@ public abstract class RouteOutlet : Fragment
     private Scope? owner;
     private IReadOnlySignal<string>? outer;
     private Signal<string>? remainder;
-    private Scope? pageScope;
+    internal Scope? pageScope;
     private Node? page;
     private Anchor? anchor;
     private string shownRest = string.Empty;
@@ -46,6 +46,12 @@ public abstract class RouteOutlet : Fragment
 
     /// <summary>The next outlet built beside this one (in the same page, or at the top level).</summary>
     internal RouteOutlet? Next;
+
+    /// <summary>True when the shown route is a prefix route, whose nested outlets match the rest of the path.</summary>
+    internal bool ShowsPrefix => remainder is not null;
+
+    /// <summary>The route matching <paramref name="path"/> in this outlet's table, or null.</summary>
+    internal Route? MatchPath(string path, out RouteParams parameters, out string rest) => Match(GetRoutes(), path, out parameters, out rest);
 
     /// <summary>The next outlet queued for the router's route names; see <see cref="Router.OutletChanged"/>.</summary>
     internal RouteOutlet? NextAdded;
