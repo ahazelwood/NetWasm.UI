@@ -277,11 +277,7 @@ function windowHistory() {
   // Entry indexes, for undoing a refused back step with history.go. An entry without one (the first, when the
   // router starts listening; a #fragment link's) gets the next.
   let last = -1;
-  const position = () => {
-    let p = history.state?.nwuiPos;
-    if (p == null) history.replaceState({ ...history.state, nwuiPos: p = last + 1 }, "");
-    return last = p;
-  };
+  const position = () => last = history.state?.nwuiPos ?? (history.replaceState({ ...history.state, nwuiPos: ++last }, ""), last);
   return {
     currentPath,
     position,
