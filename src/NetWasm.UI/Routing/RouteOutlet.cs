@@ -47,6 +47,9 @@ public abstract class RouteOutlet : Fragment
     /// <summary>The next outlet built beside this one (in the same page, or at the top level).</summary>
     internal RouteOutlet? Next;
 
+    /// <summary>The next outlet queued for the router's route names; see <see cref="Router.OutletAdded"/>.</summary>
+    internal RouteOutlet? NextAdded;
+
     /// <summary>False once the component or page that built this outlet is gone.</summary>
     internal bool IsLive => owner is null || !owner.IsDisposed;
 
@@ -125,6 +128,8 @@ public abstract class RouteOutlet : Fragment
             {
                 Unlink(ref Outer.FirstInner, this);
             }
+
+            router!.NamesChanged();
         }
 
         router = current;
@@ -151,7 +156,7 @@ public abstract class RouteOutlet : Fragment
         }
 
         Attached();
-        router.NamesChanged();
+        router.OutletAdded(this);
 
         if (Outer is null)
         {
@@ -183,8 +188,12 @@ public abstract class RouteOutlet : Fragment
     {
         var path = outer is null ? router!.Path.Value : outer.Value;
 
-        // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
-        router!.NamesChanged();
+        // The table can change with the signals it reads, and the shown route decides the parents of nested tables. The
+        // first match is part of being shown, which OutletAdded counted.
+        if (hasShown)
+        {
+            router!.NamesChanged();
+        }
 
         var route = Match(GetRoutes(), path, out var parameters, out var rest);
         shownRest = rest;
