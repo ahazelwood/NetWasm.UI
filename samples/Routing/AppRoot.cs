@@ -7,7 +7,8 @@ namespace Routing;
 
 /// <summary>
 /// A small app for the router's browser tests: route titles (also in prerendered pages), page titles from the route's
-/// parameters and from a signal, meta and <see cref="Router.Match"/>, with a layout and a sidebar beside the main area.
+/// parameters and from a signal, meta and <see cref="Router.Match"/>, with a layout and a sidebar beside the main area,
+/// and guards (<see cref="Editor"/>).
 /// </summary>
 public sealed class AppRoot : Component
 {
@@ -23,14 +24,22 @@ public sealed class AppRoot : Component
                     NavLink("/docs/api", "active", Id("nav-api"), "API"),
                     NavLink("/users/42", "active", Id("nav-user"), "User 42"),
                     NavLink("/clicks", "active", Id("nav-clicks"), "Clicks"),
-                    NavLink("/missing", "active", Id("nav-missing"), "Missing"))),
+                    NavLink("/missing", "active", Id("nav-missing"), "Missing"),
+                    NavLink("/edit", "active", Id("nav-edit"), "Editor"))),
             Main(Routes(
                 () => H1(Id("page"), "Not found"),
                 Route("/", () => H1(Id("page"), "Home"), title: "Routing", meta: Public),
                 Route("/about", () => H1(Id("page"), "About"), title: "About", meta: Public),
                 Route("/docs/*", Docs, title: "Docs"),
                 Route("/users/{id}", p => Div(PageTitle("User " + p.Get("id")), H1(Id("page"), "User " + p.Get("id")))),
-                Route("/clicks", Clicks, title: "Clicks"))),
+                Route("/clicks", Clicks, title: "Clicks"),
+                Route("/edit", () => Editor.Page(
+                    "Editor",
+                    Link("/edit/done", Id("guard-link"), "Done"),
+                    " ",
+                    Button(Id("guard-query"), Type("button"), OnClick(Editor.NextQuery), "Next query"),
+                    Span(Id("guard-n"), Text(() => Router.Current!.Query.Value["n"].ToString()))), title: "Editor"),
+                Route("/edit/done", () => Editor.Page("Done"), title: "Done"))),
             El("aside", Routes(
                 Route("/docs/*", () => P(Id("side"), "Docs help")),
                 Route("/*", () => P(Id("side"), "Help")))),

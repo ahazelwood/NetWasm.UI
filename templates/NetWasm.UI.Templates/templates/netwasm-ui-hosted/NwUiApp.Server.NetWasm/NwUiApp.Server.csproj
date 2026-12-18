@@ -16,7 +16,7 @@
     <NetWasmUIClientProject>..\NwUiApp.Client\NwUiApp.Client.csproj</NetWasmUIClientProject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NwUi.Server" Version="0.21.0" />
+    <PackageReference Include="NwUi.Server" Version="0.22.0" />
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>
 </Project>

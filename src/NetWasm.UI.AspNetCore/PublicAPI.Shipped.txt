@@ -1,5 +1,16 @@
 #nullable enable
 Microsoft.AspNetCore.Builder.NetWasmUIWebApplicationExtensions
+Microsoft.Extensions.DependencyInjection.NetWasmUIServiceCollectionExtensions
+NetWasm.UI.AspNetCore.NetWasmUIOptions
+NetWasm.UI.AspNetCore.NetWasmUIOptions.NetWasmUIOptions() -> void
+NetWasm.UI.AspNetCore.NetWasmUIOptions.PermitLimit.get -> int
+NetWasm.UI.AspNetCore.NetWasmUIOptions.PermitLimit.set -> void
+NetWasm.UI.AspNetCore.NetWasmUIOptions.QueueLimit.get -> int
+NetWasm.UI.AspNetCore.NetWasmUIOptions.QueueLimit.set -> void
+NetWasm.UI.AspNetCore.NetWasmUIOptions.QueueTimeout.get -> System.TimeSpan
+NetWasm.UI.AspNetCore.NetWasmUIOptions.QueueTimeout.set -> void
 static Microsoft.AspNetCore.Builder.NetWasmUIWebApplicationExtensions.MapNetWasmUI(this Microsoft.AspNetCore.Builder.WebApplication! app, System.Func<NetWasm.UI.Component!>! root, string! clientPath = "client", System.Action<Microsoft.AspNetCore.Http.HttpContext!, NetWasm.UI.Server.ServerRenderOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Microsoft.AspNetCore.Builder.NetWasmUIWebApplicationExtensions.MapNetWasmUI(this Microsoft.AspNetCore.Builder.WebApplication! app, string! clientPath = "client") -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
+static Microsoft.AspNetCore.Builder.NetWasmUIWebApplicationExtensions.MapNetWasmUI<TRoot>(this Microsoft.AspNetCore.Builder.WebApplication! app, string! clientPath = "client", System.Action<Microsoft.AspNetCore.Http.HttpContext!, NetWasm.UI.Server.ServerRenderOptions!>? configure = null) -> Microsoft.AspNetCore.Builder.IEndpointConventionBuilder!
 static Microsoft.AspNetCore.Builder.NetWasmUIWebApplicationExtensions.UseNetWasmUIDevServer(this Microsoft.AspNetCore.Builder.WebApplication! app) -> Microsoft.AspNetCore.Builder.WebApplication!
+static Microsoft.Extensions.DependencyInjection.NetWasmUIServiceCollectionExtensions.AddNetWasmUI(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<NetWasm.UI.AspNetCore.NetWasmUIOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

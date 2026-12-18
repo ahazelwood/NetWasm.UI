@@ -253,6 +253,28 @@ NetWasm.UI.Primitives.Disclosure.Open.get -> NetWasm.UI.Reactive.Signal<bool>?
 NetWasm.UI.Primitives.Disclosure.Open.set -> void
 NetWasm.UI.Primitives.Disclosure.Trigger.get -> NetWasm.UI.Slot?
 NetWasm.UI.Primitives.Disclosure.Trigger.set -> void
+NetWasm.UI.Primitives.DropZone
+NetWasm.UI.Primitives.DropZone.Accept.get -> string?
+NetWasm.UI.Primitives.DropZone.Accept.set -> void
+NetWasm.UI.Primitives.DropZone.AllowPaste.get -> bool
+NetWasm.UI.Primitives.DropZone.AllowPaste.set -> void
+NetWasm.UI.Primitives.DropZone.Browse.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DropZone.Browse.set -> void
+NetWasm.UI.Primitives.DropZone.ChildContent.get -> NetWasm.UI.Slot?
+NetWasm.UI.Primitives.DropZone.ChildContent.set -> void
+NetWasm.UI.Primitives.DropZone.Disabled.get -> NetWasm.UI.Prop<bool>
+NetWasm.UI.Primitives.DropZone.Disabled.set -> void
+NetWasm.UI.Primitives.DropZone.DropZone() -> void
+NetWasm.UI.Primitives.DropZone.MaxFiles.get -> int
+NetWasm.UI.Primitives.DropZone.MaxFiles.set -> void
+NetWasm.UI.Primitives.DropZone.Multiple.get -> bool
+NetWasm.UI.Primitives.DropZone.Multiple.set -> void
+NetWasm.UI.Primitives.DropZone.OnFiles.get -> System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>?
+NetWasm.UI.Primitives.DropZone.OnFiles.set -> void
+NetWasm.UI.Primitives.DropZone.OnTooMany.get -> System.Action?
+NetWasm.UI.Primitives.DropZone.OnTooMany.set -> void
+NetWasm.UI.Primitives.FileEvents
+NetWasm.UI.Primitives.FileValidators
 NetWasm.UI.Primitives.FocusScope
 NetWasm.UI.Primitives.FocusScope.AutoFocus.get -> bool
 NetWasm.UI.Primitives.FocusScope.AutoFocus.set -> void
@@ -626,5 +648,10 @@ NetWasm.UI.Primitives.Typeahead.Search.get -> string!
 NetWasm.UI.Primitives.Typeahead.Timeout.get -> double
 NetWasm.UI.Primitives.Typeahead.Timeout.set -> void
 NetWasm.UI.Primitives.Typeahead.Typeahead() -> void
+static NetWasm.UI.Primitives.FileEvents.OnDropFiles(System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>! onFiles, NetWasm.UI.Reactive.Signal<bool>? over = null, System.Action? tooMany = null, int maxFiles = 10000) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Primitives.FileEvents.OnPasteFiles(System.Action<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>! onFiles) -> NetWasm.UI.Content[]!
+static NetWasm.UI.Primitives.FileValidators.Accept(string! accept, string? message = null) -> NetWasm.UI.Forms.Validator<NetWasm.UI.BrowserFile?>!
+static NetWasm.UI.Primitives.FileValidators.MaxFileSize(long bytes, string? message = null) -> NetWasm.UI.Forms.Validator<NetWasm.UI.BrowserFile?>!
+static NetWasm.UI.Primitives.FileValidators.MaxFiles(int count, string? message = null) -> NetWasm.UI.Forms.Validator<System.Collections.Generic.IReadOnlyList<NetWasm.UI.BrowserFile!>!>!
 static NetWasm.UI.Primitives.RovingFocus.Move(string? key, int from, int count, bool vertical = false) -> int
 static NetWasm.UI.Primitives.RovingFocus.Move(string? key, int from, int count, bool vertical, bool rtl = false, System.Func<int, bool>? isDisabled = null, bool loop = true) -> int

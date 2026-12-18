@@ -35,4 +35,5 @@ NetWasm.UI.Testing.TestRenderer.Viewport.set -> void
 override NetWasm.UI.Testing.TestElement.Equals(object? obj) -> bool
 override NetWasm.UI.Testing.TestElement.GetHashCode() -> int
 override NetWasm.UI.Testing.TestElement.ToString() -> string!
+static NetWasm.UI.Testing.TestRenderer.Hydrate(NetWasm.UI.Component! root, string? state, NetWasm.UI.Services? services = null) -> NetWasm.UI.Testing.TestRenderer!
 static NetWasm.UI.Testing.TestRenderer.Render(NetWasm.UI.Component! root, NetWasm.UI.Services? services = null) -> NetWasm.UI.Testing.TestRenderer!
