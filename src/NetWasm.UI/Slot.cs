@@ -9,7 +9,7 @@ namespace NetWasm.UI;
 /// </summary>
 public sealed class Slot : Fragment
 {
-    private readonly Func<Content[]>? build;
+    private readonly Func<Content[]> build;
 
     public Slot(Func<Content[]> build)
     {
@@ -22,12 +22,16 @@ public sealed class Slot : Fragment
     }
 
     /// <summary>
-    /// A slot of plain text, which <see cref="Text"/> gives back. A template passes a component's content this way
-    /// when it is only text (<c>&lt;MenuItem&gt;Save&lt;/MenuItem&gt;</c>).
+    /// A slot of plain text, which <see cref="Text"/> gives back. A template passes content that is only text this way
+    /// to a slot property marked <see cref="SlotTextAttribute"/> (<c>&lt;SelectItem Value="fr"&gt;France&lt;/SelectItem&gt;</c>).
     /// </summary>
     public Slot(string text)
     {
         Text = text ?? throw new ArgumentNullException(nameof(text));
+
+        // A build function like the other constructors', so Apply needs no branch for this form: an app that never
+        // makes a text slot keeps Apply as it was.
+        build = () => new Content[] { text };
     }
 
     /// <summary>
@@ -37,17 +41,7 @@ public sealed class Slot : Fragment
     /// </summary>
     public string? Text { get; }
 
-    protected override void Apply(Element parent)
-    {
-        if (build is null)
-        {
-            parent.Add(Text!);
-        }
-        else
-        {
-            parent.Add(build());
-        }
-    }
+    protected override void Apply(Element parent) => parent.Add(build());
 }
 
 /// <summary>

@@ -80,13 +80,11 @@ function removeAnimated(n) {
   if (running.length === 0) { n.remove(); return; }
   Promise.all(running.map(a => a.finished.catch(() => {}))).then(() => n.remove());
 }
-// The text of n's children (for getText): text nodes, and elements other than aria-hidden="true" ones, in order.
+// getText: n's text nodes in order, skipping aria-hidden="true" elements (icons, check marks).
 function textOf(n) {
   let s = "";
-  for (let c = n.firstChild; c; c = c.nextSibling) {
-    if (c.nodeType === 3) s += c.data;
-    else if (c.nodeType === 1 && c.getAttribute("aria-hidden") !== "true") s += textOf(c);
-  }
+  for (let c = n.firstChild; c; c = c.nextSibling)
+    s += c.nodeType === 3 ? c.data : c.nodeType === 1 && c.getAttribute("aria-hidden") !== "true" ? textOf(c) : "";
   return s;
 }
 
@@ -1068,13 +1066,9 @@ export function createDomHost(options = {}) {
       const p = node(parentId), c = node(childId);
       return !!(p && c && p.contains(c));
     },
-    // Element.GetText (NetWasm.UI.Dom.IDomTextQueries): the text a person reads, for typeahead. textContent without
-    // the text of aria-hidden="true" elements inside (icons, check marks), white space runs made one space, trimmed.
-    // FakeDomHost.GetText has the same rules.
-    getText(id) {
-      const n = node(id);
-      return n ? textOf(n).replace(/\s+/g, " ").trim() : "";
-    },
+    // Element.GetText, for typeahead: the text a person reads, white space runs made one space and trimmed, as in
+    // FakeDomHost.GetText.
+    getText(id) { const n = node(id); return n ? textOf(n).replace(/\s+/g, " ").trim() : ""; },
     // Slot fallback content: does anything render between two sibling anchors? Comments (empty @if, @foreach and
     // components leave only their anchors) and whitespace text don't count; elements and other text do. An element
     // leaving through animate-exit doesn't count either: removeAnimated marks it inert and data-state="closed" in

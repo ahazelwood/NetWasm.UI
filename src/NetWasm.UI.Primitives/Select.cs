@@ -67,6 +67,16 @@ public sealed class Select : Component
             () => disabled.Value, Required, OnValueChange, OnOpenChange);
         Provide(SelectState.Context, state);
 
+        // Whoever closed it (the user, or the caller through Open), its typeahead reads the options' text afresh next
+        // time it opens.
+        _ = new Effect(() =>
+        {
+            if (!state.Open.Value)
+            {
+                state.Listbox.ForgetTexts();
+            }
+        });
+
         return Div(
             Attr("data-state", state.DataState),
             Attr("data-disabled", () => disabled.Value ? "" : null),
@@ -281,6 +291,7 @@ public sealed class SelectItem : Component
     /// <summary>Disables the option: it cannot be picked, and the keys and typeahead skip it.</summary>
     public Prop<bool> Disabled { get; set; } = false;
 
+    [SlotText]
     public Slot? ChildContent { get; set; }
 
     protected override Node Build()
@@ -563,7 +574,7 @@ internal sealed class SelectState
         var to = list.Navigate(e.Key, from);
         if (to < 0)
         {
-            to = list.Typeahead.Next(e.Key, from, list.Count, list.TextAt, list.IsDisabled);
+            to = list.Typeahead.Next(e.Key, from, list.Count, list.OpenTextAt, list.IsDisabled);
             if (to < 0 && e.Key == " " && list.Typeahead.Search.Length == 0)
             {
                 Pick(active);

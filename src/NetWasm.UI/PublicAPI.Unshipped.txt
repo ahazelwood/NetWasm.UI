@@ -20,6 +20,8 @@ NetWasm.UI.Routing.Router.NavigateAsync(string! to, (string! Name, string? Value
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
 NetWasm.UI.Slot.Slot(string! text) -> void
 NetWasm.UI.Slot.Text.get -> string?
+NetWasm.UI.SlotTextAttribute
+NetWasm.UI.SlotTextAttribute.SlotTextAttribute() -> void
 NetWasm.UI.Routing.NavigationKind.Reload = 2 -> NetWasm.UI.Routing.NavigationKind
 NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel

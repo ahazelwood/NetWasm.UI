@@ -315,6 +315,21 @@ new Card
 The slot is built where the child places it, so it lives in the child's scope (and is disposed
 with it) but still reads the parent's signals.
 
+A component that needs the text of plain-text content, as a select shows the chosen option's
+text, marks the slot `[SlotText]` and reads `Slot.Text`. A template then passes content that is
+only text (`<Option>France</Option>`) as `new Slot("France")`, and `Text` is `"France"` while
+building and on the server; for other content it is null. Slots without the attribute keep the
+usual form.
+
+```csharp
+public sealed class Option : Component
+{
+    [SlotText] public Slot? ChildContent { get; set; }
+
+    protected override Node Build() => Span(ChildContent?.Text ?? "(rich content)");
+}
+```
+
 A `Slot<T>` takes an argument, for per-item templates such as table cells. Place it with
 `slot.With(arg)`; in a template, `@render(slot, arg)`:
 

@@ -202,9 +202,10 @@ labelled by the trigger. The trigger has `aria-haspopup="menu"`, `aria-expanded`
   and last. Disabled items are skipped. Moving the pointer over an item focuses it.
 - **Typeahead.** Typing moves to the next item whose text starts with the typed characters. The
   text is the item's content when that is only text, else its rendered text, read with
-  `element.GetText()` when a key is typed: without `aria-hidden` parts such as a
-  `MenuItemIndicator` or an icon, so it follows text that changes. Set `TextValue` when that text
-  does not start with what a person would type; an item with no text is skipped.
+  `element.GetText()` at the first key typed after the menu opens: without `aria-hidden` parts
+  such as a `MenuItemIndicator` or an icon, so it follows text that changes between openings.
+  Set `TextValue` when that text does not start with what a person would type; an item with no
+  text is skipped.
 - **Selecting.** Enter, Space or a click calls `OnSelect`, toggles a checkbox item or selects a
   radio item, and closes the menu. Set `e.KeepOpen = true` in `OnSelect` to leave it open.
 - **Closing.** Escape, Tab and a click outside close the menu, and focus returns to the trigger.

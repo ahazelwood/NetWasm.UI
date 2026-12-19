@@ -257,6 +257,29 @@ public class MenuTextTests
     }
 
     [Fact]
+    public void A_key_that_matches_nothing_reads_each_rendered_text_once_per_opening()
+    {
+        var (r, content) = Open();
+        using var _ = r;
+
+        // "Open…", "Rename", the empty item and "Word wrap" are read from the DOM; "New" and "Print" are not.
+        var before = r.Dom.Reads;
+        r.KeyDown(content, "z");
+        Assert.Equal(4, r.Dom.Reads - before);
+
+        // The same opening: the texts are kept, so another miss reads nothing.
+        before = r.Dom.Reads;
+        r.KeyDown(content, "q");
+        Assert.Equal(0, r.Dom.Reads - before);
+
+        // The next opening reads them again.
+        Reopen(r);
+        before = r.Dom.Reads;
+        r.KeyDown(content, "z");
+        Assert.Equal(4, r.Dom.Reads - before);
+    }
+
+    [Fact]
     public void An_item_without_text_is_skipped_and_TextValue_overrides_the_content()
     {
         var (r, content) = Open();
@@ -392,6 +415,38 @@ public class SelectTextTests
         r.KeyDown(list, "n");
 
         Assert.Equal("Norway", r.Focused?.Text);
+    }
+
+    [Fact]
+    public void A_key_that_matches_nothing_in_the_open_list_reads_each_rendered_text_once_per_opening()
+    {
+        var renamed = new Signal<string>("Sweden");
+        var open = new Signal<bool>(false);
+        using var r = TestRenderer.Render(Opened(NewSelect(new(null), renamed), open));
+        r.Click(Trigger(r));
+        var list = r.Find("[role=listbox]");
+
+        // Denmark and the renamed option are read from the DOM; the others have their text.
+        var before = r.Dom.Reads;
+        r.KeyDown(list, "z");
+        Assert.Equal(2, r.Dom.Reads - before);
+
+        before = r.Dom.Reads;
+        r.KeyDown(list, "q");
+        Assert.Equal(0, r.Dom.Reads - before);
+
+        // Closed by the caller and opened again: the text that changed meanwhile is read afresh.
+        open.Value = false;
+        renamed.Value = "Norway";
+        r.Click(Trigger(r));
+        r.KeyDown(r.Find("[role=listbox]"), "n");
+        Assert.Equal("Norway", r.Focused?.Text);
+    }
+
+    private static Select Opened(Select select, Signal<bool> open)
+    {
+        select.Open = open;
+        return select;
     }
 
     [Fact]
