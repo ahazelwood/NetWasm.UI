@@ -82,6 +82,24 @@ public sealed class Route
     /// <summary>The route this one is declared under with <c>children</c>, or null.</summary>
     internal Route? Parent { get; set; }
 
+    /// <summary>Set by <see cref="ReloadOnSameLink"/>.</summary>
+    internal bool ReloadsOnSameLink { get; private set; }
+
+    /// <summary>
+    /// Makes a navigation (or a link click) to the path already shown rebuild this route's page, as
+    /// <see cref="Router.Reload"/> does, while it is the deepest page shown in its branch. Without it such a
+    /// navigation does nothing. Call it where the table is declared: <c>Route("/feed", Feed).ReloadOnSameLink()</c>.
+    /// </summary>
+    /// <returns>This route.</returns>
+    public Route ReloadOnSameLink()
+    {
+        ReloadsOnSameLink = true;
+
+        // Registered here rather than in a constructor, so only apps that call this keep the reload code.
+        Router.SameLinkNavigated ??= Router.ReloadIfSameLink;
+        return this;
+    }
+
     /// <summary>Links <paramref name="routes"/> to this route as their parent, unless they already have one.</summary>
     internal void Adopt(IReadOnlyList<Route> routes)
     {
