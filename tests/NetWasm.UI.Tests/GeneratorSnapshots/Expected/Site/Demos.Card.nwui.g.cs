@@ -16,15 +16,15 @@ public partial class Card : global::NetWasm.UI.Component
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"card-actions\"></div>");
 
     public global::NetWasm.UI.Prop<
-#line 12 "/_/site/Demos/Card.nwui"
+#line 12 "/_/site/Site.App/Demos/Card.nwui"
       string
 #line hidden
     >
-#line 12 "/_/site/Demos/Card.nwui"
+#line 12 "/_/site/Site.App/Demos/Card.nwui"
              Title
 #line hidden
     { get; set; } =
-#line 12 "/_/site/Demos/Card.nwui"
+#line 12 "/_/site/Site.App/Demos/Card.nwui"
                      ""
 #line hidden
 ;
@@ -36,25 +36,25 @@ public partial class Card : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(2, () => 
-#line 4 "/_/site/Demos/Card.nwui"
+#line 4 "/_/site/Site.App/Demos/Card.nwui"
              Title
 #line hidden
 ).With(1, global::NetWasm.UI.Html.When(() => 
-#line 5 "/_/site/Demos/Card.nwui"
+#line 5 "/_/site/Site.App/Demos/Card.nwui"
              Actions is not null
 #line hidden
 , () => __nwT1.Clone().With(0, (
-#line 6 "/_/site/Demos/Card.nwui"
+#line 6 "/_/site/Site.App/Demos/Card.nwui"
                                               Actions
 #line hidden
 )).Root)).With(0, (
-#line 9 "/_/site/Demos/Card.nwui"
+#line 9 "/_/site/Site.App/Demos/Card.nwui"
             ChildContent
 #line hidden
 )).Root;
     }
 
-#line 14 "/_/site/Demos/Card.nwui"
+#line 14 "/_/site/Site.App/Demos/Card.nwui"
        
     public Slot? Actions { get; set; }
     public Slot? ChildContent { get; set; }

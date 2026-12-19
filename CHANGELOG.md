@@ -21,6 +21,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
 
+### Changed
+
+- The project website moved to [netui.dev](https://netui.dev). It is generated to static HTML with
+  `ServerRenderer` at build time and hosted on Azure Static Web Apps: every guide in `docs/` is a
+  page with a sidebar and table of contents, the home page and live examples are hydrated islands,
+  and Ctrl K searches all guides. It also serves `sitemap.xml`, `llms.txt` and `llms-full.txt`.
+  The old GitHub Pages address redirects there. See site/README.md.
+
 ### Fixed
 
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`

@@ -43,7 +43,7 @@ The sample is [`samples/Workers`](../samples/Workers), with its worker in
 [`samples/Tsp`](../samples/Tsp) is a larger example: a route optimizer (traveling salesman, up to
 10,000 points) where a pool of workers streams shorter tours as an `IAsyncEnumerable` and the page
 stays responsive. It runs on GitHub Pages:
-[matengo.github.io/NetWasm.UI/tsp/](https://matengo.github.io/NetWasm.UI/tsp/).
+[netui.dev/tsp/](https://netui.dev/tsp/).
 
 ## Projects
 

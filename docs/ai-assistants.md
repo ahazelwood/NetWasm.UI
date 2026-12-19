@@ -41,7 +41,7 @@ project. The skill follows the framework, so copy it again when you upgrade the 
 
 ## Context7
 
-[Context7](https://context7.com) indexes this repository (`docs`, `samples`, `site/Demos` and the
+[Context7](https://context7.com) indexes this repository (`docs`, `samples`, `site/Site.App/Demos` and the
 skill, `.nwui` files included) and serves it to agents over MCP. The agent searches for what the
 task needs instead of loading everything, and gets the current version of the docs.
 
@@ -58,9 +58,9 @@ that Context7 returns with every answer.
 
 The website publishes two files in the [llms.txt](https://llmstxt.org) format:
 
-- [llms.txt](https://matengo.github.io/NetWasm.UI/llms.txt): a short summary, the rules, and a link
+- [llms.txt](https://netui.dev/llms.txt): a short summary, the rules, and a link
   to each guide as raw Markdown. An agent with web access reads it and fetches the guides it needs.
-- [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt): the README and every guide in
+- [llms-full.txt](https://netui.dev/llms-full.txt): the README and every guide in
   one file (about 230 KB). Attach it to a chat, or give its URL to a tool that fetches documents.
 
 Both are rebuilt from `main` whenever the docs change.

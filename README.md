@@ -5,7 +5,7 @@ WebAssembly with [NetWasm](https://www.netwasm.com). Inspired by Solid and Svelt
 Blazor: components build their DOM once, fine-grained signals patch exactly the nodes that
 changed, and every state change crosses the Wasm→JS boundary **at most once**.
 
-**Website and live examples: [matengo.github.io/NetWasm.UI](https://matengo.github.io/NetWasm.UI/)**,
+**Website and live examples: [netui.dev](https://netui.dev/)**,
 itself a NetWasm.UI app ([source](site/)).
 
 > **Status: 0.23, an early but usable release.** The packages are on NuGet and the framework is
@@ -221,7 +221,7 @@ dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped
 dotnet run --project tools/DevServer -- samples/Primitives # every primitive, generic item select, table and model binding
 dotnet run --project tools/DevServer -- samples/Workers   # C# services in Web Workers: one worker and a pool
 dotnet run --project tools/DevServer -- samples/Tsp       # route optimizer in a pool of Web Workers
-dotnet run --project tools/DevServer -- site              # the project website
+pwsh site/build.ps1 -Serve                                # the project website, netui.dev
 dotnet run --project samples/Hosted/Hosted.Server         # hosted in ASP.NET Core with an API
 dotnet run --project samples/Ssr/Ssr.AspNetCore          # server rendering and hydration in ASP.NET Core
 ```
@@ -290,8 +290,8 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 - **Agent skill:** copy [`skills/netwasm-ui`](skills/netwasm-ui/SKILL.md) to your project's
   `.github/skills/` (GitHub Copilot) or `.claude/skills/` (Claude Code).
 - **Context7:** assistants with the Context7 MCP server can look up the current docs and samples.
-- **`llms.txt`:** [llms.txt](https://matengo.github.io/NetWasm.UI/llms.txt) indexes the guides, and
-  [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt) is all of them in one file.
+- **`llms.txt`:** [llms.txt](https://netui.dev/llms.txt) indexes the guides, and
+  [llms-full.txt](https://netui.dev/llms-full.txt) is all of them in one file.
 
 [AI coding assistants](docs/ai-assistants.md) shows how to set each one up.
 

@@ -1,0 +1,108 @@
+name: Site
+
+# Builds netui.dev and deploys it to Azure Static Web Apps. site/Site.Generator renders every page to static
+# HTML with NetWasm.UI's ServerRenderer; the live demos and search are islands from site/Site.Client.
+# Pull requests get a preview environment, closed when the pull request closes.
+# One-time setup: see site/README.md (the AZURE_STATIC_WEB_APPS_API_TOKEN secret and the custom domain).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - src/**
+      - docs/**
+      - samples/Tsp/**
+      - CHANGELOG.md
+      - README.md
+      - llms.txt
+      - global.json
+      - Directory.Build.props
+      - .github/workflows/site.yml
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches: [main]
+    paths:
+      - site/**
+      - docs/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: site-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The sitemap's <lastmod> and the guides' dateModified come from git history.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish the islands (Oz)
+        run: dotnet publish site/Site.Client -c Release -p:NetWasmOptimization=Oz
+
+      - name: Publish the route optimizer sample (Oz)
+        run: dotnet publish samples/Tsp -c Release -p:NetWasmOptimization=Oz
+
+      - name: Generate the site
+        # Fails on a broken link or anchor, a page without a title or description, or a hydration island
+        # that does not render.
+        run: >
+          dotnet run --project site/Site.Generator -c Release --
+          --out site/dist
+          --tsp samples/Tsp/bin/Release/net10.0-netwasm/publish
+
+      - name: Check the output
+        run: |
+          test -f site/dist/index.html
+          test -f site/dist/404.html
+          test -f site/dist/docs/getting-started/index.html
+          test -f site/dist/tsp/browser/workers/Tsp.Solver/Tsp.Solver.worker-client.mjs
+          grep -q '^# Reactivity' site/dist/llms-full.txt
+          grep -q 'data-nwui-hydrate' site/dist/index.html
+          # Guides are plain HTML: no island, so no Wasm until the reader opens search.
+          ! grep -q 'data-nwui-hydrate\|/assets/app\.' site/dist/docs/routing/index.html
+          du -sh site/dist
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: site/dist
+          output_location: ""
+          skip_app_build: true
+          skip_api_build: true
+
+  close-preview:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: close
+          app_location: site/dist

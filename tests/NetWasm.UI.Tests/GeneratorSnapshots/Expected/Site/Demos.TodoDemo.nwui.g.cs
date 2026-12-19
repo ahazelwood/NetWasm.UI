@@ -22,53 +22,53 @@ public partial class TodoDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.On("submit", 
-#line 3 "/_/site/Demos/TodoDemo.nwui"
+#line 3 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                  Add
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)1)).With(2, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 4 "/_/site/Demos/TodoDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                                                             draft
 #line hidden
 ))).With(3, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 5 "/_/site/Demos/TodoDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                                                   draft.Value.Trim().Length == 0
 #line hidden
 )).With(4, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 8 "/_/site/Demos/TodoDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/TodoDemo.nwui"
                               items
 #line hidden
 , item => 
-#line 9 "/_/site/Demos/TodoDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/TodoDemo.nwui"
                       item.Id
 #line hidden
 , __nwT1, 2, (__nwRow, item) => __nwRow.Instance.With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 10 "/_/site/Demos/TodoDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                      item.Done
 #line hidden
 ))), (__nwRow, item) => { __nwRow.Attr(0, 0, "class", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 9 "/_/site/Demos/TodoDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                         item.Done.Value ? "todo done" : "todo"
 #line hidden
 )); __nwRow.Text(1, 2, 
-#line 10 "/_/site/Demos/TodoDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                                     item.Title
 #line hidden
 );  }, (__nwRow, item, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 11 "/_/site/Demos/TodoDemo.nwui"
+#line 11 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                                                 () => Remove(item)
 #line hidden
 , __nwEvent); break;  } })).Text(5, () => 
-#line 15 "/_/site/Demos/TodoDemo.nwui"
+#line 15 "/_/site/Site.App/Demos/TodoDemo.nwui"
                       remaining
 #line hidden
 ).Text(6, () => 
-#line 15 "/_/site/Demos/TodoDemo.nwui"
+#line 15 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                     items.Value.Count
 #line hidden
 ).Root;
     }
 
-#line 18 "/_/site/Demos/TodoDemo.nwui"
+#line 18 "/_/site/Site.App/Demos/TodoDemo.nwui"
        
     public sealed class Todo(int id, string title)
     {

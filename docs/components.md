@@ -562,7 +562,7 @@ the component or effect run that started it; see [Timers](reactivity.md#timers).
 (`Panel.nwui`), one with `@prop` and two-way binding (`Stepper.nwui`) and a C# component with
 `Prop<T>` (`ProgressBar.cs`).
 
-The [attribute splatting example](https://matengo.github.io/NetWasm.UI/examples/splatting)
-(`site/Demos/SplatDemo.nwui`) has a button component that takes `class`, `type`, `disabled`,
+The [attribute splatting example](https://netui.dev/examples/splatting/)
+(`site/Site.App/Demos/SplatDemo.nwui`) has a button component that takes `class`, `type`, `disabled`,
 `aria-*` and `@onclick` from its tag, an icon button that forwards them with `@attributes`, and a
 text field that takes `placeholder` and `@onkeydown`.

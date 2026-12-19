@@ -324,8 +324,9 @@ has no SPA fallback, only a custom `404.html`. So, after publishing:
    `/<repo>/` and the `<base href>` in every page.
 3. Add an empty `.nojekyll` and upload the folder without `*.dll` and `*.pdb`.
 
-[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) does this for the project
-website in [`site/`](../site/).
+[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) did this for the project
+website before it moved to [netui.dev](https://netui.dev/), a statically generated site on Azure
+Static Web Apps (see [`site/README.md`](../site/README.md)).
 
 ## Caching
 

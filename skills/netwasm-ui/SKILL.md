@@ -10,7 +10,7 @@ Svelte, not Blazor. A component builds its DOM **once**, and fine-grained signal
 nodes that changed. There is no virtual DOM and no re-render. Apps are compiled ahead-of-time to
 WebAssembly by the NetWasm SDK (`net10.0-netwasm`).
 
-Full documentation: https://matengo.github.io/NetWasm.UI/llms-full.txt (one file), or the
+Full documentation: https://netui.dev/llms-full.txt (one file), or the
 guides in https://github.com/matengo/NetWasm.UI/tree/main/docs. Read the relevant guide before
 using an API this skill does not show.
 

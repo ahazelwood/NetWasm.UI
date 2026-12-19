@@ -61,10 +61,13 @@ npm test
 A pull request that only changes Markdown files in `docs/` or `designs/`, or the changelog and other
 guides at the root, skips `e2e` and the package jobs.
 
-`.github/workflows/pages.yml` publishes the website in `site/` to GitHub Pages on every push to
-`main` that touches `site/`, `src/`, `docs/`, `README.md` or `llms.txt`. It also publishes
-`llms.txt` and builds `llms-full.txt` from `README.md` and the guides in the order of
-`docs/README.md`. It needs Settings → Pages → Source = "GitHub Actions".
+`.github/workflows/site.yml` builds the website, [netui.dev](https://netui.dev/), and deploys it
+to Azure Static Web Apps on every push to `main` that touches `site/`, `src/`, `docs/`,
+`README.md` or `llms.txt`; pull requests that touch `site/` or `docs/` get a preview. It
+publishes `llms.txt` and builds `llms-full.txt` from `README.md` and the guides in the order of
+`docs/README.md`. It needs the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret, see
+[`site/README.md`](site/README.md). `.github/workflows/pages.yml` keeps the old GitHub Pages
+address redirecting to netui.dev.
 
 ### Performance guards
 
@@ -197,10 +200,14 @@ the head on the same machine and put the `compare` output in the pull request, s
 
 ### The website
 
-`site/` is the project website, a NetWasm.UI app. Run it with
-`dotnet run --project tools/DevServer -- site`. Each live example is a `.nwui` file in
-`site/Demos`, published next to the app as `source/<name>.nwui.txt` so the page can show its
-own source. The benchmark table in `site/Pages/BenchmarksPage.nwui` is copied from
+`site/` is the project website, [netui.dev](https://netui.dev/): the guides in `docs/`, the
+changelog, live examples and benchmarks, generated to static HTML with NetWasm.UI's
+`ServerRenderer`. Build and serve it with `pwsh site/build.ps1 -Serve`; see
+[`site/README.md`](site/README.md). Each guide is the Markdown file in `docs/`, listed in the
+order and groups of `site/Site.Generator/SiteMap.cs`; a new guide must be added to both
+`docs/README.md` and `SiteMap.cs`, or the build fails. Each live example is a `.nwui` file in
+`site/Site.App/Demos`, published as `source/<name>.nwui.txt` so the page can show its own
+source. The benchmark table in `site/Site.App/Pages/BenchmarksPage.nwui` is copied from
 `docs/benchmarks.md`; update both together.
 
 ### Docs for AI assistants

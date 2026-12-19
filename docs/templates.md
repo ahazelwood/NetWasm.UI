@@ -214,8 +214,8 @@ on it are collected into the component's `Attributes`, and the component decides
 they land on with `@attributes`. This is how a `Button` component can accept `class`,
 `aria-label`, `disabled` or `@onclick` without declaring a property for each.
 
-Try it in the [live example](https://matengo.github.io/NetWasm.UI/examples/splatting); its
-source is in `site/Demos` (`SplatDemo.nwui`, `AppButton.nwui`, `IconButton.nwui`,
+Try it in the [live example](https://netui.dev/examples/splatting/); its
+source is in `site/Site.App/Demos` (`SplatDemo.nwui`, `AppButton.nwui`, `IconButton.nwui`,
 `TextField.nwui`).
 
 ### Which names go where

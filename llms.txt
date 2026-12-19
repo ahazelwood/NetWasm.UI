@@ -8,7 +8,7 @@ Key facts for code generation:
 - `Build()` and template markup run once. Only reads inside lambdas (`Text(() => …)`, `When`, `Each`, `@expr`) update.
 - There is no reflection: use source-generated `System.Text.Json`, and libraries that do not rely on reflection.
 - `.nwui` control flow is only `@if`, `@switch` and `@foreach`; each template, branch and loop body has exactly one root node.
-- The complete documentation in one file: [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt). An agent skill: [skills/netwasm-ui/SKILL.md](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/skills/netwasm-ui/SKILL.md).
+- The complete documentation in one file: [llms-full.txt](https://netui.dev/llms-full.txt). An agent skill: [skills/netwasm-ui/SKILL.md](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/skills/netwasm-ui/SKILL.md).
 
 ## Docs
 

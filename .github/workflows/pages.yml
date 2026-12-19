@@ -1,20 +1,14 @@
-name: Site
+name: Pages redirect
 
-# Publishes site/ (the NetWasm.UI showcase, built with NetWasm.UI) to GitHub Pages, and samples/Tsp (a route
-# optimizer in Web Workers) under /tsp/.
-# One-time setup: Settings → Pages → Source = "GitHub Actions".
+# The site moved from matengo.github.io/NetWasm.UI to https://netui.dev (see site.yml). This keeps old links
+# working: every path on GitHub Pages answers with a page that redirects to the same place on netui.dev.
+# Old paths map like this: /examples.html → /examples/, /benchmarks.html → /benchmarks/, /tsp/ and
+# /llms*.txt unchanged, and the old client-side routes (/examples/counter) gain a trailing slash.
 
 on:
   push:
     branches: [main]
     paths:
-      - site/**
-      - src/**
-      - docs/**
-      - README.md
-      - llms.txt
-      - global.json
-      - Directory.Build.props
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -30,65 +24,31 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DOTNET_NOLOGO: true
-      DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Publish (Oz)
-        # The prerendered links need the path Pages serves the site under.
-        run: dotnet publish site -c Release -p:NetWasmOptimization=Oz -p:NetWasmUIPrerenderBasePath=/${{ github.event.repository.name }}/
-
-      - name: Publish the route optimizer sample (Oz)
-        run: dotnet publish samples/Tsp -c Release -p:NetWasmOptimization=Oz
-
-      - name: Prepare for Pages (base path)
-        env:
-          BASE: /${{ github.event.repository.name }}/
+      - name: Write the redirect pages
         run: |
           mkdir _site
-          rsync -a --exclude '*.dll' --exclude '*.pdb' site/bin/Release/net10.0-netwasm/publish/ _site/
-          # index.html, examples.html and benchmarks.html are prerendered; 404.html is the bare page that Pages
-          # answers unknown paths (deep links) with, and the router then renders them.
-          for page in index examples benchmarks 404; do
-            sed -i "s|<base href=\"/\" />|<base href=\"$BASE\" />|" "_site/$page.html"
-            grep -q "<base href=\"$BASE\" />" "_site/$page.html"
-            grep -q 'data-nwui-prerender' "_site/$page.html" || [ "$page" = 404 ]
-          done
-          # samples/Tsp is its own app; its index.html uses relative URLs, so only the base path changes.
-          rsync -a --exclude '*.dll' --exclude '*.pdb' samples/Tsp/bin/Release/net10.0-netwasm/publish/ _site/tsp/
-          sed -i "s|<base href=\"/\" />|<base href=\"${BASE}tsp/\" />|" _site/tsp/index.html
-          grep -q "<base href=\"${BASE}tsp/\" />" _site/tsp/index.html
-          test -f _site/tsp/browser/workers/Tsp.Solver/Tsp.Solver.worker-client.mjs
+          cat > _site/index.html <<'EOF'
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <title>NetWasm.UI has moved to netui.dev</title>
+          <meta name="robots" content="noindex">
+          <link rel="canonical" href="https://netui.dev/">
+          <meta http-equiv="refresh" content="0; url=https://netui.dev/">
+          <script>
+            var p = location.pathname.replace(/^\/NetWasm\.UI/i, "") || "/";
+            p = p.replace(/^\/(index|404)\.html$/, "/").replace(/^\/(examples|benchmarks)\.html$/, "/$1/");
+            if (!/\.[a-z0-9]+$/i.test(p) && !p.endsWith("/")) p += "/";
+            location.replace("https://netui.dev" + p + location.search + location.hash);
+          </script>
+          </head>
+          <body><p>NetWasm.UI has moved to <a href="https://netui.dev/">netui.dev</a>.</p></body>
+          </html>
+          EOF
+          cp _site/index.html _site/404.html
           touch _site/.nojekyll
-          ls -lR _site
-
-      - name: Add llms.txt and llms-full.txt (docs for AI coding agents)
-        # llms-full.txt is the README and every guide, in the order of docs/README.md, in one file.
-        run: |
-          cp llms.txt _site/llms.txt
-          {
-            sed '/^## Docs/,$d' llms.txt
-            for f in README.md $(grep -o '](\([a-z0-9-]*\)\.md)' docs/README.md | sed 's|](\(.*\))|docs/\1|'); do
-              test -f "$f"
-              printf '\n---\n\n<!-- Source: https://github.com/%s/blob/main/%s -->\n\n' "$GITHUB_REPOSITORY" "$f"
-              cat "$f"
-            done
-          } > _site/llms-full.txt
-          grep -q '^# Reactivity' _site/llms-full.txt
-          ls -l _site/llms.txt _site/llms-full.txt
 
       - uses: actions/upload-pages-artifact@v3
         with:
