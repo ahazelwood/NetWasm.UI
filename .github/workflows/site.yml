@@ -82,6 +82,7 @@ jobs:
           test -f site/dist/tsp/browser/workers/Tsp.Solver/Tsp.Solver.worker-client.mjs
           grep -q '^# Reactivity' site/dist/llms-full.txt
           grep -q 'data-nwui-hydrate' site/dist/index.html
+          grep -q '<figure class="diagram"><img src="/assets/diagram\.' site/dist/docs/architecture/index.html
           # Guides are plain HTML: no island, so no Wasm until the reader opens search.
           ! grep -q 'data-nwui-hydrate\|/assets/app\.' site/dist/docs/routing/index.html
           du -sh site/dist

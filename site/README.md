@@ -28,6 +28,10 @@ search engines see everything.
   `sitemap.xml` with git dates, `robots.txt`, `llms.txt` and `llms-full.txt`.
 - **Caching**: assets have content hashes in their names (`/assets/site.<hash>.css`,
   `/_app/<hash>/`) and are cached for a year; HTML is revalidated.
+- **Diagrams**: ```` ```mermaid ```` blocks become static SVG images at build time (no client
+  JavaScript). The SVGs are cached in [`diagrams/`](diagrams) by a hash of their source; commit
+  them. Only a new or changed diagram needs Node.js (`npx @mermaid-js/mermaid-cli`); if that
+  fails the build prints a warning and shows the source as a code block.
 
 The build fails on a broken link or anchor, a guide missing from `SiteMap.cs`, or a page
 without a title or description.

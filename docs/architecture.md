@@ -18,7 +18,7 @@ fit that model. NetWasm.UI instead uses:
 The result: every state change crosses the Wasm→JS boundary **at most once**.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Wasm["C# (Wasm)"]
         S[Signal / Computed] --> E[Effect]
         E --> R[Renderer\nbinary op batch]

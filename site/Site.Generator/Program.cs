@@ -148,7 +148,8 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
 
     private async Task DocsAsync()
     {
-        var markdown = new DocMarkdown(map);
+        var diagrams = new Diagrams(root, outDir);
+        var markdown = new DocMarkdown(map, diagrams);
         var rendered = new Dictionary<string, RenderedPage>(StringComparer.Ordinal);
         var anchored = new List<string>();
 
@@ -197,6 +198,12 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
             {
                 search.Add(("/changelog/#" + section.Id, "Changelog", section.Heading, section.Text));
             }
+        }
+
+        diagrams.Prune();
+        foreach (var warning in diagrams.Warnings)
+        {
+            Console.WriteLine("warning: " + warning);
         }
 
         // Links to a heading on another page need that page rendered first.

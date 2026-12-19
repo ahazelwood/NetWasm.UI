@@ -350,6 +350,12 @@ kbd { font: 600 .72rem var(--mono); color: var(--muted); background: var(--surfa
 .prose .code, .prose .table-wrap { margin: 0 0 1.25rem; }
 .prose blockquote { margin: 0 0 1em; padding: .2rem 1rem; border-left: 3px solid var(--border); color: var(--muted); }
 .prose img { max-width: 100%; height: auto; border-radius: 10px; }
+.diagram { margin: 0 0 1.25rem; padding: 1.25rem; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; text-align: center; }
+.diagram img { display: block; margin: 0 auto; border-radius: 0; }
+.diagram details { margin-top: .75rem; text-align: left; }
+.diagram summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+.diagram summary:hover { color: var(--text); }
+.prose .diagram .code { margin: .6rem 0 0; }
 .prose hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }
 .prose .table td, .prose .table th { vertical-align: top; }
 .prose .table thead th { text-transform: none; letter-spacing: 0; font-size: .86rem; }

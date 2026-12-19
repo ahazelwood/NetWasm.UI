@@ -54,8 +54,13 @@ internal sealed class DocMarkdown
         .Build();
 
     private readonly SiteMap map;
+    private readonly Diagrams diagrams;
 
-    public DocMarkdown(SiteMap map) => this.map = map;
+    public DocMarkdown(SiteMap map, Diagrams diagrams)
+    {
+        this.map = map;
+        this.diagrams = diagrams;
+    }
 
     /// <summary>Renders <paramref name="repoPath"/> (<c>docs/routing.md</c>); broken links go to <paramref name="errors"/>.</summary>
     public RenderedPage Render(string repoPath, string markdown, List<string> errors)
@@ -87,7 +92,7 @@ internal sealed class DocMarkdown
         var writer = new StringWriter();
         var renderer = new HtmlRenderer(writer);
         pipeline.Setup(renderer);
-        renderer.ObjectRenderers.Replace<CodeBlockRenderer>(new HighlightedCodeRenderer());
+        renderer.ObjectRenderers.Replace<CodeBlockRenderer>(new HighlightedCodeRenderer(diagrams));
         renderer.ObjectRenderers.Replace<HeadingRenderer>(new AnchoredHeadingRenderer());
         renderer.Render(document);
         var html = writer.ToString()
@@ -320,7 +325,7 @@ internal sealed class DocMarkdown
     }
 
     /// <summary>A code block as the site's <c>CodeBlock</c> component renders it, highlighted at build time.</summary>
-    private sealed class HighlightedCodeRenderer : HtmlObjectRenderer<Markdig.Syntax.CodeBlock>
+    private sealed class HighlightedCodeRenderer(Diagrams diagrams) : HtmlObjectRenderer<Markdig.Syntax.CodeBlock>
     {
         protected override void Write(HtmlRenderer renderer, Markdig.Syntax.CodeBlock block)
         {
@@ -339,6 +344,12 @@ internal sealed class DocMarkdown
             }
 
             var caption = Caption(info);
+            var diagram = info == "mermaid" ? diagrams.Render(source.ToString()) : null;
+            if (diagram is not null)
+            {
+                renderer.Write("<figure class=\"diagram\">").Write(diagram).Write("<details><summary>Diagram source</summary>");
+            }
+
             renderer.Write("<div class=\"code\"><div class=\"code-bar\"><span class=\"code-caption\">");
             renderer.WriteEscape(caption);
             renderer.Write("</span><button class=\"copy\" type=\"button\" aria-label=\"Copy code\">Copy</button></div><pre><code");
@@ -350,6 +361,10 @@ internal sealed class DocMarkdown
             renderer.Write(">");
             renderer.Write(Highlighter.ToHtml(source.ToString().TrimEnd(), lang));
             renderer.WriteLine("</code></pre></div>");
+            if (diagram is not null)
+            {
+                renderer.WriteLine("</details></figure>");
+            }
         }
 
         private static string Caption(string info) => info switch
