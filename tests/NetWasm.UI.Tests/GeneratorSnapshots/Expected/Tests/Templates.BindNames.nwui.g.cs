@@ -51,7 +51,7 @@ new DialogTrigger {
 #line 7 "/_/tests/NetWasm.UI.Tests/Templates/BindNames.nwui"
                                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot("Edit") }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Edit" })) }, 
 #line (8,10)-(8,22) 5 "/_/tests/NetWasm.UI.Tests/Templates/BindNames.nwui"
 new DialogContent {
 #line hidden
@@ -59,7 +59,7 @@ new DialogContent {
 #line 8 "/_/tests/NetWasm.UI.Tests/Templates/BindNames.nwui"
                        ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot("Hi") } })) }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Hi" })) } })) }, 
 #line (10,6)-(10,16) 5 "/_/tests/NetWasm.UI.Tests/Templates/BindNames.nwui"
 new ModelEditor {
 #line hidden

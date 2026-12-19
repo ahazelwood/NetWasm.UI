@@ -75,7 +75,7 @@ new MultiComboboxLabel {
 #line 9 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot("Languages") }, 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Languages" })) }, 
 #line (10,14)-(10,31) 5 "/_/samples/Primitives/MultiComboboxDemo.nwui"
 new MultiComboboxChips {
 #line hidden
@@ -123,7 +123,7 @@ new MultiComboboxChipRemove {
 #line 14 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                                                                            ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot("×") } })) }.Render()), 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "×" })) } })) }.Render()), 
 #line (17,18)-(17,35) 5 "/_/samples/Primitives/MultiComboboxDemo.nwui"
 new MultiComboboxInput {
 #line hidden
@@ -195,7 +195,7 @@ new MultiComboboxEmpty {
 #line 23 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                                               ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot("No language matches") } })) } })) }).Text(3, () => 
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "No language matches" })) } })) } })) }).Text(3, () => 
 #line 29 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                       Langs.Value.Count == 0 ? "none" : string.Join(",", Langs.Value)
 #line hidden
