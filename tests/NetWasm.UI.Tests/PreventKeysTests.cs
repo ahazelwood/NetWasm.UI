@@ -1,5 +1,6 @@
 using NetWasm.UI.Dom;
 using NetWasm.UI.Primitives;
+using NetWasm.UI.Reactive;
 using NetWasm.UI.Server;
 using NetWasm.UI.Tests.Templates;
 using static NetWasm.UI.Html;
@@ -125,6 +126,25 @@ public class PreventKeysTests : RendererTest
         App.Mount(new Lambda(() => Div(On("keydown", () => { }, ListenerFlags.PreventDefaultKeys, keys))), "#app");
 
         Assert.Equal(keys, Dom.ListenerKeys.Values.Single());
+    }
+
+    [Fact]
+    public void Key_lists_go_with_their_listeners()
+    {
+        // FakeDomHost keeps the key lists of live listeners only, as dom.mjs drops them with their listeners.
+        var visible = new Signal<bool>(true);
+        App.Mount(new Lambda(() => Div(When(() => visible.Value, () => Div(
+            On("keydown", () => { }, ListenerFlags.PreventDefaultKeys, "Home"),
+            Div(On("keydown", () => { }, ListenerFlags.PreventDefaultKeys, "End")))))), "#app");
+        IDisposable? global = null;
+        Scheduler.Batch(() => global = OnDocument("keydown", _ => { }, ListenerFlags.PreventDefaultKeys, null, "Escape"));
+        Assert.Equal(["End", "Escape", "Home"], Dom.ListenerKeys.Values.Order());
+
+        visible.Value = false;
+        Assert.Equal(["Escape"], Dom.ListenerKeys.Values);
+
+        Scheduler.Batch(() => global!.Dispose());
+        Assert.Empty(Dom.ListenerKeys);
     }
 
     [Fact]

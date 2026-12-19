@@ -156,6 +156,19 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
     /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> template listeners by template id and slot.</summary>
     public Dictionary<(int Template, int Slot), string> TemplateListenerKeys { get; } = new();
 
+    // As dom.mjs: releasing a node drops its listeners, so their key lists go too and ListenerKeys holds only live
+    // listeners. Template key lists stay, as templates are never released.
+    private void ReleaseNode(int id)
+    {
+        if (Nodes.Remove(id, out var node))
+        {
+            foreach (var handlerId in node.Listeners.Keys)
+            {
+                ListenerKeys.Remove(handlerId);
+            }
+        }
+    }
+
     private void ReadKeys(byte[] ops, ref int pos, byte flags, int handlerId)
     {
         if ((flags & (byte)ListenerFlags.PreventDefaultKeys) != 0)
@@ -436,7 +449,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                 case Op.Release:
                 {
                     var id = ReadInt(ops, ref pos);
-                    Nodes.Remove(id);
+                    ReleaseNode(id);
                     Log.Add(("Release", $"{id}"));
                     break;
                 }
@@ -446,7 +459,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var count = ReadInt(ops, ref pos);
                     for (var id = first; id < first + count; id++)
                     {
-                        Nodes.Remove(id);
+                        ReleaseNode(id);
                     }
 
                     Log.Add(("ReleaseBlock", $"{first} {count}"));
@@ -468,6 +481,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var id = ReadInt(ops, ref pos);
                     var handlerId = ReadInt(ops, ref pos);
                     Nodes[id].Listeners.Remove(handlerId);
+                    ListenerKeys.Remove(handlerId);
                     Log.Add(("RemoveListener", $"{id} #{handlerId}"));
                     break;
                 }
@@ -526,6 +540,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var handlerId = ReadInt(ops, ref pos);
                     GlobalListeners.Remove(handlerId);
                     ResizeObservers.Remove(handlerId);
+                    ListenerKeys.Remove(handlerId);
                     Log.Add(("RemoveGlobalListener", $"#{handlerId}"));
                     break;
                 }

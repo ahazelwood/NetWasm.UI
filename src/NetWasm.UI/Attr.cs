@@ -1,4 +1,7 @@
 using System;
+#if !NETSTANDARD2_1
+using System.Runtime.CompilerServices;
+#endif
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -209,7 +212,12 @@ public sealed class Listener : IContent, IDisposable
         }
         else
         {
+#if NETSTANDARD2_1
             ((Action<DomEvent>)handler)(e);
+#else
+            // The constructors take only Action or Action<DomEvent>, so no checked cast is needed on the event path.
+            Unsafe.As<Action<DomEvent>>(handler)(e);
+#endif
         }
     }
 
