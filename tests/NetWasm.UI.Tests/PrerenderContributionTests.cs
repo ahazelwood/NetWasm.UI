@@ -89,7 +89,7 @@ public class PrerenderContributionTests
             Assert.Contains("<section><i>a</i><!-- c -->b<!----><p>x", page);
             // Raw text is kept whole or not at all; comments that could end early are gone; bad names are gone.
             Assert.DoesNotContain("</textarea><b>", page);
-            Assert.Contains("<textarea>&lt;/textarea&gt;&lt;b&gt;</textarea>", page);
+            Assert.DoesNotContain("<textarea", page);
             Assert.DoesNotContain("--><script", page);
             Assert.DoesNotContain("nwui:prerender", page);
             Assert.Contains("<style>a { color: red }</style>", page);
@@ -107,6 +107,216 @@ public class PrerenderContributionTests
         {
             Directory.Delete(dir, true);
         }
+    }
+
+    // A stand-in app whose start() runs `body` with these helpers: el/txt/anchor create nodes, add appends (before the
+    // anchor when the parent is one), mount puts a node in #app, flush sends the batch, and done(results) reports to
+    // the test through document.title, which the render result carries.
+    private const string Helpers = """
+        const w = [];
+        const u8 = n => w.push(n);
+        const i32 = n => { for (let i = 0; i < 4; i++) w.push((n >> (8 * i)) & 255); };
+        const str = s => { const b = new TextEncoder().encode(s); i32(b.length); w.push(...b); };
+        const el = (id, tag) => { u8(1); i32(id); str(tag); };
+        const txt = (id, s) => { u8(2); i32(id); str(s); };
+        const anchor = id => { u8(3); i32(id); };
+        const add = (parent, child) => { u8(9); i32(parent); i32(child); };
+        const mount = id => { u8(15); i32(id); str("#app"); };
+        const flush = () => globalThis.__nwuiPrerenderHost.applyBatch(new Uint8Array(w.splice(0)));
+        const done = results => { globalThis.document.title = JSON.stringify(results); };
+        const comment = data => ({ type: "comment", data });
+        const text = data => ({ type: "text", data });
+        const tag = (name, ...children) => ({ type: "element", tag: name, attrs: [], children });
+        """;
+
+    private static (string Page, JsonElement Results) Render(string body, bool hydrate = false)
+    {
+        var root = RepoRoot();
+        var dir = Directory.CreateTempSubdirectory("nwui-prerender-hook-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "app.mjs"), Helpers
+                + "\nexport async function open() { return { async start() { const hook = globalThis.nwuiPrerender;\n"
+                + body + "\n} }; }\n");
+            File.WriteAllText(Path.Combine(dir, "run.mjs"), """
+                import { spawnSync } from "node:child_process";
+                import { readFileSync } from "node:fs";
+                const [script, dir, ...extra] = process.argv.slice(2);
+                const result = dir + "/result.json";
+                const r = spawnSync(process.execPath, [script, "--render", "--dir", dir, "--module", "app.mjs", "--export", "start",
+                  "--path", "/", "--base", "", "--result", result, ...extra], { encoding: "utf8" });
+                if (r.status !== 0) { console.error(r.stderr, readFileSync(result, "utf8")); process.exit(1); }
+                console.log(readFileSync(result, "utf8"));
+                """);
+            var script = Path.Combine(root, "src", "NetWasm.UI.Browser", "build", "prerender.mjs");
+            string[] args = hydrate ? [Path.Combine(dir, "run.mjs"), script, dir, "--hydrate"] : [Path.Combine(dir, "run.mjs"), script, dir];
+            var result = JsonDocument.Parse(Run("node", args)).RootElement;
+            var title = result.GetProperty("title").GetString()!;
+            return (result.GetProperty("html").GetString()!, JsonDocument.Parse(title.Length == 0 ? "{}" : title).RootElement.Clone());
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    // The app's own raw text and escapable raw text elements, as insert targets: no node but text goes in, or the
+    // first </style> or </textarea> the browser reads would end them and turn the rest of the page into markup or text.
+    [Theory]
+    [InlineData("style", "</style><plaintext>")]
+    [InlineData("textarea", "</textarea><img src=x onerror=1>")]
+    [InlineData("title", "</title><img src=x onerror=1>")]
+    [InlineData("xmp", "</xmp><img src=x onerror=1>")]
+    [InlineData("noscript", "</noscript><img src=x onerror=1>")]
+    public void An_app_created_raw_text_target_takes_text_only(string target, string payload)
+    {
+        var (page, results) = Render($$"""
+            el(1, "{{target}}"); el(2, "p"); txt(3, "end"); add(2, 3); mount(1); mount(2); flush();
+            done({ inserted: hook.insert(1, [tag("b"), comment({{JsonSerializer.Serialize(payload)}})]) });
+            """);
+
+        Assert.True(results.GetProperty("inserted").GetBoolean());
+        Assert.Equal($"<{target}></{target}><p>end</p>", page);
+    }
+
+    [Theory]
+    [InlineData("textarea", "</textarea><img src=x onerror=1>")]
+    [InlineData("title", "</TITLE ><img src=x onerror=1>")]
+    [InlineData("style", "a{} </Style><plaintext>")]
+    public void Text_holding_the_end_tag_of_an_app_created_target_is_refused(string target, string payload)
+    {
+        var (page, results) = Render($$"""
+            el(1, "{{target}}"); mount(1); flush();
+            done({ inserted: hook.insert(1, [text({{JsonSerializer.Serialize(payload)}})]) });
+            """);
+
+        Assert.False(results.GetProperty("inserted").GetBoolean());
+        Assert.Equal($"<{target}></{target}>", page);
+    }
+
+    [Fact]
+    public void Text_pieces_that_add_up_to_an_end_tag_are_refused()
+    {
+        var (page, results) = Render("""
+            el(1, "div"); el(2, "style"); mount(1); mount(2); flush();
+            done({
+              created: hook.insert(1, [tag("style", text("a{}<"), text("/style><img src=x onerror=1>"))]),
+              target: hook.insert(2, [text("<"), text("/STYLE><img src=x onerror=1>")]),
+            });
+            """);
+
+        Assert.True(results.GetProperty("created").GetBoolean());
+        Assert.False(results.GetProperty("target").GetBoolean());
+        Assert.Equal("<div></div><style></style>", page);
+    }
+
+    [Fact]
+    public void Text_that_cannot_end_its_element_still_goes_in()
+    {
+        var (page, _) = Render("""
+            el(1, "textarea"); el(2, "style"); el(3, "title"); mount(1); mount(2); mount(3); flush();
+            hook.insert(1, [text("a < b </p>")]);
+            hook.insert(2, [text("a > b { color: red }")]);
+            hook.insert(3, [text("x"), text("y")]);
+            done({});
+            """);
+
+        Assert.Equal("<textarea>a &lt; b &lt;/p&gt;</textarea><style>a > b { color: red }</style><title>xy</title>", page);
+    }
+
+    // HTML parsing resumes inside svg and math at the integration points and after a tag that breaks out of foreign
+    // content, where <style> is raw text again: the text-only rule holds in every context.
+    [Theory]
+    [InlineData("svg", "foreignobject")]
+    [InlineData("svg", "desc")]
+    [InlineData("svg", "title")]
+    [InlineData("math", "annotation-xml")]
+    [InlineData("svg", "b")]
+    [InlineData("math", "p")]
+    public void Raw_text_inside_svg_and_math_takes_text_only(string foreign, string inner)
+    {
+        var (page, _) = Render($$"""
+            el(1, "div"); el(2, "p"); txt(3, "end"); add(2, 3); mount(1); mount(2); flush();
+            hook.insert(1, [tag("{{foreign}}", tag("{{inner}}", tag("style", comment("</style><plaintext>"), text("a{}")),
+              tag("textarea", tag("b"), comment("</textarea><img src=x onerror=1>"))))]);
+            done({});
+            """);
+
+        Assert.DoesNotContain("<plaintext", page);
+        Assert.DoesNotContain("<img", page);
+        Assert.DoesNotContain("<!--", page);
+        // An svg title, like an html one, takes text only, so its <style> and <textarea> go.
+        var content = inner == "title" ? "" : "<style>a{}</style><textarea></textarea>";
+        Assert.Equal($"<div><{foreign}><{inner}>{content}</{inner}></{foreign}></div><p>end</p>", page);
+    }
+
+    [Fact]
+    public void An_app_created_style_inside_foreign_object_takes_text_only()
+    {
+        var (page, results) = Render("""
+            el(1, "svg"); el(2, "foreignObject"); el(3, "style"); add(1, 2); add(2, 3); mount(1); flush();
+            done({
+              comment: hook.insert(3, [comment("</style><plaintext>")]),
+              endTag: hook.insert(3, [text("</style><plaintext>")]),
+            });
+            """);
+
+        Assert.True(results.GetProperty("comment").GetBoolean());
+        Assert.False(results.GetProperty("endTag").GetBoolean());
+        Assert.Equal("<svg><foreignobject><style></style></foreignobject></svg>", page);
+    }
+
+    [Theory]
+    [InlineData("style")]
+    [InlineData("textarea")]
+    public void Before_an_anchor_inside_a_raw_text_element_is_refused(string parent)
+    {
+        var (page, results) = Render($$"""
+            el(1, "{{parent}}"); anchor(2); add(1, 2); mount(1); flush();
+            done({ inserted: hook.insert(2, [comment("</{{parent}}><plaintext>"), text("x")], { before: true }) });
+            """);
+
+        Assert.False(results.GetProperty("inserted").GetBoolean());
+        Assert.Equal($"<{parent}><!----></{parent}>", page);
+    }
+
+    [Fact]
+    public void An_id_spelled_with_character_references_cannot_be_the_transfer_state()
+    {
+        var (page, _) = Render("""
+            el(1, "div"); mount(1); flush();
+            hook.insert(1, hook.parse('<script type="application/json"></script><p id="nwui&#45;state" class="a">x</p><p id="b&amp;c">y</p><p id="ok">z</p>'));
+            done({});
+            """);
+
+        Assert.Equal("<div><p class=\"a\">x</p><p>y</p><p id=\"ok\">z</p></div>", page);
+    }
+
+    // With --hydrate, hydrate.js adopts the page's nodes by position against the app's own tree, which has no
+    // contributed nodes: inserted ones would be removed as mismatches, and ones before an anchor would shift every
+    // following node of the app, so the page must hold exactly what the app rendered.
+    [Fact]
+    public void With_hydrate_nothing_is_inserted_and_the_app_nodes_are_where_hydration_looks_for_them()
+    {
+        const string Tree = """
+            el(1, "div"); el(2, "section"); anchor(3); add(2, 3); el(4, "p"); txt(5, "x"); add(4, 5); add(2, 4);
+            mount(1); mount(2); flush();
+            done({
+              inserted: hook.insert(1, hook.parse("<h1>Title</h1>")),
+              before: hook.insert(3, hook.parse("<i>a</i>b"), { before: true }),
+            });
+            """;
+
+        var (hydrated, results) = Render(Tree, hydrate: true);
+        Assert.False(results.GetProperty("inserted").GetBoolean());
+        Assert.False(results.GetProperty("before").GetBoolean());
+        Assert.Equal("<div></div><section><!----><p>x</p></section>", hydrated);
+
+        // Without --hydrate the same package's content goes in.
+        var (page, plain) = Render(Tree);
+        Assert.True(plain.GetProperty("inserted").GetBoolean());
+        Assert.True(plain.GetProperty("before").GetBoolean());
+        Assert.Equal("<div><h1>Title</h1></div><section><i>a</i>b<!----><p>x</p></section>", page);
     }
 
     private static string Run(string file, string[] args)

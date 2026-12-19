@@ -235,7 +235,7 @@ created, for example a rendered markdown body that is otherwise empty until the 
 | `version` | `1`. A package checks `globalThis.nwuiPrerender?.version >= 1` and does nothing otherwise. |
 | `options` | A frozen object of the `--option name=value` pairs, from `NetWasmUIPrerenderOption` items in the package's build targets. Values are strings; the core doesn't interpret them. |
 | `parse(html)` | The template parser, returning plain nodes: `{ type: "element", tag, attrs: [[name, value]], children }`, `{ type: "text", data }`, `{ type: "comment", data }`, with `source: true` (values as written in HTML). It is not a full HTML parser: close every tag. |
-| `insert(id, nodes, { before })` | Puts plain nodes into the node the app created with that id: as the children of an element that has none, or, with `before: true`, before it (a fragment's anchor). Returns `false` and writes nothing if the node is unknown or refused. Without `source`, text and attribute values are plain text and are escaped. |
+| `insert(id, nodes, { before })` | Puts plain nodes into the node the app created with that id: as the children of an element that has none, or, with `before: true`, before it (a fragment's anchor). Returns `false` and writes nothing if the node is unknown or refused, and always with `--hydrate` (below). Without `source`, text and attribute values are plain text and are escaped. |
 
 The core keeps the page well-formed, and nothing more. It is not a sanitizer: handlers and URLs pass,
 and content policy stays in the package.
@@ -245,9 +245,15 @@ and content policy stays in the package.
 - A tag or attribute name that isn't valid drops the element with its content, or the attribute.
 - A comment that could end early, or that looks like the prerender or hydration markers, is dropped,
   and so are `data-nwui-*` attributes and `id="nwui-state"`: hydration reads them, the last as the
-  transfer state.
-- Raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`) keep text only,
-  as written, and are dropped if the text contains their end tag; inside `svg` and `math` all text is escaped.
+  transfer state. With `source: true`, an `id` written with a character reference is dropped too.
+- Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`,
+  `textarea`, `title`) take text only, in any context (inside `svg` and `math` too, where HTML parsing resumes at
+  `foreignObject` and the other integration points), whether the package created them or the app did. If their text,
+  joined, contains their end tag, the element is dropped, or `insert` into it returns `false`. `before: true` inside
+  one of them returns `false`. Raw text is written as it is, except inside `svg` and `math`, where all text is escaped.
+- With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`: hydration matches the page's nodes to the app's
+  own tree by position, and that tree has no contributed nodes: they would be removed, and before an anchor they
+  would shift the app's own nodes out of place.
 
 Nothing changes for an app without such a package: no new output, and the option list is empty.
 

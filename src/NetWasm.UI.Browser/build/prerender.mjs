@@ -88,6 +88,7 @@ function main(a) {
         fileURLToPath(import.meta.url), "--render",
         "--dir", dir, "--module", a.module ?? "", "--export", a.export && a.export !== true ? a.export : "start",
         "--path", base + route.path, "--base", base, "--result", result,
+        ...(a.hydrate ? ["--hydrate"] : []),
         ...(a.option ?? []).flatMap(o => ["--option", o]),
       ], { encoding: "utf8", timeout: 60_000 });
 
@@ -207,7 +208,7 @@ async function render(a) {
 
   const dom = createPrerenderHost({ path: a.path, base: a.base ?? "" });
   globalThis.__nwuiPrerenderHost = dom.host;
-  globalThis.nwuiPrerender = contributions(dom.nodes, parseOptions(a.option ?? []));
+  globalThis.nwuiPrerender = contributions(dom.nodes, parseOptions(a.option ?? []), a.hydrate === true);
 
   const mod = await import(new URL(a.module, baseUrl).href);
   const app = await mod.open();
@@ -609,7 +610,8 @@ function parseHtml(html, root) {
 //   insert(id, nodes, { before })
 //                        puts plain nodes into the node the app created with that id: as an element's children
 //                        (it must be an element with none), or, with before: true, before it (a fragment's anchor).
-//                        Returns false, and writes nothing, if the node is unknown or the target is refused.
+//                        Returns false, and writes nothing, if the node is unknown or the target is refused, and
+//                        always with --hydrate (below).
 //
 // Plain nodes:
 //   { type: "element", tag, attrs: [[name, value], ...], children: [...], source? }
@@ -625,10 +627,18 @@ function parseHtml(html, root) {
 //   - names that aren't valid tag or attribute names drop the element (with its content) or the attribute;
 //   - a comment that could end early or that looks like the prerender or hydration markers is dropped, and so are
 //     data-nwui-* attributes and id="nwui-state": hydration reads them (the latter as the transfer state);
-//   - raw text elements (style, xmp, iframe, noembed, noframes, noscript) keep text only, written as it is, and
-//     drop any that contains their end tag; inside svg and math all text is escaped.
+//   - raw text and escapable raw text elements (style, xmp, iframe, noembed, noframes, noscript, textarea, title)
+//     take text only, in any context, whether the package created them or the app did (the insert target); text that
+//     contains their end tag, joined, is refused, and so is before: true inside one of them. Raw text is written as it
+//     is, except inside svg and math, where all text is escaped;
+//   - with --hydrate, insert refuses everything: hydration adopts the page's nodes by position against the app's own
+//     tree, which has no contributed nodes, so they would be removed and shift the app's nodes out of place.
 
-const SKIP_CHILDREN = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
+// Text only, in every context. Inside svg and math these are not raw text, but the HTML parser switches back to HTML
+// at foreignObject, desc, an svg title, annotation-xml and any tag that breaks out of foreign content, where they are
+// raw text again. Tracking those switches is a guess about the parser; text only is safe either way, and only the
+// escaping of the text depends on the guess (escaped text cannot end the element in any context).
+const TEXT_ONLY = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
 const VERBATIM = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript"]);
 const TAG_NAME = /^[a-zA-Z][\w:-]*$/;
 const ATTR_NAME = /^[^\s"'>/=\u0000-\u001f\u007f]+$/;
@@ -646,7 +656,7 @@ function parseOptions(list) {
   return Object.freeze(o);
 }
 
-function contributions(nodes, options) {
+function contributions(nodes, options, hydrate) {
   return Object.freeze({
     version: 1,
     options,
@@ -656,11 +666,17 @@ function contributions(nodes, options) {
       return scratch.children.map(toPlain);
     },
     insert(id, list, { before = false } = {}) {
+      // hydrate.js matches the page's nodes to the app's tree by position; nodes the app's tree doesn't have would be
+      // removed (with a mismatch warning) and, before an anchor, would shift the app's own nodes so they are replaced
+      // rather than adopted.
+      if (hydrate) return false;
       const target = nodes.get(id);
       if (!target || !Array.isArray(list)) return false;
       if (before) {
         const parent = target.parent;
-        if (!parent) return false;
+        // Inside a text-only element the joined-text check would have to include the neighbours' text; an anchor
+        // there is no place for content anyway.
+        if (!parent || TEXT_ONLY.has(parent.tag)) return false;
         // One pass over the siblings for the whole list: insertBefore per node would find the anchor again each time.
         const added = fromPlain(list, parent, inForeign(parent.parent));
         const kids = parent.children;
@@ -670,7 +686,9 @@ function contributions(nodes, options) {
         return true;
       }
       if (target.type !== 1 || target.children.length || VOID.has(target.tag)) return false;
-      for (const n of fromPlain(list, target, inForeign(target.parent))) append(target, n);
+      const added = fromPlain(list, target, inForeign(target.parent));
+      if (added === null) return false;
+      for (const n of added) append(target, n);
       return true;
     },
   });
@@ -694,21 +712,16 @@ function inForeign(n) {
 // Plain nodes -> the host's nodes, applying the page-integrity rules above. `parent` is where they will go, so
 // text knows its context. `foreignAbove`: whether an ancestor of `parent` is svg or math. It is carried down rather
 // than found by walking up from each node, which would cost the depth of the tree for every node.
+// Returns null when `parent` is text-only and the text is refused: the caller drops the element or refuses the insert.
 function fromPlain(list, parent, foreignAbove) {
   const foreign = foreignAbove || isForeign(parent);
+  const parentTag = parent?.type === 1 ? parent.tag : "";
+  if (TEXT_ONLY.has(parentTag)) return textOnly(list, parentTag, VERBATIM.has(parentTag) && !foreign);
   const out = [];
   for (const p of list) {
     if (!p || typeof p !== "object") continue;
     if (p.type === "text") {
-      const data = String(p.data ?? "");
-      const tag = parent?.type === 1 ? parent.tag : "";
-      if (VERBATIM.has(tag) && !foreignAbove) {
-        if (data.toLowerCase().includes("</" + tag) || MARKER.test(data)) continue;
-        out.push(text(data, true));
-      } else {
-        // Escaped here and marked raw: serialize() writes text in style as it is, whatever its namespace.
-        out.push(text(p.source ? data.replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeText(data), true));
-      }
+      out.push(escapedText(p));
     } else if (p.type === "comment") {
       const data = String(p.data ?? "");
       if (MARKER_COMMENT.test(data)) continue;
@@ -722,18 +735,37 @@ function fromPlain(list, parent, foreignAbove) {
       for (const a of Array.isArray(p.attrs) ? p.attrs : []) {
         const name = String(a?.[0] ?? "").toLowerCase();
         const value = String(a[1] ?? "");
-        if (!ATTR_NAME.test(name) || name.startsWith("data-nwui-") || (name === "id" && value === "nwui-state")) continue;
+        if (!ATTR_NAME.test(name) || name.startsWith("data-nwui-")) continue;
+        // A value as written may spell the id with character references (nwui&#45;state); one with none is compared
+        // as it is, one with any is refused rather than decoded.
+        if (name === "id" && (value === "nwui-state" || (p.source && value.includes("&")))) continue;
         el.attrs.set(name, { value, raw: !!p.source });
       }
-      let kids = VOID.has(lower) ? [] : Array.isArray(p.children) ? p.children : [];
-      if (SKIP_CHILDREN.has(lower) && !foreign) kids = kids.filter(k => k?.type === "text");
+      const kids = VOID.has(lower) ? [] : Array.isArray(p.children) ? p.children : [];
       const children = fromPlain(kids, el, foreign);
+      if (children === null) continue;
       if (lower === "plaintext") { out.push(...children); continue; }
       for (const c of children) append(el, c);
       out.push(el);
     }
   }
   return out;
+}
+
+// Escaped here and marked raw: serialize() writes text in style as it is, whatever its namespace.
+function escapedText(p) {
+  const data = String(p.data ?? "");
+  return text(p.source ? data.replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeText(data), true);
+}
+
+// The text children of a text-only element; other nodes are dropped. The end tag is looked for in the joined text, so
+// pieces cannot add up to one ("<" then "/style>"). ASCII case-insensitive, as the parser matches it; toLowerCase also
+// folds a few non-ASCII letters, which can only refuse more. null: refused.
+function textOnly(list, tag, verbatim) {
+  const parts = list.filter(p => p?.type === "text");
+  const joined = parts.map(p => String(p.data ?? "")).join("");
+  if (joined.toLowerCase().includes("</" + tag) || MARKER.test(joined)) return null;
+  return parts.map(p => verbatim ? text(String(p.data ?? ""), true) : escapedText(p));
 }
 
 function escapeText(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
