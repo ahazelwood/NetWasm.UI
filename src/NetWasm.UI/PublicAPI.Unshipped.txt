@@ -19,9 +19,17 @@ NetWasm.UI.Routing.Router.BeforeNavigate(System.Func<NetWasm.UI.Routing.Navigati
 NetWasm.UI.Routing.Router.BeforeUnload(System.Func<bool>! shouldWarn) -> System.IDisposable!
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, (string! Name, string? Value)[]! query, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
+NetWasm.UI.Routing.NavigationKind.Reload = 2 -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
 static NetWasm.UI.Html.Lazy(string! piece, System.Func<NetWasm.UI.Node!>! body) -> NetWasm.UI.Lazy!
 static NetWasm.UI.Html.LazyPage(string! piece, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! body) -> NetWasm.UI.LazyPage!
+static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.PreloadLazy(string! piece) -> System.Threading.Tasks.Task!
 static NetWasm.UI.Html.PreloadLazyOn(string! piece) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
 static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
+NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!

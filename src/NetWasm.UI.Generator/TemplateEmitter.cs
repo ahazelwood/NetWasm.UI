@@ -3067,6 +3067,36 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
+    /// <summary>A bool attribute: bare (true), <c>"true"</c>/<c>"false"</c>, or one C# expression.</summary>
+    private void EmitBoolValue(TAttribute a, string tag)
+    {
+        if (!a.HasValue || (a.Segments.Count == 1 && a.Segments[0].IsCode))
+        {
+            EmitPropValue(a);
+            return;
+        }
+
+        var text = new StringBuilder();
+        foreach (var seg in a.Segments)
+        {
+            if (seg.IsCode)
+            {
+                text = null;
+                break;
+            }
+
+            text.Append(seg.Text);
+        }
+
+        if (text?.ToString() is "true" or "false")
+        {
+            sb.Append(text.ToString());
+            return;
+        }
+
+        throw Structure($"<{tag}> '{a.Name}' must be true, false or a C# expression.", a.Start, a.Name.Length);
+    }
+
     /// <summary>
     /// Literal props are strings, or with <paramref name="typed"/> (a component property) the property's type when it
     /// has a literal form (<c>MaxFiles="2"</c>, <c>Placement="Bottom"</c>; see <see cref="LiteralType"/>);
@@ -3379,11 +3409,16 @@ internal sealed class TemplateEmitter
     {
         TAttribute? href = null;
         TAttribute? active = null;
+        TAttribute? reload = null;
         foreach (var a in el.Attributes)
         {
             if (a.Name == "href")
             {
                 href = a;
+            }
+            else if (a.Name == "reload")
+            {
+                reload = a;
             }
             else if (a.Name == "activeClass" && el.Tag == "NavLink")
             {
@@ -3417,6 +3452,13 @@ internal sealed class TemplateEmitter
             }
         }
 
+        if (reload is not null)
+        {
+            // <Link reload> or reload="@expr": rebuild the page when the link points at it (Router.Reload).
+            sb.Append(", ");
+            EmitBoolValue(reload, el.Tag);
+        }
+
         CheckElementAttributes(el, skip, notRendered: active);
         var rest = new TElement(el.Tag);
         foreach (var a in elementAttributes)
@@ -3433,7 +3475,7 @@ internal sealed class TemplateEmitter
 
         foreach (var a in el.Attributes)
         {
-            if (a != href && a != active && a != skip)
+            if (a != href && a != active && a != reload && a != skip)
             {
                 rest.Attributes.Add(a);
             }
