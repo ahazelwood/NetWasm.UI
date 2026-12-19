@@ -152,6 +152,10 @@ const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
 
 const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
+// A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
+// Lock, so "Ctrl+K" must match either, as a plain key matches with or without Shift.
+// e.key is undefined on events that are not keyboard events (a key list on a click listener matches nothing).
+const foldKey = (k) => k?.length === 1 ? k.toLowerCase() : k;
 // A PreventDefaultKeys listener's key list ("ArrowDown Alt+ArrowDown Space"), read after its flags, as a set of
 // modifier bits (Ctrl 1, Alt 2, Shift 4, Meta 8) followed by the key. Null for other listeners. .NET has checked the
 // list (Listener.CheckKeys, or the template compiler for :preventKeys).
@@ -165,7 +169,7 @@ function keyList(r, flags) {
     let m = 0;
     if (at > 0) for (const mod of k.slice(0, at).split("+")) m |= MODIFIER_BITS[mod];
     const key = k.slice(at + 1);
-    keys.add(m + (key === "Space" ? " " : key));
+    keys.add(m + (key === "Space" ? " " : foldKey(key)));
   }
   return keys;
 }
@@ -175,7 +179,8 @@ function keyList(r, flags) {
 function namesKey(keys, e) {
   if (e.isComposing || e.keyCode === 229) return false;
   const m = (e.ctrlKey ? 1 : 0) | (e.altKey ? 2 : 0) | (e.metaKey ? 8 : 0);
-  return keys.has(m + e.key) || (e.shiftKey && keys.has((m | 4) + e.key));
+  const key = foldKey(e.key);
+  return keys.has(m + key) || (e.shiftKey && keys.has((m | 4) + key));
 }
 
 // What a listener's flags do to the event before its handler runs.

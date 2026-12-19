@@ -82,7 +82,9 @@ public enum ListenerFlags : byte
     /// <remarks>
     /// A plain key such as <c>ArrowDown</c> matches when Ctrl, Alt and Meta are up, with or without Shift. A key with
     /// modifiers, such as <c>Alt+ArrowDown</c> or <c>Shift+Tab</c>, matches only with exactly those of Ctrl, Alt and
-    /// Meta, and with Shift when it names Shift. <c>Space</c> stands for the space bar (<c>" "</c>). A key held down
+    /// Meta, and with Shift when it names Shift. A single character matches in either case (<c>KeyboardEvent.key</c>
+    /// is <c>"k"</c> for Ctrl+K and <c>"K"</c> with Shift or Caps Lock), so <c>Ctrl+K</c> is Ctrl+K with or without
+    /// Shift. <c>Space</c> stands for the space bar (<c>" "</c>). A key held down
     /// is prevented on every repeat; a key pressed while an input method is composing text is never prevented.
     /// </remarks>
     PreventDefaultKeys = 64,

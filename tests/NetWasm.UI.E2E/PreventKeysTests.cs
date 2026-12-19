@@ -103,6 +103,37 @@ public sealed class PreventKeysTests : PageTest
     }
 
     [Fact]
+    public async Task A_letter_with_a_modifier_matches_with_or_without_shift()
+    {
+        // The sample's command menu shortcut: OnDocument with the key list "Ctrl+K Meta+K". KeyboardEvent.key is "k" for
+        // Ctrl+K and "K" with Shift (or Caps Lock), and the list matches both.
+        await OpenPrimitivesAsync();
+        var body = Page.Locator("body");
+
+        Assert.True(await PreventedAsync(body, new { key = "k", ctrlKey = true }));
+        Assert.True(await PreventedAsync(body, new { key = "K", ctrlKey = true, shiftKey = true }));
+        Assert.True(await PreventedAsync(body, new { key = "k", metaKey = true }));
+        Assert.True(await PreventedAsync(body, new { key = "K", metaKey = true, shiftKey = true }));
+        Assert.True(await PreventedAsync(body, new { key = "K", ctrlKey = true }));
+
+        // Typing k, other letters and other modifiers keep their default actions.
+        Assert.False(await PreventedAsync(body, new { key = "k" }));
+        Assert.False(await PreventedAsync(body, new { key = "K", shiftKey = true }));
+        Assert.False(await PreventedAsync(body, new { key = "j", ctrlKey = true }));
+        Assert.False(await PreventedAsync(body, new { key = "k", ctrlKey = true, altKey = true }));
+        Assert.False(await PreventedAsync(body, new { key = "k", ctrlKey = true, metaKey = true }));
+
+        // The handler still got the keys (the synthetic Ctrl+K opened the menu), and a real Ctrl+Shift+K opens it again.
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Command menu", Exact = true });
+        await Expect(dialog).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToBeHiddenAsync();
+        await body.ClickAsync(new() { Position = new() { X = 5, Y = 5 } });
+        await Page.Keyboard.PressAsync("Control+Shift+K");
+        await Expect(dialog).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task A_key_pressed_while_an_input_method_composes_is_never_prevented()
     {
         await OpenPrimitivesAsync();

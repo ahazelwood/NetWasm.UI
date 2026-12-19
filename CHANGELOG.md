@@ -13,7 +13,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   page while Tab, typing and shortcuts keep working:
   `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")`. The list
   holds `KeyboardEvent.key` values (`Space` for the space bar); a plain key matches with Ctrl, Alt
-  and Meta up, with or without Shift, and `Alt+ArrowDown` or `Shift+Tab` match those modifiers.
+  and Meta up, with or without Shift, and `Alt+ArrowDown` or `Shift+Tab` match those modifiers; a
+  single character matches in either case, so `Ctrl+K` is Ctrl+K with or without Shift.
   Repeats are prevented, and nothing is prevented while an input method composes text. New
   overloads: `Html.On`, the `Listener` constructors and `Template.Listen` take the list after the
   flags, and `OnDocument` and `OnWindow` after `within`. Existing calls compile unchanged and mean

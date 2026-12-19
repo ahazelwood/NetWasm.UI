@@ -131,7 +131,9 @@ OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, key
 The list holds `KeyboardEvent.key` values separated by spaces; `Space` is the space bar. A plain
 key matches with Ctrl, Alt and Meta up, with or without Shift. A key written with modifiers
 (`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or `Shift+Tab`) matches only with exactly
-those of Ctrl, Alt and Meta, and needs Shift when it names it. Every repeat of a held key is
+those of Ctrl, Alt and Meta, and needs Shift when it names it. A single character matches in
+either case, as `e.key` is `k` for Ctrl+K and `K` with Shift or Caps Lock: `Ctrl+K` and `Ctrl+k`
+mean the same, and `Shift+K` asks for Shift. Every repeat of a held key is
 prevented, and no key is prevented while an input method composes text. The handler still gets
 every key. `PreventDefaultKeys` without a list, a list without the flag, an empty list and
 `Passive` with it throw. The list is fixed when the listener is added, so list the keys the handler
