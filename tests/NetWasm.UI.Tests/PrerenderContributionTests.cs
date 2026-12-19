@@ -46,6 +46,10 @@ public class PrerenderContributionTests
                   { type: "element", tag: "a b", children: [] },
                   { type: "element", tag: "style", children: [{ type: "text", data: "a{} </style><b>" }] },
                   { type: "element", tag: "style", children: [{ type: "text", data: "a { color: red }" }] },
+                  { type: "element", tag: "xmp", children: [{ type: "text", data: "<!--nwui:hydrate-->" }] },
+                  null, "<b>pasted</b>",
+                  { type: "element", tag: "img", attrs: [["alt", "i"]], children: [{ type: "text", data: "lost" }] },
+                  { type: "element", tag: "plaintext", children: [{ type: "element", tag: "em", children: [{ type: "text", data: "kept" }] }] },
                   { type: "element", tag: "p", attrs: [["on click", "x"], ["title", "a\" b=\"c"]], children: [{ type: "text", data: "<&>" }] },
                   { type: "comment", data: "nw" },
                   { type: "comment", data: "/nwui:hydrate" },
@@ -93,6 +97,13 @@ public class PrerenderContributionTests
             Assert.DoesNotContain("--><script", page);
             Assert.DoesNotContain("nwui:prerender", page);
             Assert.Contains("<style>a { color: red }</style>", page);
+            // Marker text in raw text drops the element; entries that aren't plain nodes are skipped, a void element's
+            // children are ignored, and <plaintext> leaves its content in its place.
+            Assert.Contains("<style>a { color: red }</style><img alt=\"i\"><em>kept</em><p ", page);
+            Assert.DoesNotContain("<xmp", page);
+            Assert.DoesNotContain("pasted", page);
+            Assert.DoesNotContain("lost", page);
+            Assert.DoesNotContain("plaintext", page);
             Assert.DoesNotContain("a{} </style>", page);
             Assert.DoesNotContain("on click", page);
             Assert.Contains("<p title=\"a&quot; b=&quot;c\">&lt;&amp;&gt;</p>", page);
