@@ -152,6 +152,52 @@ public class RouterGuardSupersedeTests : RendererTest
     }
 
     [Fact]
+    public void A_reload_while_a_back_step_waits_rebuilds_the_page_and_puts_the_url_back()
+    {
+        var builds = 0;
+        App.Mount(new Lambda(() => Div(Routes(
+            Route("/", () => H1("Home")),
+            Route("/edit", () =>
+            {
+                builds++;
+                router.BeforeLeave(nav => nav.Kind == NavigationKind.Traverse ? new ValueTask<bool>(answer.Task) : new ValueTask<bool>(true));
+                return H1("Edit " + builds);
+            })))), "#app");
+        router.Navigate("/edit");
+        history.Back();
+        Assert.Equal("/", history.Path);
+
+        router.Reload();
+
+        Assert.Equal("/edit", history.Path);
+        Assert.Equal(1, Position);
+        Assert.Contains("<h1>Edit 2</h1>", Dom.Html);
+        answer.SetResult(true);                                 // the dropped step's late answer
+        Assert.Equal("/edit", router.Path.Value);
+        Assert.Contains("<h1>Edit 2</h1>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_refused_reload_while_a_back_step_waits_puts_the_url_back()
+    {
+        App.Mount(new Lambda(() => Div(Routes(
+            Route("/", () => H1("Home")),
+            Route("/edit", () =>
+            {
+                router.BeforeLeave(nav => nav.Kind == NavigationKind.Traverse ? new ValueTask<bool>(answer.Task) : new ValueTask<bool>(false));
+                return H1("Edit");
+            })))), "#app");
+        router.Navigate("/edit");
+        history.Back();
+
+        router.Reload();
+
+        Assert.Equal("/edit", history.Path);
+        Assert.Equal(1, Position);
+        Assert.Equal("/edit", router.Path.Value);
+    }
+
+    [Fact]
     public void A_newer_back_step_that_is_allowed_lands_where_the_browser_is()
     {
         App.Mount(new Lambda(() => Shell()), "#app");

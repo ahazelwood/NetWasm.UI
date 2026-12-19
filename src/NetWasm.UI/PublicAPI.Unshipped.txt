@@ -17,4 +17,12 @@ NetWasm.UI.Routing.Router.BeforeNavigate(System.Func<NetWasm.UI.Routing.Navigati
 NetWasm.UI.Routing.Router.BeforeUnload(System.Func<bool>! shouldWarn) -> System.IDisposable!
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, (string! Name, string? Value)[]! query, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
+NetWasm.UI.Routing.NavigationKind.Reload = 2 -> NetWasm.UI.Routing.NavigationKind
+NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
+NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
 static NetWasm.UI.Html.DocumentOrder(System.ReadOnlySpan<int> nodeIds, System.Span<int> order) -> void
+static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
