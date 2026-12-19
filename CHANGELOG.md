@@ -25,7 +25,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   prevent their arrow keys, Home and End only; `MenuTrigger` and `SelectTrigger` prevent
   ArrowDown and ArrowUp; `ComboboxInput` and `MultiComboboxInput` prevent ArrowDown and ArrowUp,
   also with Alt; `CommandInput` prevents ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter.
-  Counter (Oz, Brotli): `Counter.wasm` +145 B (+264 B raw), `netwasm.page.mjs` +234 B (+547 B raw),
+  Counter (Oz, Brotli): `Counter.wasm` +25 B (+243 B raw), `netwasm.page.mjs` +252 B (+592 B raw),
   for reading and checking the key list in `dom.mjs`.
 
 - Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
