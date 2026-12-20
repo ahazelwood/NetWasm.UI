@@ -1,0 +1,23 @@
+@* <Lazy> in a template: with a fallback, and in an @foreach body, where the lazy body uses the loop's item. *@
+<main>
+    <Lazy piece="details">
+        <section class="details">Details for @Name</section>
+        <template slot="Fallback">
+            <p class="wait">Loading…</p>
+        </template>
+    </Lazy>
+    <ul>
+        @foreach (var item in Items)
+        {
+            <li>
+                <Lazy piece="row"><b>@item</b></Lazy>
+            </li>
+        }
+    </ul>
+</main>
+
+@code {
+    public string Name { get; set; } = "Ada";
+
+    public string[] Items { get; set; } = ["a", "b"];
+}
