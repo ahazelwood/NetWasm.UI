@@ -132,7 +132,9 @@ public sealed class SelectTrigger : Component
                     state.SetOpen(!state.Open.Peek());
                 }
             }, ListenerFlags.PreventDefault),
-            OnKeyDown(e =>
+            // ArrowDown and ArrowUp open the list instead of scrolling the page. Space is not prevented: it clicks the
+            // trigger (which opens the list) unless typeahead is under way.
+            On("keydown", e =>
             {
                 suppressClick = false;
                 if (state.Disabled() || state.Open.Peek() || e.Ctrl || e.Alt || e.Meta)
@@ -154,7 +156,7 @@ public sealed class SelectTrigger : Component
                 {
                     state.SetValue(list[to].Value);
                 }
-            }),
+            }, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp"),
             ChildContent is null ? Spread() : ChildContent);
 
         state.Trigger = trigger;
@@ -248,7 +250,7 @@ public sealed class SelectContent : Component
                 // After the caller's attributes: the trigger's popovertarget and aria-controls point at this id.
                 Id(state.ContentId),
 
-                // Every key is cancelled (issue #78: no per-key preventDefault yet), so this handles Escape and Tab too.
+                // Every key is cancelled, so this handles Escape and Tab too, and typeahead takes any printable key.
                 On("keydown", state.OnListKeyDown, ListenerFlags.PreventDefault),
             },
             ChildContent is null ? Spread() : ChildContent);

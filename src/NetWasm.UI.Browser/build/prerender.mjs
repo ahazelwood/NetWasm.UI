@@ -358,7 +358,9 @@ function createPrerenderHost({ path, base }) {
           for (const c of p.children.splice(from, p.children.indexOf(end) - from)) c.parent = null;
           break;
         }
-        case 13: r.i32(); r.str(); r.i32(); r.u8(); break;
+        // Listeners do nothing here, but their ops must be skipped whole: a PreventDefaultKeys listener (flags & 64)
+        // carries its key list after the flags (see Op.cs), so read it or the next op is read from inside the list.
+        case 13: r.i32(); r.str(); r.i32(); skipKeys(r, r.u8()); break;
         case 14: r.i32(); r.i32(); break;
         case 15: {
           const n = nodes.get(r.i32());
@@ -395,13 +397,13 @@ function createPrerenderHost({ path, base }) {
         }
         case 21: { r.i32(); r.str(); const count = r.u8(); for (let i = 0; i < count; i++) r.str(); break; }
         // Document/window listeners and resize observers do nothing here.
-        case 22: r.u8(); r.str(); r.i32(); r.u8(); r.i32(); break;
+        case 22: r.u8(); r.str(); r.i32(); skipKeys(r, r.u8()); r.i32(); break;
         case 23: r.i32(); break;
         case 24: r.i32(); r.i32(); break;
         // Portals are not prerendered: their content appears once the app runs.
         case 25: r.i32(); r.str(); break;
         // Template listeners (rows) are skipped like any other listener.
-        case 26: r.i32(); r.i32(); r.str(); r.u8(); r.u8(); break;
+        case 26: r.i32(); r.i32(); r.str(); r.u8(); skipKeys(r, r.u8()); break;
         case 27: {
           const first = r.i32();
           const end = first + r.i32();
@@ -457,6 +459,9 @@ function createPrerenderHost({ path, base }) {
   });
   return state;
 }
+
+// ListenerFlags.PreventDefaultKeys: the op has the key list (a str) after the flags byte.
+function skipKeys(r, flags) { if (flags & 64) r.str(); }
 
 class Reader {
   constructor(bytes) {

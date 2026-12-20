@@ -19,7 +19,7 @@ internal sealed class GlobalListener : IDisposable
     {
     }
 
-    internal static GlobalListener Add(GlobalTarget target, string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within)
+    internal static GlobalListener Add(GlobalTarget target, string eventName, Action<DomEvent> handler, ListenerFlags flags, string? keys, Element? within)
     {
         if (string.IsNullOrEmpty(eventName))
         {
@@ -37,9 +37,8 @@ internal sealed class GlobalListener : IDisposable
         // The handler runs in the scope it was added from (for Use, Inject and error boundaries), as for Html.After: the
         // component being built, the scope that created the running effect, or the running handler's or OnMount's scope.
         UI.Listener? listener = null;
-        listener = outlives
-            ? new UI.Listener(eventName, e => { Track(listener!); handler(e); }, flags)
-            : new UI.Listener(eventName, handler, flags);
+        Action<DomEvent> run = outlives ? e => { Track(listener!); handler(e); } : handler;
+        listener = keys is null ? new UI.Listener(eventName, run, flags) : new UI.Listener(eventName, run, flags, keys);
         listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
         result.handlerId = Renderer.AddGlobalListener(target, listener, flags, within?.Id ?? 0);
         result.Own(owner);
