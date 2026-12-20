@@ -400,6 +400,29 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void OnResize_takes_the_rect_from_the_event_without_reading_it()
+    {
+        var rects = new List<Rect>();
+        App.Mount(new Lambda(() =>
+        {
+            var box = Div();
+            OnResize(box, rects.Add);
+            return box;
+        }), "#app");
+
+        var (handlerId, nodeId) = Assert.Single(Dom.ResizeObservers);
+
+        // The host would answer a read with this one: the handler must get the one the event carries.
+        Dom.Rects[nodeId] = new Rect(0, 0, 1, 1);
+        var sent = new Rect(5, -12.5, 320, 87.25);
+        Renderer.Dispatch(handlerId, GlobalListener.WriteRect(sent));
+
+        Assert.Equal(new[] { sent }, rects);
+        Assert.Equal(sent, GlobalListener.ReadRect(GlobalListener.WriteRect(sent)));
+        Assert.Null(GlobalListener.ReadRect([1, 2, 3]));
+    }
+
+    [Fact]
     public void Portal_renders_into_its_target_and_is_removed_with_its_owner()
     {
         var show = new Signal<bool>(true);

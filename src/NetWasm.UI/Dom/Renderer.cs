@@ -704,7 +704,14 @@ public static class Renderer
             return;
         }
 
-        Invoke(listener, DomEvent.Decode(listener.EventName, payload));
+        if (listener.TakesPayload)
+        {
+            InvokeRaw(listener, payload);
+        }
+        else
+        {
+            Invoke(listener, DomEvent.Decode(listener.EventName, payload));
+        }
     }
 
     /// <summary>
@@ -725,7 +732,14 @@ public static class Renderer
     {
         if (handlers.TryGetValue(handlerId, out var listener))
         {
-            Invoke(listener, e);
+            if (listener.TakesPayload)
+            {
+                InvokeRaw(listener, Array.Empty<byte>());
+            }
+            else
+            {
+                Invoke(listener, e);
+            }
         }
     }
 
@@ -738,6 +752,25 @@ public static class Renderer
         try
         {
             listener.Invoke(e);
+        }
+        catch (Exception ex)
+        {
+            ErrorHandling.Report(ex, listener.Owner);
+        }
+        finally
+        {
+            Tracker.HandlerOwner = previous;
+        }
+    });
+
+    // Apart from Invoke, so the closure every event dispatch allocates doesn't carry the payload too.
+    private static void InvokeRaw(UI.Listener listener, byte[] payload) => Scheduler.Batch(() =>
+    {
+        var previous = Tracker.HandlerOwner;
+        Tracker.HandlerOwner = listener.Owner;
+        try
+        {
+            listener.InvokeRaw(payload);
         }
         catch (Exception ex)
         {

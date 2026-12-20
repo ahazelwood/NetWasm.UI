@@ -224,7 +224,8 @@ public sealed class TestRenderer : IDisposable
         {
             foreach (var handlerId in observers)
             {
-                Renderer.Dispatch(handlerId, Array.Empty<byte>());
+                // As the browser host sends it: the rect comes with the event.
+                Renderer.Dispatch(handlerId, GlobalListener.WriteRect(rect));
             }
         });
     }

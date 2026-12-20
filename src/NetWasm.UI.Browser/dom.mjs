@@ -731,10 +731,27 @@ export function createDomHost(options = {}) {
 
   function observeResize(n, handlerId) {
     resizeObserver ??= new ResizeObserver(entries => {
+      // One pass over the observations per callback, not one per entry: a list that observes its rows gets many
+      // entries at once when they settle.
+      const byNode = new Map();
+      for (const [handlerId, node] of resized) {
+        const ids = byNode.get(node);
+        if (ids) ids.push(handlerId);
+        else byNode.set(node, [handlerId]);
+      }
       for (const entry of entries) {
-        for (const [handlerId, node] of resized) {
-          if (node === entry.target) send(handlerId, EMPTY);
-        }
+        const ids = byNode.get(entry.target);
+        if (!ids) continue;
+        // The rect travels with the event (four little-endian doubles: x, y, width, height), so the handler doesn't
+        // call back for it. Layout is already up to date inside a ResizeObserver callback, so reading it is cheap.
+        const r = entry.target.getBoundingClientRect();
+        const payload = new Uint8Array(32);
+        const view = new DataView(payload.buffer);
+        view.setFloat64(0, r.x, true);
+        view.setFloat64(8, r.y, true);
+        view.setFloat64(16, r.width, true);
+        view.setFloat64(24, r.height, true);
+        for (const handlerId of ids) send(handlerId, payload);
       }
     });
     resized.set(handlerId, n);
