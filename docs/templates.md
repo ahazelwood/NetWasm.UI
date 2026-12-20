@@ -85,6 +85,7 @@ using static NetWasm.UI.Html;
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
+| `<Lazy piece="help">…<template slot="Fallback">…</template></Lazy>` | `Html.Lazy("help", () => …).Fallback(() => …)`: with code splitting, the content's code goes into the piece `help`, fetched the first time it's shown. `piece` must be a constant name, the content must have exactly one root node, the `Fallback` slot is optional, and the `<Lazy>` cannot be the only content of a template or block. A component of your own named `Lazy` still wins. See [Lazy routes and views](code-splitting.md) |
 | `@code { … }`, `@using X`, `@namespace X` | class members, usings, namespace |
 | `@prop int Level = 1;` | a reactive prop: `public Prop<int> Level { get; set; } = 1;` |
 | `@prop required string Title;` | a reactive prop the parent must set: `public required Prop<string> Title { get; set; }`; see [Required props](#required-props) |
