@@ -77,6 +77,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
+  every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
+  `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
+  when a piece fails its integrity check after a new deployment, and samples/LazyRouting reloads the page then.
 - Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
   such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
   It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
