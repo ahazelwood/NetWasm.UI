@@ -162,12 +162,19 @@ const foldKey = (k) => k?.length === 1 ? k.toLowerCase() : k;
 function keyList(r, flags) {
   if (!(flags & FLAG_PREVENT_DEFAULT_KEYS)) return null;
   const keys = new Set();
-  for (const k of r.str().split(/\s+/)) {
+  // Split on exactly the separators .NET checked the list with (/\s/ also takes U+FEFF and others it rejects).
+  next: for (const k of r.str().split(/[ \t\r\n]+/)) {
     if (!k) continue;
     // The last "+" that is not the final character ends the modifiers, so "+" and "Ctrl++" name the plus key.
     const at = k.length > 1 ? k.lastIndexOf("+", k.length - 2) : -1;
     let m = 0;
-    if (at > 0) for (const mod of k.slice(0, at).split("+")) m |= MODIFIER_BITS[mod];
+    if (at > 0) for (const mod of k.slice(0, at).split("+")) {
+      // An unknown modifier skips the key rather than counting as none, which would prevent the bare key. (> 0, not a
+      // truthiness test, so inherited names such as "toString" are unknown too.)
+      const bit = MODIFIER_BITS[mod];
+      if (!(bit > 0)) continue next;
+      m |= bit;
+    }
     const key = k.slice(at + 1);
     keys.add(m + (key === "Space" ? " " : foldKey(key)));
   }

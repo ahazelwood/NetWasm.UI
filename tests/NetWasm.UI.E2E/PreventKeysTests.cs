@@ -266,4 +266,47 @@ public sealed class PreventKeysTests : PageTest
         await Page.Keyboard.TypeAsync("cal");
         await Expect(input).ToHaveValueAsync("cal");
     }
+
+    [Fact]
+    public async Task Dom_mjs_splits_key_lists_on_ascii_separators_and_skips_unknown_modifiers()
+    {
+        // .NET rejects these lists, so only raw ops reach dom.mjs with them: a second host of the repo's dom.mjs, on a
+        // detached root, gets one keydown listener per list and reports which keys it prevents.
+        await OpenPrimitivesAsync();
+        var script = await File.ReadAllTextAsync(Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "dom.mjs"));
+        await Page.AddScriptTagAsync(new() { Content = script + "\nglobalThis.__nwuiKeysHost = createDomHost;", Type = "module" });
+        await Page.WaitForFunctionAsync("() => typeof globalThis.__nwuiKeysHost === 'function'");
+
+        var lists = new[] { "Bogus\u0085Ctrl+x", "Ctrl+x\uFEFFy", "Bogus+x Ctrl+y", "toString+x\tAlt+z" };
+        var prevented = await Page.EvaluateAsync<string[]>("""
+            lists => {
+              // Ops of src/NetWasm.UI/Dom/Op.cs: CreateElement 1 (id, tag), AppendChild 9 (parent, child), AddListener 13
+              // (id, event, handler, flags, then the key list for PreventDefaultKeys, 64).
+              const bytes = [];
+              const i32 = v => bytes.push(v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255);
+              const str = s => { const b = new TextEncoder().encode(s); i32(b.length); bytes.push(...b); };
+              lists.forEach((keys, i) => {
+                const id = i + 1;
+                bytes.push(1); i32(id); str("div");
+                bytes.push(9); i32(0); i32(id);
+                bytes.push(13); i32(id); str("keydown"); i32(100 + id); bytes.push(64); str(keys);
+              });
+              const root = document.createElement("div");
+              globalThis.__nwuiKeysHost({ root }).applyBatch(new Uint8Array(bytes));
+              const presses = [["x"], ["x", "ctrlKey"], ["y"], ["y", "ctrlKey"], ["z", "altKey"], ["x\uFEFFy", "ctrlKey"]];
+              return [...root.children].map(el => presses.filter(([key, mod]) => {
+                const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...(mod ? { [mod]: true } : {}) });
+                return !el.dispatchEvent(e);
+              }).map(([key, mod]) => (mod ? mod.replace("Key", "+") : "") + key).join(" "));
+            }
+            """, lists);
+
+        // An unknown modifier ("Bogus\u0085Ctrl" is one token) skips its key instead of preventing the bare x.
+        Assert.Equal("", prevented[0]);
+        // U+FEFF doesn't separate keys: the token's key is "x\uFEFFy", and neither x nor y is prevented.
+        Assert.Equal("ctrl+x\uFEFFy", prevented[1]);
+        // The known keys of a list still work next to a skipped one.
+        Assert.Equal("ctrl+y", prevented[2]);
+        Assert.Equal("alt+z", prevented[3]);
+    }
 }

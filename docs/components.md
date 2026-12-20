@@ -128,7 +128,8 @@ Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Ho
 OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")
 ```
 
-The list holds `KeyboardEvent.key` values separated by spaces; `Space` is the space bar. A plain
+The list holds `KeyboardEvent.key` values separated by spaces (tabs and line breaks also work; other
+whitespace and control characters throw); `Space` is the space bar. A plain
 key matches with Ctrl, Alt and Meta up, with or without Shift. A key written with modifiers
 (`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or `Shift+Tab`) matches only with exactly
 those of Ctrl, Alt and Meta, and needs Shift when it names it. A single character matches in

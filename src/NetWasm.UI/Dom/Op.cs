@@ -75,7 +75,7 @@ public enum ListenerFlags : byte
     PreventDefaultFiles = 32,
     /// <summary>
     /// Calls preventDefault only for the keys in the listener's key list (<c>KeyboardEvent.key</c> values separated by
-    /// spaces, e.g. <c>"ArrowUp ArrowDown Home End"</c>), so a keydown handler stops the page from scrolling on the
+    /// spaces, tabs or line breaks, e.g. <c>"ArrowUp ArrowDown Home End"</c>), so a keydown handler stops the page from scrolling on the
     /// keys it handles while Tab, typing and shortcuts keep working. The list is given with the flag:
     /// <c>On("keydown", handler, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown")</c>.
     /// </summary>

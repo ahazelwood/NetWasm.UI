@@ -19,7 +19,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   overloads: `Html.On`, the `Listener` constructors and `Template.Listen` take the list after the
   flags, and `OnDocument` and `OnWindow` after `within`. Existing calls compile unchanged and mean
   what they did. In templates, `@onkeydown:preventKeys="ArrowUp ArrowDown"`; an
-  unknown modifier is `NWUI003` (in C#, an `ArgumentException`). The list is checked in the browser, as the browser decides before
+  unknown modifier, or a separator other than a space, tab or line break, is `NWUI003` (in C#, an `ArgumentException`). The list is checked in the browser, as the browser decides before
   C# runs; it is sent only with the flag, so other listeners, their ops and the generated code of
   templates without the modifier don't change. The primitives use it: `Tab` and `AccordionTrigger`
   prevent their arrow keys, Home and End only; `MenuTrigger` and `SelectTrigger` prevent

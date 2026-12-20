@@ -169,14 +169,31 @@ public sealed class Listener : IContent, IDisposable
             throw new ArgumentException("A passive listener cannot prevent the default action.", nameof(flags));
         }
 
-        if (string.IsNullOrWhiteSpace(keys))
+        if (string.IsNullOrEmpty(keys))
         {
             throw new ArgumentException("The list of keys to prevent is empty.", nameof(keys));
         }
 
-        // As dom.mjs reads the list: keys separated by spaces, the last "+" that is not the final character ending the
-        // modifiers ("+" and "Ctrl++" name the plus key).
-        foreach (var key in keys.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        // The separators are exactly the ones dom.mjs and the template compiler split on. Any other whitespace or
+        // control character would be read differently on each side (.NET and JS disagree on U+0085 and U+FEFF), so
+        // the host could prevent a key this check never saw.
+        foreach (var c in keys)
+        {
+            if (c is not (' ' or '\t' or '\r' or '\n') && (char.IsWhiteSpace(c) || char.IsControl(c) || c == '\uFEFF'))
+            {
+                throw new ArgumentException("The list of keys to prevent separates keys with U+" + ((int)c).ToString("X4") + "; use spaces, tabs or line breaks.", nameof(keys));
+            }
+        }
+
+        var parts = keys.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            throw new ArgumentException("The list of keys to prevent is empty.", nameof(keys));
+        }
+
+        // As dom.mjs reads the list: the last "+" that is not the final character ends the modifiers ("+" and "Ctrl++"
+        // name the plus key).
+        foreach (var key in parts)
         {
             var at = key.Length > 1 ? key.LastIndexOf('+', key.Length - 2) : -1;
             if (at <= 0)

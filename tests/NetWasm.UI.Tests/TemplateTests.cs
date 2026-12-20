@@ -553,6 +553,8 @@ public partial class TemplateTests : RendererTest
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"  \"></div>", "NWUI001", "needs a C# value")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home Control+End\"></div>", "NWUI003", "Unknown modifier 'Control'")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Bogus\u0085Ctrl+x\"></div>", "NWUI003", "separates keys with U+0085")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Ctrl+x\uFEFFy\"></div>", "NWUI003", "separates keys with U+FEFF")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home\" @onkeydown:preventKeys=\"End\"></div>", "NWUI002", "Duplicate '@onkeydown:preventKeys'")]
     [InlineData("<div @ontouchstart=\"F\" @ontouchstart:passive @ontouchstart:preventKeys=\"A\"></div>", "NWUI002", "both :passive and :preventKeys")]
     [InlineData("@if (x) { <a></a> }", "NWUI002", "wrap it in an element")]

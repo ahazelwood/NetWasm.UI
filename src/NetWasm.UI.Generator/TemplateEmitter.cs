@@ -1968,13 +1968,24 @@ internal sealed class TemplateEmitter
     /// </summary>
     private static string KeyList(TAttribute a)
     {
-        var text = a.Code?.Code.Trim() ?? "";
+        var separators = new[] { ' ', '\t', '\r', '\n' };
+        var text = a.Code?.Code.Trim(separators) ?? "";
         if (text.Length == 0)
         {
             throw Parse($"'{a.Name}' needs the keys to prevent, e.g. {a.Name}=\"ArrowUp ArrowDown Home End\".", a.Start, a.Name.Length);
         }
 
-        var parts = text.Split(new[] { ' ', '\t', '\r', '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
+        // Only the separators Listener.CheckKeys and dom.mjs split on: other whitespace or control characters are read
+        // differently by .NET and JS (U+0085, U+FEFF), so the host could prevent a key this check never saw.
+        foreach (var c in text)
+        {
+            if (System.Array.IndexOf(separators, c) < 0 && (char.IsWhiteSpace(c) || char.IsControl(c) || c == '\uFEFF'))
+            {
+                throw Unsupported($"'{a.Name}' separates keys with U+{(int)c:X4}; use spaces, tabs or line breaks.", a.Start, a.Name.Length);
+            }
+        }
+
+        var parts = text.Split(separators, System.StringSplitOptions.RemoveEmptyEntries);
         foreach (var key in parts)
         {
             var at = key.Length > 1 ? key.LastIndexOf('+', key.Length - 2) : -1;

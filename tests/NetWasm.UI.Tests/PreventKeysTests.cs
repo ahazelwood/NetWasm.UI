@@ -105,6 +105,12 @@ public class PreventKeysTests : RendererTest
     [InlineData(ListenerFlags.PreventDefaultKeys | ListenerFlags.Passive, "ArrowUp", "passive")]
     [InlineData(ListenerFlags.PreventDefaultKeys, "Home Cmd+K", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
     [InlineData(ListenerFlags.PreventDefaultKeys, "Control+Alt+End", "Unknown modifier 'Control'")]
+    [InlineData(ListenerFlags.PreventDefaultKeys, "Bogus\u0085Ctrl+x", "separates keys with U+0085")]
+    [InlineData(ListenerFlags.PreventDefaultKeys, "Ctrl+x\uFEFFy", "separates keys with U+FEFF")]
+    [InlineData(ListenerFlags.PreventDefaultKeys, "Home\u00A0End", "separates keys with U+00A0")]
+    [InlineData(ListenerFlags.PreventDefaultKeys, "Home\u001FEnd", "separates keys with U+001F")]
+    [InlineData(ListenerFlags.PreventDefaultKeys, "Home\u2028End", "separates keys with U+2028")]
+    [InlineData(ListenerFlags.PreventDefaultKeys, "\u0085", "separates keys with U+0085")]
     public void Invalid_combinations_throw(ListenerFlags flags, string? keys, string message)
     {
         var errors = new List<ArgumentException>
