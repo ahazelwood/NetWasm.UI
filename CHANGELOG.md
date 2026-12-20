@@ -41,6 +41,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
+  such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
+  It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
+  character itself. Other references compile as before.
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
