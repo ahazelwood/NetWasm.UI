@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading.Tasks;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
@@ -106,6 +107,20 @@ public static class Html
 
     public static Listener On(string eventName, Action handler, ListenerFlags flags = ListenerFlags.None) =>
         new(eventName, handler, flags);
+
+    /// <summary>
+    /// A listener that prevents the default action only for the keys in <paramref name="keys"/>, with
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> in <paramref name="flags"/>:
+    /// <c>On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")</c> keeps the page from
+    /// scrolling on the keys the handler handles, and leaves Tab, typing and shortcuts alone. See
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> for modifiers, repeats and input methods.
+    /// </summary>
+    public static Listener On(string eventName, Action<DomEvent> handler, ListenerFlags flags, string keys) =>
+        new(eventName, handler, flags, keys);
+
+    /// <summary>Like <see cref="On(string, Action{DomEvent}, ListenerFlags, string)"/>, without the event data.</summary>
+    public static Listener On(string eventName, Action handler, ListenerFlags flags, string keys) =>
+        new(eventName, handler, flags, keys);
 
     public static Listener OnClick(Action<DomEvent> handler) => new("click", handler);
     public static Listener OnClick(Action handler) => new("click", handler);
@@ -267,6 +282,48 @@ public static class Html
     public static Suspense Suspense(Func<Node> content, Func<Node> fallback) =>
         new(content, fallback);
 
+    /// <summary>
+    /// Content whose code a build with code splitting (<c>NetWasmCodeSplitting</c>) moves into the piece
+    /// <paramref name="piece"/>, fetched the first time it's shown. Chain <see cref="NetWasm.UI.Lazy.Fallback"/> for
+    /// what to show meanwhile. Without code splitting, <paramref name="body"/> builds the content at once.
+    /// </summary>
+    /// <param name="piece">
+    /// The piece's name: a string constant of 1 to 64 lowercase letters, digits and hyphens. Calls with the same name share
+    /// one piece.
+    /// </param>
+    /// <param name="body">
+    /// Builds the content: a lambda written at the call. A method group, a name that isn't a constant or a lambda the
+    /// call also stores elsewhere keeps the code in the main module, and the build warns <c>NW1022</c>.
+    /// </param>
+#if NETWASM
+    [NetWasm.Splitting.LazyLoadForwarder(nameof(piece), nameof(body))]
+#endif
+    public static Lazy Lazy(string piece, Func<Node> body) => new(piece, body);
+
+    /// <summary>
+    /// A route page whose code a build with code splitting moves into the piece <paramref name="piece"/>:
+    /// <c>Route("/reports", LazyPage("reports", p =&gt; new ReportsPage().Render()))</c>. It renders into a
+    /// <c>&lt;div&gt;</c> of its own. The rules for <paramref name="piece"/> and <paramref name="body"/> are those of
+    /// <see cref="Lazy(string, Func{Node})"/>.
+    /// </summary>
+#if NETWASM
+    [NetWasm.Splitting.LazyLoadForwarder(nameof(piece), nameof(body))]
+#endif
+    public static LazyPage LazyPage(string piece, Func<Routing.RouteParams, Node> body) => new(piece, body);
+
+    /// <summary>
+    /// Starts fetching <paramref name="piece"/> without building anything, for example before a navigation. Completes
+    /// once it's loaded; at once when it's loaded already or the build doesn't split. A failed load throws, and leaves
+    /// the piece unloaded.
+    /// </summary>
+    public static Task PreloadLazy(string piece) => LazyLoading.Preload(piece);
+
+    /// <summary>
+    /// Preloads <paramref name="piece"/> when the pointer moves over the element this is in, or the element gets focus:
+    /// <c>NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")</c>.
+    /// </summary>
+    public static Fragment PreloadLazyOn(string piece) => new LazyPreloadOn(piece);
+
     public static For<T, TKey> Each<T, TKey>(Func<IReadOnlyList<T>> items, Func<T, TKey> key, Func<T, Node> render)
         where TKey : notnull =>
         new(items, key, render);
@@ -381,15 +438,29 @@ public static class Html
     /// popover) is not delivered to it.
     /// </summary>
     public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
-        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, within);
+        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, null, within);
 
-    /// <summary>Like <see cref="OnDocument"/>, on <c>window</c> (resize, scroll, blur…).</summary>
+    /// <summary>
+    /// Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>, preventing the default action
+    /// only for the keys in <paramref name="keys"/> (<see cref="ListenerFlags.PreventDefaultKeys"/>):
+    /// <c>OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")</c>.
+    /// The keys come after <paramref name="within"/>, so a call that passes <c>null</c> for <c>within</c> means the
+    /// same as before this overload.
+    /// </summary>
+    public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within, string keys) =>
+        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, keys, within);
+
+    /// <summary>Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>, on <c>window</c> (resize, scroll, blur…).</summary>
     public static IDisposable OnWindow(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
-        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, within);
+        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, null, within);
+
+    /// <summary>Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?, string)"/>, on <c>window</c>.</summary>
+    public static IDisposable OnWindow(string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within, string keys) =>
+        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, keys, within);
 
     /// <summary>
     /// Calls <paramref name="handler"/> with the element's new <see cref="Element.GetRect"/> whenever its size changes
-    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument"/>.
+    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
     /// </summary>
     public static IDisposable OnResize(Element element, Action<Rect> handler) => GlobalListener.Resize(element, handler);
 

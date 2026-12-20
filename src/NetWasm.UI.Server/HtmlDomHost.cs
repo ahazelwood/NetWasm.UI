@@ -196,6 +196,7 @@ internal sealed class HtmlDomHost : IDomHost
                     pos += 4;
                     SkipString(ops, ref pos);
                     pos += 5;
+                    SkipKeys(ops, ref pos);
                     break;
                 case Op.RemoveListener:
                     pos += 8;
@@ -236,7 +237,9 @@ internal sealed class HtmlDomHost : IDomHost
                 case Op.AddGlobalListener:
                     pos += 1;
                     SkipString(ops, ref pos);
-                    pos += 9;
+                    pos += 5;
+                    SkipKeys(ops, ref pos);
+                    pos += 4;
                     break;
                 case Op.RemoveGlobalListener:
                     pos += 4;
@@ -267,6 +270,7 @@ internal sealed class HtmlDomHost : IDomHost
                     pos += 8;
                     SkipString(ops, ref pos);
                     pos += 2;
+                    SkipKeys(ops, ref pos);
                     break;
                 case Op.CloneTemplate:
                 {
@@ -346,6 +350,15 @@ internal sealed class HtmlDomHost : IDomHost
         var s = Encoding.UTF8.GetString(b.Slice(pos, len));
         pos += len;
         return s;
+    }
+
+    // The key list after a listener's flags byte (at pos - 1), when the flags have PreventDefaultKeys.
+    private static void SkipKeys(ReadOnlySpan<byte> ops, ref int pos)
+    {
+        if ((ops[pos - 1] & (byte)ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            SkipString(ops, ref pos);
+        }
     }
 
     private static void SkipString(ReadOnlySpan<byte> b, ref int pos)

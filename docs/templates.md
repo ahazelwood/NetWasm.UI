@@ -63,6 +63,7 @@ using static NetWasm.UI.Html;
 | `value="…"` | the `value` property (`Value(...)`) |
 | `@onclick="() => …"`, `@onsubmit="Save"` | `On("click", handler)`; the handler is an `Action` or `Action<DomEvent>`. A standard DOM event matches in any case: `@onClick` and `@onclick` both listen for `click`. Any other name is a custom event, kept as written (`@onMyEvent` listens for `MyEvent`) |
 | `@onclick:preventDefault`, `@onclick:stopPropagation`, `@onsubmit:preventDefault="false"` | listener flags (`submit` prevents default unless turned off) |
+| `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"` | `ListenerFlags.PreventDefaultKeys` with that key list: only those keys have their default action prevented (see [Components](components.md)). Modifiers other than `Ctrl`, `Alt`, `Shift` and `Meta` in a key are an error, and so is `:preventKeys` with `:passive` |
 | `@onfocus:capture`, `@onwheel:passive` | `ListenerFlags.Capture` / `Passive`: the listener goes on the element itself instead of being delegated |
 | `@bind="signal"` | `Spread(Bind(signal))` for `Signal<string>` / `Signal<bool>`, and for `Field<string>` / `Field<bool>` (with `id`, touched and ARIA state; see [Forms](forms.md)) |
 | `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
@@ -84,6 +85,7 @@ using static NetWasm.UI.Html;
 | `<Link href="/x">…</Link>`, `<NavLink href="/x" activeClass="on">…</NavLink>` | `Html.Link` / `Html.NavLink` |
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
+| `<Lazy piece="help">…<template slot="Fallback">…</template></Lazy>` | `Html.Lazy("help", () => …).Fallback(() => …)`: with code splitting, the content's code goes into the piece `help`, fetched the first time it's shown. `piece` must be a constant name, the content must have exactly one root node, the `Fallback` slot is optional, and the `<Lazy>` cannot be the only content of a template or block. A component of your own named `Lazy` still wins. See [Lazy routes and views](code-splitting.md) |
 | `@code { … }`, `@using X`, `@namespace X` | class members, usings, namespace |
 | `@prop int Level = 1;` | a reactive prop: `public Prop<int> Level { get; set; } = 1;` |
 | `@prop required string Title;` | a reactive prop the parent must set: `public required Prop<string> Title { get; set; }`; see [Required props](#required-props) |
