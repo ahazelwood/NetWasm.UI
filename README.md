@@ -237,6 +237,7 @@ Built something with NetWasm.UI? Open a pull request that adds it here.
 - [Async data and Suspense](docs/async.md): `Resource<T>`, `Suspense`, `HttpClient`
 - [Forms and validation](docs/forms.md)
 - [Routing](docs/routing.md): parameters, nested routes, base path
+- [Lazy routes and views](docs/code-splitting.md): pages and views whose code loads when first shown (code splitting)
 - [Testing](docs/testing.md): rendering components in unit tests (preview)
 - [Error handling](docs/error-handling.md): `ErrorBoundary` and `App.OnError`
 - [Web Workers](docs/workers.md): C# services in Web Workers, one per service or a pool (preview)
@@ -280,6 +281,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.Data` | `NwUi.Data`: shared queries and their transfer to hydration. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
+| `samples/LazyRouting`        | Lazy routes and views with NetWasm code splitting: `LazyPage`, `<Lazy>`, preloading on hover, retry after a failed load. |
 | `samples/Fetch`              | `HttpClient` + `System.Text.Json` with `Resource` and `Suspense`.    |
 | `samples/Widgets`            | Several independent apps (Wasm instances) on one page.              |
 | `samples/Interop`            | `[JSImport]`, `JSObject`, callbacks and Promises: a JS library in a component. |
