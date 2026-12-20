@@ -472,6 +472,38 @@ public class AspNetCoreRenderTests
     }
 
     [Fact]
+    public async Task An_error_that_reached_no_handler_is_logged_with_the_app_and_not_written_to_stderr()
+    {
+        var log = new ErrorLog("NetWasm.UI.ServerRendering");
+        var builder = Builder();
+        builder.Logging.AddProvider(log);
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            ErrorHandling.Unobserved(new InvalidOperationException("unobserved"));
+            return P("page");
+        }), ClientFolder.Value);
+        await app.StartAsync();
+        var client = app.GetTestClient();
+        var saved = Console.Error;
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+        try
+        {
+            Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+            await Eventually(() => !log.Errors.IsEmpty);
+        }
+        finally
+        {
+            Console.SetError(saved);
+        }
+
+        Assert.Equal("unobserved", Assert.IsType<InvalidOperationException>(Assert.Single(log.Errors)).Message);
+        Assert.Empty(stderr.ToString());
+    }
+
+    [Fact]
     public async Task A_cleanup_error_is_logged_and_counted_and_the_page_and_the_permit_stand()
     {
         var log = new ErrorLog("NetWasm.UI.ServerRendering");

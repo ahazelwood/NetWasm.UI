@@ -104,6 +104,9 @@ internal sealed class RenderState
     internal Exception? PendingError;
     internal Action<Exception>? GlobalErrorHandler;
 
+    // Where ErrorHandling.Unobserved sends this render's errors: the host's logger (NwUi.AspNetCore); null for stderr.
+    internal Action<Exception>? UnobservedError;
+
     // What App.Unmount threw after the render (NwUi.Server reports it once the render is done).
     internal Exception? CleanupError;
     internal Action<int, Action> Schedule = Timers.Real;
@@ -275,6 +278,7 @@ internal sealed class RenderState
         Mounted.Clear();
         PendingError = null;
         GlobalErrorHandler = null;
+        UnobservedError = null;
         CleanupError = null;
         Schedule = Timers.Real;
         Mounting = null;

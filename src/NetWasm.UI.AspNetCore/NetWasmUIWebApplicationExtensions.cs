@@ -201,7 +201,9 @@ public static class NetWasmUIWebApplicationExtensions
         var run = default(SerialRun<ServerRenderResult>);
         try
         {
-            run = ServerRenderer.StartIsolated(render, options, aborted);
+            // Errors nothing handled go to the app's logs with the cleanup errors below, not to the process's stderr.
+            run = ServerRenderer.StartIsolated(render, options, aborted, ex => RenderLogger(context)?.LogError(
+                ex, "An error in a server render of {Path} reached no ErrorBoundary or App.OnError.", options.Path));
             var result = await run.Result;
             outcome = result.TimedOut ? RenderAdmission.Partial : RenderAdmission.Full;
             await page.WriteAsync(context, result);
@@ -226,8 +228,7 @@ public static class NetWasmUIWebApplicationExtensions
                 {
                     // An unmount (OnCleanup, a disposed service) or a late callback threw: the response stands.
                     admission.CountCleanupError();
-                    context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("NetWasm.UI.ServerRendering")
-                        .LogError(ex, "A server render of {Path} failed after its result (in its cleanup or a late callback).", options.Path);
+                    RenderLogger(context)?.LogError(ex, "A server render of {Path} failed after its result (in its cleanup or a late callback).", options.Path);
                 }
             }
 
@@ -235,6 +236,9 @@ public static class NetWasmUIWebApplicationExtensions
             admission.Count(outcome);
         }
     }
+
+    private static ILogger? RenderLogger(HttpContext context) =>
+        context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("NetWasm.UI.ServerRendering");
 
     // A page with <base href="/"> served under a path base (UsePathBase) gets that base instead, so its relative URLs,
     // the browser router and the API clients (which read the document's base) follow it.

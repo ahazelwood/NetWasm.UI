@@ -247,6 +247,10 @@ it during hydration.
   `MapNetWasmUI` logs it after the response, and `ServerRenderer.RenderAsync` writes it to stderr.
   Several such errors are reported together as an `AggregateException`. If the render failed too,
   its error is thrown.
+- An error that no `ErrorBoundary` or `App.OnError` handles and that nothing can rethrow (an async
+  `@bind:after` that fails after its handler returned, say) is logged by `MapNetWasmUI`, with the
+  cleanup errors, under the `NetWasm.UI.ServerRendering` category. `ServerRenderer.RenderAsync`
+  writes it to stderr with its stack trace.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 
