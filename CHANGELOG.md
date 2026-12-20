@@ -41,6 +41,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Router: a navigation guard that throws during a back or forward step (synchronously, or an async
+  guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
+  does. The URL used to stay on the step's target while the app kept the old page. The exception
+  still reaches the caller or `App.OnError` as before.
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select

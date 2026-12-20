@@ -186,6 +186,29 @@ public sealed class RouterFeatureTests : PageTest
     }
 
     [Fact]
+    public async Task A_guard_that_gives_up_on_back_puts_the_url_back()
+    {
+        await OpenAsync("/edit");
+        await Page.Locator("#guard-link").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Done");
+        await Page.Locator("#guard-dirty").CheckAsync();
+
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#guard-prompt")).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");            // the browser has already moved
+        await Page.Locator("#guard-fail").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit/done");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Done");
+        await Expect(Page.Locator("#guard-prompt")).ToHaveCountAsync(0);
+
+        // The history is intact: back again, and leaving, reaches the editor.
+        await Page.GoBackAsync();
+        await Page.Locator("#guard-leave").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+    }
+
+    [Fact]
     public async Task A_query_change_keeps_the_page_and_does_not_ask()
     {
         await OpenAsync("/edit");

@@ -288,7 +288,17 @@ internal sealed class NavigationPipeline
             }
             catch
             {
-                Finish(run, false);
+                // A guard that throws drops the navigation as a refusal does, so a back or forward step's URL comes
+                // back too. If the guard started a navigation of its own first, that one owns the URL now.
+                if (pending == run)
+                {
+                    Refuse(run);
+                }
+                else
+                {
+                    Finish(run, false);
+                }
+
                 throw;
             }
 
@@ -340,7 +350,7 @@ internal sealed class NavigationPipeline
         {
             if (pending == run)
             {
-                Finish(run, false);
+                Refuse(run); // A fault or a guard cancelling itself ends the run as a refusal: the URL comes back.
                 if (!(ex is OperationCanceledException))
                 {
                     ErrorHandling.Report(ex, null);
