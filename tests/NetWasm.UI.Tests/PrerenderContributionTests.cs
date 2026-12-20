@@ -489,6 +489,26 @@ public class PrerenderContributionTests
         }
     }
 
+    // Only contributed values escape "<" and ">": a page the hook adds nothing to is written byte for byte as before
+    // (a Tailwind variant, a title, JSON in data-*), whether the app set the attribute or a template held it.
+    [Fact]
+    public void The_app_own_attribute_values_keep_their_angle_brackets()
+    {
+        var (page, _) = Render("""
+            el(1, "div"); u8(5); i32(1); str("class"); str("[&>*]:p-2"); u8(5); i32(1); str("title"); str("a > b");
+            u8(5); i32(1); str("data-j"); str('{"x":"<y>"}');
+            u8(17); i32(1); str('<b class="[&>*]:p-2" title="a > b <c>"></b>'); u8(18); i32(1); i32(2);
+            el(3, "p"); mount(1); mount(2); mount(3); flush();
+            hook.insert(3, [{ type: "element", tag: "i", attrs: [["title", "a > b <c>"]], children: [] },
+              ...hook.parse('<u class="[&>*]:p-2"></u>')]);
+            done({});
+            """);
+
+        Assert.Equal("<div class=\"[&amp;>*]:p-2\" title=\"a > b\" data-j=\"{&quot;x&quot;:&quot;<y>&quot;}\"></div>"
+            + "<b class=\"[&>*]:p-2\" title=\"a > b <c>\"></b>"
+            + "<p><i title=\"a &gt; b &lt;c&gt;\"></i><u class=\"[&&gt;*]:p-2\"></u></p>", page);
+    }
+
     [Fact]
     public void Attribute_entries_that_are_not_pairs_are_skipped()
     {

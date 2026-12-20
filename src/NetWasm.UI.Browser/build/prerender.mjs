@@ -630,7 +630,8 @@ function parseHtml(html, root) {
 //   - names that aren't valid tag or attribute names drop the element (with its content) or the attribute;
 //   - a comment that could end early or that looks like the prerender or hydration markers is dropped, and so are
 //     attribute values with those markers, data-nwui-* attributes and id="nwui-state": strip() and hydration read
-//     them (the last as the transfer state);
+//     them (the last as the transfer state). "<" and ">" in contributed attribute values are written as references;
+//     the app's own values are written as before;
 //   - raw text and escapable raw text elements (style, xmp, iframe, noembed, noframes, noscript, textarea, title)
 //     take text only, in any context, whether the package created them or the app did (the insert target); text that
 //     contains their end tag, joined, is refused, and so is before: true inside one of them;
@@ -789,9 +790,9 @@ function contributedText(p) {
 
 // The text children of a text-only element; other nodes are dropped. Checked on the joined text, so pieces cannot add
 // up to a refused one ("<" then "/style>"). Text that may be written as it is holds no "<" at all: CSS and JSON don't
-// need one (JSON writes \u003c), and without one nothing is markup, whether the parser reads the element as raw text
-// or, inside svg, as an ordinary element. In a script that also rules out <!-- and <script, which can keep its end tag
-// from closing it. Escapable raw text is always escaped, so only its end tag is refused: ASCII case-insensitive, as
+// need one (JSON.stringify doesn't escape "<", so a package replaces it with \u003c itself), and without one nothing
+// is markup, whether the parser reads the element as raw text or, inside svg, as an ordinary element. In a script that
+// also rules out <!-- and <script, which can keep its end tag from closing it. Escapable raw text is always escaped, so only its end tag is refused: ASCII case-insensitive, as
 // the parser matches it (toLowerCase also folds a few non-ASCII letters, which can only refuse more). null: refused.
 function textOnly(list, tag) {
   const parts = list.filter(p => p?.type === "text");
@@ -810,8 +811,11 @@ function contributedTextHtml(n, verbatim) {
 }
 
 function escapeText(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-// "<" and ">" too: strip() looks for the page's markers with a regular expression that doesn't know about attributes.
-function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
+// A contributed attribute value: "<" and ">" become references too, since strip() looks for the page's markers with a
+// regular expression that doesn't know about attributes. Only for contributed nodes: the app's own values are written
+// as before, so a page without contributions keeps its bytes ([&>*]:p-2, title="a > b").
+function escapeAngles(s) { return s.replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 function textOf(n) { return n.type === 3 ? n.data : n.type === 1 ? n.children.map(textOf).join("") : ""; }
 
@@ -825,8 +829,10 @@ function serialize(n, selected, foreign = false, inText = false) {
   let s = "<" + n.tag;
   for (const [k, { value, raw }] of n.attrs) {
     if (selected && n.tag === "option" && k === "selected") continue;
-    // A value as written keeps its character references; "<" and ">" become references in both (see escapeAttr).
-    s += value === "" ? " " + k : ` ${k}="${raw ? value.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeAttr(value)}"`;
+    // A value as written keeps its character references; a contributed one also escapes "<" and ">" (escapeAngles).
+    if (value === "") { s += " " + k; continue; }
+    const v = raw ? value.replace(/"/g, "&quot;") : escapeAttr(value);
+    s += ` ${k}="${n.contributed ? escapeAngles(v) : v}"`;
   }
   if (selected && n.tag === "option" && selected.has(n.attrs.get("value")?.value ?? textOf(n).trim())) s += " selected";
   s += ">";

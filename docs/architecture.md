@@ -250,14 +250,17 @@ and content policy stays in the package.
 - A comment that could end early, or that looks like the prerender or hydration markers, is dropped, and so are
   attribute values that contain those markers, `data-nwui-*` attributes and `id="nwui-state"`: the next publish and
   hydration read them, the last as the transfer state. With `source: true`, an `id` written with a character reference
-  is dropped too. `<` and `>` in every attribute value are written as character references.
+  is dropped too. `<` and `>` in a contributed attribute value are written as character references; the app's own
+  attribute values are written as before.
 - Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`,
   `textarea`, `title`) take text only, in any context (inside `svg` and `math` too, where HTML parsing resumes at
   `foreignObject` and the other integration points), whether the package created them or the app did. A `<script>` the
   app created does too, so a package can fill an empty `<script type="application/ld+json">`. `before: true` inside
   one of them returns `false`.
 - Their text is checked joined. Text that is written as it is (all of them but `textarea` and `title`) is refused if it
-  contains any `<`, so nothing in it is markup in any context: CSS doesn't need one, and JSON writes `\u003c`. In a
+  contains any `<`, so nothing in it is markup in any context: CSS doesn't need one. `JSON.stringify` does not escape
+  `<`, so a package writing JSON must do it itself, or `insert` returns `false` when the JSON holds a `<`:
+  `JSON.stringify(data).replace(/</g, "\\u003c")` (still valid JSON, the same value once parsed). In a
   script that also rules out `<!--` and `<script`, which can keep its end tag from closing it. Text for `textarea` and
   `title` is always escaped, and refused only if it contains their end tag (ASCII case-insensitive). A refused text
   drops the element, or `insert` into it returns `false`.
