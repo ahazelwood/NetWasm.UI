@@ -11,7 +11,8 @@ namespace Routing;
 /// Router guards: with "Unsaved changes" ticked, leaving the page (by a link or the back and forward buttons) asks
 /// first and waits for Stay or Leave, and closing the tab makes the browser ask. Changing the query keeps the page
 /// and doesn't ask. The reload link rebuilds the page, after asking. With "Ask on every step" ticked, every navigation
-/// asks, even one to the "Notes" fragment link.
+/// asks, even one to the "Notes" fragment link. "Fail" stands for a check that gives up (its own timeout, say): the
+/// guard's answer is cancelled, the navigation is dropped, and on back or forward the URL returns to this page.
 /// </summary>
 public static class Editor
 {
@@ -53,6 +54,14 @@ public static class Editor
             answer?.TrySetResult(leave);
         }
 
+        void Fail()
+        {
+            var answer = asking.Peek();
+            asking.Value = null;
+            // Cancelled rather than faulted: a guard's fault goes to App.OnError, which this sample doesn't set.
+            answer?.TrySetCanceled();
+        }
+
         return Div(
             H1(Id("page"), title),
             Span(Id("guard-build"), build.ToString(CultureInfo.InvariantCulture)),
@@ -64,7 +73,8 @@ public static class Editor
                 Id("guard-prompt"),
                 "Discard your changes? ",
                 Button(Id("guard-stay"), Type("button"), OnClick(() => Answer(false)), "Stay"),
-                Button(Id("guard-leave"), Type("button"), OnClick(() => Answer(true)), "Leave"))));
+                Button(Id("guard-leave"), Type("button"), OnClick(() => Answer(true)), "Leave"),
+                Button(Id("guard-fail"), Type("button"), OnClick(Fail), "Fail"))));
     }
 
     public static void NextQuery()
