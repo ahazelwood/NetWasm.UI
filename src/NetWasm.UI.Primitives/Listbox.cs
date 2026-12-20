@@ -34,7 +34,8 @@ internal sealed class ListboxItem
 }
 
 /// <summary>
-/// The options of a listbox, in the order they were built: registration, the highlighted option, keyboard navigation
+/// The options of a listbox, in the order they were built until <see cref="SortByDom"/> puts them in the order they are
+/// shown: registration, the highlighted option, keyboard navigation
 /// and typeahead. Shared by Select (real focus on the options, with a roving tabindex) and Combobox (focus stays in
 /// the input, which points at the highlighted option with <c>aria-activedescendant</c>).
 /// </summary>
@@ -81,6 +82,18 @@ internal sealed class Listbox
     {
         items.Add(item);
         registrations.Value = registrations.Peek() + 1;
+    }
+
+    /// <summary>
+    /// Puts the options in the order they are shown, for the keys: they register in build order, which a keyed list
+    /// that moves them, or a conditional that adds one, leaves behind. Call it before taking an index.
+    /// </summary>
+    public void SortByDom()
+    {
+        if (DomOrder.Sort(items, item => item.Element.Id))
+        {
+            registrations.Value = registrations.Peek() + 1;
+        }
     }
 
     public void Unregister(ListboxItem item)
