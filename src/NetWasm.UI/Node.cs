@@ -158,6 +158,19 @@ public sealed class Element : Node
     public void ScrollIntoView(string block = "nearest") => Renderer.Call(Id, "scrollIntoView", new[] { block });
 
     /// <summary>
+    /// Scrolls this element's content to <paramref name="left"/>, <paramref name="top"/> (<c>scrollTo</c>), at once
+    /// whatever its CSS <c>scroll-behavior</c>, in order with the other DOM updates.
+    /// </summary>
+    public void ScrollTo(double left, double top) => Renderer.ScrollTo(Id, relative: false, left, top);
+
+    /// <summary>
+    /// Scrolls this element's content by <paramref name="x"/>, <paramref name="y"/> from where it is (<c>scrollBy</c>), at
+    /// once, in order with the other DOM updates. Relative, so it keeps a scroll the user made meanwhile: use it to keep
+    /// content still when something above it changes size.
+    /// </summary>
+    public void ScrollBy(double x, double y) => Renderer.ScrollTo(Id, relative: true, x, y);
+
+    /// <summary>
     /// <c>getBoundingClientRect()</c>. Flushes pending DOM updates first. Call from <c>OnMount</c> or an event handler,
     /// not while building or inside a <c>Computed</c>/<c>Effect</c>. Throws <see cref="NotSupportedException"/> when the
     /// DOM host cannot read (see <see cref="IDomQueries"/>).

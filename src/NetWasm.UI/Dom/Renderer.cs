@@ -487,6 +487,15 @@ public static class Renderer
         }
     }
 
+    internal static void ScrollTo(int id, bool relative, double x, double y)
+    {
+        batch.Op(Op.ScrollTo);
+        batch.Int(id);
+        batch.Bool(relative);
+        batch.Double(x);
+        batch.Double(y);
+    }
+
     internal static void MountPortal(int id, string selector)
     {
         batch.Op(Op.Portal);

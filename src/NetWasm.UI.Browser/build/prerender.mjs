@@ -411,6 +411,8 @@ function createPrerenderHost({ path, base }) {
         case 22: r.u8(); r.str(); r.i32(); skipKeys(r, r.u8()); r.i32(); break;
         case 23: r.i32(); break;
         case 24: r.i32(); r.i32(); break;
+        // Scrolling (Element.ScrollTo, ScrollBy) has nothing to scroll while prerendering: id, mode, two doubles.
+        case 33: r.i32(); r.u8(); r.pos += 16; break;
         // Portals are not prerendered: their content appears once the app runs.
         case 25: r.i32(); r.str(); break;
         // Template listeners (rows) are skipped like any other listener.

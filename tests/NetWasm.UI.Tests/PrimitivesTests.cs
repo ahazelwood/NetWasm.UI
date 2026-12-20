@@ -400,6 +400,21 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void ScrollTo_and_ScrollBy_send_typed_numbers_in_order()
+    {
+        Element? box = null;
+        App.Mount(new Lambda(() => box = Div()), "#app");
+        Dom.Log.Clear();
+
+        box!.ScrollTo(0, 120.5);
+        box.ScrollBy(0, -20.25);
+        Renderer.Flush();
+
+        Assert.Equal(new[] { ("ScrollTo", $"{box.Id} 0, 120.5"), ("ScrollBy", $"{box.Id} 0, -20.25") }, Dom.Log);
+        Assert.Equal(100.25, Dom[box.Id].ScrollTop);
+    }
+
+    [Fact]
     public void Portal_renders_into_its_target_and_is_removed_with_its_owner()
     {
         var show = new Signal<bool>(true);

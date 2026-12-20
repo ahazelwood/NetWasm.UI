@@ -79,3 +79,6 @@ override NetWasm.UI.ScrollPosition.Equals(object? obj) -> bool
 override NetWasm.UI.ScrollPosition.GetHashCode() -> int
 static NetWasm.UI.ScrollPosition.operator !=(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
 static NetWasm.UI.ScrollPosition.operator ==(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
+NetWasm.UI.Dom.Op.ScrollTo = 33 -> NetWasm.UI.Dom.Op
+NetWasm.UI.Element.ScrollBy(double x, double y) -> void
+NetWasm.UI.Element.ScrollTo(double left, double top) -> void

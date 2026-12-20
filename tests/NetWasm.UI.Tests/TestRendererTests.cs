@@ -306,6 +306,31 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void Scroll_fires_scroll_at_the_element_with_its_position()
+    {
+        var seen = new List<ScrollPosition?>();
+        var parentScrolls = 0;
+        Element? box = null;
+        using var r = TestRenderer.Render(new Lambda(() => Div(
+            On("scroll", () => parentScrolls++),
+            Button(Id("up"), OnClick(() => box!.ScrollBy(0, -50))),
+            box = Div(Id("box"), On("scroll", e => seen.Add(e.Scroll), ListenerFlags.Passive | ListenerFlags.ScrollPosition)))));
+        var el = r.Find("#box");
+        r.SetRect(el, new Rect(0, 0, 300, 400));
+
+        r.Scroll(el, 250);
+
+        Assert.Equal(new ScrollPosition(250, 0, 0, 0, 400, 300), Assert.Single(seen));
+        Assert.Equal(0, parentScrolls);
+        Assert.Equal(250, el.ScrollTop);
+
+        // The app's own scroll moves it too, without an event (as a programmatic scroll fires one later in a browser).
+        r.Click(r.Find("#up"));
+        Assert.Equal(200, el.ScrollTop);
+        Assert.Equal(0, el.ScrollLeft);
+    }
+
+    [Fact]
     public void Removed_elements_disconnect_and_misses_throw()
     {
         var visible = new Signal<bool>(true);

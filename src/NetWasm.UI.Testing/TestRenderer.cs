@@ -229,6 +229,29 @@ public sealed class TestRenderer : IDisposable
         });
     }
 
+    /// <summary>
+    /// Scrolls <paramref name="element"/> to <paramref name="top"/>, <paramref name="left"/> as the user would and fires
+    /// <c>scroll</c> at its own listeners (it doesn't bubble). Their <see cref="DomEvent.Scroll"/> has the new position,
+    /// with the client size from <see cref="SetRect"/>, and the scroll height given (there is no layout to take it from:
+    /// 0 when not given).
+    /// </summary>
+    public void Scroll(TestElement element, double top, double left = 0, double scrollHeight = 0)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ThrowIfDisposed();
+        var node = element.Node;
+        node.ScrollTop = top;
+        node.ScrollLeft = left;
+        // Not GetRect: the host counts the app's reads, and this one is the test's.
+        dom.Rects.TryGetValue(node.Id, out var rect);
+        var e = new DomEvent("scroll")
+        {
+            TargetId = node.Id,
+            Scroll = new ScrollPosition(top, left, scrollHeight, 0, rect.Height, rect.Width),
+        };
+        Scheduler.Batch(() => Deliver(node, e, capture: false));
+    }
+
     /// <summary>Unmounts the component and releases the renderer for the next test.</summary>
     public void Dispose()
     {

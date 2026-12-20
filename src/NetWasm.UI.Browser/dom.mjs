@@ -44,6 +44,7 @@ const OP = {
   CreateSvgElement: 30,
   DefineSvgTemplate: 31,
   SetSelectedValues: 32,
+  ScrollTo: 33,
 };
 
 const FLAG_PREVENT_DEFAULT = 1;
@@ -185,6 +186,7 @@ class Reader {
   get done() { return this.pos >= this.bytes.length; }
   u8() { return this.bytes[this.pos++]; }
   i32() { const v = this.view.getInt32(this.pos, true); this.pos += 4; return v; }
+  f64() { const v = this.view.getFloat64(this.pos, true); this.pos += 8; return v; }
   str() {
     const len = this.view.getUint32(this.pos, true);
     this.pos += 4;
@@ -1035,6 +1037,15 @@ export function createDomHost(options = {}) {
           const args = [];
           for (let i = 0; i < count; i++) args.push(r.str());
           callMethod(n, method, args);
+          break;
+        }
+        case OP.ScrollTo: {
+          const n = node(r.i32());
+          const relative = r.u8() === 1;
+          const left = r.f64(), top = r.f64();
+          // "instant": a CSS scroll-behavior: smooth would animate a correction that must land in this frame.
+          if (relative) n?.scrollBy?.({ left, top, behavior: "instant" });
+          else n?.scrollTo?.({ left, top, behavior: "instant" });
           break;
         }
         case OP.AddGlobalListener: {
