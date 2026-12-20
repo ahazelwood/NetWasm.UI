@@ -183,6 +183,85 @@ public class PreventKeysTests : RendererTest
     }
 
     [Fact]
+    public void A_template_clones_with_plain_listeners_declared_after_a_keyed_one()
+    {
+        // The review's repro: the key lists must stay as long as the other listener arrays when plain listeners grow them.
+        var template = new Template("<li></li>")
+            .Listen(0, "keydown", ListenerFlags.PreventDefaultKeys, "Home End")
+            .Listen(0, "click").Listen(0, "dblclick").Listen(0, "input").Listen(0, "change");
+
+        App.Mount(new Lambda(() => Ul(template.Clone().Root, template.Clone().Root)), "#app");
+
+        Assert.All(Dom.QueryAll("li"), li => Assert.Equal(["keydown", "click", "dblclick", "input", "change"], li.RowListeners.Select(l => l.Event)));
+        Assert.Equal("Home End", Assert.Single(Dom.TemplateListenerKeys).Value);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, 4)]
+    [InlineData(0, 9)]
+    [InlineData(1, 0)]
+    [InlineData(4, 0)]
+    [InlineData(5, 0)]
+    [InlineData(3, 1)]
+    [InlineData(3, 5)]
+    [InlineData(8, 9)]
+    public void A_keyed_template_listener_works_among_plain_ones(int before, int after)
+    {
+        string[] events = ["click", "dblclick", "input", "change", "keyup", "mousedown", "mouseup", "pointerdown", "pointerup", "focusin", "focusout", "contextmenu", "beforeinput"];
+        var template = new Template("<li></li>");
+        var expected = new List<(string, byte)>();
+        for (var i = 0; i < before + after + 1; i++)
+        {
+            if (i == before)
+            {
+                template.Listen(0, "keydown", ListenerFlags.PreventDefaultKeys, "Home End");
+                expected.Add(("keydown", Keys));
+            }
+            else
+            {
+                var name = events[i % events.Length];
+                template.Listen(0, name);
+                expected.Add((name, 0));
+            }
+        }
+
+        App.Mount(new Lambda(() => Ul(Enumerable.Range(0, 4).Select(_ => (Content)template.Clone().Root).ToArray())), "#app");
+
+        var rows = Dom.QueryAll("li");
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, li => Assert.Equal(expected, li.RowListeners.Select(l => (l.Event, l.Flags))));
+        Assert.Equal(expected.Count, Dom.Log.Count(l => l.Op == "TemplateListener"));
+        var (key, keys) = Assert.Single(Dom.TemplateListenerKeys);
+        Assert.Equal(before, key.Slot);
+        Assert.Equal("Home End", keys);
+    }
+
+    [Fact]
+    public void Keyed_rows_with_a_key_list_and_several_handlers_render_and_dispatch()
+    {
+        var view = new KeyRows();
+        App.Mount(view, "#app");
+        view.Items.Value = ["a", "b", "c", "d", "e"];
+
+        var rows = Dom.QueryAll("li");
+        Assert.Equal(5, rows.Count);
+        var expected = new (string, byte)[] { ("keydown", Keys), ("click", 0), ("dblclick", 0), ("keyup", 0), ("focusin", 0) };
+        Assert.All(rows, li => Assert.Equal(expected, li.RowListeners.Select(l => (l.Event, l.Flags))));
+        Assert.All(Dom.QueryAll("input"), input => Assert.Equal(["input", "change"], input.RowListeners.Select(l => l.Event)));
+        Assert.Equal("Home End", Assert.Single(Dom.TemplateListenerKeys).Value);
+
+        Fire(rows[1], new DomEvent("keydown", key: "End"));
+        Fire(rows[4], new DomEvent("click"));
+        Fire(rows[0], new DomEvent("dblclick"));
+        Fire(rows[2], new DomEvent("keyup", key: "Home"));
+        Fire(rows[3], new DomEvent("focusin"));
+        Fire(Dom.QueryAll("input")[2], new DomEvent("input"));
+        Fire(Dom.QueryAll("input")[0], new DomEvent("change"));
+        Assert.Equal(["b keydown End", "e click", "a dblclick", "c keyup Home", "d focusin", "c input", "a change"], view.Log);
+    }
+
+    [Fact]
     public async Task The_server_renderer_skips_key_lists()
     {
         var result = await ServerRenderer.RenderAsync(() => new Lambda(() => Div(
