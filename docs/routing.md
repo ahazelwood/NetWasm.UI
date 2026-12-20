@@ -275,6 +275,20 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
   does nothing). A custom history passed to `createDomHost({ history })` in JavaScript can take
   titles over with an optional `setTitle(title)`; without it they go to the document.
 
+## Lazy routes
+
+With NetWasm code splitting (`<NetWasmCodeSplitting>true</NetWasmCodeSplitting>`), a page's code can be a piece of
+its own, fetched the first time the page is opened:
+
+```csharp
+Route("/reports", LazyPage("reports", _ => new ReportsPage().Render()).Fallback(Spinner), title: "Reports"),
+Route("/users/{id}", LazyPage("user", p => new UserPage(p.Get("id")).Render()).Fallback(Spinner)),
+```
+
+The route, its title and its meta stay in the main module, so matching, `Router.Match` and nested routes work as
+for any page. The piece's name must be a string constant and the body a lambda written at the call. See
+[Lazy routes and views](code-splitting.md) for the rules, preloading on hover and failed loads.
+
 ## Custom outlets
 
 `Routes` is built on `RouteOutlet`, an abstract class that holds the page lifecycle. Derive from it to

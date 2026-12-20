@@ -1,6 +1,10 @@
 #nullable enable
 NetWasm.UI.Dom.IDomOrderQueries
 NetWasm.UI.Dom.IDomOrderQueries.ComparePosition(int firstId, int secondId) -> int
+NetWasm.UI.Lazy
+NetWasm.UI.Lazy.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Lazy!
+NetWasm.UI.LazyPage
+NetWasm.UI.LazyPage.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.LazyPage!
 NetWasm.UI.Routing.NavigationKind
 NetWasm.UI.Routing.NavigationKind.Push = 0 -> NetWasm.UI.Routing.NavigationKind
 NetWasm.UI.Routing.NavigationKind.Replace = 1 -> NetWasm.UI.Routing.NavigationKind
@@ -23,6 +27,12 @@ NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
 static NetWasm.UI.Html.DocumentOrder(System.ReadOnlySpan<int> nodeIds, System.Span<int> order) -> void
+static NetWasm.UI.Html.Lazy(string! piece, System.Func<NetWasm.UI.Node!>! body) -> NetWasm.UI.Lazy!
+static NetWasm.UI.Html.LazyPage(string! piece, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! body) -> NetWasm.UI.LazyPage!
 static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
+static NetWasm.UI.Html.PreloadLazy(string! piece) -> System.Threading.Tasks.Task!
+static NetWasm.UI.Html.PreloadLazyOn(string! piece) -> NetWasm.UI.Fragment!
+static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
+static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!

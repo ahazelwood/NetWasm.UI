@@ -49,6 +49,9 @@ internal sealed class TemplateEmitter
     // back; without the property, templates keep AttrStr, so their attributes are what they were.
     private string AttrFormat => binding.ModelBinding ? "ModelAttrStr" : "AttrStr";
     private readonly StringBuilder sb = new();
+
+    // Names the parameter of each <Lazy> body's Lazy.TemplateScope, unique in the generated file.
+    private int lazyCount;
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
     // Per template: its ".Listen(...)" calls (rows of an @foreach), or "" for a plain template.
@@ -1964,6 +1967,17 @@ internal sealed class TemplateEmitter
             return;
         }
 
+        if (el.Tag == "Lazy" && IsBuiltInLazy(el))
+        {
+            if (nodePosition)
+            {
+                throw Structure("<Lazy> cannot be the only content of a template or block; wrap it in an element.", el.Start, el.Tag.Length + 1);
+            }
+
+            EmitLazy(el);
+            return;
+        }
+
 
         if (el.Tag == "DynamicComponent")
         {
@@ -3265,6 +3279,130 @@ internal sealed class TemplateEmitter
         sb.Append(", () => ");
         EmitNode(fallbackBody, nodePosition: true);
         sb.Append(')');
+    }
+
+    /// <summary>
+    /// <c>&lt;Lazy piece="name"&gt;…&lt;template slot="Fallback"&gt;…&lt;/template&gt;&lt;/Lazy&gt;</c>: content whose code
+    /// a build with code splitting moves into a piece. The call must name the piece with a constant and take the body as a
+    /// lambda written at the call. The body is made in <c>Lazy.TemplateScope</c> and captures its parameter, so C#
+    /// never caches its delegate in an outer scope's closure (a shape the build cannot cut).
+    /// </summary>
+    private void EmitLazy(TElement el)
+    {
+        TAttribute? piece = null;
+        foreach (var a in el.Attributes)
+        {
+            if (a.Name != "piece")
+            {
+                throw Unsupported($"'{a.Name}' is not supported on <Lazy>; it takes only piece.", a.Start, a.Name.Length);
+            }
+
+            piece = a;
+        }
+
+        if (piece is null || !piece.HasValue || piece.Segments.Count != 1 || piece.Segments[0].IsCode || !IsPieceName(piece.Segments[0].Text))
+        {
+            throw Structure("<Lazy piece=\"…\"> must be a constant of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit.", piece.Start, piece.Name.Length);
+        }
+
+        TElement? fallback = null;
+        var content = new List<TNode>();
+        foreach (var child in Trim(el.Children))
+        {
+            if (child is not TElement { Tag: "template" } t)
+            {
+                content.Add(child);
+                continue;
+            }
+
+            var slot = t.Attributes.Count == 1 ? t.Attributes[0] : null;
+            if (slot is null || slot.Name != "slot" || !slot.HasValue || slot.Segments.Count != 1 || slot.Segments[0].IsCode || slot.Segments[0].Text.Trim() != "Fallback")
+            {
+                throw Structure("<Lazy> only takes a <template slot=\"Fallback\">.", t.Start, t.Tag.Length + 1);
+            }
+
+            if (fallback is not null)
+            {
+                throw Structure("Slot 'Fallback' is given more than once.", t.Start, t.Tag.Length + 1);
+            }
+
+            fallback = t;
+        }
+
+        var body = SingleRoot(content, "<Lazy> content", el.Start)
+            ?? throw Structure("<Lazy> must contain exactly one root node besides the Fallback template.", el.Start, el.Tag.Length + 1);
+        TNode? fallbackBody = null;
+        if (fallback is not null)
+        {
+            fallbackBody = SingleRoot(fallback.Children, "The Fallback template", fallback.Start)
+                ?? throw Structure("The Fallback template must contain exactly one root node.", fallback.Start, fallback.Tag.Length + 1);
+        }
+
+        var scope = "__lazy" + lazyCount++;
+        sb.Append("global::NetWasm.UI.Lazy.TemplateScope(").Append(scope).Append(" => ").Append(H).Append("Lazy(\"").Append(piece.Segments[0].Text)
+            .Append("\", () => { _ = ").Append(scope).Append("; return ");
+        EmitNode(body, nodePosition: true);
+        sb.Append("; })");
+        if (fallbackBody is not null)
+        {
+            sb.Append(".Fallback(() => ");
+            EmitNode(fallbackBody, nodePosition: true);
+            sb.Append(')');
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// Whether a <c>&lt;Lazy&gt;</c> tag is the built-in one: it has a <c>piece</c> attribute, and the project has no
+    /// component named <c>Lazy</c> of its own. A template that used a component of that name before <c>&lt;Lazy&gt;</c>
+    /// was built in keeps it.
+    /// </summary>
+    // Null until the first <Lazy> tag: whether the project has a component named Lazy. Computed once per template, so
+    // a template with many <Lazy> tags reads componentProps once rather than once per tag.
+    private bool? projectHasLazyComponent;
+
+    private bool IsBuiltInLazy(TElement el)
+    {
+        if (!el.Attributes.Exists(static a => a.Name == "piece"))
+        {
+            return false;
+        }
+
+        projectHasLazyComponent ??= componentEvents.Contains("Lazy.") || HasLazyProp(componentProps);
+        return !projectHasLazyComponent.Value;
+
+        static bool HasLazyProp(ISet<string> props)
+        {
+            foreach (var prop in props)
+            {
+                if (prop.StartsWith("Lazy.", System.StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // The rule code splitting has for a piece's name, which names its file.
+    private static bool IsPieceName(string name)
+    {
+        if (name.Length is 0 or > 64 || name[0] == '-')
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void EmitLink(TElement el, TAttribute? skip)
