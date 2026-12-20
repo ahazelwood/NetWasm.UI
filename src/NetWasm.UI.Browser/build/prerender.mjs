@@ -442,6 +442,7 @@ function createPrerenderHost({ path, base }) {
     activeElementId: () => 0,
     contains: () => false,
     getText: () => "",
+    comparePosition: () => 0,
     // Slot fallback content asks this after the build: the same rules as dom.mjs's hasContent (elements and
     // non-whitespace text count, comments don't, nor an element leaving through animate-exit).
     hasContent(startId, endId) {

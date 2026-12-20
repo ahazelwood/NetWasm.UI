@@ -304,18 +304,19 @@ public class MenuTextTests
         using var r = TestRenderer.Render(KeyedMenu(items));
         r.Click(r.Find(".trigger"));
         var content = r.Find("[role=menu]");
+        Assert.Equal("apple", FocusedClass(r));   // TestRenderer's click has no pointerdown, so it opens on the first item, as a key would
 
-        // "c" reads and keeps apple, banana and cherry, and stops at cherry.
+        // "c" moves on from apple: it reads and keeps banana and cherry, and stops at cherry.
         r.KeyDown(content, "c");
         Assert.Equal("cherry", FocusedClass(r));
         items.Value = ["coconut", "cherry", "apple", "banana"];
 
-        // "c" again moves on from cherry, in the order shown now: past apple and banana (kept, so not read again) to
-        // coconut, the one text read. Texts kept by position would have matched "cherry" at apple's new place.
+        // "c" again moves on from cherry, in the order shown now: apple (read now), banana (kept), then coconut (read).
+        // Texts kept by position would have matched "cherry" at apple's new place.
         var before = r.Dom.TextReads;
         r.KeyDown(content, "c");
         Assert.Equal("coconut", FocusedClass(r));
-        Assert.Equal(1, r.Dom.TextReads - before);
+        Assert.Equal(2, r.Dom.TextReads - before);
     }
 
     [Fact]
