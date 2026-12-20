@@ -99,8 +99,9 @@ public sealed class MenuTrigger : Component
                 }
             }, ListenerFlags.PreventDefault),
 
-            // Not prevented (see #78): that would also stop Tab, Enter and Space on the trigger.
-            OnKeyDown(e =>
+            // Only the arrow keys are prevented (they open the menu instead of scrolling the page): Tab, Enter and Space
+            // keep working on the trigger.
+            On("keydown", e =>
             {
                 pointer = false;
                 if (e.Key == "ArrowDown")
@@ -111,7 +112,7 @@ public sealed class MenuTrigger : Component
                 {
                     state.OpenAt("End");
                 }
-            }),
+            }, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp"),
             ChildContent is null ? Spread() : ChildContent);
         state.Trigger = trigger;
         OnCleanup(() =>

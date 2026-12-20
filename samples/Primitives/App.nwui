@@ -609,14 +609,15 @@
             });
         });
 
-        // The command menu's shortcut is the app's: Ctrl+K, or Cmd+K on a Mac.
+        // The command menu's shortcut is the app's: Ctrl+K, or Cmd+K on a Mac. Preventing it keeps the browser's own
+        // Ctrl+K (its search box) from taking the key; every other key keeps its default action.
         _ = OnDocument("keydown", e =>
         {
             if ((e.Ctrl || e.Meta) && (e.Key == "k" || e.Key == "K"))
             {
                 CommandOpen.Value = true;
             }
-        });
+        }, NetWasm.UI.Dom.ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K");
     }
 
     private void SubmitFramework(DomEvent e) => FrameworkSubmitted.Value = "[" + Framework.Value + "]";

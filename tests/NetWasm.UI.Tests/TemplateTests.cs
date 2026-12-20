@@ -562,6 +562,16 @@ public partial class TemplateTests : RendererTest
     [InlineData("<div @onclick:preventDefault></div>", "NWUI002", "without an '@onclick' handler")]
     [InlineData("<div @ontouchstart=\"F\" @ontouchstart:passive @ontouchstart:preventDefault></div>", "NWUI002", "both :passive and :preventDefault")]
     [InlineData("<div @onclick=\"F\" @onclick:once></div>", "NWUI003", ":capture, :passive")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:once></div>", "NWUI003", ":preventKeys")]
+    [InlineData("<div @onkeydown:preventKeys=\"Home\"></div>", "NWUI002", "without an '@onkeydown' handler")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys></div>", "NWUI001", "needs the keys to prevent")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"  \"></div>", "NWUI001", "needs a C# value")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home Control+End\"></div>", "NWUI003", "Unknown modifier 'Control'")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Bogus\u0085Ctrl+x\"></div>", "NWUI003", "separates keys with U+0085")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Ctrl+x\uFEFFy\"></div>", "NWUI003", "separates keys with U+FEFF")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home\" @onkeydown:preventKeys=\"End\"></div>", "NWUI002", "Duplicate '@onkeydown:preventKeys'")]
+    [InlineData("<div @ontouchstart=\"F\" @ontouchstart:passive @ontouchstart:preventKeys=\"A\"></div>", "NWUI002", "both :passive and :preventKeys")]
     [InlineData("@if (x) { <a></a> }", "NWUI002", "wrap it in an element")]
     [InlineData("<div>@(a</div>", "NWUI001", "Unbalanced")]
     [InlineData("<div>a &nosuch; b</div>", "NWUI001", "Unknown entity '&nosuch;'")]
@@ -585,6 +595,20 @@ public partial class TemplateTests : RendererTest
         Assert.NotNull(result.Diagnostic);
         Assert.Equal(id, result.Diagnostic!.Id);
         Assert.Contains(message, result.Diagnostic.Message);
+    }
+
+    [Fact]
+    public void Prevent_keys_modifier_passes_the_key_list_with_its_flag()
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Keys.nwui",
+            "<div @onkeydown=\"F\" @onkeydown:preventKeys=\" +  Ctrl++ Shift+Tab\" @onkeydown:stopPropagation></div>", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("(global::NetWasm.UI.Dom.ListenerFlags)66, \"+ Ctrl++ Shift+Tab\")", result.Source);
+
+        // Without the modifier, nothing changes: no key list and no flag 64.
+        var plain = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:preventDefault></div>", "App", "C:\\p\\");
+        Assert.Contains("(global::NetWasm.UI.Dom.ListenerFlags)1)", plain.Source);
     }
 
     [Fact]

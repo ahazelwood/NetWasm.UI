@@ -108,6 +108,20 @@ public static class Html
     public static Listener On(string eventName, Action handler, ListenerFlags flags = ListenerFlags.None) =>
         new(eventName, handler, flags);
 
+    /// <summary>
+    /// A listener that prevents the default action only for the keys in <paramref name="keys"/>, with
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> in <paramref name="flags"/>:
+    /// <c>On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")</c> keeps the page from
+    /// scrolling on the keys the handler handles, and leaves Tab, typing and shortcuts alone. See
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> for modifiers, repeats and input methods.
+    /// </summary>
+    public static Listener On(string eventName, Action<DomEvent> handler, ListenerFlags flags, string keys) =>
+        new(eventName, handler, flags, keys);
+
+    /// <summary>Like <see cref="On(string, Action{DomEvent}, ListenerFlags, string)"/>, without the event data.</summary>
+    public static Listener On(string eventName, Action handler, ListenerFlags flags, string keys) =>
+        new(eventName, handler, flags, keys);
+
     public static Listener OnClick(Action<DomEvent> handler) => new("click", handler);
     public static Listener OnClick(Action handler) => new("click", handler);
     public static Listener OnInput(Action<DomEvent> handler) => new("input", handler);
@@ -424,15 +438,29 @@ public static class Html
     /// popover) is not delivered to it.
     /// </summary>
     public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
-        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, within);
+        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, null, within);
 
-    /// <summary>Like <see cref="OnDocument"/>, on <c>window</c> (resize, scroll, blur…).</summary>
+    /// <summary>
+    /// Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>, preventing the default action
+    /// only for the keys in <paramref name="keys"/> (<see cref="ListenerFlags.PreventDefaultKeys"/>):
+    /// <c>OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")</c>.
+    /// The keys come after <paramref name="within"/>, so a call that passes <c>null</c> for <c>within</c> means the
+    /// same as before this overload.
+    /// </summary>
+    public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within, string keys) =>
+        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, keys, within);
+
+    /// <summary>Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>, on <c>window</c> (resize, scroll, blur…).</summary>
     public static IDisposable OnWindow(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
-        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, within);
+        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, null, within);
+
+    /// <summary>Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?, string)"/>, on <c>window</c>.</summary>
+    public static IDisposable OnWindow(string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within, string keys) =>
+        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, keys, within);
 
     /// <summary>
     /// Calls <paramref name="handler"/> with the element's new <see cref="Element.GetRect"/> whenever its size changes
-    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument"/>.
+    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
     /// </summary>
     public static IDisposable OnResize(Element element, Action<Rect> handler) => GlobalListener.Resize(element, handler);
 

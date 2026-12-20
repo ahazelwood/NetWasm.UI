@@ -56,6 +56,9 @@ public sealed class Template
     private byte[]? listenerHoles;
     private string[]? listenerEvents;
     private ListenerFlags[]? listenerFlags;
+
+    // The key lists of PreventDefaultKeys listeners, by slot; null while no listener has one.
+    private string?[]? listenerKeys;
     private int listenerCount;
 
     public Template(string html)
@@ -116,7 +119,7 @@ public sealed class Template
             Renderer.DefineTemplate(Id, Html, IsSvg);
             for (var slot = 0; slot < listenerCount; slot++)
             {
-                Renderer.TemplateListener(Id, listenerHoles![slot], listenerEvents![slot], slot, listenerFlags![slot]);
+                Renderer.TemplateListener(Id, listenerHoles![slot], listenerEvents![slot], slot, listenerFlags![slot], listenerKeys?[slot]);
             }
         }
 #else
@@ -125,7 +128,7 @@ public sealed class Template
             Renderer.DefineTemplate(Id, Html, IsSvg);
             for (var slot = 0; slot < listenerCount; slot++)
             {
-                Renderer.TemplateListener(Id, listenerHoles![slot], listenerEvents![slot], slot, listenerFlags![slot]);
+                Renderer.TemplateListener(Id, listenerHoles![slot], listenerEvents![slot], slot, listenerFlags![slot], listenerKeys?[slot]);
             }
 
             definedIn = Renderer.Generation;
@@ -145,7 +148,18 @@ public sealed class Template
     /// it. Only events the host delegates can be declared (see <see cref="CanListen"/>; the host rejects others
     /// when it defines the template), at most 255 per template, and before the template is first cloned.
     /// </summary>
-    public Template Listen(int hole, string eventName, ListenerFlags flags = ListenerFlags.None)
+    public Template Listen(int hole, string eventName, ListenerFlags flags = ListenerFlags.None) =>
+        Add(hole, eventName, Listener.Check(flags), null);
+
+    /// <summary>
+    /// Like <see cref="Listen(int, string, ListenerFlags)"/>, for a listener that prevents the default action only for
+    /// the keys in <paramref name="keys"/>: give <see cref="ListenerFlags.PreventDefaultKeys"/> in
+    /// <paramref name="flags"/> (see there for the list's form).
+    /// </summary>
+    public Template Listen(int hole, string eventName, ListenerFlags flags, string? keys) =>
+        Add(hole, eventName, keys is null ? Listener.Check(flags) : Listener.CheckKeys(flags, keys), keys);
+
+    private Template Add(int hole, string eventName, ListenerFlags flags, string? keys)
     {
         if (hole < 0 || hole >= kinds.Length || kinds[hole] != ElementHole)
         {
@@ -175,11 +189,23 @@ public sealed class Template
                 Array.Resize(ref listenerHoles, size);
                 Array.Resize(ref listenerEvents, size);
                 Array.Resize(ref listenerFlags, size);
+
+                // Grown with the others once a listener has keys, so CloneBlock can read every slot of it.
+                if (listenerKeys is not null)
+                {
+                    Array.Resize(ref listenerKeys, size);
+                }
             }
 
             listenerHoles![listenerCount] = (byte)hole;
             listenerEvents![listenerCount] = eventName;
             listenerFlags![listenerCount] = flags;
+            if (keys is not null)
+            {
+                listenerKeys ??= new string?[listenerHoles.Length];
+                listenerKeys[listenerCount] = keys;
+            }
+
             listenerCount++;
         }
 
@@ -187,9 +213,9 @@ public sealed class Template
     }
 
     /// <summary>
-    /// Whether a template can <see cref="Listen"/> for the event: the ones the browser host handles with one
+    /// Whether a template can <see cref="Listen(int, string, ListenerFlags)"/> for the event: the ones the browser host handles with one
     /// listener at its root (<c>DELEGATED</c> in <c>dom.mjs</c>; a test compares the two lists and the template
-    /// compiler's). <see cref="Listen"/> does not call this, so an app pays nothing for the list; the host checks.
+    /// compiler's). <see cref="Listen(int, string, ListenerFlags)"/> does not call this, so an app pays nothing for the list; the host checks.
     /// </summary>
     public static bool CanListen(string eventName) => eventName is
         "click" or "dblclick" or "contextmenu" or "input" or "change" or "beforeinput" or "submit" or

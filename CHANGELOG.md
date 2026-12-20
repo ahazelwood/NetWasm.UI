@@ -8,6 +8,26 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
+  default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the
+  page while Tab, typing and shortcuts keep working:
+  `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")`. The list
+  holds `KeyboardEvent.key` values (`Space` for the space bar); a plain key matches with Ctrl, Alt
+  and Meta up, with or without Shift, and `Alt+ArrowDown` or `Shift+Tab` match those modifiers; a
+  single character matches in either case, so `Ctrl+K` is Ctrl+K with or without Shift.
+  Repeats are prevented, and nothing is prevented while an input method composes text. New
+  overloads: `Html.On`, the `Listener` constructors and `Template.Listen` take the list after the
+  flags, and `OnDocument` and `OnWindow` after `within`. Existing calls compile unchanged and mean
+  what they did. In templates, `@onkeydown:preventKeys="ArrowUp ArrowDown"`; an
+  unknown modifier, or a separator other than a space, tab or line break, is `NWUI003` (in C#, an `ArgumentException`). The list is checked in the browser, as the browser decides before
+  C# runs; it is sent only with the flag, so other listeners, their ops and the generated code of
+  templates without the modifier don't change. The primitives use it: `Tab` and `AccordionTrigger`
+  prevent their arrow keys, Home and End only; `MenuTrigger` and `SelectTrigger` prevent
+  ArrowDown and ArrowUp; `ComboboxInput` and `MultiComboboxInput` prevent ArrowDown and ArrowUp,
+  also with Alt; `CommandInput` prevents ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter.
+  Counter (Oz, Brotli): `Counter.wasm` +25 B (+243 B raw), `netwasm.page.mjs` +252 B (+592 B raw),
+  for reading and checking the key list in `dom.mjs`.
+
 - Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
   `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
   that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
@@ -69,6 +89,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Router: a navigation guard that throws during a back or forward step (synchronously, or an async
+  guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
+  does. The URL used to stay on the step's target while the app kept the old page. The exception
+  still reaches the caller or `App.OnError` as before.
+- Router: an app path that starts with two slashes, as `https://site//example.com/x` gives, stays a
+  path on this site. `Router.Href` puts `/.` in front of it (the browser drops it, so the address
+  bar is unchanged), so links, `Navigate` and the URL a refused back step puts back no longer point
+  at the host `example.com` or make the history throw a `SecurityError`. If putting the URL back
+  fails anyway, the error goes to `App.OnError` and no longer replaces a guard's own exception.
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
