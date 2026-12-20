@@ -634,6 +634,34 @@ public class AspNetCoreRenderTests
     }
 
     [Fact]
+    public async Task A_rendered_page_gets_its_route_title_with_and_without_a_path_base()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "nwui-aspnetcore-title-" + Environment.ProcessId);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "shell.html"),
+            "<!doctype html><html><head><base href=\"/\" /><title>Shop</title></head><body><div id=\"app\"></div></body></html>");
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.UsePathBase("/shop");
+        app.UseRouting();
+        app.MapNetWasmUI(() => new Lambda(() => Div(Routes(
+            Route("/users/{id}", p => Div(PageTitle("User <" + p.Get("id") + ">"), P(p.Get("id"))), title: "User"),
+            Route("/plain", () => P("plain"))))), folder);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        const string Titled = "<title>User &lt;42&gt;</title><meta name=\"nwui-title\" content=\"Shop\"></head>";
+        Assert.Contains("<base href=\"/shop/\" />" + Titled, await client.GetStringAsync("/shop/users/42").WaitAsync(Guard));
+        Assert.Contains("<base href=\"/\" />" + Titled, await client.GetStringAsync("/users/42").WaitAsync(Guard));
+
+        // A page without a title keeps the shell's.
+        var plain = await client.GetStringAsync("/shop/plain").WaitAsync(Guard);
+        Assert.Contains("<title>Shop</title></head>", plain);
+        Assert.DoesNotContain("nwui-title", plain);
+    }
+
+    [Fact]
     public async Task MapNetWasmUI_of_a_root_type_requires_AddNetWasmUI()
     {
         var builder = WebApplication.CreateBuilder();

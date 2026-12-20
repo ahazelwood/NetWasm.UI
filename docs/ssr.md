@@ -162,6 +162,11 @@ string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount eleme
   `<script type="application/json" id="nwui-state">`, before `</body>`. Pages that are not
   server-rendered never load that code. With a Content Security Policy, allow the inline script
   by its hash or with `'unsafe-inline'` in `script-src`.
+- The title the page set (a route's `title` or a `PageTitle`, after its data loaded) replaces the
+  page's `<title>`, as with prerendering, so search engines and link previews see each page's own
+  title. The page's own title stays beside it in `<meta name="nwui-title">`, which the app
+  restores when no title applies. A page without `<title>` gets none added. `MapNetWasmUI` writes
+  the title the same way.
 
 In a wasi:http component (`OutputType=Component`, `NetWasmWorld=service`), this is the whole page
 handler. See [`samples/Ssr/Ssr.Wasi`](../samples/Ssr/Ssr.Wasi/ServiceExports.cs), which also
