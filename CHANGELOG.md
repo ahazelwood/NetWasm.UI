@@ -19,8 +19,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
   returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
 - Menu and Select typeahead work without `TextValue` (#83). An item whose content is only text
-  uses that text; for other content, typeahead reads the item's rendered text once per opening,
-  at the first key typed, without its `aria-hidden` parts (a `MenuItemIndicator`, an icon), so it
+  uses that text; for other content, typeahead reads the item's rendered text once per opening
+  (on a closed Select trigger, once per typed search), at the first key typed, without its `aria-hidden` parts (a `MenuItemIndicator`, an icon), so it
   follows text that changes between openings. A `SelectItem` whose content is only text also shows that text in `SelectValue`
   instead of its `Value`. `TextValue` stays the override for rich content.
   - `element.GetText()`: the element's text as a person reads it, read synchronously like

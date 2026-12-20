@@ -37,6 +37,12 @@ internal sealed class ListboxItem
     public bool IsDisabled => disabled.Value;
 
     public Element Element { get; set; } = null!;
+
+    /// <summary>
+    /// The rendered text typeahead read, kept on the option so it follows the option when the list is sorted again.
+    /// Null until read, and again after <see cref="Listbox.ForgetTexts"/>.
+    /// </summary>
+    public string? RenderedText { get; set; }
 }
 
 /// <summary>
@@ -55,19 +61,14 @@ internal sealed class Listbox
     // Bumped when an option registers or leaves, so what was derived before all options were built is derived again.
     private readonly Signal<int> registrations = new(0);
 
-    // The rendered texts the open list's typeahead read, by option index: a key that matches nothing in a long list of
-    // rich options reads each option once per opening, not once per key. Dropped when the list closes (ForgetTexts) and
-    // when options come or go, since the indexes then change.
-    private string?[]? renderedTexts;
-
     /// <param name="focusOptions">Moving to an option focuses it (Select). Off, the caller keeps the focus
     /// (Combobox).</param>
     public Listbox(bool focusOptions = true)
     {
         this.focusOptions = focusOptions;
         IsDisabled = index => items[index].IsDisabled;
-        TextAt = index => items[index].ReadsText ? items[index].Element.GetText() : items[index].Text;
-        OpenTextAt = index => items[index].ReadsText ? RenderedText(index) : items[index].Text;
+        // A key that matches nothing in a long list of rich options reads each option once, not once per key.
+        KeptTextAt = index => items[index].ReadsText ? (items[index].RenderedText ??= items[index].Element.GetText()) : items[index].Text;
     }
 
     /// <summary>The option the user moved to, or null to fall back to the selected one (see <see cref="Active"/>).</summary>
@@ -77,22 +78,20 @@ internal sealed class Listbox
 
     public Func<int, bool> IsDisabled { get; }
 
-    /// <summary>An option's typeahead text: its <see cref="ListboxItem.Text"/>, or its rendered text when it reads it.</summary>
-    public Func<int, string?> TextAt { get; }
-
     /// <summary>
-    /// <see cref="TextAt"/> for the open list's typeahead: each rendered text is read once until <see cref="ForgetTexts"/>
-    /// or until options come or go.
+    /// An option's typeahead text: its <see cref="ListboxItem.Text"/>, or its rendered text when it reads it, read once
+    /// and kept on the option until <see cref="ForgetTexts"/>.
     /// </summary>
-    public Func<int, string?> OpenTextAt { get; }
+    public Func<int, string?> KeptTextAt { get; }
 
-    /// <summary>Drops the rendered texts <see cref="OpenTextAt"/> read, when the list closes.</summary>
-    public void ForgetTexts() => renderedTexts = null;
-
-    private string RenderedText(int index)
+    /// <summary>Drops the rendered texts <see cref="KeptTextAt"/> read: when the list opens or closes, and when a typed
+    /// search on the closed trigger starts over.</summary>
+    public void ForgetTexts()
     {
-        renderedTexts ??= new string?[items.Count];
-        return renderedTexts[index] ??= items[index].Element.GetText();
+        foreach (var item in items)
+        {
+            item.RenderedText = null;
+        }
     }
 
     public int Count => items.Count;
@@ -109,7 +108,6 @@ internal sealed class Listbox
     public void Register(ListboxItem item)
     {
         items.Add(item);
-        renderedTexts = null;
         registrations.Value = registrations.Peek() + 1;
     }
 
@@ -128,7 +126,6 @@ internal sealed class Listbox
     public void Unregister(ListboxItem item)
     {
         items.Remove(item);
-        renderedTexts = null;
         if (Highlighted.Peek() == item)
         {
             Highlighted.Value = null;

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using NetWasm.UI;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
@@ -67,14 +68,12 @@ public sealed class Select : Component
             () => disabled.Value, Required, OnValueChange, OnOpenChange);
         Provide(SelectState.Context, state);
 
-        // Whoever closed it (the user, or the caller through Open), its typeahead reads the options' text afresh next
-        // time it opens.
+        // Whoever opened or closed it (the user, or the caller through Open), typeahead reads the options' text afresh:
+        // the open list keeps what it read for one opening, the closed trigger for one typed search.
         _ = new Effect(() =>
         {
-            if (!state.Open.Value)
-            {
-                state.Listbox.ForgetTexts();
-            }
+            _ = state.Open.Value;
+            state.Listbox.ForgetTexts();
         });
 
         return Div(
@@ -158,8 +157,25 @@ public sealed class SelectTrigger : Component
 
                 var list = state.Listbox;
                 list.SortByDom();
-                var to = state.TriggerTypeahead.Next(e.Key, list.IndexOf(list.Find(state.Value.Peek())), list.Count, list.TextAt, list.IsDisabled);
-                suppressClick = e.Key == " " && state.TriggerTypeahead.Search.Length > 0;
+
+                // The keys of one typed search read each option's rendered text once, as the open list does for one
+                // opening; a search that starts over (nothing typed yet, or the typeahead timed out) reads it afresh.
+                var typeahead = state.TriggerTypeahead;
+                var now = Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
+                if (typeahead.Search.Length == 0 || now - state.TriggerKeyAt > typeahead.Timeout)
+                {
+                    list.ForgetTexts();
+                }
+
+                var before = typeahead.Search;
+                var to = typeahead.Next(e.Key, list.IndexOf(list.Find(state.Value.Peek())), list.Count, list.KeptTextAt, list.IsDisabled, now);
+
+                // Next builds a new Search string exactly when it takes the key, which is when its own clock restarts.
+                if (!ReferenceEquals(typeahead.Search, before))
+                {
+                    state.TriggerKeyAt = now;
+                }
+                suppressClick = e.Key == " " && typeahead.Search.Length > 0;
                 if (to >= 0)
                 {
                     state.SetValue(list[to].Value);
@@ -476,6 +492,9 @@ internal sealed class SelectState
     /// <summary>Typeahead on the closed trigger, which picks the value directly; the list has its own.</summary>
     public Typeahead TriggerTypeahead { get; } = new();
 
+    /// <summary>When <see cref="TriggerTypeahead"/> last took a key, in its clock's milliseconds.</summary>
+    public double TriggerKeyAt { get; set; }
+
     public string DataState() => Open.Value ? "open" : "closed";
 
     public bool HasValue() => !string.IsNullOrEmpty(Value.Value);
@@ -582,7 +601,7 @@ internal sealed class SelectState
         var to = list.Navigate(e.Key, from);
         if (to < 0)
         {
-            to = list.Typeahead.Next(e.Key, from, list.Count, list.OpenTextAt, list.IsDisabled);
+            to = list.Typeahead.Next(e.Key, from, list.Count, list.KeptTextAt, list.IsDisabled);
             if (to < 0 && e.Key == " " && list.Typeahead.Search.Length == 0)
             {
                 Pick(active);

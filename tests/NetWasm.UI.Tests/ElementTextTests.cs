@@ -47,7 +47,8 @@ public class ElementTextTests : RendererTest
             Span(Attr("aria-hidden", "true"), Text("✓")),
             Span(Attr("aria-hidden", "false"), Text("100")),
             Span(Attr("hidden", ""), Text("%")),
-            Span(Attr("aria-hidden", "true"), Span(Text("nested icon")))));
+            Span(Attr("aria-hidden", "true"), Span(Text("nested icon"))),
+            Span(Attr("aria-hidden", "TRUE"), Text("any case"))));
 
         Assert.Equal("100%", text);
     }
@@ -263,20 +264,58 @@ public class MenuTextTests
         using var _ = r;
 
         // "Open…", "Rename", the empty item and "Word wrap" are read from the DOM; "New" and "Print" are not.
-        var before = r.Dom.Reads;
+        var before = r.Dom.TextReads;
         r.KeyDown(content, "z");
-        Assert.Equal(4, r.Dom.Reads - before);
+        Assert.Equal(4, r.Dom.TextReads - before);
 
         // The same opening: the texts are kept, so another miss reads nothing.
-        before = r.Dom.Reads;
+        before = r.Dom.TextReads;
         r.KeyDown(content, "q");
-        Assert.Equal(0, r.Dom.Reads - before);
+        Assert.Equal(0, r.Dom.TextReads - before);
 
         // The next opening reads them again.
         Reopen(r);
-        before = r.Dom.Reads;
+        before = r.Dom.TextReads;
         r.KeyDown(content, "z");
-        Assert.Equal(4, r.Dom.Reads - before);
+        Assert.Equal(4, r.Dom.TextReads - before);
+    }
+
+    private static Menu KeyedMenu(Signal<IReadOnlyList<string>> items) => new()
+    {
+        ChildContent = new Slot(() => new Content[]
+        {
+            new MenuTrigger { Attributes = [Class("trigger")], ChildContent = new Slot("Actions") },
+            new MenuContent
+            {
+                // Rich content and no TextValue, so typeahead reads each item's rendered text.
+                ChildContent = new Slot(() => Each(items, v => v, v => new MenuItem
+                {
+                    Attributes = [Class(v)],
+                    ChildContent = new Slot(() => Strong(Text(v))),
+                }.Render())),
+            },
+        }),
+    };
+
+    [Fact]
+    public void Texts_read_before_a_keyed_reorder_while_open_stay_with_their_items()
+    {
+        var items = new Signal<IReadOnlyList<string>>(["apple", "banana", "cherry", "coconut"]);
+        using var r = TestRenderer.Render(KeyedMenu(items));
+        r.Click(r.Find(".trigger"));
+        var content = r.Find("[role=menu]");
+
+        // "c" reads and keeps apple, banana and cherry, and stops at cherry.
+        r.KeyDown(content, "c");
+        Assert.Equal("cherry", FocusedClass(r));
+        items.Value = ["coconut", "cherry", "apple", "banana"];
+
+        // "c" again moves on from cherry, in the order shown now: past apple and banana (kept, so not read again) to
+        // coconut, the one text read. Texts kept by position would have matched "cherry" at apple's new place.
+        var before = r.Dom.TextReads;
+        r.KeyDown(content, "c");
+        Assert.Equal("coconut", FocusedClass(r));
+        Assert.Equal(1, r.Dom.TextReads - before);
     }
 
     [Fact]
@@ -427,13 +466,13 @@ public class SelectTextTests
         var list = r.Find("[role=listbox]");
 
         // Denmark and the renamed option are read from the DOM; the others have their text.
-        var before = r.Dom.Reads;
+        var before = r.Dom.TextReads;
         r.KeyDown(list, "z");
-        Assert.Equal(2, r.Dom.Reads - before);
+        Assert.Equal(2, r.Dom.TextReads - before);
 
-        before = r.Dom.Reads;
+        before = r.Dom.TextReads;
         r.KeyDown(list, "q");
-        Assert.Equal(0, r.Dom.Reads - before);
+        Assert.Equal(0, r.Dom.TextReads - before);
 
         // Closed by the caller and opened again: the text that changed meanwhile is read afresh.
         open.Value = false;
@@ -441,6 +480,78 @@ public class SelectTextTests
         r.Click(Trigger(r));
         r.KeyDown(r.Find("[role=listbox]"), "n");
         Assert.Equal("Norway", r.Focused?.Text);
+    }
+
+    private static Select KeyedSelect(Signal<IReadOnlyList<string>> fruits) => new()
+    {
+        ChildContent = new Slot(() => new Content[]
+        {
+            new SelectTrigger { Attributes = [Attr("aria-label", "Fruit")] },
+            new SelectContent
+            {
+                // Rich content and no TextValue, so the open list's typeahead reads each option's rendered text.
+                ChildContent = new Slot(() => Each(fruits, f => f, f => new SelectItem
+                {
+                    Value = f,
+                    ChildContent = new Slot(() => Strong(Text(f))),
+                }.Render())),
+            },
+        }),
+    };
+
+    private static string? HighlightedText(TestRenderer r) =>
+        r.FindAll("[role=option][data-highlighted]").SingleOrDefault()?.Text;
+
+    [Fact]
+    public void Texts_read_before_a_keyed_reorder_in_the_open_list_stay_with_their_options()
+    {
+        var fruits = new Signal<IReadOnlyList<string>>(["apple", "banana", "cherry", "coconut"]);
+        using var r = TestRenderer.Render(KeyedSelect(fruits));
+        r.Click(r.Find("[role=combobox]"));
+        var list = r.Find("[role=listbox]");
+        Assert.Equal("apple", HighlightedText(r));
+
+        // "c" moves on from apple: it reads and keeps banana and cherry, and stops at cherry.
+        r.KeyDown(list, "c");
+        Assert.Equal("cherry", HighlightedText(r));
+        fruits.Value = ["coconut", "cherry", "apple", "banana"];
+
+        // "c" again moves on from cherry, in the order shown now: apple (read now), banana (kept), then coconut (read).
+        // Texts kept by position would have matched "cherry" at apple's new place.
+        var before = r.Dom.TextReads;
+        r.KeyDown(list, "c");
+        Assert.Equal("coconut", HighlightedText(r));
+        Assert.Equal(2, r.Dom.TextReads - before);
+    }
+
+    [Fact]
+    public void Typeahead_on_the_closed_trigger_reads_each_rendered_text_once_per_typed_search()
+    {
+        var fruits = new Signal<IReadOnlyList<string>>(["apple", "banana", "cherry"]);
+        var select = KeyedSelect(fruits);
+        var value = new Signal<string?>(null);
+        select.Value = value;
+        using var r = TestRenderer.Render(select);
+        var trigger = r.Find("[role=combobox]");
+
+        // A miss reads each option once; the next keys of the same search read nothing.
+        var before = r.Dom.TextReads;
+        r.KeyDown(trigger, "z");
+        Assert.Equal(3, r.Dom.TextReads - before);
+        before = r.Dom.TextReads;
+        r.KeyDown(trigger, "z");
+        r.KeyDown(trigger, "q");
+        Assert.Equal(0, r.Dom.TextReads - before);
+        Assert.Null(value.Value);
+
+        // A new search, once the typeahead has timed out (its clock is the real one), reads afresh and still follows
+        // a keyed reorder.
+        fruits.Value = ["cherry", "banana", "apple"];
+        Thread.Sleep(600);
+        before = r.Dom.TextReads;
+        r.KeyDown(trigger, "b");
+        Assert.Equal("banana", value.Value);
+        Assert.Equal(2, r.Dom.TextReads - before);   // cherry, then banana
     }
 
     private static Select Opened(Select select, Signal<bool> open)

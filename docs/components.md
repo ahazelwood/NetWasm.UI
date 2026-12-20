@@ -414,7 +414,7 @@ click closes again. Added outside any component, effect or handler, dispose it y
 **DOM reads.** `element.GetRect()`, `element.GetText()`, `element.Contains(other)`,
 `element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously.
 `GetText()` is the text a person reads: the `textContent` without the text of
-`aria-hidden="true"` elements (icons, check marks), with each run of white space made one space
+`aria-hidden="true"` elements in any case (icons, check marks), with each run of white space made one space
 and the ends trimmed, as typeahead needs it. They apply the pending DOM
 updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
 (they throw there, because a read would make the effect depend on layout). Under a host without

@@ -168,6 +168,10 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     public int Reads { get; private set; }
 
+    /// <summary>The <see cref="GetText"/> calls among <see cref="Reads"/>, for tests that count text reads apart from
+    /// the position reads that sorting items into DOM order makes.</summary>
+    public int TextReads { get; private set; }
+
     public Rect GetRect(int id)
     {
         Reads++;
@@ -309,12 +313,13 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     private static bool IsJsWhitespace(char c) => c == '\uFEFF' || (c != '\u0085' && char.IsWhiteSpace(c));
 
     /// <summary>
-    /// Like dom.mjs: the text of the node's descendants, without that of <c>aria-hidden="true"</c> elements, with each
+    /// Like dom.mjs: the text of the node's descendants, without that of <c>aria-hidden="true"</c> elements (in any case), with each
     /// run of white space made one space and the ends trimmed. Counts as one read.
     /// </summary>
     public string GetText(int id)
     {
         Reads++;
+        TextReads++;
         if (!Nodes.TryGetValue(id, out var node))
         {
             return "";
@@ -346,17 +351,29 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         return result.ToString();
     }
 
+    // With an explicit stack, like dom.mjs's TreeWalker: a deeply nested tree can't overflow the stack.
     private static void AppendText(FakeNode node, StringBuilder sb)
     {
-        foreach (var child in node.Children)
+        var pending = new Stack<FakeNode>();
+        for (var i = node.Children.Count - 1; i >= 0; i--)
         {
+            pending.Push(node.Children[i]);
+        }
+
+        while (pending.Count > 0)
+        {
+            var child = pending.Pop();
             if (child.Kind == "text")
             {
                 sb.Append(child.Text);
             }
-            else if (child.Kind == "element" && child.Attributes.GetValueOrDefault("aria-hidden") != "true")
+            else if (child.Kind == "element"
+                && !string.Equals(child.Attributes.GetValueOrDefault("aria-hidden"), "true", StringComparison.OrdinalIgnoreCase))
             {
-                AppendText(child, sb);
+                for (var i = child.Children.Count - 1; i >= 0; i--)
+                {
+                    pending.Push(child.Children[i]);
+                }
             }
         }
     }

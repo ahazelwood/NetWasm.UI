@@ -80,11 +80,11 @@ function removeAnimated(n) {
   if (running.length === 0) { n.remove(); return; }
   Promise.all(running.map(a => a.finished.catch(() => {}))).then(() => n.remove());
 }
-// getText: n's text nodes in order, skipping aria-hidden="true" elements (icons, check marks).
+// getText: n's text nodes in order, skipping elements with aria-hidden="true" in any case (icons, check marks) and all
+// inside them. A TreeWalker rather than recursion, so a deeply nested tree can't overflow the stack.
 function textOf(n) {
-  let s = "";
-  for (let c = n.firstChild; c; c = c.nextSibling)
-    s += c.nodeType === 3 ? c.data : c.nodeType === 1 && c.getAttribute("aria-hidden") !== "true" ? textOf(c) : "";
+  let s = "", w = n.ownerDocument.createTreeWalker(n, 5, c => c.nodeType === 1 && /^true$/i.test(c.getAttribute("aria-hidden")) ? 2 : 1);
+  while (w.nextNode()) if (w.currentNode.nodeType === 3) s += w.currentNode.data;
   return s;
 }
 

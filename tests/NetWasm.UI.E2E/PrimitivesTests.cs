@@ -668,6 +668,45 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Menu_typeahead_reads_deeply_nested_text_and_skips_aria_hidden_in_any_case()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator(".menu-trigger");
+        await trigger.EvaluateAsync("t => t.scrollIntoView({ block: 'start' })");
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+
+        // Before the first key of this opening, which reads the rich items' text: "Deep " 50,000 elements down, in front of
+        // "200%" (more than a recursive walk's stack allows; display:none so layout never walks it), and a label
+        // hidden with aria-hidden="TRUE" in front of "Word wrap".
+        await Page.EvaluateAsync("""
+            () => {
+                const root = document.createElement("span");
+                root.style.display = "none";
+                let at = root;
+                for (let i = 0; i < 50000; i++) at = at.appendChild(document.createElement("span"));
+                at.textContent = "Deep ";
+                const zoom = document.getElementById("menu-zoom-200");
+                zoom.insertBefore(root, zoom.firstChild);
+                const quiet = document.createElement("span");
+                quiet.setAttribute("aria-hidden", "TRUE");
+                quiet.textContent = "Quiet ";
+                const wrap = document.getElementById("menu-wrap");
+                wrap.insertBefore(quiet, wrap.firstChild);
+            }
+            """);
+
+        await Page.Keyboard.PressAsync("d");
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("q");   // no item's text starts with "Quiet"
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(trigger).ToBeFocusedAsync();
+    }
+
+    [Fact]
     public async Task Menu_opens_from_the_keyboard_moves_focus_and_selects()
     {
         await OpenPrimitivesAsync();

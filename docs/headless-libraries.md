@@ -278,7 +278,8 @@ Use it instead of a native `<select>` when the options need rich content or your
 - **Text.** An option whose content is only text (`<SelectItem Value="us">United
   States</SelectItem>`) uses that text for typeahead and `SelectValue`, on the server too. For
   other content, typeahead reads the option's rendered text (`element.GetText()`, without
-  `aria-hidden` parts), but `SelectValue` shows the `Value`, because it renders before the DOM
+  `aria-hidden` parts) once per opening of the list, or once per typed search on the closed
+  trigger, but `SelectValue` shows the `Value`, because it renders before the DOM
   can be read. So set `TextValue` on options with rich content, like the flags above: the
   trigger then shows that text, not the rich content. An option without content shows its
   `Value`.

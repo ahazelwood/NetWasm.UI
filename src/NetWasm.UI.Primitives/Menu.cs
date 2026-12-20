@@ -480,6 +480,12 @@ internal sealed class MenuItemEntry
 
     /// <summary>What a checkbox or radio item does when selected; null for a plain item.</summary>
     public Action? Toggle { get; }
+
+    /// <summary>
+    /// The rendered text typeahead read since the menu opened, kept on the item so it follows the item when the menu
+    /// is sorted again. Null until read, and again once the menu closes.
+    /// </summary>
+    public string? RenderedText { get; set; }
 }
 
 internal sealed class MenuItemCheckedState
@@ -524,11 +530,6 @@ internal sealed class MenuState
     private readonly List<MenuItemEntry> items = new();
     private readonly Typeahead typeahead = new();
 
-    // The rendered texts typeahead read since the menu opened, by item index: a key that matches nothing in a long menu
-    // of rich items reads each item once per opening, not once per key. Dropped when the menu closes (Reset) and when
-    // items come or go, since the indexes then change.
-    private string?[]? renderedTexts;
-
     public MenuState(string id, Signal<bool> open, Action<bool>? onOpenChange)
     {
         TriggerId = id + "-trigger";
@@ -537,8 +538,8 @@ internal sealed class MenuState
         this.onOpenChange = onOpenChange;
         IsDisabled = index => items[index].Disabled.Value;
         // TextValue, or content that is only text, else the item's rendered text, read at the first key typed after
-        // the menu opens.
-        TextAt = index => items[index].TextValue ?? RenderedText(index);
+        // the menu opens: a key that matches nothing in a long menu of rich items reads each item once per opening.
+        TextAt = index => items[index].TextValue ?? (items[index].RenderedText ??= items[index].Element.GetText());
     }
 
     public string TriggerId { get; }
@@ -563,7 +564,6 @@ internal sealed class MenuState
     public void Register(MenuItemEntry entry)
     {
         items.Add(entry);
-        renderedTexts = null;
     }
 
     /// <summary>Puts the items in the order they are shown, for the keys (they register in build order).</summary>
@@ -572,7 +572,6 @@ internal sealed class MenuState
     public void Unregister(MenuItemEntry entry)
     {
         items.Remove(entry);
-        renderedTexts = null;
         if (Active.Peek() == entry)
         {
             Active.Value = null;
@@ -596,13 +595,10 @@ internal sealed class MenuState
     {
         Active.Value = null;
         typeahead.Reset();
-        renderedTexts = null;
-    }
-
-    private string RenderedText(int index)
-    {
-        renderedTexts ??= new string?[items.Count];
-        return renderedTexts[index] ??= items[index].Element.GetText();
+        foreach (var entry in items)
+        {
+            entry.RenderedText = null;
+        }
     }
 
     /// <summary>
