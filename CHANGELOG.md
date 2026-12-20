@@ -8,6 +8,26 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
+  default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the
+  page while Tab, typing and shortcuts keep working:
+  `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")`. The list
+  holds `KeyboardEvent.key` values (`Space` for the space bar); a plain key matches with Ctrl, Alt
+  and Meta up, with or without Shift, and `Alt+ArrowDown` or `Shift+Tab` match those modifiers; a
+  single character matches in either case, so `Ctrl+K` is Ctrl+K with or without Shift.
+  Repeats are prevented, and nothing is prevented while an input method composes text. New
+  overloads: `Html.On`, the `Listener` constructors and `Template.Listen` take the list after the
+  flags, and `OnDocument` and `OnWindow` after `within`. Existing calls compile unchanged and mean
+  what they did. In templates, `@onkeydown:preventKeys="ArrowUp ArrowDown"`; an
+  unknown modifier, or a separator other than a space, tab or line break, is `NWUI003` (in C#, an `ArgumentException`). The list is checked in the browser, as the browser decides before
+  C# runs; it is sent only with the flag, so other listeners, their ops and the generated code of
+  templates without the modifier don't change. The primitives use it: `Tab` and `AccordionTrigger`
+  prevent their arrow keys, Home and End only; `MenuTrigger` and `SelectTrigger` prevent
+  ArrowDown and ArrowUp; `ComboboxInput` and `MultiComboboxInput` prevent ArrowDown and ArrowUp,
+  also with Alt; `CommandInput` prevents ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter.
+  Counter (Oz, Brotli): `Counter.wasm` +25 B (+243 B raw), `netwasm.page.mjs` +252 B (+592 B raw),
+  for reading and checking the key list in `dom.mjs`.
+
 - Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
   `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
   that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
@@ -30,6 +50,22 @@ See [Compatibility and versioning](docs/compatibility.md).
   a component whose parts register as they are built (#91). Same rules as the other DOM reads;
   a host that cannot tell keeps the order given. Hosts answer it through the new optional
   `IDomOrderQueries.ComparePosition`, which `BrowserDomHost` and the test host implement.
+- Lazy routes and views with NetWasm code splitting (#182; needs NetWasm.Sdk 0.17 and
+  `<NetWasmCodeSplitting>true</NetWasmCodeSplitting>`). See [Lazy routes and views](docs/code-splitting.md).
+  - `Html.LazyPage(piece, p => …)`: a route page whose code is the piece `<App>.<piece>.lazy.wasm`, fetched the first
+    time the page is shown. It converts to the `Func<RouteParams, Node>` that `Route` takes.
+  - `Html.Lazy(piece, () => …)`: the same for any view, a region of its parent like `Suspense`.
+  - `.Fallback(…)` on both, shown while the piece loads. A failed load goes to the nearest `ErrorBoundary`, whose
+    `Reset()` loads the piece again.
+  - `Html.PreloadLazy(piece)`, and `Html.PreloadLazyOn(piece)` for a link: preloads on `pointerenter` and `focusin`.
+  - `<Lazy piece="…">` in templates, with an optional `Fallback` slot. A `<Lazy>` tag is the built-in one only with
+    a `piece` attribute and when the project has no component named `Lazy`, so a template that uses a `Lazy`
+    component of its own compiles as before.
+
+  All of it is new API: no existing method, parameter or type changes, and `Route`, `Routes` and `RouteOutlet` are
+  untouched. Without code splitting, each lazy view builds its content at once. Apps that don't use these helpers
+  compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
+  files, which would have downloaded every piece at startup.
 
 ### Changed
 
@@ -41,6 +77,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Router: a navigation guard that throws during a back or forward step (synchronously, or an async
+  guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
+  does. The URL used to stay on the step's target while the app kept the old page. The exception
+  still reaches the caller or `App.OnError` as before.
+- Router: an app path that starts with two slashes, as `https://site//example.com/x` gives, stays a
+  path on this site. `Router.Href` puts `/.` in front of it (the browser drops it, so the address
+  bar is unchanged), so links, `Navigate` and the URL a refused back step puts back no longer point
+  at the host `example.com` or make the history throw a `SecurityError`. If putting the URL back
+  fails anyway, the error goes to `App.OnError` and no longer replaces a guard's own exception.
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
