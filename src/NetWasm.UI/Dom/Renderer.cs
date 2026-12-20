@@ -522,6 +522,68 @@ public static class Renderer
         queries.HasContent(anchors, results);
     }
 
+    /// <summary>
+    /// The indices of <paramref name="ids"/> in document order (see <see cref="IDomOrderQueries"/>), after flushing
+    /// the pending ops. The order they are in for a host that can't tell.
+    /// </summary>
+    internal static void DocumentOrder(ReadOnlySpan<int> ids, Span<int> order)
+    {
+        // Checked before the host, as for the other DOM reads, so a call while building fails on every host, the
+        // server's included, and not only in the browser.
+        if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
+        {
+            throw new InvalidOperationException(
+                "DocumentOrder is not allowed while building a component or inside a Computed/Effect. Call it from an event handler.");
+        }
+
+        for (var i = 0; i < order.Length; i++)
+        {
+            order[i] = i;
+        }
+
+        var count = order.Length;
+        if (host is not IDomOrderQueries queries || count < 2)
+        {
+            return;
+        }
+
+        Flush();
+
+        // Bottom-up merge sort: at most about n·log2(n) host calls, and n-1 when the items are in order already (the
+        // usual case), because each merge first checks whether its two runs are in order. Stable, so nodes the host
+        // can't compare (0) keep the order given. Here, not in JS, so only apps that sort carry the code.
+        Span<int> scratch = count <= 64 ? stackalloc int[count] : new int[count];
+        for (var width = 1; width < count; width *= 2)
+        {
+            for (var lo = 0; lo < count - width; lo += 2 * width)
+            {
+                var mid = lo + width;
+                var hi = Math.Min(mid + width, count);
+                if (queries.ComparePosition(ids[order[mid - 1]], ids[order[mid]]) <= 0)
+                {
+                    continue;
+                }
+
+                order[lo..hi].CopyTo(scratch);
+                int a = 0, b = width, end = hi - lo, k = lo;
+                while (a < width && b < end)
+                {
+                    order[k++] = queries.ComparePosition(ids[scratch[a]], ids[scratch[b]]) <= 0 ? scratch[a++] : scratch[b++];
+                }
+
+                while (a < width)
+                {
+                    order[k++] = scratch[a++];
+                }
+
+                while (b < end)
+                {
+                    order[k++] = scratch[b++];
+                }
+            }
+        }
+    }
+
     // ---- events ----
 
     internal static int AddListener(int id, string eventName, Action<DomEvent> handler, ListenerFlags flags)

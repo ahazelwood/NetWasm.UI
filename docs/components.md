@@ -419,7 +419,11 @@ and the ends trimmed, as typeahead needs it. They apply the pending DOM
 updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
 (they throw there, because a read would make the effect depend on layout). Under a host without
 reads (for example the prerenderer's) they throw `NotSupportedException`; prerendering returns
-zeros.
+zeros. `DocumentOrder(nodeIds, order)` follows the same rules, and puts the indices of the node
+ids (`element.Id`) in `order` in the order the nodes are in the DOM: a component whose parts
+register as they are built calls it before the arrow keys move, so a keyed `@foreach` that moved
+them, or an `@if` that added one, doesn't change where the keys go. A host that cannot tell (the
+server) keeps the order given instead of throwing.
 
 **Focus.** `element.FocusFirst()` and `FocusLast()` focus the first or last tabbable element
 inside `element` (the element itself when there is none), skipping disabled, hidden, `inert`,

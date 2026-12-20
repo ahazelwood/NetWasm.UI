@@ -65,7 +65,7 @@ public sealed class TabList : Component
 
 /// <summary>
 /// A tab button. Only the selected tab is in the tab order (roving tabindex); the arrow keys, Home and End
-/// move the selection and the focus between the tabs in the order they were built, skipping disabled tabs.
+/// move the selection and the focus between the tabs in the order they are shown, skipping disabled tabs.
 /// </summary>
 public sealed class Tab : Component
 {
@@ -105,6 +105,7 @@ public sealed class Tab : Component
             }),
             OnKeyDown(e =>
             {
+                state.SortByDom();
                 var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical, state.Rtl, state.IsDisabled);
                 if (to >= 0)
                 {
@@ -197,6 +198,15 @@ internal sealed class TabsState
     {
         tabs.RemoveAt(IndexOf(value));
         registrations.Value = registrations.Peek() + 1;
+    }
+
+    /// <summary>Puts the tabs in the order they are shown, for the keys (they register in build order).</summary>
+    public void SortByDom()
+    {
+        if (DomOrder.Sort(tabs, t => t.Element.Id))
+        {
+            registrations.Value = registrations.Peek() + 1;
+        }
     }
 
     /// <summary>

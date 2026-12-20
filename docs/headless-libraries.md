@@ -272,9 +272,8 @@ Use it instead of a native `<select>` when the options need rich content or your
   list: ArrowUp and ArrowDown, Home and End, and PageUp and PageDown (ten options) move without
   wrapping and skip disabled options; typing moves to a matching option; Enter, Space and Tab pick
   and close; Escape closes without picking. A pointer click picks, and a click outside closes.
-  Keyboard order is the order the options were first built in; options reordered or inserted
-  later in a `@foreach` do not follow the DOM order yet
-  ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Inside another overlay, such as a
+  The keys follow the order the options are shown, also after a keyed `@foreach` moves them or an
+  `@if` adds one. Inside another overlay, such as a
     dialog, Escape closes only the list.
 - **Text.** An option whose content is only text (`<SelectItem Value="us">United
   States</SelectItem>`) uses that text for typeahead and `SelectValue`, on the server too. For
@@ -363,10 +362,10 @@ match it, right away or after fetching them.
   Unicode tables into the Wasm (see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)).
   For results from a server, debounce with `Html.After` and render the options when they arrive;
   `ComboboxEmpty` can say "Searching…" meanwhile. `samples/Primitives` does both.
-- **Key the rows by the query too**, as above. Keyboard order is the order the options were
-  built in, and options that a keyed `@foreach` keeps while others come back after a filter
-  change would stay ahead of them ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Keying
-  by `(query, value)` builds every row again, in order, for each new query.
+- **Key the rows by the query too**, as above. The arrow keys follow the order the options are
+  shown, but the option highlighted while typing is the first enabled one built, and options that
+  a keyed `@foreach` keeps while others come back after a filter change would stay ahead of them.
+  Keying by `(query, value)` builds every row again, in order, for each new query.
 - **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
   heading. A group is hidden, with its label, while none of its options are built, so a filter can
   leave every group in place and render only the matching options. Key the groups by the query
@@ -531,8 +530,8 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
   `Keywords`.
 - **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
   matching items yourself, for example from a server. Key the rows by the search too
-  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): keyboard order is the order the
-  items were built in ([#91](https://github.com/matengo/NetWasm.UI/issues/91)).
+  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): the item highlighted while typing is
+  the first enabled one built. The arrow keys follow the order the items are shown.
 - **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
   `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
   goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown
@@ -625,6 +624,7 @@ non-modal panel, comboboxes and data tables.
 | Moving focus into a panel | `element.FocusFirst()`, `FocusLast()` | [Focus](components.md#building-component-libraries) |
 | Giving focus back | `ActiveElementId()`, then `Html.Focus(id)` on close; in Safari a clicked button is not focused, so also remember the trigger and `Focus()` it | [A focus scope](#example-a-focus-scope) |
 | Reading layout | `GetRect()`, `Viewport()`, `OnResize(element, …)` | [DOM reads](components.md#building-component-libraries) |
+| Keyboard order of parts that moved | `DocumentOrder(nodeIds, order)` in the key handler | [DOM reads](components.md#building-component-libraries) |
 | Escaping `overflow: hidden` | `Portal(target, …)` | [Portal](components.md#building-component-libraries) |
 | Content that animates out | `When(…).AnimateExit()`, `@if (…) animate-exit` | [Exit animations](components.md#exit-animations) |
 | Events from a component to its parent | `@on…` handlers on the component tag, or `EventChannel<T>` for app-wide events | [Events on components](templates.md#events-on-components), [Events](reactivity.md#events) |
@@ -701,7 +701,7 @@ The root creates the shared state and provides it; the parts use it:
 internal sealed class TabsState
 {
     public static readonly Context<TabsState> Context = new("NetWasm.UI.Primitives.Tabs");
-    // the selected value, the registered tabs in build order, ids from UseId…
+    // the selected value, the registered tabs, ids from UseId…
 }
 
 // Tabs.Build
@@ -744,9 +744,13 @@ OnCleanup(() => state.Unregister(value));
 - **Ids come from the root.** One `UseId` in the root gives every part a stable prefix, and the
   parts derive `aria-controls` and `aria-labelledby` from the root's id and their `Value`. So
   `Value` ends up in element ids and must be id-safe.
-- **Parts register themselves** in build order, which is document order for static markup, so
-  arrow-key navigation follows what the user sees. `OnCleanup` unregisters a part that an `@if` or
-  `@foreach` removes.
+- **Parts register themselves** in build order, which is document order for static markup.
+  `OnCleanup` unregisters a part that an `@if` or `@foreach` removes. A keyed `@foreach` that
+  moves parts, or an `@if` that adds one between others, leaves the build order behind, so before
+  the arrow keys move, the key handler puts the parts in document order with one call to
+  `Html.DocumentOrder(nodeIds, order)`: it fills `order` with the indices of the node ids in the
+  order they are in the DOM. Call it from event handlers, not while building or in a `Computed`;
+  on a host that cannot tell (the server), it keeps the order given.
 - **The context is internal.** A context is matched by the object, not the name, so two libraries'
   tabs nested in each other never see each other's state. Put the library in the name anyway: it
   is what the error message shows.

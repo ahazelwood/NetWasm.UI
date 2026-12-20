@@ -566,6 +566,9 @@ internal sealed class MenuState
         renderedTexts = null;
     }
 
+    /// <summary>Puts the items in the order they are shown, for the keys (they register in build order).</summary>
+    private void SortByDom() => DomOrder.Sort(items, entry => entry.Element.Id);
+
     public void Unregister(MenuItemEntry entry)
     {
         items.Remove(entry);
@@ -608,6 +611,11 @@ internal sealed class MenuState
     /// </summary>
     public void OpenAt(string? edge)
     {
+        if (edge is not null)
+        {
+            SortByDom();
+        }
+
         var to = edge is null ? -1 : RovingFocus.Move(edge, -1, items.Count, vertical: true, isDisabled: IsDisabled);
         if (Open.Peek())
         {
@@ -656,6 +664,7 @@ internal sealed class MenuState
 
     public void OnKeyDown(DomEvent e)
     {
+        SortByDom();
         var from = Active.Peek() is { } active ? items.IndexOf(active) : -1;
         switch (e.Key)
         {

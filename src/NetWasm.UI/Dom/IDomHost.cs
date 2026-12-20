@@ -63,6 +63,22 @@ public interface IDomContentQueries
     void HasContent(ReadOnlySpan<int> anchors, Span<bool> results);
 }
 
+/// <summary>
+/// Optional read of document order, implemented by hosts that can answer it (the browser host does). Keyboard
+/// navigation uses it to move through items in the order they are shown, after a keyed list moved them or a
+/// conditional inserted one. Without it, the order stays as the caller has it. Use <see cref="Html.DocumentOrder"/>,
+/// which sorts with it.
+/// </summary>
+public interface IDomOrderQueries
+{
+    /// <summary>
+    /// -1 when node <paramref name="firstId"/> comes before node <paramref name="secondId"/> in the document (an
+    /// ancestor comes before what is inside it), 1 when it comes after, and 0 when they are the same node, either
+    /// does not exist, or they are not under the same root (<c>compareDocumentPosition</c>).
+    /// </summary>
+    int ComparePosition(int firstId, int secondId);
+}
+
 /// <summary>A rectangle in CSS pixels, relative to the viewport.</summary>
 public readonly struct Rect : IEquatable<Rect>
 {

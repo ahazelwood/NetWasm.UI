@@ -1085,6 +1085,12 @@ export function createDomHost(options = {}) {
       }
       return false;
     },
+    // Keyboard order (Html.DocumentOrder sorts with it): -1 when node a comes first, 1 when b does, 0 for the same
+    // node, a missing one, or nodes under different roots (DISCONNECTED). FakeDomHost does the same.
+    comparePosition(a, b) {
+      const x = node(a), y = node(b), p = x && y && x !== y ? x.compareDocumentPosition(y) : 1;
+      return p & 1 ? 0 : p & 4 ? -1 : 1;
+    },
     viewport() {
       const w = doc.defaultView;
       return Float64Array.of(0, 0, w?.innerWidth ?? 0, w?.innerHeight ?? 0);
@@ -1147,6 +1153,7 @@ export function hasContent(anchors) {
   for (let i = 0; i < out.length; i++) out[i] = h.hasContent(v.getInt32(i * 8, true), v.getInt32(i * 8 + 4, true)) ? 1 : 0;
   return out;
 }
+export function comparePosition(a, b) { return host().comparePosition(a, b); }
 export function viewport() { return host().viewport(); }
 
 // The transfer state of a server-rendered page (hydrate.js), or "".

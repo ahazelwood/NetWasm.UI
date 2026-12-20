@@ -462,6 +462,73 @@ public sealed class PrimitivesTests : PageTest
         await Expect(Page.Locator("#nested-popover-state")).ToHaveTextAsync("open");
     }
 
+    // #91: after a keyed @foreach is reversed and an @if adds an item, the keys follow the order shown. beta is disabled.
+    private async Task ReorderAsync()
+    {
+        await OpenPrimitivesAsync();
+        await Page.ClickAsync("#order-show");
+        await Page.ClickAsync("#order-reverse");
+        await Page.ClickAsync("#order-insert");
+    }
+
+    private async Task<string[]> PressAsync(string key, int times, Func<Task<string?>> current)
+    {
+        var seen = new List<string>();
+        for (var i = 0; i < times; i++)
+        {
+            await Page.Keyboard.PressAsync(key);
+            seen.Add(await current() ?? "");
+        }
+
+        return seen.ToArray();
+    }
+
+    private Task<string?> FocusedTextAsync() =>
+        Page.EvaluateAsync<string?>("() => document.activeElement?.textContent?.trim()");
+
+    [Fact]
+    public async Task Tabs_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
+    {
+        await ReorderAsync();
+        var tabs = Page.Locator("#order-tabs [role=tab]");
+        await Expect(tabs).ToHaveTextAsync(["gamma", "beta", "alpha", "extra", "last"]);
+
+        await Page.Locator("#order-tabs [aria-selected=true]").FocusAsync();   // alpha, the first enabled tab built
+        Assert.Equal(["extra", "last", "gamma", "alpha"], await PressAsync("ArrowRight", 4, FocusedTextAsync));
+        Assert.Equal(["gamma", "last"], await PressAsync("ArrowLeft", 2, FocusedTextAsync));
+        await Page.Keyboard.PressAsync("Home");
+        Assert.Equal("gamma", await FocusedTextAsync());
+    }
+
+    [Fact]
+    public async Task Menu_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
+    {
+        await ReorderAsync();
+        await Page.Locator("[data-test=order-menu-trigger]").FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");   // opens on the first item shown
+
+        await Expect(Page.Locator("#order-demo [role=menuitem][data-name=gamma]")).ToBeFocusedAsync();
+        Assert.Equal(["alpha", "extra", "last", "gamma"], await PressAsync("ArrowDown", 4, FocusedTextAsync));
+        Assert.Equal(["last"], await PressAsync("ArrowUp", 1, FocusedTextAsync));
+        await Page.Keyboard.PressAsync("a");   // typeahead from last, in the order shown, wraps to alpha
+        Assert.Equal("alpha", await FocusedTextAsync());
+        await Page.Keyboard.PressAsync("Escape");
+    }
+
+    [Fact]
+    public async Task Select_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
+    {
+        await ReorderAsync();
+        await Page.Locator("#order-select-trigger").FocusAsync();
+        await Page.Keyboard.PressAsync("ArrowDown");   // opens on the first enabled option shown
+
+        await Expect(Page.Locator("#order-demo [role=option][data-highlighted]")).ToHaveTextAsync("gamma");
+        Assert.Equal(["alpha", "extra", "last", "last"], await PressAsync("ArrowDown", 4, FocusedTextAsync));
+        await Page.Keyboard.PressAsync("Home");
+        Assert.Equal("gamma", await FocusedTextAsync());
+        await Page.Keyboard.PressAsync("Escape");
+    }
+
     [Fact]
     public async Task Escape_closes_a_menu_in_a_popover_before_the_popover()
     {

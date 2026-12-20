@@ -1,4 +1,6 @@
 #nullable enable
+NetWasm.UI.Dom.IDomOrderQueries
+NetWasm.UI.Dom.IDomOrderQueries.ComparePosition(int firstId, int secondId) -> int
 NetWasm.UI.Dom.IDomTextQueries
 NetWasm.UI.Dom.IDomTextQueries.GetText(int id) -> string!
 NetWasm.UI.Element.GetText() -> string!
@@ -27,6 +29,7 @@ NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
+static NetWasm.UI.Html.DocumentOrder(System.ReadOnlySpan<int> nodeIds, System.Span<int> order) -> void
 static NetWasm.UI.Html.Link(string! href, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 static NetWasm.UI.Html.NavLink(string! href, string! activeClass, bool reload, params NetWasm.UI.Content[]! content) -> NetWasm.UI.Element!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!

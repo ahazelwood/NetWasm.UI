@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, ITransferStateSource, IBindingHost, IFileHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost
 {
     private const string Module = "nwui.dom";
 
@@ -52,6 +52,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     [JSImport("hasContent", Module)]
     private static extern byte[] HasContentJs(ReadOnlySpan<byte> anchors);
 
+    [JSImport("comparePosition", Module)]
+    private static extern int ComparePositionJs(int firstId, int secondId);
+
     [JSImport("viewport", Module)]
     private static extern double[] ViewportJs();
 
@@ -86,6 +89,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     // Explicit, so an app that never reads text (Element.GetText) keeps neither this nor its import.
     string IDomTextQueries.GetText(int id) => GetTextJs(id);
+
+    /// <summary>Which of two nodes comes first in the document (keyboard navigation over items that moved).</summary>
+    public int ComparePosition(int firstId, int secondId) => ComparePositionJs(firstId, secondId);
 
     public void ApplyBatch(ReadOnlySpan<byte> ops) => ApplyBatchJs(ops);
 

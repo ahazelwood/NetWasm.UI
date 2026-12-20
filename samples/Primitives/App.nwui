@@ -346,6 +346,8 @@
 
     <MultiComboboxDemo />
 
+    <KeyboardOrderDemo />
+
     <section id="table-demo">
         <h2>DataTable</h2>
         <DataTable TItem="Fruit" Items="@Fruits" @bind-Selected="Fruit">

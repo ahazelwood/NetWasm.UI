@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IFileHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost
 {
     public sealed class FakeNode
     {
@@ -213,6 +213,62 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         {
             results[i] = ContentBetween(anchors[2 * i], anchors[(2 * i) + 1]);
         }
+    }
+
+    /// <summary>
+    /// Like dom.mjs: -1 when node <paramref name="firstId"/> comes first in the tree, 1 when the other does, 0 for the
+    /// same node, a missing one, or nodes under different roots. Counts as one read.
+    /// </summary>
+    public int ComparePosition(int firstId, int secondId)
+    {
+        Reads++;
+        if (!Nodes.TryGetValue(firstId, out var a) || !Nodes.TryGetValue(secondId, out var b) || a == b)
+        {
+            return 0;
+        }
+
+        var pa = ChainOf(a);
+        var pb = ChainOf(b);
+        if (pa[0] != pb[0])
+        {
+            return 0;
+        }
+
+        // Below the last shared ancestor the chains part at two siblings: one scan of their parent's children
+        // orders them.
+        var k = 1;
+        while (k < pa.Count && k < pb.Count && pa[k] == pb[k])
+        {
+            k++;
+        }
+
+        if (k == pa.Count || k == pb.Count)
+        {
+            return k == pa.Count ? -1 : 1;   // an ancestor comes before what is inside it
+        }
+
+        foreach (var sibling in pa[k - 1].Children)
+        {
+            if (sibling == pa[k] || sibling == pb[k])
+            {
+                return sibling == pa[k] ? -1 : 1;
+            }
+        }
+
+        return 0;
+    }
+
+    // The nodes from the root down to the node.
+    private static List<FakeNode> ChainOf(FakeNode node)
+    {
+        var chain = new List<FakeNode> { node };
+        for (; node.Parent is { } parent; node = parent)
+        {
+            chain.Add(parent);
+        }
+
+        chain.Reverse();
+        return chain;
     }
 
     private bool ContentBetween(int startId, int endId)
