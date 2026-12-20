@@ -677,15 +677,16 @@ public sealed class PrimitivesTests : PageTest
         await Page.Keyboard.PressAsync("Enter");
         await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
 
-        // Before the first key of this opening, which reads the rich items' text: "Deep " 50,000 elements down, in front of
-        // "200%" (more than a recursive walk's stack allows; display:none so layout never walks it), and a label
+        // Before the first key of this opening, which reads the rich items' text: "Deep " 10,000 elements down, in front of
+        // "200%" (deeper than a recursive walk can count on; 50,000 crashed the Firefox tab on insert; display:none so
+        // layout never walks it), and a label
         // hidden with aria-hidden="TRUE" in front of "Word wrap".
         await Page.EvaluateAsync("""
             () => {
                 const root = document.createElement("span");
                 root.style.display = "none";
                 let at = root;
-                for (let i = 0; i < 50000; i++) at = at.appendChild(document.createElement("span"));
+                for (let i = 0; i < 10000; i++) at = at.appendChild(document.createElement("span"));
                 at.textContent = "Deep ";
                 const zoom = document.getElementById("menu-zoom-200");
                 zoom.insertBefore(root, zoom.firstChild);
