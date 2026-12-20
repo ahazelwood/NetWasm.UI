@@ -202,8 +202,14 @@ public static class NetWasmUIWebApplicationExtensions
         try
         {
             // Errors nothing handled go to the app's logs with the cleanup errors below, not to the process's stderr.
-            run = ServerRenderer.StartIsolated(render, options, aborted, ex => RenderLogger(context)?.LogError(
-                ex, "An error in a server render of {Path} reached no ErrorBoundary or App.OnError.", options.Path));
+            // A static callback with the request as its target: a closure would cost every request an allocation for
+            // an error that almost never happens. The path is read when one does.
+            run = ServerRenderer.StartIsolated(render, options, aborted, static (target, ex) =>
+            {
+                var request = ((HttpContext)target).Request;
+                RenderLogger(request.HttpContext)?.LogError(
+                    ex, "An error in a server render of {Path} reached no ErrorBoundary or App.OnError.", request.Path.Value + request.QueryString.Value);
+            }, context);
             var result = await run.Result;
             outcome = result.TimedOut ? RenderAdmission.Partial : RenderAdmission.Full;
             await page.WriteAsync(context, result);

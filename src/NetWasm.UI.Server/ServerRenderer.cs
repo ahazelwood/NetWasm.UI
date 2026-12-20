@@ -104,12 +104,20 @@ public static class ServerRenderer
     /// </summary>
     /// <param name="unobserved">
     /// Gets the render's errors that nothing handled and nothing can rethrow (see <c>ErrorHandling.Unobserved</c>), which
-    /// otherwise go to standard error: NwUi.AspNetCore logs them.
+    /// otherwise go to standard error: NwUi.AspNetCore logs them. It is called with <paramref name="unobservedTarget"/>,
+    /// so a caller can pass a static callback instead of allocating a closure for every render.
     /// </param>
-    internal static SerialRun<ServerRenderResult> StartIsolated(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default, Action<Exception>? unobserved = null)
+    /// <param name="unobservedTarget">The first argument of <paramref name="unobserved"/>; both or neither.</param>
+    internal static SerialRun<ServerRenderResult> StartIsolated(
+        Func<Component> root,
+        ServerRenderOptions options,
+        CancellationToken cancellationToken = default,
+        Action<object, Exception>? unobserved = null,
+        object? unobservedTarget = null)
     {
         var state = RenderState.Rent();
         state.UnobservedError = unobserved;
+        state.UnobservedErrorTarget = unobservedTarget;
         var run = SerialContext.Start(state, () => RenderCore(root, options, cancellationToken));
         return new SerialRun<ServerRenderResult>(run.Result, ReturnWhenDone(state, run.Completion));
     }

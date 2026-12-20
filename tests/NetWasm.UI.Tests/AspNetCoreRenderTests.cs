@@ -448,13 +448,15 @@ public class AspNetCoreRenderTests
     {
         public ConcurrentQueue<Exception?> Errors { get; } = new();
 
-        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors, Messages) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         public void Dispose()
         {
         }
 
-        private sealed class Logger(ConcurrentQueue<Exception?> errors) : ILogger
+        private sealed class Logger(ConcurrentQueue<Exception?> errors, ConcurrentQueue<string> messages) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state)
                 where TState : notnull => null;
@@ -465,6 +467,8 @@ public class AspNetCoreRenderTests
             {
                 if (logLevel == LogLevel.Error)
                 {
+                    // The message first: a test waiting on Errors then reads both.
+                    messages.Enqueue(formatter(state, exception));
                     errors.Enqueue(exception);
                 }
             }
@@ -501,6 +505,62 @@ public class AspNetCoreRenderTests
 
         Assert.Equal("unobserved", Assert.IsType<InvalidOperationException>(Assert.Single(log.Errors)).Message);
         Assert.Empty(stderr.ToString());
+    }
+
+    [Fact]
+    public async Task An_error_that_reached_no_handler_is_logged_with_the_requested_path_even_when_configure_renders_another()
+    {
+        var log = new ErrorLog("NetWasm.UI.ServerRendering");
+        var builder = Builder();
+        builder.Logging.AddProvider(log);
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(
+            () => new Lambda(() =>
+            {
+                ErrorHandling.Unobserved(new InvalidOperationException("unobserved"));
+                return P("page");
+            }),
+            ClientFolder.Value,
+            (_, options) => options.Path = "/rewritten");
+        await app.StartAsync();
+        var client = app.GetTestClient();
+
+        Assert.Contains("<p>page</p>", await client.GetStringAsync("/asked?q=1").WaitAsync(Guard));
+        await Eventually(() => !log.Errors.IsEmpty);
+
+        // The path the browser asked for, read from the request when the error happens, not the one configure set.
+        var message = Assert.Single(log.Messages);
+        Assert.Contains("/asked?q=1", message);
+        Assert.DoesNotContain("/rewritten", message);
+    }
+
+    [Fact]
+    public async Task Every_render_gets_the_same_error_callback_with_the_request_as_its_target()
+    {
+        // One delegate for all requests: a closure per request would allocate on every page for errors that almost
+        // never happen.
+        var seen = new ConcurrentQueue<(object? Callback, object? Target)>();
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            var state = RenderState.Current;
+            seen.Enqueue((state.UnobservedError, state.UnobservedErrorTarget));
+            return P("page");
+        }), ClientFolder.Value);
+        await app.StartAsync();
+        var client = app.GetTestClient();
+
+        await client.GetStringAsync("/").WaitAsync(Guard);
+        await client.GetStringAsync("/").WaitAsync(Guard);
+
+        var renders = seen.ToArray();
+        Assert.Equal(2, renders.Length);
+        Assert.NotNull(renders[0].Callback);
+        Assert.Same(renders[0].Callback, renders[1].Callback);
+        Assert.All(renders, r => Assert.IsAssignableFrom<HttpContext>(r.Target));
     }
 
     [Fact]

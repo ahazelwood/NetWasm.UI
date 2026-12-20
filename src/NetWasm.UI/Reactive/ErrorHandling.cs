@@ -72,9 +72,9 @@ internal static class ErrorHandling
     {
 #if NWUI_ISOLATED
         // InRender first: Current throws for code a render started outside its context.
-        if (RenderState.InRender && RenderState.Current.UnobservedError is { } sink)
+        if (RenderState.InRender && RenderState.Current is { UnobservedError: { } sink, UnobservedErrorTarget: { } target })
         {
-            sink(error);
+            sink(target, error);
             return;
         }
 #endif

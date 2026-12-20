@@ -42,6 +42,9 @@ public class UnobservedErrorTests
         }
     }
 
+    // The sink gets its target back, so the reported list arrives as the first argument.
+    private static void Report(object target, Exception error) => ((List<Exception>)target).Add(error);
+
     [Fact]
     public void On_dotnet_standard_error_gets_the_one_line_summary_then_the_stack_trace()
     {
@@ -70,7 +73,7 @@ public class UnobservedErrorTests
                 return P("page");
             }),
             new ServerRenderOptions { Timeout = Guard },
-            unobserved: reported.Add);
+            unobserved: Report, unobservedTarget: reported);
 
         Assert.Equal("<p>page</p>", (await run.Result.WaitAsync(Guard)).Html);
         await run.Completion.WaitAsync(Guard);
@@ -91,7 +94,7 @@ public class UnobservedErrorTests
         });
 
         // A sink is the render's own: a render that reuses its pooled state gets none.
-        var first = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard }, unobserved: reported.Add);
+        var first = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard }, unobserved: Report, unobservedTarget: reported);
         await first.Completion.WaitAsync(Guard);
         var second = ServerRenderer.StartIsolated(Page, new ServerRenderOptions { Timeout = Guard });
         await second.Completion.WaitAsync(Guard);
