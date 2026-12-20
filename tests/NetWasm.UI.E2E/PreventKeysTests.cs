@@ -281,20 +281,23 @@ public sealed class PreventKeysTests : PageTest
         var prevented = await Page.EvaluateAsync<string[]>("""
             lists => {
               // Ops of src/NetWasm.UI/Dom/Op.cs: CreateElement 1 (id, tag), AppendChild 9 (parent, child), AddListener 13
-              // (id, event, handler, flags, then the key list for PreventDefaultKeys, 64).
+              // (id, event, handler, flags, then the key list for PreventDefaultKeys, 64), Mount 15 (id, selector; an
+              // empty selector mounts into the host's root).
               const bytes = [];
               const i32 = v => bytes.push(v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255);
               const str = s => { const b = new TextEncoder().encode(s); i32(b.length); bytes.push(...b); };
+              bytes.push(1); i32(1); str("div");
               lists.forEach((keys, i) => {
-                const id = i + 1;
+                const id = i + 2;
                 bytes.push(1); i32(id); str("div");
-                bytes.push(9); i32(0); i32(id);
+                bytes.push(9); i32(1); i32(id);
                 bytes.push(13); i32(id); str("keydown"); i32(100 + id); bytes.push(64); str(keys);
               });
+              bytes.push(15); i32(1); str("");
               const root = document.createElement("div");
               globalThis.__nwuiKeysHost({ root }).applyBatch(new Uint8Array(bytes));
               const presses = [["x"], ["x", "ctrlKey"], ["y"], ["y", "ctrlKey"], ["z", "altKey"], ["x\uFEFFy", "ctrlKey"]];
-              return [...root.children].map(el => presses.filter(([key, mod]) => {
+              return [...root.firstChild.children].map(el => presses.filter(([key, mod]) => {
                 const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...(mod ? { [mod]: true } : {}) });
                 return !el.dispatchEvent(e);
               }).map(([key, mod]) => (mod ? mod.replace("Key", "+") : "") + key).join(" "));
