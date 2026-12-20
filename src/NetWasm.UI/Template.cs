@@ -189,6 +189,12 @@ public sealed class Template
                 Array.Resize(ref listenerHoles, size);
                 Array.Resize(ref listenerEvents, size);
                 Array.Resize(ref listenerFlags, size);
+
+                // Grown with the others once a listener has keys, so CloneBlock can read every slot of it.
+                if (listenerKeys is not null)
+                {
+                    Array.Resize(ref listenerKeys, size);
+                }
             }
 
             listenerHoles![listenerCount] = (byte)hole;
@@ -196,11 +202,7 @@ public sealed class Template
             listenerFlags![listenerCount] = flags;
             if (keys is not null)
             {
-                if (listenerKeys is null || listenerKeys.Length < listenerHoles.Length)
-                {
-                    Array.Resize(ref listenerKeys, listenerHoles.Length);
-                }
-
+                listenerKeys ??= new string?[listenerHoles.Length];
                 listenerKeys[listenerCount] = keys;
             }
 
