@@ -624,18 +624,25 @@ function parseHtml(html, root) {
 // is parsed as before. These rules are not a sanitizer: handlers and URLs pass; content policy is the package's.
 //   - nodes are serialized, never pasted as a string, so every element and comment is closed;
 //   - a <script> the package creates is dropped (inserted at runtime it would never run; in a page it would), a
-//     <plaintext> unwrapped;
+//     <plaintext> unwrapped; <base> and <meta http-equiv> are dropped (they would change where the page's own module
+//     script loads from, or reload the page), and so are shadowroot* attributes (a declarative shadow root hides the
+//     app's nodes before the app starts);
 //   - names that aren't valid tag or attribute names drop the element (with its content) or the attribute;
 //   - a comment that could end early or that looks like the prerender or hydration markers is dropped, and so are
-//     data-nwui-* attributes and id="nwui-state": hydration reads them (the latter as the transfer state);
+//     attribute values with those markers, data-nwui-* attributes and id="nwui-state": strip() and hydration read
+//     them (the last as the transfer state);
 //   - raw text and escapable raw text elements (style, xmp, iframe, noembed, noframes, noscript, textarea, title)
 //     take text only, in any context, whether the package created them or the app did (the insert target); text that
-//     contains their end tag, joined, is refused, and so is before: true inside one of them. Raw text is written as it
-//     is, except inside svg and math, where all text is escaped;
-//   - so does a <script> the app created (a JSON-LD block for a package to fill, say); its text is also refused if it
-//     contains <!-- or <script, either of which can keep the script's end tag from closing it;
+//     contains their end tag, joined, is refused, and so is before: true inside one of them;
+//   - so does a <script> the app created (a JSON-LD block for a package to fill, say);
+//   - text for an element whose text is written as it is (all of those but textarea and title) is refused if it holds
+//     any "<": then nothing in it is markup, whatever the element turns out to be inside. Whether it is written as it
+//     is or escaped is decided when the page is written, from the element's ancestors then (inside svg and math all
+//     text is escaped), since the app may attach or move the target after the insert;
 //   - insert refuses a <plaintext> the app created, as a target and as an anchor's parent, and any node the app put
-//     inside a text-only element or a plaintext: the parser reads all of it as text;
+//     inside a text-only element or a plaintext: the parser reads all of it as text. The page is written by the same
+//     rule, so contributed nodes the app moves into one later are left out;
+//   - nodes nested deeper than MAX_DEPTH throw a RangeError, and insert writes nothing;
 //   - with --hydrate, insert refuses everything: hydration adopts the page's nodes by position against the app's own
 //     tree, which has no contributed nodes, so they would be removed and shift the app's nodes out of place.
 
@@ -652,6 +659,8 @@ const ATTR_NAME = /^[^\s"'>/=\u0000-\u001f\u007f]+$/;
 // hydration reads as the boundary between two text nodes.
 const MARKER = /nwui:(?:prerender|hydrate)/;
 const MARKER_COMMENT = /^-?>|<!--|--!?>|<!-?$|nwui:(?:prerender|hydrate)|^nw$/;
+// Far deeper than any page, and well within the stack the recursive walks below need.
+const MAX_DEPTH = 1000;
 
 function parseOptions(list) {
   const o = Object.create(null);
@@ -669,7 +678,7 @@ function contributions(nodes, options, hydrate) {
     parse(html) {
       const scratch = element("#fragment");
       parseHtml(String(html), scratch);
-      return scratch.children.map(toPlain);
+      return scratch.children.map(n => toPlain(n, 0));
     },
     insert(id, list, { before = false } = {}) {
       // hydrate.js matches the page's nodes to the app's tree by position; nodes the app's tree doesn't have would be
@@ -683,10 +692,9 @@ function contributions(nodes, options, hydrate) {
         // Inside a text-only element the joined-text check would have to include the neighbours' text; an anchor
         // there is no place for content anyway.
         if (!parent || TEXT_ONLY.has(parent.tag)) return false;
-        const ctx = context(parent);
-        if (!ctx) return false;
+        if (sealed(parent)) return false;
         // One pass over the siblings for the whole list: insertBefore per node would find the anchor again each time.
-        const added = fromPlain(list, parent, ctx.foreign);
+        const added = fromPlain(list, parent, 0);
         const kids = parent.children;
         const tail = kids.splice(kids.indexOf(target));
         for (const n of added) { n.parent = parent; kids.push(n); }
@@ -694,9 +702,8 @@ function contributions(nodes, options, hydrate) {
         return true;
       }
       if (target.type !== 1 || target.children.length || VOID.has(target.tag)) return false;
-      const ctx = context(target.parent);
-      if (!ctx || target.tag === "plaintext") return false;
-      const added = fromPlain(list, target, ctx.foreign);
+      if (target.tag === "plaintext" || sealed(target.parent)) return false;
+      const added = fromPlain(list, target, 0);
       if (added === null) return false;
       for (const n of added) append(target, n);
       return true;
@@ -704,62 +711,64 @@ function contributions(nodes, options, hydrate) {
   });
 }
 
-function toPlain(n) {
+function toPlain(n, depth) {
+  if (depth > MAX_DEPTH) throw tooDeep();
   if (n.type === 3) return { type: "text", data: n.data, source: true };
   if (n.type === 8) return { type: "comment", data: n.data };
   return { type: "element", tag: n.tag, attrs: [...n.attrs].map(([k, { value }]) => [k, value]),
-    children: n.children.map(toPlain), source: true };
+    children: n.children.map(c => toPlain(c, depth + 1)), source: true };
 }
+
+function tooDeep() { return new RangeError(`nwuiPrerender: nodes nested more than ${MAX_DEPTH} deep`); }
 
 const isForeign = n => n?.tag === "svg" || n?.tag === "math";
+const seals = n => n.type === 1 && (TEXT_ONLY.has(n.tag) || n.tag === "plaintext");
 
-// Walks up once per insert, from where the nodes go: whether an ancestor is svg or math (`foreign`), or null when one is
-// text only or plaintext. The app's own nodes inside those are read as text, so whatever went into them would be too,
-// and the text-only checks only look at the element itself.
-function context(n) {
-  let foreign = false;
-  for (; n; n = n.parent) {
-    if (n.type !== 1) continue;
-    if (TEXT_ONLY.has(n.tag) || n.tag === "plaintext") return null;
-    if (isForeign(n)) foreign = true;
-  }
-  return { foreign };
+// Walks up once per insert: whether `n` or an ancestor is text only or plaintext. The app's own nodes inside those are
+// read as text, so whatever went into them would be too. serialize() applies the same rule when the page is written.
+function sealed(n) {
+  for (; n; n = n.parent) if (seals(n)) return true;
+  return false;
 }
 
-// Plain nodes -> the host's nodes, applying the page-integrity rules above. `parent` is where they will go, so
-// text knows its context. `foreignAbove`: whether an ancestor of `parent` is svg or math. It is carried down rather
-// than found by walking up from each node, which would cost the depth of the tree for every node.
-// Returns null when `parent` is text-only and the text is refused: the caller drops the element or refuses the insert.
-function fromPlain(list, parent, foreignAbove) {
-  const foreign = foreignAbove || isForeign(parent);
+// Plain nodes -> the host's nodes, marked as contributed, applying the page-integrity rules above. `parent` is where
+// they will go. Returns null when `parent` is text-only and the text is refused: the caller drops the element or
+// refuses the insert. Throws past MAX_DEPTH, before anything is attached.
+function fromPlain(list, parent, depth) {
+  if (depth > MAX_DEPTH) throw tooDeep();
   const parentTag = parent?.type === 1 ? parent.tag : "";
-  if (TEXT_ONLY.has(parentTag)) return textOnly(list, parentTag, VERBATIM.has(parentTag) && !foreign);
+  if (TEXT_ONLY.has(parentTag)) return textOnly(list, parentTag);
   const out = [];
   for (const p of list) {
     if (!p || typeof p !== "object") continue;
     if (p.type === "text") {
-      out.push(escapedText(p));
+      out.push(contributedText(p));
     } else if (p.type === "comment") {
       const data = String(p.data ?? "");
       if (MARKER_COMMENT.test(data)) continue;
-      out.push(comment(data));
+      out.push(contributed(comment(data)));
     } else if (p.type === "element") {
       const tag = String(p.tag ?? "");
       if (!TAG_NAME.test(tag)) continue;
       const lower = tag.toLowerCase();
-      if (lower === "script") continue;
-      const el = element(lower);
+      if (lower === "script" || lower === "base") continue;
+      const el = contributed(element(lower));
+      let httpEquiv = false;
       for (const a of Array.isArray(p.attrs) ? p.attrs : []) {
-        const name = String(a?.[0] ?? "").toLowerCase();
+        if (!Array.isArray(a)) continue;
+        const name = String(a[0] ?? "").toLowerCase();
         const value = String(a[1] ?? "");
-        if (!ATTR_NAME.test(name) || name.startsWith("data-nwui-")) continue;
+        if (name === "http-equiv") httpEquiv = true;
+        if (!ATTR_NAME.test(name) || name.startsWith("data-nwui-") || name.startsWith("shadowroot")) continue;
+        if (MARKER.test(value)) continue;
         // A value as written may spell the id with character references (nwui&#45;state); one with none is compared
         // as it is, one with any is refused rather than decoded.
         if (name === "id" && (value === "nwui-state" || (p.source && value.includes("&")))) continue;
         el.attrs.set(name, { value, raw: !!p.source });
       }
+      if (lower === "meta" && httpEquiv) continue;
       const kids = VOID.has(lower) ? [] : Array.isArray(p.children) ? p.children : [];
-      const children = fromPlain(kids, el, foreign);
+      const children = fromPlain(kids, el, depth + 1);
       if (children === null) continue;
       if (lower === "plaintext") { out.push(...children); continue; }
       for (const c of children) append(el, c);
@@ -769,40 +778,55 @@ function fromPlain(list, parent, foreignAbove) {
   return out;
 }
 
-// Escaped here and marked raw: serialize() writes text in style as it is, whatever its namespace.
-function escapedText(p) {
-  const data = String(p.data ?? "");
-  return text(p.source ? data.replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeText(data), true);
+function contributed(n) { n.contributed = true; return n; }
+
+// Kept as given; serialize() escapes it, or writes it as it is in a raw text element (see contributedTextHtml).
+function contributedText(p) {
+  const n = contributed(text(String(p.data ?? "")));
+  n.source = !!p.source;
+  return n;
 }
 
-// The text children of a text-only element; other nodes are dropped. The end tag is looked for in the joined text, so
-// pieces cannot add up to one ("<" then "/style>"). ASCII case-insensitive, as the parser matches it; toLowerCase also
-// folds a few non-ASCII letters, which can only refuse more. In a script, <!-- followed by <script puts the parser in a
-// state where </script> doesn't end it. Each is refused on its own, which is simpler than following that state; JSON
-// and JavaScript can write "<" as \u003c. null: refused.
-function textOnly(list, tag, verbatim) {
+// The text children of a text-only element; other nodes are dropped. Checked on the joined text, so pieces cannot add
+// up to a refused one ("<" then "/style>"). Text that may be written as it is holds no "<" at all: CSS and JSON don't
+// need one (JSON writes \u003c), and without one nothing is markup, whether the parser reads the element as raw text
+// or, inside svg, as an ordinary element. In a script that also rules out <!-- and <script, which can keep its end tag
+// from closing it. Escapable raw text is always escaped, so only its end tag is refused: ASCII case-insensitive, as
+// the parser matches it (toLowerCase also folds a few non-ASCII letters, which can only refuse more). null: refused.
+function textOnly(list, tag) {
   const parts = list.filter(p => p?.type === "text");
   const joined = parts.map(p => String(p.data ?? "")).join("");
-  const lower = joined.toLowerCase();
-  if (lower.includes("</" + tag) || MARKER.test(joined)) return null;
-  if (tag === "script" && (lower.includes("<!--") || lower.includes("<script"))) return null;
-  return parts.map(p => verbatim ? text(String(p.data ?? ""), true) : escapedText(p));
+  if (VERBATIM.has(tag) ? joined.includes("<") : joined.toLowerCase().includes("</" + tag)) return null;
+  if (MARKER.test(joined)) return null;
+  return parts.map(contributedText);
+}
+
+// A contributed text node's HTML. `verbatim`: its parent is a raw text element in HTML content (decided by serialize()
+// from the ancestors the node has when the page is written); textOnly() made sure such text holds no "<".
+// Otherwise it is escaped; text as written keeps its character references.
+function contributedTextHtml(n, verbatim) {
+  if (verbatim) return n.data;
+  return n.source ? n.data.replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeText(n.data);
 }
 
 function escapeText(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
+// "<" and ">" too: strip() looks for the page's markers with a regular expression that doesn't know about attributes.
+function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 function textOf(n) { return n.type === 3 ? n.data : n.type === 1 ? n.children.map(textOf).join("") : ""; }
 
 // selected: the selected values of the <select> this node is in, if they were set (its value, or a multiple one's values).
-function serialize(n, selected) {
+// foreign: an ancestor is svg or math. inText: an ancestor is text only or plaintext. Both are carried down, so the
+// contribution rules follow where nodes are when the page is written, at no cost per node beyond the call.
+function serialize(n, selected, foreign = false, inText = false) {
   if (n.type === 3) return n.raw || RAW_TEXT.has(n.parent?.tag) ? n.data : escapeText(n.data);
   if (n.type === 8) return `<!--${n.data}-->`;
   if (n.tag === "select") selected = n.selectedValues;
   let s = "<" + n.tag;
   for (const [k, { value, raw }] of n.attrs) {
     if (selected && n.tag === "option" && k === "selected") continue;
-    s += value === "" ? " " + k : ` ${k}="${raw ? value.replace(/"/g, "&quot;") : escapeAttr(value)}"`;
+    // A value as written keeps its character references; "<" and ">" become references in both (see escapeAttr).
+    s += value === "" ? " " + k : ` ${k}="${raw ? value.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeAttr(value)}"`;
   }
   if (selected && n.tag === "option" && selected.has(n.attrs.get("value")?.value ?? textOf(n).trim())) s += " selected";
   s += ">";
@@ -811,13 +835,20 @@ function serialize(n, selected) {
   // nodes apart for hydration (dom.mjs). <pre>, <textarea> and <listing> drop one leading newline.
   const rawText = RAW_TEXT.has(n.tag) || n.tag === "textarea" || n.tag === "title";
   const dropsNewline = n.tag === "pre" || n.tag === "textarea" || n.tag === "listing";
+  const childForeign = foreign || isForeign(n);
+  // Contributed nodes: none below a text-only element or a plaintext, and only text directly in a text-only one.
+  const shut = inText || n.tag === "plaintext";
+  const textOnlyHere = TEXT_ONLY.has(n.tag);
+  const verbatim = VERBATIM.has(n.tag) && !childForeign;
   for (let i = 0; i < n.children.length; i++) {
     const c = n.children[i];
+    if (c.contributed && (shut || (textOnlyHere && c.type !== 3))) continue;
     if (c.type === 3) {
       if (i === 0 && dropsNewline && c.data.startsWith("\n")) s += "\n";
       if (!rawText && (c.data === "" || (i > 0 && n.children[i - 1].type === 3))) s += "<!--nw-->";
     }
-    s += serialize(c, selected);
+    s += c.type === 3 && c.contributed ? contributedTextHtml(c, verbatim)
+      : serialize(c, selected, childForeign, shut || textOnlyHere);
   }
   return s + `</${n.tag}>`;
 }

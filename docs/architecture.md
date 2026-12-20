@@ -242,21 +242,31 @@ and content policy stays in the package.
 
 - Nodes are serialized, never pasted as a string, so every element and comment is closed.
 - A `<script>` the package creates is dropped (inserted at runtime it would never run, in a page it would), and a
-  `<plaintext>` is unwrapped.
-- A tag or attribute name that isn't valid drops the element with its content, or the attribute.
-- A comment that could end early, or that looks like the prerender or hydration markers, is dropped,
-  and so are `data-nwui-*` attributes and `id="nwui-state"`: hydration reads them, the last as the
-  transfer state. With `source: true`, an `id` written with a character reference is dropped too.
+  `<plaintext>` is unwrapped. `<base>` and `<meta http-equiv>` are dropped: they would change where the page's own
+  module script loads from, or reload the page. So are `shadowroot*` attributes: a declarative shadow root would hide
+  the app's nodes until the app starts.
+- A tag or attribute name that isn't valid drops the element with its content, or the attribute. An `attrs` entry
+  that isn't a `[name, value]` pair is skipped.
+- A comment that could end early, or that looks like the prerender or hydration markers, is dropped, and so are
+  attribute values that contain those markers, `data-nwui-*` attributes and `id="nwui-state"`: the next publish and
+  hydration read them, the last as the transfer state. With `source: true`, an `id` written with a character reference
+  is dropped too. `<` and `>` in every attribute value are written as character references.
 - Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`,
   `textarea`, `title`) take text only, in any context (inside `svg` and `math` too, where HTML parsing resumes at
-  `foreignObject` and the other integration points), whether the package created them or the app did. If their text,
-  joined, contains their end tag, the element is dropped, or `insert` into it returns `false`. `before: true` inside
-  one of them returns `false`. Raw text is written as it is, except inside `svg` and `math`, where all text is escaped.
-- A `<script>` the app created takes text only too, so a package can fill an empty
-  `<script type="application/ld+json">`. Its text is refused if it contains `</script`, `<!--` or `<script` (ASCII
-  case-insensitive): the last two can keep the script's end tag from closing it. Write `<` as `\u003c` in JSON.
+  `foreignObject` and the other integration points), whether the package created them or the app did. A `<script>` the
+  app created does too, so a package can fill an empty `<script type="application/ld+json">`. `before: true` inside
+  one of them returns `false`.
+- Their text is checked joined. Text that is written as it is (all of them but `textarea` and `title`) is refused if it
+  contains any `<`, so nothing in it is markup in any context: CSS doesn't need one, and JSON writes `\u003c`. In a
+  script that also rules out `<!--` and `<script`, which can keep its end tag from closing it. Text for `textarea` and
+  `title` is always escaped, and refused only if it contains their end tag (ASCII case-insensitive). A refused text
+  drops the element, or `insert` into it returns `false`.
+- Whether text is written as it is or escaped is decided when the page is written, from where the element is then:
+  inside `svg` and `math` all text is escaped. The app may fill a target before attaching it, or move it later.
 - `insert` returns `false` for a `<plaintext>` the app created, as a target or as an anchor's parent, and for any node the
-  app put inside a text-only element or a `<plaintext>`: the parser reads all of it as text.
+  app put inside a text-only element or a `<plaintext>`: the parser reads all of it as text. Contributed nodes the app
+  moves into one later are left out of the page.
+- Nodes nested more than 1,000 deep, given to `insert` or `parse`, throw a `RangeError`; `insert` writes nothing.
 - With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`: hydration matches the page's nodes to the app's
   own tree by position, and that tree has no contributed nodes: they would be removed, and before an anchor they
   would shift the app's own nodes out of place.

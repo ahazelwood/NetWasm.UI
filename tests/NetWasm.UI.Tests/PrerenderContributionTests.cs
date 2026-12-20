@@ -392,6 +392,136 @@ public class PrerenderContributionTests
         Assert.DoesNotContain(">x<", page);
     }
 
+    // Whether text is written as it is depends on where the element is when the page is written: the app may fill a
+    // target before attaching it (a template's clone) or move it later. Inside svg, <style> is an ordinary element.
+    [Fact]
+    public void The_rules_follow_where_the_nodes_are_when_the_page_is_written()
+    {
+        var (page, results) = Render("""
+            el(1, "g"); el(3, "div"); flush();
+            const r = {
+              intoG: hook.insert(1, [tag("style", text("<img src=x onerror=1>")), tag("style", text("a > b & c"))]),
+              intoDiv: hook.insert(3, [tag("b", text("x")), text("y")]),
+            };
+            el(2, "svg"); add(2, 1); el(4, "style"); add(4, 3); mount(2); mount(4); flush();
+            done(r);
+            """);
+
+        Assert.True(results.GetProperty("intoG").GetBoolean());
+        Assert.True(results.GetProperty("intoDiv").GetBoolean());
+        Assert.Equal("<svg><g><style>a &gt; b &amp; c</style></g></svg><style><div></div></style>", page);
+    }
+
+    // Text written as it is holds no "<", so nothing in it is markup in any context.
+    [Theory]
+    [InlineData("style", "a{}<b")]
+    [InlineData("noscript", "<img src=x onerror=1>")]
+    [InlineData("xmp", "<b>")]
+    public void Raw_text_with_a_less_than_sign_is_refused(string target, string payload)
+    {
+        var (page, results) = Render($$"""
+            el(1, "{{target}}"); el(2, "div"); mount(1); mount(2); flush();
+            done({
+              target: hook.insert(1, [text({{JsonSerializer.Serialize(payload)}})]),
+              created: hook.insert(2, [tag("{{target}}", text({{JsonSerializer.Serialize(payload)}})), tag("i")]),
+            });
+            """);
+
+        Assert.False(results.GetProperty("target").GetBoolean());
+        Assert.True(results.GetProperty("created").GetBoolean());
+        Assert.Equal($"<{target}></{target}><div><i></i></div>", page);
+    }
+
+    // <base href> would move the page's own module script (after the mount element) to another origin, <meta http-equiv>
+    // would refresh the page or set its policy, and a declarative shadow root would hide the app's nodes until it starts.
+    [Fact]
+    public void Base_meta_http_equiv_and_shadow_roots_are_dropped()
+    {
+        var (page, _) = Render("""
+            el(1, "div"); el(2, "section"); anchor(3); add(2, 3); mount(1); mount(2); flush();
+            hook.insert(1, [
+              { type: "element", tag: "BASE", attrs: [["href", "https://evil.example/"]], children: [] },
+              { type: "element", tag: "meta", attrs: [["HTTP-EQUIV", "refresh"], ["content", "0;url=https://evil.example/"]], children: [] },
+              { type: "element", tag: "meta", attrs: [["name", "description"], ["content", "x"]], children: [] },
+            ]);
+            hook.insert(3, hook.parse('<template shadowrootmode="open" ShadowRootDelegatesFocus>hidden</template>'), { before: true });
+            done({});
+            """);
+
+        Assert.Equal("<div><meta name=\"description\" content=\"x\"></div><section><template>hidden</template><!----></section>", page);
+    }
+
+    // strip() reads the previous index.html back with a regular expression: a marker inside an attribute value would cut
+    // the page there, and what follows it would be markup in the shell (and the --shell page) of the next publish.
+    [Fact]
+    public void Markers_and_angle_brackets_in_attribute_values_cannot_cut_the_page_on_the_next_publish()
+    {
+        var root = RepoRoot();
+        var dir = Directory.CreateTempSubdirectory("nwui-prerender-hook-").FullName;
+        try
+        {
+            const string Shell = "<html><body><div id=\"app\"></div><p>after</p><script type=\"module\" src=\"main.js\"></script></body></html>";
+            File.WriteAllText(Path.Combine(dir, "index.html"), Shell);
+            File.WriteAllText(Path.Combine(dir, "app.mjs"), Helpers + """
+
+                export async function open() { return { async start() { const hook = globalThis.nwuiPrerender;
+                  el(1, "div"); mount(1); flush();
+                  hook.insert(1, [
+                    { type: "element", tag: "img", attrs: [["alt", "x<!--/nwui:prerender--><img src=x onerror=alert(2)>"], ["class", "a"]], children: [] },
+                    { type: "element", tag: "i", attrs: [["title", "</title><!-- a -->"]], children: [] },
+                    ...hook.parse('<b title="1 < 2 > 0">b</b>'),
+                  ]);
+                } }; }
+                """);
+            var script = Path.Combine(root, "src", "NetWasm.UI.Browser", "build", "prerender.mjs");
+            string[] args = [script, "--dir", dir, "--module", "app.mjs", "--html", "index.html", "--shell", "404.html"];
+            Run("node", args);
+            var first = File.ReadAllText(Path.Combine(dir, "index.html"));
+            Run("node", args);
+
+            Assert.Equal(Shell, File.ReadAllText(Path.Combine(dir, "404.html")));
+            Assert.Equal(first, File.ReadAllText(Path.Combine(dir, "index.html")));
+            Assert.Contains("<div><img class=\"a\"><i title=\"&lt;/title&gt;&lt;!-- a --&gt;\"></i><b title=\"1 &lt; 2 &gt; 0\">b</b></div>", first);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public void Attribute_entries_that_are_not_pairs_are_skipped()
+    {
+        var (page, _) = Render("""
+            el(1, "div"); mount(1); flush();
+            hook.insert(1, [{ type: "element", tag: "b", attrs: [null, "x", ["class", "k"]], children: [] }]);
+            done({});
+            """);
+
+        Assert.Equal("<div><b class=\"k\"></b></div>", page);
+    }
+
+    [Fact]
+    public void Nodes_nested_too_deep_throw_and_nothing_is_written()
+    {
+        var (page, results) = Render("""
+            el(1, "div"); mount(1); flush();
+            let deep = text("x");
+            for (let i = 0; i < 2000; i++) deep = tag("i", deep);
+            const attempt = f => { try { f(); return "none"; } catch (e) { return e.name + ": " + e.message; } };
+            done({
+              insert: attempt(() => hook.insert(1, [deep])),
+              parse: attempt(() => hook.parse("<i>".repeat(2000))),
+              shallow: hook.insert(1, [tag("b", text("ok"))]),
+            });
+            """);
+
+        Assert.Equal("RangeError: nwuiPrerender: nodes nested more than 1000 deep", results.GetProperty("insert").GetString());
+        Assert.Equal("RangeError: nwuiPrerender: nodes nested more than 1000 deep", results.GetProperty("parse").GetString());
+        Assert.True(results.GetProperty("shallow").GetBoolean());
+        Assert.Equal("<div><b>ok</b></div>", page);
+    }
+
     // With --hydrate, hydrate.js adopts the page's nodes by position against the app's own tree, which has no
     // contributed nodes: inserted ones would be removed as mismatches, and ones before an anchor would shift every
     // following node of the app, so the page must hold exactly what the app rendered.
