@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -40,12 +41,21 @@ internal sealed class HtmlNode
     /// <summary>DOM properties (<c>value</c>, <c>checked</c>, ...) that serialize as attributes.</summary>
     public Dictionary<string, object>? Properties { get; set; }
 
-    public List<HtmlNode>? Children { get; set; }
+    // The children, as a doubly linked list. A keyed list inserts each row before a node next to it (its end anchor,
+    // or the row it placed just before), and a link costs the same wherever that node is; a List<HtmlNode> had to
+    // search for the node's index, which made adding rows to a long list quadratic on the server.
+    public HtmlNode? FirstChild { get; private set; }
+
+    public HtmlNode? LastChild { get; private set; }
+
+    public HtmlNode? PreviousSibling { get; private set; }
+
+    public HtmlNode? NextSibling { get; private set; }
 
     /// <summary>For a <c>&lt;select multiple&gt;</c>: the values set with <c>Op.SetSelectedValues</c>, if any.</summary>
     public HashSet<string>? SelectedValues { get; set; }
 
-    public HtmlNode? Parent { get; set; }
+    public HtmlNode? Parent { get; private set; }
 
     public void SetAttribute(string name, string escapedValue)
     {
@@ -96,30 +106,89 @@ internal sealed class HtmlNode
         return null;
     }
 
+    /// <summary>
+    /// Adds <paramref name="child"/> before <paramref name="before"/>, or last when it is null, taking it from where it
+    /// was. A node inserted before itself stays where it is.
+    /// </summary>
     public void Insert(HtmlNode child, HtmlNode? before)
     {
-        child.Detach();
-        child.Parent = this;
-        var children = Children ??= new List<HtmlNode>();
-        if (before is null)
+        if (before is not null && before.Parent != this)
         {
-            children.Add(child);
+            throw new InvalidOperationException("Insert: the reference is not a child of this node.");
+        }
+
+        if (ReferenceEquals(child, before))
+        {
+            return;
+        }
+
+        child.Detach();
+        var previous = before is null ? LastChild : before.PreviousSibling;
+        child.Parent = this;
+        child.PreviousSibling = previous;
+        child.NextSibling = before;
+        if (previous is null)
+        {
+            FirstChild = child;
         }
         else
         {
-            children.Insert(children.IndexOf(before), child);
+            previous.NextSibling = child;
+        }
+
+        if (before is null)
+        {
+            LastChild = child;
+        }
+        else
+        {
+            before.PreviousSibling = child;
         }
     }
 
+    /// <summary>Takes the node out of its parent, if it has one.</summary>
     public void Detach()
     {
-        Parent?.Children!.Remove(this);
+        if (Parent is not { } parent)
+        {
+            return;
+        }
+
+        if (PreviousSibling is null)
+        {
+            parent.FirstChild = NextSibling;
+        }
+        else
+        {
+            PreviousSibling.NextSibling = NextSibling;
+        }
+
+        if (NextSibling is null)
+        {
+            parent.LastChild = PreviousSibling;
+        }
+        else
+        {
+            NextSibling.PreviousSibling = PreviousSibling;
+        }
+
         Parent = null;
+        PreviousSibling = null;
+        NextSibling = null;
     }
 
-    public HtmlNode DeepClone(HtmlNode? parent, Dictionary<HtmlNode, HtmlNode>? map)
+    /// <summary>Takes out every child.</summary>
+    public void RemoveChildren()
     {
-        var copy = new HtmlNode(Kind, Tag, Text, Raw, Svg) { Parent = parent };
+        while (FirstChild is { } child)
+        {
+            child.Detach();
+        }
+    }
+
+    public HtmlNode DeepClone(Dictionary<HtmlNode, HtmlNode>? map)
+    {
+        var copy = new HtmlNode(Kind, Tag, Text, Raw, Svg);
         if (Attributes is { } attributes)
         {
             copy.Attributes = new List<KeyValuePair<string, string>>(attributes);
@@ -130,13 +199,9 @@ internal sealed class HtmlNode
             map[this] = copy;
         }
 
-        if (Children is { } children)
+        for (var child = FirstChild; child is not null; child = child.NextSibling)
         {
-            var list = copy.Children = new List<HtmlNode>(children.Count);
-            foreach (var child in children)
-            {
-                list.Add(child.DeepClone(copy, map));
-            }
+            copy.Insert(child.DeepClone(map), null);
         }
 
         return copy;
@@ -249,18 +314,18 @@ internal sealed class HtmlNode
 
             HtmlText.EscapeText(sb, value);
         }
-        else if (Children is { } children)
+        else if (FirstChild is not null)
         {
             var select = Tag == "select";
             var childValues = select ? SelectedValues : Tag == "optgroup" ? selectValues : null;
             var childValue = childValues is not null ? null : select ? value : Tag == "optgroup" ? selectValue : null;
-            WriteChildren(sb, children, childValue, childValues);
+            WriteChildren(sb, childValue, childValues);
         }
 
         sb.Append("</").Append(Tag).Append('>');
     }
 
-    private void WriteChildren(StringBuilder sb, List<HtmlNode> children, string? selectValue, HashSet<string>? selectValues)
+    private void WriteChildren(StringBuilder sb, string? selectValue, HashSet<string>? selectValues)
     {
         // The HTML parser joins adjacent text and drops empty text; a <!--nw--> keeps the nodes apart for hydration.
         // <pre> and <textarea> drop one leading newline.
@@ -268,7 +333,7 @@ internal sealed class HtmlNode
         {
             // Escaped as one text: an end tag split across nodes (template "<" then app "/style>") must not close it.
             var source = new StringBuilder();
-            foreach (var child in children)
+            for (var child = FirstChild; child is not null; child = child.NextSibling)
             {
                 if (child.Kind == HtmlNodeKind.Text)
                 {
@@ -286,17 +351,16 @@ internal sealed class HtmlNode
 
         var rawText = !Svg && (Tag == "textarea" || Tag == "title");
         var dropsNewline = !Svg && (Tag == "pre" || Tag == "textarea" || Tag == "listing");
-        for (var i = 0; i < children.Count; i++)
+        for (var child = FirstChild; child is not null; child = child.NextSibling)
         {
-            var child = children[i];
             if (child.Kind == HtmlNodeKind.Text)
             {
-                if (i == 0 && dropsNewline && child.Text.Length > 0 && child.Text[0] == '\n')
+                if (child.PreviousSibling is null && dropsNewline && child.Text.Length > 0 && child.Text[0] == '\n')
                 {
                     sb.Append('\n');
                 }
 
-                if (!rawText && (child.Text.Length == 0 || (i > 0 && children[i - 1].Kind == HtmlNodeKind.Text)))
+                if (!rawText && (child.Text.Length == 0 || child.PreviousSibling is { Kind: HtmlNodeKind.Text }))
                 {
                     sb.Append("<!--nw-->");
                 }
@@ -319,14 +383,11 @@ internal sealed class HtmlNode
         }
 
         var sb = new StringBuilder();
-        if (Children is { } children)
+        for (var child = FirstChild; child is not null; child = child.NextSibling)
         {
-            foreach (var child in children)
+            if (child.Kind == HtmlNodeKind.Text)
             {
-                if (child.Kind == HtmlNodeKind.Text)
-                {
-                    sb.Append(child.Raw ? HtmlText.Unescape(child.Text) : child.Text);
-                }
+                sb.Append(child.Raw ? HtmlText.Unescape(child.Text) : child.Text);
             }
         }
 
