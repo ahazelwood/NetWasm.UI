@@ -45,6 +45,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
   does. The URL used to stay on the step's target while the app kept the old page. The exception
   still reaches the caller or `App.OnError` as before.
+- Router: an app path that starts with two slashes, as `https://site//example.com/x` gives, stays a
+  path on this site. `Router.Href` puts `/.` in front of it (the browser drops it, so the address
+  bar is unchanged), so links, `Navigate` and the URL a refused back step puts back no longer point
+  at the host `example.com` or make the history throw a `SecurityError`. If putting the URL back
+  fails anyway, the error goes to `App.OnError` and no longer replaces a guard's own exception.
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
