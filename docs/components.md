@@ -1,7 +1,10 @@
 # Components and the C# API
 
-Everything in NetWasm.UI is built from the static methods on `NetWasm.UI.Html`. `.nwui`
-[templates](templates.md) compile to exactly these calls, so this page describes both.
+This page shows how to build UI in C#: components, elements, text, attributes, events, lists and
+slots. Everything is a static method on `NetWasm.UI.Html`. `.nwui` [templates](templates.md)
+compile to the same calls, so what you learn here also explains what a template does.
+
+Add these usings to a C# component file:
 
 ```csharp
 using NetWasm.UI;
@@ -9,7 +12,9 @@ using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
 ```
 
-## Components
+## Write a component
+
+A component is a class that derives from `Component` and returns its UI from `Build()`:
 
 ```csharp
 public sealed class CounterView : Component
@@ -30,14 +35,21 @@ public sealed class CounterView : Component
 }
 ```
 
-- `Build()` runs **exactly once**, untracked, inside the component's own `Scope`. It is not a
-  render function: nothing re-runs it. Updates come from reactive pieces (`Text(() => …)`,
-  `Class(() => …)`, `When`, `Each`, …) that each own a small effect.
-- A component can be used anywhere content is expected: `Div(new CounterView())`.
-- `Render()` builds it (once) and returns the root node; `Root` is that node; `Dispose()`
-  removes it from the DOM and disposes everything created in its scope.
+Use it anywhere content is expected: `Div(new CounterView())`.
 
-### Static components
+`Build()` runs **exactly once**. It is not a render function, and nothing runs it again. The page
+updates through the reactive pieces inside it (`Text(() => …)`, `Class(() => …)`, `When`, `Each`,
+…). Each of them owns a small effect that changes only its own part of the DOM. (A signal is a
+value that notifies its readers when it changes; see [Reactivity](reactivity.md).)
+
+Details:
+
+- `Build()` runs untracked, inside the component's own scope. Everything created there (effects,
+  listeners, child components) is disposed with the component.
+- `Render()` builds the component (once) and returns its root node. `Root` is that node.
+- `Dispose()` removes the component from the DOM and disposes everything in its scope.
+
+### Use a method for UI without state
 
 A piece of UI without state doesn't need a class. A plain method that returns a `Node` works
 anywhere content is expected:
@@ -53,34 +65,40 @@ Section(
     Card("Small", "About 150 KB Brotli for the demo app."));
 ```
 
-It runs once when it is called and has no scope of its own. Its reactive parts, such as
-`Text(() => …)`, belong to the component that called it. Use a `Component` when you need
-signals that are local to the component, lifecycle hooks or `Dispose()`.
+The method runs once, when it is called. It has no scope of its own: its reactive parts, such as
+`Text(() => …)`, belong to the component that called it. Use a `Component` when you need local
+signals, lifecycle hooks or `Dispose()`.
 
-## Elements and content
+## Create elements
 
-Element functions take `params Content[]`. `Content` converts implicitly from `string`, `Node`,
-`Attr`, `Listener`, `Component` and fragments (`When`, `Each`, `Slot`, `Routes`), so attributes,
-events and children can be mixed in any order:
+Each HTML element has a method. Attributes, events and children can be mixed in any order:
 
 ```csharp
 Div(Class("card"), H3("Title"), P("Body"), Button(OnClick(Save), "Save"))
 ```
 
-Elements: `Div`, `Span`, `P`, `H1`–`H3`, `Ul`, `Ol`, `Li`, `Button`, `Input`, `Label`, `Form`,
-`Section`, `Header`, `Footer`, `Main`, `Nav`, `A`, `Strong`, `Em`, `Small`, `Table`, `Thead`,
-`Tbody`, `Tr`, `Th`, `Td`, `Select`, `Option`, `Textarea`, `Pre`, `Code`, `Img`, `Br`, `Hr`.
-Anything else: `El("article", …)`.
+Element methods take `params Content[]`. `Content` converts implicitly from `string`, `Node`,
+`Attr`, `Listener`, `Component` and fragments (`When`, `Each`, `Slot`, `Routes`).
 
-SVG elements are made with `SvgEl`, the `<svg>` element and everything inside it:
-`SvgEl("svg", Attr("viewBox", "0 0 10 10"), SvgEl("circle", Attr("r", "4")))`. An element made with
-`El` is an HTML element, which the browser does not draw inside an `<svg>`. Keep every other `SvgEl`
-inside an `<svg>`: in server-rendered HTML, one outside it becomes an ordinary HTML element.
+Elements with a method: `Div`, `Span`, `P`, `H1`–`H3`, `Ul`, `Ol`, `Li`, `Button`, `Input`,
+`Label`, `Form`, `Section`, `Header`, `Footer`, `Main`, `Nav`, `A`, `Strong`, `Em`, `Small`,
+`Table`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`, `Select`, `Option`, `Textarea`, `Pre`, `Code`, `Img`,
+`Br`, `Hr`. For any other element, use `El("article", …)`.
 
-An `Element` you keep a reference to can be focused (`input.Focus()`) or given more content
-later (`el.Add(...)`).
+For SVG, create the `<svg>` element and everything inside it with `SvgEl`:
 
-## Text
+```csharp
+SvgEl("svg", Attr("viewBox", "0 0 10 10"), SvgEl("circle", Attr("r", "4")))
+```
+
+`El` always creates an HTML element, and the browser does not draw HTML elements inside an
+`<svg>`. Keep every other `SvgEl` inside an `<svg>`: in server-rendered HTML, one outside it
+becomes an ordinary HTML element.
+
+Keep a reference to an `Element` to focus it later (`input.Focus()`) or to add more content
+(`el.Add(...)`).
+
+## Show text
 
 | Call | Updates when |
 |---|---|
@@ -89,21 +107,24 @@ later (`el.Add(...)`).
 | `Text(() => a.Value + " " + b.Value)` | any signal read in the lambda changes |
 | `Text(() => count.Value)` | same; numbers, `bool` and strings are formatted without boxing, `null` prints nothing |
 
-## Attributes and properties
+## Set attributes and properties
 
 | Call | Notes |
 |---|---|
 | `Attr("data-x", "1")`, `Attr("aria-label", () => …)` | static or reactive attribute; returning `null` removes it |
-| `Class(…)`, `Style(…)` | string or `Func<string?>` |
+| `Class(…)`, `Style(…)` | a `string` or a `Func<string?>` |
 | `Id`, `Type`, `Href`, `Src`, `Alt`, `Placeholder`, `Title` | static attributes |
 | `Disabled(bool)`, `Disabled(() => …)` | toggled attribute |
 | `Autofocus()` | |
 | `Value("…")`, `Value(() => …)` | sets the `value` **property** (what the user sees), not the attribute |
 | `Checked(() => …)` | sets the `checked` property |
 
-Reactive attributes only send an op when the value actually changed.
+A reactive attribute only updates the DOM when its value actually changed.
 
 ## Events
+
+Attach a handler with `OnClick`, `OnInput` and the other helpers, or `On(name, handler)` for any
+event:
 
 ```csharp
 Button(OnClick(() => count.Value++), "+1")
@@ -113,46 +134,77 @@ Form(OnSubmit(_ => Save()), …)                       // OnSubmit prevents the 
 Div(On("pointerdown", e => Start(e.ClientX, e.ClientY), ListenerFlags.StopPropagation))
 ```
 
+Each handler runs inside a scheduler batch, so a handler that writes ten signals still produces
+one DOM update.
+
 Helpers: `OnClick`, `OnInput`, `OnChange`, `OnKeyDown`, `OnSubmit`, `OnDblClick`, `OnBlur`, and
-`On(name, handler, flags)` for any event. `ListenerFlags` (in `NetWasm.UI.Dom`): `PreventDefault`, `StopPropagation`,
-`PreventDefaultPlainClick` (prevent only an unmodified primary click; used by `Link`), `Capture` (run in
-the capture phase, before listeners below) and `Passive` (promise not to call `preventDefault`, for
-`touchmove`, `wheel` and `scroll`). `Capture` and `Passive` listeners are added to the element
-itself instead of being delegated; `Passive` with `PreventDefault` throws.
+`On(name, handler, flags)` for any event.
+
+### Listener flags
+
+`ListenerFlags` (in `NetWasm.UI.Dom`) are passed as the last argument of `On`:
+
+| Flag | Effect |
+|---|---|
+| `PreventDefault` | calls `preventDefault()` |
+| `StopPropagation` | stops the event from reaching handlers on ancestors |
+| `PreventDefaultPlainClick` | prevents only an unmodified primary click (used by `Link`) |
+| `PreventDefaultFiles` | prevents only when the event carries files (drag and drop, paste) |
+| `PreventDefaultKeys` | prevents only the keys in a list; see [Prevent the default for some keys](#prevent-the-default-for-some-keys) |
+| `Capture` | runs in the capture phase, before listeners below |
+| `Passive` | promises not to call `preventDefault()`, for `touchmove`, `wheel` and `scroll` |
+
+`Capture` and `Passive` listeners are added to the element itself instead of being delegated
+(see [How events are delegated](#how-events-are-delegated)). `Passive` with `PreventDefault`
+throws.
+
+### Prevent the default for some keys
 
 A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
-default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
-keep working. Which keys those are is fixed, so they are given with the listener, and the browser
-side prevents them without asking the handler (see [The live event](#the-live-event) for the other way):
+default action of those keys only. They don't scroll the page, while Tab, typing and shortcuts
+keep working. Which keys those are is fixed, so give them with the listener. The browser side
+then prevents them without asking the handler (for the other way, see
+[Cancel or read the live event](#cancel-or-read-the-live-event)):
 
 ```csharp
 Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
 OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")
 ```
 
-The list holds `KeyboardEvent.key` values separated by spaces (tabs and line breaks also work; other
-whitespace and control characters throw); `Space` is the space bar. A plain
-key matches with Ctrl, Alt and Meta up, with or without Shift. A key written with modifiers
-(`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or `Shift+Tab`) matches only with exactly
-those of Ctrl, Alt and Meta, and needs Shift when it names it. A single character matches in
-either case, as `e.key` is `k` for Ctrl+K and `K` with Shift or Caps Lock: `Ctrl+K` and `Ctrl+k`
-mean the same, and `Shift+K` asks for Shift. Every repeat of a held key is
-prevented, and no key is prevented while an input method composes text. The handler still gets
-every key. `PreventDefaultKeys` without a list, a list without the flag, an empty list and
-`Passive` with it throw. The list is fixed when the listener is added, so list the keys the handler
-acts on in every state.
+- The list holds `KeyboardEvent.key` values separated by spaces. Tabs and line breaks also work;
+  other whitespace and control characters throw. `Space` is the space bar.
+- A plain key matches with Ctrl, Alt and Meta up, with or without Shift.
+- A key written with modifiers (`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or
+  `Shift+Tab`) matches only with exactly those of Ctrl, Alt and Meta, and needs Shift when it
+  names it.
+- A single character matches in either case, as `e.key` is `k` for Ctrl+K and `K` with Shift or
+  Caps Lock. So `Ctrl+K` and `Ctrl+k` mean the same, and `Shift+K` asks for Shift.
+- Every repeat of a held key is prevented. No key is prevented while an input method composes
+  text.
+- The handler still gets every key.
+- `PreventDefaultKeys` without a list, a list without the flag, an empty list, and `Passive` with
+  it throw.
+- The list is fixed when the listener is added, so list the keys the handler acts on in every
+  state.
 
-`DomEvent` carries `Value`, `Checked`, `Key`, `Repeat`, `Ctrl`/`Shift`/`Alt`/`Meta`, `Button`,
-`ClientX`/`ClientY`, `IsPlainClick` and `PointerType` (`"mouse"`, `"pen"` or `"touch"` for
-`pointer…` events, empty otherwise). For overlays it also has `TargetId` and `RelatedTargetId`
-(the ids of the framework elements involved, 0 otherwise; test with `e.IsTarget(element)`),
-`Inside`/`RelatedInside` (see `within` under [Building component libraries](#building-component-libraries))
-and `NewState` (`"open"`/`"closed"` for `toggle` events of `popover` and `<details>`). Each handler runs inside a scheduler batch, so a handler
-that writes ten signals still produces one DOM update.
+In templates, write `@onkeydown:preventKeys="ArrowUp ArrowDown"`; see the
+[syntax reference](templates.md#events-and-binding).
 
-### The live event
+### Read the event
 
-A handler runs while the browser is still dispatching its event, so it can read more of the event,
+The handler's `DomEvent` carries:
+
+- `Value`, `Checked`, `Key`, `Repeat`, `Ctrl`/`Shift`/`Alt`/`Meta`, `Button`,
+  `ClientX`/`ClientY` and `IsPlainClick`.
+- `PointerType`: `"mouse"`, `"pen"` or `"touch"` for `pointer…` events, empty otherwise.
+- For overlays: `TargetId` and `RelatedTargetId`, the ids of the framework elements involved (0
+  otherwise; test with `e.IsTarget(element)`); `Inside`/`RelatedInside` (see `within` under
+  [Listen on the document or window](#listen-on-the-document-or-window)); and `NewState`
+  (`"open"`/`"closed"` for `toggle` events of `popover` and `<details>`).
+
+### Cancel or read the live event
+
+A handler runs while the browser is still dispatching its event. So it can read more of the event,
 and cancel it, as it decides. Nothing extra is sent for listeners that don't ask:
 
 ```csharp
@@ -167,26 +219,29 @@ void OnPaste(DomEvent e)
 }
 ```
 
-- `PreventDefault()` cancels the default action and returns `true`, or returns `false` when it
+- `PreventDefault()` cancels the default action and returns `true`. It returns `false` when it
   can't: the event isn't cancelable (a `Passive` listener), an input method is composing text, the
-  event was queued (below), or the handler has already returned.
-- `DataTransferTypes` and `DataTransferText` (drag and drop; the text is empty until the drop),
-  `ClipboardTypes` and `ClipboardText` (paste, copy, cut), and `ReadDataTransferText(max)` and
-  `ReadClipboardText(max)`, which cut the text in the browser before it crosses.
+  event was queued (see below), or the handler has already returned.
+- `DataTransferTypes` and `DataTransferText` serve drag and drop (the text is empty until the
+  drop). `ClipboardTypes` and `ClipboardText` serve paste, copy and cut.
+  `ReadDataTransferText(max)` and `ReadClipboardText(max)` cut the text in the browser before it
+  crosses.
 
-They are valid **during the handler only**, like `Files`. After an `await`, or on a copy kept in a
-field, `PreventDefault()` returns `false` and the members return empty values; a Debug build
-throws `InvalidOperationException` there, since that is a mistake in the handler. A host without
-a live event (the prerenderer, the server) gets the same empty answers quietly. To test a handler,
-build the event with the values it should see: `new DomEvent("paste") { ClipboardText = "x" }`.
+These are valid **during the handler only**, like `Files`. After an `await`, or on a copy kept in a
+field, `PreventDefault()` returns `false` and the members return empty values. A Debug build throws
+`InvalidOperationException` there, since that is a mistake in the handler. A host without a live
+event (the prerenderer, the server) gets the same empty answers quietly.
 
-#### A flag or a call
+To test a handler, build the event with the values it should see:
+`new DomEvent("paste") { ClipboardText = "x" }`.
 
-There are two ways to cancel an event, and the flag comes first:
+#### Choose a flag or a call
+
+There are two ways to cancel an event. Prefer the flag:
 
 - **`ListenerFlags`, for a fixed decision.** `PreventDefault`, `PreventDefaultPlainClick`,
   `PreventDefaultFiles` and `PreventDefaultKeys` are applied by the browser side as the event
-  arrives, before the handler runs: the decision needs no call into Wasm. They hold for every
+  arrives, before the handler runs, so the decision needs no call into Wasm. They hold for every
   event the listener gets, including a queued one. The primitives use them.
 - **`PreventDefault()`, for a decision that depends on the event.** Use it when the answer needs
   what the event holds: the type being dragged, the text being pasted, the state the handler
@@ -197,22 +252,24 @@ There are two ways to cancel an event, and the flag comes first:
 events synchronously while NetWasm.UI changes the DOM: `focus` and `blur` when an update moves
 focus, and any event a custom element or other script on the page dispatches in reaction to the
 change. Those events are queued and handled as soon as the batch is done, after the browser has
-finished dispatching them, so `PreventDefault()` returns `false` for them, in every build, and the
+finished dispatching them. So `PreventDefault()` returns `false` for them, in every build, and the
 members return empty values. A flag still works for them, as it is applied before the event is
 queued.
 
-This matters most for `dragover`: a drop target has to cancel each `dragover`. One that isn't
-cancelled shows "no drop", and a drop right after it doesn't land. A drop target that accepts any
-drag should use `ListenerFlags.PreventDefault` (or `PreventDefaultFiles` for files only), which no
-queued event or `await` can miss. Use `PreventDefault()` when only some drags should land, call it
-before any `await`, and decide from what `dragover` can read: `DataTransferTypes`, since the
-browser keeps `DataTransferText` empty until the drop.
+This matters most for `dragover`. A drop target has to cancel each `dragover`: one that isn't
+cancelled shows "no drop", and a drop right after it doesn't land.
+
+- A drop target that accepts any drag should use `ListenerFlags.PreventDefault` (or
+  `PreventDefaultFiles` for files only), which no queued event or `await` can miss.
+- Use `PreventDefault()` when only some drags should land. Call it before any `await`, and decide
+  from what `dragover` can read: `DataTransferTypes`, since the browser keeps `DataTransferText`
+  empty until the drop.
 
 #### Things to keep in mind
 
 - **Pasted and dropped data is untrusted.** It comes from other pages and apps. Render it as text
   (`@expression`, `Text(...)`), never through `Template(html)` or a raw-HTML binding without a
-  sanitizer, and check a dropped or pasted URL as [Security](security.md) shows before using it as
+  sanitizer. Check a dropped or pasted URL as [Security](security.md) shows before using it as
   `href` or `src` (a dropped `javascript:` link arrives as is). Use the capped reads for text that
   may be large.
 - **Keys.** Cancel only the keys you handle, never Tab or Escape. `PreventDefault()` never cancels
@@ -221,9 +278,17 @@ browser keeps `DataTransferText` empty until the drop.
   buttons). Keyboard and assistive-technology activation arrive as a `click` with an empty
   `PointerType` and often no coordinates, so don't depend on either in `click`.
 
-## Two-way binding
+### How events are delegated
 
-`Bind` returns the `value`/`checked` property plus the matching listener; place it with `Spread`:
+Common bubbling events (`click`, `input`, `change`, `keydown`, `submit`, pointer/mouse up/down,
+`focusin`/`focusout`, …) are delegated: `dom.mjs` has one listener per event type on `document`
+and walks up from the target. `StopPropagation` stops that walk. Because the delegated handler
+runs at the document, a native listener you add yourself on an ancestor runs **before** it.
+Other events (`blur`, `focus`, `scroll`, `mouseenter`, …) get a listener on the element.
+
+## Bind an input to a signal
+
+`Bind` keeps an input and a signal in sync both ways. Place it with `Spread`:
 
 ```csharp
 var name = new Signal<string>("");
@@ -233,7 +298,12 @@ Input(Placeholder("Name"), Spread(Bind(name)))
 Input(Type("checkbox"), Spread(Bind(done)))
 ```
 
+`Bind` returns the `value` (or `checked`) property plus the matching listener. It takes a
+`Signal<string>` or `Signal<bool>`, or a form `Field` (see [Forms](forms.md)).
+
 ## Conditionals and lists
+
+`When` shows content while a condition is true. `Each` renders one row per item of a list:
 
 ```csharp
 When(() => user.Value is null,
@@ -246,42 +316,29 @@ Ul(Each(items, i => i.Id, item =>
        Button(OnClick(() => Remove(item)), "×"))))
 ```
 
-- `When` only rebuilds when the condition flips. The branch gets its own scope and is disposed
-  when it is hidden.
-- `Each(items, key, render)` takes a `Func<IReadOnlyList<T>>` or an
-  `IReadOnlySignal<IReadOnlyList<T>>`. Rows are keyed: a row is built once per key and moved, not
-  rebuilt, when the list is reordered (a longest-increasing-subsequence diff gives the minimum
-  number of moves). Put per-row state that changes in signals on the item (`item.Done`).
-- A row shows its key's item. When a new list has a different item for a key that stays (another
+`When`:
+
+- It rebuilds only when the condition flips, not each time a signal in it changes.
+- The shown branch gets its own scope and is disposed when it is hidden.
+
+`Each(items, key, render)`:
+
+- `items` is a `Func<IReadOnlyList<T>>` or an `IReadOnlySignal<IReadOnlyList<T>>`.
+- Rows are keyed: a row is built once per key. When the list is reordered, rows are moved, not
+  rebuilt (a longest-increasing-subsequence diff gives the minimum number of moves).
+- Put per-row state that changes in signals on the item (`item.Done`).
+- To change the list, assign a new list (`items.Value = newList`), or mutate it and call
+  `items.Touch()`.
+- A row shows its key's item. If a new list has a different item for a key that stays (another
   object, or for a value type or a string a value that is not equal), that row is disposed and
   rendered again for the new item, in the same place, and its local state starts over. Keep the
   same object to keep the row; an equal string counts as the same item.
-- To change a list, assign a new list to the signal (`items.Value = newList`) or mutate and call
-  `items.Touch()`.
-
-`DynamicComponent` shows a component chosen at run time:
-
-```csharp
-DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))
-
-Component Editor() => new DocEditor { Doc = doc };
-Component Viewer() => new DocViewer { Doc = doc };
-```
-
-- It builds a new component only when the returned `Func<Component>` changes. Delegates compare
-  by method and target, so method groups and lambdas that capture nothing or only `this` keep the
-  component when the outer lambda runs again for another reason.
-- The old component is disposed; null shows nothing. The attributes after the factory go to each
-  component's `Attributes`, as on a tag. In templates: `<DynamicComponent Component="@(…)" class="pane" />`.
 
 ### Exit animations
 
-`When(…).AnimateExit()` and `Each(…).AnimateExit()` (`@if (…) animate-exit` and
-`@foreach (…) animate-exit` in templates) let removed content animate out before it leaves the
-DOM. Shown content and new rows get `data-state="open"`. When a branch is hidden or a row
-removed, the element gets `data-state="closed"` and `inert`, and is removed once its CSS
-animations and transitions, and those of its descendants, have finished. With none, it is removed
-at once. The animation is plain CSS:
+Add `.AnimateExit()` to `When(…)` or `Each(…)` to let removed content animate out before it
+leaves the DOM. In templates, write `@if (…) animate-exit` or `@foreach (…) animate-exit`. The
+animation itself is plain CSS:
 
 ```css
 .toast { transition: opacity .2s, translate .2s; }
@@ -293,14 +350,20 @@ at once. The animation is plain CSS:
 }
 ```
 
-Removal waits only for animations that actually run, so turning them off under
-`prefers-reduced-motion: reduce`, as above, removes the content at once for users who asked for less
-motion.
+How it works:
 
-The C# side is done with the content at once: its scope is disposed and a new branch or row can
-render beside it while it fades. A row that is rebuilt for a new item (see above) does not
-animate. `data-state` goes on the root element of the branch or row. A `<dialog>` or `popover` element needs no `AnimateExit`: it stays in the DOM, so
-animate it with `transition-behavior: allow-discrete` on `display` and `overlay`:
+- Shown content and new rows get `data-state="open"` on their root element.
+- When a branch is hidden or a row removed, its root element gets `data-state="closed"` and
+  `inert`. It is removed once its CSS animations and transitions, and those of its descendants,
+  have finished. With none, it is removed at once. So turning them off under
+  `prefers-reduced-motion: reduce`, as above, removes the content at once for users who asked for
+  less motion.
+- The C# side is done with the content at once: its scope is disposed, and a new branch or row can
+  render beside it while it fades.
+- A row that is rebuilt for a new item (see above) does not animate.
+
+A `<dialog>` or `popover` element needs no `AnimateExit`: it stays in the DOM. Animate it with
+`transition-behavior: allow-discrete` on `display` and `overlay`:
 
 ```css
 dialog { opacity: 0; transition: opacity .2s, display .2s allow-discrete, overlay .2s allow-discrete; }
@@ -308,10 +371,34 @@ dialog[open] { opacity: 1; }
 @starting-style { dialog[open] { opacity: 0; } }
 ```
 
+## Choose a component at run time
+
+`DynamicComponent` shows the component that a factory returns, and swaps it when the factory
+changes:
+
+```csharp
+DynamicComponent(() => editing.Value ? Editor : Viewer, Class("pane"))
+
+Component Editor() => new DocEditor { Doc = doc };
+Component Viewer() => new DocViewer { Doc = doc };
+```
+
+- It builds a new component only when the returned `Func<Component>` changes. Delegates compare
+  by method and target, so a method group, or a lambda that captures nothing or only `this`, keeps
+  the component when the outer lambda runs again for another reason.
+- The old component is disposed. A null factory shows nothing.
+- The arguments after the factory go to each component's `Attributes`, as on a tag (see
+  [Accept attributes from the caller](#accept-attributes-from-the-caller)).
+
+In templates: `<DynamicComponent Component="@(…)" class="pane" />`; see
+[Dynamic components](templates.md#dynamic-components).
+
 ## Static templates (fast rows)
 
-`Div(…)`, `Td(…)` and friends send one op per element, attribute and text. For markup that is
-created many times (list rows, cards), parse the static part once with a `Template` and clone it:
+Use a `Template` for markup that is created many times, such as list rows or cards. `Div(…)`,
+`Td(…)` and the other element methods send one op (one DOM instruction) per element, attribute
+and text. A `Template` parses the static HTML once and clones it, so creating a row costs one op
+plus one per hole (a place you fill in) instead of one per node:
 
 ```csharp
 static readonly Template RowTemplate = new(
@@ -329,7 +416,9 @@ Node Row(Item item) => RowTemplate.Clone()
     .Root;
 ```
 
-Holes are numbered in document order; the root element is always hole 0:
+`.nwui` templates do this for you.
+
+Holes are numbered in document order. The root element is always hole 0:
 
 | Marker | Hole | Fill with |
 |---|---|---|
@@ -337,25 +426,18 @@ Holes are numbered in document order; the root element is always hole 0:
 | `<!--$-->` | text node | `Text(i, "…")`, `Text(i, () => …)`, `Text(i, () => number)` |
 | `<!--@-->` | insertion point | `With(i, …)`: content is inserted before the marker (`When`, `Each`, components, nodes) |
 
-The HTML must have one root element. Whitespace-only text that contains a line break is
-dropped, as in templates. The template is sent to the browser once and then cloned with
-`cloneNode`, so creating a row costs one op plus one per hole instead of one per node.
-`.nwui` templates do this automatically.
+Rules:
 
-Markup that is cloned into an `<svg>`, such as a row of circles, is SVG content: create it with
-`Template.Svg("<circle $ r=\"1\"></circle>")`, so its elements are SVG elements.
-
-## Events and delegation
-
-Common bubbling events (`click`, `input`, `change`, `keydown`, `submit`, pointer/mouse up/down,
-`focusin`/`focusout`, …) are delegated: `dom.mjs` has one listener per event type on `document`
-and walks up from the target. `StopPropagation` stops that walk. Because the delegated handler
-runs at the document, a native listener you add yourself on an ancestor runs **before** it.
-Other events (`blur`, `focus`, `scroll`, `mouseenter`, …) get a listener on the element.
+- The HTML must have one root element.
+- Whitespace-only text that contains a line break is dropped, as in templates.
+- The template is sent to the browser once and then cloned with `cloneNode`.
+- Markup that is cloned into an `<svg>`, such as a row of circles, is SVG content. Create it with
+  `Template.Svg("<circle $ r=\"1\"></circle>")`, so its elements are SVG elements.
 
 ## Props
 
-Plain properties are read once when the parent builds:
+A component's public properties are its props: the values a parent passes in. A plain property is
+read once, when the parent builds:
 
 ```csharp
 public sealed class Badge : Component
@@ -367,8 +449,10 @@ public sealed class Badge : Component
 Div(new Badge { Label = "new" })
 ```
 
-For a value the child should follow, use `Prop<T>`. It holds either a fixed value or a getter,
-and reading `.Value` inside a reactive context tracks whatever the getter reads:
+### Follow a value that changes with `Prop<T>`
+
+For a value the child should follow, use `Prop<T>`. It holds either a fixed value or a getter.
+Reading `.Value` inside a reactive context tracks whatever the getter reads:
 
 ```csharp
 public sealed class ProgressBar : Component
@@ -386,9 +470,13 @@ new ProgressBar { Value = new(() => done.Value * 10) }    // any expression
 new ProgressBar { Value = 3 }                             // a fixed value
 ```
 
-Reading `Value.Value` directly in `Build()` gives a snapshot, because `Build` is untracked.
+Read `Value.Value` inside `Text(() => …)` or another reactive call. Read directly in `Build()`,
+it gives a snapshot, because `Build` is untracked.
 
-For two-way state, pass the `Signal<T>` itself: `public Signal<int> Count { get; set; } = new(0);`.
+### Share state both ways
+
+For two-way state, pass the `Signal<T>` itself, so parent and child read and write the same
+signal: `public Signal<int> Count { get; set; } = new(0);`.
 
 ## Child content (slots)
 
@@ -413,14 +501,13 @@ new Card
 }
 ```
 
-The slot is built where the child places it, so it lives in the child's scope (and is disposed
-with it) but still reads the parent's signals.
+The slot is built where the child places it. So it lives in the child's scope (and is disposed
+with it), but it still reads the parent's signals.
+
+### Read the text of a slot
 
 A component that needs the text of plain-text content, as a select shows the chosen option's
-text, marks the slot `[SlotText]` and reads `Slot.Text`. A template then passes content that is
-only text (`<Option>France</Option>`) as `new Slot("France")`, and `Text` is `"France"` while
-building and on the server; for other content it is null. Slots without the attribute keep the
-usual form.
+text, marks the slot `[SlotText]` and reads `Slot.Text`:
 
 ```csharp
 public sealed class Option : Component
@@ -431,7 +518,13 @@ public sealed class Option : Component
 }
 ```
 
-A `Slot<T>` takes an argument, for per-item templates such as table cells. Place it with
+A template then passes content that is only text (`<Option>France</Option>`) as
+`new Slot("France")`, and `Text` is `"France"` while building and on the server. For other
+content it is null. Slots without the attribute keep the usual form.
+
+### Pass a value to a slot
+
+A `Slot<T>` takes an argument, for per-item content such as table cells. Place it with
 `slot.With(arg)`; in a template, `@render(slot, arg)`:
 
 ```csharp
@@ -442,10 +535,10 @@ Td(Cell?.With(person))
 new Table { Cell = new(p => Span(p.Name)) }
 ```
 
-## Spread
+## Group content with `Spread`
 
-`Spread(params Content[])` groups several pieces of content into one, which is handy for
-helpers that return attributes plus listeners (`Bind` is one):
+`Spread(params Content[])` groups several pieces of content into one. Use it for helpers that
+return attributes plus listeners (`Bind` is one):
 
 ```csharp
 static Content Tooltip(string text) => Spread(Attr("title", text), Attr("aria-label", text));
@@ -453,11 +546,13 @@ static Content Tooltip(string text) => Spread(Attr("title", text), Attr("aria-la
 
 ## Attributes
 
-Every component has `Attributes` (`Content[]`), which templates fill with the lowercase or dashed
-attributes and `@on…` handlers given on its tag (see
-[Attribute splatting](templates.md#attribute-splatting)). Apply them with `Splat`, which joins
-`class`/`style` with the given base value (which is applied even when the caller passes no
-`class`/`style`) and attaches a fresh listener each time it is applied:
+Every component has `Attributes`, a `Content[]` of extra attributes and listeners from the caller.
+This lets a `MyButton` component take `class`, `aria-label` or a click handler without a property
+for each.
+
+### Accept attributes from the caller
+
+Apply `Attributes` to an element with `Splat`:
 
 ```csharp
 protected override Node Build() =>
@@ -470,30 +565,41 @@ The caller sets them like any other property:
 new MyButton { Label = label, Attributes = [Class("wide"), Attr("aria-label", "Save"), OnClick(Save)] }
 ```
 
+- `Splat` joins `class` and `style` with the base value you give it. The base value is applied
+  even when the caller passes no `class` or `style`.
+- It attaches a fresh listener each time it is applied.
+- In templates, the lowercase or dashed attributes and `@on…` handlers on a component's tag fill
+  `Attributes`; see [Attribute splatting](templates.md#attribute-splatting).
+
 ## Building component libraries
 
-The core has no dialog, popover or select. It has the pieces to build them in a separate
-library: `NwUi.Primitives` is one, and `samples/Primitives` shows it.
+The core has no dialog, popover or select. It has the pieces to build them in a separate library:
+`NwUi.Primitives` is one, and `samples/Primitives` shows it. For a step-by-step guide, see
+[Building a headless library](headless-libraries.md).
 
-**Element calls.** `Element.Call(method, args…)` calls a method on the DOM element, after the
-pending DOM updates, with string arguments. Helpers: `ShowModal()`, `Show()`, `Close(returnValue)`,
-`ShowPopover()`, `HidePopover()`, `TogglePopover()`, `Focus()`, `Blur()`, `Select()` and
-`ScrollIntoView(block)`. Call them from an event handler, an effect or `OnMount`:
+### Call DOM methods
+
+Open a `<dialog>` from an effect:
 
 ```csharp
 var dialog = El("dialog", On("close", () => open.Value = false), content);
 new Effect(() => { if (open.Value) dialog.ShowModal(); else dialog.Close(); });
 ```
 
-`showModal()` needs the element in the document, so if the dialog can start open, wait for
-`OnMount` first (see `src/NetWasm.UI.Primitives/Dialog.cs`). For anything else, such as a JS library,
-`BrowserDom.GetHandle(element)` (in `NetWasm.UI.Browser`) returns the element as a `JSObject`.
+- `Element.Call(method, args…)` calls a method on the DOM element with string arguments, after
+  the pending DOM updates.
+- Helpers: `ShowModal()`, `Show()`, `Close(returnValue)`, `ShowPopover()`, `HidePopover()`,
+  `TogglePopover()`, `Focus()`, `Blur()`, `Select()` and `ScrollIntoView(block)`.
+- Call them from an event handler, an effect or `OnMount`.
+- `showModal()` needs the element in the document. If the dialog can start open, wait for
+  `OnMount` first (see `src/NetWasm.UI.Primitives/Dialog.cs`).
+- For anything else, such as a JS library, `BrowserDom.GetHandle(element)` (in
+  `NetWasm.UI.Browser`) returns the element as a `JSObject`.
 
-**Document and window listeners.** `OnDocument(event, handler, flags, within)` and
-`OnWindow(…)` listen outside the component and are removed with the current component or effect
-run. Their handler looks up `Use` and `Inject` from that component, also when added from an effect,
-`OnMount` or an event handler. Inside an effect, that gives "listen only while open". With `within`, the handler gets
-`e.Inside` (the target is inside that element) and `e.RelatedInside`:
+### Listen on the document or window
+
+`OnDocument(event, handler, flags, within)` and `OnWindow(…)` listen outside the component. Add
+them inside an effect to listen only while a panel is open:
 
 ```csharp
 new Effect(() =>
@@ -504,65 +610,96 @@ new Effect(() =>
 });
 ```
 
-Added from `OnMount`, they are removed with the component or `@if` branch that called it, as when
-added while building. Added from an event handler, they are removed when that handler's component
-(or `@foreach` row) goes, not with the `@if` branch the handler's element is in: an "Edit" button
-that hides itself and listens for a click outside the editor keeps that listener. They return an
-`IDisposable`: dispose it to remove the listener sooner, for example when a popover opened by a
-click closes again. Added outside any component, effect or handler, dispose it yourself.
-`OnResize(element, rect => …)` observes an element's size the same way. The browser measures the rect
-once per observation, before any handler runs, so several handlers on one element get the same one even
-if an earlier handler changed the layout; call `GetRect()` for the size at that moment.
+- With `within`, the handler gets `e.Inside` (the target is inside that element) and
+  `e.RelatedInside`.
+- The handler looks up `Use` and `Inject` from the component that added it, also when it was
+  added from an effect, `OnMount` or an event handler.
+- `OnResize(element, rect => …)` observes an element's size and is removed the same way. The
+  browser measures the rect once per observation, before any handler runs, so several handlers on
+  one element get the same one even if an earlier handler changed the layout. Call `GetRect()` for
+  the size at that moment.
 
-**DOM reads.** `element.GetRect()`, `element.GetText()`, `element.Contains(other)`,
-`element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously.
-`GetText()` is the text a person reads: the `textContent` without the text of
-`aria-hidden="true"` elements in any case (icons, check marks), with each run of white space made one space
-and the ends trimmed, as typeahead needs it. They apply the pending DOM
-updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
-(they throw there, because a read would make the effect depend on layout). Under a host without
-reads (for example the prerenderer's) they throw `NotSupportedException`; prerendering returns
-zeros. `DocumentOrder(nodeIds, order)` follows the same rules, and puts the indices of the node
-ids (`element.Id`) in `order` in the order the nodes are in the DOM: a component whose parts
-register as they are built calls it before the arrow keys move, so a keyed `@foreach` that moved
-them, or an `@if` that added one, doesn't change where the keys go. A host that cannot tell (the
-server) keeps the order given instead of throwing.
+When the listener is removed:
 
-**Focus.** `element.FocusFirst()` and `FocusLast()` focus the first or last tabbable element
-inside `element` (the element itself when there is none), skipping disabled, hidden, `inert`,
-invisible and `tabindex="-1"` elements. They run after the pending DOM updates, so call them
-from `OnMount` to focus a panel that was just rendered. `Html.Focus(id)` focuses an element by
-the id `ActiveElementId()` returned, to give focus back when a panel closes. For a modal, use
-`<dialog>.showModal()`, which traps and restores focus natively. A focus scope with a trap and
-roving tabindex are library components built on these; see `NwUi.Primitives`
-(`FocusScope`, `RovingFocus`, `Typeahead`) and [Building a headless library](headless-libraries.md).
+| Added from | Removed with |
+|---|---|
+| building a component, or `OnMount` | the component or `@if` branch that added it |
+| an effect | the next run of the effect, or the effect itself |
+| an event handler | the handler's component (or `@foreach` row), not the `@if` branch the handler's element is in |
+| outside any component, effect or handler | never; dispose it yourself |
 
-**Portal.** `Portal(target, content…)` (or `<Portal Target="body">…</Portal>` in a template)
-renders content at the end of the element matching the CSS selector `target`, inside a
-`<div data-nwui-portal style="display:contents">`. Use it for toasts and menus that must escape
-`overflow: hidden` or a stacking context. The content still belongs to the component: context,
-listeners, cleanup and error boundaries work as usual, and it is removed with the component.
-A modal `<dialog>` and a `popover` element already render in the top layer and need no portal.
+So an "Edit" button that hides itself and listens for a click outside the editor keeps that
+listener. Each call returns an `IDisposable`: dispose it to remove the listener sooner, for
+example when a popover opened by a click closes again.
 
-**Ids.** `UseId(prefix)` returns an id that is unique in the app (`"nw7"`), for `aria-labelledby`,
-`aria-controls` and `for`. Ids come from a counter, so the same tree built in the same order
-(as prerendering and the client do) gets the same ids.
+### Read the DOM
 
-**Delays.** `After(milliseconds, action)` runs `action` once, later; dispose the result to cancel.
-With `e.PointerType` it gives a tooltip's open delay or a menu's hover intent. It is cancelled with
-the component or effect run that started it; see [Timers](reactivity.md#timers).
+`element.GetRect()`, `element.GetText()`, `element.Contains(other)`, `element.HasFocus()`,
+`ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM
+updates first.
 
-**Generic components.** `@typeparam`, `Slot<T>`, `context=` and `@bind-Prop`: see
+- `GetText()` is the text a person reads, as typeahead needs it: the `textContent` without the
+  text of `aria-hidden="true"` elements in any case (icons, check marks), with each run of white
+  space made one space and the ends trimmed.
+- Call them from event handlers or `OnMount`.
+- They throw while building or inside an effect, because a read would make the effect depend on
+  layout.
+- Under a host without reads (for example the prerenderer's) they throw `NotSupportedException`;
+  prerendering returns zeros.
+
+`DocumentOrder(nodeIds, order)` follows the same rules. It puts the indices of the node ids
+(`element.Id`) in `order`, in the order the nodes are in the DOM. A component whose parts register
+as they are built calls it before the arrow keys move, so a keyed `@foreach` that moved them, or an
+`@if` that added one, doesn't change where the keys go. A host that cannot tell (the server) keeps
+the order given instead of throwing.
+
+### Move focus
+
+- `element.FocusFirst()` and `FocusLast()` focus the first or last tabbable element inside
+  `element` (the element itself when there is none). They skip disabled, hidden, `inert`,
+  invisible and `tabindex="-1"` elements. They run after the pending DOM updates, so call them
+  from `OnMount` to focus a panel that was just rendered.
+- `Html.Focus(id)` focuses an element by the id that `ActiveElementId()` returned, to give focus
+  back when a panel closes.
+- For a modal, use `<dialog>.showModal()`, which traps and restores focus natively.
+- A focus scope with a trap, and roving tabindex, are library components built on these; see
+  `NwUi.Primitives` (`FocusScope`, `RovingFocus`, `Typeahead`).
+
+### Render elsewhere with a portal
+
+`Portal(target, content…)` (or `<Portal Target="body">…</Portal>` in a template) renders content
+at the end of the element that matches the CSS selector `target`. The content goes inside a
+`<div data-nwui-portal style="display:contents">`.
+
+- Use it for toasts and menus that must escape `overflow: hidden` or a stacking context.
+- The content still belongs to the component: context, listeners, cleanup and error boundaries
+  work as usual, and it is removed with the component.
+- A modal `<dialog>` and a `popover` element already render in the top layer and need no portal.
+
+### Generate unique ids
+
+`UseId(prefix)` returns an id that is unique in the app (`"nw7"`), for `aria-labelledby`,
+`aria-controls` and `for`. Ids come from a counter, so the same tree built in the same order (as
+prerendering and the client do) gets the same ids.
+
+### Delay an action
+
+`After(milliseconds, action)` runs `action` once, later. Dispose the result to cancel it. It is
+cancelled with the component or effect run that started it. Combined with `e.PointerType`, it
+gives a tooltip's open delay or a menu's hover intent. See [Timers](reactivity.md#timers).
+
+### Generic components
+
+For `@typeparam`, `Slot<T>`, `context=` and `@bind-Prop`, see
 [Generic components and slots with parameters](templates.md#generic-components-and-slots-with-parameters).
 
 ## Examples
 
-`samples/Counter/Components` builds the same room UI twice, once as a template
-(`RoomRazor.nwui`) and once in C# (`RoomCode.cs`), from a template component with slots
-(`Panel.nwui`), one with `@prop` and two-way binding (`Stepper.nwui`) and a C# component with
-`Prop<T>` (`ProgressBar.cs`).
-
-The [attribute splatting example](https://netui.dev/examples/splatting/)
-(`site/Site.App/Demos/SplatDemo.nwui`) has a button component that takes `class`, `type`, `disabled`,
-`aria-*` and `@onclick` from its tag, an icon button that forwards them with `@attributes`, and a
-text field that takes `placeholder` and `@onkeydown`.
+- `samples/Counter/Components` builds the same room UI twice: once as a template
+  (`RoomRazor.nwui`) and once in C# (`RoomCode.cs`). Both use a template component with slots
+  (`Panel.nwui`), one with `@prop` and two-way binding (`Stepper.nwui`) and a C# component with
+  `Prop<T>` (`ProgressBar.cs`).
+- The [attribute splatting example](https://netui.dev/examples/splatting/)
+  (`site/Site.App/Demos/SplatDemo.nwui`) has a button component that takes `class`, `type`,
+  `disabled`, `aria-*` and `@onclick` from its tag, an icon button that forwards them with
+  `@attributes`, and a text field that takes `placeholder` and `@onkeydown`.
