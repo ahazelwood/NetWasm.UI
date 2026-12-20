@@ -623,7 +623,8 @@ function parseHtml(html, root) {
 // Whatever a package inserts, the page stays well-formed, so the rest of it (the app's module script included)
 // is parsed as before. These rules are not a sanitizer: handlers and URLs pass; content policy is the package's.
 //   - nodes are serialized, never pasted as a string, so every element and comment is closed;
-//   - <script> is dropped (inserted at runtime it would never run; in a page it would), <plaintext> unwrapped;
+//   - a <script> the package creates is dropped (inserted at runtime it would never run; in a page it would), a
+//     <plaintext> unwrapped;
 //   - names that aren't valid tag or attribute names drop the element (with its content) or the attribute;
 //   - a comment that could end early or that looks like the prerender or hydration markers is dropped, and so are
 //     data-nwui-* attributes and id="nwui-state": hydration reads them (the latter as the transfer state);
@@ -631,6 +632,10 @@ function parseHtml(html, root) {
 //     take text only, in any context, whether the package created them or the app did (the insert target); text that
 //     contains their end tag, joined, is refused, and so is before: true inside one of them. Raw text is written as it
 //     is, except inside svg and math, where all text is escaped;
+//   - so does a <script> the app created (a JSON-LD block for a package to fill, say); its text is also refused if it
+//     contains <!-- or <script, either of which can keep the script's end tag from closing it;
+//   - insert refuses a <plaintext> the app created, as a target and as an anchor's parent, and any node the app put
+//     inside a text-only element or a plaintext: the parser reads all of it as text;
 //   - with --hydrate, insert refuses everything: hydration adopts the page's nodes by position against the app's own
 //     tree, which has no contributed nodes, so they would be removed and shift the app's nodes out of place.
 
@@ -638,8 +643,9 @@ function parseHtml(html, root) {
 // at foreignObject, desc, an svg title, annotation-xml and any tag that breaks out of foreign content, where they are
 // raw text again. Tracking those switches is a guess about the parser; text only is safe either way, and only the
 // escaping of the text depends on the guess (escaped text cannot end the element in any context).
-const TEXT_ONLY = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title"]);
-const VERBATIM = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript"]);
+// "script" here is only ever the app's: a package's <script> is dropped before its children are looked at.
+const TEXT_ONLY = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title", "script"]);
+const VERBATIM = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "script"]);
 const TAG_NAME = /^[a-zA-Z][\w:-]*$/;
 const ATTR_NAME = /^[^\s"'>/=\u0000-\u001f\u007f]+$/;
 // The page's own markers: the prerender and hydration blocks strip() removes on the next publish, and <!--nw-->, which
@@ -677,8 +683,10 @@ function contributions(nodes, options, hydrate) {
         // Inside a text-only element the joined-text check would have to include the neighbours' text; an anchor
         // there is no place for content anyway.
         if (!parent || TEXT_ONLY.has(parent.tag)) return false;
+        const ctx = context(parent);
+        if (!ctx) return false;
         // One pass over the siblings for the whole list: insertBefore per node would find the anchor again each time.
-        const added = fromPlain(list, parent, inForeign(parent.parent));
+        const added = fromPlain(list, parent, ctx.foreign);
         const kids = parent.children;
         const tail = kids.splice(kids.indexOf(target));
         for (const n of added) { n.parent = parent; kids.push(n); }
@@ -686,7 +694,9 @@ function contributions(nodes, options, hydrate) {
         return true;
       }
       if (target.type !== 1 || target.children.length || VOID.has(target.tag)) return false;
-      const added = fromPlain(list, target, inForeign(target.parent));
+      const ctx = context(target.parent);
+      if (!ctx || target.tag === "plaintext") return false;
+      const added = fromPlain(list, target, ctx.foreign);
       if (added === null) return false;
       for (const n of added) append(target, n);
       return true;
@@ -703,10 +713,17 @@ function toPlain(n) {
 
 const isForeign = n => n?.tag === "svg" || n?.tag === "math";
 
-// Walks up once per insert, from the target.
-function inForeign(n) {
-  for (; n; n = n.parent) if (isForeign(n)) return true;
-  return false;
+// Walks up once per insert, from where the nodes go: whether an ancestor is svg or math (`foreign`), or null when one is
+// text only or plaintext. The app's own nodes inside those are read as text, so whatever went into them would be too,
+// and the text-only checks only look at the element itself.
+function context(n) {
+  let foreign = false;
+  for (; n; n = n.parent) {
+    if (n.type !== 1) continue;
+    if (TEXT_ONLY.has(n.tag) || n.tag === "plaintext") return null;
+    if (isForeign(n)) foreign = true;
+  }
+  return { foreign };
 }
 
 // Plain nodes -> the host's nodes, applying the page-integrity rules above. `parent` is where they will go, so
@@ -760,11 +777,15 @@ function escapedText(p) {
 
 // The text children of a text-only element; other nodes are dropped. The end tag is looked for in the joined text, so
 // pieces cannot add up to one ("<" then "/style>"). ASCII case-insensitive, as the parser matches it; toLowerCase also
-// folds a few non-ASCII letters, which can only refuse more. null: refused.
+// folds a few non-ASCII letters, which can only refuse more. In a script, <!-- followed by <script puts the parser in a
+// state where </script> doesn't end it. Each is refused on its own, which is simpler than following that state; JSON
+// and JavaScript can write "<" as \u003c. null: refused.
 function textOnly(list, tag, verbatim) {
   const parts = list.filter(p => p?.type === "text");
   const joined = parts.map(p => String(p.data ?? "")).join("");
-  if (joined.toLowerCase().includes("</" + tag) || MARKER.test(joined)) return null;
+  const lower = joined.toLowerCase();
+  if (lower.includes("</" + tag) || MARKER.test(joined)) return null;
+  if (tag === "script" && (lower.includes("<!--") || lower.includes("<script"))) return null;
   return parts.map(p => verbatim ? text(String(p.data ?? ""), true) : escapedText(p));
 }
 

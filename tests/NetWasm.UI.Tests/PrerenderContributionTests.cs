@@ -303,6 +303,95 @@ public class PrerenderContributionTests
         Assert.Equal("<div><p class=\"a\">x</p><p>y</p><p id=\"ok\">z</p></div>", page);
     }
 
+    // A <script> the app renders for a package to fill (JSON-LD): an element or comment in it is written as raw text, and
+    // `<!--<script>` there keeps </script> from closing it, so the script would swallow the rest of the page.
+    [Fact]
+    public void An_app_created_script_takes_text_only()
+    {
+        var (page, results) = Render("""
+            el(1, "script"); el(2, "script"); anchor(3); add(2, 3); el(4, "p"); txt(5, "end"); add(4, 5);
+            mount(1); mount(2); mount(4); flush();
+            done({
+              target: hook.insert(1, [{ type: "element", tag: "b", attrs: [["x", "<!--<script>"]], children: [] },
+                comment("<script>"), tag("i", text("<!--"))]),
+              before: hook.insert(3, [{ type: "element", tag: "b", attrs: [["x", "<!--<script>"]], children: [] },
+                comment("<script>")], { before: true }),
+            });
+            """);
+
+        Assert.True(results.GetProperty("target").GetBoolean());
+        Assert.False(results.GetProperty("before").GetBoolean());
+        Assert.Equal("<script></script><script><!----></script><p>end</p>", page);
+    }
+
+    [Theory]
+    [InlineData("{\"a\":\"<!--\"}")]
+    [InlineData("x <ScRiPt y")]
+    [InlineData("<!--<SCRIPT>")]
+    [InlineData("a </sCrIpT >")]
+    public void Script_text_that_could_keep_the_script_open_is_refused(string payload)
+    {
+        var (page, results) = Render($$"""
+            el(1, "script"); el(2, "p"); txt(3, "end"); add(2, 3); mount(1); mount(2); flush();
+            done({ inserted: hook.insert(1, [text({{JsonSerializer.Serialize(payload)}})]) });
+            """);
+
+        Assert.False(results.GetProperty("inserted").GetBoolean());
+        Assert.Equal("<script></script><p>end</p>", page);
+    }
+
+    [Fact]
+    public void Script_text_pieces_that_add_up_to_a_comment_or_script_start_are_refused()
+    {
+        var (page, results) = Render("""
+            el(1, "script"); el(2, "script"); mount(1); mount(2); flush();
+            done({ comment: hook.insert(1, [text("<!"), text("--")]), script: hook.insert(2, [text("<sc"), text("RIPT")]) });
+            """);
+
+        Assert.False(results.GetProperty("comment").GetBoolean());
+        Assert.False(results.GetProperty("script").GetBoolean());
+        Assert.Equal("<script></script><script></script>", page);
+    }
+
+    [Fact]
+    public void Safe_json_goes_into_an_app_created_script_as_it_is()
+    {
+        const string Json = """{"@context":"https://schema.org","@type":"Article","headline":"a \u003c b & c > d"}""";
+        var (page, results) = Render($$"""
+            el(1, "script"); u8(5); i32(1); str("type"); str("application/ld+json"); el(2, "p"); txt(3, "end"); add(2, 3);
+            mount(1); mount(2); flush();
+            done({ inserted: hook.insert(1, [text({{JsonSerializer.Serialize(Json)}})]) });
+            """);
+
+        Assert.True(results.GetProperty("inserted").GetBoolean());
+        Assert.Equal($"<script type=\"application/ld+json\">{Json}</script><p>end</p>", page);
+    }
+
+    // The parser reads everything after <plaintext> as text, and everything inside a text-only element as its text, so
+    // nothing the app put there can take content.
+    [Fact]
+    public void An_app_created_plaintext_and_the_nodes_inside_text_only_elements_refuse_inserts()
+    {
+        var (page, results) = Render("""
+            el(1, "plaintext"); anchor(2); el(3, "plaintext"); add(1, 2);
+            el(4, "script"); el(5, "div"); add(4, 5); el(6, "style"); el(7, "span"); anchor(8); add(7, 8); add(6, 7);
+            mount(4); mount(6); mount(3); mount(1); flush();
+            done({
+              target: hook.insert(3, [text("x")]),
+              before: hook.insert(2, [text("x")], { before: true }),
+              inScript: hook.insert(5, [tag("b", text("x"))]),
+              beforeInStyle: hook.insert(8, [tag("b", text("x"))], { before: true }),
+            });
+            """);
+
+        Assert.False(results.GetProperty("target").GetBoolean());
+        Assert.False(results.GetProperty("before").GetBoolean());
+        Assert.False(results.GetProperty("inScript").GetBoolean());
+        Assert.False(results.GetProperty("beforeInStyle").GetBoolean());
+        Assert.DoesNotContain("<b>", page);
+        Assert.DoesNotContain(">x<", page);
+    }
+
     // With --hydrate, hydrate.js adopts the page's nodes by position against the app's own tree, which has no
     // contributed nodes: inserted ones would be removed as mismatches, and ones before an anchor would shift every
     // following node of the app, so the page must hold exactly what the app rendered.

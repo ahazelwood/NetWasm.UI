@@ -241,7 +241,8 @@ The core keeps the page well-formed, and nothing more. It is not a sanitizer: ha
 and content policy stays in the package.
 
 - Nodes are serialized, never pasted as a string, so every element and comment is closed.
-- `<script>` is dropped (inserted at runtime it would never run, in a page it would), and `<plaintext>` is unwrapped.
+- A `<script>` the package creates is dropped (inserted at runtime it would never run, in a page it would), and a
+  `<plaintext>` is unwrapped.
 - A tag or attribute name that isn't valid drops the element with its content, or the attribute.
 - A comment that could end early, or that looks like the prerender or hydration markers, is dropped,
   and so are `data-nwui-*` attributes and `id="nwui-state"`: hydration reads them, the last as the
@@ -251,6 +252,11 @@ and content policy stays in the package.
   `foreignObject` and the other integration points), whether the package created them or the app did. If their text,
   joined, contains their end tag, the element is dropped, or `insert` into it returns `false`. `before: true` inside
   one of them returns `false`. Raw text is written as it is, except inside `svg` and `math`, where all text is escaped.
+- A `<script>` the app created takes text only too, so a package can fill an empty
+  `<script type="application/ld+json">`. Its text is refused if it contains `</script`, `<!--` or `<script` (ASCII
+  case-insensitive): the last two can keep the script's end tag from closing it. Write `<` as `\u003c` in JSON.
+- `insert` returns `false` for a `<plaintext>` the app created, as a target or as an anchor's parent, and for any node the
+  app put inside a text-only element or a `<plaintext>`: the parser reads all of it as text.
 - With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`: hydration matches the page's nodes to the app's
   own tree by position, and that tree has no contributed nodes: they would be removed, and before an anchor they
   would shift the app's own nodes out of place.
