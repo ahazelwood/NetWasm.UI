@@ -1,8 +1,8 @@
 # Embedding and several apps on one page
 
-By default an app owns the page: `BrowserApp.Start(new App(), "#app")` mounts into `#app` and
-the router follows `location`. NetWasm.UI can also run as a widget inside another page, in
-several independent instances. `samples/Widgets` shows two instances of one module side by side.
+By default an app owns the page: `app.Mount<App>("#app")` mounts into `#app` and the router
+follows `location`. NetWasm.UI can also run as a widget inside another page, in several
+independent instances. `samples/Widgets` shows two instances of one module side by side.
 
 ## One DOM host per instance
 
@@ -39,7 +39,7 @@ instances, give each Wasm instance its own host instead:
      app.start(label);
      return {
        async close() {
-         app.stop();          // a [JSExport] that calls BrowserApp.Stop()
+         app.stop();          // a [JSExport] that stops the NetWasm.UI app
          await app.close();   // releases the Wasm instance
          host.dispose();      // removes the event listeners
        },
@@ -47,14 +47,20 @@ instances, give each Wasm instance its own host instead:
    }
    ```
 
-3. In C#, mount into the host's root with an empty selector:
+3. In C#, mount into the host's root with an empty selector, and keep the app to stop it:
 
    ```csharp
+   private static NetWasmApplication? app;
+
    [JSExport("start")]
-   public static void Start(string label) => BrowserApp.Start(new CounterWidget(label), "");
+   public static void Start(string label)
+   {
+       app = NetWasmApp.CreateBuilder().Build();   // no AddRouting: a widget doesn't own the URL
+       app.Mount(new CounterWidget(label), "");
+   }
 
    [JSExport("stop")]
-   public static void Stop() => BrowserApp.Stop();
+   public static void Stop() => app?.Stop();
    ```
 
 Each host has its own node table, templates and event listeners, and delegates events only from
@@ -122,6 +128,6 @@ each its own `history` object.
 - Every instance downloads and compiles the same `.wasm` once (the browser caches it), but each
   has its own memory and state. Share data through the page, for example with a `[JSExport]`
   method or a custom event.
-- `BrowserApp.Stop()` unmounts all components and disposes their effects. Call it before
-  `app.close()`.
+- `app.Stop()` unmounts all components, disposes their effects and the app's singletons. Call
+  it before `app.close()` in JavaScript.
 - With a strict Content Security Policy, see [Security](security.md).

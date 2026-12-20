@@ -269,8 +269,7 @@ one. For things that *happen* (a message arrived, a toast should show, a form wa
 Register one channel per message type as a service:
 
 ```csharp
-var services = new Services()
-    .Add(new EventChannel<ChatMessage>());
+builder.Services.Add(new EventChannel<ChatMessage>());
 
 // publish from anywhere, for example a SignalR callback in a service:
 channel.Publish(message);

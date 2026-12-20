@@ -68,7 +68,7 @@ Client/   net10.0-netwasm: App.Mount(...) with a fetch-based IQuoteSource
 Server/   ASP.NET Core or a wasi:http component: renders App with a direct IQuoteSource
 ```
 
-The client starts as usual. `App.Mount` hydrates when the mount element has `data-nwui-hydrate`,
+The client starts as usual. `app.Mount` hydrates when the mount element has `data-nwui-hydrate`,
 which the server sets, and mounts normally otherwise. The client needs no changes.
 
 ## ASP.NET Core

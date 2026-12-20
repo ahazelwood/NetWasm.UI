@@ -53,7 +53,9 @@ tests; see the [component library tutorial](docs/component-library-tutorial.md).
 Every template includes an `AGENTS.md` for AI coding agents; see
 [AI coding assistants](docs/ai-assistants.md).
 
-Read [Getting started](docs/getting-started.md) next.
+Read [Getting started](docs/getting-started.md) next, and [Set up an app](docs/setup.md) for every
+way to host the client: on its own, with ASP.NET Core or a wasi:http server, or inside an existing
+ASP.NET Core app.
 
 ## Packages
 
@@ -252,6 +254,7 @@ Built something with NetWasm.UI? Open a pull request that adds it here.
 ## Documentation
 
 - [Getting started](docs/getting-started.md): the template, the dev server and a first component
+- [Set up an app](docs/setup.md): client only, ASP.NET Core, wasi:http, or an existing ASP.NET Core app
 - [Components and the C# API](docs/components.md), including
   [building component libraries](docs/components.md#building-component-libraries): element calls,
   outside-click listeners, DOM reads, portals and ids

@@ -25,7 +25,7 @@ internal sealed partial class SiteMap
     // table) fails the build, so a new guide cannot be left out of the site.
     private static readonly (string Title, string[] Slugs)[] Groups =
     [
-        ("Start here", ["getting-started", "ai-assistants"]),
+        ("Start here", ["getting-started", "setup", "ai-assistants"]),
         ("Core concepts", ["components", "templates", "reactivity", "services", "async", "forms", "error-handling", "routing"]),
         ("Component libraries", ["component-library-tutorial", "headless-libraries", "libraries", "testing"]),
         ("Advanced", ["workers", "js-interop", "embedding", "ssr", "server-functions", "data"]),

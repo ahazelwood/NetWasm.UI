@@ -223,6 +223,23 @@ same rules, so keep them in sync:
 - `llms.txt`: its links are written by hand. Add a new guide here as well as in `docs/README.md`.
   `llms-full.txt` follows `docs/README.md` by itself.
 
+### Writing docs
+
+The guides are read by people trying NetWasm.UI for the first time. Keep them direct:
+
+- Start a page or section with what the reader gets, then the shortest code that does it. Options,
+  details and edge cases come after the example, not before.
+- One task per section, with a heading that names the task ("Add a page", not "Pages").
+- Show `Program.cs` code with the builder (`NetWasmApp.CreateBuilder()`, `builder.Services`,
+  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor. Use
+  `BrowserApp.Start` only where the builder can't do it yet (NwUi.Workers).
+- Hosting variants (client only, ASP.NET Core, wasi:http, an existing server) live in
+  [docs/setup.md](docs/setup.md); link there instead of repeating them.
+- Code in the docs must compile against the current API. Prefer code copied from a template or a
+  sample that CI builds.
+- Short sentences, plain words, no marketing. Explain a term the first time it appears, or link
+  to the page that does.
+
 ## Code guidelines
 
 - NetWasm has no reflection. Do not use `System.Linq` in the libraries; write plain loops.

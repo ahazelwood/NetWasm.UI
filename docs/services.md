@@ -10,18 +10,20 @@ lifetimes follow the component tree.
 
 ## App-wide services
 
-Register them when you start the app:
+Register them on the builder in `Program.cs`, as in ASP.NET Core:
 
 ```csharp
-using NetWasm.UI;
 using NetWasm.UI.Browser;
 
-var services = new Services()
-    .Add<IClock>(new SystemClock())          // an existing instance
-    .Add(new HttpClient())                   // registered as HttpClient
-    .AddLazy<IWeatherApi, WeatherApi>();     // created on first Inject, constructor injected
+var builder = NetWasmApp.CreateBuilder();
+builder.Services
+    .AddSingleton<IWeatherApi, WeatherApi>()   // created on first Inject, constructor injected
+    .AddSingleton<IClock>(() => new SystemClock())
+    .Add(new HttpClient());                    // an existing instance, registered as HttpClient
+builder.AddRouting();
 
-BrowserApp.Start(new App(), services);
+var app = builder.Build();
+app.Mount<App>("#app");
 ```
 
 Then use them in any component while it builds:
@@ -55,17 +57,12 @@ In a `.nwui` template, declare the service with `@inject Type Name`. The field i
 
 ### One app, several roots: `NetWasmApp.CreateBuilder`
 
-Services passed to `BrowserApp.Start` belong to that one root. When an app mounts several roots
-(a page and a header badge, say) that must share state, build the app first. Its services are
-created once per app and every root and page sees the same instances:
+App services are created once per app, and every root and page sees the same instances. So an
+app that mounts several roots (a page and a header badge, say) shares state through them:
 
 ```csharp
 var builder = NetWasmApp.CreateBuilder();
-builder.Services
-    .AddSingleton<CartStore>()                 // one per app, constructor injected, disposed on Stop
-    .AddSingleton<IClock>(() => new SystemClock())
-    .Add(new HttpClient());                    // yours: never disposed
-builder.AddRouting();                          // browser history; leave it out for a page without routes
+builder.Services.AddSingleton<CartStore>();    // one per app, constructor injected, disposed on Stop
 
 var app = builder.Build();
 app.Mount<AppRoot>("#app");
@@ -75,8 +72,9 @@ app.Mount<CartBadge>("#badge");
 app.Stop();                                    // unmounts both roots and disposes CartStore
 ```
 
-- `AddSingleton<T>()` is rewritten by the source generator like `AddLazy<TService, TImpl>()`:
-  constructor parameters are injected from the app services, without reflection.
+- `AddSingleton<T>()` and `AddSingleton<TService, TImpl>()` are rewritten by the source
+  generator: constructor parameters are injected from the app services, without reflection.
+- Instances passed to `Add` belong to you and are never disposed.
 - `Mount` adopts prerendered markup when the element has the hydration marker, and renders
   fresh otherwise. `NetWasmApp.Run<AppRoot>()` mounts one root with no services or routing.
 - A subtree can still `Provide` its own instance; that overrides the app service for that
@@ -113,18 +111,23 @@ are not injected. A generic component's constructor is not injected either: use 
 
 ## Auto-wired services
 
-`AddLazy<TService, TImplementation>()` registers a class whose constructor parameters are
-themselves services. `AddLazy<T>()` does the same with `T` as both key and implementation:
+`AddSingleton<TService, TImplementation>()` on the builder registers a class whose constructor
+parameters are themselves services. `AddSingleton<T>()` does the same with `T` as both key and
+implementation:
 
 ```csharp
 public sealed class WeatherApi(HttpClient http, IClock clock) : IWeatherApi { ... }
 
-var services = new Services()
+builder.Services
     .Add(new HttpClient { BaseAddress = new Uri(origin) })
-    .Add<IClock>(new SystemClock())
-    .AddLazy<IWeatherApi, WeatherApi>()   // IWeatherApi -> new WeatherApi(Inject<HttpClient>(), Inject<IClock>())
-    .AddLazy<ForecastCache>();            // ForecastCache -> new ForecastCache(...)
+    .AddSingleton<IClock>(() => new SystemClock())
+    .AddSingleton<IWeatherApi, WeatherApi>()   // IWeatherApi -> new WeatherApi(Inject<HttpClient>(), Inject<IClock>())
+    .AddSingleton<ForecastCache>();            // ForecastCache -> new ForecastCache(...)
 ```
+
+For services that live with a subtree instead of the app, `AddLazy<TService, TImplementation>()`
+and `AddLazy<T>()` on a `Services` passed to `Provide` work the same way (see
+[Scoped services](#scoped-services)).
 
 The NetWasm.UI source generator rewrites each call at compile time, using a
 [C# interceptor](https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md), into
@@ -134,9 +137,10 @@ the factory you would otherwise write by hand:
 services.AddLazy<IWeatherApi>(static () => new WeatherApi(Inject<HttpClient>(), Inject<IClock>()));
 ```
 
-So it behaves exactly like `AddLazy<T>(factory)`: one instance per providing scope, created on the
-first `Inject`, disposed with the scope, and the parameters resolve from the providing scope. A
-missing dependency throws on that first `Inject`, like a missing service anywhere else.
+So it behaves exactly like registering that factory yourself: one instance (per app for
+`AddSingleton`, per providing scope for `AddLazy`), created on the first `Inject`, and disposed
+with the app or the scope. A missing dependency throws on that first `Inject`, like a missing
+service anywhere else.
 
 Rules, checked at build time (error `NWUI010`):
 
@@ -182,7 +186,8 @@ var container = new ServiceCollection()
     .AddScoped<PageState>()
     .BuildServiceProvider();
 
-BrowserApp.Start(new App(), new Services().AddServiceProvider(container));
+var builder = NetWasmApp.CreateBuilder();
+builder.Services.AddServiceProvider(container);
 ```
 
 `Inject<T>()` and `@inject` work as before. When no registration of `T` exists at a level, they
@@ -237,7 +242,7 @@ protected override Node Build()
 | You want | Register | Lives until |
 |---|---|---|
 | One instance for the whole app, shared by all its roots | `builder.Services.AddSingleton<T>()` or `AddSingleton<T>(factory)` | `app.Stop()` |
-| One instance for one root | `Add<T>(instance)`, `AddLazy<T>(factory)` or `AddLazy<TService, TImpl>()` in `BrowserApp.Start` | `BrowserApp.Stop()` / `App.Unmount()` |
+| An instance you created and own | `builder.Services.Add<T>(instance)` | never disposed |
 | One instance per subtree (for example per page) | `AddLazy<T>(factory)` or `AddLazy<TService, TImpl>()` in `Provide(...)` | the providing component or branch is removed |
 | A new instance on every resolve | `Add<Func<T>>(() => new T())`, then `Inject<Func<T>>()()` | — |
 

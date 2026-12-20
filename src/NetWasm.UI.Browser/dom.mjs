@@ -1218,6 +1218,8 @@ export function createDomHost(options = {}) {
     historyGo: d => hist.go?.(d),
     setUnloadWarning: on => doc.defaultView?.[on ? "addEventListener" : "removeEventListener"]("beforeunload", warnOnUnload),
     basePath: () => options.basePath ?? documentBasePath(doc),
+    // NetWasmAppBuilder.BaseUri. Pages that pass this host to open() as "nwui.dom" call it directly.
+    baseUri: () => new URL(("/" + (options.basePath ?? documentBasePath(doc)) + "/").replace(/\/+/g, "/"), doc.baseURI).href,
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.
     // Hosts are numbered in start order, so several apps on one page keep their own state.

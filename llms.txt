@@ -13,6 +13,7 @@ Key facts for code generation:
 ## Docs
 
 - [Getting started](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/getting-started.md): prerequisites, the `dotnet new` templates, the `nwui-dev` dev server
+- [Set up an app](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/setup.md): Program.cs with `NetWasmApp.CreateBuilder()`; client only, ASP.NET Core server, wasi:http server, adding a client to an existing ASP.NET Core app
 - [Components and the C# API](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/components.md): `Component`, elements, attributes, events, `When`/`Each`, props and slots
 - [Templates (.nwui)](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/templates.md): the template syntax, props, attribute splatting, slots, generic components
 - [Reactivity](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/reactivity.md): `Signal`, `[Reactive]`, `Computed`, `Effect`, `Selector`, batching, context, `EventChannel`, lifecycle

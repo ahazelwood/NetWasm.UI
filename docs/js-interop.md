@@ -183,7 +183,7 @@ public static partial class Program
     public static async Task Start()
     {
         await MeterJs.Load();
-        BrowserApp.Start(new InteropPage(), "#app");
+        NetWasmApp.Run<InteropPage>();
     }
 }
 ```

@@ -66,7 +66,7 @@ Rules:
 | An effect's cleanup (`OnCleanup` inside an effect) | The boundary around where the effect was created; the next one out when that boundary goes away with the effect |
 | An `OnCleanup` callback registered while building | `App.OnError` (the boundary may already be gone) |
 | The fallback itself | The next boundary out |
-| The initial `App.Mount` with no boundary | `App.OnError` |
+| The initial `app.Mount` with no boundary | `App.OnError` |
 
 DOM changes made before the exception are still applied. For example, an event handler that
 updates a signal and then throws still updates the page.
@@ -77,12 +77,13 @@ callbacks and timers that do not go through an event handler. See
 
 ## Global hook
 
-`App.OnError` receives every error that no boundary handled. Set it before `App.Mount` or
-`BrowserApp.Start`:
+`App.OnError` receives every error that no boundary handled. Set it before `app.Mount`:
 
 ```csharp
 App.OnError = ex => errorMessage.Value = ex.Message;
-BrowserApp.Start(new AppRoot());
+
+var app = NetWasmApp.CreateBuilder().AddRouting().Build();
+app.Mount<AppRoot>("#app");
 ```
 
 `OnError` is a single `Action<Exception>`, not an event. Setting it replaces the previous

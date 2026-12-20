@@ -19,7 +19,7 @@
   NetWasm needs `'wasm-unsafe-eval'` and `blob:` in `script-src`.
 - **An old browser.** NetWasm needs Chrome/Edge 137, Firefox 131 or Safari 18.4. See
   [Compatibility](compatibility.md#browsers).
-- **Nothing mounts.** `BrowserApp.Start(root, "#app")` needs an element matching the selector in
+- **Nothing mounts.** `app.Mount<App>("#app")` needs an element matching the selector in
   `index.html`.
 
 ## The browser shows old code after a change

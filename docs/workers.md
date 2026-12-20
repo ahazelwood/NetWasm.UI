@@ -28,8 +28,8 @@ public sealed class Solver : ISolver
     }
 }
 
-// App
-new Services().AddWorker<ISolver>();
+// App (Program.cs)
+BrowserApp.Start(new PrimesPage(), new Services().AddWorker<ISolver>(), "#app");
 
 // A component
 @inject ISolver Solver
@@ -91,6 +91,10 @@ var counts = await Task.WhenAll(parts.Select(p => math.CountRangeAsync(p.From, p
 ```
 
 The service is disposed with its scope, and that terminates its workers.
+
+Workers are registered on a `Services` (not on `NetWasmApp.CreateBuilder()`'s `builder.Services`
+yet), so an app with workers starts with `BrowserApp.Start(root, services, "#app")`, as in
+[`samples/Workers`](../samples/Workers/Program.cs). It installs routing like `builder.AddRouting()`.
 
 ## Contracts
 

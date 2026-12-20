@@ -404,13 +404,13 @@ page was built with.
 
 ## Hosting and base path
 
-`BrowserApp.Start` installs the browser router. The server must return `index.html` for every
-extension-less path (SPA fallback). See [Publishing](deployment.md#hosting).
+`builder.AddRouting()` installs the browser router. The server must return `index.html` for
+every extension-less path (SPA fallback). See [Publishing](deployment.md#hosting).
 
 To serve the app under a sub-path such as `https://example.com/my-app/`, choose one of these:
 
 - Add `<base href="/my-app/">` to `index.html`. The router reads it.
-- Pass the base path explicitly: `BrowserApp.Start(new App(), "#app", basePath: "/my-app/")`.
+- Pass the base path explicitly: `builder.AddRouting("/my-app/")`.
 - Pass it as the `basePath` option of `createDomHost` (see [Embedding](embedding.md)).
 
 Route patterns, `Router.Path`, `Link` and `Navigate` all use app paths without the prefix:
