@@ -27,11 +27,9 @@ public sealed class Slot : Fragment
     /// </summary>
     public Slot(string text)
     {
-        Text = text ?? throw new ArgumentNullException(nameof(text));
-
-        // A build function like the other constructors', so Apply needs no branch for this form: an app that never
-        // makes a text slot keeps Apply as it was.
-        build = () => new Content[] { text };
+        // The text lives in the build function's target, not in a field of Slot: a field would make every slot of
+        // every app bigger, also in apps that never make a text slot. And Apply needs no branch for this form.
+        build = new TextBuild(text ?? throw new ArgumentNullException(nameof(text))).Build;
     }
 
     /// <summary>
@@ -39,9 +37,16 @@ public sealed class Slot : Fragment
     /// white space; null for any other slot. A component can use it as the content's text without reading the DOM, while
     /// building and on the server too: a select shows the chosen option's text this way.
     /// </summary>
-    public string? Text { get; }
+    public string? Text => (build.Target as TextBuild)?.Text;
 
     protected override void Apply(Element parent) => parent.Add(build());
+
+    private sealed class TextBuild(string text)
+    {
+        public string Text { get; } = text;
+
+        public Content[] Build() => new Content[] { Text };
+    }
 }
 
 /// <summary>
