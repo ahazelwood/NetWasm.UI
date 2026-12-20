@@ -337,8 +337,8 @@ public sealed class MultiComboboxContent : Component
 /// active descendant, and <c>data-disabled</c>. Picking it toggles its value.
 /// </summary>
 /// <remarks>
-/// The keys move through the options in the order they were built (issue #91): key the rows by the query too, as for
-/// <see cref="ComboboxItem"/>.
+/// The arrow keys move through the options in the order they are shown. Key the rows by the query too, as for
+/// <see cref="ComboboxItem"/>, so the option highlighted while typing is the first one shown.
 /// </remarks>
 public sealed class MultiComboboxItem : Component
 {
@@ -568,6 +568,12 @@ internal sealed class MultiComboboxState
             return;
         }
 
+        // The first enabled option, if that is what gets highlighted, is the first one shown.
+        if (value)
+        {
+            Listbox.SortByDom();
+        }
+
         Listbox.Highlighted.Value = null;
         autoHighlight.Value = highlight;
         Open.Value = value;
@@ -721,6 +727,7 @@ internal sealed class MultiComboboxState
 
     private void Move(string key)
     {
+        Listbox.SortByDom();
         var to = Listbox.Navigate(key, Listbox.IndexOf(Active()));
         if (to >= 0)
         {

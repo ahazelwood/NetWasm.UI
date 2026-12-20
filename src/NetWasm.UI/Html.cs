@@ -440,6 +440,24 @@ public static class Html
         }
     }
 
+    /// <summary>
+    /// Sets <paramref name="order"/> to the indices of the nodes <paramref name="nodeIds"/> (see <see cref="Node.Id"/>)
+    /// in document order, so a component can move through its items in the order they are shown, whatever order they
+    /// were built in. <paramref name="order"/> must be as long as <paramref name="nodeIds"/>. Call from an event
+    /// handler, as for <see cref="Element.GetRect"/>; a host that cannot tell (see <see cref="IDomOrderQueries"/>),
+    /// such as the server, leaves the order as given, and a node that is gone or not in the document stays where it
+    /// is. Nodes that are in order already take one host call each.
+    /// </summary>
+    public static void DocumentOrder(ReadOnlySpan<int> nodeIds, Span<int> order)
+    {
+        if (order.Length != nodeIds.Length)
+        {
+            throw new ArgumentException("order must be as long as nodeIds.", nameof(order));
+        }
+
+        Renderer.DocumentOrder(nodeIds, order);
+    }
+
     /// <summary>The viewport size (<c>innerWidth</c>, <c>innerHeight</c>). Same rules as <see cref="Element.GetRect"/>.</summary>
     public static Rect Viewport() => Renderer.Queries().Viewport();
 

@@ -149,6 +149,7 @@ public sealed class SelectTrigger : Component
                 }
 
                 var list = state.Listbox;
+                list.SortByDom();
                 var to = state.TriggerTypeahead.Next(e.Key, list.IndexOf(list.Find(state.Value.Peek())), list.Count, list.TextAt, list.IsDisabled);
                 suppressClick = e.Key == " " && state.TriggerTypeahead.Search.Length > 0;
                 if (to >= 0)
@@ -480,7 +481,13 @@ internal sealed class SelectState
             return;
         }
 
-        // Opening starts on the selected option; Listbox.Active falls back to it while nothing is highlighted.
+        // Opening starts on the selected option; Listbox.Active falls back to it while nothing is highlighted, or to
+        // the first enabled option shown.
+        if (value)
+        {
+            Listbox.SortByDom();
+        }
+
         Listbox.Highlighted.Value = null;
         Listbox.Typeahead.Reset();
         TriggerTypeahead.Reset();
@@ -508,6 +515,7 @@ internal sealed class SelectState
     public void OnListKeyDown(DomEvent e)
     {
         var list = Listbox;
+        list.SortByDom();
         var active = list.Active(Value.Peek());
         switch (e.Key)
         {
