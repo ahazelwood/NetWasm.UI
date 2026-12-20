@@ -64,6 +64,9 @@ public class StaticStateInventoryTests
         ["Testing.FakeTemplate.VoidTags"] = "testing: immutable after initialization",
         ["Testing.TestRenderer.Gate"] = "testing: one TestRenderer at a time on the standalone state",
         ["Testing.TestRenderer.GateTimeout"] = "testing: immutable",
+
+        // Lazy views: a test hook, compiled out of NetWasm builds; null everywhere else.
+        ["LazyLoading.Loader"] = "testing: a stand-in piece loader that only tests set (absent in NetWasm builds)",
     };
 
     private static IEnumerable<Assembly> Assemblies =>
