@@ -45,6 +45,73 @@ public class DomEventTests : RendererTest
     }
 
     [Fact]
+    public void Scroll_position_round_trips_and_is_null_unless_sent()
+    {
+        var at = new ScrollPosition(1234.5, 3, 90000, 640, 480.25, 620);
+        var e = new DomEvent("scroll") { Scroll = at, NewState = "open", Values = ["a", "b"] };
+
+        var d = DomEvent.Decode("scroll", e.Encode());
+
+        Assert.Equal(at, d.Scroll);
+        Assert.Equal(1714.75, d.Scroll!.Value.Bottom);
+        Assert.Equal(new[] { "a", "b" }, d.Values);
+        Assert.Equal("open", d.NewState);
+        Assert.Null(DomEvent.Decode("scroll", new DomEvent("scroll").Encode()).Scroll);
+        Assert.Null(DomEvent.Decode("click", new DomEvent("click") { TargetId = 4 }.Encode()).Scroll);
+
+        // Setting other input data later keeps the scroll position.
+        Assert.Equal(at, (e with { IsComposing = true }).Scroll);
+        Assert.Equal(at, (e with { Values = ["c"] }).Scroll);
+    }
+
+    [Fact]
+    public void Scroll_position_wire_layout_matches_dom_mjs()
+    {
+        // As dom.mjs writes a scroll listener's payload: no key or value, the extended fields (all empty), an empty
+        // pointerType because input data follows, inputFlags = hasScroll (16), no values, then six doubles.
+        var bytes = new List<byte> { 0 };
+        bytes.AddRange(new byte[4 * 3]);
+        bytes.AddRange(new byte[4 + 4]);
+        bytes.AddRange(new byte[4 + 4 + 4]);
+        bytes.AddRange(new byte[4]);
+        bytes.Add(16);
+        bytes.AddRange(new byte[4]);
+        foreach (var v in new[] { 10.5, 0, 5000, 300, 400, 280 })
+        {
+            bytes.AddRange(BitConverter.GetBytes(v));
+        }
+
+        var d = DomEvent.Decode("scroll", bytes.ToArray());
+
+        Assert.Equal(new ScrollPosition(10.5, 0, 5000, 300, 400, 280), d.Scroll);
+        Assert.Equal(bytes.ToArray(), d.Encode());
+    }
+
+    [Fact]
+    public void Scroll_flags_match_dom_mjs()
+    {
+        using var stream = typeof(DomEventTests).Assembly.GetManifestResourceStream("dom.mjs")!;
+        var js = new StreamReader(stream).ReadToEnd();
+
+        Assert.Contains($"const FLAG_SCROLL_POSITION = {(int)ListenerFlags.ScrollPosition};", js);
+        Assert.Contains("const INPUT_SCROLL = 16;", js);
+    }
+
+    [Fact]
+    public void A_scroll_listener_gets_the_position_it_was_sent()
+    {
+        ScrollPosition? seen = null;
+        App.Mount(new Lambda(() => Div(On("scroll", e => seen = e.Scroll, ListenerFlags.Passive | ListenerFlags.ScrollPosition))), "#app");
+        var div = Dom.Query("div")!;
+        var (handlerId, (_, flags)) = Assert.Single(div.Listeners);
+        Assert.Equal((byte)(ListenerFlags.Passive | ListenerFlags.ScrollPosition), flags);
+
+        Renderer.Dispatch(handlerId, new DomEvent("scroll") { Scroll = new ScrollPosition(40, 0, 900, 100, 300, 100) }.Encode());
+
+        Assert.Equal(40, seen!.Value.Top);
+    }
+
+    [Fact]
     public void Empty_payload_is_a_plain_event()
     {
         var d = DomEvent.Decode("click", []);
