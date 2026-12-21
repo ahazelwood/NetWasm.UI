@@ -63,6 +63,7 @@ internal sealed class GlobalListener : IDisposable
         UI.Listener? listener = null;
 
         // The host sends the rect with the event; a host that sends nothing is asked for it.
+        Renderer.UseRawListeners();
         Action<byte[]> measured = payload => handler(ReadRect(payload) ?? element.GetRect());
         listener = new UI.Listener("resize", outlives
             ? payload => { Track(listener!); measured(payload); }

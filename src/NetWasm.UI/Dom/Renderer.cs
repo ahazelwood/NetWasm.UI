@@ -706,7 +706,7 @@ public static class Renderer
 
         if (listener.TakesPayload)
         {
-            InvokeRaw(listener, payload);
+            invokeRaw!(listener, payload);
         }
         else
         {
@@ -734,7 +734,7 @@ public static class Renderer
         {
             if (listener.TakesPayload)
             {
-                InvokeRaw(listener, Array.Empty<byte>());
+                invokeRaw!(listener, Array.Empty<byte>());
             }
             else
             {
@@ -762,6 +762,12 @@ public static class Renderer
             Tracker.HandlerOwner = previous;
         }
     });
+
+    // Set by UseRawListeners, which only the listeners that take their payload call (resize observations): through this
+    // field rather than a direct call, so an app without one carries none of InvokeRaw. Only such a listener reaches it.
+    private static Action<UI.Listener, byte[]>? invokeRaw;
+
+    internal static void UseRawListeners() => invokeRaw ??= InvokeRaw;
 
     // Apart from Invoke, so the closure every event dispatch allocates doesn't carry the payload too.
     private static void InvokeRaw(UI.Listener listener, byte[] payload) => Scheduler.Batch(() =>
