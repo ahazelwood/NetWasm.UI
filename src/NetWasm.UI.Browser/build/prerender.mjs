@@ -7,8 +7,14 @@
 //
 //   node prerender.mjs --dir <publish dir> --module browser/App.mjs --html index.html
 //                      [--export start] [--routes "/;/about=about.html"] [--base /app/] [--shell 404.html] [--hydrate]
+//                      [--option name=value]...
 //
 // Each route renders in its own Node process (a Wasm instance and its static state serve one route).
+//
+// Packages can contribute to prerendered pages: while a route renders, globalThis.nwuiPrerender is set (it is
+// absent in the browser), and a package's own JS module, running inside the app, can put markup into nodes the
+// app created. See "contributions from packages" below. --option items (NetWasmUIPrerenderOption in the targets)
+// pass settings from a package's build targets to its module; the core doesn't interpret them.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -25,7 +31,9 @@ function parseArgs(argv) {
     const a = argv[i];
     if (!a.startsWith("--")) continue;
     const next = argv[i + 1];
-    out[a.slice(2)] = next === undefined || next.startsWith("--") ? true : (i++, next);
+    const value = next === undefined || next.startsWith("--") ? true : (i++, next);
+    if (a === "--option") { if (value !== true) (out.option ??= []).push(value); }
+    else out[a.slice(2)] = value;
   }
   return out;
 }
@@ -80,6 +88,8 @@ function main(a) {
         fileURLToPath(import.meta.url), "--render",
         "--dir", dir, "--module", a.module ?? "", "--export", a.export && a.export !== true ? a.export : "start",
         "--path", base + route.path, "--base", base, "--result", result,
+        ...(a.hydrate ? ["--hydrate"] : []),
+        ...(a.option ?? []).flatMap(o => ["--option", o]),
       ], { encoding: "utf8", timeout: 60_000 });
 
       let r = null;
@@ -198,6 +208,7 @@ async function render(a) {
 
   const dom = createPrerenderHost({ path: a.path, base: a.base ?? "" });
   globalThis.__nwuiPrerenderHost = dom.host;
+  globalThis.nwuiPrerender = contributions(dom.nodes, parseOptions(a.option ?? []), a.hydrate === true);
 
   const mod = await import(new URL(a.module, baseUrl).href);
   const app = await mod.open();
@@ -289,7 +300,7 @@ function clone(n) {
 function createPrerenderHost({ path, base }) {
   const nodes = new Map();
   const templates = new Map();
-  const state = { batches: 0, lastBatch: Date.now(), mount: null, host: null, error: null };
+  const state = { batches: 0, lastBatch: Date.now(), mount: null, host: null, error: null, nodes };
 
   const setAttr = (n, name, value, raw = false) => n.attrs.set(name, { value, raw });
 
@@ -597,20 +608,238 @@ function parseHtml(html, root) {
   }
 }
 
+// ---- contributions from packages ----
+//
+// globalThis.nwuiPrerender, set only while a route renders:
+//   version              1; a package checks `globalThis.nwuiPrerender?.version >= 1` and does nothing otherwise.
+//   options              the build's --option name=value pairs, as a frozen object (values are strings).
+//   parse(html)          the template parser, returning plain nodes (below) with source: true.
+//   insert(id, nodes, { before })
+//                        puts plain nodes into the node the app created with that id: as an element's children
+//                        (it must be an element with none), or, with before: true, before it (a fragment's anchor).
+//                        Returns false, and writes nothing, if the node is unknown or the target is refused, and
+//                        always with --hydrate (below).
+//
+// Plain nodes:
+//   { type: "element", tag, attrs: [[name, value], ...], children: [...], source? }
+//   { type: "text", data, source? }
+//   { type: "comment", data }
+// source: true means values are as written in HTML (character references not decoded), as parse() returns them;
+// otherwise they are plain text and fully escaped.
+//
+// Whatever a package inserts, the page stays well-formed, so the rest of it (the app's module script included)
+// is parsed as before. These rules are not a sanitizer: handlers and URLs pass; content policy is the package's.
+//   - nodes are serialized, never pasted as a string, so every element and comment is closed;
+//   - a <script> the package creates is dropped (inserted at runtime it would never run; in a page it would), a
+//     <plaintext> unwrapped; <base> and <meta http-equiv> are dropped (they would change where the page's own module
+//     script loads from, or reload the page), and so are shadowroot* attributes (a declarative shadow root hides the
+//     app's nodes before the app starts);
+//   - names that aren't valid tag or attribute names drop the element (with its content) or the attribute;
+//   - a comment that could end early or that looks like the prerender or hydration markers is dropped, and so are
+//     attribute values with those markers, data-nwui-* attributes and id="nwui-state": strip() and hydration read
+//     them (the last as the transfer state). "<" and ">" in contributed attribute values are written as references;
+//     the app's own values are written as before;
+//   - raw text and escapable raw text elements (style, xmp, iframe, noembed, noframes, noscript, textarea, title)
+//     take text only, in any context, whether the package created them or the app did (the insert target); text that
+//     contains their end tag, joined, is refused, and so is before: true inside one of them;
+//   - so does a <script> the app created (a JSON-LD block for a package to fill, say);
+//   - text for an element whose text is written as it is (all of those but textarea and title) is refused if it holds
+//     any "<": then nothing in it is markup, whatever the element turns out to be inside. Whether it is written as it
+//     is or escaped is decided when the page is written, from the element's ancestors then (inside svg and math all
+//     text is escaped), since the app may attach or move the target after the insert;
+//   - insert refuses a <plaintext> the app created, as a target and as an anchor's parent, and any node the app put
+//     inside a text-only element or a plaintext: the parser reads all of it as text. The page is written by the same
+//     rule, so contributed nodes the app moves into one later are left out;
+//   - nodes nested deeper than MAX_DEPTH throw a RangeError, and insert writes nothing;
+//   - with --hydrate, insert refuses everything: hydration adopts the page's nodes by position against the app's own
+//     tree, which has no contributed nodes, so they would be removed and shift the app's nodes out of place.
+
+// Text only, in every context. Inside svg and math these are not raw text, but the HTML parser switches back to HTML
+// at foreignObject, desc, an svg title, annotation-xml and any tag that breaks out of foreign content, where they are
+// raw text again. Tracking those switches is a guess about the parser; text only is safe either way, and only the
+// escaping of the text depends on the guess (escaped text cannot end the element in any context).
+// "script" here is only ever the app's: a package's <script> is dropped before its children are looked at.
+const TEXT_ONLY = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "textarea", "title", "script"]);
+const VERBATIM = new Set(["style", "xmp", "iframe", "noembed", "noframes", "noscript", "script"]);
+const TAG_NAME = /^[a-zA-Z][\w:-]*$/;
+const ATTR_NAME = /^[^\s"'>/=\u0000-\u001f\u007f]+$/;
+// The page's own markers: the prerender and hydration blocks strip() removes on the next publish, and <!--nw-->, which
+// hydration reads as the boundary between two text nodes.
+const MARKER = /nwui:(?:prerender|hydrate)/;
+const MARKER_COMMENT = /^-?>|<!--|--!?>|<!-?$|nwui:(?:prerender|hydrate)|^nw$/;
+// Far deeper than any page, and well within the stack the recursive walks below need.
+const MAX_DEPTH = 1000;
+
+function parseOptions(list) {
+  const o = Object.create(null);
+  for (const item of list) {
+    const eq = String(item).indexOf("=");
+    if (eq > 0) o[item.slice(0, eq)] = item.slice(eq + 1);
+  }
+  return Object.freeze(o);
+}
+
+function contributions(nodes, options, hydrate) {
+  return Object.freeze({
+    version: 1,
+    options,
+    parse(html) {
+      const scratch = element("#fragment");
+      parseHtml(String(html), scratch);
+      return scratch.children.map(n => toPlain(n, 0));
+    },
+    insert(id, list, { before = false } = {}) {
+      // hydrate.js matches the page's nodes to the app's tree by position; nodes the app's tree doesn't have would be
+      // removed (with a mismatch warning) and, before an anchor, would shift the app's own nodes so they are replaced
+      // rather than adopted.
+      if (hydrate) return false;
+      const target = nodes.get(id);
+      if (!target || !Array.isArray(list)) return false;
+      if (before) {
+        const parent = target.parent;
+        // Inside a text-only element the joined-text check would have to include the neighbours' text; an anchor
+        // there is no place for content anyway.
+        if (!parent || TEXT_ONLY.has(parent.tag)) return false;
+        if (sealed(parent)) return false;
+        // One pass over the siblings for the whole list: insertBefore per node would find the anchor again each time.
+        const added = fromPlain(list, parent, 0);
+        const kids = parent.children;
+        const tail = kids.splice(kids.indexOf(target));
+        for (const n of added) { n.parent = parent; kids.push(n); }
+        for (const n of tail) kids.push(n);
+        return true;
+      }
+      if (target.type !== 1 || target.children.length || VOID.has(target.tag)) return false;
+      if (target.tag === "plaintext" || sealed(target.parent)) return false;
+      const added = fromPlain(list, target, 0);
+      if (added === null) return false;
+      for (const n of added) append(target, n);
+      return true;
+    },
+  });
+}
+
+function toPlain(n, depth) {
+  if (depth > MAX_DEPTH) throw tooDeep();
+  if (n.type === 3) return { type: "text", data: n.data, source: true };
+  if (n.type === 8) return { type: "comment", data: n.data };
+  return { type: "element", tag: n.tag, attrs: [...n.attrs].map(([k, { value }]) => [k, value]),
+    children: n.children.map(c => toPlain(c, depth + 1)), source: true };
+}
+
+function tooDeep() { return new RangeError(`nwuiPrerender: nodes nested more than ${MAX_DEPTH} deep`); }
+
+const isForeign = n => n?.tag === "svg" || n?.tag === "math";
+const seals = n => n.type === 1 && (TEXT_ONLY.has(n.tag) || n.tag === "plaintext");
+
+// Walks up once per insert: whether `n` or an ancestor is text only or plaintext. The app's own nodes inside those are
+// read as text, so whatever went into them would be too. serialize() applies the same rule when the page is written.
+function sealed(n) {
+  for (; n; n = n.parent) if (seals(n)) return true;
+  return false;
+}
+
+// Plain nodes -> the host's nodes, marked as contributed, applying the page-integrity rules above. `parent` is where
+// they will go. Returns null when `parent` is text-only and the text is refused: the caller drops the element or
+// refuses the insert. Throws past MAX_DEPTH, before anything is attached.
+function fromPlain(list, parent, depth) {
+  if (depth > MAX_DEPTH) throw tooDeep();
+  const parentTag = parent?.type === 1 ? parent.tag : "";
+  if (TEXT_ONLY.has(parentTag)) return textOnly(list, parentTag);
+  const out = [];
+  for (const p of list) {
+    if (!p || typeof p !== "object") continue;
+    if (p.type === "text") {
+      out.push(contributedText(p));
+    } else if (p.type === "comment") {
+      const data = String(p.data ?? "");
+      if (MARKER_COMMENT.test(data)) continue;
+      out.push(contributed(comment(data)));
+    } else if (p.type === "element") {
+      const tag = String(p.tag ?? "");
+      if (!TAG_NAME.test(tag)) continue;
+      const lower = tag.toLowerCase();
+      if (lower === "script" || lower === "base") continue;
+      const el = contributed(element(lower));
+      let httpEquiv = false;
+      for (const a of Array.isArray(p.attrs) ? p.attrs : []) {
+        if (!Array.isArray(a)) continue;
+        const name = String(a[0] ?? "").toLowerCase();
+        const value = String(a[1] ?? "");
+        if (name === "http-equiv") httpEquiv = true;
+        if (!ATTR_NAME.test(name) || name.startsWith("data-nwui-") || name.startsWith("shadowroot")) continue;
+        if (MARKER.test(value)) continue;
+        // A value as written may spell the id with character references (nwui&#45;state); one with none is compared
+        // as it is, one with any is refused rather than decoded.
+        if (name === "id" && (value === "nwui-state" || (p.source && value.includes("&")))) continue;
+        el.attrs.set(name, { value, raw: !!p.source });
+      }
+      if (lower === "meta" && httpEquiv) continue;
+      const kids = VOID.has(lower) ? [] : Array.isArray(p.children) ? p.children : [];
+      const children = fromPlain(kids, el, depth + 1);
+      if (children === null) continue;
+      if (lower === "plaintext") { out.push(...children); continue; }
+      for (const c of children) append(el, c);
+      out.push(el);
+    }
+  }
+  return out;
+}
+
+function contributed(n) { n.contributed = true; return n; }
+
+// Kept as given; serialize() escapes it, or writes it as it is in a raw text element (see contributedTextHtml).
+function contributedText(p) {
+  const n = contributed(text(String(p.data ?? "")));
+  n.source = !!p.source;
+  return n;
+}
+
+// The text children of a text-only element; other nodes are dropped. Checked on the joined text, so pieces cannot add
+// up to a refused one ("<" then "/style>"). Text that may be written as it is holds no "<" at all: CSS and JSON don't
+// need one (JSON.stringify doesn't escape "<", so a package replaces it with \u003c itself), and without one nothing
+// is markup, whether the parser reads the element as raw text or, inside svg, as an ordinary element. In a script that
+// also rules out <!-- and <script, which can keep its end tag from closing it. Escapable raw text is always escaped, so only its end tag is refused: ASCII case-insensitive, as
+// the parser matches it (toLowerCase also folds a few non-ASCII letters, which can only refuse more). null: refused.
+function textOnly(list, tag) {
+  const parts = list.filter(p => p?.type === "text");
+  const joined = parts.map(p => String(p.data ?? "")).join("");
+  if (VERBATIM.has(tag) ? joined.includes("<") : joined.toLowerCase().includes("</" + tag)) return null;
+  if (MARKER.test(joined)) return null;
+  return parts.map(contributedText);
+}
+
+// A contributed text node's HTML. `verbatim`: its parent is a raw text element in HTML content (decided by serialize()
+// from the ancestors the node has when the page is written); textOnly() made sure such text holds no "<".
+// Otherwise it is escaped; text as written keeps its character references.
+function contributedTextHtml(n, verbatim) {
+  if (verbatim) return n.data;
+  return n.source ? n.data.replace(/</g, "&lt;").replace(/>/g, "&gt;") : escapeText(n.data);
+}
+
 function escapeText(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function escapeAttr(s) { return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
+// A contributed attribute value: "<" and ">" become references too, since strip() looks for the page's markers with a
+// regular expression that doesn't know about attributes. Only for contributed nodes: the app's own values are written
+// as before, so a page without contributions keeps its bytes ([&>*]:p-2, title="a > b").
+function escapeAngles(s) { return s.replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 function textOf(n) { return n.type === 3 ? n.data : n.type === 1 ? n.children.map(textOf).join("") : ""; }
 
 // selected: the selected values of the <select> this node is in, if they were set (its value, or a multiple one's values).
-function serialize(n, selected) {
+// foreign: an ancestor is svg or math. inText: an ancestor is text only or plaintext. Both are carried down, so the
+// contribution rules follow where nodes are when the page is written, at no cost per node beyond the call.
+function serialize(n, selected, foreign = false, inText = false) {
   if (n.type === 3) return n.raw || RAW_TEXT.has(n.parent?.tag) ? n.data : escapeText(n.data);
   if (n.type === 8) return `<!--${n.data}-->`;
   if (n.tag === "select") selected = n.selectedValues;
   let s = "<" + n.tag;
   for (const [k, { value, raw }] of n.attrs) {
     if (selected && n.tag === "option" && k === "selected") continue;
-    s += value === "" ? " " + k : ` ${k}="${raw ? value.replace(/"/g, "&quot;") : escapeAttr(value)}"`;
+    // A value as written keeps its character references; a contributed one also escapes "<" and ">" (escapeAngles).
+    if (value === "") { s += " " + k; continue; }
+    const v = raw ? value.replace(/"/g, "&quot;") : escapeAttr(value);
+    s += ` ${k}="${n.contributed ? escapeAngles(v) : v}"`;
   }
   if (selected && n.tag === "option" && selected.has(n.attrs.get("value")?.value ?? textOf(n).trim())) s += " selected";
   s += ">";
@@ -619,13 +848,20 @@ function serialize(n, selected) {
   // nodes apart for hydration (dom.mjs). <pre>, <textarea> and <listing> drop one leading newline.
   const rawText = RAW_TEXT.has(n.tag) || n.tag === "textarea" || n.tag === "title";
   const dropsNewline = n.tag === "pre" || n.tag === "textarea" || n.tag === "listing";
+  const childForeign = foreign || isForeign(n);
+  // Contributed nodes: none below a text-only element or a plaintext, and only text directly in a text-only one.
+  const shut = inText || n.tag === "plaintext";
+  const textOnlyHere = TEXT_ONLY.has(n.tag);
+  const verbatim = VERBATIM.has(n.tag) && !childForeign;
   for (let i = 0; i < n.children.length; i++) {
     const c = n.children[i];
+    if (c.contributed && (shut || (textOnlyHere && c.type !== 3))) continue;
     if (c.type === 3) {
       if (i === 0 && dropsNewline && c.data.startsWith("\n")) s += "\n";
       if (!rawText && (c.data === "" || (i > 0 && n.children[i - 1].type === 3))) s += "<!--nw-->";
     }
-    s += serialize(c, selected);
+    s += c.type === 3 && c.contributed ? contributedTextHtml(c, verbatim)
+      : serialize(c, selected, childForeign, shut || textOnlyHere);
   }
   return s + `</${n.tag}>`;
 }

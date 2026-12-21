@@ -79,6 +79,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
 
+- A hook for packages to contribute to prerendered pages: while a route renders,
+  `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
+  items), so a package can put content into nodes the app created. The core keeps the page well-formed
+  and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
+
 ### Changed
 
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
@@ -89,6 +94,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
+  every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
+  `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
+  when a piece fails its integrity check after a new deployment, and samples/LazyRouting reloads the page then.
+- Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
+  such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
+  It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
+  character itself. Other references compile as before.
 - Router: a navigation guard that throws during a back or forward step (synchronously, or an async
   guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
   does. The URL used to stay on the step's target while the app kept the old page. The exception

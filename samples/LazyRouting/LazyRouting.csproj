@@ -22,6 +22,8 @@
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <!-- The sample's own [JSImport] module: a full reload for a piece that fails its integrity check. -->
+    <NetWasmJavaScriptModule Include="page.mjs" Module="lazyrouting.page" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
