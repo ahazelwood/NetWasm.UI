@@ -186,7 +186,6 @@ class Reader {
   get done() { return this.pos >= this.bytes.length; }
   u8() { return this.bytes[this.pos++]; }
   i32() { const v = this.view.getInt32(this.pos, true); this.pos += 4; return v; }
-  f64() { const v = this.view.getFloat64(this.pos, true); this.pos += 8; return v; }
   str() {
     const len = this.view.getUint32(this.pos, true);
     this.pos += 4;
@@ -220,6 +219,10 @@ const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
 // The scroll position a listener asks for (scroll.mjs, the "nwui.scroll" module), in apps that read it.
 const scrollSupport = () => globalThis[Symbol.for("nwui.scroll")];
+
+// Element.ScrollTo and ScrollBy, Html.ScrollWindowTo and ScrollWindowBy (scrollto.mjs, the "nwui.scrollto" module),
+// in apps that scroll in code.
+const scrollToSupport = () => globalThis[Symbol.for("nwui.scrollto")];
 
 
 const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
@@ -1040,13 +1043,12 @@ export function createDomHost(options = {}) {
           break;
         }
         case OP.ScrollTo: {
+          // id 0 is the window. scrollto.mjs applies it; .NET loads that module before it sends this op, and a page
+          // without it skips the op's mode and two doubles.
           const id = r.i32();
-          const n = id === 0 ? doc.defaultView : node(id);
-          const relative = r.u8() === 1;
-          const left = r.f64(), top = r.f64();
-          // "instant": a CSS scroll-behavior: smooth would animate a correction that must land in this frame.
-          if (relative) n?.scrollBy?.({ left, top, behavior: "instant" });
-          else n?.scrollTo?.({ left, top, behavior: "instant" });
+          const apply = scrollToSupport();
+          if (apply) apply(id === 0 ? doc.defaultView : node(id), r);
+          else r.pos += 17;
           break;
         }
         case OP.AddGlobalListener: {

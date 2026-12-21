@@ -354,6 +354,9 @@ public static class Renderer
     // without IScrollHost (the server, the test host) have nothing to load.
     private static bool scrollPositionUsed;
 
+    // Process-wide, as scrollPositionUsed: set before the app's first scroll op.
+    private static bool scrollToUsed;
+
     /// <summary>
     /// Tells the host, once, that the app reads scroll positions (see <see cref="IScrollHost"/>), so that the browser
     /// host's module that sends them is bundled into the apps that read them, and only those.
@@ -489,6 +492,14 @@ public static class Renderer
 
     internal static void ScrollTo(int id, bool relative, double x, double y)
     {
+        // The first scroll tells the host before its op is sent, so the browser host's module that applies it is
+        // bundled into the apps that scroll in code only (see IScrollToHost).
+        if (!scrollToUsed)
+        {
+            scrollToUsed = true;
+            (host as IScrollToHost)?.UseScrollTo();
+        }
+
         batch.Op(Op.ScrollTo);
         batch.Int(id);
         batch.Bool(relative);

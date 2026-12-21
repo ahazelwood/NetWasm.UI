@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IScrollHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IScrollHost, IScrollToHost
 {
     private const string Module = "nwui.dom";
 
@@ -44,6 +44,13 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     [JSImport("useScrollPosition", ScrollModule)]
     private static extern void UseScrollPositionJs();
+
+    // Scrolling in code (scrollto.mjs). Only Element.ScrollTo and ScrollBy, Html.ScrollWindowTo and ScrollWindowBy reach
+    // this call, so the build bundles the module into apps that scroll in code only (see IScrollToHost).
+    private const string ScrollToModule = "nwui.scrollto";
+
+    [JSImport("useScrollTo", ScrollToModule)]
+    private static extern void UseScrollToJs();
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
@@ -118,6 +125,8 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     void IAnnouncerHost.AnnouncePage(bool focus, string focusTarget, bool announce) => AnnouncePageJs(focus, focusTarget, announce);
 
     void IScrollHost.UseScrollPosition() => UseScrollPositionJs();
+
+    void IScrollToHost.UseScrollTo() => UseScrollToJs();
 
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()
