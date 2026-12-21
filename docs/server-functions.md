@@ -7,8 +7,9 @@ codecs that read and write the results in JSON or MessagePack. Results are plain
 no `JsonSerializerContext`, no `[MessagePackObject]` or `[Key]`, no reflection, and no hand-written
 `HttpClient` code, endpoint or serializer plumbing to keep in sync.
 
-It is a preview: reads only (HTTP `GET`), with `int`, `long`, `bool` and `string` arguments. Writes,
-retries and automatic service discovery are not part of it. The design is in
+It is a preview: reads only (HTTP `GET`), with `int`, `long`, `bool` and `string` arguments, served
+by ASP.NET Core or by a NetWasm wasi:http component. Writes, retries and automatic service discovery
+are not part of it. The design is in
 [designs/0004](../designs/0004-server-functions.md).
 
 ## Packages
@@ -18,10 +19,15 @@ retries and automatic service discovery are not part of it. The design is in
 | Shared (`net10.0`) | `NwUi.ServerFunctions` | `IServerContract`, `[Query]` and the generated `…Operations` metadata |
 | Client (`net10.0-netwasm`) | `NwUi.ServerFunctions` | `AddServerClient<T>()` and its generated proxy |
 | Server (ASP.NET Core) | `NwUi.ServerFunctions.AspNetCore` | `AddServerService<T, TImpl>()`, `MapServerFunctions()` and the generated guard and endpoints |
+| Server (NetWasm wasi:http, `net10.0-netwasm`) | `NwUi.ServerFunctions.Server` | `ServerFunctionHost` and the generated guard |
+
+`NwUi.ServerFunctions.Server` is the part of the server that does not depend on a host: the guards,
+[server filters](#server-filters) and the JSON/MessagePack negotiation. `NwUi.ServerFunctions.AspNetCore`
+builds on it, so an ASP.NET Core app references only `NwUi.ServerFunctions.AspNetCore`.
 
 Reference `NwUi.ServerFunctions` directly in the client, not only through the shared project: a
-package's source generator does not flow through a project reference. `NwUi.ServerFunctions.AspNetCore`
-brings it to the server. Nothing from ASP.NET Core reaches the browser.
+package's source generator does not flow through a project reference. The server packages bring it
+to the server. Nothing from the server packages or ASP.NET Core reaches the browser.
 
 ## Declare the contract
 
@@ -179,14 +185,23 @@ so give it only the types the contract returns.
 | `NWUI202` | A method's signature is not supported: return type, argument types, the `CancellationToken`, a validation attribute |
 | `NWUI203` | An operation ID is invalid or used twice |
 | `NWUI204` | A route is invalid, uses an unknown or unsupported argument, or is used twice |
-| `NWUI206` | `AddServerClient<T>()` or `AddServerService<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route |
+| `NWUI206` | `AddServerClient<T>()`, `AddServerService<T, TImpl>()` or `ServerFunctionHost.Add<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route |
 | `NWUI207` | A result type, or a type inside it, is not a [supported result type](#result-types) |
-| `NWUI208` | The options of `AddServerClient` or `AddServerService` are not a lambda at the call, or choose a format conditionally or more than once |
+| `NWUI208` | The options of `AddServerClient`, `AddServerService` or `ServerFunctionHost.Add` are not a lambda at the call, or choose a format conditionally or more than once |
 
 `NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
 context.
 
 ## Implement it on the server
+
+The server registers each contract's implementation behind a guard: generated code that, for every
+call, checks who may call it, validates the arguments, runs the [server filters](#server-filters)
+and hides unexpected exceptions from the caller. ASP.NET Core apps register it with
+`AddServerService` and map it with `MapServerFunctions()`. A NetWasm wasi:http component, which has
+no ASP.NET Core, uses a [`ServerFunctionHost`](#netwasm-wasihttp). Both answer the same URLs with the
+same responses, so the browser's client does not change with the host.
+
+### ASP.NET Core
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
@@ -208,6 +223,8 @@ of it. Choose who may call the contract, exactly once:
 - `options.AllowAnonymous()`: anyone.
 - `options.RequireAuthorization()`: the default authorization policy (by default, a signed-in user).
 - `options.RequireAuthorization("policy")`: a named policy.
+- `options.Authorize(call => …)`: a callback that sees the call's user, operation and request
+  headers (see [Authorization without ASP.NET Core](#authorization-without-aspnet-core)).
 
 `MapServerFunctions()` maps one `GET` endpoint per operation of each contract registered with
 `AddServerService`, and nothing else: an interface in a referenced assembly is never exposed on its
@@ -216,6 +233,163 @@ own. Map the API fallback after it, so an unknown API path is a 404 and not the 
 Server-rendered components get the guard (`IWeatherApi` from `RequestServices`), not `WeatherStore`.
 Their calls are then authorized and validated like HTTP calls, with the request's user, and run in
 the process: one read during a render is one call to `WeatherStore`, with no HTTP request to itself.
+
+### NetWasm wasi:http
+
+A NetWasm service component (`NetWasmWorld=service`, run with `wasmtime serve`) has one entry point,
+`Handle(HttpRequestMessage)`. Register the contracts once, in a static `ServerFunctionHost`, and let
+it answer their routes before the app serves its pages and files. From
+[samples/Ssr/Ssr.Wasi/ServiceExports.cs](../samples/Ssr/Ssr.Wasi/ServiceExports.cs):
+
+```csharp
+private static readonly ServerFunctionHost Functions = new ServerFunctionHost()
+    .AddFilter(new SlowCallLog(TimeSpan.FromMilliseconds(500)))
+    .Add<IQuoteApi, QuoteStore>(options => options.AllowAnonymous());
+
+public static async partial Task<HttpResponseMessage> Handle(HttpRequestMessage request)
+{
+    // Dispose the request, even without a body: an unconsumed request body keeps the wasi:http task running, so
+    // wasmtime serve never frees the instance and stops serving after about 250 requests.
+    using var _ = request;
+    if (await Functions.TryHandleAsync(request) is { } response)
+    {
+        return response;
+    }
+
+    var path = request.RequestUri!.AbsolutePath;
+    if (path.StartsWith("/api/", StringComparison.Ordinal))
+    {
+        return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    // … the client's files, then the server-rendered page:
+    var result = await ServerRenderer.RenderAsync(
+        () => new AppRoot(),
+        new ServerRenderOptions
+        {
+            Path = request.RequestUri.PathAndQuery,
+            // The same guarded IQuoteApi as over HTTP, called in the process: no request to itself.
+            Services = Functions.AddTo(new Services(), request),
+        });
+    return Text(HttpStatusCode.OK, ServerRenderer.InjectIntoPage(Page(), result), "text/html");
+}
+```
+
+The project references `NwUi.ServerFunctions.Server` (it brings `NwUi.ServerFunctions` and its
+generator) and the shared contract project. `dotnet new netwasm-ui-hosted --fullstack --server netwasm`
+[creates such an app](ssr.md#start-from-the-template).
+
+How it behaves:
+
+- `Add<TService, TImpl>(configure)` registers `TImpl` behind the guard and creates one with its
+  parameterless constructor for each call. `Add<TService, TImpl>(() => store, configure)` takes a
+  factory instead: return one shared instance for a singleton. The host never disposes
+  implementations. Like `AddServerService`, each call is rewritten at compile time; there is no
+  reflection.
+- Register every contract and global filter before the first request. Registering later, or a
+  contract, ID or route twice, throws `InvalidOperationException`.
+- `TryHandleAsync(request)` answers the routes of the registered operations: the result with status
+  200, in JSON or MessagePack as the request's `Accept` header asks, or an [error](#errors) with its
+  status and a `{"error":"…","message":"…"}` body. Another method than `GET` gets `405` with
+  `Allow: GET`. Any other path returns `null`, so the app serves its pages and files. Routes are
+  matched against the request's absolute path; the host has no base path.
+- The caller owns the request and must dispose it (`using var _ = request;`), as above. A wasi:http
+  task whose request is never disposed does not finish, and `wasmtime serve` stops answering after
+  about 250 requests.
+- `AddTo(services, request, user)` adds every registered contract's guard to the page's `Services`, so
+  components that `@inject IQuoteApi` call it in the process during the server render, with the same
+  authorization, validation and filters as HTTP calls. With `Transfer = true` the result comes with
+  the page, as on ASP.NET Core.
+- An implementation's unexpected exception reaches the caller as `Failed` with a fixed message, and
+  goes to `OnFailure`, or to standard error (which `wasmtime serve` prints) when it is not set.
+
+#### Authorization without ASP.NET Core
+
+wasi:http has no authentication middleware, so the host knows a caller only from the
+`ClaimsPrincipal` the app gives it: `TryHandleAsync(request, user)` and `AddTo(services, request, user)`.
+Without one, the caller is anonymous. Choose who may call each contract:
+
+- `options.AllowAnonymous()`: anyone.
+- `options.RequireAuthorization()`: a signed-in caller (`user.Identity.IsAuthenticated`).
+- `options.Authorize(call => …)`: your rule, for example roles from the principal or a header. From
+  [the host tests](../tests/NetWasm.UI.ServerFunctions.Tests/ServerFunctionHostTests.cs):
+
+  ```csharp
+  host.Add<IOrdersApi, OrdersApi>(() => new OrdersApi(calls), static o => o.Authorize(static call => call.User.IsInRole("staff")));
+  ```
+
+  It runs before the arguments are read. A denied call is `Unauthenticated` (401) when the user is
+  not signed in, otherwise `Forbidden` (403).
+
+`RequireAuthorization("policy")` names an ASP.NET Core policy, which the host does not have: it throws
+at registration rather than letting every call through.
+
+## Server filters
+
+A server filter runs around the calls of a contract, or of every contract, after the caller was
+authorized and the arguments were validated. Use one for logging, metrics, timing or mapping
+exceptions, instead of repeating that code in each implementation. Filters run on HTTP calls and on
+in-process calls from a server render alike, and on both hosts.
+
+From [samples/Ssr/Ssr.Wasi/SlowCallLog.cs](../samples/Ssr/Ssr.Wasi/SlowCallLog.cs):
+
+```csharp
+public sealed class SlowCallLog(TimeSpan threshold) : IServerFunctionFilter
+{
+    public async ValueTask InvokeAsync(ServerCallContext context, ServerFunctionDelegate next)
+    {
+        var started = Stopwatch.GetTimestamp();
+        await next(context);
+        var elapsed = Stopwatch.GetElapsedTime(started);
+        if (elapsed >= threshold)
+        {
+            Console.Error.WriteLine($"{context.Operation.Id} took {elapsed.TotalMilliseconds:0} ms ({(context.IsHttp ? "HTTP" : "server render")}).");
+        }
+    }
+}
+```
+
+Register a filter:
+
+| For | ASP.NET Core | `ServerFunctionHost` |
+|---|---|---|
+| Every contract | `builder.Services.AddServerFunctionFilter(filter)` | `host.AddFilter(filter)` |
+| One contract | `AddServerService<T, TImpl>(o => o.AllowAnonymous().AddFilter(filter))` | `host.Add<T, TImpl>(o => o.AllowAnonymous().AddFilter(filter))` |
+
+What a filter sees and can do, through `ServerCallContext`:
+
+- `Operation` (its `Id`, `Route`, `Parameters` and `ResultType`), `User`, `IsHttp`, `CancellationToken`,
+  `GetRequestHeader(name)` (in a server render, the page request's headers when the host knows
+  them), `Services` (the request's services on ASP.NET Core, `null` on `ServerFunctionHost`) and
+  `Items`, a dictionary the filters of one call share.
+- `await next(context)` runs the next filter and, at the end, the implementation. Afterwards
+  `context.Result` holds the result, which the filter may replace with another value of the result
+  type.
+- A filter that sets `context.Result` and does not call `next` answers the call itself: the
+  implementation does not run. A filter that does neither fails the call (`Failed`), so a forgotten
+  `next` is not a silent empty result.
+- To map an exception, catch it around `next` and throw a `ServerFunctionException`. From the host
+  tests:
+
+  ```csharp
+  try
+  {
+      await next(context);
+  }
+  catch (InvalidOperationException e)
+  {
+      throw new ServerFunctionException(ServerFunctionError.NotFound, e.GetType().Name);
+  }
+  ```
+
+  Any other exception that leaves the filters is logged and reaches the caller as `Failed`.
+
+Order: global filters run outside a contract's filters, each in the order they were added, so the
+first global filter sees the whole call. One filter instance serves every call, at the same time on
+ASP.NET Core: keep per-call state in locals or `Items`, not in fields.
+
+Filters do not run for calls that were refused (unauthorized, invalid arguments, unknown
+operation): those never reach the implementation, so log them from the host if you need them.
 
 ## Call it from the browser
 
@@ -254,12 +428,16 @@ browser:
 |---|---:|---|
 | `InvalidArgument` | 400 | An argument is missing, malformed or fails its validation attribute |
 | `Unauthenticated` | 401 | The contract requires authorization and nobody is signed in |
-| `Forbidden` | 403 | The signed-in user does not satisfy the policy |
+| `Forbidden` | 403 | The signed-in user does not satisfy the policy or the `Authorize` callback |
 | `NotFound` | 404 | The implementation threw `new ServerFunctionException(ServerFunctionError.NotFound, "…")` |
 | `ContractMismatch` | 409 | The client and the server have different versions of the operation, or the server does not have it |
 | `Failed` | 500 | The implementation threw anything else. The exception is logged; the caller sees a fixed message |
 | `Unavailable` | 503 | The server could not be reached, timed out or answered 502–504 |
 | `InvalidResponse` | – | The response is not a server function result: not in the requested format, malformed, too deeply nested, or empty for a non-nullable result |
+
+On `ServerFunctionHost`, a server function route called with another method than `GET` answers
+`405 Method Not Allowed` with `Allow: GET`. On ASP.NET Core, endpoint routing answers it (405, or the
+`MapFallback` endpoint if the app has one).
 
 Cancellation stays an `OperationCanceledException`. The implementation's exception messages and
 stack traces are never sent to the browser or into the page. Each response has an `NwUi-Contract`
@@ -315,9 +493,16 @@ format it asks for, so `UseMessagePack()` leaves the JSON reader out. With `UseJ
 the context's metadata is back: System.Text.Json's generated context keeps the metadata of every type
 it declares, even ones the client never reads. Declare only the types a contract returns in that
 context.
+
+The server packages never reach the browser, so `ServerFunctionHost` and the filters add nothing to the
+client.
+
 ## Limitations (preview)
 
 - Reads only: no `POST`, request bodies, complex arguments, streaming or retries.
 - Results in MessagePack are positional: see [JSON or MessagePack](#json-or-messagepack).
-- ASP.NET Core only on the server; the NetWasm wasi:http server is not supported yet.
-- One `AddServerService` per contract, and one owner per operation ID and route in the app.
+- `ServerFunctionHost` has no ASP.NET Core authorization policies, no base path and no dependency
+  injection: authorize with `Authorize(…)` and a principal the app provides, and create
+  implementations with their constructor or a factory.
+- One registration (`AddServerService` or `ServerFunctionHost.Add`) per contract, and one owner per
+  operation ID and route in the app.

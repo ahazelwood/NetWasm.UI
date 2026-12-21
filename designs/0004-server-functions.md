@@ -52,13 +52,22 @@ or transferred implicitly. The [query helper](0005-queries-and-hydration.md) is 
 
 Use an incremental generator in `NwUi.ServerFunctions`, following the
 [worker generator](../src/NetWasm.UI.Workers.Generator/WorkerGenerator.cs) pattern. The
-ASP.NET Core integration lives in `NwUi.ServerFunctions.AspNetCore`.
+server side that does not depend on a host (guards, server filters, format negotiation and a
+pipeline from a request to a response) lives in `NwUi.ServerFunctions.Server` (`net10.0` and
+`net10.0-netwasm`). `NwUi.ServerFunctions.AspNetCore` adapts it to ASP.NET Core (DI, endpoint
+routing, authorization policies, logging); the core's `ServerFunctionHost` serves NetWasm wasi:http
+components, where the app passes in the caller and authorizes with a callback.
 
 | Input | Generated output |
 |---|---|
 | Shared contract declarations | Operation identity, argument and result metadata, typed helpers when using Queries; no browser transport or ASP.NET Core code |
 | Client `AddServerClient<T>()` | Typed HTTP proxy and client registration for the named contract |
 | Server `AddServerService<T, TImpl>(...)` | Scoped implementation, guarded dispatcher and Minimal API mapping for that contract |
+| Server `ServerFunctionHost.Add<T, TImpl>(...)` | The same guard and dispatcher, registered with a host that answers `HttpRequestMessage`s |
+
+Filters (`IServerFunctionFilter`, per contract or global) run inside the guard after
+authorization and argument validation, on HTTP and in-process calls alike, in the spirit of
+MagicOnion's filters: logging, metrics and exception mapping without touching implementations.
 
 Read referenced contracts as symbols in the host projects. Neither a `net10.0` target nor
 the presence of an interface in a referenced assembly implies that a project should expose

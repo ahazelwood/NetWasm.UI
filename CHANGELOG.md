@@ -57,6 +57,28 @@ See [Compatibility and versioning](docs/compatibility.md).
   types the codecs don't support. New build errors: `NWUI207` (unsupported result type) and `NWUI208`
   (options not a lambda at the call, or a conditional format). See "Result types" and "JSON or
   MessagePack" in docs/server-functions.md.
+- Server Functions on NetWasm wasi:http servers (part of #191). The new package
+  `NwUi.ServerFunctions.Server` (`net10.0` and `net10.0-netwasm`) holds the server side that does not
+  depend on a host: guards, server filters and JSON/MessagePack negotiation. `NwUi.ServerFunctions.AspNetCore`
+  builds on it. Its `ServerFunctionHost` serves contracts from a wasi:http component (`wasmtime serve`)
+  or any host that speaks `HttpRequestMessage`:
+  `new ServerFunctionHost().Add<IQuoteApi, QuoteStore>(o => o.AllowAnonymous())`, then
+  `await host.TryHandleAsync(request)` in `Handle` (null for paths that are not routes; 405 with
+  `Allow: GET` for other methods), and `host.AddTo(services, request)` for a server render that calls
+  the same guarded service in the process. `Add` is rewritten at compile time like `AddServerService`.
+  Without ASP.NET Core, callers are anonymous unless the app passes a `ClaimsPrincipal`;
+  `RequireAuthorization("policy")` throws there. See "NetWasm wasi:http" in docs/server-functions.md.
+- Server Functions: `options.Authorize(call => …)` authorizes with a callback that sees the call's
+  user, operation and request headers, on both hosts. A denied call is `Unauthenticated` or `Forbidden`.
+- Server filters: `IServerFunctionFilter.InvokeAsync(ServerCallContext context, ServerFunctionDelegate next)`
+  runs around calls after authorization and argument validation, on HTTP and in-process calls alike, for
+  logging, metrics or exception mapping. Add one per contract with `options.AddFilter(filter)`, or for every
+  contract with `services.AddServerFunctionFilter(filter)` (ASP.NET Core) or `host.AddFilter(filter)`.
+  Global filters run outside per-contract ones. A filter can answer a call itself by setting
+  `context.Result` without calling `next`. See "Server filters" in docs/server-functions.md.
+- `dotnet new netwasm-ui-hosted --fullstack --server netwasm` (with or without `--ssr`) creates the
+  fullstack app with a wasi:http server: `WeatherStore` reads `weather.json` from an embedded resource
+  and a `ServerFunctionHost` serves `IWeatherApi`. It was rejected before.
 
 ### Changed
 
@@ -69,6 +91,22 @@ See [Compatibility and versioning](docs/compatibility.md).
   serializer of your own. A result type the generated codecs don't support (`char`, polymorphic types,
   converters) is now `NWUI207`; `NWUI205` is retired. Transfer state is versioned by format too
   (`json:` or `mp:`), so pages rendered before the upgrade are fetched once in the browser.
+- **Breaking (Server Functions, preview):** `ServerServiceOptions`, `ServerServiceRegistration`,
+  `ServerRequest` and the other types the generated server code uses moved from
+  `NwUi.ServerFunctions.AspNetCore` to `NwUi.ServerFunctions.Server`, in the same namespace. Apps that
+  reference `NwUi.ServerFunctions.AspNetCore` get the new package with it and only need to rebuild, so
+  the generator rewrites `AddServerService` against the new members. Code that called those members
+  directly (they are meant for generated code) changes:
+  - `ServerRequest.Context` (the `HttpContext`) is gone: a guard or filter reads the caller from
+    `ServerCallContext` (`User`, `GetRequestHeader(name)`, `Services`, `CancellationToken`).
+  - `ServerServiceRegistration.MapGet(endpoints, operation, invoke)` and `AddCodecs(...)` are replaced by
+    `AddOperation(operation, json, messagePack, invoke)`, which serves the operation on every host.
+  - `AuthorizeAsync(services, operation)` and `Fail(services, operation, exception)` take the call's
+    `ServerCallContext` instead of an `IServiceProvider` and the operation.
+  - `ServerServices.Register(..., map)` takes `createGuard` (a guard factory) instead of a mapping callback.
+- samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
+  on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
+  instead of text.
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
   `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
