@@ -17,7 +17,6 @@ public sealed class Router
     private Computed<RouteQuery>? query;
     private NavigationPipeline? pipeline;
     private int warnings;
-
     // Set by the first guard. Navigations go through the pipeline only then, so apps without guards don't include that code.
     // The last argument is the pages a reload rebuilds, null for any other navigation.
     private Func<string, NavigationKind, List<RouteOutlet>?, ValueTask<bool>>? start;
@@ -64,6 +63,27 @@ public sealed class Router
         Current?.Dispose();
         Current = new Router(history, basePath ?? string.Empty);
         return Current;
+    }
+
+    /// <summary>
+    /// Installs a router with opt-in features (<see cref="RouterOptions"/>) on top of <paramref name="history"/> and
+    /// makes it <see cref="Current"/>.
+    /// </summary>
+    /// <param name="history">The history to read and drive.</param>
+    /// <param name="options">The features to turn on, such as <see cref="RouterOptions.Focus"/> and <see cref="RouterOptions.Announce"/>.</param>
+    /// <param name="basePath">As for <see cref="Install(IHistory, string?)"/>.</param>
+    public static Router Install(IHistory history, RouterOptions options, string? basePath = null)
+    {
+        if (options is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+
+        // Installed as without options, then given the features: the router's own code doesn't change, so an app that
+        // never passes options compiles to the same Wasm as before.
+        var router = Install(history, basePath);
+        PageAnnouncer.Attach(router, options);
+        return router;
     }
 
     /// <summary>Removes the current router. Intended for tests.</summary>
