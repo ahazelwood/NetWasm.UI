@@ -529,9 +529,11 @@ public class AspNetCoreRenderTests
         Assert.Contains("<p>page</p>", await client.GetStringAsync("/asked?q=1").WaitAsync(Guard));
         await Eventually(() => !log.Errors.IsEmpty);
 
-        // The path the browser asked for, read from the request when the error happens, not the one configure set.
+        // The path the browser asked for, read from the request when the error happens, not the one configure set, and
+        // without the query string, which can carry tokens.
         var message = Assert.Single(log.Messages);
-        Assert.Contains("/asked?q=1", message);
+        Assert.Contains("/asked", message);
+        Assert.DoesNotContain("q=1", message);
         Assert.DoesNotContain("/rewritten", message);
     }
 
