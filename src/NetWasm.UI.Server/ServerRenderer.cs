@@ -556,19 +556,68 @@ public static class ServerRenderer
                 return (i, p + 1, tag);
             }
 
-            i = p + 1;
+            // What a script or style holds is not markup: id="app" in a script's string is not the mount element.
+            i = IsRawTextTag(tag) ? SkipRawText(page, tag, p + 1) : p + 1;
         }
 
         return (-1, -1, "");
     }
 
+    // Elements whose content the HTML parser reads as text up to their end tag: tags and comments in it are text.
+    private static bool IsRawTextTag(string lowerTag) => lowerTag is "script" or "style" or "textarea" or "title";
+
+    // The index of the end tag of a raw text element whose content starts at `from`, or the page's end without one
+    // (as the parser, which then takes the rest of the page as its text). Each step moves forward, so a page is
+    // scanned once whatever its scripts hold.
+    private static int SkipRawText(string page, string lowerTag, int from)
+    {
+        var i = from;
+        while ((i = page.IndexOf("</", i, StringComparison.Ordinal)) >= 0)
+        {
+            var after = i + 2 + lowerTag.Length;
+            if (MatchesAt(page, i + 2, lowerTag) && (after >= page.Length || IsSpace(page[after]) || page[after] is '>' or '/'))
+            {
+                return i;
+            }
+
+            i += 2;
+        }
+
+        return page.Length;
+    }
+
     // The index of the end tag that closes an element of `tag` whose content starts at `from`, counting nested ones.
+    // Comments and the content of scripts and styles are skipped: a "</div>" in them closes nothing.
     private static int FindClose(string page, string tag, int from)
     {
+        if (IsRawTextTag(tag))
+        {
+            var end = SkipRawText(page, tag, from);
+            return end < page.Length ? end : -1;
+        }
+
         var depth = 1;
         var i = from;
         while ((i = page.IndexOf('<', i)) >= 0)
         {
+            if (string.CompareOrdinal(page, i, "<!--", 0, 4) == 0)
+            {
+                var endComment = page.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                if (endComment < 0)
+                {
+                    return -1;
+                }
+
+                i = endComment + 3;
+                continue;
+            }
+
+            if (RawTextStartAt(page, i) is { } raw)
+            {
+                i = SkipRawText(page, raw.Tag, raw.ContentStart);
+                continue;
+            }
+
             var isClose = i + 1 < page.Length && page[i + 1] == '/';
             var nameAt = isClose ? i + 2 : i + 1;
             if (MatchesAt(page, nameAt, tag))
@@ -594,6 +643,22 @@ public static class ServerRenderer
         }
 
         return -1;
+    }
+
+    // The raw text element whose start tag is at `at`, and where its content starts; null for any other markup.
+    private static (string Tag, int ContentStart)? RawTextStartAt(string page, int at) =>
+        RawTextStartAt(page, at, "script") ?? RawTextStartAt(page, at, "style") ?? RawTextStartAt(page, at, "textarea") ?? RawTextStartAt(page, at, "title");
+
+    private static (string Tag, int ContentStart)? RawTextStartAt(string page, int at, string lowerTag)
+    {
+        var after = at + 1 + lowerTag.Length;
+        if (after >= page.Length || !MatchesAt(page, at + 1, lowerTag) || !(IsSpace(page[after]) || page[after] is '>' or '/'))
+        {
+            return null;
+        }
+
+        var close = page.IndexOf('>', after);
+        return (lowerTag, close < 0 ? page.Length : close + 1);
     }
 
     private static bool MatchesAt(string s, int at, string lowerValue)
