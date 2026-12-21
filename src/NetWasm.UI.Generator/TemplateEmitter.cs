@@ -4102,6 +4102,17 @@ internal static class Entities
                 if (int.TryParse(hex ? name.Substring(2) : name.Substring(1), hex ? NumberStyles.HexNumber : NumberStyles.Integer, CultureInfo.InvariantCulture, out var code)
                     && code >= 0 && code <= 0x10FFFF)
                 {
+                    // A surrogate is half of a UTF-16 pair, not a character, so ConvertFromUtf32 throws on it and the
+                    // generator would crash. Usually it is one half of a pair copied from a "\uD83D\uDE00" escape.
+                    if (code is >= 0xD800 and <= 0xDFFF)
+                    {
+                        throw new TemplateException(
+                            "NWUI001",
+                            $"'&{name};' is a UTF-16 surrogate, not a character. Use the character's own code point (e.g. '&#x1F600;', not '&#xD83D;&#xDE00;') or the character itself.",
+                            start + i,
+                            semi - i + 1);
+                    }
+
                     b.Append(char.ConvertFromUtf32(code));
                     i = semi;
                     continue;
