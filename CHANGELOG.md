@@ -86,6 +86,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
+  as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
+  and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
+  still no culture: an accent is a different letter, so `e` doesn't find `é`. The casing data is the
+  same the router already uses for paths.
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
   `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
