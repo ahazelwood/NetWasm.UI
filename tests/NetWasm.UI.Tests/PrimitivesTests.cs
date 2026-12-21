@@ -106,7 +106,7 @@ public class PrimitivesTests : RendererTest
     private static string FruitAt(int i) => Fruit[i];
 
     [Fact]
-    public void Typeahead_matches_the_typed_prefix_ignoring_ascii_case()
+    public void Typeahead_matches_the_typed_prefix_ignoring_case()
     {
         var typeahead = new Typeahead();
 
@@ -170,12 +170,47 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
-    public void Typeahead_matches_non_ascii_exactly()
+    public void Typeahead_ignores_case_in_any_script()
     {
         var typeahead = new Typeahead();
-        Assert.Equal(-1, typeahead.Next("É", 0, Fruit.Length, FruitAt, null, 0));
+        Assert.Equal(5, typeahead.Next("É", 0, Fruit.Length, FruitAt, null, 0));
         typeahead.Reset();
         Assert.Equal(5, typeahead.Next("é", 0, Fruit.Length, FruitAt, null, 0));
+
+        // Cyrillic and Greek labels, typed in either case; a longer text keeps matching across scripts.
+        string[] names = ["Дом", "дерево", "Ωμέγα", "Øre"];
+        string At(int i) => names[i];
+        typeahead.Reset();
+        Assert.Equal(0, typeahead.Next("д", -1, names.Length, At, null, 0));
+        Assert.Equal(1, typeahead.Next("Е", 0, names.Length, At, null, 10));     // "дЕ"
+        typeahead.Reset();
+        Assert.Equal(2, typeahead.Next("ω", -1, names.Length, At, null, 0));
+        typeahead.Reset();
+        Assert.Equal(3, typeahead.Next("ø", -1, names.Length, At, null, 0));
+    }
+
+    [Fact]
+    public void Typeahead_repeated_non_ascii_letter_cycles_in_either_case()
+    {
+        string[] names = ["Éclair", "élan", "Été"];
+        string At(int i) => names[i];
+        var typeahead = new Typeahead();
+
+        Assert.Equal(1, typeahead.Next("é", 0, names.Length, At, null, 0));
+        Assert.Equal(2, typeahead.Next("É", 1, names.Length, At, null, 50));
+        Assert.Equal(0, typeahead.Next("é", 2, names.Length, At, null, 100));   // wraps
+    }
+
+    [Fact]
+    public void Typeahead_matches_a_surrogate_pair_key_in_either_case()
+    {
+        // Deseret capital and small letter LONG I: one key, two UTF-16 units each.
+        string[] names = ["\U00010428x", "\U00010400y"];
+        string At(int i) => names[i];
+        var typeahead = new Typeahead();
+
+        Assert.Equal(1, typeahead.Next("\U00010400", 0, names.Length, At, null, 0));
+        Assert.Equal(0, typeahead.Next("\U00010428", 1, names.Length, At, null, 50));   // repeated: cycles
     }
 
     [Fact]

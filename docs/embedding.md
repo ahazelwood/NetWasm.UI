@@ -73,6 +73,12 @@ on the page (`import * as files from "/nwui/files.mjs";`), and pass it to each i
 `{ "nwui.dom": host, "nwui.files": files }`; the instances share it. Without it, events report no
 files.
 
+An app that turns on `RouterOptions.Focus` or `Announce` also imports `nwui.announce`. Copy
+`$(NetWasmUIAnnounceModulePath)` (`announce.mjs`) next to `dom.mjs`, import it once on the page
+(`import * as announce from "/nwui/announce.mjs";`), and pass it to each instance as
+`{ "nwui.dom": host, "nwui.announce": announce }`; the instances share it, and its one live region. It looks for the
+focus target in the whole document, not only inside the app's root.
+
 ## `createDomHost` options
 
 | Option | Default | Meaning |
