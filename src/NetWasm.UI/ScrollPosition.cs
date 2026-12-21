@@ -22,7 +22,10 @@ public readonly struct ScrollPosition : IEquatable<ScrollPosition>
     /// <summary><c>scrollTop</c>: how far the content is scrolled up.</summary>
     public double Top { get; }
 
-    /// <summary><c>scrollLeft</c>.</summary>
+    /// <summary>
+    /// <c>scrollLeft</c>, as the browser reports it: in a right-to-left element (<c>direction: rtl</c>) it is 0 at the
+    /// start, the right edge, and negative toward the end.
+    /// </summary>
     public double Left { get; }
 
     /// <summary><c>scrollHeight</c>: the height of the content, including what is scrolled out of view.</summary>
