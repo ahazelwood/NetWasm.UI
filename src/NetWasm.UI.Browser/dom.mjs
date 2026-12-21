@@ -82,6 +82,13 @@ function removeAnimated(n) {
   if (running.length === 0) { n.remove(); return; }
   Promise.all(running.map(a => a.finished.catch(() => {}))).then(() => n.remove());
 }
+// getText: n's text, without aria-hidden="true" (any case) subtrees; a TreeWalker, so a deep tree can't overflow the stack.
+function textOf(n) {
+  let s = "", c, w = document.createTreeWalker(n, 5, e => /^true$/i.test(e.getAttribute?.("aria-hidden")) ? 2 : 1);
+  while (c = w.nextNode()) if (c.nodeType === 3) s += c.data;
+  return s;
+}
+
 const listenOptions = (flags) => (flags & (FLAG_CAPTURE | FLAG_PASSIVE)) ? { capture: !!(flags & FLAG_CAPTURE), passive: !!(flags & FLAG_PASSIVE) } : undefined;
 
 const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_REPEAT = 32, EV_INSIDE = 64, EV_RELATED_INSIDE = 128;
@@ -1106,6 +1113,9 @@ export function createDomHost(options = {}) {
       const p = node(parentId), c = node(childId);
       return !!(p && c && p.contains(c));
     },
+    // Element.GetText, for typeahead: the text a person reads, white space runs made one space and trimmed, as in
+    // FakeDomHost.GetText.
+    getText(id) { const n = node(id); return n ? textOf(n).replace(/\s+/g, " ").trim() : ""; },
     // Slot fallback content: does anything render between two sibling anchors? Comments (empty @if, @foreach and
     // components leave only their anchors) and whitespace text don't count; elements and other text do. An element
     // leaving through animate-exit doesn't count either: removeAnimated marks it inert and data-state="closed" in
@@ -1185,6 +1195,7 @@ export function nodeById(id) { return host().nodeById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
+export function getText(id) { return host().getText(id); }
 // A batch: (start, end) int32 pairs in, one byte per pair out (1 = content). One call per check round, not per region.
 export function hasContent(anchors) {
   const h = host(), v = new DataView(anchors.buffer, anchors.byteOffset, anchors.byteLength);

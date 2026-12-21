@@ -1,7 +1,10 @@
 #nullable enable
 NetWasm.UI.Dom.IDomOrderQueries
 NetWasm.UI.Dom.IDomOrderQueries.ComparePosition(int firstId, int secondId) -> int
+NetWasm.UI.Dom.IDomTextQueries
+NetWasm.UI.Dom.IDomTextQueries.GetText(int id) -> string!
 NetWasm.UI.Dom.ListenerFlags.PreventDefaultKeys = 64 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.Element.GetText() -> string!
 NetWasm.UI.Lazy
 NetWasm.UI.Lazy.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Lazy!
 NetWasm.UI.LazyPage
@@ -24,6 +27,10 @@ NetWasm.UI.Routing.Router.BeforeNavigate(System.Func<NetWasm.UI.Routing.Navigati
 NetWasm.UI.Routing.Router.BeforeUnload(System.Func<bool>! shouldWarn) -> System.IDisposable!
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, (string! Name, string? Value)[]! query, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
 NetWasm.UI.Routing.Router.NavigateAsync(string! to, bool replace = false) -> System.Threading.Tasks.ValueTask<bool>
+NetWasm.UI.Slot.Slot(string! text) -> void
+NetWasm.UI.Slot.Text.get -> string?
+NetWasm.UI.SlotTextAttribute
+NetWasm.UI.SlotTextAttribute.SlotTextAttribute() -> void
 NetWasm.UI.Routing.NavigationKind.Reload = 2 -> NetWasm.UI.Routing.NavigationKind
 NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel

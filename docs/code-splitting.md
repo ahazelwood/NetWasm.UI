@@ -68,8 +68,9 @@ NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")   // on point
 await PreloadLazy("reports");                                         // from code
 ```
 
-`PreloadLazyOn` starts fetching a piece when the pointer moves over the element or it gets focus, so the piece is
-usually there by the click. A failed preload is ignored: opening the page loads it again and reports the error there.
+`PreloadLazyOn` starts fetching a piece the first time the pointer moves over the element or it gets focus, so the
+piece is usually there by the click. It tries once per element. A failed preload is ignored: opening the page loads it
+again and reports the error there.
 `PreloadLazy` completes once the piece is loaded, and throws if the load fails.
 
 Publishing adds `<link rel="preload">` for the app's own module, but not for the pieces: preloading them all at
@@ -86,12 +87,34 @@ Main(ErrorBoundary(
     e => Div(P("Could not load the page."), Button("Retry", OnClick(e.Reset)))))
 ```
 
+### After a new deployment
+
+Pieces are not fingerprinted: a new deployment serves new bytes at the same name. A page still running the old main
+module checks a piece against its own manifest, so the new piece fails with
+"lazily loaded piece '…' failed its integrity check". Loading it again gets the same bytes and fails the same way, so
+`Reset` can't help: only a full page reload, which gets the new main module, can. `samples/LazyRouting` reloads the page
+when the message says so, and calls `Reset` otherwise:
+
+```csharp
+private static void Retry(BoundaryError error)
+{
+    if (error.Message.Contains("failed its integrity check", StringComparison.Ordinal))
+    {
+        PageJs.Reload();                                        // [JSImport] of a function that calls location.reload()
+        return;
+    }
+
+    error.Reset();
+}
+```
+
 ## The rules for a call the build can split
 
 The build moves into a piece the code that only its lambda reaches. It can only do that for a call written like this:
 
 - **The piece name is a string constant** of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or
-  digit. It names the file. Calls with the same name share one piece.
+  digit. It names the file. Calls with the same name share one piece. `Lazy`, `LazyPage`, `PreloadLazy` and
+  `PreloadLazyOn` throw `ArgumentException` for any other name, with or without splitting.
 - **The body is a lambda written at the call**, not a method group or a local function, and not one the call also
   stores somewhere.
 - **The fallback goes after the call**, with `.Fallback(…)`. Code splitting allows only simple values after the body,

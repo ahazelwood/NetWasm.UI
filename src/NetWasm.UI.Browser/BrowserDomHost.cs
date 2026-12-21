@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IEventHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IEventHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -70,6 +70,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
     [JSImport("contains", Module)]
     private static extern bool ContainsJs(int parentId, int childId);
 
+    [JSImport("getText", Module)]
+    private static extern string GetTextJs(int id);
+
     [JSImport("hasContent", Module)]
     private static extern byte[] HasContentJs(ReadOnlySpan<byte> anchors);
 
@@ -107,6 +110,9 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomContentQueries, 
             results[i] = answers[i] != 0;
         }
     }
+
+    // Explicit, so an app that never reads text (Element.GetText) keeps neither this nor its import.
+    string IDomTextQueries.GetText(int id) => GetTextJs(id);
 
     /// <summary>Which of two nodes comes first in the document (keyboard navigation over items that moved).</summary>
     public int ComparePosition(int firstId, int secondId) => ComparePositionJs(firstId, secondId);

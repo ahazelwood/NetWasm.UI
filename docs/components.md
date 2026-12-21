@@ -121,7 +121,7 @@ itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
 A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
 default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
-keep working. The browser decides before C# runs, so the keys are given with the listener:
+keep working. A handler can't call `preventDefault` itself, so the keys are given with the listener:
 
 ```csharp
 Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
@@ -268,7 +268,14 @@ at once. The animation is plain CSS:
 @starting-style { .toast { opacity: 0; translate: 0 8px; } }      /* entering */
 .toast[data-state=closed] { animation: fade-out .2s forwards; }   /* leaving */
 @keyframes fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {                          /* users who asked for less motion */
+  .toast, .toast[data-state=closed] { transition: none; animation: none; }
+}
 ```
+
+Removal waits only for animations that actually run, so turning them off under
+`prefers-reduced-motion: reduce`, as above, removes the content at once for users who asked for less
+motion.
 
 The C# side is done with the content at once: its scope is disposed and a new branch or row can
 render beside it while it fades. A row that is rebuilt for a new item (see above) does not
@@ -389,6 +396,21 @@ new Card
 The slot is built where the child places it, so it lives in the child's scope (and is disposed
 with it) but still reads the parent's signals.
 
+A component that needs the text of plain-text content, as a select shows the chosen option's
+text, marks the slot `[SlotText]` and reads `Slot.Text`. A template then passes content that is
+only text (`<Option>France</Option>`) as `new Slot("France")`, and `Text` is `"France"` while
+building and on the server; for other content it is null. Slots without the attribute keep the
+usual form.
+
+```csharp
+public sealed class Option : Component
+{
+    [SlotText] public Slot? ChildContent { get; set; }
+
+    protected override Node Build() => Span(ChildContent?.Text ?? "(rich content)");
+}
+```
+
 A `Slot<T>` takes an argument, for per-item templates such as table cells. Place it with
 `slot.With(arg)`; in a template, `@render(slot, arg)`:
 
@@ -470,8 +492,11 @@ that hides itself and listens for a click outside the editor keeps that listener
 click closes again. Added outside any component, effect or handler, dispose it yourself.
 `OnResize(element, rect => …)` observes an element's size the same way.
 
-**DOM reads.** `element.GetRect()`, `element.Contains(other)`, `element.HasFocus()`,
-`ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM
+**DOM reads.** `element.GetRect()`, `element.GetText()`, `element.Contains(other)`,
+`element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously.
+`GetText()` is the text a person reads: the `textContent` without the text of
+`aria-hidden="true"` elements in any case (icons, check marks), with each run of white space made one space
+and the ends trimmed, as typeahead needs it. They apply the pending DOM
 updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
 (they throw there, because a read would make the effect depend on layout). Under a host without
 reads (for example the prerenderer's) they throw `NotSupportedException`; prerendering returns
