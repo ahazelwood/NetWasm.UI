@@ -248,6 +248,26 @@ internal sealed class RowBindings<T> : RowBindings
         }
     }
 
+    // One row whose key stays but whose item changed (a SignalList index set to an equal-keyed item): as Refresh,
+    // for that row only.
+    internal void RefreshAt(KeyedList list, int index, T item, Func<int, Node> render)
+    {
+        var row = ((RowNode)list.NodeAt(index)).Row;
+        if (KeyedList.SameItem((T)row.Item!, item))
+        {
+            return;
+        }
+
+        if (setup is null)
+        {
+            row.Take(item);
+        }
+        else
+        {
+            list.Replace(index, render, null);
+        }
+    }
+
     internal Node Render(T item)
     {
         var row = new TemplateRow(this, item, Template.CloneBlock());

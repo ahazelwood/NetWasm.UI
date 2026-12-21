@@ -1,0 +1,30 @@
+@* [Computed] properties and implicitly reactive partial properties in @code: Total is read by two bindings and
+   computed once per change; Store.Sum is cached inside a [Reactive] class. *@
+@using System.Linq
+<p>@Total @Total|@Store.Sum</p>
+
+@code {
+    public int Runs;
+
+    public partial int Count { get; set; }
+
+    [NotReactive] public partial int Plain { get; set; }
+
+    [Computed] public int Total => Track(Count * 2);
+
+    public Shelf Store { get; } = new();
+
+    private int Track(int value)
+    {
+        Runs++;
+        return value;
+    }
+
+    [Reactive]
+    public partial class Shelf
+    {
+        public partial IList<int> Items { get; }
+
+        [Computed] public int Sum => Items.Sum();
+    }
+}

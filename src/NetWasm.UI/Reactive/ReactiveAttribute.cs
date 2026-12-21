@@ -16,8 +16,18 @@ namespace NetWasm.UI.Reactive;
 /// }
 /// </code>
 /// </example>
-/// <remarks>The attribute is only read at compile time and is not kept in the compiled app.</remarks>
-[AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+/// <remarks>
+/// <para>The attribute is only read at compile time and is not kept in the compiled app.</para>
+/// <para>
+/// On a <c>partial</c> class or record class, every <c>partial</c> property of it is reactive, as if each had
+/// <c>[Reactive]</c>, unless it is marked <see cref="NotReactiveAttribute"/>. Collection properties declared as
+/// <c>IList&lt;T&gt;</c>, <c>IReadOnlyList&lt;T&gt;</c>, <c>ICollection&lt;T&gt;</c>, <c>IDictionary&lt;TKey, TValue&gt;</c>,
+/// <c>IReadOnlyDictionary&lt;TKey, TValue&gt;</c>, <see cref="SignalList{T}"/> or <see cref="SignalDictionary{TKey, TValue}"/>
+/// get a <see cref="SignalList{T}"/> or <see cref="SignalDictionary{TKey, TValue}"/> behind them, so adding, removing and
+/// setting items is seen too. Not on structs: copies would share their signals.
+/// </para>
+/// </remarks>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 [Conditional("NETWASM_UI_KEEP_ATTRIBUTES")]
 public sealed class ReactiveAttribute : Attribute
 {

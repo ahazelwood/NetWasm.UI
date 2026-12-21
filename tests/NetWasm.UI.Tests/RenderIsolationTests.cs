@@ -168,6 +168,36 @@ public class RenderIsolationTests
     }
 
     [Fact]
+    public void A_signal_list_or_dictionary_used_by_another_render_throws_before_reading_or_writing()
+    {
+        var list = new SignalList<int>([1]);
+        var dict = new SignalDictionary<string, int> { ["a"] = 1 };
+        var a = new RenderState();
+        InRender(a, () =>
+        {
+            list.Add(2);
+            dict["b"] = 2;
+        });
+
+        InRender(new RenderState(), () =>
+        {
+            AssertCrossRender(() => _ = list.Count);
+            AssertCrossRender(() => _ = list[0]);
+            AssertCrossRender(() => list.Add(3));
+            AssertCrossRender(() => list.Peek());
+            AssertCrossRender(() => list.Changed(0));
+            AssertCrossRender(() => _ = dict["a"]);
+            AssertCrossRender(() => dict["a"] = 5);
+            AssertCrossRender(() => dict.Remove("a"));
+            AssertCrossRender(() => dict.TryPeek("a", out _));
+        });
+
+        Assert.Equal([1, 2], list.Peek());
+        Assert.Equal(2, dict.Count);
+        InRender(a, () => Assert.Equal(2, list.Count));
+    }
+
+    [Fact]
     public void A_signal_created_in_a_render_belongs_to_it()
     {
         var a = new RenderState();

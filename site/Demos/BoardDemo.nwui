@@ -1,0 +1,148 @@
+@* Reactive models: the component's partial properties are reactive, Lane and Card are plain classes marked
+   [Reactive], and their lists are IList<T> with a SignalList behind them. Moving a card moves its row; ticking it
+   re-renders only that card. The editor works on a [ReactiveView] copy of the card (BoardDemoModels.cs) that tracks
+   what changed. Inputs read and assign the properties themselves. *@
+@using System.Linq
+<div class="demo-board">
+    <p class="note">@DoneCount of @CardCount done</p>
+    <div class="row">
+        <input placeholder="New card" aria-label="New card" value="@Draft" @oninput="(DomEvent e) => Draft = e.Value" />
+        <button class="btn btn-primary" disabled="@(Draft.Trim().Length == 0)" @onclick="Add">Add</button>
+    </div>
+    @foreach (var lane in Lanes) {
+        <section class="board-lane" @key="lane.Name">
+            <h3>@lane.Name <small>@CountText(lane)</small></h3>
+            <ul>
+                @foreach (var card in lane.Cards) {
+                    <li class="@(card.Done ? "board-card done" : "board-card")" @key="card.Id">
+                        <input type="checkbox" aria-label="Done" checked="@card.Done" @onchange="() => card.Done = !card.Done" />
+                        <span>@card.Title</span>
+                        <button class="btn btn-sm btn-ghost" aria-label="Move left" disabled="@(card.CurrentLane == Lanes[0])" @onclick="() => Move(card, -1)">&larr;</button>
+                        <button class="btn btn-sm btn-ghost" aria-label="Move right" disabled="@(card.CurrentLane == Lanes[Lanes.Count - 1])" @onclick="() => Move(card, 1)">&rarr;</button>
+                        <button class="btn btn-sm btn-ghost" @onclick="() => Edit(card)">Edit</button>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    @foreach (var edit in Editors) {
+        <div class="board-editor">
+            <input aria-label="Title" value="@edit.Title" @oninput="(DomEvent e) => edit.Title = e.Value" />
+            <p class="note">@(edit.IsDirty ? "Changed: " + string.Join(", ", edit.ChangedMembers) : "No changes")</p>
+            <div class="row">
+                <button class="btn btn-primary" disabled="@(!edit.IsDirty)" @onclick="Save">Save</button>
+                <button class="btn" disabled="@(!edit.IsDirty)" @onclick="() => edit.RevertChanges()">Revert</button>
+                <button class="btn btn-ghost" @onclick="Close">Close</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private int next = 1;
+    private Card? editing;
+
+    // The component's partial properties are reactive: no attribute on each one.
+    public partial string Draft { get; set; }
+
+    public partial IList<Lane> Lanes { get; }
+
+    // A per-key dictionary: reading one lane's limit re-runs only when that lane's limit changes.
+    public partial IDictionary<string, int> Limits { get; }
+
+    public partial CardEdit? Editing { get; set; }
+
+    // Cached: worked out once per change of the cards it reads, however many bindings show it.
+    [Computed] public int DoneCount => Lanes.Sum(l => l.Cards.Count(c => c.Done));
+
+    [Computed] public int CardCount => Lanes.Sum(l => l.Cards.Count);
+
+    private IReadOnlyList<CardEdit> Editors => Editing is null ? System.Array.Empty<CardEdit>() : new[] { Editing };
+
+    partial void OnInit()
+    {
+        Draft = "";
+        foreach (var name in new[] { "To do", "Doing", "Done" })
+        {
+            Lanes.Add(new Lane(name));
+        }
+
+        Limits["Doing"] = 2;
+        foreach (var title in new[] { "Write the spec", "Sketch the screens" })
+        {
+            Place(new Card(next++, title), Lanes[0]);
+        }
+    }
+
+    private string CountText(Lane lane) =>
+        Limits.TryGetValue(lane.Name, out var limit) ? lane.Cards.Count + " / " + limit : lane.Cards.Count.ToString();
+
+    private void Add()
+    {
+        Place(new Card(next++, Draft.Trim()), Lanes[0]);
+        Draft = "";
+    }
+
+    private static void Place(Card card, Lane lane)
+    {
+        lane.Cards.Add(card);
+        card.CurrentLane = lane;
+    }
+
+    // One handler, one update: the card leaves one list and joins the other in the same render.
+    private void Move(Card card, int step)
+    {
+        var to = Lanes.IndexOf(card.CurrentLane!) + step;
+        if (to >= 0 && to < Lanes.Count)
+        {
+            card.CurrentLane!.Cards.Remove(card);
+            Place(card, Lanes[to]);
+        }
+    }
+
+    private void Edit(Card card)
+    {
+        editing = card;
+        Editing = CardEdit.From(new CardDto(card.Id, card.Title));
+    }
+
+    private void Save()
+    {
+        editing!.Title = Editing!.Title;
+        Editing.AcceptChanges();
+    }
+
+    private void Close()
+    {
+        Editing = null;
+        editing = null;
+    }
+
+    [Reactive]
+    public partial class Lane
+    {
+        public Lane(string name) => Name = name;
+
+        public string Name { get; }
+
+        public partial IList<Card> Cards { get; }
+    }
+
+    [Reactive]
+    public partial class Card
+    {
+        public Card(int id, string title)
+        {
+            Id = id;
+            Title = title;
+        }
+
+        public int Id { get; }
+
+        public partial string Title { get; set; }
+
+        public partial bool Done { get; set; }
+
+        public partial Lane? CurrentLane { get; set; }
+    }
+}

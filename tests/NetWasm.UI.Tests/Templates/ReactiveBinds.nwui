@@ -1,0 +1,24 @@
+@* @bind with model binding on: a [Reactive] class's property and its signal, a nested [Reactive] item, and the members
+   of a [ReactiveView] as properties (another generator writes them; the template generator declares them from the
+   view's source type to find their types). *@
+<div>
+    <input id="card-title" @bind="Card.Title" />
+    <input id="card-title-signal" @bind="Card.TitleSignal" />
+    <input id="lane-name" @bind="Lane.Name" />
+    <input id="line-sku" @bind="Line.Sku" />
+    <input id="line-qty" type="number" @bind="Line.Qty" />
+    <ul>
+        @foreach (var card in Lane.Cards) {
+            <li @key="card.Id"><input class="row-title" @bind="card.Title" />@card.Title</li>
+        }
+    </ul>
+    <p id="shown">@Card.Title|@Lane.Name|@Line.Sku|@Line.Qty</p>
+</div>
+
+@code {
+    public ScenarioCard Card { get; } = new(1, "a");
+
+    public ScenarioLane Lane { get; } = new() { Name = "todo" };
+
+    public ViewLine Line { get; } = ViewLine.From(new ViewLineDto("s1", 1));
+}

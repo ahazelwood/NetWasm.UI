@@ -31,6 +31,8 @@ public sealed class ExamplesPage : Component
             ["AsyncDemo"], () => new AsyncDemo().Render()),
         new("components", "Components", "Reusable components with reactive props, a two-way signal and named slots.",
             ["ComponentsDemo", "Stepper", "Card"], () => new ComponentsDemo().Render()),
+        new("reactive-models", "Reactive models", "Plain classes marked [Reactive], with IList and IDictionary properties: moving or ticking a card updates only that card. The editor edits a [ReactiveView] copy that tracks what changed.",
+            ["BoardDemo", "BoardDemoModels.cs"], () => new BoardDemo().Render()),
         new("splatting", "Attribute splatting", "class, aria-*, data-* and @on… handlers written on a component tag land on its element, and a wrapper forwards them with @attributes.",
             ["SplatDemo", "AppButton", "IconButton", "TextField"], () => new SplatDemo().Render()),
     ];
@@ -157,8 +159,10 @@ public sealed class ExamplesPage : Component
         var sources = new Content[demo.Files.Length];
         for (var i = 0; i < demo.Files.Length; i++)
         {
-            var file = demo.Files[i];
-            sources[i] = new SourceView { Path = "source/" + file + ".nwui.txt", Lang = "nwui", Caption = file + ".nwui" }.Render();
+            // A name with an extension is that file (a .cs next to the demo); a bare name is a .nwui template.
+            var file = demo.Files[i].Contains('.') ? demo.Files[i] : demo.Files[i] + ".nwui";
+            var lang = file.EndsWith(".cs", StringComparison.Ordinal) ? "cs" : "nwui";
+            sources[i] = new SourceView { Path = "source/" + file + ".txt", Lang = lang, Caption = file }.Render();
         }
 
         return Div(

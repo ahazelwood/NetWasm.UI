@@ -32,6 +32,7 @@
     <Content Include="index.html;app.mjs;site.css;favicon.svg" CopyToPublishDirectory="PreserveNewest" />
     <!-- The examples page fetches and shows the real source of each demo. -->
     <Content Include="Demos\*.nwui" Link="source\%(Filename).nwui.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Demos\*.cs" Link="source\%(Filename).cs.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- SiteInfo.Version follows the repository version (Directory.Build.props), so release bumps update the site. -->

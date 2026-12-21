@@ -58,6 +58,133 @@ restricted than the property (`private set`), `NameSignal` is an `IReadOnlySigna
   or call `CountSignal.Touch()`.
 - C# 13 or later (the default with the .NET 10 and 11 SDKs). The attribute is not kept in the compiled app.
 
+## Reactive models
+
+`[Reactive]` on a `partial` class makes every `partial` property of it reactive, as if each had
+`[Reactive]`. Mark one `[NotReactive]` to leave it plain. Methods need nothing: they write
+through the setters.
+
+```csharp
+[Reactive]
+public partial class Todo
+{
+    public Todo(string title) => Title = title;
+
+    public partial string Title { get; set; }
+    public partial bool Done { get; set; }
+    [NotReactive] public partial string? Draft { get; set; }
+
+    public void Toggle() => Done = !Done;              // a signal write
+    public bool Ready => Done && Title.Length > 0;     // tracked through Done and Title
+}
+
+[Reactive]
+public partial class TodoList
+{
+    public partial string Name { get; set; }
+    public partial IList<Todo> Items { get; set; }     // a SignalList<Todo> behind it
+    public partial IDictionary<string, string> Tags { get; } // a SignalDictionary behind it
+}
+```
+
+Reactivity goes as deep as the path you read is reactive: `list.Items[3].Title` tracks the list
+and that one title. Nothing walks the object graph, so depth and cycles cost nothing.
+
+- Collection properties declared as `IList<T>`, `ICollection<T>`, `IReadOnlyList<T>`,
+  `IReadOnlyCollection<T>`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>`,
+  `SignalList<T>` or `SignalDictionary<TKey, TValue>` get a reactive collection, created once.
+  Assigning one copies the assigned items in (a `List<T>` from a fetch, say); later changes to the
+  assigned collection itself are not seen.
+- A concrete `List<T>`, `Dictionary<,>` or array is warning `NWUI021`: replacing it is seen, but
+  in-place changes are not. Declare the interface instead.
+- Not on structs (error `NWUI020`): copies would share their signals. A struct held in a reactive
+  property works; replace it whole (`cart.Total = cart.Total with { Amount = 5 }`).
+- On a single property, `[Reactive]` on a getter-only collection (`{ get; }`) also gets a reactive
+  collection. A settable one keeps its `Signal<T>`, as before.
+- A `[Reactive]` record gets a generated copy constructor, so a `with` copy has its own signals and
+  collections, holding the original's values. Without it, writing the copy would change the
+  original. A record that declares its own copy constructor is an error.
+- All of this works in a `.nwui` `@code` block too, with `[Reactive]` classes or records declared in
+  the block. The component's own properties need no attribute there: a `partial` property with no
+  body is reactive, as in a `[Reactive]` class (`[NotReactive]` keeps one plain, and
+  `[Reactive("Ada")]` still gives an initial value). Collection types are recognized by name
+  (`IList<T>`, `List<T>`, ...), so qualify an app type of the same name, and a record can't have a
+  base list (declare it in a C# file).
+
+  ```razor
+  <input @bind="Draft" />  <p>@DoneCount done</p>
+
+  @code {
+      public partial string Draft { get; set; }
+      public partial IList<Card> Cards { get; }
+      [Computed] public int DoneCount => Cards.Count(c => c.Done);
+  }
+  ```
+- `@foreach` and `Each` loop over an `IList<T>` property as well. Projects on C# 12 or earlier get
+  CS0121 on loops over a `List<T>` or array; partial properties need C# 13 anyway.
+
+### SignalList
+
+`SignalList<T>` is a list whose changes are reactive. A keyed `@foreach` over it applies each
+change to its one row: adding a row to 10,000 builds one row and asks one key, instead of
+comparing every key.
+
+```csharp
+var todos = new SignalList<Todo>();
+todos.Add(new Todo("Milk"));
+todos.Move(0, 3);
+todos.RemoveAll(t => t.Done);       // one pass, one update
+todos[2] = new Todo("Eggs");        // that row is rebuilt
+plainRow.Title = "x";               // a plain (non-reactive) item edited in place...
+todos.Changed(index);               // ...re-renders that row
+```
+
+Reading `Count`, the indexer or enumerating tracks the list. `Peek()` reads without tracking.
+`ReplaceAll`, `Sort` and `Clear` diff the whole list once, as a new list would.
+
+### SignalDictionary
+
+`SignalDictionary<TKey, TValue>` tracks per key: `settings["theme"]` re-runs only when
+`"theme"` is set or removed. `Count`, `Keys` and enumerating track every change. String keys
+compare ordinally unless you pass a comparer. A key's tracking is dropped when nothing reads it.
+
+A `@foreach` takes a list, so loop over the keys and read each value in the row: a value change
+updates that row, and adding or removing a key updates the list. A removed key's row is dropped
+before its binding would read the missing key. If a key can be changed and removed in the same
+update, read it with `TryGetValue` in the row, since its binding is then already queued.
+The rows follow the dictionary's order, which .NET doesn't define once a key has been removed;
+for a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
+
+```razor
+@foreach (var key in Settings.Keys.ToList()) {
+    <li @key="key">@key: @Settings[key]</li>
+}
+```
+
+### Reactive views of types you don't own
+
+For a DTO you can't make `partial` (from a package, or a contracts project shared with the
+server), `[ReactiveView]` generates a reactive copy:
+
+```csharp
+[ReactiveView(typeof(OrderDto))] public partial class OrderView;
+[ReactiveView(typeof(LineDto))] public partial class LineView;   // OrderView.Lines becomes SignalList<LineView>
+
+var order = OrderView.From(await api.GetOrderAsync(id));
+order.Lines[0].Qty++;                        // fine-grained, like [Reactive]
+order.Apply(await api.GetOrderAsync(id));    // a refresh writes only what differs
+if (order.IsDirty) await api.SaveAsync(order.ToDto());
+order.AcceptChanges();                       // or RevertChanges()
+```
+
+`ChangedMembers` lists what differs from the accepted values (for a PATCH body). With
+[model binding](forms.md#binding-any-value-with-modelt) on, `@bind="order.Status"` binds a view member like any property.
+Each value member also has its signal as `NameSignal`, as a `[Reactive]` property does, which
+`@bind` takes without model binding (`@bind="order.StatusSignal"`). `ToDto()` needs
+a public constructor whose parameters are the source's properties, plus public setters for the
+rest; otherwise warning `NWUI023` and only `From` and `Apply` are generated. Copying is bounded in
+depth, so a cyclic object graph throws instead of recursing forever.
+
 ## Computed
 
 ```csharp
@@ -70,6 +197,31 @@ below it) stale, and it recomputes when it is read, at most once per change and 
 its dependencies actually changed. So in a diamond (`a → b, c → d`) `d` recomputes once, a
 `Computed` nobody reads is not recomputed, and one whose value didn't change stops propagation.
 An effect behind such a `Computed` is queued and then skipped without running.
+
+### `[Computed]` properties
+
+`[Computed]` puts a `Computed` behind a property. In a `.nwui` `@code` block, including a class
+declared there, write the property as usual:
+
+```csharp
+[Computed] public int DoneCount => Cards.Count(c => c.Done);
+```
+
+In a C# file a generator can't change the code you wrote, so the property is `partial` and the
+formula is a method named `Compute` plus its name:
+
+```csharp
+[Computed] public partial int DoneCount { get; }
+private int ComputeDoneCount() => Cards.Count(c => c.Done);
+```
+
+The cache is made on the first read and lives as long as the object, and it can't be `static`.
+It can't be in a struct, or in a record without `[Reactive]`: a copy of either would share the
+original's cache and show the original's value. A `[Reactive]` record's `with` copy gets its own.
+If the formula throws, the read throws, and the next read tries again.
+Other shapes are build error `NWUI024` (C#) or `NWUI002` (templates). A plain expression property
+(`public int DoneCount => …`) is reactive too, recomputed on every read; use `[Computed]` when the
+value is costly or read in many places.
 
 ## Effect
 
@@ -117,8 +269,10 @@ rows by their keys' own `Equals`.
 
 ## Batching
 
-Event handlers already run in a batch. Elsewhere (timers, JS callbacks), group writes so that
-effects and the DOM update run once:
+Event handlers and timer callbacks already run in a batch. Code after an `await` in a handler,
+JS callbacks (`[JSExport]` methods) and socket or library callbacks do not: each write there is its
+own update, so readers can see the first of two writes without the second, and the page renders
+twice. Group such writes so that effects and the DOM update run once:
 
 ```csharp
 Scheduler.Batch(() =>

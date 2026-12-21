@@ -11,10 +11,14 @@ namespace NetWasm.UI;
 /// are moved. A key that stays but has a different item (another object, or for a value type a
 /// value that is not equal) is disposed and built again for that item, in the same place.
 /// </summary>
-public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
+public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>, IChangeSink
     where TKey : notnull
 {
     private KeyedList? keyed;
+
+    // The SignalList this list last showed, and its version then: its next changes are replayed row by row.
+    private IChangeLog? seenLog;
+    private int seenVersion;
 
     private readonly Func<IReadOnlyList<T>> items;
     private readonly Func<T, TKey> key;
@@ -74,8 +78,32 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
         _ = new Effect(() =>
         {
             var list = items();
+
+            // A SignalList is tracked here, so a list that items() returns without reading anything reactive
+            // (a getter-only property) still re-runs this effect when it changes.
+            (list as IChangeLog)?.Track();
             Tracker.Untracked(() =>
             {
+                // Asked again here rather than captured: one more captured variable would make every run's closure
+                // bigger, for lists that are not SignalLists too.
+                var log = list as IChangeLog;
+                // The same SignalList as last time, and the changes since are known: apply them row by row, which
+                // costs the changed rows only. Anything else (another list, a reset, a refused change) falls
+                // through to the keyed diff below, from whatever state the replay reached.
+                var previousLog = seenLog;
+                var previousVersion = seenVersion;
+                if (log is not null && ReferenceEquals(log, seenLog))
+                {
+                    if (log.Replay(seenVersion, this) && keyed.Count == list.Count)
+                    {
+                        seenVersion = log.Version;
+                        return;
+                    }
+                }
+
+                // Until the diff below has finished, the rows match no known version: if it throws (a duplicate
+                // key), the next run diffs again instead of replaying on top of rows it never reached.
+                seenLog = null;
                 // Keys are boxed so the diffing below is shared by every For<T, TKey> instead of being
                 // compiled once per instantiation (closed-world AOT doesn't share generic code). They go into a
                 // buffer the list keeps, and a key that is where it was, counted from the start or from the end,
@@ -128,9 +156,100 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                         }
                     }
                 }
+
+                // A Changed(index) whose change could not be replayed (the log overflowed in one update): the diff
+                // above sees the same items and keeps their rows, so bind or render every row again. This costs as
+                // much as the diff, which the overflow already made O(n).
+                if (log is not null && ReferenceEquals(log, previousLog) && log.LastRefresh > previousVersion)
+                {
+                    RefreshAll(keyed, list, renderAt);
+                }
+
+                seenLog = log;
+                seenVersion = log?.Version ?? 0;
             });
         });
     }
+
+    // A Changed(index) whose change could not be replayed (the log overflowed in one update): the diff saw the same
+    // items and kept their rows, so bind or render every row again. This costs as much as the diff, which the overflow
+    // already made O(n). A method of its own so that its lambda does not enlarge the closure of every run in Apply.
+    private void RefreshAll(KeyedList keyed, IReadOnlyList<T> list, Func<int, Node> renderAt)
+    {
+        var count = list.Count;
+        for (var i = 0; i < count; i++)
+        {
+            if (rows is not null)
+            {
+                keyed.Invalidate(keyed.KeyAt(i));
+            }
+            else
+            {
+                keyed.Replace(i, renderAt, keyIsItem ? null : index => list[index]);
+            }
+        }
+    }
+
+    // IChangeSink: one change of a SignalList, applied to its row. Only reached when the app uses a SignalList (see
+    // IChangeLog), so apps that don't compile none of it. Each returns false when the change can't be applied as a
+    // single-row edit (a key that would appear twice); the caller then diffs the whole list.
+    bool IChangeSink.Insert(int index, object? item)
+    {
+        var t = (T)item!;
+        return keyed!.InsertAt(index, key(t), _ => render(t), Keeps ? _ => t : null);
+    }
+
+    bool IChangeSink.Remove(int index) => keyed!.RemoveAt(index);
+
+    bool IChangeSink.Move(int from, int to) => keyed!.MoveTo(from, to);
+
+    bool IChangeSink.Set(int index, object? item)
+    {
+        var t = (T)item!;
+        var k = key(t);
+        var list = keyed!;
+        if (!EqualityComparer<TKey>.Default.Equals((TKey)list.KeyAt(index), k))
+        {
+            // Another key at this index: the old row goes and a new one is built.
+            return !list.Contains(k) && list.RemoveAt(index) && list.InsertAt(index, k, _ => render(t), Keeps ? _ => t : null);
+        }
+
+        if (keyIsItem)
+        {
+            return true;
+        }
+
+        if (rows is not null)
+        {
+            rows.RefreshAt(list, index, t, _ => render(t));
+        }
+        else if (!KeyedList.SameItem((T)list.ItemAt(index)!, t))
+        {
+            list.Replace(index, _ => render(t), _ => t);
+        }
+
+        return true;
+    }
+
+    bool IChangeSink.Refresh(int index, object? item)
+    {
+        var t = (T)item!;
+        var list = keyed!;
+        if (rows is not null)
+        {
+            // A template row binds again, in place.
+            list.Invalidate(list.KeyAt(index));
+        }
+        else
+        {
+            list.Replace(index, _ => render(t), Keeps ? _ => t : null);
+        }
+
+        return true;
+    }
+
+    // Whether the list keeps each row's item, to render a key again when its item changes (see Apply).
+    private bool Keeps => !keyIsItem && rows is null;
 }
 
 /// <summary>The non-generic part of <see cref="For{T, TKey}"/>: diffs boxed keys and moves DOM nodes.</summary>
@@ -291,6 +410,84 @@ internal sealed class KeyedList : IDisposable
         spare = order;
         order = newOrder;
         count = newCount;
+    }
+
+    internal bool Contains(object key) => entries.ContainsKey(key);
+
+    // Single-row edits, for a SignalList's changes (see For's IChangeSink). Each costs a lookup and an array shift
+    // (a block copy of the keys and entries after the row), never a comparison of every key.
+
+    /// <summary>Builds a row for <paramref name="key"/> at <paramref name="index"/>; false if the key is already here.</summary>
+    internal bool InsertAt(int index, object key, Func<int, Node> render, Func<int, object?>? item)
+    {
+        if ((uint)index > (uint)count || entries.ContainsKey(key))
+        {
+            return false;
+        }
+
+        // Build first: if rendering throws, the list is as it was.
+        var entry = Build(index, render, item);
+        if (order.Length == count)
+        {
+            var grown = new object[Math.Max(4, order.Length * 2)];
+            Array.Copy(order, grown, count);
+            order = grown;
+        }
+
+        Array.Copy(order, index, order, index + 1, count - index);
+        order[index] = key;
+        count++;
+        entries[key] = entry;
+        rendered.Insert(index, entry);
+        Renderer.InsertBefore(index + 1 < count ? rendered[index + 1].Node.Id : anchor.Id, entry.Node.Id);
+        return true;
+    }
+
+    internal bool RemoveAt(int index)
+    {
+        if ((uint)index >= (uint)count)
+        {
+            return false;
+        }
+
+        var key = order[index];
+        entries.Remove(key, out var entry);
+        Array.Copy(order, index + 1, order, index, count - index - 1);
+        order[--count] = null!;
+        rendered.RemoveAt(index);
+        Show.Leave(entry.Node, AnimateExit);
+        entry.Owned.Dispose();
+        return true;
+    }
+
+    internal bool MoveTo(int from, int to)
+    {
+        if ((uint)from >= (uint)count || (uint)to >= (uint)count)
+        {
+            return false;
+        }
+
+        if (from == to)
+        {
+            return true;
+        }
+
+        var key = order[from];
+        var entry = rendered[from];
+        if (from < to)
+        {
+            Array.Copy(order, from + 1, order, from, to - from);
+        }
+        else
+        {
+            Array.Copy(order, to, order, to + 1, from - to);
+        }
+
+        order[to] = key;
+        rendered.RemoveAt(from);
+        rendered.Insert(to, entry);
+        Renderer.InsertBefore(to + 1 < count ? rendered[to + 1].Node.Id : anchor.Id, entry.Node.Id);
+        return true;
     }
 
     public void Reconcile(object[] newOrder, int newCount, Func<int, Node> render, Func<int, object?>? item)

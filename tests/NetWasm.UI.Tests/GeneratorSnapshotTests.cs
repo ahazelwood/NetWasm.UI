@@ -30,6 +30,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
     /// </summary>
     private static readonly Corpus[] Corpora =
     [
+        new("Board", "samples/Board", "Board", ModelBinding: true),
         new("Counter", "samples/Counter", "Counter"),
         new("Fetch", "samples/Fetch", "Fetch"),
         new("Hosted.Client", "samples/Hosted/Hosted.Client", "Hosted.Client"),
@@ -66,6 +67,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
     /// </summary>
     private static readonly Dictionary<string, ModelBindingTemplate[]> ModelBindingTemplates = new(StringComparer.Ordinal)
     {
+        ["samples/Board"] = [new("BoardPage.nwui")],
         ["samples/Primitives"] = [new("TypedBindDemo.nwui")],
         ["tests/NetWasm.UI.Tests"] =
         [
@@ -79,6 +81,8 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
             new("Templates/SwitchBinds.nwui", Needed: false),
             new("Templates/ModelBinds.nwui"),
             new("Templates/ModelForward.nwui", Needed: false),
+            new("Templates/ReactiveBinds.nwui"),
+            new("Templates/TodoScenario.nwui"),
             new("Templates/TypedBinds.nwui"),
         ],
     };

@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AppBuilder/AppBuilder.csproj" />
+    <Project Path="samples/Board/Board.csproj" />
     <Project Path="samples/Counter/Counter.csproj" />
     <Project Path="samples/Fetch/Fetch.csproj" />
     <Project Path="samples/Interop/Interop.csproj" />

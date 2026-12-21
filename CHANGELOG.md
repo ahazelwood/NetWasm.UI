@@ -8,6 +8,26 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Reactive models: deep reactivity without proxies or graph walks. See
+  [Reactive models](docs/reactivity.md#reactive-models).
+  - `[Reactive]` on a `partial` class or record makes every `partial` property reactive;
+    `[NotReactive]` keeps one plain. A `[Reactive]` record's `with` copy gets its own signals.
+  - `SignalList<T>` and `SignalDictionary<TKey, TValue>`: an `IList<T>` or `IDictionary<,>`
+    property of a reactive class gets one. `@foreach`/`Each` over it adds, removes and moves only
+    the rows that changed, also after several changes in one batch; a reader of one key re-runs
+    only when that key changes.
+  - `[ReactiveView(typeof(Dto))]`: a reactive, editable copy of a type you don't own, with
+    `IsDirty`, `ChangedMembers`, `AcceptChanges`, `RevertChanges` and `ToDto()`.
+  - `[Computed]` caches a derived property, once per change however many bindings read it:
+    `[Computed] public int Done => Cards.Count(c => c.Done);` in `@code`, or a `partial` property
+    with a `ComputeDone()` method in a C# file.
+  - In a `.nwui` `@code` block, the component's `partial` properties are reactive without
+    `[Reactive]`, and `[Reactive]` classes and records can be declared there.
+  - With model binding on, `@bind` binds a `[ReactiveView]` member as a property
+    (`@bind="edit.Title"`); each view member also has `TitleSignal`.
+  - New diagnostics: `NWUI021` (a mutable collection type whose in-place changes aren't seen),
+    `NWUI022` and `NWUI023` (`[ReactiveView]`), `NWUI024` (`[Computed]` in C#).
+  Size for apps that don't use them: the Counter sample's `.wasm` grows by 367 bytes (98 Brotli).
 - Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
   default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the
   page while Tab, typing and shortcuts keep working:

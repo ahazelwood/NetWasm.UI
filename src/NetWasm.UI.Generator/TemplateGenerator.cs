@@ -983,6 +983,7 @@ internal static class TemplateCompiler
             "NWUI002" => StructureError,
             "NWUI003" => UnsupportedError,
             "NWUI004" => UndeclaredEventWarning,
+            "NWUI021" => ReactiveClassGenerator.MutableCollection,
             _ => ParseError,
         };
         return Diagnostic.Create(descriptor, Location.Create(t.Path, d.Span, d.Lines), d.Message);
@@ -1265,13 +1266,25 @@ public sealed class TemplateGenerator : IIncrementalGenerator
         // property's type (see TemplateCompiler.CompileWithTypes); these compile again when C# code changes.
         // The components written as templates, declared for that pass: the compilation doesn't hold their classes. Only
         // with model binding on: without it no template needs types, so no template is parsed for this.
-        var components = sources
+        var componentStubs = sources
             .Combine(options)
             .Where(static pair => pair.Right.ModelBinding)
             .Select(static (pair, _) => (pair.Left.Path, Stub: TemplateCompiler.ComponentStubOf(pair.Left.Path, pair.Left.Text, pair.Right.Namespace, pair.Right.ProjectDir, pair.Left.Blocks)))
             .WithTrackingName(ComponentStubsStep)
-            .Collect()
-            .Select(static (all, _) => new TemplateComponents(all));
+            .Collect();
+
+        // [ReactiveView] classes, declared for the same pass: their members come from ReactiveViewGenerator, which the
+        // compilation here doesn't hold either, so @bind="view.Title" would otherwise pass Title as if it were a signal.
+        // Found once per compilation, by the same attribute lookup that generator uses; a stub, a string, caches.
+        var viewStubs = context.SyntaxProvider.ForAttributeWithMetadataName(
+                "NetWasm.UI.Reactive.ReactiveViewAttribute",
+                static (node, _) => node is ClassDeclarationSyntax,
+                static (ctx, ct) => (Path: "[ReactiveView] " + ctx.TargetSymbol.ToDisplayString(), Stub: ReactiveViewGenerator.ProbeStub(ReactiveViewGenerator.Read(ctx, ct))))
+            .Collect();
+
+        var components = componentStubs
+            .Combine(viewStubs)
+            .Select(static (pair, _) => new TemplateComponents(pair.Left.AddRange(pair.Right)));
 
         var typedTemplates = inputs
             .Where(static t => t.NeedsTypes)

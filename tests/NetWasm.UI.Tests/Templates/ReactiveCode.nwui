@@ -1,0 +1,74 @@
+@* [Reactive] in @code: component properties (a getter-only collection among them) and [Reactive] classes declared in the block. *@
+<section>
+    <h1>@Title</h1>
+    <ul>
+        @foreach (var todo in Todos) {
+            <li @key="todo.Id">@todo.Text @(todo.Done ? "(done)" : "")</li>
+        }
+    </ul>
+    <p>theme @(Settings.TryGetValue("theme", out var theme) ? theme : "-")</p>
+    <p>board @Board.Name: @Board.Lanes.Count lanes, first @(Board.Lanes.Count > 0 ? Board.Lanes[0].Title : "-")</p>
+    <p>box @Boxed.Value @Counter.Count</p>
+</section>
+
+@code {
+    [Reactive("Tasks")] public partial string Title { get; set; }
+
+    [Reactive] public partial IList<Item> Todos { get; }
+
+    [Reactive] public partial IDictionary<string, string> Settings { get; }
+
+    public BoardModel Board { get; } = new() { Name = "Sprint" };
+
+    public Box<int> Boxed { get; } = new();
+
+    public Plain Counter { get; } = new();
+
+    [Reactive]
+    public partial class Item
+    {
+        public Item(int id, string text)
+        {
+            Id = id;
+            Text = text;
+        }
+
+        public int Id { get; }
+
+        public partial string Text { get; set; }
+
+        public partial bool Done { get; set; }
+
+        [NotReactive] public partial string? Note { get; set; }
+
+        public void Toggle() => Done = !Done;
+    }
+
+    [Reactive]
+    public partial record BoardModel
+    {
+        public partial string Name { get; set; }
+
+        public partial IList<Lane> Lanes { get; set; }
+
+        [Reactive]
+        public partial class Lane
+        {
+            public partial string Title { get; set; }
+        }
+    }
+
+    [Reactive]
+    public partial class Box<T>
+    {
+        public partial T Value { get; set; }
+    }
+
+    // Not [Reactive]: only its own [Reactive] property is.
+    public partial class Plain
+    {
+        [Reactive] public partial int Count { get; set; }
+
+        public int Untouched { get; set; }
+    }
+}

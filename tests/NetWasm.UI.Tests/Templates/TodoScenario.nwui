@@ -1,0 +1,59 @@
+@* What a developer writes for a todo list: [Reactive] classes in @code, @bind inside rows, a filter, a computed
+   count and a "clear done" button. *@
+@using System.Linq
+<div>
+    <input id="draft" @bind="Draft" />
+    <button id="add" @onclick="Add">Add</button>
+    <label><input id="open-only" type="checkbox" @bind="OnlyOpen" /> Open only</label>
+    <ul>
+        @foreach (var todo in Visible) {
+            <li @key="todo.Id"><input type="checkbox" @bind="todo.Done" /><input class="title" @bind="todo.Text" /><span>@todo.Text</span></li>
+        }
+    </ul>
+    <p id="left">@Left left of @Todos.Count</p>
+    <button id="clear" @onclick="ClearDone">Clear done</button>
+</div>
+
+@code {
+    private int next = 1;
+
+    [Reactive("")] public partial string Draft { get; set; }
+
+    [Reactive] public partial bool OnlyOpen { get; set; }
+
+    [Reactive] public partial SignalList<Todo> Todos { get; }
+
+    // The whole list (replayed row by row), or a filtered copy (diffed by key).
+    public IReadOnlyList<Todo> Visible => OnlyOpen ? Todos.Where(t => !t.Done).ToList() : Todos;
+
+    public int Left => Todos.Count(t => !t.Done);
+
+    public void Add()
+    {
+        if (Draft.Length == 0)
+        {
+            return;
+        }
+
+        Todos.Add(new Todo(next++, Draft));
+        Draft = "";
+    }
+
+    public void ClearDone() => Todos.RemoveAll(t => t.Done);
+
+    [Reactive]
+    public partial class Todo
+    {
+        public Todo(int id, string text)
+        {
+            Id = id;
+            Text = text;
+        }
+
+        public int Id { get; }
+
+        public partial string Text { get; set; }
+
+        public partial bool Done { get; set; }
+    }
+}

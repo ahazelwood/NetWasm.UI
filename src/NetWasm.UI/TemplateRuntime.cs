@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 
@@ -209,6 +210,51 @@ public static class TemplateRuntime
         new(() => items().Value, key, render);
 
     /// <summary>
+    /// <c>@foreach (var x in list)</c> over a <see cref="SignalList{T}"/>, which is both a list and a signal of one: the
+    /// list itself, so its changes are applied row by row.
+    /// </summary>
+    public static For<T, TKey> Each<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        new(items, key, render);
+
+    /// <summary>
+    /// <c>@foreach (var x in list)</c> over an <see cref="IList{T}"/>, as a <c>[Reactive]</c> class declares its
+    /// collections (a <see cref="SignalList{T}"/> behind it, applied row by row). Ranked below the
+    /// <see cref="IReadOnlyList{T}"/> overload, so a <c>List&lt;T&gt;</c> or array, which is both, keeps resolving there.
+    /// </summary>
+    [OverloadResolutionPriority(-1)]
+    public static For<T, TKey> Each<T, TKey>(Func<IList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        new(() => ReadOnly(items()), key, render);
+
+    /// <summary>Without <c>@key</c>: see <see cref="Each{T, TKey}(Func{IList{T}}, Func{T, TKey}, Func{T, Node})"/>.</summary>
+    [OverloadResolutionPriority(-1)]
+    public static For<T, T> Each<T>(Func<IList<T>> items, Func<T, Node> render)
+        where T : notnull =>
+        new(() => ReadOnly(items()), static x => x, render, keyIsItem: true);
+
+    /// <inheritdoc cref="Each{T, TKey}(Func{IList{T}}, Func{T, TKey}, Func{T, Node})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [OverloadResolutionPriority(-1)]
+    public static For<T, TKey> Rows<T, TKey>(Func<IList<T>> items, Func<T, TKey> key, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where TKey : notnull =>
+        Rows(() => ReadOnly(items()), key, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: false);
+
+    /// <inheritdoc cref="Each{T}(Func{IList{T}}, Func{T, Node})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [OverloadResolutionPriority(-1)]
+    public static For<T, T> Rows<T>(Func<IList<T>> items, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where T : notnull =>
+        Rows(() => ReadOnly(items()), static item => item, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: true);
+
+    // A SignalList (what [Reactive] puts behind an IList<T>) and List<T> are read-only lists already: no copy, and For
+    // still sees the SignalList's change log. Any other IList<T> is wrapped, which reads through to it.
+    internal static IReadOnlyList<T> ReadOnly<T>(IList<T> list) =>
+        list as IReadOnlyList<T> ?? new System.Collections.ObjectModel.ReadOnlyCollection<T>(list);
+
+    /// <summary>
     /// A keyed list whose rows are clones of <paramref name="template"/>; what the template compiler emits for a
     /// <c>@foreach</c> over an element. Three functions of the row fill it in, so a row needs no closure, delegate,
     /// effect or listener per binding: <paramref name="setup"/> runs once when the row is created, for content
@@ -238,6 +284,13 @@ public static class TemplateRuntime
         return Rows(() => signal.Value, key, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: false);
     }
 
+    /// <inheritdoc cref="Rows{T, TKey}(Func{IReadOnlyList{T}}, Func{T, TKey}, Template, int, Action{TemplateRow, T}?, Action{TemplateRow, T}?, Action{TemplateRow, T, int, DomEvent}?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static For<T, TKey> Rows<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where TKey : notnull =>
+        Rows(items, key, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: false);
+
     /// <summary>Without <c>@key</c> the items themselves are the keys.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static For<T, T> Rows<T>(Func<IReadOnlyList<T>> items, Template template, int slots,
@@ -254,6 +307,13 @@ public static class TemplateRuntime
         var signal = items();
         return Rows(() => signal.Value, static item => item, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: true);
     }
+
+    /// <inheritdoc cref="Rows{T}(Func{IReadOnlyList{T}}, Template, int, Action{TemplateRow, T}?, Action{TemplateRow, T}?, Action{TemplateRow, T, int, DomEvent}?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static For<T, T> Rows<T>(Func<SignalList<T>> items, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where T : notnull =>
+        Rows(items, static item => item, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: true);
 
     private static For<T, TKey> Rows<T, TKey>(Func<IReadOnlyList<T>> items, Func<T, TKey> key, RowBindings<T> rows, bool keyIsItem)
         where TKey : notnull =>
@@ -275,6 +335,11 @@ public static class TemplateRuntime
     public static For<T, T> Each<T>(Func<IReadOnlySignal<IReadOnlyList<T>>> items, Func<T, Node> render)
         where T : notnull =>
         new(() => items().Value, static x => x, render, keyIsItem: true);
+
+    /// <summary>Without <c>@key</c>, over a <see cref="SignalList{T}"/>: see <see cref="Each{T, TKey}(Func{SignalList{T}}, Func{T, TKey}, Func{T, Node})"/>.</summary>
+    public static For<T, T> Each<T>(Func<SignalList<T>> items, Func<T, Node> render)
+        where T : notnull =>
+        new(items, static x => x, render, keyIsItem: true);
 
     // ---- @bind ----
     // The generator emits Bind, BindCheckbox, BindRadio, BindSelect, BindMultiple, BindDate, BindTime, BindMonth,

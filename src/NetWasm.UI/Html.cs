@@ -334,6 +334,16 @@ public static class Html
         where TKey : notnull =>
         new(() => items.Value, key, render);
 
+    /// <summary>
+    /// Over an <see cref="IList{T}"/>, as a <c>[Reactive]</c> class declares its collections (a <see cref="SignalList{T}"/>
+    /// behind it, applied row by row). Ranked below the <see cref="IReadOnlyList{T}"/> overload, so a <c>List&lt;T&gt;</c>
+    /// or array, which is both, keeps resolving there.
+    /// </summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static For<T, TKey> Each<T, TKey>(Func<IList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        new(() => TemplateRuntime.ReadOnly(items()), key, render);
+
     // ---- context & lifecycle ----
 
     /// <summary>Provides <paramref name="value"/> to everything built after this call in the current component and its descendants.</summary>

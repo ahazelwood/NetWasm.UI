@@ -247,6 +247,15 @@ public sealed class PrimitivesServerFixture : AppServerFixture
     }
 }
 
+/// <summary>Serves <c>samples/Board</c>: reactive models ([Reactive] classes, IList and IDictionary properties, a ReactiveView) beside their source.</summary>
+public sealed class BoardServerFixture : AppServerFixture
+{
+    public BoardServerFixture()
+        : base("Board")
+    {
+    }
+}
+
 /// <summary>Serves <c>samples/Routing</c>: the router's opt-in features, prerendered at publish time.</summary>
 public sealed class RoutingServerFixture : AppServerFixture
 {
@@ -392,7 +401,7 @@ public sealed class WasiRenderCollection : ICollectionFixture<WasiRenderServerFi
 }
 
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<BoardServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
 {
     public const string Name = "app";
 }

@@ -1,0 +1,514 @@
+using NetWasm.UI.Reactive;
+using NetWasm.UI.Tests.Templates;
+using static NetWasm.UI.Html;
+
+namespace NetWasm.UI.Tests;
+
+/// <summary>
+/// SignalList: tracking, every change kind, and a keyed list over it that applies each change to its one row
+/// (no key walk), checked against the DOM, the op log and a randomized run against a plain list.
+/// </summary>
+public class SignalListTests : RendererTest
+{
+    private sealed class Host(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    private sealed record Item(int Id, string Title);
+
+    private static string Items(string html) =>
+        html.Replace("<ul>", "").Replace("</ul>", "").Replace("<!---->", "").Replace("<li>", "").Replace("</li>", ",").TrimEnd(',');
+
+    private (SignalList<int> List, Func<int> KeyCalls, Func<int> Builds) MountInts(params int[] items)
+    {
+        var list = new SignalList<int>(items);
+        var keys = 0;
+        var builds = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => { keys++; return i; }, i => { builds++; return Li(i.ToString()); }))), "#app");
+        return (list, () => keys, () => builds);
+    }
+
+    // --- Tracking -----------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Reads_track_and_every_change_kind_re_runs_readers()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = list.Count; });
+
+        list.Add(4);
+        list.Insert(0, 0);
+        list.RemoveAt(0);
+        list[0] = 9;
+        list.Move(0, 2);
+        list.Changed(1);
+        list.Sort((a, b) => a.CompareTo(b));
+        list.ReplaceAll([7, 8]);
+        Assert.True(list.Remove(7));
+        Assert.False(list.Remove(42));
+        list.Clear();
+
+        Assert.Equal(11, runs);
+        Assert.Empty(list);
+    }
+
+    [Fact]
+    public void Equal_writes_and_empty_changes_do_not_re_run_readers()
+    {
+        var list = new SignalList<int>([1, 2]);
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = list[0]; });
+
+        list[0] = 1;
+        list.Move(1, 1);
+        Assert.Equal(0, list.RemoveAll(i => i > 10));
+        list.Sort((a, b) => a.CompareTo(b));   // two items: sorted, but still a reorder of the same items
+        new SignalList<int>().Clear();
+
+        Assert.Equal(2, runs);   // the first run, and the sort
+    }
+
+    [Fact]
+    public void Indexer_enumeration_index_of_contains_and_copy_track_and_peek_does_not()
+    {
+        var list = new SignalList<string>(["a", "b"]);
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add(string.Join("", list) + list.IndexOf("b") + list.Contains("a") + list.Value.Count));
+        var peeks = 0;
+        _ = new Effect(() => { peeks++; _ = list.Peek(0); _ = list.Peek().Count; });
+
+        list.Add("c");
+
+        Assert.Equal(["ab1True2", "abc1True3"], seen);
+        Assert.Equal(1, peeks);
+        var copy = new string[3];
+        list.CopyTo(copy, 0);
+        Assert.Equal(["a", "b", "c"], copy);
+    }
+
+    [Fact]
+    public void A_custom_comparer_decides_whether_a_set_changes_the_index()
+    {
+        var list = new SignalList<string>(["a"], StringComparer.OrdinalIgnoreCase);
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = list[0]; });
+
+        list[0] = "A";
+
+        Assert.Equal(1, runs);
+        Assert.Equal("a", list[0]);
+    }
+
+    [Fact]
+    public void Add_range_and_remove_all_are_one_update()
+    {
+        var list = new SignalList<int>();
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = list.Count; });
+
+        list.AddRange([1, 2, 3, 4, 5, 6]);
+        var removed = list.RemoveAll(i => i % 2 == 0);
+
+        Assert.Equal(3, runs);
+        Assert.Equal(3, removed);
+        Assert.Equal([1, 3, 5], list);
+    }
+
+    [Fact]
+    public void Arguments_are_checked()
+    {
+        var list = new SignalList<int>([1]);
+
+        Assert.Throws<ArgumentNullException>(() => list.AddRange(null!));
+        Assert.Throws<ArgumentNullException>(() => list.RemoveAll(null!));
+        Assert.Throws<ArgumentNullException>(() => list.ReplaceAll(null!));
+        Assert.Throws<ArgumentNullException>(() => list.Sort(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Move(1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Move(0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Changed(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.RemoveAt(3));
+    }
+
+    [Fact]
+    public void The_log_is_emptied_after_each_flush_so_removed_items_are_not_kept()
+    {
+        var list = new SignalList<object>([new object(), new object()]);
+        _ = new Effect(() => _ = list.Count);
+
+        Scheduler.Batch(() =>
+        {
+            list.RemoveAt(0);
+            list.Add(new object());
+            Assert.Equal(2, list.LoggedChanges);
+        });
+
+        Assert.Equal(0, list.LoggedChanges);
+    }
+
+    // --- A keyed list over it: one row per change -------------------------------------------------------------
+
+    [Fact]
+    public void Adding_to_a_long_list_touches_one_row_and_asks_one_key()
+    {
+        var (list, keyCalls, builds) = MountInts(Enumerable.Range(0, 1_000).ToArray());
+        var keysBefore = keyCalls();
+        var buildsBefore = builds();
+        Dom.Log.Clear();
+
+        list.Add(1_000);
+
+        Assert.Equal(1, keyCalls() - keysBefore);   // a signal of a list asks all 1,001 keys
+        Assert.Equal(1, builds() - buildsBefore);
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "InsertBefore"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "Remove" or "RemoveRange");
+        Assert.EndsWith("998,999,1000", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Insert_remove_and_move_in_the_middle_are_one_dom_op_each()
+    {
+        var (list, keyCalls, builds) = MountInts(1, 2, 3, 4, 5);
+        var keys = keyCalls();
+
+        Dom.Log.Clear();
+        list.Insert(2, 9);
+        Assert.Equal("1,2,9,3,4,5", Items(Dom.Html));
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "InsertBefore"));
+
+        Dom.Log.Clear();
+        list.RemoveAt(3);
+        Assert.Equal("1,2,9,4,5", Items(Dom.Html));
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "Remove"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "InsertBefore");
+
+        Dom.Log.Clear();
+        list.Move(0, 4);
+        Assert.Equal("2,9,4,5,1", Items(Dom.Html));
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "InsertBefore"));
+
+        Dom.Log.Clear();
+        list.Move(4, 0);
+        Assert.Equal("1,2,9,4,5", Items(Dom.Html));
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "InsertBefore"));
+
+        Assert.Equal(1, keyCalls() - keys);   // only the inserted item's key
+        Assert.Equal(6, builds());
+    }
+
+    [Fact]
+    public void Setting_an_index_to_another_key_replaces_that_row_only()
+    {
+        var (list, _, builds) = MountInts(1, 2, 3);
+        Dom.Log.Clear();
+
+        list[1] = 7;
+
+        Assert.Equal("1,7,3", Items(Dom.Html));
+        Assert.Equal(4, builds());
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "Remove"));
+    }
+
+    [Fact]
+    public void Setting_an_index_to_a_new_item_with_the_same_key_renders_that_row_again()
+    {
+        var list = new SignalList<Item>([new(1, "a"), new(2, "b")]);
+        var builds = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i => { builds++; return Li(i.Title); }))), "#app");
+
+        list[1] = new Item(2, "B");
+
+        Assert.Equal("a,B", Items(Dom.Html));
+        Assert.Equal(3, builds);
+    }
+
+    [Fact]
+    public void Changed_renders_that_row_again_with_the_edited_item()
+    {
+        var a = new SignalRowItem(1, "a");
+        var list = new SignalList<SignalRowItem>([a, new SignalRowItem(2, "b")]);
+        var builds = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i => { builds++; return Li(i.Title); }))), "#app");
+
+        a.Title = "A";
+        Assert.Equal("a,b", Items(Dom.Html));   // a plain object: not seen on its own
+
+        list.Changed(0);
+        Assert.Equal("A,b", Items(Dom.Html));
+        Assert.Equal(3, builds);
+    }
+
+    [Fact]
+    public void Clear_replace_all_and_sort_diff_once()
+    {
+        var (list, _, builds) = MountInts(3, 1, 2);
+
+        Dom.Log.Clear();
+        list.Sort((x, y) => x.CompareTo(y));
+        Assert.Equal("1,2,3", Items(Dom.Html));
+        Assert.Equal(3, builds());   // moved, not rebuilt
+
+        list.ReplaceAll([2, 3, 4]);
+        Assert.Equal("2,3,4", Items(Dom.Html));
+        Assert.Equal(4, builds());
+
+        list.Clear();
+        Assert.Equal("", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_duplicate_key_throws_before_touching_the_dom_and_the_list_recovers()
+    {
+        var (list, _, _) = MountInts(1, 2, 3);
+        Dom.Log.Clear();
+
+        Assert.Throws<InvalidOperationException>(() => list.Add(2));
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "Remove" or "InsertBefore" or "CreateElement");
+
+        // Fix the list: the rows follow, by a full diff since the failed one never finished.
+        list.RemoveAt(3);
+        list.Add(4);
+        Assert.Equal("1,2,3,4", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Two_lists_over_the_same_signal_list_both_follow_it()
+    {
+        var list = new SignalList<int>([1, 2]);
+        App.Mount(new Host(() => Div(Ul(Each(() => list, i => i, i => Li(i.ToString()))), Ol(Each(() => list, i => i, i => Li(i.ToString()))))), "#app");
+
+        list.Insert(1, 5);
+        list.Move(0, 2);
+
+        Assert.Equal("<div><ul><li>5</li><li>2</li><li>1</li><!----></ul><ol><li>5</li><li>2</li><li>1</li><!----></ol></div>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_list_built_after_changes_starts_from_the_current_items()
+    {
+        var list = new SignalList<int>([1]);
+        list.Add(2);
+        list.Insert(0, 0);
+
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i => Li(i.ToString())))), "#app");
+        list.Add(3);
+
+        Assert.Equal("0,1,2,3", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Swapping_the_list_for_another_signal_list_diffs_once_then_replays_the_new_one()
+    {
+        var a = new SignalList<int>([1, 2]);
+        var b = new SignalList<int>([2, 3]);
+        var current = new Signal<SignalList<int>>(a);
+        App.Mount(new Host(() => Ul(Each(() => current.Value, i => i, i => Li(i.ToString())))), "#app");
+
+        current.Value = b;
+        Assert.Equal("2,3", Items(Dom.Html));
+
+        a.Add(9);   // no longer shown
+        b.Add(4);
+        Assert.Equal("2,3,4", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void More_changes_in_one_update_than_rows_fall_back_to_one_diff()
+    {
+        var (list, _, _) = MountInts(1, 2);
+
+        Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                list.Add(100 + i);
+                list.RemoveAt(0);
+            }
+        });
+
+        Assert.Equal("138,139", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_changed_row_is_rendered_again_even_when_its_change_was_not_replayable()
+    {
+        var a = new SignalRowItem(1, "a");
+        var list = new SignalList<SignalRowItem>([a, new SignalRowItem(2, "b")]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i => Li(i.Title)))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            a.Title = "A";
+            list.Changed(0);
+            for (var i = 0; i < 20; i++)
+            {
+                list.Add(new SignalRowItem(10 + i, "x"));   // past the log's cap
+            }
+
+            list.RemoveAll(r => r.Id >= 10);
+        });
+
+        Assert.Equal("A,b", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Removed_rows_animate_out_one_by_one()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i => Li(i.ToString())).AnimateExit())), "#app");
+        Dom.Log.Clear();
+
+        list.RemoveAt(1);
+
+        Assert.Contains(Dom.Log, l => l.Op == "RemoveAnimated");
+    }
+
+    [Fact]
+    public void Randomized_changes_match_a_plain_list_after_every_update()
+    {
+        // Every change kind, batched in runs of 1 to 30, against the same changes on a List<T>. Items are records
+        // with an id key and a title, so setting an index exercises both a new key and a new item for the same key.
+        var random = new Random(20261221);
+        var next = 0;
+        Item New() => new(next, "t" + next++);
+        var expected = Enumerable.Range(0, 8).Select(_ => New()).ToList();
+        var list = new SignalList<Item>(expected);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i => Li(i.Id + ":" + i.Title)))), "#app");
+
+        for (var round = 0; round < 400; round++)
+        {
+            var changes = random.Next(1, 31);
+            Scheduler.Batch(() =>
+            {
+                for (var c = 0; c < changes; c++)
+                {
+                    var n = expected.Count;
+                    switch (random.Next(n == 0 ? 2 : 10))
+                    {
+                        case 0:
+                            var add = New();
+                            expected.Add(add);
+                            list.Add(add);
+                            break;
+                        case 1:
+                            var at = random.Next(n + 1);
+                            var ins = New();
+                            expected.Insert(at, ins);
+                            list.Insert(at, ins);
+                            break;
+                        case 2:
+                        case 3:
+                            var rm = random.Next(n);
+                            expected.RemoveAt(rm);
+                            list.RemoveAt(rm);
+                            break;
+                        case 4:
+                            var from = random.Next(n);
+                            var to = random.Next(n);
+                            var moved = expected[from];
+                            expected.RemoveAt(from);
+                            expected.Insert(to, moved);
+                            list.Move(from, to);
+                            break;
+                        case 5:
+                            var set = random.Next(n);
+                            var fresh = New();
+                            expected[set] = fresh;
+                            list[set] = fresh;
+                            break;
+                        case 6:
+                            var retitle = random.Next(n);
+                            var same = expected[retitle] with { Title = "r" + round };
+                            expected[retitle] = same;
+                            list[retitle] = same;
+                            break;
+                        case 7:
+                            var mod = random.Next(2, 5);
+                            expected.RemoveAll(i => i.Id % mod == 0);
+                            list.RemoveAll(i => i.Id % mod == 0);
+                            break;
+                        case 8:
+                            if (random.Next(4) == 0)
+                            {
+                                expected.Sort((x, y) => y.Id.CompareTo(x.Id));
+                                list.Sort((x, y) => y.Id.CompareTo(x.Id));
+                            }
+
+                            break;
+                        default:
+                            if (random.Next(10) == 0)
+                            {
+                                expected.Clear();
+                                list.Clear();
+                            }
+
+                            break;
+                    }
+                }
+            });
+
+            Assert.Equal(string.Join(",", expected.Select(i => i.Id + ":" + i.Title)), Items(Dom.Html));
+        }
+    }
+
+    // --- Template rows ------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Template_rows_follow_each_change_and_changed_binds_the_row_again()
+    {
+        var view = new SignalRows();
+        var a = new SignalRowItem(1, "a");
+        view.Rows.Add(a);
+        view.Rows.Add(new SignalRowItem(2, "b"));
+        App.Mount(view, "#app");
+        Assert.Equal("a,b", Items(Dom.Html));
+
+        view.Rows.Insert(1, new SignalRowItem(3, "c"));
+        view.Rows.Move(0, 2);
+        Assert.Equal("c,b,a", Items(Dom.Html));
+
+        a.Title = "A";
+        view.Rows.Changed(2);
+        Assert.Equal("c,b,A", Items(Dom.Html));
+
+        view.Rows[0] = new SignalRowItem(3, "C");   // same key, new item: the row takes it in place
+        Assert.Equal("C,b,A", Items(Dom.Html));
+
+        view.Rows.RemoveAt(1);
+        Assert.Equal("C,A", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Template_rows_with_setup_content_are_rebuilt_when_given_a_new_item()
+    {
+        var view = new SignalSetupRows();
+        view.Rows.Add(new SignalRowItem(1, "a"));
+        view.Rows.Add(new SignalRowItem(2, "b"));
+        App.Mount(view, "#app");
+
+        view.Rows[0] = new SignalRowItem(1, "A");
+        view.Rows[1] = new SignalRowItem(2, "");
+
+        Assert.Contains("<b>A</b>", Dom.Html);
+        Assert.DoesNotContain("<b>b</b>", Dom.Html);
+    }
+
+    [Fact]
+    public void Template_rows_rebind_every_row_when_a_changed_row_was_not_replayable()
+    {
+        var view = new SignalRows();
+        var a = new SignalRowItem(1, "a");
+        view.Rows.Add(a);
+        App.Mount(view, "#app");
+
+        Scheduler.Batch(() =>
+        {
+            a.Title = "A";
+            view.Rows.Changed(0);
+            view.Rows.ReplaceAll([a]);
+        });
+
+        Assert.Equal("A", Items(Dom.Html));
+    }
+}
