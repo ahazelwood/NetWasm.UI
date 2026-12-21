@@ -119,7 +119,7 @@ public class CommandTests
     }
 
     [Fact]
-    public void Typing_filters_by_value_and_keywords_ascii_case_insensitively_and_hides_empty_groups_and_separators()
+    public void Typing_filters_by_value_and_keywords_case_insensitively_and_hides_empty_groups_and_separators()
     {
         var search = new Signal<string>("");
         using var r = TestRenderer.Render(NewCommand(search: search));
@@ -147,6 +147,19 @@ public class CommandTests
         Assert.Equal(6, Shown(r).Length);
         Assert.False(r.Find("[role=separator]").HasAttribute("hidden"));
         Assert.True(r.Find(".empty").HasAttribute("hidden"));
+    }
+
+    [Theory]
+    [InlineData("ÉCLAIR", "éclair", true)]
+    [InlineData("дом", "Мой ДОМ", true)]
+    [InlineData("ΩΜ", "ωμέγα", true)]
+    [InlineData("  ØRE ", "øre", true)]
+    [InlineData("\U00010400", "x\U00010428", true)]
+    [InlineData("e", "é", false)]   // no culture: an accent is a different letter, not a case
+    public void The_filter_ignores_case_in_any_script(string search, string value, bool expected)
+    {
+        Assert.Equal(expected, CommandFilter.Matches(search, value, null));
+        Assert.Equal(expected, CommandFilter.Matches(search, "-", [value]));
     }
 
     [Fact]

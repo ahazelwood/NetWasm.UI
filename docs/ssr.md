@@ -229,18 +229,18 @@ A `Resource` created with a key carries its value from the server to the client:
 quotes = Resource.Create("quotes", source.LoadAsync, QuoteStore.Serialize, QuoteStore.Deserialize);
 ```
 
-On the server, the loaded value is serialized into the page. In the browser, the first load with
-that key reads it back instead of calling the fetcher, so the hydrated page makes no request for
-it. Each value is used once; later refetches and client-side navigation load as usual. The key
-must be unique among the keyed resources of a page. Use any string format: JSON with a
-source-generated context, or something smaller.
+On the server, the loaded value is serialized into the page. In the browser, the first resource
+created with that key takes it when it is constructed and shows it without calling the fetcher, so
+the hydrated page makes no request for it. Each value is used once; later refetches and client-side
+navigation load as usual. The key must be unique among the keyed resources of a page. Use any string
+format: JSON with a source-generated context, or something smaller.
 
-Nothing checks that keys are unique. When two resources on a page use the same key, the page
-carries only the value loaded last, and in the browser the first of them to load takes it, which
-may be the other one's value; the rest load again. So a component that can appear more than once
-on a page, such as a list row or a page reached with different parameters, puts what tells its
-instances apart into the key (`$"user:{id}"`). One resource that loads again during the render
-writes over its own value, which is fine.
+Nothing checks that keys are unique. When two resources on a page use the same key, the page carries
+only the value loaded last, and in the browser the first of them to be created takes it and shows it
+without loading, which may be the other one's value; the rest load again. So a component that can
+appear more than once on a page, such as a list row or a page reached with different parameters,
+puts what tells its instances apart into the key (`$"user:{id}"`). One resource that loads again
+during the render writes over its own value, which is fine.
 
 Resources without a key load on the server too, and their values are rendered, but the client
 loads them again.
@@ -259,6 +259,12 @@ it during hydration.
   `MapNetWasmUI` logs it after the response, and `ServerRenderer.RenderAsync` writes it to stderr.
   Several such errors are reported together as an `AggregateException`. If the render failed too,
   its error is thrown.
+- An error that no `ErrorBoundary` or `App.OnError` handles and that nothing can rethrow (an async
+  `@bind:after` that fails after its handler returned, say) is logged by `MapNetWasmUI`, with the
+  cleanup errors, under the `NetWasm.UI.ServerRendering` category, with the path the request asked
+  for (before any change `configure` made to `ServerRenderOptions.Path`), without its query string, so
+  tokens in a query stay out of the logs. `ServerRenderer.RenderAsync` writes it to stderr with its
+  stack trace.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 
