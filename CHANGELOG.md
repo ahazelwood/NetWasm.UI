@@ -346,6 +346,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Keyed lists (`For`, `Each`) keep each row's entry in a slot array with a free list, mapped from its key by the
+  `Dictionary<object, int>` the diff already uses, instead of a `Dictionary<object, Entry>` and a `List<Entry>`
+  kept for them alone. A moved row moves an int, and an item rendered again reuses its slot. No behavior or API
+  change.
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every

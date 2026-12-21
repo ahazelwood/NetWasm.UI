@@ -1,0 +1,212 @@
+using NetWasm.UI.Reactive;
+using static NetWasm.UI.Html;
+
+namespace NetWasm.UI.Tests;
+
+/// <summary>
+/// KeyedList keeps each item's entry in a slot that is released when the item goes and reused by the next new item.
+/// These tests drive long seeded sequences of list changes (inserts, removals, moves, swaps, reversals, shuffles,
+/// replaced items, clears) through For and check after every step that the DOM shows the list, that every item
+/// rendered is cleaned up exactly once, and that a slot is never shared by two live items.
+/// </summary>
+public class KeyedSlotsTests : RendererTest
+{
+    private sealed record Item(int Id, int Version);
+
+    private sealed class Host(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    private static string Text(string html) =>
+        html.Replace("<ul>", "").Replace("</ul>", "").Replace("<!---->", "").Replace("<li>", "").Replace("</li>", ",").TrimEnd(',');
+
+    private static string Expected(List<Item> list) => string.Join(",", list.Select(x => $"{x.Id}:{x.Version}"));
+
+    // Live renders by item, and how many times each render was cleaned up.
+    private sealed class Tracking
+    {
+        public readonly Dictionary<Item, int> Live = new(ReferenceEqualityComparer.Instance);
+        public int Built;
+        public int Cleaned;
+    }
+
+    private static Node Row(Item x, Tracking t)
+    {
+        t.Built++;
+        // A key that stays with a different item is rendered again, so the same Item is never live twice.
+        Assert.True(t.Live.TryAdd(x, 1), $"{x} rendered while already live");
+        OnCleanup(() =>
+        {
+            t.Cleaned++;
+            Assert.True(t.Live.Remove(x), $"{x} cleaned up twice or never rendered");
+        });
+        return Li($"{x.Id}:{x.Version}");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Random_changes_keep_the_dom_in_list_order_and_clean_up_each_item_once(int seed)
+    {
+        var random = new Random(seed);
+        var t = new Tracking();
+        var list = new List<Item>();
+        var nextId = 1;
+        var items = new Signal<IReadOnlyList<Item>>(list.ToArray());
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, x => Row(x, t)))), "#app");
+
+        for (var step = 0; step < 1500; step++)
+        {
+            switch (random.Next(10))
+            {
+                case 0 or 1:
+                    for (var n = random.Next(1, 6); n > 0 && list.Count < 60; n--)
+                    {
+                        list.Insert(random.Next(list.Count + 1), new Item(nextId++, 0));
+                    }
+
+                    break;
+                case 2 or 3:
+                    for (var n = random.Next(1, 4); n > 0 && list.Count > 0; n--)
+                    {
+                        list.RemoveAt(random.Next(list.Count));
+                    }
+
+                    break;
+                case 4:
+                    if (list.Count > 1)
+                    {
+                        var from = random.Next(list.Count);
+                        var x = list[from];
+                        list.RemoveAt(from);
+                        list.Insert(random.Next(list.Count + 1), x);
+                    }
+
+                    break;
+                case 5:
+                    if (list.Count > 1)
+                    {
+                        var a = random.Next(list.Count);
+                        var b = random.Next(list.Count);
+                        (list[a], list[b]) = (list[b], list[a]);
+                    }
+
+                    break;
+                case 6:
+                    list.Reverse();
+                    break;
+                case 7:
+                    for (var i = list.Count - 1; i > 0; i--)
+                    {
+                        var j = random.Next(i + 1);
+                        (list[i], list[j]) = (list[j], list[i]);
+                    }
+
+                    break;
+                case 8:
+                    // Same key, new item: rendered again in place.
+                    for (var n = random.Next(1, 4); n > 0 && list.Count > 0; n--)
+                    {
+                        var i = random.Next(list.Count);
+                        list[i] = list[i] with { Version = list[i].Version + 1 };
+                    }
+
+                    break;
+                default:
+                    if (random.Next(4) == 0)
+                    {
+                        list.Clear();
+                    }
+                    else
+                    {
+                        // Replace the whole list with new keys, keeping a few old ones.
+                        var kept = list.Where(_ => random.Next(5) == 0).ToList();
+                        list.Clear();
+                        list.AddRange(kept);
+                        for (var n = random.Next(0, 20); n > 0; n--)
+                        {
+                            list.Insert(random.Next(list.Count + 1), new Item(nextId++, 0));
+                        }
+                    }
+
+                    break;
+            }
+
+            items.Value = list.ToArray();
+            Assert.Equal(Expected(list), Text(Dom.Html));
+            Assert.Equal(list.Count, t.Live.Count);
+        }
+
+        App.Unmount();
+        Assert.Empty(t.Live);
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void Slots_released_by_removed_items_are_reused_by_new_ones()
+    {
+        // Thousands of items come and go while at most a few are live: the list must not keep growing.
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<Item>>(Array.Empty<Item>());
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, x => Row(x, t)))), "#app");
+
+        var list = new List<Item>();
+        for (var id = 1; id <= 5000; id++)
+        {
+            list.Add(new Item(id, 0));
+            if (list.Count > 3)
+            {
+                list.RemoveAt(id % 3);
+            }
+
+            items.Value = list.ToArray();
+            Assert.Equal(Expected(list), Text(Dom.Html));
+        }
+
+        Assert.Equal(3, t.Live.Count);
+        Assert.Equal(t.Built - 3, t.Cleaned);
+    }
+
+    [Fact]
+    public void A_duplicate_key_leaves_the_list_as_it_was_and_later_changes_still_render()
+    {
+        var t = new Tracking();
+        var a = new Item(1, 0);
+        var b = new Item(2, 0);
+        var c = new Item(3, 0);
+        var items = new Signal<IReadOnlyList<Item>>(new[] { a, b, c });
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, x => Row(x, t)))), "#app");
+
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { c, new Item(9, 0), c });
+        Assert.Equal("1:0,2:0,3:0", Text(Dom.Html));
+
+        items.Value = new[] { c, new Item(4, 0), a };
+        Assert.Equal("3:0,4:0,1:0", Text(Dom.Html));
+        Assert.Equal(3, t.Live.Count);
+    }
+
+    [Fact]
+    public void Clearing_and_refilling_starts_from_empty_slots()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<Item>>(Enumerable.Range(1, 50).Select(i => new Item(i, 0)).ToArray());
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, x => Row(x, t)))), "#app");
+
+        for (var round = 0; round < 5; round++)
+        {
+            items.Value = Array.Empty<Item>();
+            Assert.Equal(string.Empty, Text(Dom.Html));
+            Assert.Empty(t.Live);
+
+            var next = Enumerable.Range(1, 10 + round * 20).Select(i => new Item(i, round)).ToArray();
+            items.Value = next;
+            Assert.Equal(Expected(next.ToList()), Text(Dom.Html));
+        }
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+}

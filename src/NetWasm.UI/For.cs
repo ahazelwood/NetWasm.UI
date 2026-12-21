@@ -138,14 +138,24 @@ internal sealed class KeyedList : IDisposable
 {
     private readonly Anchor anchor = new();
     private readonly Scope? owner;
-    private readonly Dictionary<object, Entry> entries = new();
+    // Each item's entry sits in a slot of `slots`; `entries` maps a key to its slot and `at` holds the slots in list
+    // order. Slots rather than Dictionary<object, Entry> and List<Entry>: the Wasm compiler gives every generic
+    // instantiation code of its own, and these two existed for this class alone, while Dictionary<object, int> is
+    // there anyway (oldIndex) and arrays need none. A slot stays put while its item lives, so moving an item only
+    // moves an int, and Replace renders into the same slot without touching the map.
+    private readonly Dictionary<object, int> entries = new();
+    private Entry[] slots = Array.Empty<Entry>();
+    private int slotCount;
+    // Released slots, reused before slots grows; at most one per slot, so it never outgrows slots.
+    private int[] free = Array.Empty<int>();
+    private int freeCount;
     // The keys in list order, and the buffer the next list's keys are written into. They change places after each
     // reconcile, so a list change allocates neither.
     private object[] order = Array.Empty<object>();
     private object[] spare = Array.Empty<object>();
     private int count;
-    // The items' nodes (and items, when the list keeps them), in the same order as their keys.
-    private readonly List<Entry> rendered = new();
+    // The items' slots, in the same order as their keys: at[i] is the slot of order[i].
+    private int[] at = Array.Empty<int>();
     // What the middle of a diff needs, kept from one reconcile to the next and emptied after each.
     private Dictionary<object, int>? oldIndex;
     private HashSet<object>? newKeys;
@@ -153,7 +163,7 @@ internal sealed class KeyedList : IDisposable
     private int[] sequence = Array.Empty<int>();
     private int[] predecessor = Array.Empty<int>();
     private bool[] stable = Array.Empty<bool>();
-    private Entry[] middle = Array.Empty<Entry>();
+    private int[] middle = Array.Empty<int>();
 
     public KeyedList(Element parent, Scope? owner)
     {
@@ -177,10 +187,10 @@ internal sealed class KeyedList : IDisposable
 
     internal object KeyAt(int index) => order[index];
 
-    internal Node NodeAt(int index) => rendered[index].Node;
+    internal Node NodeAt(int index) => slots[at[index]].Node;
 
     /// <summary>The item the content at <paramref name="index"/> was rendered for, when the list keeps items.</summary>
-    internal object? ItemAt(int index) => rendered[index].Item;
+    internal object? ItemAt(int index) => slots[at[index]].Item;
 
     /// <summary>The buffer for the next list's keys; pass it to <see cref="Reconcile"/>.</summary>
     internal object[] KeyBuffer(int size)
@@ -198,7 +208,7 @@ internal sealed class KeyedList : IDisposable
     // The row with this key, if any, binds again (see IRowKeys).
     internal void Invalidate(object key)
     {
-        if (entries.TryGetValue(key, out var entry) && entry.Node is RowNode node)
+        if (entries.TryGetValue(key, out var slot) && slots[slot].Node is RowNode node)
         {
             node.Row.MarkDirty();
         }
@@ -209,16 +219,72 @@ internal sealed class KeyedList : IDisposable
         IsDisposed = true;
         for (var i = count - 1; i >= 0; i--)
         {
-            if (entries.TryGetValue(order[i], out var entry))
-            {
-                entry.Owned.Dispose();
-            }
+            slots[at[i]].Owned.Dispose();
         }
 
-        entries.Clear();
+        ClearSlots();
         Array.Clear(order, 0, count);
         count = 0;
-        rendered.Clear();
+    }
+
+    // Puts an entry in a free slot (a released one first) and returns the slot.
+    private int Store(Entry entry)
+    {
+        int slot;
+        if (freeCount > 0)
+        {
+            slot = free[--freeCount];
+        }
+        else
+        {
+            if (slotCount == slots.Length)
+            {
+                var grown = new Entry[Math.Max(8, slots.Length * 2)];
+                Array.Copy(slots, 0, grown, 0, slotCount);
+                slots = grown;
+            }
+
+            slot = slotCount++;
+        }
+
+        slots[slot] = entry;
+        return slot;
+    }
+
+    // Empties a slot (so it holds no node or item) and keeps it for the next Store; returns what it held.
+    private Entry Release(int slot)
+    {
+        var entry = slots[slot];
+        slots[slot] = default;
+        if (freeCount == free.Length)
+        {
+            var grown = new int[Math.Max(8, free.Length * 2)];
+            Array.Copy(free, 0, grown, 0, freeCount);
+            free = grown;
+        }
+
+        free[freeCount++] = slot;
+        return entry;
+    }
+
+    // Forgets every key and empties every slot; the arrays keep their size for the next list, as the dictionary does.
+    private void ClearSlots()
+    {
+        entries.Clear();
+        Array.Clear(slots, 0, slotCount);
+        slotCount = 0;
+        freeCount = 0;
+    }
+
+    // Room for `size` positions in `at`, keeping the first `keep`.
+    private void EnsurePositions(int size, int keep)
+    {
+        if (at.Length < size)
+        {
+            var grown = new int[Math.Max(size, at.Length * 2)];
+            Array.Copy(at, 0, grown, 0, keep);
+            at = grown;
+        }
     }
 
     // Most keys of a new list are the very objects of the old one (see For), so try the reference first.
@@ -255,16 +321,15 @@ internal sealed class KeyedList : IDisposable
     /// </summary>
     internal void Replace(int index, Func<int, Node> render, Func<int, object?>? item)
     {
-        var k = order[index];
-        var old = entries[k];
+        // The key keeps its slot: only what the slot holds changes.
+        var slot = at[index];
+        var old = slots[slot];
         old.Node.Remove();
         old.Owned.Dispose();
-        entries.Remove(k);
 
         var entry = Build(index, render, item);
-        entries[k] = entry;
-        rendered[index] = entry;
-        Renderer.InsertBefore(index + 1 < count ? rendered[index + 1].Node.Id : anchor.Id, entry.Node.Id);
+        slots[slot] = entry;
+        Renderer.InsertBefore(index + 1 < count ? NodeAt(index + 1).Id : anchor.Id, entry.Node.Id);
     }
 
     // Renders an item inside a scope of its own, which the list disposes when the item goes.
@@ -320,23 +385,22 @@ internal sealed class KeyedList : IDisposable
         {
             if (oldCount > 1 && !AnimateExit)
             {
-                Renderer.RemoveRange(rendered[0].Node.Id, anchor.Id);
+                Renderer.RemoveRange(NodeAt(0).Id, anchor.Id);
             }
             else
             {
                 for (var i = 0; i < oldCount; i++)
                 {
-                    Show.Leave(rendered[i].Node, AnimateExit);
+                    Show.Leave(NodeAt(i), AnimateExit);
                 }
             }
 
             for (var i = 0; i < oldCount; i++)
             {
-                entries[order[i]].Owned.Dispose();
+                slots[at[i]].Owned.Dispose();
             }
 
-            entries.Clear();
-            rendered.Clear();
+            ClearSlots();
             Adopt(newOrder, 0);
             return;
         }
@@ -370,16 +434,17 @@ internal sealed class KeyedList : IDisposable
 
             if (between == oldEnd - 1)
             {
-                var first = rendered[start];
-                var last = rendered[oldEnd - 1];
-                Renderer.InsertBefore(length > 2 ? rendered[start + 1].Node.Id : first.Node.Id, last.Node.Id);
+                var first = at[start];
+                var last = at[oldEnd - 1];
+                var firstId = slots[first].Node.Id;
+                Renderer.InsertBefore(length > 2 ? NodeAt(start + 1).Id : firstId, slots[last].Node.Id);
                 if (length > 2)
                 {
-                    Renderer.InsertBefore(oldEnd < oldCount ? rendered[oldEnd].Node.Id : anchor.Id, first.Node.Id);
+                    Renderer.InsertBefore(oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id, firstId);
                 }
 
-                rendered[start] = last;
-                rendered[oldEnd - 1] = first;
+                at[start] = last;
+                at[oldEnd - 1] = first;
                 Adopt(newOrder, newCount);
                 return;
             }
@@ -439,8 +504,8 @@ internal sealed class KeyedList : IDisposable
                 var bulk = !survives && old > 1 && !AnimateExit;
                 if (bulk)
                 {
-                    var endId = oldEnd < oldCount ? rendered[oldEnd].Node.Id : anchor.Id;
-                    Renderer.RemoveRange(rendered[start].Node.Id, endId);
+                    var endId = oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id;
+                    Renderer.RemoveRange(NodeAt(start).Id, endId);
                 }
 
                 for (var i = start; i < oldEnd; i++)
@@ -448,7 +513,8 @@ internal sealed class KeyedList : IDisposable
                     var k = order[i];
                     if (!survives || !fresh!.Contains(k))
                     {
-                        entries.Remove(k, out var entry);
+                        entries.Remove(k);
+                        var entry = Release(at[i]);
                         if (!bulk)
                         {
                             Show.Leave(entry.Node, AnimateExit);
@@ -466,7 +532,7 @@ internal sealed class KeyedList : IDisposable
                 sequence = new int[size];
                 predecessor = new int[size];
                 stable = new bool[size];
-                middle = new Entry[size];
+                middle = new int[size];
             }
 
             var anySurvivor = false;
@@ -494,14 +560,14 @@ internal sealed class KeyedList : IDisposable
             {
                 if (sequence[i - start] < 0)
                 {
-                    var entry = Build(i, render, item);
-                    entries[newOrder[i]] = entry;
-                    middle[i - start] = entry;
+                    var slot = Store(Build(i, render, item));
+                    entries[newOrder[i]] = slot;
+                    middle[i - start] = slot;
                 }
             }
 
             // Walk the middle backwards so the reference node is always already in position.
-            var referenceId = oldEnd < oldCount ? rendered[oldEnd].Node.Id : anchor.Id;
+            var referenceId = oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id;
             for (var i = newEnd - 1; i >= start; i--)
             {
                 int nodeId;
@@ -509,7 +575,7 @@ internal sealed class KeyedList : IDisposable
                 if (sequence[i - start] >= 0)
                 {
                     middle[i - start] = entries[newOrder[i]];
-                    nodeId = middle[i - start].Node.Id;
+                    nodeId = slots[middle[i - start]].Node.Id;
                     if (!stable[i - start])
                     {
                         Renderer.InsertBefore(referenceId, nodeId);
@@ -517,25 +583,21 @@ internal sealed class KeyedList : IDisposable
                 }
                 else
                 {
-                    nodeId = middle[i - start].Node.Id;
+                    nodeId = slots[middle[i - start]].Node.Id;
                     Renderer.InsertBefore(referenceId, nodeId);
                 }
 
                 referenceId = nodeId;
             }
 
-            if (size == oldEnd - start)
+            // The suffix moves to follow the new middle (Array.Copy handles the overlap), then the middle goes in.
+            if (size != oldEnd - start)
             {
-                for (var i = 0; i < size; i++)
-                {
-                    rendered[start + i] = middle[i];
-                }
+                EnsurePositions(newCount, oldCount);
+                Array.Copy(at, oldEnd, at, start + size, oldCount - oldEnd);
             }
-            else
-            {
-                rendered.RemoveRange(start, oldEnd - start);
-                rendered.InsertRange(start, new ArraySegment<Entry>(middle, 0, size));
-            }
+
+            Array.Copy(middle, 0, at, start, size);
 
             Adopt(newOrder, newCount);
         }
@@ -543,7 +605,6 @@ internal sealed class KeyedList : IDisposable
         {
             index?.Clear();
             fresh?.Clear();
-            Array.Clear(middle, 0, Math.Min(size, middle.Length));
         }
     }
 
