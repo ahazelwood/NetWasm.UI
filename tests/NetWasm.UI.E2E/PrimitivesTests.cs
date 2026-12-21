@@ -706,6 +706,12 @@ public sealed class PrimitivesTests : PageTest
         await Expect(trigger).ToBeFocusedAsync();
     }
 
+    // Playwright's Press knows only US-layout keys ("Unknown key" for д), and Type sends a character outside that layout
+    // as text input with no keydown. So the keydown, with the key a Russian or Greek layout reports, is dispatched on the
+    // focused item, where the menu's delegated keydown listener sees it like a real key press.
+    private Task PressOnFocusedAsync(string key) => Page.EvaluateAsync(
+        "k => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))", key);
+
     [Fact]
     public async Task Menu_typeahead_ignores_case_in_other_scripts_in_the_browser()
     {
@@ -734,10 +740,10 @@ public sealed class PrimitivesTests : PageTest
             }
             """);
 
-        await Page.Keyboard.PressAsync("д");
+        await PressOnFocusedAsync("д");
         await Expect(Page.Locator("#menu-wrap")).ToBeFocusedAsync();
         await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
-        await Page.Keyboard.PressAsync("Ω");
+        await PressOnFocusedAsync("Ω");
         await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Escape");
         await Expect(trigger).ToBeFocusedAsync();
