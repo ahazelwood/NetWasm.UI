@@ -148,6 +148,59 @@ acts on in every state.
 and `NewState` (`"open"`/`"closed"` for `toggle` events of `popover` and `<details>`). Each handler runs inside a scheduler batch, so a handler
 that writes ten signals still produces one DOM update.
 
+### The live event
+
+A handler runs while the browser is still dispatching its event, so it can read more of the event,
+and cancel it, as it decides. Nothing extra is sent for listeners that don't ask:
+
+```csharp
+void OnDragOver(DomEvent e)
+{
+    if (e.DataTransferTypes.Contains("application/x-row")) e.PreventDefault();   // only our own rows
+}
+
+void OnPaste(DomEvent e)
+{
+    if (TryInsert(e.ClipboardText)) e.PreventDefault();   // the browser pastes when we don't
+}
+```
+
+- `PreventDefault()` cancels the default action and returns `true`, or returns `false` when it
+  can't: the event isn't cancelable (a `Passive` listener), an input method is composing text, or
+  the handler has already returned.
+- `DataTransferTypes` and `DataTransferText` (drag and drop; the text is empty until the drop),
+  `ClipboardTypes` and `ClipboardText` (paste, copy, cut), and `ReadDataTransferText(max)` and
+  `ReadClipboardText(max)`, which cut the text in the browser before it crosses.
+- `TargetScroll` (a `ScrollInfo` with `Top`, `Left`, `Width`, `Height`, `ClientWidth`,
+  `ClientHeight` and `Remaining`), `Offset` and `Page` coordinates, `WheelDelta`, and `Touches` and
+  `ChangedTouches` (`TouchPoint`s).
+- `Code`, the physical key (`KeyA` on any layout), next to `Key`, the character it types.
+- `IsTrusted`: `false` for an event page script dispatched.
+
+They are valid **during the handler only**, like `Files`. After an `await`, or on a copy kept in a
+field, `PreventDefault()` returns `false` and the members return empty values; a Debug build
+throws `InvalidOperationException` there, since that is a mistake in the handler. An event that
+arrives while a batch is being applied, and a host without a live event (the prerenderer, the
+server), get the same empty answers quietly. To test a handler, build the event with the values
+it should see: `new DomEvent("paste") { ClipboardText = "x" }`. `ListenerFlags` still decide
+fixed rules before the handler runs; use `PreventDefault()` for decisions they can't express.
+
+Things to keep in mind:
+
+- **Pasted and dropped data is untrusted.** It comes from other pages and apps. Render it as text
+  (`@expression`, `Text(...)`), never through `Template(html)` or a raw-HTML binding without a
+  sanitizer, and check a dropped or pasted URL as [Security](security.md) shows before using it as
+  `href` or `src` (a dropped `javascript:` link arrives as is). Use `IsTrusted` to ignore scripted
+  pastes and drops, and the capped reads for text that may be large.
+- **Keys.** Compare `Key` ignoring case for a shortcut named by its letter, and `Code` for one
+  placed by position. Cancel only the keys you handle, never Tab or Escape.
+- **Right to left.** In a `dir="rtl"` container `TargetScroll.Left` is 0 at the start and negative
+  toward the end.
+- **Accessibility.** Give drag and drop a keyboard path too (for example move up and down
+  buttons). Cancelling `touchstart` also cancels the click that follows the tap, so do the
+  click's work yourself there. Keyboard and assistive-technology activation arrive as a `click`
+  with an empty `PointerType` and often no coordinates, so don't depend on either in `click`.
+
 ## Two-way binding
 
 `Bind` returns the `value`/`checked` property plus the matching listener; place it with `Spread`:

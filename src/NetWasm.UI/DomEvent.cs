@@ -4,6 +4,62 @@ using System.Text;
 
 namespace NetWasm.UI;
 
+/// <summary>A scroll container's position and sizes (<see cref="DomEvent.TargetScroll"/>).</summary>
+public readonly struct ScrollInfo
+{
+    public ScrollInfo(double top, double left, double width, double height, double clientWidth, double clientHeight)
+    {
+        Top = top;
+        Left = left;
+        Width = width;
+        Height = height;
+        ClientWidth = clientWidth;
+        ClientHeight = clientHeight;
+    }
+
+    /// <summary><c>scrollTop</c>.</summary>
+    public double Top { get; }
+
+    /// <summary><c>scrollLeft</c>.</summary>
+    public double Left { get; }
+
+    /// <summary><c>scrollWidth</c>.</summary>
+    public double Width { get; }
+
+    /// <summary><c>scrollHeight</c>.</summary>
+    public double Height { get; }
+
+    /// <summary><c>clientWidth</c>.</summary>
+    public double ClientWidth { get; }
+
+    /// <summary><c>clientHeight</c>.</summary>
+    public double ClientHeight { get; }
+
+    /// <summary>Pixels left below the visible part: 0 at the bottom. "Load more" checks this against a threshold.</summary>
+    public double Remaining => Height - ClientHeight - Top;
+}
+
+/// <summary>One touch point (<see cref="DomEvent.Touches"/>).</summary>
+public readonly struct TouchPoint
+{
+    public TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY)
+    {
+        Identifier = identifier;
+        ClientX = clientX;
+        ClientY = clientY;
+        PageX = pageX;
+        PageY = pageY;
+    }
+
+    /// <summary><c>identifier</c>: stays the same for one finger from touchstart to touchend.</summary>
+    public int Identifier { get; }
+
+    public double ClientX { get; }
+    public double ClientY { get; }
+    public double PageX { get; }
+    public double PageY { get; }
+}
+
 /// <summary>Modifier keys held while an event fired.</summary>
 [Flags]
 public enum EventModifiers : byte
@@ -184,11 +240,14 @@ public readonly struct DomEvent
         // The event's files, read on their own (see EventFiles), so an app that reads files doesn't decode the rest.
         public EventFiles? Files;
 
+        // Live-member values an event built in code was given (see GivenData); null for a browser event.
+        public GivenData? Given;
+
         // This input data with another NewState or other files, for an event copied with `with`. It copies the payload
         // rather than reading it: Decode reaches this through NewState, so reading here would bring binding.mjs into
         // every app.
         public InputData Copy(string? newState, EventFiles? files) =>
-            new() { Payload = Payload, At = At, Composing = Composing, Values = Values, NewState = newState, Files = files };
+            new() { Payload = Payload, At = At, Composing = Composing, Values = Values, NewState = newState, Files = files, Given = Given };
 
         // u8 inputFlags, u32 count, str values[count]. Reads once; an event copied with its InputData reads the same.
         public InputData Read()
@@ -267,6 +326,286 @@ public readonly struct DomEvent
         return copy;
     }
 
+    // The number of the dispatch that delivered this event (see Renderer.Dispatch); 0 for an event built in
+    // code. The members below act on the live browser event only while that dispatch's handler runs.
+    internal int DispatchId { get; init; }
+
+    /// <summary>
+    /// Set by <c>DevReload.Install</c>, which only Debug app builds call: there a live-event member used too
+    /// late throws, so the mistake shows up while developing; Release builds keep the quiet empty answer, since a
+    /// throw in a shipped handler would break the page for something the user can't fix.
+    /// </summary>
+    internal static bool ThrowWhenStale;
+
+    // The host that can answer for the live event, or null. Null without a throw when there was never a live event
+    // (built in code, server render, tests); "too late" (a later dispatch, or none running) throws in Debug builds.
+    private Dom.IEventHost? LiveHost(string member)
+    {
+        if (DispatchId == 0)
+        {
+            return null;
+        }
+
+        if (DispatchId != Dom.Renderer.ActiveDispatch)
+        {
+            if (ThrowWhenStale)
+            {
+                throw new InvalidOperationException(
+                    $"DomEvent.{member} was used after its handler returned (after an await, or from a copy kept past the handler). " +
+                    "It reads the live browser event, which exists only while the handler runs synchronously.");
+            }
+
+            return null;
+        }
+
+        return Dom.Renderer.Host as Dom.IEventHost;
+    }
+
+    /// <summary>
+    /// Cancels the browser's default action for this event, from the handler itself. Works while the
+    /// handler runs synchronously; returns false for an event the browser can't cancel (passive listener) and under a
+    /// host without live events. Also false on a keyboard event while an input method composes text, so a shortcut
+    /// handler can't stop the IME from committing. Used too late (after an <c>await</c>, from a copy kept past the handler) it returns
+    /// false, and throws in Debug builds.
+    /// </summary>
+    public bool PreventDefault() => LiveHost(nameof(PreventDefault))?.PreventDefault() ?? false;
+
+    /// <summary><c>dataTransfer.types</c>, read when asked, during the handler only (see <see cref="PreventDefault"/>).</summary>
+    public IReadOnlyList<string> DataTransferTypes
+    {
+        get => StringsOf(nameof(DataTransferTypes), Dom.EventStrings.DataTransfer);
+        init => Input = Give(Input, GivenStrings, Dom.EventStrings.DataTransfer, ToArray(value));
+    }
+
+    /// <summary><c>dataTransfer.getData("text/plain")</c>; the browser gives "" before the drop itself.</summary>
+    public string DataTransferText
+    {
+        get => TextOf(nameof(DataTransferText), Dom.EventStrings.DataTransfer, -1);
+        init => Input = Give(Input, GivenTexts, Dom.EventStrings.DataTransfer, value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// At most <paramref name="maxLength"/> UTF-16 code units of <see cref="DataTransferText"/>, cut in the
+    /// browser before the text crosses, so a huge drop costs a handler that needs only the start nothing more.
+    /// </summary>
+    public string ReadDataTransferText(int maxLength) =>
+        TextOf(nameof(ReadDataTransferText), Dom.EventStrings.DataTransfer, CheckMax(maxLength));
+
+    /// <summary><c>clipboardData.types</c> (paste, copy, cut).</summary>
+    public IReadOnlyList<string> ClipboardTypes
+    {
+        get => StringsOf(nameof(ClipboardTypes), Dom.EventStrings.Clipboard);
+        init => Input = Give(Input, GivenStrings, Dom.EventStrings.Clipboard, ToArray(value));
+    }
+
+    /// <summary>The plain text of <c>clipboardData</c> (paste, copy, cut), read when asked, during the handler only.</summary>
+    public string ClipboardText
+    {
+        get => TextOf(nameof(ClipboardText), Dom.EventStrings.Clipboard, -1);
+        init => Input = Give(Input, GivenTexts, Dom.EventStrings.Clipboard, value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// At most <paramref name="maxLength"/> UTF-16 code units of <see cref="ClipboardText"/>, cut in the
+    /// browser before the text crosses, so a huge paste costs a handler that needs only the start nothing more.
+    /// </summary>
+    public string ReadClipboardText(int maxLength) =>
+        TextOf(nameof(ReadClipboardText), Dom.EventStrings.Clipboard, CheckMax(maxLength));
+
+    /// <summary>
+    /// <c>event.code</c> of a keyboard event: the physical key (<c>KeyA</c>, <c>Digit1</c>), the same on
+    /// every layout. Use it for shortcuts placed by position; use <see cref="Key"/> for the character typed.
+    /// </summary>
+    public string Code
+    {
+        get => TextOf(nameof(Code), Dom.EventStrings.Code, -1);
+        init => Input = Give(Input, GivenTexts, Dom.EventStrings.Code, value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// <c>event.isTrusted</c>: true for an event the user caused, false for one page script dispatched
+    /// (a scripted paste or drop can carry any data). False when there's no live event.
+    /// </summary>
+    public bool IsTrusted
+    {
+        get
+        {
+            var n = Numbers(nameof(IsTrusted), Dom.EventNumbers.Trusted);
+            return n.Length > 0 && n[0] != 0;
+        }
+
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Trusted, value ? new[] { 1.0 } : new[] { 0.0 });
+    }
+
+    /// <summary>The target's scroll position and sizes, all six in one call (reading them forces a layout).</summary>
+    public ScrollInfo TargetScroll
+    {
+        get
+        {
+            var n = Numbers(nameof(TargetScroll), Dom.EventNumbers.TargetScroll);
+            return n.Length < 6 ? default : new ScrollInfo(n[0], n[1], n[2], n[3], n[4], n[5]);
+        }
+
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.TargetScroll,
+            new[] { value.Top, value.Left, value.Width, value.Height, value.ClientWidth, value.ClientHeight });
+    }
+
+    /// <summary><c>offsetX</c>/<c>offsetY</c> of a mouse or pointer event, fractional under zoom.</summary>
+    public (double X, double Y) Offset
+    {
+        get => Pair(nameof(Offset), Dom.EventNumbers.Offset);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Offset, new[] { value.X, value.Y });
+    }
+
+    /// <summary><c>pageX</c>/<c>pageY</c> of a mouse or pointer event.</summary>
+    public (double X, double Y) Page
+    {
+        get => Pair(nameof(Page), Dom.EventNumbers.Page);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Page, new[] { value.X, value.Y });
+    }
+
+    /// <summary><c>deltaX</c>, <c>deltaY</c> and <c>deltaMode</c> (0 pixels, 1 lines, 2 pages) of a wheel event.</summary>
+    public (double X, double Y, int Mode) WheelDelta
+    {
+        get
+        {
+            var n = Numbers(nameof(WheelDelta), Dom.EventNumbers.Wheel);
+            return n.Length < 3 ? default : (n[0], n[1], (int)n[2]);
+        }
+
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Wheel, new[] { value.X, value.Y, value.Mode });
+    }
+
+    /// <summary><c>touches</c> of a touch event: every point on the surface.</summary>
+    public IReadOnlyList<TouchPoint> Touches
+    {
+        get => TouchList(nameof(Touches), Dom.EventNumbers.Touches);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Touches, Flatten(value));
+    }
+
+    /// <summary><c>changedTouches</c> of a touch event: the points this event is about.</summary>
+    public IReadOnlyList<TouchPoint> ChangedTouches
+    {
+        get => TouchList(nameof(ChangedTouches), Dom.EventNumbers.ChangedTouches);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.ChangedTouches, Flatten(value));
+    }
+
+    // Kinds of given data, for Give.
+    private const int GivenStrings = 0;
+    private const int GivenTexts = 1;
+    private const int GivenNumbers = 2;
+
+    // Values an event built in code was given with init (the live members answer with them when there's no live event).
+    // Kept in the input data, like Files, so the struct doesn't grow; arrays indexed by the host's kinds, so there's
+    // one lookup per read and no dictionary.
+    private sealed class GivenData
+    {
+        public string[]?[] Strings = new string[]?[2];
+        public string?[] Texts = new string?[3];
+        public double[]?[] Numbers = new double[]?[7];
+
+        // A copy to change, so an event copied with `with` never changes the original's values.
+        public GivenData Clone() => new()
+        {
+            Strings = (string[]?[])Strings.Clone(),
+            Texts = (string?[])Texts.Clone(),
+            Numbers = (double[]?[])Numbers.Clone(),
+        };
+    }
+
+    // The input data with one given value set: a new InputData and a new GivenData, as an init must not change data
+    // that an event this one was copied from still shares.
+    private static InputData Give(InputData? input, int what, int kind, object value)
+    {
+        var copy = input is { } data ? data.Copy(data.NewState, data.Files) : new InputData();
+        var given = input?.Given?.Clone() ?? new GivenData();
+        switch (what)
+        {
+            case GivenStrings: given.Strings[kind] = (string[])value; break;
+            case GivenTexts: given.Texts[kind] = (string)value; break;
+            default: given.Numbers[kind] = (double[])value; break;
+        }
+
+        copy.Given = given;
+        return copy;
+    }
+
+    private static string[] ToArray(IReadOnlyList<string>? list)
+    {
+        var array = new string[list?.Count ?? 0];
+        for (var i = 0; i < array.Length; i++)
+        {
+            array[i] = list![i];
+        }
+
+        return array;
+    }
+
+    private static double[] Flatten(IReadOnlyList<TouchPoint>? points)
+    {
+        // The layout the host returns: identifier, clientX, clientY, pageX, pageY per point.
+        var n = new double[(points?.Count ?? 0) * Dom.EventNumbers.TouchStride];
+        for (var i = 0; i < (points?.Count ?? 0); i++)
+        {
+            var p = points![i];
+            var j = i * Dom.EventNumbers.TouchStride;
+            n[j] = p.Identifier;
+            n[j + 1] = p.ClientX;
+            n[j + 2] = p.ClientY;
+            n[j + 3] = p.PageX;
+            n[j + 4] = p.PageY;
+        }
+
+        return n;
+    }
+
+    private static int CheckMax(int maxLength) =>
+        maxLength >= 0 ? maxLength : throw new ArgumentOutOfRangeException(nameof(maxLength), "Must be 0 or more.");
+
+    // The live host's answer while the handler runs; otherwise what an event built in code was given; otherwise empty.
+    private string[] StringsOf(string member, int kind) =>
+        LiveHost(member) is { } host ? host.Strings(kind) : Input?.Given?.Strings[kind] ?? Array.Empty<string>();
+
+    private string TextOf(string member, int kind, int maxLength)
+    {
+        if (LiveHost(member) is { } host)
+        {
+            return host.Text(kind, maxLength);
+        }
+
+        var given = Input?.Given?.Texts[kind] ?? string.Empty;
+        return maxLength >= 0 && given.Length > maxLength ? given.Substring(0, maxLength) : given;
+    }
+
+    private double[] Numbers(string member, int kind) =>
+        LiveHost(member) is { } host ? host.Numbers(kind) : Input?.Given?.Numbers[kind] ?? Array.Empty<double>();
+
+    private (double X, double Y) Pair(string member, int kind)
+    {
+        var n = Numbers(member, kind);
+        return n.Length < 2 ? default : (n[0], n[1]);
+    }
+
+    private IReadOnlyList<TouchPoint> TouchList(string member, int kind)
+    {
+        // One host call returns every point at a fixed stride; one pass turns them into structs.
+        var n = Numbers(member, kind);
+        var count = n.Length / Dom.EventNumbers.TouchStride;
+        if (count == 0)
+        {
+            return Array.Empty<TouchPoint>();
+        }
+
+        var points = new TouchPoint[count];
+        for (var i = 0; i < count; i++)
+        {
+            var j = i * Dom.EventNumbers.TouchStride;
+            points[i] = new TouchPoint((int)n[j], n[j + 1], n[j + 2], n[j + 3], n[j + 4]);
+        }
+
+        return points;
+    }
+
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
 
@@ -281,11 +620,13 @@ public readonly struct DomEvent
     /// <summary>Decodes a payload produced by the host. An empty payload yields an event with default fields.</summary>
     public static DomEvent Decode(string type, byte[] payload) => Decode(type, payload, 0);
 
-    internal static DomEvent Decode(string type, byte[] payload, int start)
+    // dispatchId is set here rather than with a `with` copy afterwards: DomEvent is a large struct, and every dispatch
+    // decodes one, so an extra copy would cost every app, including those that never use the live members.
+    internal static DomEvent Decode(string type, byte[] payload, int start, int dispatchId = 0)
     {
         if (payload.Length == start)
         {
-            return new DomEvent(type);
+            return new DomEvent(type) { DispatchId = dispatchId };
         }
 
         var pos = start;
@@ -342,6 +683,7 @@ public readonly struct DomEvent
             PointerType = pointerType,
             Inside = (flags & InsideFlag) != 0,
             RelatedInside = (flags & RelatedInsideFlag) != 0,
+            DispatchId = dispatchId,
         };
     }
 

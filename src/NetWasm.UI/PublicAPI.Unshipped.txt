@@ -44,3 +44,48 @@ static NetWasm.UI.Html.PreloadLazyOn(string! piece) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
 static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
+NetWasm.UI.DomEvent.PreventDefault() -> bool
+NetWasm.UI.DomEvent.DataTransferTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.DomEvent.ClipboardText.get -> string!
+NetWasm.UI.DomEvent.ChangedTouches.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.TouchPoint>!
+NetWasm.UI.DomEvent.ClipboardTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.DomEvent.DataTransferText.get -> string!
+NetWasm.UI.DomEvent.Offset.get -> (double X, double Y)
+NetWasm.UI.DomEvent.Page.get -> (double X, double Y)
+NetWasm.UI.DomEvent.TargetScroll.get -> NetWasm.UI.ScrollInfo
+NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.TouchPoint>!
+NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
+NetWasm.UI.ScrollInfo
+NetWasm.UI.ScrollInfo.ClientHeight.get -> double
+NetWasm.UI.ScrollInfo.ClientWidth.get -> double
+NetWasm.UI.ScrollInfo.Height.get -> double
+NetWasm.UI.ScrollInfo.Left.get -> double
+NetWasm.UI.ScrollInfo.Remaining.get -> double
+NetWasm.UI.ScrollInfo.ScrollInfo() -> void
+NetWasm.UI.ScrollInfo.ScrollInfo(double top, double left, double width, double height, double clientWidth, double clientHeight) -> void
+NetWasm.UI.ScrollInfo.Top.get -> double
+NetWasm.UI.ScrollInfo.Width.get -> double
+NetWasm.UI.TouchPoint
+NetWasm.UI.TouchPoint.ClientX.get -> double
+NetWasm.UI.TouchPoint.ClientY.get -> double
+NetWasm.UI.TouchPoint.Identifier.get -> int
+NetWasm.UI.TouchPoint.PageX.get -> double
+NetWasm.UI.TouchPoint.PageY.get -> double
+NetWasm.UI.TouchPoint.TouchPoint() -> void
+NetWasm.UI.TouchPoint.TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY) -> void
+NetWasm.UI.DomEvent.Code.get -> string!
+NetWasm.UI.DomEvent.ChangedTouches.init -> void
+NetWasm.UI.DomEvent.ClipboardText.init -> void
+NetWasm.UI.DomEvent.ClipboardTypes.init -> void
+NetWasm.UI.DomEvent.Code.init -> void
+NetWasm.UI.DomEvent.DataTransferText.init -> void
+NetWasm.UI.DomEvent.DataTransferTypes.init -> void
+NetWasm.UI.DomEvent.IsTrusted.get -> bool
+NetWasm.UI.DomEvent.IsTrusted.init -> void
+NetWasm.UI.DomEvent.Offset.init -> void
+NetWasm.UI.DomEvent.Page.init -> void
+NetWasm.UI.DomEvent.ReadClipboardText(int maxLength) -> string!
+NetWasm.UI.DomEvent.ReadDataTransferText(int maxLength) -> string!
+NetWasm.UI.DomEvent.TargetScroll.init -> void
+NetWasm.UI.DomEvent.Touches.init -> void
+NetWasm.UI.DomEvent.WheelDelta.init -> void

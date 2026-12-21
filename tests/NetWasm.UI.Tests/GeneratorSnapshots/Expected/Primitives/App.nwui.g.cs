@@ -3047,6 +3047,10 @@ new ModelBindingDemo {
 #line (516,6)-(516,18) 5 "/_/samples/Primitives/App.nwui"
 new TypedBindDemo {
 #line hidden
+}, 
+#line (517,6)-(517,18) 5 "/_/samples/Primitives/App.nwui"
+new LiveEventDemo {
+#line hidden
 }).Root;
     }
 
@@ -3054,7 +3058,7 @@ new TypedBindDemo {
     private static ItemSelect<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1, global::System.Func<__nwTItem, string> __nwA2, global::System.Func<__nwTItem, string> __nwA3, string? __nwR0, string __nwR1, global::NetWasm.UI.Slot<__nwTItem>? __nwR2) where __nwTItem : notnull
         => new ItemSelect<__nwTItem> { Items = __nwA0, Selected = __nwA1, KeyOf = __nwA2, TextOf = __nwA3, Label = __nwR0, Placeholder = __nwR1, Option = __nwR2 };
 
-#line 519 "/_/samples/Primitives/App.nwui"
+#line 520 "/_/samples/Primitives/App.nwui"
        
     public Signal<bool> DialogOpen { get; } = new(false);
     public Signal<string> DialogLog { get; } = new("");

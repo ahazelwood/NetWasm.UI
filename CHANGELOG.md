@@ -8,6 +8,19 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- The live event (#227): a handler can act on the event it handles while the browser is still
+  dispatching it. `DomEvent.PreventDefault()` cancels the default action from the handler, for
+  decisions a `ListenerFlags` rule can't express (accept a drop only of your own type, take a
+  paste only when you used it). New members read the event when asked: `DataTransferTypes`,
+  `DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(max)`,
+  `ReadClipboardText(max)`, `TargetScroll` (`ScrollInfo`), `Offset`, `Page`, `WheelDelta`,
+  `Touches`, `ChangedTouches` (`TouchPoint`), `Code` and `IsTrusted`. They are valid during the
+  handler only: afterwards (an `await`, a kept copy) they return `false` or empty values, and a
+  Debug build throws. Each can be set with `init` on an event built in code, for tests. Nothing
+  changes on the wire: the payload, the ops and generated code are the same, and a listener that
+  never calls a member sends what it sent before. Each dispatch is numbered so that a kept copy
+  can't act on a later event, which makes `DomEvent` 4 bytes larger.
+
 - Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
   default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the
   page while Tab, typing and shortcuts keep working:

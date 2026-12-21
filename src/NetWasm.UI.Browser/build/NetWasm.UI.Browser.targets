@@ -8,6 +8,7 @@
     <NetWasmUIDomModulePath>$(MSBuildThisFileDirectory)dom.mjs</NetWasmUIDomModulePath>
     <NetWasmUIBindingModulePath>$(MSBuildThisFileDirectory)binding.mjs</NetWasmUIBindingModulePath>
     <NetWasmUIFilesModulePath>$(MSBuildThisFileDirectory)files.mjs</NetWasmUIFilesModulePath>
+    <NetWasmUIEventsModulePath>$(MSBuildThisFileDirectory)events.mjs</NetWasmUIEventsModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <NetWasmJavaScriptModule Include="$(MSBuildThisFileDirectory)dom.mjs" Module="nwui.dom" />
@@ -15,6 +16,9 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIBindingModulePath)" Module="nwui.binding" />
     <!-- File support, which dom.mjs uses when it is loaded. The build bundles it only into apps that read files. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIFilesModulePath)" Module="nwui.files" />
+    <!-- Live event support (DomEvent.PreventDefault() and the members that read the event being handled). The build
+         bundles it only into apps that call one of them. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIEventsModulePath)" Module="nwui.events" />
   </ItemGroup>
 
   <!-- Publish-time <link rel=preload/modulepreload> injection into index.html (NetWasmUIPreload=false to disable). -->

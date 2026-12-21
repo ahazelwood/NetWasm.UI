@@ -1084,6 +1084,9 @@ export function createDomHost(options = {}) {
     },
     devPut(state) { devCaptured = state; },
 
+    // The event whose handler is running, for events.mjs (see the "nwui.dom" hook below).
+    liveEvent: () => dispatching,
+
     // Synchronous reads (NetWasm.UI.Dom.IDomQueries) and element handles (BrowserDom.GetHandle).
     // double[] results must be Float64Arrays: NetWasm rejects plain arrays.
     nodeById: id => node(id) ?? null,
@@ -1158,6 +1161,9 @@ export function createDomHost(options = {}) {
 let defaultHost = null;
 // The publish-time prerenderer (build/prerender.mjs) runs the app in Node and supplies its own host here.
 const host = () => defaultHost ??= (globalThis.__nwuiPrerenderHost ?? createDomHost());
+// The hook events.mjs (the "nwui.events" module, bundled only into apps that read or cancel the live event) uses to
+// reach the event being dispatched. A host without live events (the prerenderer's) has no liveEvent: null.
+globalThis[Symbol.for("nwui.dom")] = { liveEvent: () => host().liveEvent?.() ?? null };
 
 export function applyBatch(bytes) { host().applyBatch(bytes); }
 export function subscribe(fn) { return host().subscribe(fn); }

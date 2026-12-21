@@ -514,6 +514,7 @@
 
     <ModelBindingDemo />
     <TypedBindDemo />
+    <LiveEventDemo />
 </main>
 
 @code {
