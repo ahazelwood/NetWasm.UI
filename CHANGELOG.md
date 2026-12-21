@@ -107,6 +107,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   side is `scroll.mjs`, a browser module bundled only into apps that read `Scroll`.
   Counter (Oz, Brotli): `Counter.wasm` +84 B (+99 B raw), `netwasm.page.mjs` +89 B (+177 B raw).
 
+- `Element.ScrollTo(left, top)` and `Element.ScrollBy(x, y)`, and `Html.ScrollWindowTo` and
+  `Html.ScrollWindowBy` for the page, take numbers and scroll at once whatever the CSS
+  `scroll-behavior` says; `ScrollBy` is relative, so it keeps a scroll the user made in the
+  meantime. On the server they do nothing. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
+  `ScrollLeft` record the position, and `TestRenderer.Scroll` and `TestRenderer.ScrollWindow`
+  scroll as a user would and fire `scroll` with `DomEvent.Scroll` filled in.
+  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +86 B (+276 B raw).
+
 ### Changed
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
