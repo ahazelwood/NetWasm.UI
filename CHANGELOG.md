@@ -99,6 +99,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
+  as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
+  and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
+  still no culture: an accent is a different letter, so `e` doesn't find `é`. The casing data is the
+  same the router already uses for paths.
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
   `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
@@ -107,6 +112,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
+  its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
+  path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
+  logger, standard error on .NET now gets the whole exception after the same first line. The browser and WASI build
+  is unchanged, and a request allocates nothing for this.
+- Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
+  the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
+  the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
+  early. The lookup stays linear however many scripts and comments the page holds.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do

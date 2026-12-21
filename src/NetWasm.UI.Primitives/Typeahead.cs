@@ -14,8 +14,9 @@ namespace NetWasm.UI.Primitives;
 /// that start with it.
 /// </para>
 /// <para>
-/// Matching ignores ASCII case and leading ASCII white space; other characters must match exactly. It uses no
-/// culture or Unicode tables, which keeps the Wasm small.
+/// Matching ignores case as <see cref="StringComparison.OrdinalIgnoreCase"/> does, so <c>é</c> finds <c>Élan</c> and
+/// <c>д</c> finds <c>Дом</c>, and ignores leading ASCII white space. It uses no culture: the same key matches the
+/// same items in every language.
 /// </para>
 /// <para>
 /// Skip keys pressed with Ctrl, Alt or Meta before calling <see cref="Next(string, int, int, Func{int, string}, Func{int, bool}, double)"/>:
@@ -113,9 +114,15 @@ public sealed class Typeahead
             return false;
         }
 
-        for (var i = 0; i < text.Length; i++)
+        // Typed keys are one character or one surrogate pair, so a repeat is the key again and again, whole.
+        if (text.Length % key.Length != 0)
         {
-            if (Fold(text[i]) != Fold(key[i % key.Length]))
+            return false;
+        }
+
+        for (var i = 0; i < text.Length; i += key.Length)
+        {
+            if (string.Compare(text, i, key, 0, key.Length, StringComparison.OrdinalIgnoreCase) != 0)
             {
                 return false;
             }
@@ -142,18 +149,10 @@ public sealed class Typeahead
             return false;
         }
 
-        for (var i = 0; i < prefix.Length; i++)
-        {
-            if (Fold(text[start + i]) != Fold(prefix[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        // OrdinalIgnoreCase rather than an ASCII fold: labels in other scripts must match what is typed in either case,
+        // and its casing data is already in any app that routes (the router compares paths the same way).
+        return string.Compare(text, start, prefix, 0, prefix.Length, StringComparison.OrdinalIgnoreCase) == 0;
     }
 
     private static bool IsAsciiSpace(char c) => c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
-
-    private static char Fold(char c) => c >= 'A' && c <= 'Z' ? (char)(c + ('a' - 'A')) : c;
 }
