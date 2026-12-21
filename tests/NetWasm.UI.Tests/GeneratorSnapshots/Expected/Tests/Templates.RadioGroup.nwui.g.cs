@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class RadioGroup : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<fieldset><input $ type=\"radio\" name=\"size\"><input $ type=\"radio\" name=\"size\"><input $ type=\"radio\" name=\"size\"><!--@--><p class=\"picked\"><!--$--> / <!--$--></p></fieldset>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<input type=\"RADIO\" name=\"color\">");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<fieldset><input $ type=\"radio\" name=\"size\"><input $ type=\"radio\" name=\"size\"><input $ type=\"radio\" name=\"size\"><!--@--><p class=\"picked\"><!--$--> / <!--$--></p></fieldset>", "fieldset,input,input,input,@,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<input type=\"RADIO\" name=\"color\">", "input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

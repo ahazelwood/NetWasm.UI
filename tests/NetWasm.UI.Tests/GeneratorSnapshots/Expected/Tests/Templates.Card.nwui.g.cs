@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Card : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"card\"><h2><!--$--></h2><!--@--><div $ class=\"body\"></div></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<header></header>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"card\"><h2><!--$--></h2><!--@--><div $ class=\"body\"></div></div>", "div,$,@,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<header></header>", "header");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

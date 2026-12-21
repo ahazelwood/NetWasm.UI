@@ -55,6 +55,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
+  brought the base library's widening array copy into the Wasm module. No behavior or API change.
+- The template generator writes each template's holes next to its HTML, so an app whose templates are all
+  `.nwui` files no longer carries or runs the scanner that looked for them. Rebuild to get it; templates
+  written in C# (`new Template(html)`) work as before.
 - **Breaking (preview): Server Functions.**
   - Rebuild projects that declare contracts: the generated code calls a new `ServerOperation<T>`
     constructor, with `init` properties instead of a row of flags. Hand-written code that created

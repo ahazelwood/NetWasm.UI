@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class FileNameBinds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"signal\" type=\"file\"><input $ id=\"field\" type=\"file\"><input $ id=\"plain\" type=\"file\"><input $ id=\"after\" type=\"file\"></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"signal\" type=\"file\"><input $ id=\"field\" type=\"file\"><input $ id=\"plain\" type=\"file\"><input $ id=\"after\" type=\"file\"></section>", "section,input,input,input,input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

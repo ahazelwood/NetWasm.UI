@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Spark : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<svg class=\"spark\" x=\"0\" y=\"0\" width=\"20\" height=\"10\"><circle class=\"spark-dot\" cx=\"5\" cy=\"5\" r=\"2\"></circle></svg>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<svg class=\"spark\" x=\"0\" y=\"0\" width=\"20\" height=\"10\"><circle class=\"spark-dot\" cx=\"5\" cy=\"5\" r=\"2\"></circle></svg>", "svg");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
