@@ -65,6 +65,19 @@ public class PageMountTests
         Assert.Throws<ArgumentException>(() => ServerRenderer.FindMount(page, "app"));
     }
 
+    [Theory]
+    [InlineData("<body><div id=\"app\"><p>a</p><!-- not closed </div></body>")]
+    [InlineData("<body><textarea id=\"app\">not closed")]
+    [InlineData("<body><div id=\"app\"><p>a</p><script src=x")]
+    public void A_mount_whose_end_tag_is_in_an_unclosed_comment_or_raw_text_has_no_end_tag(string page)
+    {
+        // An unclosed comment, an unclosed raw text mount and a script start tag cut off at the end of the page each
+        // take the rest of the page, so nothing after them can close the mount.
+        var error = Assert.Throws<ArgumentException>(() => ServerRenderer.FindMount(page, "app"));
+
+        Assert.Contains("has no end tag", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Many_scripts_and_comments_before_and_inside_the_mount_are_each_skipped_whole()
     {
