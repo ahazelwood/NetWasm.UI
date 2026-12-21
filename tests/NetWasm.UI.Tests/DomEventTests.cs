@@ -67,6 +67,38 @@ public class DomEventTests : RendererTest
     }
 
     [Fact]
+    public void Scroll_set_after_other_input_data_keeps_it()
+    {
+        var at = new ScrollPosition(10, 0, 500, 100, 200, 100);
+        var e = new DomEvent("input") { Values = ["x"], NewState = "open", Scroll = at };
+
+        Assert.Equal(at, e.Scroll);
+        Assert.Equal(new[] { "x" }, e.Values);
+        Assert.Equal("open", e.NewState);
+    }
+
+    [Fact]
+    public void Scroll_positions_are_equal_only_when_every_field_is()
+    {
+        var at = new ScrollPosition(1, 2, 3, 4, 5, 6);
+
+        Assert.True(at == new ScrollPosition(1, 2, 3, 4, 5, 6));
+        Assert.False(at != new ScrollPosition(1, 2, 3, 4, 5, 6));
+        Assert.Equal(at.GetHashCode(), new ScrollPosition(1, 2, 3, 4, 5, 6).GetHashCode());
+        Assert.True(at.Equals((object)new ScrollPosition(1, 2, 3, 4, 5, 6)));
+        Assert.False(at.Equals((object)"not a position"));
+        Assert.False(at.Equals(null));
+
+        // Each field on its own makes them differ.
+        Assert.True(at != new ScrollPosition(9, 2, 3, 4, 5, 6));
+        Assert.True(at != new ScrollPosition(1, 9, 3, 4, 5, 6));
+        Assert.True(at != new ScrollPosition(1, 2, 9, 4, 5, 6));
+        Assert.True(at != new ScrollPosition(1, 2, 3, 9, 5, 6));
+        Assert.True(at != new ScrollPosition(1, 2, 3, 4, 9, 6));
+        Assert.True(at != new ScrollPosition(1, 2, 3, 4, 5, 9));
+    }
+
+    [Fact]
     public void Scroll_position_wire_layout_matches_dom_mjs()
     {
         // As dom.mjs writes a scroll listener's payload: no key or value, the extended fields (all empty), an empty
