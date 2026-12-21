@@ -11,7 +11,7 @@ namespace NetWasm.UI.Tests;
 /// TemplateParser.MaxDepth for everything, plain HTML/SVG elements included. The parser and emitter also check
 /// the remaining stack as a backstop for hosts with small stacks.
 /// </summary>
-public class TemplateNestingTests
+public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const int MaxCode = TemplateParser.MaxCodeDepth;
     private const int MaxTotal = TemplateParser.MaxDepth;
@@ -215,14 +215,20 @@ public class TemplateNestingTests
     /// shallow template is measured first, then the deep one, and both are checked at the budget; if the frames moved
     /// under them, it is measured again. A second round sees optimized code; three rounds bound it.
     /// </remarks>
-    internal static int DepthBudget(System.Func<bool> deepTrips, System.Func<bool> shallowFits)
+    private int DepthBudget(System.Func<bool> deepTrips, System.Func<bool> shallowFits)
     {
         for (var round = 1; ; round++)
         {
             var shallow = ChunksNeeded(shallowFits);
             var deep = ChunksNeeded(() => !deepTrips());
             var budget = (int)System.Math.Sqrt((double)shallow * deep);
-            if ((Holds(budget, deepTrips) && Holds(budget, shallowFits)) || round == 3)
+            var holds = Holds(budget, deepTrips) && Holds(budget, shallowFits);
+
+            // In the test's output, so a failure shows the numbers it was measured with.
+            output.WriteLine(
+                $"Stack budget, round {round}: the shallow template needs {shallow * StackChunk} bytes, the deep one fits " +
+                $"from {deep * StackChunk}; budget {budget * StackChunk}, {(holds ? "holds" : "did not hold")}.");
+            if (holds || round == 3)
             {
                 return budget;
             }
