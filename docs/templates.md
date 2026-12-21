@@ -146,6 +146,12 @@ new keys get new rows.
   the items are their own keys, so a row whose key stays already has an equal item and is kept.
   A `@foreach` whose body is not compiled to rows, and `Each` in C#, follow the same rule: the
   row is built again.
+- **A row that moves keeps its DOM, and the focus inside it.** Reordering the list moves the
+  row's nodes rather than rebuilding them, so a focused tab, button or input in the row stays
+  focused, with its caret, its selection and an IME composition in progress, and no blur or
+  focus event fires. Where the browser has `Element.moveBefore` the row itself moves, which also
+  keeps running CSS animations and iframes; elsewhere the row that holds focus stays put and the
+  rows between it and its new place move around it.
 - **A row's bindings run together.** The `@expr` text and bound attributes of a row's own
   elements are one effect per row. When something one of them reads changes, all of them are
   evaluated again and only the values that differ are written to the DOM. Keep expensive work in

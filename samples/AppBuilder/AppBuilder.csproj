@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\announce.mjs" Module="nwui.announce" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -1,0 +1,103 @@
+@* Focus across keyed moves: a keyed @foreach whose rows hold an input, a button and a button nested two spans deep,
+   and a listbox that names its active option with aria-activedescendant. The buttons reorder the rows the way a
+   keyboard user's commands would (up, down, first, last, a big reorder, a move with a removal) while the focus stays
+   where it was. Shown on demand, so the rest of the page keeps its own tab order. *@
+@using System.Linq
+<section id="focus-move-demo">
+    <h2>Focus across moves</h2>
+    <button id="fm-show" type="button" @onclick="@(() => Shown.Value = true)">Show</button>
+    @if (Shown.Value) {
+        <div>
+            <input id="fm-outside" aria-label="Outside the list" />
+            <button id="fm-up" type="button" @onclick="@(() => Move(Target, Index(Target) - 1))">Up</button>
+            <button id="fm-down" type="button" @onclick="@(() => Move(Target, Index(Target) + 1))">Down</button>
+            <button id="fm-first" type="button" @onclick="@(() => Move(Target, 0))">First</button>
+            <button id="fm-last" type="button" @onclick="@(() => Move(Target, Names.Value.Count - 1))">Last</button>
+            <button id="fm-shuffle" type="button" @onclick="Shuffle">Shuffle</button>
+            <button id="fm-move-remove" type="button" @onclick="MoveAndRemove">Move and remove</button>
+            <button id="fm-dir" type="button" @onclick="@(() => Rtl.Value = !Rtl.Value)">Direction</button>
+
+            <ul id="fm-rows" dir="@(Rtl.Value ? "rtl" : "ltr")" style="height: 8em; overflow: auto">
+                @foreach (var name in Names.Value) {
+                    <li @key="name" data-key="@name">
+                        <input class="fm-input" id="@("in-" + name)" value="@name" aria-label="@name" />
+                        <button class="fm-button" id="@("btn-" + name)" type="button">@name</button>
+                        <span><span><button class="fm-inner" id="@("inner-" + name)" type="button">open</button></span></span>
+                    </li>
+                }
+            </ul>
+
+            <ul id="fm-listbox" role="listbox" tabindex="0" aria-label="Rows" aria-activedescendant="@("opt-" + Target)">
+                @foreach (var name in Names.Value) {
+                    <li @key="name" role="option" id="@("opt-" + name)" aria-selected="@(name == Target ? "true" : "false")">@name</li>
+                }
+            </ul>
+        </div>
+    }
+</section>
+
+@code {
+    // The row the buttons move.
+    private const string Target = "row03";
+
+    public Signal<IReadOnlyList<string>> Names { get; } = new(Enumerable.Range(1, 20).Select(i => (i < 10 ? "row0" : "row") + i).ToArray());
+    public Signal<bool> Shown { get; } = new(false);
+    public Signal<bool> Rtl { get; } = new(false);
+
+    private int Index(string name)
+    {
+        var names = Names.Value;
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (names[i] == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private void Move(string name, int to)
+    {
+        var list = Names.Value.ToList();
+        var from = list.IndexOf(name);
+        if (from < 0)
+        {
+            return;
+        }
+
+        // The list's own item goes back, not `name`: a row whose item is another object (an equal string included)
+        // is built again, and that would take the focus with it.
+        var item = list[from];
+        list.RemoveAt(from);
+        // Clamped by hand: templates get no `using System`, and Up on the first row or Down on the last stays put.
+        list.Insert(to < 0 ? 0 : to > list.Count ? list.Count : to, item);
+        Names.Value = list;
+    }
+
+    // Every row changes place: row i goes to (i * 7) mod n, and 7 shares no factor with 20.
+    private void Shuffle()
+    {
+        var names = Names.Value;
+        var next = new string[names.Count];
+        for (var i = 0; i < names.Count; i++)
+        {
+            next[i * 7 % names.Count] = names[i];
+        }
+
+        Names.Value = next;
+    }
+
+    // One update that removes the first row other than the target and moves the target to the end.
+    private void MoveAndRemove()
+    {
+        var list = Names.Value.ToList();
+        list.Remove(list[0] == Target ? list[1] : list[0]);
+        var at = list.IndexOf(Target);
+        var item = list[at];
+        list.RemoveAt(at);
+        list.Add(item);
+        Names.Value = list;
+    }
+}
