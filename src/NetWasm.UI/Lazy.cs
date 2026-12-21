@@ -28,7 +28,7 @@ public sealed class Lazy : Fragment
 
     internal Lazy(string piece, Func<Node> body)
     {
-        this.piece = piece ?? throw new ArgumentNullException(nameof(piece));
+        this.piece = LazyLoading.CheckName(piece);
         this.body = body ?? throw new ArgumentNullException(nameof(body));
     }
 
@@ -149,7 +149,7 @@ public sealed class LazyPage
 
     internal LazyPage(string piece, Func<RouteParams, Node> body)
     {
-        this.piece = piece ?? throw new ArgumentNullException(nameof(piece));
+        this.piece = LazyLoading.CheckName(piece);
         this.body = body ?? throw new ArgumentNullException(nameof(body));
     }
 
@@ -183,6 +183,37 @@ internal static class LazyLoading
     /// <summary>Tests: stands in for the host's loader, to run the split code path off the browser. Null: load at once.</summary>
     internal static Func<string, Task>? Loader;
 #endif
+
+    /// <summary>
+    /// Gives <paramref name="piece"/> back if it follows the rule code splitting has for a piece's name, which names its
+    /// file: 1 to 64 lowercase letters, digits and hyphens, not starting with a hyphen. The host only loads names its
+    /// verified manifest lists, so this isn't what keeps a bad name out; it makes a name no build could split fail the
+    /// same way with or without splitting, rather than only in a split build, once the host can't find the piece.
+    /// </summary>
+    internal static string CheckName(string piece)
+    {
+        if (piece is null)
+        {
+            throw new ArgumentNullException(nameof(piece));
+        }
+
+        var valid = piece.Length is > 0 and <= 64 && piece[0] != '-';
+        for (var i = 0; valid && i < piece.Length; i++)
+        {
+            var c = piece[i];
+            valid = c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-';
+        }
+
+        if (!valid)
+        {
+            throw new ArgumentException(
+                "A lazily loaded piece's name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit: '" +
+                piece + "'.",
+                nameof(piece));
+        }
+
+        return piece;
+    }
 
     /// <summary>Loads <paramref name="piece"/>; complete at once when it's loaded or the build doesn't split.</summary>
     internal static Task Preload(string piece)
@@ -221,20 +252,32 @@ internal static class LazyLoading
             TaskScheduler.Default);
 }
 
-/// <summary>Preloads a piece when the pointer moves over the element it's in, or the element gets focus.</summary>
+/// <summary>
+/// Preloads a piece the first time the pointer moves over the element it's in, or the element gets focus.
+/// </summary>
 internal sealed class LazyPreloadOn : Fragment
 {
     private readonly string piece;
 
-    internal LazyPreloadOn(string piece) => this.piece = piece ?? throw new ArgumentNullException(nameof(piece));
+    internal LazyPreloadOn(string piece) => this.piece = LazyLoading.CheckName(piece);
 
     protected override void Apply(Element parent)
     {
+        // One try per element. The loader shares a load in flight but keeps no failure, so a piece that keeps failing
+        // would be fetched again on every hover and focus. Opening the view still loads it, and reports the error.
+        var tried = false;
+        void Preload()
+        {
+            if (!tried)
+            {
+                tried = true;
+                LazyLoading.PreloadQuietly(piece);
+            }
+        }
+
         IContent hover = new Listener("pointerenter", Preload);
         IContent focus = new Listener("focusin", Preload);
         hover.ApplyTo(parent);
         focus.ApplyTo(parent);
     }
-
-    private void Preload() => LazyLoading.PreloadQuietly(piece);
 }
