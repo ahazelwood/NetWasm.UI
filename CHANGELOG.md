@@ -115,9 +115,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   typed text and component state; it used to be disposed and built again. Other classes, records
   included, are still compared by reference even when they override `Equals`: an `Equals` by Id,
   or a record with a mutable member, would call a newer object with changed data equal and keep
-  showing the old one. See "Rows of an `@foreach`" in docs/templates.md. Counter (Oz, Brotli):
-  `Counter.wasm` +198 B (+113 B raw), for the string check in the keyed list's item comparison;
-  the JavaScript doesn't change.
+  showing the old one. See "Rows of an `@foreach`" in docs/templates.md. Counter (Oz):
+  `Counter.wasm` +113 B raw, for the string check in the keyed list's item comparison (+29 B
+  Brotli against main at the time of writing; the Brotli delta moves with main); the JavaScript
+  doesn't change.
 
 ### Fixed
 
