@@ -215,7 +215,14 @@ at once. The animation is plain CSS:
 @starting-style { .toast { opacity: 0; translate: 0 8px; } }      /* entering */
 .toast[data-state=closed] { animation: fade-out .2s forwards; }   /* leaving */
 @keyframes fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {                          /* users who asked for less motion */
+  .toast, .toast[data-state=closed] { transition: none; animation: none; }
+}
 ```
+
+Removal waits only for animations that actually run, so turning them off under
+`prefers-reduced-motion: reduce`, as above, removes the content at once for users who asked for less
+motion.
 
 The C# side is done with the content at once: its scope is disposed and a new branch or row can
 render beside it while it fades. A row that is rebuilt for a new item (see above) does not
