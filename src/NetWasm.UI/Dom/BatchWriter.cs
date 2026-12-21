@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 
 namespace NetWasm.UI.Dom;
 
@@ -165,10 +164,10 @@ internal sealed class BatchWriter
             return;
         }
 
-        var byteCount = Encoding.UTF8.GetByteCount(value);
+        var byteCount = i + Utf8.Count(value, i);
         Ensure(4 + byteCount);
         Int(byteCount);
-        Encoding.UTF8.GetBytes(value, 0, value.Length, buffer, length);
+        Utf8.Write(value, buffer, length);
         length += byteCount;
     }
 

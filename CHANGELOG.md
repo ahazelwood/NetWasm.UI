@@ -443,6 +443,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
   on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
   instead of text.
+
+- NetWasm.UI writes and reads UTF-8 (op strings, event payloads, URL percent-encoding) with a small encoder
+  of its own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the
+  Wasm module. The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8`
+  and the browser give). No API change.
+
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
   and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
