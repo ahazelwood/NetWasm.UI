@@ -184,16 +184,94 @@ public class TemplateNestingTests
     /// A small thread doesn't give a fixed budget: thread sizes are rounded (to 64 KB on Windows), and the generator's
     /// frames shrink several times over once the JIT optimizes it, so on a 192 KB thread the deepest allowed template
     /// fit or not depending on which tests had run first (#148). This measures the stack left above the check's
-    /// threshold, uses up all but the budget and runs the action there. Pair each use with <see cref="Shallow"/>
-    /// under the same budget, so that a test passes only when nesting depth trips the check.
+    /// threshold, uses up all but the budget and runs the action there. Code coverage's instrumentation enlarges the
+    /// frames past this fixed budget, so tests that pair a deep template with a <see cref="Shallow"/> one take theirs
+    /// from <see cref="DepthBudget"/> instead.
     /// </remarks>
-    internal static T OnSmallStack<T>(System.Func<T> action) => OnThread(1024 * 1024, () =>
+    internal static T OnSmallStack<T>(System.Func<T> action) => OnSmallStack(SmallStackBudget / StackChunk, action);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> with only <paramref name="chunks"/> chunks of stack left before
+    /// <c>EnsureSufficientExecutionStack</c> throws.
+    /// </summary>
+    internal static T OnSmallStack<T>(int chunks, System.Func<T> action) => OnThread(1024 * 1024, () =>
     {
         T result = default!;
         var free = UseStack(int.MaxValue, null);
-        UseStack(free - (SmallStackBudget / StackChunk), () => result = action());
+        UseStack(free - chunks, () => result = action());
         return result;
     });
+
+    /// <summary>
+    /// A stack budget, in chunks, at which <paramref name="deepTrips"/> holds for a template at the nesting limit and
+    /// <paramref name="shallowFits"/> holds for a shallow one: what a test of the stack checks needs, measured now.
+    /// </summary>
+    /// <remarks>
+    /// A fixed budget can't serve every run: the generator's frames are several times larger before the JIT optimizes
+    /// it, and larger again under code coverage's instrumentation, so a fixed budget that is small enough for the deep
+    /// template to trip is, in some runs, too small for the shallow one, depending on which tests ran first. This
+    /// measures the least each needs and takes the geometric mean, which stays between them when the JIT shrinks both
+    /// by the same factor. Measuring runs the generator a few dozen times, so the JIT may optimize it partway: the
+    /// shallow template is measured first, then the deep one, and both are checked at the budget; if the frames moved
+    /// under them, it is measured again. A second round sees optimized code; three rounds bound it.
+    /// </remarks>
+    internal static int DepthBudget(System.Func<bool> deepTrips, System.Func<bool> shallowFits)
+    {
+        for (var round = 1; ; round++)
+        {
+            var shallow = ChunksNeeded(shallowFits);
+            var deep = ChunksNeeded(() => !deepTrips());
+            var budget = (int)System.Math.Sqrt((double)shallow * deep);
+            if ((Holds(budget, deepTrips) && Holds(budget, shallowFits)) || round == 3)
+            {
+                return budget;
+            }
+        }
+    }
+
+    // The fewest chunks `fits` holds with, by bisection (it holds with more if it holds with fewer); one more than the
+    // whole thread's free stack if it never does.
+    private static int ChunksNeeded(System.Func<bool> fits)
+    {
+        var fails = 0;
+        var holds = FreeChunks;
+        if (!Holds(holds, fits))
+        {
+            return holds + 1;
+        }
+
+        while (holds - fails > 1)
+        {
+            var mid = fails + ((holds - fails) / 2);
+            if (Holds(mid, fits))
+            {
+                holds = mid;
+            }
+            else
+            {
+                fails = mid;
+            }
+        }
+
+        return holds;
+    }
+
+    // An exception that escapes the action (OnThread rethrows it) counts as not holding: the test's own asserts then
+    // report it at the chosen budget.
+    private static bool Holds(int chunks, System.Func<bool> check)
+    {
+        try
+        {
+            return OnSmallStack(chunks, check);
+        }
+        catch (System.InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // The chunks a 1 MB thread has above the check's threshold, read once.
+    private static readonly int FreeChunks = OnThread(1024 * 1024, () => UseStack(int.MaxValue, null));
 
     /// <summary>The shallowest template of <paramref name="kind"/>: one code level, or two levels in all.</summary>
     internal static string Shallow(string kind, bool code) => Nested(kind, code ? 1 : 2, code);
@@ -448,15 +526,16 @@ public class TemplateNestingTests
     {
         // The limits are sized for ordinary stacks; on a far smaller one the stack checks trip first.
         var text = Nested(kind, code ? MaxCode : MaxTotal, code);
+        var budget = DepthBudget(() => Compile(text).Diagnostic is not null, () => Compile(Shallow(kind, code)).Diagnostic is null);
 
-        var result = OnSmallStack(() => Compile(text));
+        var result = OnSmallStack(budget, () => Compile(text));
 
         Assert.Null(result.Source);
         Assert.Equal("NWUI002", result.Diagnostic!.Id);
         Assert.Contains("too deeply to compile on this build host", result.Diagnostic.Message);
 
         // Depth, not the small stack alone, trips them.
-        Assert.Null(OnSmallStack(() => Compile(Shallow(kind, code))).Diagnostic);
+        Assert.Null(OnSmallStack(budget, () => Compile(Shallow(kind, code))).Diagnostic);
     }
 
     [Theory]
@@ -472,10 +551,11 @@ public class TemplateNestingTests
 
         Assert.Contains("<input", text);
         Assert.Null(OnThread(1024 * 1024, () => CompileBound(text)).Diagnostic);
-        var small = OnSmallStack(() => CompileBound(text));
+        var budget = DepthBudget(() => CompileBound(text).Diagnostic is not null, () => CompileBound(Bound(Shallow(kind, code))).Diagnostic is null);
+        var small = OnSmallStack(budget, () => CompileBound(text));
         Assert.Null(small.Source);
         Assert.Contains("too deeply to compile on this build host", small.Diagnostic!.Message);
-        Assert.Null(OnSmallStack(() => CompileBound(Bound(Shallow(kind, code)))).Diagnostic);
+        Assert.Null(OnSmallStack(budget, () => CompileBound(Bound(Shallow(kind, code)))).Diagnostic);
     }
 
     [Theory]
@@ -492,11 +572,12 @@ public class TemplateNestingTests
         Assert.True(OnThread(1024 * 1024, () => TemplateCompiler.HasTypedLiterals(text)));
 
         // On a small stack the parse runs out: none are found, and the compile reports the template.
-        Assert.False(OnSmallStack(() => TemplateCompiler.HasTypedLiterals(text)));
-        Assert.Equal("NWUI002", OnSmallStack(() => Compile(text)).Diagnostic!.Id);
+        var budget = DepthBudget(() => !TemplateCompiler.HasTypedLiterals(text), () => TemplateCompiler.HasTypedLiterals(Knobs(Shallow(kind, code))));
+        Assert.False(OnSmallStack(budget, () => TemplateCompiler.HasTypedLiterals(text)));
+        Assert.Equal("NWUI002", OnSmallStack(budget, () => Compile(text)).Diagnostic!.Id);
 
         // Depth, not the small stack alone, hides them.
-        Assert.True(OnSmallStack(() => TemplateCompiler.HasTypedLiterals(Knobs(Shallow(kind, code)))));
+        Assert.True(OnSmallStack(budget, () => TemplateCompiler.HasTypedLiterals(Knobs(Shallow(kind, code)))));
     }
 
     [Theory]
@@ -513,11 +594,11 @@ public class TemplateNestingTests
         string Template(bool deep) => kind == "componenttext"
             ? (deep ? Nested("component", MaxCode, code) : Shallow("component", code)).Replace("<b>x</b>", "x")
             : deep ? Nested(kind, code ? MaxCode : MaxTotal, code) : Shallow(kind, code);
-        System.Exception? EmitOnSmallStack(string text)
-        {
-            var file = OnThread(1024 * 1024, () => TemplateParser.Parse(text));
-            return OnSmallStack(() =>
+        // Each run parses afresh on an ordinary stack (its own thread), so no run emits a file another run emitted.
+        System.Func<System.Exception?> Emitting(string text) =>
+            () =>
             {
+                var file = OnThread(1024 * 1024, () => TemplateParser.Parse(text));
                 try
                 {
                     TemplateEmitter.Emit(file, text, "C:\\p\\Deep.nwui", "App", "Deep");
@@ -527,11 +608,14 @@ public class TemplateNestingTests
                 {
                     return ex;
                 }
-            });
-        }
+            };
 
-        Assert.NotNull(EmitOnSmallStack(Template(deep: true)));
-        Assert.Null(EmitOnSmallStack(Template(deep: false)));
+        var deep = Emitting(Template(deep: true));
+        var shallow = Emitting(Template(deep: false));
+        var budget = DepthBudget(() => deep() is not null, () => shallow() is null);
+
+        Assert.NotNull(OnSmallStack(budget, deep));
+        Assert.Null(OnSmallStack(budget, shallow));
     }
 
     [Fact]
