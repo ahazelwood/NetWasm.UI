@@ -59,8 +59,9 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(clients.Collect(), static (spc, all) => Emit(spc, all, server: false));
 
+        // AddServerService (ASP.NET Core) and ServerFunctionHost.Add (wasi:http and other hosts) write the same guards.
         var servers = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => IsCall(node, "AddServerService", 2),
+                static (node, _) => IsCall(node, "AddServerService", 2) || IsCall(node, "Add", 2),
                 static (ctx, ct) => Analyze(ctx, ct, server: true))
             .Where(static c => c is not null)
             .Select(static (c, _) => c!);
@@ -94,8 +95,9 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         }
 
         var owner = method.ContainingType;
+        var host = server && owner is { Name: "ServerFunctionHost" } && owner.ContainingAssembly?.Name == "NetWasm.UI.ServerFunctions.Server";
         var expected = server
-            ? owner is { Name: "ServerServiceCollectionExtensions" } && owner.ContainingAssembly?.Name == "NetWasm.UI.ServerFunctions.AspNetCore"
+            ? host || (owner is { Name: "ServerServiceCollectionExtensions" } && owner.ContainingAssembly?.Name == "NetWasm.UI.ServerFunctions.AspNetCore")
             : owner is { Name: "ServerClientExtensions" } && owner.ContainingNamespace?.ToDisplayString() == "NetWasm.UI.ServerFunctions";
         if (!expected)
         {
@@ -103,11 +105,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         }
 
         var location = ((MemberAccessExpressionSyntax)invocation.Expression).Name.GetLocation();
-        var call = new Call { Location = location };
+        var call = new Call { Location = location, Host = host, Factory = host && method.Parameters.Length == 2, Method = host ? "ServerFunctionHost.Add" : method.Name };
         var argument = method.TypeArguments[0];
         if (argument is not INamedTypeSymbol type || !ContractReader.IsContract(type))
         {
-            call.Problem = $"'{argument.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}' must be an interface that inherits IServerContract to be registered with {method.Name}<…>().";
+            call.Problem = $"'{argument.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}' must be an interface that inherits IServerContract to be registered with {call.Method}<…>().";
             return call;
         }
 
@@ -199,6 +201,12 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         {
             foreach (var inner in lambda.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
+                // Calls inside a nested lambda (o.Authorize(call => IsAdmin(call))) run later and cannot choose the format.
+                if (inner.FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() != lambda)
+                {
+                    continue;
+                }
+
                 if (Resolve(model, inner, ct) is not IMethodSymbol m
                     || m.ContainingType is not { } owner || owner.Name != options || owner.ContainingNamespace?.ToDisplayString() != "NetWasm.UI.ServerFunctions")
                 {
@@ -215,11 +223,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
         }
 
-        var help = $"The options of {method.Name} must be a lambda that calls one of UseJson(), UseJson(context) and UseMessagePack() unconditionally: o => o.UseMessagePack().";
+        var help = $"The options of {call.Method} must be a lambda that calls one of UseJson(), UseJson(context) and UseMessagePack() unconditionally: o => o.UseMessagePack().";
         if (use.Count > 1)
         {
             call.ProblemDescriptor = Descriptors.InvalidOptions;
-            call.Problem = $"The options of {method.Name} choose a format more than once. " + help;
+            call.Problem = $"The options of {call.Method} choose a format more than once. " + help;
             return;
         }
 
@@ -307,15 +315,16 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         spc.AddSource(server ? "NetWasm.UI.ServerFunctions.Services.g.cs" : "NetWasm.UI.ServerFunctions.Clients.g.cs", server ? EmitServers(valid) : EmitClients(valid));
     }
 
-    // Every server registration maps its routes into the same app: report a contract registered twice and IDs or routes
-    // two contracts share. Calls are ordered by location so the diagnostic lands on the later one.
+    // Every AddServerService registration maps its routes into the same app: report a contract registered twice and IDs or
+    // routes two contracts share. Calls are ordered by location so the diagnostic lands on the later one. A
+    // ServerFunctionHost is an instance (an app may have several), so its registrations are checked when they run.
     private static List<Call> CheckServer(SourceProductionContext spc, List<Call> calls)
     {
-        var valid = new List<Call>();
+        var valid = calls.Where(static c => c.Host).ToList();
         var contracts = new Dictionary<string, Call>();
         var ids = new Dictionary<string, string>();
         var routes = new Dictionary<string, string>();
-        foreach (var call in calls.OrderBy(static c => c.Location.SourceTree?.FilePath, System.StringComparer.Ordinal).ThenBy(static c => c.Location.SourceSpan.Start))
+        foreach (var call in calls.Where(static c => !c.Host).OrderBy(static c => c.Location.SourceTree?.FilePath, System.StringComparer.Ordinal).ThenBy(static c => c.Location.SourceSpan.Start))
         {
             var contract = call.Contract!;
             if (contracts.TryGetValue(contract.Type, out var first))
@@ -716,7 +725,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         b.Append("            return null;\n        }\n");
     }
 
-    // ASP.NET Core server -----------------------------------------------------------------------------------------
+    // Servers (ASP.NET Core and ServerFunctionHost) --------------------------------------------------------------
 
     private static string EmitServers(List<Call> calls)
     {
@@ -727,46 +736,86 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         var i = 0;
         var guards = new SortedDictionary<string, Call>(System.StringComparer.Ordinal);
         var groups = calls
-            .GroupBy(static c => (c.Contract!.Type, c.Implementation!, Shape: string.Concat(c.Results.Select(static r => r is null ? '0' : '1'))))
-            .OrderBy(static g => g.Key.Type + "|" + g.Key.Item2 + "|" + g.Key.Shape, System.StringComparer.Ordinal);
+            .GroupBy(static c => (c.Contract!.Type, c.Implementation!, Shape: string.Concat(c.Results.Select(static r => r is null ? '0' : '1')), c.Host, c.Factory))
+            .OrderBy(static g => g.Key.Type + "|" + g.Key.Item2 + "|" + g.Key.Shape + "|" + g.Key.Host + "|" + g.Key.Factory, System.StringComparer.Ordinal);
         foreach (var group in groups)
         {
             var call = group.First();
             var contract = call.Contract!;
-            var guard = "ServerGuard_" + Sanitize(contract.Type) + "__" + Sanitize(call.Implementation!);
+            var impl = call.Implementation!;
+            var guard = "ServerGuard_" + Sanitize(contract.Type) + "__" + Sanitize(impl);
             guards[guard] = call;
             foreach (var attribute in group.Select(static c => c.Attribute!).OrderBy(static a => a, System.StringComparer.Ordinal))
             {
                 b.Append("        ").Append(attribute).Append('\n');
             }
 
-            b.Append("        public static ").Append(Di).Append("IServiceCollection AddServerService").Append(i++)
-                .Append("(this ").Append(Di).Append("IServiceCollection services, global::System.Action<").Append(Sf).Append("ServerServiceOptions> configure)\n");
-            b.Append("        {\n");
-            b.Append("            var registration = ").Append(Sf).Append("ServerServices.Register(services, typeof(").Append(contract.Type).Append("), configure,\n");
-            b.Append("                new ").Append(Sf).Append("ServerOperation[] { ")
-                .Append(string.Join(", ", contract.Operations.Select(op => contract.OperationsType + "." + op.Method))).Append(" },\n");
-            b.Append("                ").Append(guard).Append(".Map);\n");
+            var operations = "new " + Sf + "ServerOperation[] { " + string.Join(", ", contract.Operations.Select(op => contract.OperationsType + "." + op.Method)) + " }";
+            if (call.Host)
+            {
+                b.Append("        public static ").Append(Sf).Append("ServerFunctionHost Add").Append(i++).Append("(this ").Append(Sf).Append("ServerFunctionHost host, ");
+                if (call.Factory)
+                {
+                    b.Append("global::System.Func<").Append(impl).Append("> factory, ");
+                }
+
+                b.Append("global::System.Action<").Append(Sf).Append("ServerServiceOptions> configure)\n        {\n");
+                b.Append("            var registration = host.Register(typeof(").Append(contract.Type).Append("), configure, ").Append(operations).Append(",\n");
+                b.Append("                ").Append(call.Factory ? "(r, origin) => new " + guard + "(factory(), r, origin)" : "static (r, origin) => new " + guard + "(new " + impl + "(), r, origin)").Append(",\n");
+                b.Append("                static (services, create) => services.AddLazy<").Append(contract.Type).Append(">(() => (").Append(contract.Type).Append(")create()));\n");
+            }
+            else
+            {
+                b.Append("        public static ").Append(Di).Append("IServiceCollection AddServerService").Append(i++)
+                    .Append("(this ").Append(Di).Append("IServiceCollection services, global::System.Action<").Append(Sf).Append("ServerServiceOptions> configure)\n");
+                b.Append("        {\n");
+                b.Append("            var registration = ").Append(Sf).Append("ServerServices.Register(services, typeof(").Append(contract.Type).Append("), configure, ").Append(operations).Append(",\n");
+                b.Append("                static (r, origin) => new ").Append(guard).Append('(').Append(Di).Append("ServiceProviderServiceExtensions.GetRequiredService<").Append(impl)
+                    .Append(">(origin.Services!), r, origin));\n");
+            }
+
             for (var o = 0; o < contract.Operations.Count; o++)
             {
                 var op = contract.Operations[o];
                 var result = call.Results[o];
-                b.Append("            registration.AddCodecs(").Append(contract.OperationsType).Append('.').Append(op.Method).Append(", ");
+                b.Append("            registration.AddOperation(").Append(contract.OperationsType).Append('.').Append(op.Method).Append(", ");
                 if (result is null)
                 {
-                    b.Append("null, null);\n");
+                    b.Append("null, null, ");
                 }
                 else
                 {
                     b.Append(codecs.Codec(op.ResultType, result, messagePack: false)).Append(", ")
-                        .Append(codecs.Codec(op.ResultType, result, messagePack: true)).Append(");\n");
+                        .Append(codecs.Codec(op.ResultType, result, messagePack: true)).Append(", ");
                 }
+
+                var parsed = new StringBuilder();
+                for (var p = 0; p < op.Params.Count; p++)
+                {
+                    var param = op.Params[p];
+                    parsed.Append("request.").Append(param.Nullable && param.Kind != ParamKind.String ? "Nullable" : "").Append(param.Kind).Append('(').Append(p).Append(')');
+
+                    // Run_ validates a non-nullable string, so a missing one is still a 400, not a null in the implementation.
+                    parsed.Append(param.Kind == ParamKind.String && !param.Nullable ? "!, " : ", ");
+                }
+
+                b.Append("static (guard, request) =>\n                ((").Append(guard).Append(")guard).Run_").Append(op.Method).Append("(request.Call, ")
+                    .Append(parsed).Append("request.Call.CancellationToken));\n");
             }
 
-            b.Append("            ").Append(Di).Append("Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<").Append(call.Implementation).Append(">(services);\n");
-            b.Append("            ").Append(Di).Append("ServiceCollectionServiceExtensions.AddScoped<").Append(contract.Type).Append(">(services, provider => new ")
-                .Append(guard).Append("(").Append(Di).Append("ServiceProviderServiceExtensions.GetRequiredService<").Append(call.Implementation).Append(">(provider), provider, registration));\n");
-            b.Append("            return services;\n");
+            if (call.Host)
+            {
+                b.Append("            return host;\n");
+            }
+            else
+            {
+                b.Append("            ").Append(Di).Append("Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<").Append(impl).Append(">(services);\n");
+                b.Append("            ").Append(Di).Append("ServiceCollectionServiceExtensions.AddScoped<").Append(contract.Type).Append(">(services, provider => new ")
+                    .Append(guard).Append('(').Append(Di).Append("ServiceProviderServiceExtensions.GetRequiredService<").Append(impl).Append(">(provider), registration, ")
+                    .Append(Sf).Append("ServerServices.Origin(provider)));\n");
+                b.Append("            return services;\n");
+            }
+
             b.Append("        }\n\n");
         }
 
@@ -788,16 +837,16 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         var impl = call.Implementation!;
         var b = new StringBuilder();
         b.Append("    /// <summary>\n");
-        b.Append("    /// <see cref=\"").Append(contract.Type).Append("\"/> as components and endpoints see it: authorizes the caller and validates the\n");
-        b.Append("    /// arguments before it calls <c>").Append(call.ImplementationDisplay).Append("</c>, and hides its exceptions.\n");
+        b.Append("    /// <see cref=\"").Append(contract.Type).Append("\"/> as components and endpoints see it: authorizes the caller, validates the\n");
+        b.Append("    /// arguments and runs the server filters around <c>").Append(call.ImplementationDisplay).Append("</c>, and hides its exceptions.\n");
         b.Append("    /// </summary>\n");
         b.Append("    file sealed class ").Append(guard).Append(" : ").Append(contract.Type).Append(", ").Append(Sf).Append("IServerCodecSource\n    {\n");
         b.Append("        private readonly ").Append(impl).Append(" __nwuiImpl;\n");
-        b.Append("        private readonly global::System.IServiceProvider __nwuiServices;\n");
-        b.Append("        private readonly ").Append(Sf).Append("ServerServiceRegistration __nwuiRegistration;\n\n");
-        b.Append("        public ").Append(guard).Append('(').Append(impl).Append(" impl, global::System.IServiceProvider services, ")
-            .Append(Sf).Append("ServerServiceRegistration registration)\n        {\n");
-        b.Append("            __nwuiImpl = impl;\n            __nwuiServices = services;\n            __nwuiRegistration = registration;\n        }\n\n");
+        b.Append("        private readonly ").Append(Sf).Append("ServerServiceRegistration __nwuiRegistration;\n");
+        b.Append("        private readonly ").Append(Sf).Append("ServerCallOrigin __nwuiOrigin;\n\n");
+        b.Append("        public ").Append(guard).Append('(').Append(impl).Append(" impl, ").Append(Sf).Append("ServerServiceRegistration registration, ")
+            .Append(Sf).Append("ServerCallOrigin origin)\n        {\n");
+        b.Append("            __nwuiImpl = impl;\n            __nwuiRegistration = registration;\n            __nwuiOrigin = origin;\n        }\n\n");
         b.Append("        ").Append(Sf).Append("ServerCodec<TResult>? ").Append(Sf).Append("IServerCodecSource.GetCodec<TResult>(")
             .Append(Sf).Append("ServerOperation<TResult> operation) =>\n");
         b.Append("            __nwuiRegistration.TransferCodec(operation);\n");
@@ -807,12 +856,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             var operation = contract.OperationsType + "." + op.Method;
             var task = "global::System.Threading.Tasks.Task<" + op.ResultType + ">";
             var args = string.Join("", op.Params.Select(static p => p.Identifier + ", ")) + op.Token;
+            var callParameter = Sf + "ServerCallContext __nwuiCall, ";
             b.Append('\n');
             b.Append("        public async ").Append(task).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n        {\n");
-            b.Append("            await __nwuiRegistration.AuthorizeAsync(__nwuiServices, ").Append(operation).Append(").ConfigureAwait(false);\n");
-            b.Append("            return await Run_").Append(op.Method).Append('(').Append(args).Append(").ConfigureAwait(false);\n        }\n\n");
+            b.Append("            var __nwuiCall = __nwuiRegistration.Begin(__nwuiOrigin, ").Append(operation).Append(", ").Append(op.Token).Append(");\n");
+            b.Append("            await __nwuiRegistration.AuthorizeAsync(__nwuiCall).ConfigureAwait(false);\n");
+            b.Append("            return await Run_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n        }\n\n");
 
-            b.Append("        public async ").Append(task).Append(" Run_").Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n        {\n");
+            b.Append("        public async ").Append(task).Append(" Run_").Append(op.Method).Append('(').Append(callParameter).Append(Parameters(op)).Append(")\n        {\n");
             for (var i = 0; i < op.Params.Count; i++)
             {
                 var p = op.Params[i];
@@ -824,40 +875,23 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append("            try\n            {\n");
-            b.Append("                return await __nwuiImpl.").Append(op.Method).Append('(').Append(args).Append(").ConfigureAwait(false);\n");
+            b.Append("                return __nwuiRegistration.HasFilters\n");
+            b.Append("                    ? await Filter_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false)\n");
+            b.Append("                    : await __nwuiImpl.").Append(op.Method).Append('(').Append(args).Append(").ConfigureAwait(false);\n");
             b.Append("            }\n");
             b.Append("            catch (global::System.Exception __nwuiException) when (__nwuiRegistration.Hides(__nwuiException, ").Append(op.Token).Append("))\n");
             b.Append("            {\n");
-            b.Append("                throw __nwuiRegistration.Fail(__nwuiServices, ").Append(operation).Append(", __nwuiException);\n");
-            b.Append("            }\n        }\n");
+            b.Append("                throw __nwuiRegistration.Fail(__nwuiCall, __nwuiException);\n");
+            b.Append("            }\n        }\n\n");
+
+            // A separate method, so the closure is allocated only when there are filters.
+            b.Append("        private ").Append(task).Append(" Filter_").Append(op.Method).Append('(').Append(callParameter).Append(Parameters(op)).Append(") =>\n");
+            b.Append("            __nwuiRegistration.FilterAsync(__nwuiCall, () => __nwuiImpl.").Append(op.Method).Append('(').Append(args).Append("));\n");
         }
 
-        b.Append('\n');
-        b.Append("        public static void Map(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, ").Append(Sf).Append("ServerServiceRegistration registration)\n");
-        b.Append("        {\n");
-        foreach (var op in contract.Operations)
-        {
-            var operation = contract.OperationsType + "." + op.Method;
-            var parsed = new StringBuilder();
-            for (var i = 0; i < op.Params.Count; i++)
-            {
-                var p = op.Params[i];
-                parsed.Append("request.").Append(p.Nullable && p.Kind != ParamKind.String ? "Nullable" : "")                .Append(p.Kind).Append('(').Append(i).Append(')');
-
-                                // Run_ validates a non-nullable string, so a missing one is still a 400, not a null in the implementation.
-                                parsed.Append(p.Kind == ParamKind.String && !p.Nullable ? "!, " : ", ");
-            }
-
-            b.Append("            registration.MapGet(endpoints, ").Append(operation).Append(", static (context, request) =>\n");
-            b.Append("                new ").Append(guard).Append('(').Append(Di).Append("ServiceProviderServiceExtensions.GetRequiredService<").Append(impl)
-                .Append(">(context.RequestServices), context.RequestServices, request.Registration)\n");
-            b.Append("                    .Run_").Append(op.Method).Append('(').Append(parsed).Append("context.RequestAborted));\n");
-        }
-
-        b.Append("        }\n    }\n");
+        b.Append("    }\n");
         return b.ToString();
     }
-
     // Shared -----------------------------------------------------------------------------------------------------
 
     private static string Parameters(OperationModel op) =>
@@ -895,6 +929,15 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         public string? Implementation;
         public string? ImplementationDisplay;
         public string? Attribute;
+
+        /// <summary>The registration method, for messages: AddServerClient, AddServerService or ServerFunctionHost.Add.</summary>
+        public string Method = "";
+
+        /// <summary>Whether the call is <c>ServerFunctionHost.Add</c> rather than <c>AddServerService</c>.</summary>
+        public bool Host;
+
+        /// <summary>Whether a <c>ServerFunctionHost.Add</c> call passes a factory for the implementation.</summary>
+        public bool Factory;
 
         /// <summary>Whether the call passes options (a client may not).</summary>
         public bool Configure;

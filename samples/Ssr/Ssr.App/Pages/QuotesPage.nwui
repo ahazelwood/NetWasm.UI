@@ -13,12 +13,14 @@
     }
 </section>
 
-@inject IQuoteSource Source
+@using NetWasm.UI.Data
+@inject IQuoteApi Api
 
 @code {
-    private Resource<string[]> quotes = null!;
+    private Query<string[]> quotes = null!;
 
-    // Keyed: the server writes the loaded quotes into the page, and the browser starts with them instead of fetching.
-    partial void OnInit() =>
-        quotes = Resource.Create("quotes", Source.GetQuotesAsync, QuoteStore.Serialize, QuoteStore.Deserialize);
+    // Generated from the contract. A server render sends the result with the page, and the browser starts with it
+    // instead of fetching; on client-side navigation the browser calls GET /api/quotes.
+    partial void OnInit() => quotes = Api.GetQuotesQuery();
 }
+

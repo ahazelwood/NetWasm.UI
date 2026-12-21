@@ -30,4 +30,18 @@ public static class ServerServiceCollectionExtensions
         where TImplementation : class, TService => throw new InvalidOperationException(
             "AddServerService<TService, TImplementation>() is rewritten at compile time by the NwUi.ServerFunctions source generator, which did not run for this call. " +
             "Reference the NwUi.ServerFunctions.AspNetCore package and include NetWasm.UI.Generated in InterceptorsNamespaces.");
+
+    /// <summary>
+    /// Runs <paramref name="filter"/> around every call of every contract registered with
+    /// <see cref="AddServerService{TService, TImplementation}"/>, outside the contracts' own filters
+    /// (<see cref="ServerServiceOptions.AddFilter"/>). Filters run in the order they are added.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="filter">The filter. One instance serves every call, so it must be thread-safe; resolve scoped services from <see cref="ServerCallContext.Services"/>.</param>
+    public static IServiceCollection AddServerFunctionFilter(this IServiceCollection services, IServerFunctionFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ServerServices.Registry(services).AddFilter(filter);
+        return services;
+    }
 }

@@ -149,7 +149,7 @@ public sealed class ServerFunctionGeneratorTests
 
         Assert.Empty(diagnostics);
         Assert.Contains("ServerCodec.Json<", generated);
-        Assert.Contains("ListAsync, null, null);", generated);
+        Assert.Contains("ListAsync, null, null, static", generated);
         Assert.DoesNotContain("__NwuiJsonCodec", generated);
     }
 
@@ -383,6 +383,48 @@ public sealed class ServerFunctionGeneratorTests
         Assert.DoesNotContain("__GetAsyncTransfer", generated);
     }
 
+    [Fact]
+    public void ServerFunctionHost_registrations_are_intercepted_with_or_without_a_factory()
+    {
+        var (generated, diagnostics) = Run(ValidContract + """
+            public static class Setup
+            {
+                public static ServerFunctionHost Host() => new ServerFunctionHost()
+                    .Add<IItemsApi, ItemsApi>(o => o.Authorize(call => IsAdmin(call)).UseMessagePack());
+
+                public static ServerFunctionHost Factory(string name) => new ServerFunctionHost()
+                    .Add<IItemsApi, ItemsApi>(() => new ItemsApi(), o => o.AllowAnonymous());
+
+                private static bool IsAdmin(ServerCallContext call) => call.User?.IsInRole("admin") == true;
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("ServerFunctionHost Add0(this global::NetWasm.UI.ServerFunctions.ServerFunctionHost host, global::System.Action", generated);
+        Assert.Contains("global::System.Func<global::ItemsApi> factory", generated);
+        Assert.Contains("new global::ItemsApi(), r, origin)", generated);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(generated, "file sealed class ServerGuard_"));
+        Assert.Contains("__NwuiMessagePackCodec", generated);
+        Assert.DoesNotContain("IServiceCollection", generated);
+    }
+
+    [Fact]
+    public void A_contract_may_be_added_to_several_ServerFunctionHosts()
+    {
+        var (_, diagnostics) = Run(ValidContract + """
+            public static class Setup
+            {
+                public static void Hosts()
+                {
+                    new ServerFunctionHost().Add<IItemsApi, ItemsApi>(o => o.AllowAnonymous());
+                    new ServerFunctionHost().Add<IItemsApi, ItemsApi>(o => o.AllowAnonymous());
+                }
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
     private static (string Generated, IReadOnlyList<Diagnostic> Diagnostics) Run(string source, bool data = false)
     {
         var refs = new List<MetadataReference>();
@@ -398,6 +440,7 @@ public sealed class ServerFunctionGeneratorTests
         refs.Add(MetadataReference.CreateFromFile(typeof(Component).Assembly.Location));
         refs.Add(MetadataReference.CreateFromFile(typeof(ServerOperation).Assembly.Location));
         refs.Add(MetadataReference.CreateFromFile(typeof(ServerServices).Assembly.Location));
+        refs.Add(MetadataReference.CreateFromFile(typeof(ServerFunctionHost).Assembly.Location));
 
         var compilation = CSharpCompilation.Create(
             "T",

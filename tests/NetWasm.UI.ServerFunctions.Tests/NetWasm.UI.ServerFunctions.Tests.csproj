@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\NetWasm.UI.Data\NetWasm.UI.Data.csproj" SetTargetFramework="TargetFramework=net10.0" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" SetTargetFramework="TargetFramework=net10.0" />
     <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.Server\NetWasm.UI.ServerFunctions.Server.csproj" SetTargetFramework="TargetFramework=net10.0" />
     <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.AspNetCore\NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
     <!-- Runs on this project (the contracts, clients and services in the tests) and is driven directly by the generator tests. -->
     <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
