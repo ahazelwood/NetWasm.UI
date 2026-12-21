@@ -38,6 +38,33 @@ public static class BrowserApp
         App.Mount(root, selector, services);
     }
 
+    /// <summary>
+    /// Like <see cref="Start(Component, string, string?)"/>, with the router's opt-in features turned on, such as
+    /// moving focus and announcing the page after a navigation:
+    /// <code>
+    /// BrowserApp.Start(new App(), new RouterOptions { Focus = true, Announce = true });
+    /// </code>
+    /// Only the first call installs the router, so only its options apply.
+    /// </summary>
+    public static void Start(Component root, RouterOptions routerOptions, string selector = "#app", string? basePath = null)
+    {
+        if (routerOptions is null)
+        {
+            throw new System.ArgumentNullException(nameof(routerOptions));
+        }
+
+        // The router is installed as by the other overloads, then given the features: Initialize stays as it was, so
+        // apps that never pass options compile to the same Wasm as before.
+        var first = host is null;
+        Initialize(basePath);
+        if (first)
+        {
+            PageAnnouncer.Attach(Router.Current!, routerOptions);
+        }
+
+        App.Mount(root, selector);
+    }
+
     private static void Initialize(string? basePath)
     {
         if (host is null)

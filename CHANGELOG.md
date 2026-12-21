@@ -78,6 +78,19 @@ See [Compatibility and versioning](docs/compatibility.md).
   untouched. Without code splitting, each lazy view builds its content at once. Apps that don't use these helpers
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
+- Focus and announcements after a navigation, opt-in (#238; WCAG 2.4.3 and 4.1.3): `RouterOptions`, passed to the
+  new overloads `Router.Install(history, options, basePath)`, `BrowserApp.Start(root, routerOptions, …)` and
+  `AddRouting(options, basePath)`. After a navigation to another path commits, `Focus = true` moves focus to `main`,
+  or without one to the first heading (`h1`–`h6`) in document order; `FocusTarget` is a CSS selector tried first.
+  The target gets `tabindex="-1"` only when it has none, and is focused with `preventScroll`. `Announce = true`
+  writes the new `document.title` into a visually hidden `aria-live="polite"` region the router adds, cleared first
+  so the same title is read again. Neither acts on the first page, a query-only change, a `#fragment` jump, the
+  path already shown or a reload. Off by default; the existing overloads don't change, and `Install(history, null)`
+  still means the base path. The code is created only when an option is on, the router's navigations don't check
+  for it, and the browser code is a module of its own, `nwui.announce` (`announce.mjs`), bundled only into apps that
+  turn an option on. Counter (no options, Oz): `Counter.wasm` the same size and code; only two callback export names
+  differ, as they carry method numbers of `NetWasm.UI.Browser` that its new methods move. JavaScript unchanged. See
+  [Focus and announcements](docs/routing.md#focus-and-announcements).
 
 - A hook for packages to contribute to prerendered pages: while a route renders,
   `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
@@ -86,6 +99,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
+  as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
+  and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
+  still no culture: an accent is a different letter, so `e` doesn't find `é`. The casing data is the
+  same the router already uses for paths.
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
   `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
@@ -99,6 +117,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
   and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
   links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
+  its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
+  path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
+  logger, standard error on .NET now gets the whole exception after the same first line. The browser and WASI build
+  is unchanged, and a request allocates nothing for this.
 - Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
   the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
   the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
