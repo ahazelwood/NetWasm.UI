@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IEventHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost
 {
     public sealed class FakeNode
     {
@@ -183,6 +183,19 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     {
         ReleasedFiles.Add(fileId);
         Log.Add(("ReleaseFile", $"{fileId}"));
+    }
+
+    /// <summary>
+    /// The router's calls after a navigation with <see cref="Routing.RouterOptions.Focus"/> or
+    /// <see cref="Routing.RouterOptions.Announce"/> on (IAnnouncerHost.AnnouncePage), in order, with the document's
+    /// HTML at that moment, to check that the new page was in it.
+    /// </summary>
+    public List<(bool Focus, string FocusTarget, bool Announce, string Html)> Announcements { get; } = new();
+
+    void IAnnouncerHost.AnnouncePage(bool focus, string focusTarget, bool announce)
+    {
+        Announcements.Add((focus, focusTarget, announce, Html));
+        Log.Add(("AnnouncePage", $"{focus} {focusTarget} {announce}"));
     }
 
     /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> listeners (element, document and window) by handler id.</summary>

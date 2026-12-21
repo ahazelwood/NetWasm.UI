@@ -367,6 +367,20 @@ public static class Renderer
         }
     }
 
+    /// <summary>
+    /// Moves focus and announces the page after a navigation (see <see cref="IAnnouncerHost"/>), after flushing the
+    /// pending ops so the new page is in the document. Only the router's <see cref="Routing.PageAnnouncer"/> calls it,
+    /// so only an app that turns those options on bundles the browser host's module.
+    /// </summary>
+    internal static void AnnouncePage(bool focus, string focusTarget, bool announce)
+    {
+        if (host is IAnnouncerHost announcer)
+        {
+            Flush();
+            announcer.AnnouncePage(focus, focusTarget, announce);
+        }
+    }
+
     internal static void SetSelectedValues(int id, string[] values)
     {
         UseBinding();
