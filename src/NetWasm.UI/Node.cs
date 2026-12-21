@@ -159,14 +159,16 @@ public sealed class Element : Node
 
     /// <summary>
     /// Scrolls this element's content to <paramref name="left"/>, <paramref name="top"/> (<c>scrollTo</c>), at once
-    /// whatever its CSS <c>scroll-behavior</c>, in order with the other DOM updates.
+    /// whatever its CSS <c>scroll-behavior</c>, in order with the other DOM updates. <paramref name="left"/> is the
+    /// browser's <c>scrollLeft</c>: in a right-to-left element, 0 at the start (the right edge) and negative toward the end.
     /// </summary>
     public void ScrollTo(double left, double top) => Renderer.ScrollTo(Id, relative: false, left, top);
 
     /// <summary>
     /// Scrolls this element's content by <paramref name="x"/>, <paramref name="y"/> from where it is (<c>scrollBy</c>), at
     /// once, in order with the other DOM updates. Relative, so it keeps a scroll the user made meanwhile: use it to keep
-    /// content still when something above it changes size.
+    /// content still when something above it changes size. A positive <paramref name="x"/> scrolls right in either
+    /// direction, so in a right-to-left element it moves toward the start.
     /// </summary>
     public void ScrollBy(double x, double y) => Renderer.ScrollTo(Id, relative: true, x, y);
 
