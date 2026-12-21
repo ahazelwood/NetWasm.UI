@@ -67,6 +67,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
 
+- A hook for packages to contribute to prerendered pages: while a route renders,
+  `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
+  items), so a package can put content into nodes the app created. The core keeps the page well-formed
+  and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
+
 ### Changed
 
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
