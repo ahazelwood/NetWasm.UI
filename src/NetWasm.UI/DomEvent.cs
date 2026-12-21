@@ -4,62 +4,6 @@ using System.Text;
 
 namespace NetWasm.UI;
 
-/// <summary>A scroll container's position and sizes (<see cref="DomEvent.TargetScroll"/>).</summary>
-public readonly struct ScrollInfo
-{
-    public ScrollInfo(double top, double left, double width, double height, double clientWidth, double clientHeight)
-    {
-        Top = top;
-        Left = left;
-        Width = width;
-        Height = height;
-        ClientWidth = clientWidth;
-        ClientHeight = clientHeight;
-    }
-
-    /// <summary><c>scrollTop</c>.</summary>
-    public double Top { get; }
-
-    /// <summary><c>scrollLeft</c>.</summary>
-    public double Left { get; }
-
-    /// <summary><c>scrollWidth</c>.</summary>
-    public double Width { get; }
-
-    /// <summary><c>scrollHeight</c>.</summary>
-    public double Height { get; }
-
-    /// <summary><c>clientWidth</c>.</summary>
-    public double ClientWidth { get; }
-
-    /// <summary><c>clientHeight</c>.</summary>
-    public double ClientHeight { get; }
-
-    /// <summary>Pixels left below the visible part: 0 at the bottom. "Load more" checks this against a threshold.</summary>
-    public double Remaining => Height - ClientHeight - Top;
-}
-
-/// <summary>One touch point (<see cref="DomEvent.Touches"/>).</summary>
-public readonly struct TouchPoint
-{
-    public TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY)
-    {
-        Identifier = identifier;
-        ClientX = clientX;
-        ClientY = clientY;
-        PageX = pageX;
-        PageY = pageY;
-    }
-
-    /// <summary><c>identifier</c>: stays the same for one finger from touchstart to touchend.</summary>
-    public int Identifier { get; }
-
-    public double ClientX { get; }
-    public double ClientY { get; }
-    public double PageX { get; }
-    public double PageY { get; }
-}
-
 /// <summary>Modifier keys held while an event fired.</summary>
 [Flags]
 public enum EventModifiers : byte
@@ -412,104 +356,24 @@ public readonly struct DomEvent
     public string ReadClipboardText(int maxLength) =>
         TextOf(nameof(ReadClipboardText), Dom.EventStrings.Clipboard, CheckMax(maxLength));
 
-    /// <summary>
-    /// <c>event.code</c> of a keyboard event: the physical key (<c>KeyA</c>, <c>Digit1</c>), the same on
-    /// every layout. Use it for shortcuts placed by position; use <see cref="Key"/> for the character typed.
-    /// </summary>
-    public string Code
-    {
-        get => TextOf(nameof(Code), Dom.EventStrings.Code, -1);
-        init => Input = Give(Input, GivenTexts, Dom.EventStrings.Code, value ?? string.Empty);
-    }
-
-    /// <summary>
-    /// <c>event.isTrusted</c>: true for an event the user caused, false for one page script dispatched
-    /// (a scripted paste or drop can carry any data). False when there's no live event.
-    /// </summary>
-    public bool IsTrusted
-    {
-        get
-        {
-            var n = Numbers(nameof(IsTrusted), Dom.EventNumbers.Trusted);
-            return n.Length > 0 && n[0] != 0;
-        }
-
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Trusted, value ? new[] { 1.0 } : new[] { 0.0 });
-    }
-
-    /// <summary>The target's scroll position and sizes, all six in one call (reading them forces a layout).</summary>
-    public ScrollInfo TargetScroll
-    {
-        get
-        {
-            var n = Numbers(nameof(TargetScroll), Dom.EventNumbers.TargetScroll);
-            return n.Length < 6 ? default : new ScrollInfo(n[0], n[1], n[2], n[3], n[4], n[5]);
-        }
-
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.TargetScroll,
-            new[] { value.Top, value.Left, value.Width, value.Height, value.ClientWidth, value.ClientHeight });
-    }
-
-    /// <summary><c>offsetX</c>/<c>offsetY</c> of a mouse or pointer event, fractional under zoom.</summary>
-    public (double X, double Y) Offset
-    {
-        get => Pair(nameof(Offset), Dom.EventNumbers.Offset);
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Offset, new[] { value.X, value.Y });
-    }
-
-    /// <summary><c>pageX</c>/<c>pageY</c> of a mouse or pointer event.</summary>
-    public (double X, double Y) Page
-    {
-        get => Pair(nameof(Page), Dom.EventNumbers.Page);
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Page, new[] { value.X, value.Y });
-    }
-
-    /// <summary><c>deltaX</c>, <c>deltaY</c> and <c>deltaMode</c> (0 pixels, 1 lines, 2 pages) of a wheel event.</summary>
-    public (double X, double Y, int Mode) WheelDelta
-    {
-        get
-        {
-            var n = Numbers(nameof(WheelDelta), Dom.EventNumbers.Wheel);
-            return n.Length < 3 ? default : (n[0], n[1], (int)n[2]);
-        }
-
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Wheel, new[] { value.X, value.Y, value.Mode });
-    }
-
-    /// <summary><c>touches</c> of a touch event: every point on the surface.</summary>
-    public IReadOnlyList<TouchPoint> Touches
-    {
-        get => TouchList(nameof(Touches), Dom.EventNumbers.Touches);
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Touches, Flatten(value));
-    }
-
-    /// <summary><c>changedTouches</c> of a touch event: the points this event is about.</summary>
-    public IReadOnlyList<TouchPoint> ChangedTouches
-    {
-        get => TouchList(nameof(ChangedTouches), Dom.EventNumbers.ChangedTouches);
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.ChangedTouches, Flatten(value));
-    }
-
     // Kinds of given data, for Give.
     private const int GivenStrings = 0;
     private const int GivenTexts = 1;
-    private const int GivenNumbers = 2;
 
     // Values an event built in code was given with init (the live members answer with them when there's no live event).
     // Kept in the input data, like Files, so the struct doesn't grow; arrays indexed by the host's kinds, so there's
     // one lookup per read and no dictionary.
     private sealed class GivenData
     {
+        // One slot per Dom.EventStrings kind.
         public string[]?[] Strings = new string[]?[2];
-        public string?[] Texts = new string?[3];
-        public double[]?[] Numbers = new double[]?[7];
+        public string?[] Texts = new string?[2];
 
         // A copy to change, so an event copied with `with` never changes the original's values.
         public GivenData Clone() => new()
         {
             Strings = (string[]?[])Strings.Clone(),
             Texts = (string?[])Texts.Clone(),
-            Numbers = (double[]?[])Numbers.Clone(),
         };
     }
 
@@ -519,11 +383,13 @@ public readonly struct DomEvent
     {
         var copy = input is { } data ? data.Copy(data.NewState, data.Files) : new InputData();
         var given = input?.Given?.Clone() ?? new GivenData();
-        switch (what)
+        if (what == GivenStrings)
         {
-            case GivenStrings: given.Strings[kind] = (string[])value; break;
-            case GivenTexts: given.Texts[kind] = (string)value; break;
-            default: given.Numbers[kind] = (double[])value; break;
+            given.Strings[kind] = (string[])value;
+        }
+        else
+        {
+            given.Texts[kind] = (string)value;
         }
 
         copy.Given = given;
@@ -539,24 +405,6 @@ public readonly struct DomEvent
         }
 
         return array;
-    }
-
-    private static double[] Flatten(IReadOnlyList<TouchPoint>? points)
-    {
-        // The layout the host returns: identifier, clientX, clientY, pageX, pageY per point.
-        var n = new double[(points?.Count ?? 0) * Dom.EventNumbers.TouchStride];
-        for (var i = 0; i < (points?.Count ?? 0); i++)
-        {
-            var p = points![i];
-            var j = i * Dom.EventNumbers.TouchStride;
-            n[j] = p.Identifier;
-            n[j + 1] = p.ClientX;
-            n[j + 2] = p.ClientY;
-            n[j + 3] = p.PageX;
-            n[j + 4] = p.PageY;
-        }
-
-        return n;
     }
 
     private static int CheckMax(int maxLength) =>
@@ -575,35 +423,6 @@ public readonly struct DomEvent
 
         var given = Input?.Given?.Texts[kind] ?? string.Empty;
         return maxLength >= 0 && given.Length > maxLength ? given.Substring(0, maxLength) : given;
-    }
-
-    private double[] Numbers(string member, int kind) =>
-        LiveHost(member) is { } host ? host.Numbers(kind) : Input?.Given?.Numbers[kind] ?? Array.Empty<double>();
-
-    private (double X, double Y) Pair(string member, int kind)
-    {
-        var n = Numbers(member, kind);
-        return n.Length < 2 ? default : (n[0], n[1]);
-    }
-
-    private IReadOnlyList<TouchPoint> TouchList(string member, int kind)
-    {
-        // One host call returns every point at a fixed stride; one pass turns them into structs.
-        var n = Numbers(member, kind);
-        var count = n.Length / Dom.EventNumbers.TouchStride;
-        if (count == 0)
-        {
-            return Array.Empty<TouchPoint>();
-        }
-
-        var points = new TouchPoint[count];
-        for (var i = 0; i < count; i++)
-        {
-            var j = i * Dom.EventNumbers.TouchStride;
-            points[i] = new TouchPoint((int)n[j], n[j + 1], n[j + 2], n[j + 3], n[j + 4]);
-        }
-
-        return points;
     }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>

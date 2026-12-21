@@ -432,14 +432,20 @@ export function createDomHost(options = {}) {
   let applying = false;
   const pending = [];
 
+  // globalThis.__nwuiEvent is the event whose handler is running, for events.mjs (DomEvent.PreventDefault() and the
+  // members that read the event). Unlike `dispatching` it is never inherited: a queued event, a resize and a folder
+  // drop sent after its walk have no live event, so they can't cancel or read the event that happens to be running
+  // around them. It is a global rather than per host so every host and every copy of this module agree on it.
   function send(handlerId, payload, e) {
     if (applying) { pending.push(handlerId, payload); return; }
-    const previous = dispatching;
+    const previous = dispatching, live = globalThis.__nwuiEvent;
     dispatching = e ?? previous;
+    globalThis.__nwuiEvent = e;
     try {
       dispatch?.(handlerId, payload);
     } finally {
       dispatching = previous;
+      globalThis.__nwuiEvent = live;
     }
   }
 
@@ -1040,10 +1046,11 @@ export function createDomHost(options = {}) {
         if (outer) applying = false;
       }
       if (outer) {
+        // Through send, with no event: the queued event's own dispatch is over, so it has no live event (above).
         while (pending.length > 0) {
           const handlerId = pending.shift();
           const payload = pending.shift();
-          dispatch?.(handlerId, payload);
+          send(handlerId, payload);
         }
         if (!rendered) {
           rendered = true;
@@ -1090,9 +1097,6 @@ export function createDomHost(options = {}) {
       return { dispose() { if (dev.savers[devId] === save) delete dev.savers[devId]; } };
     },
     devPut(state) { devCaptured = state; },
-
-    // The event whose handler is running, for events.mjs (see the "nwui.dom" hook below).
-    liveEvent: () => dispatching,
 
     // Synchronous reads (NetWasm.UI.Dom.IDomQueries) and element handles (BrowserDom.GetHandle).
     // double[] results must be Float64Arrays: NetWasm rejects plain arrays.
@@ -1171,9 +1175,6 @@ export function createDomHost(options = {}) {
 let defaultHost = null;
 // The publish-time prerenderer (build/prerender.mjs) runs the app in Node and supplies its own host here.
 const host = () => defaultHost ??= (globalThis.__nwuiPrerenderHost ?? createDomHost());
-// The hook events.mjs (the "nwui.events" module, bundled only into apps that read or cancel the live event) uses to
-// reach the event being dispatched. A host without live events (the prerenderer's) has no liveEvent: null.
-globalThis[Symbol.for("nwui.dom")] = { liveEvent: () => host().liveEvent?.() ?? null };
 
 export function applyBatch(bytes) { host().applyBatch(bytes); }
 export function subscribe(fn) { return host().subscribe(fn); }

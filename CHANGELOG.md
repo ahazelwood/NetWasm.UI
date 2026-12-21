@@ -10,16 +10,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - The live event (#227): a handler can act on the event it handles while the browser is still
   dispatching it. `DomEvent.PreventDefault()` cancels the default action from the handler, for
-  decisions a `ListenerFlags` rule can't express (accept a drop only of your own type, take a
-  paste only when you used it). New members read the event when asked: `DataTransferTypes`,
-  `DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(max)`,
-  `ReadClipboardText(max)`, `TargetScroll` (`ScrollInfo`), `Offset`, `Page`, `WheelDelta`,
-  `Touches`, `ChangedTouches` (`TouchPoint`), `Code` and `IsTrusted`. They are valid during the
-  handler only: afterwards (an `await`, a kept copy) they return `false` or empty values, and a
-  Debug build throws. Each can be set with `init` on an event built in code, for tests. Nothing
-  changes on the wire: the payload, the ops and generated code are the same, and a listener that
-  never calls a member sends what it sent before. Each dispatch is numbered so that a kept copy
-  can't act on a later event, which makes `DomEvent` 4 bytes larger.
+  decisions that depend on what the event holds (accept a drop only of your own type, take a
+  paste only when you used it); `ListenerFlags` stay the way to make a fixed decision. New members
+  read drag and clipboard data when asked: `DataTransferTypes`, `DataTransferText`,
+  `ReadDataTransferText(max)`, `ClipboardTypes`, `ClipboardText` and `ReadClipboardText(max)`.
+  They are valid during the handler only: afterwards (an `await`, a kept copy) they return `false`
+  or empty values, and a Debug build throws. An event queued while a batch is being applied gets
+  `false` too, in every build. Each member can be set with `init` on an event built in code, for
+  tests. The payload, the ops and the generated code don't change; the browser side is a new
+  module, `nwui.events`, bundled only into apps that call a member. Each dispatch is numbered so
+  that a kept copy can't act on a later event, which makes `DomEvent` 4 bytes larger.
 
 - Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
   default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the

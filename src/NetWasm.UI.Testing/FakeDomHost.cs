@@ -153,9 +153,6 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     /// <summary>Texts by kind (NetWasm.UI.Dom.EventStrings): dataTransfer / clipboardData plain text.</summary>
     public Dictionary<int, string> LiveText { get; } = new();
 
-    /// <summary>Number groups by kind (NetWasm.UI.Dom.EventNumbers), laid out as events.mjs returns them.</summary>
-    public Dictionary<int, double[]> LiveNumbers { get; } = new();
-
     bool IEventHost.PreventDefault()
     {
         if (!LiveCancelable)
@@ -173,10 +170,8 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     string IEventHost.Text(int kind, int maxLength)
     {
         var text = LiveText.TryGetValue(kind, out var v) ? v : string.Empty;
-        return maxLength >= 0 && text.Length > maxLength ? text.Substring(0, maxLength) : text; // as dom.mjs cuts it
+        return maxLength >= 0 && text.Length > maxLength ? text.Substring(0, maxLength) : text; // as events.mjs cuts it
     }
-
-    double[] IEventHost.Numbers(int kind) => LiveNumbers.TryGetValue(kind, out var v) ? v : Array.Empty<double>();
 
     void IFileHost.KeepFile(int fileId)
     {

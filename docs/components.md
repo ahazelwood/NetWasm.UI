@@ -121,7 +121,8 @@ itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
 A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
 default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
-keep working. A handler can't call `preventDefault` itself, so the keys are given with the listener:
+keep working. Which keys those are is fixed, so they are given with the listener, and the browser
+side prevents them without asking the handler (see [The live event](#the-live-event) for the other way):
 
 ```csharp
 Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
@@ -166,40 +167,58 @@ void OnPaste(DomEvent e)
 ```
 
 - `PreventDefault()` cancels the default action and returns `true`, or returns `false` when it
-  can't: the event isn't cancelable (a `Passive` listener), an input method is composing text, or
-  the handler has already returned.
+  can't: the event isn't cancelable (a `Passive` listener), an input method is composing text, the
+  event was queued (below), or the handler has already returned.
 - `DataTransferTypes` and `DataTransferText` (drag and drop; the text is empty until the drop),
   `ClipboardTypes` and `ClipboardText` (paste, copy, cut), and `ReadDataTransferText(max)` and
   `ReadClipboardText(max)`, which cut the text in the browser before it crosses.
-- `TargetScroll` (a `ScrollInfo` with `Top`, `Left`, `Width`, `Height`, `ClientWidth`,
-  `ClientHeight` and `Remaining`), `Offset` and `Page` coordinates, `WheelDelta`, and `Touches` and
-  `ChangedTouches` (`TouchPoint`s).
-- `Code`, the physical key (`KeyA` on any layout), next to `Key`, the character it types.
-- `IsTrusted`: `false` for an event page script dispatched.
 
 They are valid **during the handler only**, like `Files`. After an `await`, or on a copy kept in a
 field, `PreventDefault()` returns `false` and the members return empty values; a Debug build
-throws `InvalidOperationException` there, since that is a mistake in the handler. An event that
-arrives while a batch is being applied, and a host without a live event (the prerenderer, the
-server), get the same empty answers quietly. To test a handler, build the event with the values
-it should see: `new DomEvent("paste") { ClipboardText = "x" }`. `ListenerFlags` still decide
-fixed rules before the handler runs; use `PreventDefault()` for decisions they can't express.
+throws `InvalidOperationException` there, since that is a mistake in the handler. A host without
+a live event (the prerenderer, the server) gets the same empty answers quietly. To test a handler,
+build the event with the values it should see: `new DomEvent("paste") { ClipboardText = "x" }`.
 
-Things to keep in mind:
+#### A flag or a call
+
+There are two ways to cancel an event, and the flag comes first:
+
+- **`ListenerFlags`, for a fixed decision.** `PreventDefault`, `PreventDefaultPlainClick`,
+  `PreventDefaultFiles` and `PreventDefaultKeys` are applied by the browser side as the event
+  arrives, before the handler runs: the decision needs no call into Wasm. They hold for every
+  event the listener gets, including a queued one. The primitives use them.
+- **`PreventDefault()`, for a decision that depends on the event.** Use it when the answer needs
+  what the event holds: the type being dragged, the text being pasted, the state the handler
+  reads. It needs this listener's handler to run, synchronously, before the browser's dispatch
+  ends.
+
+**An event queued while a batch is being applied can't be cancelled.** The browser fires some
+events synchronously while NetWasm.UI changes the DOM: `focus` and `blur` when an update moves
+focus, and any event a custom element or other script on the page dispatches in reaction to the
+change. Those events are queued and handled as soon as the batch is done, after the browser has
+finished dispatching them, so `PreventDefault()` returns `false` for them, in every build, and the
+members return empty values. A flag still works for them, as it is applied before the event is
+queued.
+
+This matters most for `dragover`: a drop target has to cancel each `dragover`. One that isn't
+cancelled shows "no drop", and a drop right after it doesn't land. A drop target that accepts any
+drag should use `ListenerFlags.PreventDefault` (or `PreventDefaultFiles` for files only), which no
+queued event or `await` can miss. Use `PreventDefault()` when only some drags should land, call it
+before any `await`, and decide from what `dragover` can read: `DataTransferTypes`, since the
+browser keeps `DataTransferText` empty until the drop.
+
+#### Things to keep in mind
 
 - **Pasted and dropped data is untrusted.** It comes from other pages and apps. Render it as text
   (`@expression`, `Text(...)`), never through `Template(html)` or a raw-HTML binding without a
   sanitizer, and check a dropped or pasted URL as [Security](security.md) shows before using it as
-  `href` or `src` (a dropped `javascript:` link arrives as is). Use `IsTrusted` to ignore scripted
-  pastes and drops, and the capped reads for text that may be large.
-- **Keys.** Compare `Key` ignoring case for a shortcut named by its letter, and `Code` for one
-  placed by position. Cancel only the keys you handle, never Tab or Escape.
-- **Right to left.** In a `dir="rtl"` container `TargetScroll.Left` is 0 at the start and negative
-  toward the end.
+  `href` or `src` (a dropped `javascript:` link arrives as is). Use the capped reads for text that
+  may be large.
+- **Keys.** Cancel only the keys you handle, never Tab or Escape. `PreventDefault()` never cancels
+  a key while an input method composes text, so it can't stop the input method from committing.
 - **Accessibility.** Give drag and drop a keyboard path too (for example move up and down
-  buttons). Cancelling `touchstart` also cancels the click that follows the tap, so do the
-  click's work yourself there. Keyboard and assistive-technology activation arrive as a `click`
-  with an empty `PointerType` and often no coordinates, so don't depend on either in `click`.
+  buttons). Keyboard and assistive-technology activation arrive as a `click` with an empty
+  `PointerType` and often no coordinates, so don't depend on either in `click`.
 
 ## Two-way binding
 

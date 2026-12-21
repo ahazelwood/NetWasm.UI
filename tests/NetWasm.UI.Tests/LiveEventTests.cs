@@ -58,32 +58,14 @@ public class LiveEventTests : RendererTest
         Dom.LiveText[EventStrings.DataTransfer] = "row 7";
         Dom.LiveStrings[EventStrings.Clipboard] = new[] { "text/plain" };
         Dom.LiveText[EventStrings.Clipboard] = "pasted";
-        Dom.LiveNumbers[EventNumbers.TargetScroll] = new double[] { 100, 5, 40, 300, 30, 60 };
-        Dom.LiveNumbers[EventNumbers.Offset] = new[] { 10.5, 20 };
-        Dom.LiveNumbers[EventNumbers.Page] = new[] { 110.5, 520.25 };
-        Dom.LiveNumbers[EventNumbers.Wheel] = new double[] { 1, 42, 1 };
-        Dom.LiveNumbers[EventNumbers.Touches] = new[] { 7, 1, 2, 3, 4.5, 8, 10, 20, 30, 40 };
-        Dom.LiveNumbers[EventNumbers.ChangedTouches] = new[] { 8, 10, 20, 30, 40.0 };
-        DomEvent seen = default;
-        ScrollInfo scroll = default;
-        IReadOnlyList<TouchPoint> touches = Array.Empty<TouchPoint>(), changed = Array.Empty<TouchPoint>();
         string dragText = "", clipText = "";
         IReadOnlyList<string> dragTypes = Array.Empty<string>(), clipTypes = Array.Empty<string>();
-        (double, double) offset = default, page = default;
-        (double, double, int) wheel = default;
         var div = Mount(On("x", e =>
         {
-            seen = e;
             dragTypes = e.DataTransferTypes;
             dragText = e.DataTransferText;
             clipTypes = e.ClipboardTypes;
             clipText = e.ClipboardText;
-            scroll = e.TargetScroll;
-            offset = e.Offset;
-            page = e.Page;
-            wheel = e.WheelDelta;
-            touches = e.Touches;
-            changed = e.ChangedTouches;
         }));
 
         Fire(div, "x");
@@ -92,15 +74,6 @@ public class LiveEventTests : RendererTest
         Assert.Equal("row 7", dragText);
         Assert.Equal(new[] { "text/plain" }, clipTypes);
         Assert.Equal("pasted", clipText);
-        Assert.Equal((100.0, 5.0, 40.0, 300.0, 30.0, 60.0), (scroll.Top, scroll.Left, scroll.Width, scroll.Height, scroll.ClientWidth, scroll.ClientHeight));
-        Assert.Equal(140, scroll.Remaining); // scrollHeight 300 - clientHeight 60 - scrollTop 100
-        Assert.Equal((10.5, 20.0), offset);
-        Assert.Equal((110.5, 520.25), page);
-        Assert.Equal((1.0, 42.0, 1), wheel);
-        Assert.Equal(2, touches.Count);
-        Assert.Equal((7, 1.0, 2.0, 3.0, 4.5), (touches[0].Identifier, touches[0].ClientX, touches[0].ClientY, touches[0].PageX, touches[0].PageY));
-        Assert.Equal(8, touches[1].Identifier);
-        Assert.Equal(8, Assert.Single(changed).Identifier);
     }
 
     [Fact]
@@ -109,7 +82,7 @@ public class LiveEventTests : RendererTest
         DomEvent kept = default;
         var div = Mount(OnClick(e => kept = e));
         Dom.LiveStrings[EventStrings.DataTransfer] = new[] { "text/plain" };
-        Dom.LiveNumbers[EventNumbers.Offset] = new[] { 1.0, 2.0 };
+        Dom.LiveText[EventStrings.Clipboard] = "pasted";
 
         Fire(div, "click");
 
@@ -119,14 +92,6 @@ public class LiveEventTests : RendererTest
         Assert.Empty(kept.DataTransferText);
         Assert.Empty(kept.ClipboardTypes);
         Assert.Empty(kept.ClipboardText);
-        Assert.Equal(default, kept.TargetScroll);
-        Assert.Equal((0.0, 0.0), kept.Offset);
-        Assert.Equal((0.0, 0.0), kept.Page);
-        Assert.Equal((0.0, 0.0, 0), kept.WheelDelta);
-        Assert.Empty(kept.Touches);
-        Assert.Empty(kept.ChangedTouches);
-        Assert.Empty(kept.Code);
-        Assert.False(kept.IsTrusted);
         Assert.Empty(kept.ReadClipboardText(5));
         Assert.Empty(kept.ReadDataTransferText(5));
         Assert.Equal(0, Dom.PreventDefaultCalls);
@@ -168,7 +133,44 @@ public class LiveEventTests : RendererTest
 
         var error = Assert.Throws<InvalidOperationException>(() => kept.PreventDefault());
         Assert.Contains("PreventDefault", error.Message);
-        Assert.Throws<InvalidOperationException>(() => kept.TargetScroll);
+        Assert.Throws<InvalidOperationException>(() => kept.ClipboardText);
+    }
+
+    // The usual way a copy outlives its handler: the handler awaits, and the rest of it runs after the dispatch ended.
+    private static async Task<bool> PreventDefaultAfter(Task gate, DomEvent e)
+    {
+        await gate;
+        return e.PreventDefault();
+    }
+
+    [Fact]
+    public async Task PreventDefault_after_an_await_returns_false()
+    {
+        var gate = new TaskCompletionSource();
+        Task<bool>? later = null;
+        var div = Mount(OnClick(e => later = PreventDefaultAfter(gate.Task, e)));
+
+        Fire(div, "click");
+        gate.SetResult();
+
+        Assert.False(await later!);
+        Assert.Equal(0, Dom.PreventDefaultCalls);
+    }
+
+    [Fact]
+    public async Task With_the_debug_switch_PreventDefault_after_an_await_throws()
+    {
+        var gate = new TaskCompletionSource();
+        Task<bool>? later = null;
+        var div = Mount(OnClick(e => later = PreventDefaultAfter(gate.Task, e)));
+        DomEvent.ThrowWhenStale = true;
+
+        Fire(div, "click");
+        gate.SetResult();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => later!);
+        Assert.Contains("after an await", error.Message);
+        Assert.Equal(0, Dom.PreventDefaultCalls);
     }
 
     [Fact]
@@ -179,7 +181,7 @@ public class LiveEventTests : RendererTest
 
         Assert.False(e.PreventDefault());
         Assert.Empty(e.ClipboardText);
-        Assert.Empty(e.Touches);
+        Assert.Empty(e.DataTransferTypes);
     }
 
     [Fact]
@@ -263,48 +265,19 @@ public class LiveEventTests : RendererTest
         Assert.False(view.Kept.PreventDefault()); // the row's copy is stale once its handler returned
     }
 
-    [Theory]
-    [InlineData("pen")]
-    [InlineData("touch")]
-    [InlineData("mouse")]
-    public void Pointer_events_of_every_pointer_type_read_live_coordinates(string pointerType)
-    {
-        Dom.LiveNumbers[EventNumbers.Offset] = new[] { 3.25, 4.5 };
-        Dom.LiveNumbers[EventNumbers.Page] = new[] { 103.25, 504.5 };
-        var seen = "";
-        var div = Mount(On("pointerdown", e => seen = $"{e.PointerType} {e.Offset} {e.Page} {e.PreventDefault()}"));
-
-        Fire(div, new DomEvent("pointerdown") { PointerType = pointerType });
-
-        Assert.Equal($"{pointerType} (3.25, 4.5) (103.25, 504.5) True", seen);
-    }
-
-    [Fact]
-    public void Code_reads_the_physical_key()
-    {
-        Dom.LiveText[EventStrings.Code] = "KeyA";
-        var seen = "";
-        var div = Mount(On("keydown", e => seen = e.Key + "/" + e.Code));
-
-        Fire(div, new DomEvent("keydown", key: "\u0444")); // the Cyrillic letter on the A key
-
-        Assert.Equal("\u0444/KeyA", seen);
-        Assert.Empty(new DomEvent("keydown").Code);
-    }
-
     [Fact]
     public void A_live_event_without_the_data_answers_empty()
     {
-        // A click has no dataTransfer, clipboardData, scroll target numbers, wheel or touches: the host returns nothing.
+        // A click has no dataTransfer or clipboardData: the host returns nothing.
         var seen = "";
         var div = Mount(OnClick(e => seen = string.Join("|",
             e.DataTransferTypes.Count, e.DataTransferText, e.ClipboardTypes.Count, e.ClipboardText,
-            e.TargetScroll.Height, e.Offset, e.Page, e.WheelDelta, e.Touches.Count, e.ChangedTouches.Count)));
+            e.ReadClipboardText(3), e.ReadDataTransferText(3))));
         DomEvent.ThrowWhenStale = true; // a live event with no data is not "too late"
 
         Fire(div, "click");
 
-        Assert.Equal("0||0||0|(0, 0)|(0, 0)|(0, 0, 0)|0|0", seen);
+        Assert.Equal("0||0|||", seen);
     }
 
     [Fact]
@@ -415,14 +388,6 @@ public class LiveEventTests : RendererTest
             ClipboardText = "hello world",
             DataTransferTypes = new[] { "application/x-row" },
             DataTransferText = "row 3",
-            Code = "KeyV",
-            IsTrusted = true,
-            TargetScroll = new ScrollInfo(10, 0, 0, 100, 0, 40),
-            Offset = (1.5, 2),
-            Page = (3, 4.25),
-            WheelDelta = (0, 3, 1),
-            Touches = new[] { new TouchPoint(4, 1, 2, 3, 4) },
-            ChangedTouches = new[] { new TouchPoint(5, 6, 7, 8, 9) },
             Files = Array.Empty<BrowserFile>(),
         };
 
@@ -432,14 +397,6 @@ public class LiveEventTests : RendererTest
         Assert.Equal(new[] { "application/x-row" }, e.DataTransferTypes);
         Assert.Equal("row", e.ReadDataTransferText(3));
         Assert.Equal("row 3", e.ReadDataTransferText(50));
-        Assert.Equal("KeyV", e.Code);
-        Assert.True(e.IsTrusted);
-        Assert.Equal(50, e.TargetScroll.Remaining);
-        Assert.Equal((1.5, 2.0), e.Offset);
-        Assert.Equal((3.0, 4.25), e.Page);
-        Assert.Equal((0.0, 3.0, 1), e.WheelDelta);
-        Assert.Equal(4, Assert.Single(e.Touches).Identifier);
-        Assert.Equal(9, Assert.Single(e.ChangedTouches).PageY);
         Assert.Empty(e.Files); // given values share the side object with Files without losing either
         Assert.False(e.PreventDefault()); // nothing to cancel: there's no browser event
     }
@@ -452,27 +409,22 @@ public class LiveEventTests : RendererTest
         {
             ClipboardText = null!,
             DataTransferText = null!,
-            Code = null!,
             DataTransferTypes = null!,
-            Touches = null!,
-            IsTrusted = false,
+            ClipboardTypes = null!,
         };
         Assert.Empty(nulls.ClipboardText);
         Assert.Empty(nulls.DataTransferText);
-        Assert.Empty(nulls.Code);
         Assert.Empty(nulls.DataTransferTypes);
-        Assert.Empty(nulls.Touches);
-        Assert.False(nulls.IsTrusted);
+        Assert.Empty(nulls.ClipboardTypes);
 
         // Input data without given values (files only), and given values without the kind asked for.
         var filesOnly = new DomEvent("drop") { Files = Array.Empty<BrowserFile>() };
         Assert.Empty(filesOnly.ClipboardText);
         Assert.Empty(filesOnly.DataTransferTypes);
-        Assert.Empty(filesOnly.Touches);
+        Assert.Empty(filesOnly.DataTransferText);
         var textOnly = new DomEvent("paste") { ClipboardText = "x" };
         Assert.Empty(textOnly.ClipboardTypes);
-        Assert.Empty(textOnly.Code);
-        Assert.Equal((0.0, 0.0), textOnly.Offset);
+        Assert.Empty(textOnly.DataTransferText);
 
         // A given value added to input data that has none yet (files first).
         var both = new DomEvent("drop") { Files = Array.Empty<BrowserFile>(), DataTransferText = "row" };
@@ -484,12 +436,12 @@ public class LiveEventTests : RendererTest
     public void A_copy_with_other_given_values_leaves_the_original_alone()
     {
         var original = new DomEvent("paste") { ClipboardText = "a", NewState = "open" };
-        var copy = original with { ClipboardText = "b", Code = "KeyB" };
+        var copy = original with { ClipboardText = "b", DataTransferTypes = new[] { "text/uri-list" } };
 
         Assert.Equal("a", original.ClipboardText);
-        Assert.Empty(original.Code);
+        Assert.Empty(original.DataTransferTypes);
         Assert.Equal("b", copy.ClipboardText);
-        Assert.Equal("KeyB", copy.Code);
+        Assert.Equal(new[] { "text/uri-list" }, copy.DataTransferTypes);
         Assert.Equal("open", copy.NewState);
     }
 
@@ -497,10 +449,10 @@ public class LiveEventTests : RendererTest
     public void Given_values_are_not_sent_on_the_wire()
     {
         // Encode is the browser's payload, which has no live data: a decoded copy has none of the given values.
-        var back = DomEvent.Decode("paste", new DomEvent("paste") { ClipboardText = "x", IsTrusted = true }.Encode());
+        var back = DomEvent.Decode("paste", new DomEvent("paste") { ClipboardText = "x", DataTransferTypes = new[] { "y" } }.Encode());
 
         Assert.Empty(back.ClipboardText);
-        Assert.False(back.IsTrusted);
+        Assert.Empty(back.DataTransferTypes);
     }
 
     [Fact]
@@ -515,21 +467,6 @@ public class LiveEventTests : RendererTest
 
         Assert.Equal("0123||abc", seen);
         Assert.Throws<ArgumentOutOfRangeException>(() => new DomEvent("paste").ReadClipboardText(-1));
-    }
-
-    [Fact]
-    public void IsTrusted_reads_the_live_event()
-    {
-        var seen = new List<bool>();
-        var div = Mount(OnClick(e => seen.Add(e.IsTrusted)));
-
-        Dom.LiveNumbers[EventNumbers.Trusted] = new[] { 1.0 };
-        Fire(div, "click");
-        Dom.LiveNumbers[EventNumbers.Trusted] = new[] { 0.0 };
-        Fire(div, "click");
-
-        Assert.Equal(new[] { true, false }, seen);
-        Assert.False(new DomEvent("click").IsTrusted);
     }
 
     // A host that renders but has no IEventHost, like the prerenderer or a server render.

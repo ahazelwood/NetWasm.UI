@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -110,22 +111,12 @@ public sealed class LiveEventTests : PageTest
         var field = Page.Locator("#live-paste");
 
         await PasteAsync("xyz");
-        await Expect(Log).ToContainTextAsync("paste text=xyz first2=xy trusted=True prevented=True");
+        await Expect(Log).ToContainTextAsync("paste text=xyz first2=xy prevented=True");
         await Expect(field).ToHaveValueAsync("");
 
         await PasteAsync("hello");
-        await Expect(Log).ToContainTextAsync("paste text=hello first2=he trusted=True prevented=False");
+        await Expect(Log).ToContainTextAsync("paste text=hello first2=he prevented=False");
         await Expect(field).ToHaveValueAsync("hello");
-    }
-
-    [Fact]
-    public async Task A_scroll_handler_reads_the_targets_position_and_sizes()
-    {
-        await OpenPrimitivesAsync();
-
-        await Page.Locator("#live-scroll").EvaluateAsync("e => { e.scrollTop = 100; }");
-
-        await Expect(Log).ToContainTextAsync("scroll top=100 height=300 client=60");
     }
 
     [Fact]
@@ -136,21 +127,94 @@ public sealed class LiveEventTests : PageTest
         await field.FocusAsync();
 
         await Page.Keyboard.PressAsync("Enter");
-        await Expect(Log).ToContainTextAsync("key key=Enter code=Enter prevented=True");
+        await Expect(Log).ToContainTextAsync("key key=Enter prevented=True");
 
         await Page.Keyboard.PressAsync("Tab");
-        await Expect(Log).ToContainTextAsync("key key=Tab code=Tab prevented=False");
+        await Expect(Log).ToContainTextAsync("key key=Tab prevented=False");
         await Expect(Page.Locator("#live-after")).ToBeFocusedAsync();
     }
 
     [Fact]
-    public async Task Code_names_the_physical_key_next_to_the_character_it_types()
+    public async Task A_handler_that_awaits_cannot_cancel_after_the_await()
     {
         await OpenPrimitivesAsync();
-        await Page.Locator("#live-key").FocusAsync();
 
-        await Page.Keyboard.PressAsync("Shift+KeyA");
+        await Page.Locator("#live-await").ClickAsync();
 
-        await Expect(Log).ToContainTextAsync("key key=A code=KeyA prevented=False");
+        // The E2E apps are Debug builds, which throw; a Release build returns false.
+        await Expect(Log).ToContainTextAsync("await=threw");
+    }
+
+    [Fact]
+    public async Task A_passive_listener_cannot_cancel_and_the_checkbox_still_toggles()
+    {
+        // Chromium reports the ignored call; that is the browser keeping the listener's promise.
+        AllowConsoleError("passive event listener");
+        await OpenPrimitivesAsync();
+
+        await Page.Locator("#live-passive").ClickAsync();
+
+        await Expect(Log).ToContainTextAsync("passive prevented=False");
+        await Expect(Page.Locator("#live-passive")).ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task An_event_queued_while_a_batch_is_applied_cannot_cancel_the_event_around_it()
+    {
+        await OpenPrimitivesAsync();
+
+        // The click's handler moves focus; the focus event fires while that batch is applied, so it is queued and
+        // handled within the click's dispatch. Its PreventDefault() must not reach the click, which still toggles.
+        await Page.Locator("#live-queue").ClickAsync();
+
+        await Expect(Log).ToContainTextAsync("queued prevented=False");
+        await Expect(Page.Locator("#live-queue")).ToBeCheckedAsync();
+        await Expect(Page.Locator("#live-queued-field")).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task Enter_is_not_prevented_while_an_input_method_composes_text()
+    {
+        await OpenPrimitivesAsync();
+
+        // A keydown that is part of a composition: cancelling it would stop the input method from committing.
+        var notPrevented = await Page.Locator("#live-key").EvaluateAsync<bool>(
+            "el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }))");
+
+        Assert.True(notPrevented);
+        await Expect(Log).ToContainTextAsync("key key=Enter prevented=False");
+    }
+
+    [Fact]
+    public async Task An_app_that_calls_a_member_bundles_the_events_module()
+    {
+        // The counterpart of LiveEventBundleTests: this sample calls the members, so the module is there.
+        var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
+
+        Assert.Contains("eventPreventDefault", page, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>An app that never calls a live-event member carries none of the events module (Counter declares it).</summary>
+public sealed class LiveEventBundleTests : PageTest
+{
+    public LiveEventBundleTests(AppServerFixture app) : base(app)
+    {
+    }
+
+    [Fact]
+    public async Task An_app_that_never_calls_a_member_has_no_events_module()
+    {
+        var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
+        var interop = await (await Page.APIRequest.GetAsync("/browser/interop.json")).TextAsync();
+
+        Assert.Contains("__nwuiEvent", page, StringComparison.Ordinal); // dom.mjs's part, the event being handled
+        Assert.DoesNotContain("eventPreventDefault", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("clipboardData", page, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(interop);
+        foreach (var import in json.RootElement.GetProperty("imports").EnumerateArray())
+        {
+            Assert.NotEqual("nwui.events", import.GetProperty("module").GetString());
+        }
     }
 }

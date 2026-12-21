@@ -25,16 +25,11 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     [JSImport("eventText", EventsModule)]
     private static extern string EventTextJs(int kind, int maxLength);
 
-    [JSImport("eventNumbers", EventsModule)]
-    private static extern double[] EventNumbersJs(int kind);
-
     bool IEventHost.PreventDefault() => EventPreventDefaultJs();
 
     string[] IEventHost.Strings(int kind) => EventStringsJs(kind);
 
     string IEventHost.Text(int kind, int maxLength) => EventTextJs(kind, maxLength);
-
-    double[] IEventHost.Numbers(int kind) => EventNumbersJs(kind);
 
     private const string Module = "nwui.dom";
 
