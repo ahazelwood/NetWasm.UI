@@ -281,12 +281,14 @@ public readonly struct DomEvent
     /// </summary>
     public ScrollPosition? Scroll
     {
-        get => Input?.Scroll switch
+        get
         {
-            byte[] payload => ReadScroll(payload),
-            ScrollPosition position => position,
-            _ => null,
-        };
+            // Reading it tells the host once, so the browser host's module that sends it is bundled into the apps that
+            // read it only (see IScrollHost).
+            Dom.Renderer.UseScrollPosition();
+            return StoredScroll;
+        }
+
         init
         {
             var data = Input is { } d ? d.Copy(d.NewState, d.Files) : new InputData();
@@ -294,6 +296,14 @@ public readonly struct DomEvent
             Input = data;
         }
     }
+
+    // What Scroll returns, without telling the host: Encode reads it, and an app that encodes events needn't bundle the module.
+    private ScrollPosition? StoredScroll => Input?.Scroll switch
+    {
+        byte[] payload => ReadScroll(payload),
+        ScrollPosition position => position,
+        _ => null,
+    };
 
     // The scroll position from the end of a payload Decode checked (it has hasScroll and room for it).
     private static ScrollPosition ReadScroll(byte[] payload)
@@ -399,7 +409,7 @@ public readonly struct DomEvent
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
         var values = Input?.Read().Values;
-        var scroll = Scroll;
+        var scroll = StoredScroll;
         var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0)
             | (fileList is not null ? FilesFlag : 0) | (FilesCut ? FilesCutFlag : 0) | (scroll is not null ? ScrollFlag : 0));
         var valueList = new byte[values?.Count ?? 0][];

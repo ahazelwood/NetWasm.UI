@@ -216,6 +216,9 @@ function isPlainClick(e) {
 // itself in here when the page loads it; without it, events report no files and the page carries no file code.
 const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
+// The scroll position a listener asks for (scroll.mjs, the "nwui.scroll" module), in apps that read it.
+const scrollSupport = () => globalThis[Symbol.for("nwui.scroll")];
+
 
 const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
 // A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
@@ -311,8 +314,8 @@ function payloadFor(e, idKey, scope, within, listenerFlags) {
   const files = fileSupport()?.report(e);
   if (files) inputFlags |= files.flags;
 
-  const scroller = (listenerFlags & FLAG_SCROLL_POSITION) ? (scope ?? document.scrollingElement ?? document.documentElement) : null;
-  if (scroller) inputFlags |= INPUT_SCROLL;
+  const scroll = (listenerFlags & FLAG_SCROLL_POSITION) ? scrollSupport()?.(scope) : null;
+  if (scroll) inputFlags |= INPUT_SCROLL;
 
   const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
@@ -324,10 +327,7 @@ function payloadFor(e, idKey, scope, within, listenerFlags) {
     const fields = [{ u8: inputFlags }, values ? values.length : 0];
     if (values) fields.push(...values);
     if (files) fields.push(...files.fields);
-    if (scroller) {
-      fields.push({ f64: scroller.scrollTop }, { f64: scroller.scrollLeft }, { f64: scroller.scrollHeight },
-        { f64: scroller.scrollWidth }, { f64: scroller.clientHeight }, { f64: scroller.clientWidth });
-    }
+    if (scroll) fields.push(...scroll);
     tail = encodeRecord(fields);
   }
 
