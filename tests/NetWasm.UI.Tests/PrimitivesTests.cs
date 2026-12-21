@@ -423,6 +423,58 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void OnResize_reads_the_rect_when_a_host_dispatches_an_event_without_one()
+    {
+        var rects = new List<Rect>();
+        App.Mount(new Lambda(() =>
+        {
+            var box = Div();
+            OnResize(box, rects.Add);
+            return box;
+        }), "#app");
+
+        var (handlerId, nodeId) = Assert.Single(Dom.ResizeObservers);
+
+        // A host that hands over a decoded event (a fake one, or one that doesn't send rects) carries no rect: the
+        // handler gets the one a read returns.
+        var read = new Rect(1, 2, 30, 40);
+        Dom.Rects[nodeId] = read;
+        Renderer.Dispatch(handlerId, new DomEvent("resize"));
+
+        Assert.Equal(new[] { read }, rects);
+    }
+
+    [Fact]
+    public void A_throwing_OnResize_handler_is_reported_and_the_next_observation_still_arrives()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var rects = new List<Rect>();
+        App.Mount(new Lambda(() =>
+        {
+            var box = Div();
+            OnResize(box, r =>
+            {
+                rects.Add(r);
+                if (rects.Count == 1)
+                {
+                    throw new InvalidOperationException("boom");
+                }
+            });
+            return box;
+        }), "#app");
+
+        var (handlerId, _) = Assert.Single(Dom.ResizeObservers);
+        var first = new Rect(0, 0, 10, 10);
+        var second = new Rect(0, 0, 20, 20);
+        Renderer.Dispatch(handlerId, GlobalListener.WriteRect(first));
+        Renderer.Dispatch(handlerId, GlobalListener.WriteRect(second));
+
+        Assert.Equal("boom", Assert.Single(errors).Message);
+        Assert.Equal(new[] { first, second }, rects);
+    }
+
+    [Fact]
     public void Portal_renders_into_its_target_and_is_removed_with_its_owner()
     {
         var show = new Signal<bool>(true);
