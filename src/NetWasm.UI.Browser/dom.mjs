@@ -212,6 +212,9 @@ function isPlainClick(e) {
 // itself in here when the page loads it; without it, events report no files and the page carries no file code.
 const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
+// The rect of a resize observation (resize.mjs, the "nwui.resize" module), in apps that observe sizes.
+const resizeSupport = () => globalThis[Symbol.for("nwui.resize")];
+
 
 const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
 // A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
@@ -737,15 +740,8 @@ export function createDomHost(options = {}) {
       for (const entry of entries) {
         const ids = resizedByNode.get(entry.target);
         if (!ids) continue;
-        // The rect travels with the event (four little-endian doubles: x, y, width, height), so the handler doesn't
-        // call back for it. Layout is already up to date inside a ResizeObserver callback, so reading it is cheap.
-        const r = entry.target.getBoundingClientRect();
-        const payload = new Uint8Array(32);
-        const view = new DataView(payload.buffer);
-        view.setFloat64(0, r.x, true);
-        view.setFloat64(8, r.y, true);
-        view.setFloat64(16, r.width, true);
-        view.setFloat64(24, r.height, true);
+        // With resize.mjs loaded, the rect travels with the event, so the handler doesn't call back for it.
+        const payload = resizeSupport()?.(entry.target) ?? EMPTY;
         for (const handlerId of ids) send(handlerId, payload);
       }
     });

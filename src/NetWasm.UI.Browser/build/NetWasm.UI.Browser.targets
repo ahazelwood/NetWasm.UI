@@ -9,6 +9,7 @@
     <NetWasmUIBindingModulePath>$(MSBuildThisFileDirectory)binding.mjs</NetWasmUIBindingModulePath>
     <NetWasmUIFilesModulePath>$(MSBuildThisFileDirectory)files.mjs</NetWasmUIFilesModulePath>
     <NetWasmUIAnnounceModulePath>$(MSBuildThisFileDirectory)announce.mjs</NetWasmUIAnnounceModulePath>
+    <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <NetWasmJavaScriptModule Include="$(MSBuildThisFileDirectory)dom.mjs" Module="nwui.dom" />
@@ -18,6 +19,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIFilesModulePath)" Module="nwui.files" />
     <!-- Focus and announcements after a navigation (RouterOptions.Focus, Announce). The build bundles it only into apps that turn one on. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIAnnounceModulePath)" Module="nwui.announce" />
+    <!-- The element's rect with resize observations (Html.OnResize). The build bundles it only into apps that observe sizes. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIResizeModulePath)" Module="nwui.resize" />
   </ItemGroup>
 
   <!-- Publish-time <link rel=preload/modulepreload> injection into index.html (NetWasmUIPreload=false to disable). -->

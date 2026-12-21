@@ -767,7 +767,16 @@ public static class Renderer
     // field rather than a direct call, so an app without one carries none of InvokeRaw. Only such a listener reaches it.
     private static Action<UI.Listener, byte[]>? invokeRaw;
 
-    internal static void UseRawListeners() => invokeRaw ??= InvokeRaw;
+    // The first resize listener also tells the host, so the browser host's resize module, which sends the rect with each
+    // observation, is bundled into the apps that observe sizes only (see IResizeHost).
+    internal static void UseRawListeners()
+    {
+        if (invokeRaw is null)
+        {
+            invokeRaw = InvokeRaw;
+            (host as IResizeHost)?.UseResizeRects();
+        }
+    }
 
     // Apart from Invoke, so the closure every event dispatch allocates doesn't carry the payload too.
     private static void InvokeRaw(UI.Listener listener, byte[] payload) => Scheduler.Batch(() =>
