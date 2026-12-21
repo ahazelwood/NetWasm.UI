@@ -343,6 +343,21 @@ new Card
 The slot is built where the child places it, so it lives in the child's scope (and is disposed
 with it) but still reads the parent's signals.
 
+A component that needs the text of plain-text content, as a select shows the chosen option's
+text, marks the slot `[SlotText]` and reads `Slot.Text`. A template then passes content that is
+only text (`<Option>France</Option>`) as `new Slot("France")`, and `Text` is `"France"` while
+building and on the server; for other content it is null. Slots without the attribute keep the
+usual form.
+
+```csharp
+public sealed class Option : Component
+{
+    [SlotText] public Slot? ChildContent { get; set; }
+
+    protected override Node Build() => Span(ChildContent?.Text ?? "(rich content)");
+}
+```
+
 A `Slot<T>` takes an argument, for per-item templates such as table cells. Place it with
 `slot.With(arg)`; in a template, `@render(slot, arg)`:
 
@@ -424,8 +439,11 @@ that hides itself and listens for a click outside the editor keeps that listener
 click closes again. Added outside any component, effect or handler, dispose it yourself.
 `OnResize(element, rect => …)` observes an element's size the same way.
 
-**DOM reads.** `element.GetRect()`, `element.Contains(other)`, `element.HasFocus()`,
-`ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM
+**DOM reads.** `element.GetRect()`, `element.GetText()`, `element.Contains(other)`,
+`element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously.
+`GetText()` is the text a person reads: the `textContent` without the text of
+`aria-hidden="true"` elements in any case (icons, check marks), with each run of white space made one space
+and the ends trimmed, as typeahead needs it. They apply the pending DOM
 updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
 (they throw there, because a read would make the effect depend on layout). Under a host without
 reads (for example the prerenderer's) they throw `NotSupportedException`; prerendering returns
