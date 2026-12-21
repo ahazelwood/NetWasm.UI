@@ -110,6 +110,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
   fields of that state (#109).
 
+- `Html.OnResize` handlers get the element's new rect with each observation: `dom.mjs` sends its
+  `getBoundingClientRect()`, so a handler no longer makes a synchronous `GetRect` call for each one
+  (a host that sends no rect is still asked). `dom.mjs` also keeps observations per element, so an
+  observation or a removal touches only that element's handlers, and an element with several
+  handlers is observed once. Apps that never observe a size don't carry the payload dispatch.
+  Counter (Oz, Brotli): `Counter.wasm` +66 B (+122 B raw), `netwasm.page.mjs` +65 B (+298 B raw).
+
 ### Fixed
 
 - Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
