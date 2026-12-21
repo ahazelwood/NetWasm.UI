@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using NetWasm.UI;
 using NetWasm.UI.Browser;
+using NetWasm.UI.Routing;
 
 namespace AppBuilder;
 
@@ -13,7 +14,8 @@ public static partial class Program
     {
         var builder = NetWasmApp.CreateBuilder();
         builder.Services.AddSingleton<CartStore>();
-        builder.AddRouting();
+        // Focus and announcements after a navigation, with the default target: main, else the first heading.
+        builder.AddRouting(new RouterOptions { Focus = true, Announce = true });
         app = builder.Build();
         app.Mount<AppRoot>("#app");
         app.Mount<CartBadge>("#badge");

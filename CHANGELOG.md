@@ -66,6 +66,20 @@ See [Compatibility and versioning](docs/compatibility.md).
   untouched. Without code splitting, each lazy view builds its content at once. Apps that don't use these helpers
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
+- Focus and announcements after a navigation, opt-in (#238; WCAG 2.4.3 and 4.1.3): `RouterOptions`, passed to the
+  new overloads `Router.Install(history, options, basePath)`, `BrowserApp.Start(root, routerOptions, …)` and
+  `AddRouting(options, basePath)`. After a navigation to another path commits, `Focus = true` moves focus to `main`,
+  or without one to the first heading (`h1`–`h6`) in document order; `FocusTarget` is a CSS selector tried first.
+  The target gets `tabindex="-1"` only when it has none, and is focused with `preventScroll`. `Announce = true`
+  writes the new `document.title` into a visually hidden `aria-live="polite"` region the router adds, cleared first
+  so the same title is read again. Neither acts on the first page, a query-only change, a `#fragment` jump, the
+  path already shown or a reload. Off by default; the existing overloads don't change, and `Install(history, null)`
+  still means the base path. The code is created only when an option is on, the router's navigations don't check
+  for it, and the browser code is a module of its own, `nwui.announce` (`announce.mjs`), bundled only into apps that
+  turn an option on. Counter (no options, Oz): `Counter.wasm` the same size and code (349,337 B; Brotli +8 B, as
+  two callback export names carry method numbers of `NetWasm.UI.Browser` that its new methods move); JavaScript
+  unchanged. See
+  [Focus and announcements](docs/routing.md#focus-and-announcements).
 
 ### Changed
 

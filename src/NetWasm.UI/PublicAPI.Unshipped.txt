@@ -29,6 +29,14 @@ NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.All = 1 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.RouteLevel.Page = 0 -> NetWasm.UI.Routing.RouteLevel
 NetWasm.UI.Routing.Router.Reload(NetWasm.UI.Routing.RouteLevel level = NetWasm.UI.Routing.RouteLevel.Page) -> void
+NetWasm.UI.Routing.RouterOptions
+NetWasm.UI.Routing.RouterOptions.Announce.get -> bool
+NetWasm.UI.Routing.RouterOptions.Announce.set -> void
+NetWasm.UI.Routing.RouterOptions.Focus.get -> bool
+NetWasm.UI.Routing.RouterOptions.Focus.set -> void
+NetWasm.UI.Routing.RouterOptions.FocusTarget.get -> string?
+NetWasm.UI.Routing.RouterOptions.FocusTarget.set -> void
+NetWasm.UI.Routing.RouterOptions.RouterOptions() -> void
 NetWasm.UI.Template.Listen(int hole, string! eventName, NetWasm.UI.Dom.ListenerFlags flags, string? keys) -> NetWasm.UI.Template!
 static NetWasm.UI.Html.DocumentOrder(System.ReadOnlySpan<int> nodeIds, System.Span<int> order) -> void
 static NetWasm.UI.Html.Lazy(string! piece, System.Func<NetWasm.UI.Node!>! body) -> NetWasm.UI.Lazy!
@@ -43,4 +51,5 @@ static NetWasm.UI.Html.PreloadLazy(string! piece) -> System.Threading.Tasks.Task
 static NetWasm.UI.Html.PreloadLazyOn(string! piece) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
 static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
+static NetWasm.UI.Routing.Router.Install(NetWasm.UI.Routing.IHistory! history, NetWasm.UI.Routing.RouterOptions! options, string? basePath = null) -> NetWasm.UI.Routing.Router!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
