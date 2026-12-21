@@ -9,5 +9,7 @@ public static partial class Program
     public static void Start()
     {
         BrowserApp.Start(new App(), "#app");
+        // A root of its own, so the focus tests' demo leaves App's generated code (a generator snapshot) as it is.
+        BrowserApp.Start(new FocusMoveDemo(), "#focus-move");
     }
 }

@@ -486,6 +486,42 @@ public sealed class PrimitivesTests : PageTest
     private Task<string?> FocusedTextAsync() =>
         Page.EvaluateAsync<string?>("() => document.activeElement?.textContent?.trim()");
 
+    // A keyed move keeps focus on the row it moves. Reversing [alpha, beta, gamma] swaps alpha and gamma, so the focused
+    // alpha tab is detached and put back; with insertBefore that blurred it to <body>. The same element stays focused,
+    // not a re-created one, and reversing back moves it again.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_focused_row_keeps_focus_when_a_keyed_list_moves_it(bool withoutMoveBefore)
+    {
+        if (withoutMoveBefore)
+        {
+            // A browser without Element.moveBefore: insertBefore blurs, and the focus is put back on the same element.
+            await Page.AddInitScriptAsync("delete Element.prototype.moveBefore; delete Document.prototype.moveBefore;");
+        }
+
+        await OpenPrimitivesAsync();
+        if (withoutMoveBefore)
+        {
+            Assert.False(await Page.EvaluateAsync<bool>("() => typeof document.body.moveBefore === 'function'"));
+        }
+        await Page.ClickAsync("#order-show");
+        var tabs = Page.Locator("#order-tabs [role=tab]");
+        await Expect(tabs).ToHaveTextAsync(["alpha", "beta", "gamma", "last"]);
+        await tabs.First.FocusAsync();
+        await Page.EvaluateAsync("() => { window.focusedTab = document.activeElement; }");
+
+        // click() from script, so the button does not take focus itself.
+        await Page.EvaluateAsync("() => document.getElementById('order-reverse').click()");
+        await Expect(tabs).ToHaveTextAsync(["gamma", "beta", "alpha", "last"]);
+        Assert.True(await Page.EvaluateAsync<bool>("() => document.activeElement === window.focusedTab"));
+
+        await Page.EvaluateAsync("() => document.getElementById('order-reverse').click()");
+        await Expect(tabs).ToHaveTextAsync(["alpha", "beta", "gamma", "last"]);
+        Assert.True(await Page.EvaluateAsync<bool>("() => document.activeElement === window.focusedTab"));
+        Assert.Equal("alpha", await FocusedTextAsync());
+    }
+
     [Fact]
     public async Task Tabs_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
     {
