@@ -97,6 +97,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   items), so a package can put content into nodes the app created. The core keeps the page well-formed
   and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
 
+- `Scheduler.AfterFlush(action)` is public: inside an update the action runs once the update's
+  changes have reached the host, and many requests in one update can share one run; outside an
+  update it runs at once. Counter (Oz, Brotli): unchanged.
+
 ### Changed
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
