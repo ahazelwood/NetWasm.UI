@@ -393,13 +393,13 @@ public static class ServerRenderer
         {
             if (string.CompareOrdinal(page, i, "<!--", 0, 4) == 0)
             {
-                var endComment = page.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                var endComment = CommentEnd(page, i);
                 if (endComment < 0)
                 {
                     break;
                 }
 
-                i = endComment + 3;
+                i = endComment;
                 continue;
             }
 
@@ -523,13 +523,13 @@ public static class ServerRenderer
         {
             if (string.CompareOrdinal(page, i, "<!--", 0, 4) == 0)
             {
-                var endComment = page.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                var endComment = CommentEnd(page, i);
                 if (endComment < 0)
                 {
                     return -1;
                 }
 
-                i = endComment + 3;
+                i = endComment;
                 continue;
             }
 
@@ -560,10 +560,75 @@ public static class ServerRenderer
                 }
             }
 
+            // A start tag is skipped to its '>', so a '<' in a quoted attribute value (title="<script>") starts nothing.
+            if (!isClose && nameAt < page.Length && IsAsciiLetter(page[nameAt]))
+            {
+                i = TagEnd(page, i);
+                continue;
+            }
+
             i++;
         }
 
         return -1;
+    }
+
+    // The index after the comment that starts at `at` ("<!--"), or -1 when it never ends. "<!-->" and "<!--->" are
+    // empty comments, as the HTML parser reads them, not the start of one that runs to the next "-->".
+    private static int CommentEnd(string page, int at)
+    {
+        var p = at + 4;
+        if (p < page.Length && page[p] == '>')
+        {
+            return p + 1;
+        }
+
+        if (p + 1 < page.Length && page[p] == '-' && page[p + 1] == '>')
+        {
+            return p + 2;
+        }
+
+        var end = page.IndexOf("-->", p, StringComparison.Ordinal);
+        return end < 0 ? -1 : end + 3;
+    }
+
+    // The index after the '>' that ends the start tag at `at`, past quoted attribute values; the page's end when none does.
+    // Each character is read once. A quote starts a value only after '=', as in the parser; elsewhere it is part of a name.
+    private static int TagEnd(string page, int at)
+    {
+        var afterEquals = false;
+        for (var p = at + 1; p < page.Length; p++)
+        {
+            var c = page[p];
+            if (c == '>')
+            {
+                return p + 1;
+            }
+
+            if (afterEquals && c is '"' or '\'')
+            {
+                var endQuote = page.IndexOf(c, p + 1);
+                if (endQuote < 0)
+                {
+                    return page.Length;
+                }
+
+                p = endQuote;
+                afterEquals = false;
+                continue;
+            }
+
+            if (c == '=')
+            {
+                afterEquals = true;
+            }
+            else if (!IsSpace(c))
+            {
+                afterEquals = false;
+            }
+        }
+
+        return page.Length;
     }
 
     // The raw text element whose start tag is at `at`, and where its content starts; null for any other markup.

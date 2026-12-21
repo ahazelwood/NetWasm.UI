@@ -78,6 +78,50 @@ public class PageMountTests
         Assert.Contains("has no end tag", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("<!-->")]
+    [InlineData("<!--->")]
+    public void An_empty_comment_ends_where_the_parser_ends_it(string empty)
+    {
+        // Before the mount: read as the start of a comment, it would run to the "-->" after the mount and hide it.
+        var before = "<body>" + empty + "<div id=\"app\">real</div><!-- x --></body>";
+        Assert.Equal("real", Content(before));
+
+        // Inside the mount: read that way, it would hide the end tag and close the mount at the footer's.
+        var inside = "<body><div id=\"app\"><p>a</p>" + empty + "</div><footer><!-- x --></footer></body>";
+        Assert.Equal("<p>a</p>" + empty, Content(inside));
+    }
+
+    [Theory]
+    [InlineData("<span title=\"<script>\">a</span>")]
+    [InlineData("<span title='</div>'>a</span>")]
+    [InlineData("<span data-x=\"<!--\">a</span>")]
+    [InlineData("<span data-a = \"x>y\" data-b='</div>'>a</span>")]
+    public void A_quoted_attribute_value_in_the_mount_starts_no_markup(string element)
+    {
+        // A '<' or '>' in a quoted value is text: no script to skip, no end tag, no comment, no early end of the tag.
+        var page = "<body><div id=\"app\">" + element + "</div><script>s('</div>')</script><footer>f</footer></body>";
+
+        Assert.Equal(element, Content(page));
+    }
+
+    [Fact]
+    public void A_quote_that_follows_no_equals_sign_is_part_of_a_name_not_a_value()
+    {
+        // The parser reads a"b as an attribute name, so the '>' after it ends the tag and the "</div>" closes the mount.
+        var page = "<body><div id=\"app\"><span a\"b>x</div><p>\"</p></body>";
+
+        Assert.Equal("<span a\"b>x", Content(page));
+    }
+
+    [Fact]
+    public void A_start_tag_cut_off_in_a_quoted_value_leaves_the_mount_without_an_end_tag()
+    {
+        var error = Assert.Throws<ArgumentException>(() => ServerRenderer.FindMount("<body><div id=\"app\"><span title=\"</div>", "app"));
+
+        Assert.Contains("has no end tag", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Many_scripts_and_comments_before_and_inside_the_mount_are_each_skipped_whole()
     {
