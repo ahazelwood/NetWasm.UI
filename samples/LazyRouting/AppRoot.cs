@@ -24,7 +24,7 @@ public sealed class AppRoot : Component
                 NavLink("/settings", "active", Id("nav-settings"), "Settings"),
                 NavLink("/users/42", "active", Id("nav-user"), "User 42"),
                 NavLink("/docs/intro", "active", Id("nav-docs"), "Docs")),
-            // A failed load (the network, say) lands here; Reset builds the page again, which loads its piece again.
+            // A failed load (the network, say) lands here; Retry builds the page again, which loads its piece again.
             Main(ErrorBoundary(
                 () => Div(Routes(
                     () => H1(Id("page"), "Not found"),
@@ -34,9 +34,23 @@ public sealed class AppRoot : Component
                     Route("/users/{id}", LazyPage("user", p => Users.Page(p.Get("id"))).Fallback(Loading)),
                     // A lazy layout: its nested routes are in the piece too.
                     Route("/docs/*", LazyPage("docs", _ => Docs.Layout()).Fallback(Loading), title: "Docs"))),
-                e => Div(P(Id("error"), "Could not load the page: " + e.Message), Button(Id("retry"), "Retry", OnClick(e.Reset))))));
+                e => Div(P(Id("error"), "Could not load the page: " + e.Message), Button(Id("retry"), "Retry", OnClick(() => Retry(e)))))));
 
     private static Node Loading() => P(Id("loading"), "Loading…");
+
+    // A piece that fails its integrity check doesn't match this page's main module: the site was deployed again since
+    // the page loaded. Loading it again gets the same new bytes, so only a full reload, which gets the new main module,
+    // can show the page. The host's message is the only sign of it; the browser tests check that it still says so.
+    private static void Retry(BoundaryError error)
+    {
+        if (error.Message.Contains("failed its integrity check", StringComparison.Ordinal))
+        {
+            PageJs.Reload();
+            return;
+        }
+
+        error.Reset();
+    }
 
     // A lazy view in a template: the help panel's code is a piece of its own.
     private static Node Home()
@@ -86,11 +100,22 @@ internal static class Settings
 
 internal static class Users
 {
-    public static Node Page(string id) =>
-        Section(
+    private static readonly DateTime Start = new(2020, 1, 1);
+
+    public static Node Page(string id)
+    {
+        // The id comes from the address bar: anything that isn't a user's number, or whose join date can't be a date,
+        // is a user that doesn't exist.
+        if (!int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var days) || days > (DateTime.MaxValue - Start).Days)
+        {
+            return Section(PageTitle("User not found"), H1(Id("page"), "User not found"));
+        }
+
+        return Section(
             PageTitle("User " + id),
             H1(Id("page"), "User " + id),
-            P(Id("joined"), "Joined " + new DateTime(2020, 1, 1).AddDays(int.Parse(id, CultureInfo.InvariantCulture)).ToString("D", CultureInfo.InvariantCulture)));
+            P(Id("joined"), "Joined " + Start.AddDays(days).ToString("D", CultureInfo.InvariantCulture)));
+    }
 }
 
 internal static class Docs

@@ -132,6 +132,10 @@ internal sealed class TemplateEmitter
     // NwUiElementAttributes: put on every element of the template; none by default.
     private IReadOnlyList<ElementAttribute> elementAttributes = System.Array.Empty<ElementAttribute>();
 
+    // Component.Slot names of slot properties marked [SlotText]: content that is only text goes to them as Slot(string).
+    private ISet<string> textSlots = EmptySet;
+    private static readonly ISet<string> EmptySet = new HashSet<string>();
+
     private TemplateEmitter(string text, string path, ISet<string> reactiveProps, IReadOnlyDictionary<string, string[]>? injectedConstructors, IReadOnlyDictionary<string, GenericComponent>? genericComponents, ISet<string>? componentEvents, List<TemplateException>? warnings, BindSettings binding, ISet<string>? componentProps)
     {
         this.genericComponents = genericComponents;
@@ -153,10 +157,12 @@ internal sealed class TemplateEmitter
     /// <param name="binding">Model binding settings; <see cref="BindSettings.Off"/> when <c>null</c>.</param>
     /// <param name="elementAttributes">Attributes for every element of the template (<c>NwUiElementAttributes</c>); none when null.</param>
     /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null)
+    /// <param name="textSlots"><c>Class.Prop</c> for the slot properties marked <c>[SlotText]</c>; none when null.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
         e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
+        e.textSlots = textSlots ?? EmptySet;
         return e.EmitFile(file, ns, className);
     }
 
@@ -2288,6 +2294,16 @@ internal sealed class TemplateEmitter
                 // against both, and since slots nest (a slot's content holds the next component's slot), the
                 // compiler would bind the innermost one 2^depth times: about 2x compile time per nesting level.
                 // So the lambda's delegate type is always pinned to the Content[] form.
+                if (context is null && body.Count == 1 && body[0] is TText text && IsTextSlot(el.Tag, name))
+                {
+                    // Only text, for a slot whose component reads Slot.Text ([SlotText]; a select shows the chosen
+                    // option's text with it): the Slot(string) form, and no lambda. Other slots keep the lambda, so
+                    // templates that don't use such components compile as before.
+                    sb.Append("new global::NetWasm.UI.Slot(").Append(Literal(Decode(text.Raw, text.Start))).Append(')');
+                    EndAssign();
+                    continue;
+                }
+
                 if (context is null)
                 {
                     // A cast picks the constructor at any language version.
@@ -3108,6 +3124,17 @@ internal sealed class TemplateEmitter
 
             slots.Add((name, start, context, body));
         }
+    }
+
+    private bool IsTextSlot(string tag, string slot)
+    {
+        if (textSlots.Count == 0)
+        {
+            return false;
+        }
+
+        var dot = tag.LastIndexOf('.');
+        return textSlots.Contains((dot < 0 ? tag : tag.Substring(dot + 1)) + "." + slot);
     }
 
     private bool IsReactiveProp(string tag, string prop)
