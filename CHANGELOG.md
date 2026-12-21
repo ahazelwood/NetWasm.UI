@@ -94,6 +94,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
+  search engines and link previews saw the same title on every page. The title is the one set after the page's data
+  loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
+  `ServerRenderer.InjectIntoPage` and `MapNetWasmUI` write the same bytes. A page without a title, or a shell without
+  `<title>`, is unchanged.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
