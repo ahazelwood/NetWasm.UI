@@ -187,8 +187,9 @@ public readonly struct DomEvent
         // The event's files, read on their own (see EventFiles), so an app that reads files doesn't decode the rest.
         public EventFiles? Files;
 
-        // The scroll position, for a listener that asked for it (ListenerFlags.ScrollPosition). Boxed: a reference here
-        // instead of six doubles, so the input data of every other event stays small.
+        // The scroll position, for a listener that asked for it (ListenerFlags.ScrollPosition): the payload, whose last
+        // six doubles hold it (from Decode, read by DomEvent.Scroll), or a boxed ScrollPosition (an event built in code).
+        // A reference instead of six doubles, so the input data of every other event stays small.
         public object? Scroll;
 
         // This input data with another NewState or other files, for an event copied with `with`. It copies the payload
@@ -280,13 +281,27 @@ public readonly struct DomEvent
     /// </summary>
     public ScrollPosition? Scroll
     {
-        get => Input?.Scroll as ScrollPosition?;
+        get => Input?.Scroll switch
+        {
+            byte[] payload => ReadScroll(payload),
+            ScrollPosition position => position,
+            _ => null,
+        };
         init
         {
             var data = Input is { } d ? d.Copy(d.NewState, d.Files) : new InputData();
             data.Scroll = value;
             Input = data;
         }
+    }
+
+    // The scroll position from the end of a payload Decode checked (it has hasScroll and room for it).
+    private static ScrollPosition ReadScroll(byte[] payload)
+    {
+        var at = payload.Length - ScrollLength;
+        return new ScrollPosition(
+            ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at),
+            ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at));
     }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
@@ -345,13 +360,11 @@ public readonly struct DomEvent
                     (input ??= new InputData { NewState = newState }).Files = new EventFiles(payload, pos) { Cut = (inputFlags & FilesCutFlag) != 0 };
                 }
 
-                // The scroll position closes the payload, so it is read from the end without walking what comes before.
+                // The scroll position closes the payload. Only the payload is kept here: it is read by Scroll, so an app
+                // that never reads Scroll carries none of the reading.
                 if ((inputFlags & ScrollFlag) != 0 && payload.Length - ScrollLength >= pos)
                 {
-                    var at = payload.Length - ScrollLength;
-                    (input ??= new InputData { NewState = newState }).Scroll = new ScrollPosition(
-                        ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at),
-                        ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at));
+                    (input ??= new InputData { NewState = newState }).Scroll = payload;
                 }
             }
         }
