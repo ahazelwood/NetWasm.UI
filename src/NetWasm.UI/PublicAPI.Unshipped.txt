@@ -82,3 +82,5 @@ static NetWasm.UI.ScrollPosition.operator ==(NetWasm.UI.ScrollPosition left, Net
 NetWasm.UI.Dom.Op.ScrollTo = 33 -> NetWasm.UI.Dom.Op
 NetWasm.UI.Element.ScrollBy(double x, double y) -> void
 NetWasm.UI.Element.ScrollTo(double left, double top) -> void
+static NetWasm.UI.Html.ScrollWindowBy(double x, double y) -> void
+static NetWasm.UI.Html.ScrollWindowTo(double left, double top) -> void

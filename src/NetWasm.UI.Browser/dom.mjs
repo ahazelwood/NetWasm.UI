@@ -1040,7 +1040,8 @@ export function createDomHost(options = {}) {
           break;
         }
         case OP.ScrollTo: {
-          const n = node(r.i32());
+          const id = r.i32();
+          const n = id === 0 ? doc.defaultView : node(id);
           const relative = r.u8() === 1;
           const left = r.f64(), top = r.f64();
           // "instant": a CSS scroll-behavior: smooth would animate a correction that must land in this frame.

@@ -461,6 +461,18 @@ public static class Html
         GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, keys, within);
 
     /// <summary>
+    /// Scrolls the page to <paramref name="left"/>, <paramref name="top"/> (<c>window.scrollTo</c>), at once, in order
+    /// with the other DOM updates, as <see cref="Element.ScrollTo"/> does for an element.
+    /// </summary>
+    public static void ScrollWindowTo(double left, double top) => Renderer.ScrollTo(0, relative: false, left, top);
+
+    /// <summary>
+    /// Scrolls the page by <paramref name="x"/>, <paramref name="y"/> from where it is (<c>window.scrollBy</c>), at
+    /// once, in order with the other DOM updates: to keep content still when something above it changes size.
+    /// </summary>
+    public static void ScrollWindowBy(double x, double y) => Renderer.ScrollTo(0, relative: true, x, y);
+
+    /// <summary>
     /// Calls <paramref name="handler"/> with the element's new <see cref="Element.GetRect"/> whenever its size changes
     /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
     /// </summary>

@@ -306,6 +306,23 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void ScrollWindow_fires_scroll_at_the_window_with_the_page_position()
+    {
+        var seen = new List<ScrollPosition?>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", e => seen.Add(e.Scroll), ListenerFlags.Passive | ListenerFlags.ScrollPosition);
+            return Button(Id("down"), OnClick(() => Html.ScrollWindowBy(0, 30)));
+        }));
+
+        r.ScrollWindow(500, clientHeight: 700, scrollHeight: 4000);
+
+        Assert.Equal(new ScrollPosition(500, 0, 4000, 0, 700, 0), Assert.Single(seen));
+        r.Click(r.Find("#down"));
+        Assert.Equal(530, r.WindowScrollTop);
+    }
+
+    [Fact]
     public void Scroll_fires_scroll_at_the_element_with_its_position()
     {
         var seen = new List<ScrollPosition?>();

@@ -415,6 +415,20 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void ScrollWindowTo_and_ScrollWindowBy_scroll_the_page_in_order()
+    {
+        App.Mount(new Lambda(() => Div()), "#app");
+        Dom.Log.Clear();
+
+        Html.ScrollWindowTo(0, 900);
+        Html.ScrollWindowBy(0, -100.5);
+        Renderer.Flush();
+
+        Assert.Equal(new[] { ("ScrollTo", "0 0, 900"), ("ScrollBy", "0 0, -100.5") }, Dom.Log);
+        Assert.Equal(799.5, Dom.WindowScrollTop);
+    }
+
+    [Fact]
     public void Portal_renders_into_its_target_and_is_removed_with_its_owner()
     {
         var show = new Signal<bool>(true);

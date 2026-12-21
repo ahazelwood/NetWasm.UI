@@ -197,6 +197,22 @@ public sealed class TestRenderer : IDisposable
         Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
     }
 
+    /// <summary>The page's scroll position: where <c>Html.ScrollWindowTo</c> and <c>ScrollWindowBy</c> put it.</summary>
+    public double WindowScrollTop => dom.WindowScrollTop;
+
+    /// <summary>
+    /// Scrolls the page to <paramref name="top"/> as the user would and fires <c>scroll</c> at the window's listeners,
+    /// whose <see cref="DomEvent.Scroll"/> has the new position, the window's height <paramref name="clientHeight"/>,
+    /// and the page's <paramref name="scrollHeight"/> (0 when not given: there is no layout to take it from).
+    /// </summary>
+    public void ScrollWindow(double top, double clientHeight, double scrollHeight = 0)
+    {
+        ThrowIfDisposed();
+        dom.WindowScrollTop = top;
+        var e = new DomEvent("scroll") { Scroll = new ScrollPosition(top, dom.WindowScrollLeft, scrollHeight, 0, clientHeight, 0) };
+        Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
+    }
+
     /// <summary>
     /// Moves the fake clock forward <paramref name="milliseconds"/>, running the <c>Html.After</c> and
     /// <c>Html.SetInterval</c> callbacks that fall due, in order. Timers never fire on their own in a

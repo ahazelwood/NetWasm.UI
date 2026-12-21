@@ -210,6 +210,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     public int ActiveId { get; set; }
 
+    /// <summary>The page's scroll position (Html.ScrollWindowTo, ScrollWindowBy, TestRenderer.ScrollWindow).</summary>
+    public double WindowScrollTop { get; set; }
+
+    public double WindowScrollLeft { get; set; }
+
     public Rect ViewportRect { get; set; } = new(0, 0, 1024, 768);
 
     public int Reads { get; private set; }
@@ -676,7 +681,12 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
                     var relative = ops[pos++] == 1;
                     var x = ReadDouble(ops, ref pos);
                     var y = ReadDouble(ops, ref pos);
-                    if (Nodes.TryGetValue(id, out var scrolled))
+                    if (id == 0)
+                    {
+                        WindowScrollLeft = relative ? WindowScrollLeft + x : x;
+                        WindowScrollTop = relative ? WindowScrollTop + y : y;
+                    }
+                    else if (Nodes.TryGetValue(id, out var scrolled))
                     {
                         scrolled.ScrollLeft = relative ? scrolled.ScrollLeft + x : x;
                         scrolled.ScrollTop = relative ? scrolled.ScrollTop + y : y;
