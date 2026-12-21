@@ -396,6 +396,72 @@ public class KeyboardOrderTests
 
         Assert.Equal(["three", "one"], new[] { first, second });
     }
+
+    // ---- MultiCombobox ----
+
+    [Fact]
+    public void MultiCombobox_opens_on_the_first_option_shown_and_keys_follow_a_keyed_reorder()
+    {
+        var items = new Signal<IReadOnlyList<string>>(["one", "two", "three"]);
+        using var r = TestRenderer.Render(new MultiCombobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new MultiComboboxChips { ChildContent = new Slot(() => new MultiComboboxInput()) },
+                new MultiComboboxContent
+                {
+                    ChildContent = new Slot(() => Each(items, v => v, v => new MultiComboboxItem { Value = v }.Render())),
+                },
+            }),
+        });
+
+        items.Value = ["three", "one", "two"];   // registered one, two, three; shown three, one, two
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        var visited = new List<string?>();
+        r.KeyDown(input, "ArrowDown");   // opens on the first option shown, not the first built
+        visited.Add(HighlightedValue(r));
+        r.KeyDown(input, "ArrowDown");
+        visited.Add(HighlightedValue(r));
+        r.KeyDown(input, "End");
+        visited.Add(HighlightedValue(r));
+        r.KeyDown(input, "Home");
+        visited.Add(HighlightedValue(r));
+
+        Assert.Equal(["three", "one", "two", "three"], visited);
+    }
+
+    // ---- Command ----
+
+    [Fact]
+    public void Command_keys_follow_a_keyed_reorder()
+    {
+        var items = new Signal<IReadOnlyList<string>>(["one", "two", "three"]);
+        using var r = TestRenderer.Render(new Command
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new CommandInput(),
+                new CommandList
+                {
+                    ChildContent = new Slot(() => Each(items, v => v, v => new CommandItem { Value = v }.Render())),
+                },
+            }),
+        });
+
+        items.Value = ["three", "one", "two"];   // registered one, two, three; shown three, one, two
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        var visited = new List<string?>();
+        foreach (var key in new[] { "Home", "ArrowDown", "ArrowDown", "ArrowDown", "End", "ArrowUp" })
+        {
+            r.KeyDown(input, key);
+            visited.Add(input.GetAttribute("aria-activedescendant") is { } id ? r.Find("#" + id).Text : null);
+        }
+
+        // The list does not loop: ArrowDown on the last item shown stays there.
+        Assert.Equal(["three", "one", "two", "two", "two", "one"], visited);
+    }
 }
 
 /// <summary>How many host calls <see cref="Html.DocumentOrder"/> takes: one per item in order, n·log2(n) at most.</summary>
@@ -433,6 +499,20 @@ public sealed class DocumentOrderCostTests : RendererTest
 
         Assert.Equal(Enumerable.Range(0, 100), order);
         Assert.Equal(reads + 99, Dom.Reads);
+    }
+
+    [Fact]
+    public void One_item_or_none_takes_no_host_call()
+    {
+        var items = Mount(1);
+        var one = new int[1];
+        var reads = Dom.Reads;
+
+        DocumentOrder([items[0].Id], one);
+        DocumentOrder([], []);
+
+        Assert.Equal([0], one);
+        Assert.Equal(reads, Dom.Reads);
     }
 
     [Fact]
