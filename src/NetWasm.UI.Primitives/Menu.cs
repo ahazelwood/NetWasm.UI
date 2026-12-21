@@ -222,7 +222,7 @@ public sealed class MenuItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
     /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
     /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
     /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
@@ -259,7 +259,7 @@ public sealed class MenuCheckboxItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
     /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
     /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
     /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
@@ -326,7 +326,7 @@ public sealed class MenuRadioItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
     /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
     /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
     /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.

@@ -16,8 +16,8 @@ namespace NetWasm.UI.Primitives;
 /// <para>It has no popover of its own: put it in a page, a <see cref="Popover"/>, or a dialog
 /// (<see cref="CommandDialog"/>).</para>
 /// <para>By default it filters: an item is <c>hidden</c> unless its <see cref="CommandItem.Value"/> or one of its
-/// <see cref="CommandItem.Keywords"/> contains the search text, compared ASCII case-insensitively (no Unicode case
-/// tables, to keep the Wasm small). Groups with no item left and separators are hidden too. With
+/// <see cref="CommandItem.Keywords"/> contains the search text, ignoring case as
+/// <see cref="StringComparison.OrdinalIgnoreCase"/> does (in any script, with no culture). Groups with no item left and separators are hidden too. With
 /// <see cref="ShouldFilter"/> off the caller filters: it renders the items that match <see cref="Search"/>.</para>
 /// <para>The focus stays in the input. The highlighted item is pointed at with <c>aria-activedescendant</c> and has
 /// <c>aria-selected="true"</c> and <c>data-highlighted</c>; it is the first enabled item until the user moves.
@@ -507,12 +507,12 @@ internal sealed class CommandState
     }
 }
 
-/// <summary>The built-in filter of <see cref="Command"/>: an ASCII case-insensitive contains, with no Unicode tables.</summary>
+/// <summary>The built-in filter of <see cref="Command"/>: a contains that ignores case (<see cref="StringComparison.OrdinalIgnoreCase"/>).</summary>
 internal static class CommandFilter
 {
     /// <summary>
     /// Whether <paramref name="value"/> or one of <paramref name="keywords"/> contains <paramref name="search"/>
-    /// (without its leading and trailing spaces), ignoring ASCII case. A blank search matches everything.
+    /// (without its leading and trailing spaces), ignoring case. A blank search matches everything.
     /// </summary>
     public static bool Matches(string search, string value, IReadOnlyList<string>? keywords)
     {
@@ -566,33 +566,11 @@ internal static class CommandFilter
         return true;
     }
 
-    // Whether text contains search[start..end], ignoring ASCII case.
-    private static bool Contains(string? text, string search, int start, int end)
-    {
-        if (text is null)
-        {
-            return false;
-        }
-
-        var length = end - start;
-        for (var at = 0; at + length <= text.Length; at++)
-        {
-            var i = 0;
-            while (i < length && Fold(text[at + i]) == Fold(search[start + i]))
-            {
-                i++;
-            }
-
-            if (i == length)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static char Fold(char c) => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+    // Whether text contains search[start..end], ignoring case. OrdinalIgnoreCase rather than an ASCII fold: items in
+    // other scripts must match what is typed in either case, and its casing data is already in any app that routes
+    // (the router compares paths the same way). Spans, so the trimmed search isn't copied for every item.
+    private static bool Contains(string? text, string search, int start, int end) =>
+        text is not null && text.AsSpan().IndexOf(search.AsSpan(start, end - start), StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r';
 }
