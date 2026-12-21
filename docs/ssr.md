@@ -230,6 +230,13 @@ it. Each value is used once; later refetches and client-side navigation load as 
 must be unique among the keyed resources of a page. Use any string format: JSON with a
 source-generated context, or something smaller.
 
+Nothing checks that keys are unique. When two resources on a page use the same key, the page
+carries only the value loaded last, and in the browser the first of them to load takes it, which
+may be the other one's value; the rest load again. So a component that can appear more than once
+on a page, such as a list row or a page reached with different parameters, puts what tells its
+instances apart into the key (`$"user:{id}"`). One resource that loads again during the render
+writes over its own value, which is fine.
+
 Resources without a key load on the server too, and their values are rendered, but the client
 loads them again.
 
