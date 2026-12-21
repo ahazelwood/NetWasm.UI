@@ -77,6 +77,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
+  such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
+  It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
+  character itself. Other references compile as before.
 - Router: a navigation guard that throws during a back or forward step (synchronously, or an async
   guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
   does. The URL used to stay on the step's target while the app kept the old page. The exception
