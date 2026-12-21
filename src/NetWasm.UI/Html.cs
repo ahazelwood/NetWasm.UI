@@ -288,8 +288,8 @@ public static class Html
     /// what to show meanwhile. Without code splitting, <paramref name="body"/> builds the content at once.
     /// </summary>
     /// <param name="piece">
-    /// The piece's name: a string constant of 1 to 64 lowercase letters, digits and hyphens. Calls with the same name share
-    /// one piece.
+    /// The piece's name: a string constant of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or
+    /// digit; another name throws <see cref="ArgumentException"/>. Calls with the same name share one piece.
     /// </param>
     /// <param name="body">
     /// Builds the content: a lambda written at the call. A method group, a name that isn't a constant or a lambda the
@@ -314,13 +314,15 @@ public static class Html
     /// <summary>
     /// Starts fetching <paramref name="piece"/> without building anything, for example before a navigation. Completes
     /// once it's loaded; at once when it's loaded already or the build doesn't split. A failed load throws, and leaves
-    /// the piece unloaded.
+    /// the piece unloaded. A name outside the rule for <see cref="Lazy(string, Func{Node})"/> throws
+    /// <see cref="ArgumentException"/>, and a name the build has no piece for fails the load.
     /// </summary>
-    public static Task PreloadLazy(string piece) => LazyLoading.Preload(piece);
+    public static Task PreloadLazy(string piece) => LazyLoading.Preload(LazyLoading.CheckName(piece));
 
     /// <summary>
     /// Preloads <paramref name="piece"/> when the pointer moves over the element this is in, or the element gets focus:
-    /// <c>NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")</c>.
+    /// <c>NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")</c>. It tries once per element: a failed
+    /// preload is ignored, and opening the view loads the piece again and reports the error there.
     /// </summary>
     public static Fragment PreloadLazyOn(string piece) => new LazyPreloadOn(piece);
 

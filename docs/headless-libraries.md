@@ -968,8 +968,9 @@ Before a component ships:
   page, which exists after the first flush. Call them from `OnMount`, an effect that waits for it,
   or an event handler, never directly in `Build`.
 - **`preventDefault` is a flag, not a call.** `ListenerFlags.PreventDefault` (and
-  `@onkeydown:preventDefault`) applies to every event the listener gets, because the browser
-  decides before C# runs. A keydown listener with it also blocks Tab and typing; for arrow-key
+  `@onkeydown:preventDefault`) applies to every event the listener gets: the flags are applied
+  before the handler runs, and a handler has no `preventDefault` call. A keydown listener with it
+  also blocks Tab and typing; for arrow-key
   handlers use `ListenerFlags.PreventDefaultKeys` with the keys the handler handles:
   `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")` (or
   `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"`). The list is fixed when the listener is

@@ -121,7 +121,7 @@ itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
 A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
 default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
-keep working. The browser decides before C# runs, so the keys are given with the listener:
+keep working. A handler can't call `preventDefault` itself, so the keys are given with the listener:
 
 ```csharp
 Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
