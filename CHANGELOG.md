@@ -94,6 +94,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
+  its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
+  path, beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
+  logger, standard error on .NET now gets the whole exception after the same first line. The browser and WASI build
+  is unchanged, and a request allocates nothing for this.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
