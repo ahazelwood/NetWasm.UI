@@ -469,6 +469,9 @@ export function createDomHost(options = {}) {
   let resizeObserver = null;
   /** @type {Map<number, Element>} */
   const resized = new Map();
+  // The same observations by element, so a callback and a removal touch only that element's handlers, not all of them.
+  /** @type {Map<Element, Set<number>>} */
+  const resizedByNode = new Map();
   // The event whose handler is running: a document/window listener added meanwhile must not see that same event.
   let dispatching = null;
   // True until the first mount when the page has server-rendered or prerendered HTML: their hydrate.js is loaded.
@@ -731,16 +734,8 @@ export function createDomHost(options = {}) {
 
   function observeResize(n, handlerId) {
     resizeObserver ??= new ResizeObserver(entries => {
-      // One pass over the observations per callback, not one per entry: a list that observes its rows gets many
-      // entries at once when they settle.
-      const byNode = new Map();
-      for (const [handlerId, node] of resized) {
-        const ids = byNode.get(node);
-        if (ids) ids.push(handlerId);
-        else byNode.set(node, [handlerId]);
-      }
       for (const entry of entries) {
-        const ids = byNode.get(entry.target);
+        const ids = resizedByNode.get(entry.target);
         if (!ids) continue;
         // The rect travels with the event (four little-endian doubles: x, y, width, height), so the handler doesn't
         // call back for it. Layout is already up to date inside a ResizeObserver callback, so reading it is cheap.
@@ -755,7 +750,12 @@ export function createDomHost(options = {}) {
       }
     });
     resized.set(handlerId, n);
-    resizeObserver.observe(n);
+    const ids = resizedByNode.get(n);
+    if (ids) ids.add(handlerId);
+    else {
+      resizedByNode.set(n, new Set([handlerId]));
+      resizeObserver.observe(n);
+    }
   }
 
   function removeGlobal(handlerId) {
@@ -768,9 +768,12 @@ export function createDomHost(options = {}) {
     const n = resized.get(handlerId);
     if (n) {
       resized.delete(handlerId);
-      let observed = false;
-      for (const other of resized.values()) observed ||= other === n;
-      if (!observed) resizeObserver?.unobserve(n);
+      const ids = resizedByNode.get(n);
+      ids?.delete(handlerId);
+      if (!ids || ids.size === 0) {
+        resizedByNode.delete(n);
+        resizeObserver?.unobserve(n);
+      }
     }
   }
 
@@ -1225,6 +1228,7 @@ export function createDomHost(options = {}) {
       resizeObserver?.disconnect();
       resizeObserver = null;
       resized.clear();
+      resizedByNode.clear();
       for (const n of mounted) n.parentNode?.removeChild(n);
       mounted.clear();
       nodes.length = 0;
