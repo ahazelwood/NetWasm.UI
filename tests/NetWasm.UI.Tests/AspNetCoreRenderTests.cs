@@ -536,6 +536,41 @@ public class AspNetCoreRenderTests
     }
 
     [Fact]
+    public async Task Without_a_logger_factory_an_error_that_reached_no_handler_is_dropped_and_the_page_is_served()
+    {
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        // Request services without logging: the render's error goes nowhere, as the cleanup errors do, and must not
+        // fail the request or fall back to stderr.
+        app.Use(async (context, next) =>
+        {
+            context.RequestServices = new ServiceCollection().BuildServiceProvider();
+            await next(context);
+        });
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            ErrorHandling.Unobserved(new InvalidOperationException("unobserved"));
+            return P("page");
+        }), ClientFolder.Value);
+        await app.StartAsync();
+        var client = app.GetTestClient();
+        var saved = Console.Error;
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+        try
+        {
+            Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+        }
+        finally
+        {
+            Console.SetError(saved);
+        }
+
+        Assert.Empty(stderr.ToString());
+    }
+
+    [Fact]
     public async Task Every_render_gets_the_same_error_callback_with_the_request_as_its_target()
     {
         // One delegate for all requests: a closure per request would allocate on every page for errors that almost

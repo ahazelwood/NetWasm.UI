@@ -59,6 +59,20 @@ public class UnobservedErrorTests
     }
 
     [Fact]
+    public void An_exception_never_thrown_has_no_stack_trace_so_standard_error_gets_its_one_line_only()
+    {
+        var (log, restore) = CaptureConsole();
+        using var _ = restore;
+
+        // Set on a task without being thrown: neither it nor its inner exception has a trace to add.
+        ErrorHandling.Unobserved(new InvalidOperationException("outer", new ArgumentException("inner")));
+
+        Assert.Equal(
+            "Unhandled exception: System.InvalidOperationException: outer ---> System.ArgumentException: inner" + Environment.NewLine,
+            log.ToString());
+    }
+
+    [Fact]
     public async Task A_render_with_a_sink_reports_there_and_not_to_standard_error()
     {
         var (log, restore) = CaptureConsole();
