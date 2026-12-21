@@ -119,7 +119,10 @@ public class LiveEventTests : RendererTest
         Fire(div, "click");
         Fire(div, "click");
 
+        // Stale during event 2's handler (a live dispatch with another number) and after it (none running): a
+        // check that only compared numbers could go wrong in either if numbers were reused.
         Assert.False(keptResult);
+        Assert.False(kept.PreventDefault());
         Assert.Equal(0, Dom.PreventDefaultCalls);
     }
 
