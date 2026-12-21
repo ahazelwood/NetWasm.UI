@@ -516,9 +516,8 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
 | `CommandDialog` | a `Dialog` whose content is a `Command` | `Open`, `DefaultOpen`, `OnOpenChange`, `Label`, `Search`, `ShouldFilter` |
 
 - **Filtering.** An item is shown when its `Value` or one of its `Keywords` contains the search
-  (without leading and trailing spaces), ignoring ASCII case. It is a plain contains, without fuzzy
-  scoring or sorting,
-  and it folds only ASCII letters so the Unicode tables stay out of the Wasm. Items that do not
+  (without leading and trailing spaces), ignoring case in any script (as `StringComparison.OrdinalIgnoreCase`
+  does, with no culture). It is a plain contains, without fuzzy scoring or sorting. Items that do not
   match get `hidden`, and so do groups with no item shown and, while there is a search, the
   separators (unless `AlwaysRender`). The filter does not read the item's content text
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
@@ -819,7 +818,8 @@ OnKeyDown(e =>
 ```
 
 It collects typed characters and finds the next enabled item whose text starts with them,
-ignoring ASCII case and leading white space (no culture tables, which keeps the Wasm small).
+ignoring case in any script (as `StringComparison.OrdinalIgnoreCase` does, with no culture) and
+leading white space.
 Typing one letter again (`b`, `b`, `b`) cycles through the items that start with it. The text
 starts over when `Timeout` (500 ms) has passed since the last key; the time comes from
 `Stopwatch`, or pass your own as the last argument (tests do). `Search` is not empty while the

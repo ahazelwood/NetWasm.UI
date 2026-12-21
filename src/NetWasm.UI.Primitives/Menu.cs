@@ -222,7 +222,7 @@ public sealed class MenuItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
     /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
     /// </summary>
     public string? TextValue { get; set; }
@@ -256,7 +256,7 @@ public sealed class MenuCheckboxItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
     /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
     /// </summary>
     public string? TextValue { get; set; }
@@ -320,7 +320,7 @@ public sealed class MenuRadioItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
     /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
     /// </summary>
     public string? TextValue { get; set; }
