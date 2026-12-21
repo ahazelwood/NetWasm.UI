@@ -251,7 +251,7 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
         using var http = server.Http();
         http.BaseAddress = new Uri("http://localhost/");
         using var client = new ServerClient(http, "http://localhost/");
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(WeatherApiOperations.GetForecastAsync, "api/fn/weather.forecast.v2", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(WeatherApiOperations.GetForecastAsync, ServerCodec.Json<WeatherForecast[]>(ApiJson.Default), "api/fn/weather.forecast.v2", CancellationToken.None));
 
         Assert.Equal(ServerFunctionError.ContractMismatch, e.Error);
         Assert.Equal(404, e.StatusCode);

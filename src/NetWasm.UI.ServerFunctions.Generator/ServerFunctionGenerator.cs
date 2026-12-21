@@ -24,10 +24,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var contracts = context.SyntaxProvider.ForAttributeWithMetadataName(
-            ContractReader.ContractAttribute,
-            static (node, _) => node is InterfaceDeclarationSyntax,
-            static (ctx, ct) => ContractReader.Read((INamedTypeSymbol)ctx.TargetSymbol, ct));
+        var contracts = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InterfaceDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => ReadContract(ctx, ct))
+            .Where(static c => c is not null)
+            .Select(static (c, _) => c!);
 
         // Query helpers only when the contract project references NwUi.Data; without it nothing about queries is emitted.
         var queries = context.CompilationProvider.Select(static (c, _) => c.GetTypeByMetadataName(QueryRequestType) is not null);
@@ -67,6 +68,18 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(servers.Collect(), static (spc, all) => Emit(spc, all, server: true));
     }
 
+    // An interface that inherits IServerContract, read once: a partial interface is read at its first declaration.
+    private static ContractModel? ReadContract(GeneratorSyntaxContext ctx, CancellationToken ct)
+    {
+        if (ctx.SemanticModel.GetDeclaredSymbol((InterfaceDeclarationSyntax)ctx.Node, ct) is not INamedTypeSymbol type || !ContractReader.IsContract(type))
+        {
+            return null;
+        }
+
+        var first = type.DeclaringSyntaxReferences[0];
+        return first.SyntaxTree == ctx.Node.SyntaxTree && first.Span == ctx.Node.Span ? ContractReader.Read(type, ct) : null;
+    }
+
     private static bool IsCall(SyntaxNode node, string name, int typeArguments) => node is InvocationExpressionSyntax
     {
         Expression: MemberAccessExpressionSyntax { Name: GenericNameSyntax name2 },
@@ -75,7 +88,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private static Call? Analyze(GeneratorSyntaxContext ctx, CancellationToken ct, bool server)
     {
         var invocation = (InvocationExpressionSyntax)ctx.Node;
-        if (ctx.SemanticModel.GetSymbolInfo(invocation, ct).Symbol is not IMethodSymbol method)
+        if (Resolve(ctx.SemanticModel, invocation, ct) is not IMethodSymbol method)
         {
             return null;
         }
@@ -94,7 +107,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         var argument = method.TypeArguments[0];
         if (argument is not INamedTypeSymbol type || !ContractReader.IsContract(type))
         {
-            call.Problem = $"'{argument.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}' must be an interface marked [ServerContract] to be registered with {method.Name}<…>().";
+            call.Problem = $"'{argument.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}' must be an interface that inherits IServerContract to be registered with {method.Name}<…>().";
             return call;
         }
 
@@ -125,6 +138,34 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             call.ImplementationDisplay = implementation.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
         }
 
+        ReadOptions(call, invocation, method, ctx.SemanticModel, server, ct);
+        if (call.Problem is not null)
+        {
+            return call;
+        }
+
+        // Codecs: the client writes those of its own format; the server those of both (it answers what clients ask for),
+        // unless a JSON context in the options replaces them.
+        var builder = new DtoBuilder(ctx.SemanticModel.Compilation);
+        foreach (var op in contract.Operations)
+        {
+            ct.ThrowIfCancellationRequested();
+            DtoType? dto = null;
+            if (!call.JsonContext)
+            {
+                var result = ((INamedTypeSymbol)type.GetMembers(op.Method).OfType<IMethodSymbol>().First().ReturnType).TypeArguments[0];
+                dto = builder.Build(result, "The result of " + contract.Display + "." + op.Method);
+                if (dto is null && (!server || call.KnownOptions))
+                {
+                    call.ProblemDescriptor = Descriptors.UnsupportedType;
+                    call.Problem = builder.Problem + " Use a supported type, or a JSON context: UseJson(MyJsonContext.Default), on the client and the server.";
+                    return call;
+                }
+            }
+
+            call.Results.Add(dto);
+        }
+
 #pragma warning disable RSEXPERIMENTAL002
         var interceptable = ctx.SemanticModel.GetInterceptableLocation(invocation, ct);
         if (interceptable is null)
@@ -137,6 +178,107 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         return call;
     }
 
+    // Reads the format from the options lambda, which must call one Use… method unconditionally for the generator to know
+    // it. The client writes only the chosen format's codecs, so there it is required; the server writes both formats'
+    // codecs anyway, and only a literal UseJson(context) lets it skip them.
+    private static void ReadOptions(Call call, InvocationExpressionSyntax invocation, IMethodSymbol method, SemanticModel model, bool server, CancellationToken ct)
+    {
+        call.Configure = server || (method.ReducedFrom ?? method).Parameters.Length == 2;
+        if (!call.Configure)
+        {
+            call.KnownOptions = true;
+            return;
+        }
+
+        var arguments = invocation.ArgumentList.Arguments;
+        var argument = arguments.FirstOrDefault(static a => a.NameColon?.Name.Identifier.ValueText == "configure") ?? arguments.LastOrDefault();
+        var options = server ? "ServerServiceOptions" : "ServerClientOptions";
+        var use = new List<IMethodSymbol>();
+        var known = argument?.Expression is LambdaExpressionSyntax;
+        if (argument?.Expression is LambdaExpressionSyntax lambda)
+        {
+            foreach (var inner in lambda.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
+            {
+                if (Resolve(model, inner, ct) is not IMethodSymbol m
+                    || m.ContainingType is not { } owner || owner.Name != options || owner.ContainingNamespace?.ToDisplayString() != "NetWasm.UI.ServerFunctions")
+                {
+                    // A helper could choose the format where the generator cannot see it.
+                    known = false;
+                    continue;
+                }
+
+                if (m.Name is "UseJson" or "UseMessagePack")
+                {
+                    use.Add(m);
+                    known &= Unconditional(inner, lambda);
+                }
+            }
+        }
+
+        var help = $"The options of {method.Name} must be a lambda that calls one of UseJson(), UseJson(context) and UseMessagePack() unconditionally: o => o.UseMessagePack().";
+        if (use.Count > 1)
+        {
+            call.ProblemDescriptor = Descriptors.InvalidOptions;
+            call.Problem = $"The options of {method.Name} choose a format more than once. " + help;
+            return;
+        }
+
+        if (!known && !server)
+        {
+            call.ProblemDescriptor = Descriptors.InvalidOptions;
+            call.Problem = "The source generator writes the codecs of the client's format, so it must read the format at compile time. " + help;
+            return;
+        }
+
+        call.KnownOptions = known;
+        if (use.Count == 1)
+        {
+            call.Format = use[0].Name == "UseMessagePack" ? "MessagePack" : "Json";
+            call.JsonContext = known && use[0].Parameters.Length == 1;
+        }
+    }
+
+    // A JSON context's Default property comes from the System.Text.Json generator, which this generator cannot see, so
+    // UseJson(AppJson.Default) (and the registration around it) does not bind: take the candidate with that many arguments.
+    private static IMethodSymbol? Resolve(SemanticModel model, InvocationExpressionSyntax invocation, CancellationToken ct)
+    {
+        var info = model.GetSymbolInfo(invocation, ct);
+        if (info.Symbol is IMethodSymbol method)
+        {
+            return method;
+        }
+
+        var count = invocation.ArgumentList.Arguments.Count;
+        IMethodSymbol? found = null;
+        foreach (var candidate in info.CandidateSymbols)
+        {
+            if (candidate is IMethodSymbol m && m.Parameters.Length == count)
+            {
+                if (found is not null)
+                {
+                    return null;
+                }
+
+                found = m;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool Unconditional(SyntaxNode node, SyntaxNode lambda)
+    {
+        for (var n = node.Parent; n is not null && n != lambda; n = n.Parent)
+        {
+            if (n is not (MemberAccessExpressionSyntax or InvocationExpressionSyntax or ExpressionStatementSyntax or BlockSyntax or ParenthesizedExpressionSyntax))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void Emit(SourceProductionContext spc, ImmutableArray<Call> all, bool server)
     {
         var valid = new List<Call>();
@@ -144,7 +286,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         {
             if (call.Problem is not null)
             {
-                spc.ReportDiagnostic(Diagnostic.Create(Descriptors.InvalidRegistration, call.Location, call.Problem));
+                spc.ReportDiagnostic(Diagnostic.Create(call.ProblemDescriptor, call.Location, call.Problem));
             }
             else
             {
@@ -270,7 +412,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append(",\n");
-            b.Append(indent).Append("        ").Append(op.ResultInfo).Append(", ").Append(Bool(op.ResultNullable)).Append(");\n\n");
+            b.Append(indent).Append("        ").Append(Bool(op.ResultNullable)).Append(");\n\n");
         }
 
         b.Append(indent).Append("}\n");
@@ -316,9 +458,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 .Append("QueryKey.Create(").Append(operation).Append(".Id);\n");
             if (op.Transfer)
             {
-                b.Append(indent).Append("    private static readonly ").Append(Data).Append("QueryTransfer<").Append(type).Append("> ").Append(transfer)
-                    .Append(" = new ").Append(Data).Append("QueryTransfer<").Append(type).Append(">(").Append(operation).Append(".Signature, ")
-                    .Append(operation).Append(".Serialize, ").Append(operation).Append(".Deserialize);\n");
+                b.Append(indent).Append("    private static __NwuiTransferSlot<").Append(type).Append(">? ").Append(transfer).Append(";\n");
             }
 
             b.Append('\n');
@@ -332,12 +472,44 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append(", __nwuiCt => ").Append(api).Append('.').Append(op.Method).Append('(').Append(string.Join("", op.Params.Select(static p => p.Identifier + ", "))).Append("__nwuiCt), ").Append(api).Append(", ")
-                .Append(op.Transfer ? transfer : "null").Append(");\n\n");
+                .Append(op.Transfer ? "__NwuiTransfer(" + api + ", " + operation + ", ref " + transfer + ")" : "null").Append(");\n\n");
 
             b.Append(indent).Append("    /// <summary>Reads <c>").Append(op.Id).Append("</c> as a shared query; call it while building a component.</summary>\n");
             b.Append(indent).Append("    public static ").Append(query).Append(' ').Append(name).Append("Query(this ").Append(contract.Type).Append(' ').Append(api)
                 .Append(parameters).Append(") =>\n");
             b.Append(indent).Append("        ").Append(Data).Append("Query.Create(").Append(name).Append("Request(").Append(api).Append(arguments).Append("));\n\n");
+        }
+
+        if (contract.Operations.Any(static op => op.Transfer))
+        {
+            // The transfer state is written with the codec of the api it reads through (the server guard's or the browser
+            // proxy's), so both sides agree on the format; a fake api transfers nothing. Rebuilt if the codec changes.
+            b.Append(indent).Append("    private sealed class __NwuiTransferSlot<T>\n");
+            b.Append(indent).Append("    {\n");
+            b.Append(indent).Append("        public __NwuiTransferSlot(").Append(Sf).Append("ServerCodec<T> codec, ").Append(Data).Append("QueryTransfer<T> transfer)\n");
+            b.Append(indent).Append("        {\n");
+            b.Append(indent).Append("            Codec = codec;\n");
+            b.Append(indent).Append("            Transfer = transfer;\n");
+            b.Append(indent).Append("        }\n\n");
+            b.Append(indent).Append("        public ").Append(Sf).Append("ServerCodec<T> Codec { get; }\n\n");
+            b.Append(indent).Append("        public ").Append(Data).Append("QueryTransfer<T> Transfer { get; }\n");
+            b.Append(indent).Append("    }\n\n");
+            b.Append(indent).Append("    private static ").Append(Data).Append("QueryTransfer<T>? __NwuiTransfer<T>(object api, ").Append(Sf)
+                .Append("ServerOperation<T> operation, ref __NwuiTransferSlot<T>? slot)\n");
+            b.Append(indent).Append("    {\n");
+            b.Append(indent).Append("        if (api is not ").Append(Sf).Append("IServerCodecSource source || source.GetCodec(operation) is not { } codec)\n");
+            b.Append(indent).Append("        {\n");
+            b.Append(indent).Append("            return null;\n");
+            b.Append(indent).Append("        }\n\n");
+            b.Append(indent).Append("        var current = slot;\n");
+            b.Append(indent).Append("        if (current is null || !ReferenceEquals(current.Codec, codec))\n");
+            b.Append(indent).Append("        {\n");
+            b.Append(indent).Append("            current = new __NwuiTransferSlot<T>(codec, new ").Append(Data)
+                .Append("QueryTransfer<T>(codec.TransferVersion(operation), codec.ToTransfer, codec.FromTransfer));\n");
+            b.Append(indent).Append("            slot = current;\n");
+            b.Append(indent).Append("        }\n\n");
+            b.Append(indent).Append("        return current.Transfer;\n");
+            b.Append(indent).Append("    }\n\n");
         }
 
         b.Length--;
@@ -358,13 +530,18 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private static string EmitClients(List<Call> calls)
     {
         var b = new StringBuilder();
+        var codecs = new CodecWriter();
         b.Append("// <auto-generated/>\n#nullable enable\n\nnamespace NetWasm.UI.Generated\n{\n");
         b.Append("    internal static class ServerClientRegistrations\n    {\n");
         var i = 0;
         var proxies = new SortedDictionary<string, ContractModel>(System.StringComparer.Ordinal);
-        foreach (var group in calls.GroupBy(static c => c.Contract!.Type).OrderBy(static g => g.Key, System.StringComparer.Ordinal))
+        var groups = calls
+            .GroupBy(static c => (c.Contract!.Type, c.Configure, c.Format, c.JsonContext))
+            .OrderBy(static g => g.Key.Type + "|" + g.Key.Configure + "|" + g.Key.Format + "|" + g.Key.JsonContext, System.StringComparer.Ordinal);
+        foreach (var group in groups)
         {
-            var contract = group.First().Contract!;
+            var call = group.First();
+            var contract = call.Contract!;
             var proxy = "ServerClientProxy_" + Sanitize(contract.Type);
             proxies[proxy] = contract;
             foreach (var attribute in group.Select(static c => c.Attribute!).OrderBy(static a => a, System.StringComparer.Ordinal))
@@ -373,9 +550,37 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append("        public static global::NetWasm.UI.NetWasmAppServices AddServerClient").Append(i++)
-                .Append("(this global::NetWasm.UI.NetWasmAppServices services) =>\n")
-                .Append("            ").Append(Sf).Append("ServerClient.Register<").Append(contract.Type).Append(">(services, static client => new ")
-                .Append(proxy).Append("(client));\n\n");
+                .Append("(this global::NetWasm.UI.NetWasmAppServices services");
+            if (call.Configure)
+            {
+                b.Append(", global::System.Action<").Append(Sf).Append("ServerClientOptions> configure");
+            }
+
+            b.Append(")\n        {\n");
+            if (call.Configure)
+            {
+                b.Append("            var options = ").Append(Sf).Append("ServerClientOptions.Create(configure, ").Append(Sf).Append("ServerFormat.")
+                    .Append(call.Format).Append(", ").Append(Bool(call.JsonContext)).Append(");\n");
+            }
+
+            var arguments = new StringBuilder();
+            for (var o = 0; o < contract.Operations.Count; o++)
+            {
+                var op = contract.Operations[o];
+                if (call.JsonContext)
+                {
+                    b.Append("            var codec").Append(o).Append(" = ").Append(Sf).Append("ServerCodec.Json<").Append(op.ResultType).Append(">(options.JsonContext!);\n");
+                    arguments.Append(", codec").Append(o);
+                }
+                else
+                {
+                    arguments.Append(", ").Append(codecs.Codec(op.ResultType, call.Results[o]!, call.Format == "MessagePack"));
+                }
+            }
+
+            b.Append("            return ").Append(Sf).Append("ServerClient.Register<").Append(contract.Type).Append(">(services, ")
+                .Append(call.JsonContext ? "" : "static ").Append("client => new ").Append(proxy).Append("(client").Append(arguments).Append("));\n");
+            b.Append("        }\n\n");
         }
 
         b.Append("    }\n");
@@ -384,6 +589,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append('\n').Append(EmitProxy(pair.Value, pair.Key));
         }
 
+        codecs.Write(b);
         b.Append("}\n");
         AppendInterceptsLocation(b);
         return b.ToString();
@@ -392,11 +598,31 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private static string EmitProxy(ContractModel contract, string proxy)
     {
         var b = new StringBuilder();
-        b.Append("    file sealed class ").Append(proxy).Append(" : ").Append(contract.Type).Append("\n    {\n");
-        b.Append("        private readonly ").Append(Sf).Append("ServerClient __nwuiClient;\n\n");
-        b.Append("        public ").Append(proxy).Append('(').Append(Sf).Append("ServerClient client) => __nwuiClient = client;\n");
-        foreach (var op in contract.Operations)
+        b.Append("    file sealed class ").Append(proxy).Append(" : ").Append(contract.Type).Append(", ").Append(Sf).Append("IServerCodecSource\n    {\n");
+        b.Append("        private readonly ").Append(Sf).Append("ServerClient __nwuiClient;\n");
+        for (var o = 0; o < contract.Operations.Count; o++)
         {
+            b.Append("        private readonly ").Append(Sf).Append("ServerCodec<").Append(contract.Operations[o].ResultType).Append("> __nwuiCodec").Append(o).Append(";\n");
+        }
+
+        b.Append("\n        public ").Append(proxy).Append('(').Append(Sf).Append("ServerClient client");
+        for (var o = 0; o < contract.Operations.Count; o++)
+        {
+            b.Append(", ").Append(Sf).Append("ServerCodec<").Append(contract.Operations[o].ResultType).Append("> codec").Append(o);
+        }
+
+        b.Append(")\n        {\n            __nwuiClient = client;\n");
+        for (var o = 0; o < contract.Operations.Count; o++)
+        {
+            b.Append("            __nwuiCodec").Append(o).Append(" = codec").Append(o).Append(";\n");
+        }
+
+        b.Append("        }\n\n");
+        AppendCodecSource(b, contract, o => "__nwuiCodec" + o);
+        for (var index = 0; index < contract.Operations.Count; index++)
+        {
+            var op = contract.Operations[index];
+            var codec = "__nwuiCodec" + index;
             b.Append('\n');
             b.Append("        public global::System.Threading.Tasks.Task<").Append(op.ResultType).Append("> ").Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n");
             b.Append("        {\n");
@@ -405,7 +631,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             var query = op.Params.Where(static p => !p.InPath).ToList();
             if (query.Count == 0 && !op.Params.Any(static p => p.InPath))
             {
-                b.Append("            return __nwuiClient.GetAsync(").Append(operation).Append(", ").Append(Literal(op.Route.Substring(1))).Append(", ").Append(op.Token).Append(");\n");
+                b.Append("            return __nwuiClient.GetAsync(").Append(operation).Append(", ").Append(codec).Append(", ").Append(Literal(op.Route.Substring(1))).Append(", ").Append(op.Token).Append(");\n");
                 b.Append("        }\n");
                 continue;
             }
@@ -462,7 +688,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 }
             }
 
-            b.Append("            return __nwuiClient.GetAsync(").Append(operation).Append(", __nwuiPath.ToString(), ").Append(op.Token).Append(");\n");
+            b.Append("            return __nwuiClient.GetAsync(").Append(operation).Append(", ").Append(codec).Append(", __nwuiPath.ToString(), ").Append(op.Token).Append(");\n");
             b.Append("        }\n");
         }
 
@@ -477,16 +703,33 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         _ => value + ".ToString(global::System.Globalization.CultureInfo.InvariantCulture)",
     };
 
+    private static void AppendCodecSource(StringBuilder b, ContractModel contract, System.Func<int, string> codec)
+    {
+        b.Append("        ").Append(Sf).Append("ServerCodec<TResult>? ").Append(Sf).Append("IServerCodecSource.GetCodec<TResult>(")
+            .Append(Sf).Append("ServerOperation<TResult> operation)\n        {\n");
+        for (var o = 0; o < contract.Operations.Count; o++)
+        {
+            b.Append("            if ((object)operation == ").Append(contract.OperationsType).Append('.').Append(contract.Operations[o].Method).Append(")\n");
+            b.Append("            {\n                return (").Append(Sf).Append("ServerCodec<TResult>)(object)").Append(codec(o)).Append(";\n            }\n\n");
+        }
+
+        b.Append("            return null;\n        }\n");
+    }
+
     // ASP.NET Core server -----------------------------------------------------------------------------------------
 
     private static string EmitServers(List<Call> calls)
     {
         var b = new StringBuilder();
+        var codecs = new CodecWriter();
         b.Append("// <auto-generated/>\n#nullable enable\n\nnamespace NetWasm.UI.Generated\n{\n");
         b.Append("    internal static class ServerServiceRegistrations\n    {\n");
         var i = 0;
         var guards = new SortedDictionary<string, Call>(System.StringComparer.Ordinal);
-        foreach (var group in calls.GroupBy(static c => (c.Contract!.Type, c.Implementation!)).OrderBy(static g => g.Key.Type + "|" + g.Key.Item2, System.StringComparer.Ordinal))
+        var groups = calls
+            .GroupBy(static c => (c.Contract!.Type, c.Implementation!, Shape: string.Concat(c.Results.Select(static r => r is null ? '0' : '1'))))
+            .OrderBy(static g => g.Key.Type + "|" + g.Key.Item2 + "|" + g.Key.Shape, System.StringComparer.Ordinal);
+        foreach (var group in groups)
         {
             var call = group.First();
             var contract = call.Contract!;
@@ -504,6 +747,22 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append("                new ").Append(Sf).Append("ServerOperation[] { ")
                 .Append(string.Join(", ", contract.Operations.Select(op => contract.OperationsType + "." + op.Method))).Append(" },\n");
             b.Append("                ").Append(guard).Append(".Map);\n");
+            for (var o = 0; o < contract.Operations.Count; o++)
+            {
+                var op = contract.Operations[o];
+                var result = call.Results[o];
+                b.Append("            registration.AddCodecs(").Append(contract.OperationsType).Append('.').Append(op.Method).Append(", ");
+                if (result is null)
+                {
+                    b.Append("null, null);\n");
+                }
+                else
+                {
+                    b.Append(codecs.Codec(op.ResultType, result, messagePack: false)).Append(", ")
+                        .Append(codecs.Codec(op.ResultType, result, messagePack: true)).Append(");\n");
+                }
+            }
+
             b.Append("            ").Append(Di).Append("Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<").Append(call.Implementation).Append(">(services);\n");
             b.Append("            ").Append(Di).Append("ServiceCollectionServiceExtensions.AddScoped<").Append(contract.Type).Append(">(services, provider => new ")
                 .Append(guard).Append("(").Append(Di).Append("ServiceProviderServiceExtensions.GetRequiredService<").Append(call.Implementation).Append(">(provider), provider, registration));\n");
@@ -517,6 +776,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append('\n').Append(EmitGuard(pair.Value, pair.Key));
         }
 
+        codecs.Write(b);
         b.Append("}\n");
         AppendInterceptsLocation(b);
         return b.ToString();
@@ -531,13 +791,16 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         b.Append("    /// <see cref=\"").Append(contract.Type).Append("\"/> as components and endpoints see it: authorizes the caller and validates the\n");
         b.Append("    /// arguments before it calls <c>").Append(call.ImplementationDisplay).Append("</c>, and hides its exceptions.\n");
         b.Append("    /// </summary>\n");
-        b.Append("    file sealed class ").Append(guard).Append(" : ").Append(contract.Type).Append("\n    {\n");
+        b.Append("    file sealed class ").Append(guard).Append(" : ").Append(contract.Type).Append(", ").Append(Sf).Append("IServerCodecSource\n    {\n");
         b.Append("        private readonly ").Append(impl).Append(" __nwuiImpl;\n");
         b.Append("        private readonly global::System.IServiceProvider __nwuiServices;\n");
         b.Append("        private readonly ").Append(Sf).Append("ServerServiceRegistration __nwuiRegistration;\n\n");
         b.Append("        public ").Append(guard).Append('(').Append(impl).Append(" impl, global::System.IServiceProvider services, ")
             .Append(Sf).Append("ServerServiceRegistration registration)\n        {\n");
-        b.Append("            __nwuiImpl = impl;\n            __nwuiServices = services;\n            __nwuiRegistration = registration;\n        }\n");
+        b.Append("            __nwuiImpl = impl;\n            __nwuiServices = services;\n            __nwuiRegistration = registration;\n        }\n\n");
+        b.Append("        ").Append(Sf).Append("ServerCodec<TResult>? ").Append(Sf).Append("IServerCodecSource.GetCodec<TResult>(")
+            .Append(Sf).Append("ServerOperation<TResult> operation) =>\n");
+        b.Append("            __nwuiRegistration.TransferCodec(operation);\n");
 
         foreach (var op in contract.Operations)
         {
@@ -626,10 +889,22 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private sealed class Call
     {
         public Location Location = Location.None;
+        public DiagnosticDescriptor ProblemDescriptor = Descriptors.InvalidRegistration;
         public string? Problem;
         public ContractModel? Contract;
         public string? Implementation;
         public string? ImplementationDisplay;
         public string? Attribute;
+
+        /// <summary>Whether the call passes options (a client may not).</summary>
+        public bool Configure;
+
+        /// <summary>Whether the generator could read the format from the options.</summary>
+        public bool KnownOptions;
+        public string Format = "Json";
+        public bool JsonContext;
+
+        /// <summary>The result of each operation, or <c>null</c> where a JSON context replaces the codecs.</summary>
+        public List<DtoType?> Results = new();
     }
 }

@@ -4,10 +4,9 @@ namespace NetWasm.UI.ServerFunctions;
 
 /// <summary>
 /// Marks an interface as a Server Functions contract: every method is a <see cref="QueryAttribute">query</see> that the
-/// server implements and the browser calls over HTTP.
+/// server implements and the browser calls over HTTP. It has no members and must be the contract's only base interface.
 /// <code>
-/// [ServerContract(typeof(ApiJson))]
-/// public interface IWeatherApi
+/// public interface IWeatherApi : IServerContract
 /// {
 ///     [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
 ///     Task&lt;WeatherForecast[]&gt; GetForecastAsync(CancellationToken ct);
@@ -16,21 +15,13 @@ namespace NetWasm.UI.ServerFunctions;
 /// </summary>
 /// <remarks>
 /// The source generator writes a static <c>…Operations</c> class next to the contract (<c>IWeatherApi</c> →
-/// <c>WeatherApiOperations</c>) with one <see cref="ServerOperation{TResult}"/> per method, the HTTP proxy at each
-/// <c>AddServerClient&lt;T&gt;()</c> and the guarded service and endpoints at each <c>AddServerService&lt;T, TImplementation&gt;()</c>.
+/// <c>WeatherApiOperations</c>) with one <see cref="ServerOperation{TResult}"/> per method, the HTTP proxy and its
+/// codecs at each <c>AddServerClient&lt;T&gt;()</c> and the guarded service, endpoints and codecs at each
+/// <c>AddServerService&lt;T, TImplementation&gt;()</c>. Results are plain types (records, classes, structs, collections);
+/// the wire format is chosen at registration (<see cref="ServerClientOptions.UseMessagePack"/>), not on the contract.
 /// </remarks>
-[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
-public sealed class ServerContractAttribute : Attribute
+public interface IServerContract
 {
-    /// <summary>Marks the contract and names its JSON context.</summary>
-    /// <param name="jsonContext">
-    /// The <c>System.Text.Json.Serialization.JsonSerializerContext</c> that declares (<c>[JsonSerializable]</c>) every result
-    /// type. It serializes responses on the server, reads them in the browser and is the codec of transfer state.
-    /// </param>
-    public ServerContractAttribute(Type jsonContext) => JsonContext = jsonContext;
-
-    /// <summary>The <c>JsonSerializerContext</c> of the contract's results.</summary>
-    public Type JsonContext { get; }
 }
 
 /// <summary>

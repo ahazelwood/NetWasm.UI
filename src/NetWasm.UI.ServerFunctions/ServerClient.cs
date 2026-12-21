@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,9 +13,9 @@ namespace NetWasm.UI.ServerFunctions;
 public static class ServerClientExtensions
 {
     /// <summary>
-    /// Registers <typeparamref name="T"/>, a <see cref="ServerContractAttribute">[ServerContract]</see> interface, as an app
-    /// singleton that calls the server over HTTP. The NwUi.ServerFunctions source generator rewrites each call at compile
-    /// time into a typed proxy; there is no reflection.
+    /// Registers <typeparamref name="T"/>, an <see cref="IServerContract"/> interface, as an app singleton that calls the
+    /// server over HTTP with JSON. The NwUi.ServerFunctions source generator rewrites each call at compile time into a typed
+    /// proxy and the codecs of its results; there is no reflection.
     /// </summary>
     /// <remarks>
     /// Requests go to the operation's route under <see cref="NetWasmAppServices.BaseUri"/> with an
@@ -23,9 +24,92 @@ public static class ServerClientExtensions
     /// </remarks>
     /// <exception cref="InvalidOperationException">The call was not rewritten (the generator is not running for this project).</exception>
     public static NetWasmAppServices AddServerClient<T>(this NetWasmAppServices services)
-        where T : class => throw new InvalidOperationException(
-            "AddServerClient<T>() is rewritten at compile time by the NwUi.ServerFunctions source generator, which did not run for this call. " +
-            "Reference the NwUi.ServerFunctions package and include NetWasm.UI.Generated in InterceptorsNamespaces.");
+        where T : class, IServerContract => throw NotRewritten();
+
+    /// <summary>
+    /// Registers <typeparamref name="T"/>, an <see cref="IServerContract"/> interface, as an app singleton that calls the
+    /// server over HTTP in the format <paramref name="configure"/> chooses:
+    /// <c>AddServerClient&lt;IWeatherApi&gt;(o =&gt; o.UseMessagePack())</c>.
+    /// </summary>
+    /// <remarks>
+    /// The generator reads <paramref name="configure"/> at compile time to write only the codecs of the chosen format, so it
+    /// must be a lambda that calls <see cref="ServerClientOptions.UseJson()"/>,
+    /// <see cref="ServerClientOptions.UseJson(JsonSerializerContext)"/> or <see cref="ServerClientOptions.UseMessagePack"/>
+    /// on its parameter (error NWUI208 otherwise).
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The call was not rewritten (the generator is not running for this project).</exception>
+    public static NetWasmAppServices AddServerClient<T>(this NetWasmAppServices services, Action<ServerClientOptions> configure)
+        where T : class, IServerContract => throw NotRewritten();
+
+    private static InvalidOperationException NotRewritten() => new(
+        "AddServerClient<T>() is rewritten at compile time by the NwUi.ServerFunctions source generator, which did not run for this call. " +
+        "Reference the NwUi.ServerFunctions package and include NetWasm.UI.Generated in InterceptorsNamespaces.");
+}
+
+/// <summary>How a browser app talks to a server contract: chosen in <c>AddServerClient&lt;T&gt;(o =&gt; …)</c>.</summary>
+public sealed class ServerClientOptions
+{
+    private bool set;
+
+    internal ServerClientOptions()
+    {
+    }
+
+    /// <summary>The wire format; <see cref="ServerFormat.Json"/> unless <see cref="UseMessagePack"/> is called.</summary>
+    public ServerFormat Format { get; private set; }
+
+    /// <summary>The JSON context of <see cref="UseJson(JsonSerializerContext)"/>, or <c>null</c> for generated JSON codecs.</summary>
+    public JsonSerializerContext? JsonContext { get; private set; }
+
+    /// <summary>JSON, with codecs the source generator writes for the results (the default).</summary>
+    public ServerClientOptions UseJson() => Set(ServerFormat.Json, null);
+
+    /// <summary>
+    /// JSON, serialized with <paramref name="context"/>, which must declare (<c>[JsonSerializable]</c>) every result type.
+    /// For results the generated codecs do not support, such as polymorphic types or custom converters; the server must
+    /// write the same JSON (<c>options.UseJson(context)</c> there too).
+    /// </summary>
+    /// <param name="context">The source-generated JSON context.</param>
+    public ServerClientOptions UseJson(JsonSerializerContext context) =>
+        Set(ServerFormat.Json, context ?? throw new ArgumentNullException(nameof(context)));
+
+    /// <summary>
+    /// MessagePack, with codecs the source generator writes for the results: smaller responses and faster reads than JSON.
+    /// The server answers in MessagePack when asked; server-rendered transfer state uses the server's own format.
+    /// </summary>
+    public ServerClientOptions UseMessagePack() => Set(ServerFormat.MessagePack, null);
+
+    /// <summary>
+    /// Runs <paramref name="configure"/> and checks it chose what the generator read at compile time. Called by the code
+    /// the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices, Action{ServerClientOptions})"/>.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static ServerClientOptions Create(Action<ServerClientOptions>? configure, ServerFormat format, bool jsonContext)
+    {
+        var options = new ServerClientOptions();
+        configure?.Invoke(options);
+        if (options.Format != format || (options.JsonContext is not null) != jsonContext)
+        {
+            throw new InvalidOperationException(
+                "The options of AddServerClient chose a different format at run time than the source generator read at compile time. " +
+                "Call UseJson(), UseJson(context) or UseMessagePack() unconditionally in the lambda.");
+        }
+
+        return options;
+    }
+
+    private ServerClientOptions Set(ServerFormat format, JsonSerializerContext? context)
+    {
+        if (set)
+        {
+            throw new InvalidOperationException("The format is already set: call one of UseJson() and UseMessagePack().");
+        }
+
+        set = true;
+        Format = format;
+        JsonContext = context;
+        return this;
+    }
 }
 
 /// <summary>
@@ -80,20 +164,25 @@ public sealed class ServerClient : IDisposable
 
     /// <summary>
     /// Calls <paramref name="operation"/> at <paramref name="path"/> (its route with the arguments filled in, relative to
-    /// <see cref="BaseUri"/>) and reads the result. Called by generated proxies.
+    /// <see cref="BaseUri"/>) and reads the result with <paramref name="codec"/>. Called by generated proxies.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed; <see cref="ServerFunctionException.Error"/> says why.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public async Task<TResult> GetAsync<TResult>(ServerOperation<TResult> operation, string path, CancellationToken cancellationToken)
+    public async Task<TResult> GetAsync<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult> codec, string path, CancellationToken cancellationToken)
     {
         if (operation is null)
         {
             throw new ArgumentNullException(nameof(operation));
         }
 
+        if (codec is null)
+        {
+            throw new ArgumentNullException(nameof(codec));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(HttpMethod.Get, BaseUri + path);
-        request.Headers.TryAddWithoutValidation("Accept", "application/json");
+        request.Headers.TryAddWithoutValidation("Accept", codec.MediaType);
         request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
 
         HttpResponseMessage response;
@@ -144,20 +233,20 @@ public sealed class ServerClient : IDisposable
             var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             if (status is < 200 or > 299)
             {
-                throw Failure(operation, status, body);
+                throw Failure(operation, status, codec.ReadMessage(body));
             }
 
-            if (!IsJson(response.Content.Headers.ContentType?.MediaType))
+            if (!IsFormat(response.Content.Headers.ContentType?.MediaType, codec.Format))
             {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not JSON.", status);
+                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not {codec.Format}.", status);
             }
 
             TResult? result;
             try
             {
-                result = JsonSerializer.Deserialize(body, operation.Result);
+                result = codec.Deserialize(body);
             }
-            catch (JsonException)
+            catch (FormatException)
             {
                 throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.", status);
             }
@@ -191,7 +280,7 @@ public sealed class ServerClient : IDisposable
         return new ServerClient(new HttpClient(), baseUri, owns: true);
     }
 
-    private static ServerFunctionException Failure(ServerOperation operation, int status, byte[] body)
+    private static ServerFunctionException Failure(ServerOperation operation, int status, string? message)
     {
         var error = status switch
         {
@@ -204,52 +293,24 @@ public sealed class ServerClient : IDisposable
             >= 500 => ServerFunctionError.Failed,
             _ => ServerFunctionError.InvalidResponse,
         };
-        return new ServerFunctionException(error, Message(body) ?? $"'{operation.Id}' failed ({status.ToString(CultureInfo.InvariantCulture)}).", status);
+        return new ServerFunctionException(error, message ?? $"'{operation.Id}' failed ({status.ToString(CultureInfo.InvariantCulture)}).", status);
     }
 
-    // The "message" of the server's {"error": "...", "message": "..."} body, if it has one.
-    private static string? Message(byte[] body)
-    {
-        try
-        {
-            var reader = new Utf8JsonReader(body);
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
-            {
-                return null;
-            }
-
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-            {
-                var isMessage = reader.ValueTextEquals("message"u8);
-                if (!reader.Read())
-                {
-                    return null;
-                }
-
-                if (isMessage && reader.TokenType == JsonTokenType.String)
-                {
-                    return reader.GetString();
-                }
-
-                reader.Skip();
-            }
-        }
-        catch (JsonException)
-        {
-        }
-
-        return null;
-    }
-
-    // application/json or application/*+json, ASCII case-insensitive (ToLowerInvariant pulls the Unicode tables into Wasm).
-    private static bool IsJson(string? mediaType)
+    // application/json or application/*+json; application/vnd.msgpack or application/x-msgpack. ASCII case-insensitive
+    // (ToLowerInvariant pulls the Unicode tables into Wasm).
+    private static bool IsFormat(string? mediaType, ServerFormat format)
     {
         if (mediaType is null)
         {
             return false;
         }
 
-        return EqualsAscii(mediaType, "application/json")
+        if (format == ServerFormat.MessagePack)
+        {
+            return EqualsAscii(mediaType, ServerMedia.MessagePack) || EqualsAscii(mediaType, "application/x-msgpack");
+        }
+
+        return EqualsAscii(mediaType, ServerMedia.Json)
             || (mediaType.Length > 17 && StartsWithAscii(mediaType, "application/") && EndsWithAscii(mediaType, "+json"));
     }
 

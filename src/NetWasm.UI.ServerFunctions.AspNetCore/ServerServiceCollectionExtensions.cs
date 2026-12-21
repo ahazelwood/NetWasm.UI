@@ -8,7 +8,7 @@ public static class ServerServiceCollectionExtensions
 {
     /// <summary>
     /// Registers <typeparamref name="TImplementation"/> (scoped) as the server side of <typeparamref name="TService"/>, a
-    /// <see cref="ServerContractAttribute">[ServerContract]</see> interface, and its HTTP endpoints for
+    /// <see cref="IServerContract"/> interface, and its HTTP endpoints for
     /// <see cref="Microsoft.AspNetCore.Builder.ServerFunctionsEndpointRouteBuilderExtensions.MapServerFunctions"/>.
     /// </summary>
     /// <remarks>
@@ -21,11 +21,12 @@ public static class ServerServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">
     /// Chooses who may call the contract: <see cref="ServerServiceOptions.AllowAnonymous"/>,
-    /// <see cref="ServerServiceOptions.RequireAuthorization()"/> or <see cref="ServerServiceOptions.RequireAuthorization(string)"/>.
+    /// <see cref="ServerServiceOptions.RequireAuthorization()"/> or <see cref="ServerServiceOptions.RequireAuthorization(string)"/>, and the format of
+    /// transfer state: <see cref="ServerServiceOptions.UseMessagePack"/> or <see cref="ServerServiceOptions.UseJson(System.Text.Json.Serialization.JsonSerializerContext)"/>.
     /// </param>
     /// <exception cref="InvalidOperationException">The call was not rewritten (the generator is not running for this project).</exception>
     public static IServiceCollection AddServerService<TService, TImplementation>(this IServiceCollection services, Action<ServerServiceOptions> configure)
-        where TService : class
+        where TService : class, IServerContract
         where TImplementation : class, TService => throw new InvalidOperationException(
             "AddServerService<TService, TImplementation>() is rewritten at compile time by the NwUi.ServerFunctions source generator, which did not run for this call. " +
             "Reference the NwUi.ServerFunctions.AspNetCore package and include NetWasm.UI.Generated in InterceptorsNamespaces.");

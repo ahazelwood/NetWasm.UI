@@ -26,7 +26,7 @@ public sealed class ServerFunctionQueriesTests : IAsyncLifetime
 
         Assert.Equal("<div><p>2 days</p><span>Mild</span></div>", result.Html);
         Assert.Equal(1, server.Calls[nameof(IWeatherApi.GetForecastAsync)]);
-        var signature = WeatherApiOperations.GetForecastAsync.Signature;
+        var signature = "json:" + WeatherApiOperations.GetForecastAsync.Signature;
         Assert.StartsWith("{\"$:1.19:weather.forecast.v1\":\"" + signature.Length + ":" + signature + "[{", result.State);
 
         var proxy = ClientApp.Resolve<IWeatherApi>(services =>
@@ -71,7 +71,7 @@ public sealed class ServerFunctionQueriesTests : IAsyncLifetime
         Assert.NotEqual(api.SearchRequest("a", 1, null, null, "b").Key, api.SearchRequest("a", 1, null, null, null).Key);
         Assert.Same(api, api.GetRequest(1).Source);
         Assert.Null(api.GetRequest(1).Transfer);
-        Assert.Equal(WeatherApiOperations.GetForecastAsync.Signature, new WeatherApi(new Calls()).GetForecastRequest().Transfer!.Version);
+        Assert.Null(new WeatherApi(new Calls()).GetForecastRequest().Transfer);
     }
 
     [Fact]

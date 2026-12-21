@@ -1,1 +1,7 @@
 #nullable enable
+NetWasm.UI.ServerFunctions.ServerServiceOptions.UseJson() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceOptions.UseJson(System.Text.Json.Serialization.JsonSerializerContext! context) -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceOptions.UseMessagePack() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.AddCodecs<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TResult>? json, NetWasm.UI.ServerFunctions.ServerCodec<TResult>? messagePack) -> NetWasm.UI.ServerFunctions.ServerServiceRegistration!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.TransferCodec<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation) -> NetWasm.UI.ServerFunctions.ServerCodec<TResult>?
