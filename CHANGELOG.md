@@ -99,6 +99,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
+  its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
+  path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
+  logger, standard error on .NET now gets the whole exception after the same first line. The browser and WASI build
+  is unchanged, and a request allocates nothing for this.
 - Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
   the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
   the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
