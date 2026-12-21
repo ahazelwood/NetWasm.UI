@@ -88,9 +88,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   path already shown or a reload. Off by default; the existing overloads don't change, and `Install(history, null)`
   still means the base path. The code is created only when an option is on, the router's navigations don't check
   for it, and the browser code is a module of its own, `nwui.announce` (`announce.mjs`), bundled only into apps that
-  turn an option on. Counter (no options, Oz): `Counter.wasm` the same size and code (349,337 B; Brotli +8 B, as
-  two callback export names carry method numbers of `NetWasm.UI.Browser` that its new methods move); JavaScript
-  unchanged. See
+  turn an option on. Counter (no options, Oz): `Counter.wasm` the same size and code; only two callback export names
+  differ, as they carry method numbers of `NetWasm.UI.Browser` that its new methods move. JavaScript unchanged. See
   [Focus and announcements](docs/routing.md#focus-and-announcements).
 
 - A hook for packages to contribute to prerendered pages: while a route renders,
