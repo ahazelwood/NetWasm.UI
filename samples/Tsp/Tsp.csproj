@@ -32,6 +32,7 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\files.mjs" Module="nwui.files" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
     <Content Include="index.html;app.mjs;tsp.css" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
