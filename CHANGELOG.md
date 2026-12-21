@@ -99,6 +99,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
   and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
   links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
+  the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
+  the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
+  early. The lookup stays linear however many scripts and comments the page holds.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
