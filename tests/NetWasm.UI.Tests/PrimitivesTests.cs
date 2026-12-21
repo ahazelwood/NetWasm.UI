@@ -429,6 +429,22 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public async Task The_server_renderer_skips_scrolling_and_renders_what_follows()
+    {
+        var result = await NetWasm.UI.Server.ServerRenderer.RenderAsync(() => new Lambda(() =>
+        {
+            var box = Div(Span(Text("a")));
+            box.ScrollTo(0, 50);
+            box.ScrollBy(1.5, -2);
+            Html.ScrollWindowTo(0, 10);
+            Html.ScrollWindowBy(0, 5);
+            return Div(box, Span(Text("after")));
+        }));
+
+        Assert.Equal("<div><div><span>a</span></div><span>after</span></div>", result.Html);
+    }
+
+    [Fact]
     public void Portal_renders_into_its_target_and_is_removed_with_its_owner()
     {
         var show = new Signal<bool>(true);
