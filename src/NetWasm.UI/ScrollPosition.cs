@@ -40,6 +40,12 @@ public readonly struct ScrollPosition : IEquatable<ScrollPosition>
     /// <summary>The visible part's bottom edge in content coordinates: <see cref="Top"/> + <see cref="ClientHeight"/>.</summary>
     public double Bottom => Top + ClientHeight;
 
+    /// <summary>
+    /// How far there is still to scroll below the visible part: <see cref="ScrollHeight"/> - <see cref="ClientHeight"/> -
+    /// <see cref="Top"/>. 0 at the end; for a near-end check such as loading more.
+    /// </summary>
+    public double Remaining => ScrollHeight - ClientHeight - Top;
+
     public bool Equals(ScrollPosition other) =>
         Top == other.Top && Left == other.Left && ScrollHeight == other.ScrollHeight && ScrollWidth == other.ScrollWidth
         && ClientHeight == other.ClientHeight && ClientWidth == other.ClientWidth;

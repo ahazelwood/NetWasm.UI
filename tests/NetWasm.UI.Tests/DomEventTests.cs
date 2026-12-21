@@ -54,6 +54,8 @@ public class DomEventTests : RendererTest
 
         Assert.Equal(at, d.Scroll);
         Assert.Equal(1714.75, d.Scroll!.Value.Bottom);
+        Assert.Equal(90000 - 480.25 - 1234.5, d.Scroll!.Value.Remaining);
+        Assert.Equal(0, new ScrollPosition(400, 0, 900, 100, 500, 100).Remaining);
         Assert.Equal(new[] { "a", "b" }, d.Values);
         Assert.Equal("open", d.NewState);
         Assert.Null(DomEvent.Decode("scroll", new DomEvent("scroll").Encode()).Scroll);

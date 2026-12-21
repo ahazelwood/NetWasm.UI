@@ -65,6 +65,7 @@ NetWasm.UI.DomEvent.Scroll.get -> NetWasm.UI.ScrollPosition?
 NetWasm.UI.DomEvent.Scroll.init -> void
 NetWasm.UI.ScrollPosition
 NetWasm.UI.ScrollPosition.Bottom.get -> double
+NetWasm.UI.ScrollPosition.Remaining.get -> double
 NetWasm.UI.ScrollPosition.ClientHeight.get -> double
 NetWasm.UI.ScrollPosition.ClientWidth.get -> double
 NetWasm.UI.ScrollPosition.Equals(NetWasm.UI.ScrollPosition other) -> bool
