@@ -349,6 +349,35 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task A_select_option_of_plain_text_is_its_text_for_typeahead_and_the_trigger()
+    {
+        if (AppServerFixture.BrowserName == "webkit")
+        {
+            // WebKit reports a ResizeObserver loop when a select list opens inside a modal dialog.
+            AllowPageError("ResizeObserver loop");
+        }
+
+        // <SelectItem Value="dark">Dark</SelectItem>, without TextValue (#83): the trigger shows "Dark", not "dark".
+        await ShowNestedAsync();
+        var trigger = Page.Locator("#nested-theme");
+        var list = Page.Locator("[data-list=nested-theme]");
+        await Page.ClickAsync("#open-nested-dialog");
+        await trigger.FocusAsync();
+
+        await Page.Keyboard.PressAsync("d");
+        await Expect(trigger).ToHaveTextAsync("Dark");
+        await Expect(list).ToBeHiddenAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("l");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveTextAsync("Light");
+    }
+
+    [Fact]
     public async Task Escape_closes_a_combobox_list_in_a_dialog_then_clears_then_closes_the_dialog()
     {
         if (AppServerFixture.BrowserName == "webkit")
@@ -639,6 +668,45 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Menu_typeahead_reads_deeply_nested_text_and_skips_aria_hidden_in_any_case()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator(".menu-trigger");
+        await trigger.EvaluateAsync("t => t.scrollIntoView({ block: 'start' })");
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+
+        // Before the first key of this opening, which reads the rich items' text: "Deep " 5,000 elements down, in front of
+        // "200%" (display:none so layout never walks it), and a label hidden with aria-hidden="TRUE" in front of "Word wrap".
+        // Firefox crashes its tab on a tree 10,000 deep, with no key pressed and no app code running, so this stays at 5,000.
+        await Page.EvaluateAsync("""
+            () => {
+                const root = document.createElement("span");
+                root.style.display = "none";
+                let at = root;
+                for (let i = 0; i < 5000; i++) at = at.appendChild(document.createElement("span"));
+                at.textContent = "Deep ";
+                const zoom = document.getElementById("menu-zoom-200");
+                zoom.insertBefore(root, zoom.firstChild);
+                const quiet = document.createElement("span");
+                quiet.setAttribute("aria-hidden", "TRUE");
+                quiet.textContent = "Quiet ";
+                const wrap = document.getElementById("menu-wrap");
+                wrap.insertBefore(quiet, wrap.firstChild);
+            }
+            """);
+
+        await Page.Keyboard.PressAsync("d");
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("q");   // no item's text starts with "Quiet"
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(trigger).ToBeFocusedAsync();
+    }
+
+    [Fact]
     public async Task Menu_opens_from_the_keyboard_moves_focus_and_selects()
     {
         await OpenPrimitivesAsync();
@@ -670,7 +738,14 @@ public sealed class PrimitivesTests : PageTest
         await Page.Keyboard.PressAsync("Home");
         await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
 
-        // Typeahead by TextValue.
+        // Typeahead by the items' text, without TextValue (#83). "1" finds "100%", which is checked: its "●" indicator
+        // is aria-hidden, so it is not part of the text. "w" finds the checkbox item's text, around its hidden "✓".
+        await Page.Keyboard.PressAsync("1");
+        await Expect(Page.Locator("#menu-zoom-100")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("w");
+        await Expect(Page.Locator("#menu-wrap")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);
         await Page.Keyboard.PressAsync("s");
         await Expect(Page.Locator("#menu-save")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("h");

@@ -224,6 +224,58 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    [server rendering](#server-rendering); without it, Mount replaces them. `serialize` writes the same
    `<!--nw-->` text markers as `HtmlNode`.
 
+### Contributions from packages
+
+While a route renders, the child process sets `globalThis.nwuiPrerender` (it is absent in the browser).
+A package's own JavaScript module, running inside the app, uses it to put content into nodes the app
+created, for example a rendered markdown body that is otherwise empty until the app starts:
+
+| Member | Meaning |
+|---|---|
+| `version` | `1`. A package checks `globalThis.nwuiPrerender?.version >= 1` and does nothing otherwise. |
+| `options` | A frozen object of the `--option name=value` pairs, from `NetWasmUIPrerenderOption` items in the package's build targets. Values are strings; the core doesn't interpret them. |
+| `parse(html)` | The template parser, returning plain nodes: `{ type: "element", tag, attrs: [[name, value]], children }`, `{ type: "text", data }`, `{ type: "comment", data }`, with `source: true` (values as written in HTML). It is not a full HTML parser: close every tag. |
+| `insert(id, nodes, { before })` | Puts plain nodes into the node the app created with that id: as the children of an element that has none, or, with `before: true`, before it (a fragment's anchor). Returns `false` and writes nothing if the node is unknown or refused, and always with `--hydrate` (below). Without `source`, text and attribute values are plain text and are escaped. |
+
+The core keeps the page well-formed, and nothing more. It is not a sanitizer: handlers and URLs pass,
+and content policy stays in the package.
+
+- Nodes are serialized, never pasted as a string, so every element and comment is closed.
+- A `<script>` the package creates is dropped (inserted at runtime it would never run, in a page it would), and a
+  `<plaintext>` is unwrapped. `<base>` and `<meta http-equiv>` are dropped: they would change where the page's own
+  module script loads from, or reload the page. So are `shadowroot*` attributes: a declarative shadow root would hide
+  the app's nodes until the app starts.
+- A tag or attribute name that isn't valid drops the element with its content, or the attribute. An `attrs` entry
+  that isn't a `[name, value]` pair is skipped.
+- A comment that could end early, or that looks like the prerender or hydration markers, is dropped, and so are
+  attribute values that contain those markers, `data-nwui-*` attributes and `id="nwui-state"`: the next publish and
+  hydration read them, the last as the transfer state. With `source: true`, an `id` written with a character reference
+  is dropped too. `<` and `>` in a contributed attribute value are written as character references; the app's own
+  attribute values are written as before.
+- Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`,
+  `textarea`, `title`) take text only, in any context (inside `svg` and `math` too, where HTML parsing resumes at
+  `foreignObject` and the other integration points), whether the package created them or the app did. A `<script>` the
+  app created does too, so a package can fill an empty `<script type="application/ld+json">`. `before: true` inside
+  one of them returns `false`.
+- Their text is checked joined. Text that is written as it is (all of them but `textarea` and `title`) is refused if it
+  contains any `<`, so nothing in it is markup in any context: CSS doesn't need one. `JSON.stringify` does not escape
+  `<`, so a package writing JSON must do it itself, or `insert` returns `false` when the JSON holds a `<`:
+  `JSON.stringify(data).replace(/</g, "\\u003c")` (still valid JSON, the same value once parsed). In a
+  script that also rules out `<!--` and `<script`, which can keep its end tag from closing it. Text for `textarea` and
+  `title` is always escaped, and refused only if it contains their end tag (ASCII case-insensitive). A refused text
+  drops the element, or `insert` into it returns `false`.
+- Whether text is written as it is or escaped is decided when the page is written, from where the element is then:
+  inside `svg` and `math` all text is escaped. The app may fill a target before attaching it, or move it later.
+- `insert` returns `false` for a `<plaintext>` the app created, as a target or as an anchor's parent, and for any node the
+  app put inside a text-only element or a `<plaintext>`: the parser reads all of it as text. Contributed nodes the app
+  moves into one later are left out of the page.
+- Nodes nested more than 1,000 deep, given to `insert` or `parse`, throw a `RangeError`; `insert` writes nothing.
+- With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`: hydration matches the page's nodes to the app's
+  own tree by position, and that tree has no contributed nodes: they would be removed, and before an anchor they
+  would shift the app's own nodes out of place.
+
+Nothing changes for an app without such a package: no new output, and the option list is empty.
+
 ## Server rendering
 
 The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` gives the

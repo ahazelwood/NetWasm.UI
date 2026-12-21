@@ -38,6 +38,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   tells whether a navigation happened. Without guards, navigation runs the same code as before.
 - `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
   returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
+- Menu and Select typeahead work without `TextValue` (#83). An item whose content is only text
+  uses that text; for other content, typeahead reads the item's rendered text once per opening
+  (on a closed Select trigger, once per typed search), at the first key typed, without its `aria-hidden` parts (a `MenuItemIndicator`, an icon), so it
+  follows text that changes between openings. A `SelectItem` whose content is only text also shows that text in `SelectValue`
+  instead of its `Value`. `TextValue` stays the override for rich content.
+  - `element.GetText()`: the element's text as a person reads it, read synchronously like
+    `GetRect()`. Hosts answer it through the optional `IDomTextQueries`; an app that never calls
+    it keeps none of it. `TestRenderer` supports it.
+  - `Slot(string)`, `Slot.Text` and `[SlotText]`: a slot of plain text that a component can read
+    while building and on the server. A template passes content that is only text
+    (`<MenuItem>Save</MenuItem>`) this way only to slot properties marked `[SlotText]` (the Menu
+    items' and `SelectItem`'s), so other templates compile as before.
 - Reloading the current page, opt-in: `Router.Reload()` throws the shown page away and builds it
   again, keeping the layouts around it (`Reload(RouteLevel.All)` rebuilds from the outermost
   `Routes`). `Link(href, reload: true, …)`, `NavLink(…, reload: true, …)` and `<Link reload>` in
@@ -80,6 +92,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   two callback export names carry method numbers of `NetWasm.UI.Browser` that its new methods move); JavaScript
   unchanged. See
   [Focus and announcements](docs/routing.md#focus-and-announcements).
+
+- A hook for packages to contribute to prerendered pages: while a route renders,
+  `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
+  items), so a package can put content into nodes the app created. The core keeps the page well-formed
+  and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
 
 ### Changed
 

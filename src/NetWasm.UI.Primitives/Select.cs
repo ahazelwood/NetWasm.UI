@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using NetWasm.UI;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
@@ -66,6 +67,14 @@ public sealed class Select : Component
             UseId("select"), Value ?? new Signal<string?>(DefaultValue), Open ?? new Signal<bool>(DefaultOpen),
             () => disabled.Value, Required, OnValueChange, OnOpenChange);
         Provide(SelectState.Context, state);
+
+        // Whoever opened or closed it (the user, or the caller through Open), typeahead reads the options' text afresh:
+        // the open list keeps what it read for one opening, the closed trigger for one typed search.
+        _ = new Effect(() =>
+        {
+            _ = state.Open.Value;
+            state.Listbox.ForgetTexts();
+        });
 
         return Div(
             Attr("data-state", state.DataState),
@@ -150,8 +159,25 @@ public sealed class SelectTrigger : Component
 
                 var list = state.Listbox;
                 list.SortByDom();
-                var to = state.TriggerTypeahead.Next(e.Key, list.IndexOf(list.Find(state.Value.Peek())), list.Count, list.TextAt, list.IsDisabled);
-                suppressClick = e.Key == " " && state.TriggerTypeahead.Search.Length > 0;
+
+                // The keys of one typed search read each option's rendered text once, as the open list does for one
+                // opening; a search that starts over (nothing typed yet, or the typeahead timed out) reads it afresh.
+                var typeahead = state.TriggerTypeahead;
+                var now = Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
+                if (typeahead.Search.Length == 0 || now - state.TriggerKeyAt > typeahead.Timeout)
+                {
+                    list.ForgetTexts();
+                }
+
+                var before = typeahead.Search;
+                var to = typeahead.Next(e.Key, list.IndexOf(list.Find(state.Value.Peek())), list.Count, list.KeptTextAt, list.IsDisabled, now);
+
+                // Next builds a new Search string exactly when it takes the key, which is when its own clock restarts.
+                if (!ReferenceEquals(typeahead.Search, before))
+                {
+                    state.TriggerKeyAt = now;
+                }
+                suppressClick = e.Key == " " && typeahead.Search.Length > 0;
                 if (to >= 0)
                 {
                     state.SetValue(list[to].Value);
@@ -173,7 +199,8 @@ public sealed class SelectTrigger : Component
 
 /// <summary>
 /// The selected option's text in the trigger, or <see cref="Placeholder"/> while nothing is selected. The text is the
-/// option's <see cref="SelectItem.TextValue"/>, or its <see cref="SelectItem.Value"/>, not its rich content.
+/// option's <see cref="SelectItem.TextValue"/>, else its content when that is only text, else its
+/// <see cref="SelectItem.Value"/>: rich content is not copied.
 /// </summary>
 public sealed class SelectValue : Component
 {
@@ -262,27 +289,38 @@ public sealed class SelectContent : Component
 /// <c>unchecked</c>), <c>data-highlighted</c> while it has the focus, and <c>data-disabled</c>.
 /// </summary>
 /// <remarks>
-/// Its text for typeahead and for <see cref="SelectValue"/> is <see cref="TextValue"/>, or <see cref="Value"/> when
-/// that is not set: the primitive cannot read the text of its content (issue #83).
+/// Its text for typeahead and for <see cref="SelectValue"/> is <see cref="TextValue"/> when set. Otherwise content
+/// that is only text (<c>&lt;SelectItem Value="fr"&gt;France&lt;/SelectItem&gt;</c>, a <see cref="Slot(string)"/>) is the
+/// text for both. Other content is read from the DOM for typeahead (<see cref="Element.GetText"/>: without
+/// <c>aria-hidden</c> parts such as icons), and <see cref="SelectValue"/> shows <see cref="Value"/>; set
+/// <see cref="TextValue"/> to show a better text there. Without content, the option shows its <see cref="Value"/>.
 /// </remarks>
 public sealed class SelectItem : Component
 {
     /// <summary>The value the option selects. Unique within the select.</summary>
     public string Value { get; set; } = "";
 
-    /// <summary>The option's text for typeahead and <see cref="SelectValue"/>. Defaults to <see cref="Value"/>.</summary>
+    /// <summary>
+    /// The option's text for typeahead and <see cref="SelectValue"/>, for content that is not only text. Defaults to the
+    /// content's text when that is only text, else to the rendered text for typeahead and <see cref="Value"/> for
+    /// <see cref="SelectValue"/>.
+    /// </summary>
     public string? TextValue { get; set; }
 
     /// <summary>Disables the option: it cannot be picked, and the keys and typeahead skip it.</summary>
     public Prop<bool> Disabled { get; set; } = false;
 
+    [SlotText]
     public Slot? ChildContent { get; set; }
 
     protected override Node Build()
     {
         var state = Use(SelectState.Context);
         var list = state.Listbox;
-        var item = new ListboxItem(Value, TextValue, Disabled);
+        // Content that is only text (<SelectItem Value="fr">France</SelectItem>) is the text, here and in SelectValue;
+        // other content is read from the DOM for typeahead.
+        var text = TextValue ?? TrimAscii(ChildContent?.Text);
+        var item = new ListboxItem(Value, text, Disabled, readsText: text is null && ChildContent is not null);
         bool Selected() => state.Value.Value == item.Value;
 
         item.Element = Div(
@@ -321,6 +359,29 @@ public sealed class SelectItem : Component
         list.Register(item);
         OnCleanup(() => list.Unregister(item));
         return item.Element;
+    }
+
+    // Template text keeps the white space around it (<SelectItem>\n    France\n</SelectItem>); ASCII only, which needs
+    // no Unicode tables.
+    private static string? TrimAscii(string? text)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        int start = 0, end = text.Length;
+        while (start < end && text[start] <= ' ')
+        {
+            start++;
+        }
+
+        while (end > start && text[end - 1] <= ' ')
+        {
+            end--;
+        }
+
+        return start == 0 && end == text.Length ? text : text.Substring(start, end - start);
     }
 }
 
@@ -433,6 +494,9 @@ internal sealed class SelectState
     /// <summary>Typeahead on the closed trigger, which picks the value directly; the list has its own.</summary>
     public Typeahead TriggerTypeahead { get; } = new();
 
+    /// <summary>When <see cref="TriggerTypeahead"/> last took a key, in its clock's milliseconds.</summary>
+    public double TriggerKeyAt { get; set; }
+
     public string DataState() => Open.Value ? "open" : "closed";
 
     public bool HasValue() => !string.IsNullOrEmpty(Value.Value);
@@ -539,7 +603,7 @@ internal sealed class SelectState
         var to = list.Navigate(e.Key, from);
         if (to < 0)
         {
-            to = list.Typeahead.Next(e.Key, from, list.Count, list.TextAt, list.IsDisabled);
+            to = list.Typeahead.Next(e.Key, from, list.Count, list.KeptTextAt, list.IsDisabled);
             if (to < 0 && e.Key == " " && list.Typeahead.Search.Length == 0)
             {
                 Pick(active);
