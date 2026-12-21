@@ -643,8 +643,9 @@ public static class ServerRenderer
             return null;
         }
 
-        var close = page.IndexOf('>', after);
-        return (lowerTag, close < 0 ? page.Length : close + 1);
+        // TagEnd, not the next '>': a quoted '>' in an attribute (<script data-x="a>b">) doesn't end the start tag, so the
+        // raw text starts where the parser starts it.
+        return (lowerTag, TagEnd(page, at));
     }
 
     private static bool MatchesAt(string s, int at, string lowerValue)

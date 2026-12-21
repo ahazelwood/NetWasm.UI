@@ -105,6 +105,19 @@ public class PageMountTests
         Assert.Equal(element, Content(page));
     }
 
+    [Theory]
+    [InlineData("<script data-x=\"></script>\">x = '</div>';</script>")]
+    [InlineData("<style data-x='a>b </style>'>p::after { content: \"</div>\" }</style>")]
+    [InlineData("<script data-x=\"a>b\">x = '</div>';</script>")]
+    public void A_quoted_gt_in_a_script_or_style_start_tag_in_the_mount_does_not_start_its_text(string element)
+    {
+        // Started at the quoted '>', the raw text would end at the "</script>" or "</style>" in the value, and the
+        // "</div>" in the script or style would then close the mount.
+        var page = "<body><div id=\"app\">" + element + "<p>b</p></div><footer>f</footer></body>";
+
+        Assert.Equal(element + "<p>b</p>", Content(page));
+    }
+
     [Fact]
     public void A_quote_that_follows_no_equals_sign_is_part_of_a_name_not_a_value()
     {

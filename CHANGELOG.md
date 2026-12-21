@@ -100,7 +100,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   early. The lookup stays linear however many scripts and comments the page holds.
 - Server rendering: the mount lookup reads `<!-->` and `<!--->` as empty comments, as the parser does, instead of
   comments that run to the next `-->`, and a `<` in a quoted attribute value inside the mount (`title="<script>"`)
-  starts no script, comment or end tag. It stays linear.
+  starts no script, comment or end tag. A quoted `>` in a script's or style's own start tag doesn't start its
+  text either. It stays linear.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
