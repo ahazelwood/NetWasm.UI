@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace NetWasm.UI.ServerFunctions.Generator;
 
 /// <summary>
-/// Writes Server Functions: next to each <c>[ServerContract]</c> interface its <c>…Operations</c> metadata; at each
+/// Writes Server Functions: next to each <c>IServerContract</c> interface its <c>…Operations</c> metadata; at each
 /// <c>AddServerClient&lt;T&gt;()</c> (browser) an HTTP proxy; at each <c>AddServerService&lt;T, TImplementation&gt;()</c>
 /// (ASP.NET Core) a guarded service and its endpoints. The calls are rewritten with C# interceptors.
 /// </summary>

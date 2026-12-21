@@ -220,9 +220,12 @@ jobs:
         run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant fullstack --checks 1 --channel chromium --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-fullstack"
 
       - name: Server Functions smoke test (the --ssr Weather app on the packed NwUi.ServerFunctions packages)
-        # Rewrites the generated app to [ServerContract] + AddServerService + MapServerFunctions + AddServerClient,
+        # Rewrites the generated app to IServerContract + AddServerService + MapServerFunctions + AddServerClient,
         # publishes it, and fails if ASP.NET Core code reaches the client (docs/server-functions.md#cost).
         run: dotnet run --project benchmarks/SsrBench -c Release -- weather --variant functions --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather"
+
+      - name: Server Functions MessagePack smoke test (the app above with UseMessagePack on the client and the server)
+        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant functions-msgpack --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-msgpack"
 
       - name: Shared queries smoke test (the Server Functions Weather app reading a NwUi.Data query)
         # Adds NwUi.Data, AddQueries() and Api.GetForecastQuery() to the app above and publishes it (docs/data.md).

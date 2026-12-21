@@ -2,6 +2,10 @@
 
 **Status: Implemented in #197** | [Fullstack Preview](https://github.com/matengo/NetWasm.UI/issues/191)
 
+> Since then, contracts inherit `IServerContract` instead of naming a JSON context, and results are
+> plain types written by generated JSON or MessagePack codecs. The sample below is updated; see
+> [Server Functions](../docs/server-functions.md#json-or-messagepack).
+
 ## One read contract, two ways to call it
 
 In the [hosted SSR template](../docs/ssr.md#start-from-the-template), the application author
@@ -9,18 +13,14 @@ keeps a service interface, HTTP client, endpoint and JSON conversions in sync. G
 plumbing for explicitly exposed reads. Do not discover arbitrary services, turn every method
 into an endpoint or make the server send HTTP requests to itself.
 
-In `Weather.Shared`, declare the contract and JSON types in ordinary C# source:
+In `Weather.Shared`, declare the contract in ordinary C# source:
 
 ```csharp
-[ServerContract(typeof(ApiJson))]
-public interface IWeatherApi
+public interface IWeatherApi : IServerContract
 {
     [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
     Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);
 }
-
-[JsonSerializable(typeof(WeatherForecast[]))]
-public partial class ApiJson : JsonSerializerContext { }
 ```
 
 In `Weather.Server`, keep `WeatherStore` and the access decision out of the client:

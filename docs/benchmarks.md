@@ -654,7 +654,7 @@ among its preload paths.
 
 `SsrBench weather --variant functions` applies the [Server Functions migration](server-functions.md#migrating-a-hand-written-api)
 to the generated template before it publishes (it fails if the template text it edits has
-changed): `[ServerContract]` and `[Query]` on `IWeatherApi`, `AddServerService` and
+changed): `IServerContract` and `[Query]` on `IWeatherApi`, `AddServerService` and
 `MapServerFunctions()` on the server, `AddServerClient<IWeatherApi>()` in the client. The URL, the
 JSON and the transferred state stay the same, and the same checks apply. It also fails if a client
 file contains ASP.NET Core code. `--publish-only 1` stops after these checks of the published

@@ -44,6 +44,45 @@ public sealed class ServerFunctionQueriesTests : IAsyncLifetime
         Assert.Equal(1, server.Calls[nameof(IWeatherApi.GetForecastAsync)]);
     }
 
+    [Theory]
+    [InlineData(true, true, 0)]
+    [InlineData(true, false, 1)]
+    [InlineData(false, true, 1)]
+    public async Task Transfer_state_is_read_only_in_the_format_it_was_written_in(bool serverMessagePack, bool clientMessagePack, int fetches)
+    {
+        await using var app = await TestApp.StartAsync(messagePack: serverMessagePack);
+        var (direct, scope) = app.Direct<IWeatherApi>();
+        ServerRenderResult result;
+        using (scope)
+        {
+            result = await ServerRenderer.RenderAsync(static () => new WeatherPage(), new ServerRenderOptions { Services = new Services().Add(direct) });
+        }
+
+        var signature = (serverMessagePack ? "mp:" : "json:") + WeatherApiOperations.GetForecastAsync.Signature;
+        Assert.Contains(signature.Length + ":" + signature + (serverMessagePack ? "kp" : "[{"), result.State);
+
+        var proxy = ClientApp.Resolve<IWeatherApi>(services =>
+        {
+            var http = app.Http();
+            http.BaseAddress = new Uri("http://localhost/");
+            services.Add(http);
+            if (clientMessagePack)
+            {
+                services.AddServerClient<IWeatherApi>(o => o.UseMessagePack());
+            }
+            else
+            {
+                services.AddServerClient<IWeatherApi>();
+            }
+        });
+        using var client = new QueryClient();
+        using var r = TestRenderer.Hydrate(new WeatherPage(), result.State, new Services().Add(client).Add(proxy));
+
+        await WaitFor(r, "2 days");
+        Assert.Equal("Mild", r.Find("span").Text);
+        Assert.Equal(1 + fetches, app.Calls[nameof(IWeatherApi.GetForecastAsync)]);
+    }
+
     [Fact]
     public async Task An_operation_without_transfer_is_shared_but_not_written_to_the_page()
     {

@@ -2,8 +2,10 @@
 
 `NwUi.ServerFunctions` turns a shared C# interface into typed reads: server-rendered components call
 the implementation directly, and the browser calls the same interface over HTTP. A source generator
-writes the HTTP proxy, the endpoints and the guard that authorizes and validates every call; there is
-no reflection and no hand-written `HttpClient` code, endpoint or JSON plumbing to keep in sync.
+writes the HTTP proxy, the endpoints, the guard that authorizes and validates every call, and the
+codecs that read and write the results in JSON or MessagePack. Results are plain classes and records:
+no `JsonSerializerContext`, no `[MessagePackObject]` or `[Key]`, no reflection, and no hand-written
+`HttpClient` code, endpoint or serializer plumbing to keep in sync.
 
 It is a preview: reads only (HTTP `GET`), with `int`, `long`, `bool` and `string` arguments. Writes,
 retries and automatic service discovery are not part of it. The design is in
@@ -13,7 +15,7 @@ retries and automatic service discovery are not part of it. The design is in
 
 | Project | Package | What it gets |
 |---|---|---|
-| Shared (`net10.0`) | `NwUi.ServerFunctions` | `[ServerContract]`, `[Query]` and the generated `…Operations` metadata |
+| Shared (`net10.0`) | `NwUi.ServerFunctions` | `IServerContract`, `[Query]` and the generated `…Operations` metadata |
 | Client (`net10.0-netwasm`) | `NwUi.ServerFunctions` | `AddServerClient<T>()` and its generated proxy |
 | Server (ASP.NET Core) | `NwUi.ServerFunctions.AspNetCore` | `AddServerService<T, TImpl>()`, `MapServerFunctions()` and the generated guard and endpoints |
 
@@ -23,14 +25,13 @@ brings it to the server. Nothing from ASP.NET Core reaches the browser.
 
 ## Declare the contract
 
-In the shared project, mark the interface and name the `JsonSerializerContext` that declares its
-result types:
+In the shared project, declare an interface that inherits `IServerContract`. Its results are plain
+types; nothing says how they are serialized:
 
 ```csharp
 using NetWasm.UI.ServerFunctions;
 
-[ServerContract(typeof(ApiJson))]
-public interface IWeatherApi
+public interface IWeatherApi : IServerContract
 {
     [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
     Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);
@@ -42,15 +43,17 @@ public interface IWeatherApi
     Task<WeatherForecast[]> SearchAsync([Required, StringLength(40)] string summary, CancellationToken ct);
 }
 
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(WeatherForecast[]))]
-[JsonSerializable(typeof(WeatherForecast))]
-public sealed partial class ApiJson : JsonSerializerContext;
+public sealed class WeatherForecast
+{
+    public DateOnly Date { get; set; }
+    public int TemperatureC { get; set; }
+    public string? Summary { get; set; }
+}
 ```
 
 Every method:
 
-- returns `Task<T>`, where `T` is declared with `[JsonSerializable]` in the contract's context,
+- returns `Task<T>`, where `T` is a [supported result type](#result-types),
 - ends with a `CancellationToken`,
 - takes, before it, only `int`, `long`, `bool` (each optionally nullable) and `string` arguments,
 - has a `[Query]` with a unique, versioned ID: lower-case letters and digits separated by `.`, `-` or
@@ -63,16 +66,125 @@ is `/api/fn/{id}`. Arguments can be validated with `[Range]` (on numbers), and `
 `[StringLength]`, `[MinLength]` and `[MaxLength]` (on strings); other validation attributes are a build
 error, so a rule is never silently skipped. Use `string?` for an optional string.
 
-Contract errors are reported at build time:
+The contract only inherits `IServerContract`: the format is chosen where the contract is registered,
+in each app's `Program.cs` ([JSON or MessagePack](#json-or-messagepack)), so the same shared project
+serves both.
+
+## Result types
+
+The generator writes a JSON and a MessagePack codec for each result type when the contract is
+registered. They follow System.Text.Json's defaults, so the JSON is what
+`JsonSerializer.Serialize(value, JsonSerializerDefaults.Web)` would write, and existing clients that
+read it keep working:
+
+| Type | Supported |
+|---|---|
+| Numbers | `bool`, `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `decimal` |
+| Text and binary | `string`, `byte[]` (base64 in JSON, binary in MessagePack) |
+| Identity, dates and times | `Guid`, `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan` |
+| Enums | As their number, like System.Text.Json without a converter |
+| Nullable | `T?` of any supported value type; reference types may be `null` |
+| Collections | `T[]`, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `ICollection<T>`, `IReadOnlyCollection<T>`, `IEnumerable<T>` |
+| Dictionaries | `Dictionary<string, T>`, `IDictionary<string, T>`, `IReadOnlyDictionary<string, T>` |
+| Your types | Classes, records and structs with public properties, including properties inherited from a base class |
+
+Your types are read like System.Text.Json reads them:
+
+- Public properties with a getter are written, with camelCase names. Get-only properties that no
+  constructor sets are written but not read.
+- A type is created with its `[JsonConstructor]`, else its public parameterless constructor, else its
+  only public constructor; each parameter must match a property of the same type (ignoring case),
+  as in a positional record. Missing values take the parameter's default.
+- `init` and `required` properties are supported.
+- `[JsonPropertyName]`, `[JsonIgnore]` and `[JsonPropertyOrder]` are respected, in both formats.
+
+Not supported, as a build error (`NWUI207`) that names the property: `char`, multi-dimensional
+arrays, dictionaries without `string` keys, other framework types, interfaces, abstract classes and
+polymorphic types (`[JsonPolymorphic]`, `[JsonDerivedType]`), `[JsonConverter]` and
+`[JsonExtensionData]`. For those, register a [JSON context](#bring-your-own-json-context).
+
+Reading is strict and bounded: unknown JSON properties are skipped, a wrong token, a number out of
+range or a missing non-nullable result is an `InvalidResponse`, and nesting deeper than 64 levels is
+refused.
+
+## JSON or MessagePack
+
+The browser chooses the format per contract, when it registers the client; JSON is the default:
+
+```csharp
+builder.Services.AddServerClient<IWeatherApi>();                          // JSON
+builder.Services.AddServerClient<IWeatherApi>(o => o.UseMessagePack());   // MessagePack
+```
+
+The server answers each request in the format it asks for (`Accept: application/vnd.msgpack` for
+MessagePack, JSON otherwise), from the same endpoint. So a JSON client, `curl` and a MessagePack
+client can all call it, and switching the client does not need a server change.
+
+On the server, the format only decides how a server-rendered page carries its results
+([transfer state](#transferring-data-with-the-page)). Use the browser's format:
+
+```csharp
+builder.Services.AddServerService<IWeatherApi, WeatherStore>(
+    options => options.AllowAnonymous().UseMessagePack());
+```
+
+If the formats differ, nothing breaks: the browser ignores the page's results and fetches them once.
+
+Which to choose:
+
+- **JSON** is readable in the browser's developer tools and by any client. Start here.
+- **MessagePack** is smaller and faster to read, especially for numbers, dates and lists of objects.
+  Objects are arrays of values in property order, without names.
+
+The codecs are generated from the same types either way, and only the codecs of the format the app
+uses are kept in its Wasm.
+
+Two MessagePack details:
+
+- Properties are matched by position. Reordering, inserting or removing a property changes the
+  operation's signature: a page still open from before the deployment gets `ContractMismatch`, and its
+  transfer state is fetched again rather than misread. Add properties at the end, or change the
+  operation's version.
+- A `DateTime` is a MessagePack timestamp, which is always UTC: a `Local` value is converted to UTC
+  and an `Unspecified` one is taken as UTC when written, and both are read back with
+  `DateTimeKind.Utc`. Use `DateTimeOffset` to keep an offset, or `DateOnly` for a day.
+
+The `options => …` must be a lambda written at the call. The generator reads it to know which codecs
+to write, so it calls at most one of `UseJson()`, `UseJson(context)` or `UseMessagePack()`, outside
+any condition. Anything else is a build error (`NWUI208`).
+
+### Bring your own JSON context
+
+To keep an existing `JsonSerializerContext`, or for types the generated codecs don't support, give it
+to both sides. It must declare (`[JsonSerializable]`) every result type of the contract:
+
+```csharp
+// Client
+builder.Services.AddServerClient<IWeatherApi>(o => o.UseJson(ApiJson.Default));
+
+// Server
+builder.Services.AddServerService<IWeatherApi, WeatherStore>(
+    options => options.AllowAnonymous().UseJson(ApiJson.Default));
+```
+
+The result types are then not checked by the generator, and the client's Wasm has System.Text.Json's
+metadata for the context's types instead of generated codecs. A context keeps every type it declares,
+so give it only the types the contract returns.
+
+## Build errors
 
 | Diagnostic | Cause |
 |---|---|
-| `NWUI201` | The contract is not a top-level, non-generic, public or internal interface without base interfaces, or has a member that is not a `[Query]` method |
+| `NWUI201` | The contract is not a top-level, non-generic, public or internal interface that inherits only `IServerContract`, or has a member that is not a `[Query]` method |
 | `NWUI202` | A method's signature is not supported: return type, argument types, the `CancellationToken`, a validation attribute |
 | `NWUI203` | An operation ID is invalid or used twice |
 | `NWUI204` | A route is invalid, uses an unknown or unsupported argument, or is used twice |
-| `NWUI205` | The contract names no `JsonSerializerContext`, or it does not declare a result type |
 | `NWUI206` | `AddServerClient<T>()` or `AddServerService<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route |
+| `NWUI207` | A result type, or a type inside it, is not a [supported result type](#result-types) |
+| `NWUI208` | The options of `AddServerClient` or `AddServerService` are not a lambda at the call, or choose a format conditionally or more than once |
+
+`NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
+context.
 
 ## Implement it on the server
 
@@ -121,19 +233,17 @@ the request.
 ## Transferring data with the page
 
 Calls are not cached or transferred implicitly. `Transfer = true` allows a successful result to be
-sent with a server-rendered page; it does not grant access. The generated
-`WeatherApiOperations.GetForecastAsync` (a `ServerOperation<WeatherForecast[]>`) has the ID, the
-JSON codec (`Serialize`, `Deserialize`) and the transfer policy, so a keyed resource can use them:
+sent with a server-rendered page; it does not grant access.
 
-```csharp
-forecasts = Resource.Create(
-    WeatherApiOperations.GetForecastAsync.Id, Api.GetForecastAsync,
-    WeatherApiOperations.GetForecastAsync.Serialize, WeatherApiOperations.GetForecastAsync.Deserialize);
-```
-
-When the contract project also references `NwUi.Data`, the generator adds query helpers instead:
+When the contract project also references `NwUi.Data`, the generator adds query helpers:
 `forecasts = Api.GetForecastQuery();` shares the read between components and transfers it under
-the operation's ID and signature. See [Shared queries](data.md).
+the operation's ID, signature and format (`json:weather.forecast.v1@…`), with the codec of the
+format the server registered. JSON is sent as is; MessagePack as base64. The browser reads it only
+when its own format and contract match, and fetches otherwise. See [Shared queries](data.md).
+
+Without `NwUi.Data`, a keyed resource can transfer a result with a serializer of its own
+(`Resource.Create(key, Api.GetForecastAsync, serialize, deserialize)`), as the hosted `--ssr` template
+does with its `ApiJson`.
 
 ## Errors
 
@@ -149,7 +259,7 @@ browser:
 | `ContractMismatch` | 409 | The client and the server have different versions of the operation, or the server does not have it |
 | `Failed` | 500 | The implementation threw anything else. The exception is logged; the caller sees a fixed message |
 | `Unavailable` | 503 | The server could not be reached, timed out or answered 502–504 |
-| `InvalidResponse` | – | The response is not a server function result: not JSON, malformed, or empty for a non-nullable result |
+| `InvalidResponse` | – | The response is not a server function result: not in the requested format, malformed, too deeply nested, or empty for a non-nullable result |
 
 Cancellation stays an `OperationCanceledException`. The implementation's exception messages and
 stack traces are never sent to the browser or into the page. Each response has an `NwUi-Contract`
@@ -169,8 +279,9 @@ keeping the URL and the JSON for pages that are already open:
 
 1. Add `NwUi.ServerFunctions` to the shared and client projects and `NwUi.ServerFunctions.AspNetCore` to
    the server.
-2. Add `[ServerContract(typeof(ApiJson))]` to `IWeatherApi` and
-   `[Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]` to its method.
+2. Make `IWeatherApi` inherit `IServerContract` and add
+   `[Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]` to its method. The
+   generated codec writes the same JSON as `ApiJson`, which the page's keyed resource keeps using.
 3. In the server, register `AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous())`,
    replace `app.MapGet("/api/weatherforecast", …)` with `app.MapServerFunctions()`, and give the
    server render `context.RequestServices.GetRequiredService<IWeatherApi>()` instead of `new WeatherStore()`.
@@ -182,30 +293,31 @@ benchmark below applies exactly these steps to the generated template.
 
 ## Cost
 
-Measured with `SsrBench weather --variant functions` (the migration above, applied to the template's
-`--ssr` Weather app) against the hand-written version, from the same packages: the same page, URL,
-response and transferred state.
+Measured with `SsrBench weather --variant functions` and `--variant functions-msgpack` (the migration
+above, applied to the template's `--ssr` Weather app) against the hand-written version
+(`--variant manual`), from the same packages: the same page, URL, response and transferred state.
 
 | Client | .wasm raw | .wasm Brotli | .wasm + .mjs + .js Brotli |
 |---|---:|---:|---:|
-| Hand-written `HttpWeatherApi` | 1,856,466 | 434,963 | 506,226 |
-| Server Functions | 1,879,456 | 440,115 | 511,375 |
-| Difference | +22,990 | +5,152 | +5,149 |
+| Hand-written `HttpWeatherApi` | 1,904,042 | 437,360 | 510,719 |
+| Server Functions, JSON | 1,936,745 | 445,141 | 518,497 |
+| Server Functions, MessagePack | 1,931,359 | 443,507 | 516,849 |
+| Difference, JSON | +32,703 | +7,781 | +7,778 |
+| Difference, MessagePack | +27,317 | +6,147 | +6,130 |
 
-The difference is the shared transport: status and error mapping, the contract check and the JSON
-error reader. It does not grow much per operation; each one adds its generated proxy method. The
-first interaction, hydration and requests are unchanged: the page makes no API request until Refresh.
+The difference is the shared transport (status and error mapping, the contract check, the error
+reader) and the generated codecs. It does not grow much per operation: each one adds its proxy
+method, and each result type adds its reader once. The first interaction, hydration and requests are
+unchanged: the page makes no API request until Refresh.
 
-Each operation reads its result's metadata from the context's typed property
-(`ApiJson.Default.WeatherForecastArray`), not with `GetTypeInfo(Type)`. That saves about 1.3 KB raw
-in the client, but System.Text.Json's generated context still keeps the metadata of every type it
-declares: a second contract the client never registers, with five more `[JsonSerializable]` types in
-the same `ApiJson`, adds 482 KB raw (42 KB Brotli). With its own JSON context, the same contract adds
-nothing to the client. Declare only the types a contract returns in its context, and give a contract
-the client doesn't call its own context.
-
+The generated codecs carry no System.Text.Json metadata, and the client only keeps the codec for the
+format it asks for, so `UseMessagePack()` leaves the JSON reader out. With `UseJson(MyJsonContext.Default)`
+the context's metadata is back: System.Text.Json's generated context keeps the metadata of every type
+it declares, even ones the client never reads. Declare only the types a contract returns in that
+context.
 ## Limitations (preview)
 
 - Reads only: no `POST`, request bodies, complex arguments, streaming or retries.
+- Results in MessagePack are positional: see [JSON or MessagePack](#json-or-messagepack).
 - ASP.NET Core only on the server; the NetWasm wasi:http server is not supported yet.
 - One `AddServerService` per contract, and one owner per operation ID and route in the app.

@@ -57,8 +57,8 @@ operation. The `Async` suffix is dropped from their names:
 
 The key is the operation's versioned ID plus its arguments. The result is transferred
 only if the operation allows it (`[Query(..., Transfer = ...)]`), and is versioned by the
-operation's signature, so a client built from other code loads again instead of reading a
-mismatched value.
+operation's signature and the server's format (JSON or MessagePack), so a client built from
+other code or using another format loads again instead of reading a mismatched value.
 
 A `Query<T>` reads like a `Resource<T>`: `Value`, `Latest`, `State`, `Loading`, `Error`,
 `Peek()` and `Refetch()`. Loads count toward the nearest `Suspense` and toward what a server

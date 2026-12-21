@@ -219,6 +219,30 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_MessagePack_client_gets_results_and_errors_in_MessagePack_from_the_same_endpoint()
+    {
+        var client = Client<IOrdersApi>(server.Http("ada", "staff"), static s => s.AddServerClient<IOrdersApi>(o => o.UseMessagePack()));
+
+        Assert.Equal(new Order(7, "Ada", 700, true, null), await client.GetAsync(7, CancellationToken.None));
+        Assert.Null(await client.GetAsync(0, CancellationToken.None));
+        var orders = await client.SearchAsync("Bo", 2, 5, null, "n", CancellationToken.None);
+        Assert.Equal([new Order(1, "Bo", 5, null, "n"), new Order(2, "Bo", 5, null, "n")], orders);
+
+        var notFound = await Assert.ThrowsAsync<ServerFunctionException>(() => client.FailAsync("notfound", CancellationToken.None));
+        Assert.Equal(ServerFunctionError.NotFound, notFound.Error);
+        Assert.Equal("No such order.", notFound.Message);
+        var invalid = await Assert.ThrowsAsync<ServerFunctionException>(() => client.SearchAsync("x", 10, null, null, null, CancellationToken.None));
+        Assert.Equal(ServerFunctionError.InvalidArgument, invalid.Error);
+
+        using var http = server.Http("ada", "staff");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/orders/7");
+        request.Headers.Accept.ParseAdd("application/vnd.msgpack");
+        var response = await http.SendAsync(request);
+        Assert.Equal("application/vnd.msgpack", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal([0x95, 0x07, 0xA3, (byte)'A', (byte)'d', (byte)'a'], (await response.Content.ReadAsByteArrayAsync())[..6]);
+    }
+
+    [Fact]
     public async Task Canceling_the_client_call_cancels_the_server_call()
     {
         var client = OrdersClient(server.Http("ada", "staff"));

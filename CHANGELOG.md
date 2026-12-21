@@ -47,8 +47,28 @@ See [Compatibility and versioning](docs/compatibility.md).
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
 
+- Server Functions: results in JSON or MessagePack, from plain classes and records. The generator writes
+  the codecs for each contract's result types, following System.Text.Json's defaults (camelCase,
+  constructors, `init`/`required`, `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonPropertyOrder]`), so the
+  JSON is unchanged for existing clients. `AddServerClient<T>(o => o.UseMessagePack())` makes the
+  browser ask for MessagePack; the server answers each request in the format it asks for, from the same
+  endpoint, and `AddServerService<T, TImpl>(o => o.….UseMessagePack())` writes a server-rendered page's
+  results in it. `UseJson(MyJsonContext.Default)` on both sides keeps a System.Text.Json context for
+  types the codecs don't support. New build errors: `NWUI207` (unsupported result type) and `NWUI208`
+  (options not a lambda at the call, or a conditional format). See "Result types" and "JSON or
+  MessagePack" in docs/server-functions.md.
+
 ### Changed
 
+- **Breaking (Server Functions, preview):** a contract inherits `IServerContract` instead of having
+  `[ServerContract(typeof(ApiJson))]`, and its results need no JSON context. Replace
+  `[ServerContract(typeof(ApiJson))] public interface IWeatherApi` with
+  `public interface IWeatherApi : IServerContract`, and delete the context if nothing else uses it (or
+  keep it with `UseJson(ApiJson.Default)` on the client and the server). `ServerOperation<T>` no longer
+  has `Result`, `Serialize` or `Deserialize`: transfer with the `NwUi.Data` query helpers, or a resource
+  serializer of your own. A result type the generated codecs don't support (`char`, polymorphic types,
+  converters) is now `NWUI207`; `NWUI205` is retired. Transfer state is versioned by format too
+  (`json:` or `mp:`), so pages rendered before the upgrade are fetched once in the browser.
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
   `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
