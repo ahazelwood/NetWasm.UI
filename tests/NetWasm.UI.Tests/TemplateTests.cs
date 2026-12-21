@@ -680,6 +680,73 @@ public partial class TemplateTests : RendererTest
     }
 
     [Theory]
+    [InlineData("<Card>Save</Card>", "Save")]
+    [InlineData("<Card>Tom &amp; Jerry</Card>", "Tom & Jerry")]
+    [InlineData("<Card>\n    Word wrap\n</Card>", "Word wrap")]   // the template drops white space with a line break around text
+    [InlineData("<Card>Say \"hi\"</Card>", "Say \"hi\"")]
+    public void Content_that_is_only_text_is_a_text_slot_for_a_SlotText_property(string markup, string text)
+    {
+        // Slot(string): no lambda, and a component can read Slot.Text (Select shows it as the chosen option's text).
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>", "App", "C:\\p\\", textSlots: CardTextSlots);
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("new global::NetWasm.UI.Slot(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(text, true) + ")", result.Source);
+        Assert.DoesNotContain("global::System.Func<global::NetWasm.UI.Content[]>", result.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>@name</Card>")]
+    [InlineData("<Card>Hello @name</Card>")]
+    [InlineData("<Card>Save <b>now</b></Card>")]
+    [InlineData("<Card><b>Save</b></Card>")]
+    [InlineData("<Card>@if (on) { <i>on</i> }</Card>")]
+    public void Content_with_more_than_text_stays_a_slot_lambda(string markup)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>\n@code { string name = \"\"; bool on; }", "App", "C:\\p\\", textSlots: CardTextSlots);
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {", result.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>Save</Card>", null)]                    // no [SlotText] anywhere: the output is as without the feature
+    [InlineData("<Card>Save</Card>", "Other.ChildContent")]    // another component's slot
+    [InlineData("<Card>Save</Card>", "Card.Header")]           // another slot of the same component
+    [InlineData("<Kit.Card>Save</Kit.Card>", "Other.ChildContent")]
+    public void Content_that_is_only_text_stays_a_slot_lambda_for_a_slot_not_marked_SlotText(string markup, string? textSlots)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>", "App", "C:\\p\\", textSlots: textSlots);
+
+        Assert.Null(result.Diagnostic);
+        Assert.DoesNotContain("Slot(\"Save\")", result.Source);
+        Assert.Contains("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {", result.Source);
+    }
+
+    [Fact]
+    public void A_qualified_tag_matches_its_SlotText_property_by_class_name()
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div><Kit.Card>Save</Kit.Card></div>", "App", "C:\\p\\", textSlots: CardTextSlots);
+
+        Assert.Contains("new global::NetWasm.UI.Slot(\"Save\")", result.Source);
+    }
+
+    // Card's slots that read Slot.Text, as the generator finds [SlotText] properties.
+    private const string CardTextSlots = "Card.ChildContent|Card.Header";
+
+    [Fact]
+    public void A_named_slot_of_only_text_is_a_text_slot_and_a_context_slot_is_not()
+    {
+        var named = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><Card><template slot=\"Header\">Title</template><b>body</b></Card></div>", "App", "C:\\p\\", textSlots: CardTextSlots);
+        Assert.Contains("new global::NetWasm.UI.Slot(\"Title\")", named.Source);
+
+        var context = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><List><template slot=\"Row\" context=\"row\">Row</template></List></div>", "App", "C:\\p\\", textSlots: "List.Row");
+        Assert.DoesNotContain("Slot(\"Row\")", context.Source);
+        Assert.Contains(" = new(global::NetWasm.UI.Content[] (", context.Source);
+    }
+
+    [Theory]
     [InlineData("plain")]
     [InlineData("context")]
     [InlineData("mixed")]

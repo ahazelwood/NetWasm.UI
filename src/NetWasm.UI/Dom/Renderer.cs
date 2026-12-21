@@ -471,13 +471,7 @@ public static class Renderer
     /// </summary>
     internal static IDomQueries Queries()
     {
-        if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
-        {
-            throw new InvalidOperationException(
-                "DOM reads (GetRect, ActiveElementId, Contains, Viewport) are not allowed while building a component or inside a " +
-                "Computed/Effect. Call them from OnMount or an event handler.");
-        }
-
+        RefuseReadWhileBuilding();
         if (host is not IDomQueries queries)
         {
             throw new NotSupportedException(
@@ -486,6 +480,33 @@ public static class Renderer
 
         Flush();
         return queries;
+    }
+
+    /// <summary>
+    /// The host's text read (see <see cref="IDomTextQueries"/>), after flushing the pending ops. Same rules as
+    /// <see cref="Queries"/>. Its own interface, so an app that never reads text keeps none of it.
+    /// </summary>
+    internal static IDomTextQueries TextQueries()
+    {
+        RefuseReadWhileBuilding();
+        if (host is not IDomTextQueries queries)
+        {
+            throw new NotSupportedException(
+                host is null ? "The renderer is not initialized." : "The DOM host does not support reading text (it does not implement IDomTextQueries).");
+        }
+
+        Flush();
+        return queries;
+    }
+
+    private static void RefuseReadWhileBuilding()
+    {
+        if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
+        {
+            throw new InvalidOperationException(
+                "DOM reads (GetRect, GetText, ActiveElementId, Contains, Viewport) are not allowed while building a component or inside a " +
+                "Computed/Effect. Call them from OnMount or an event handler.");
+        }
     }
 
     /// <summary>

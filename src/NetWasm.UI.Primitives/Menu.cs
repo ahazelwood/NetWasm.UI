@@ -17,7 +17,7 @@ namespace NetWasm.UI.Primitives;
 /// <para>The content is a native <c>popover="auto"</c> element in the top layer, placed next to the trigger like
 /// <see cref="PopoverContent"/>; a click outside closes it. The items use a roving tabindex and real DOM focus: the
 /// arrow keys, Home and End move between them (wrapping, skipping disabled items), typing moves to the next item whose
-/// <c>TextValue</c> starts with the typed text, Enter and Space select, Escape and Tab close it, and focus goes back to
+/// text (its <c>TextValue</c>, or its rendered text) starts with the typed text, Enter and Space select, Escape and Tab close it, and focus goes back to
 /// the trigger when it closes.</para>
 /// <para>Uncontrolled, it keeps its own state, starting from <see cref="DefaultOpen"/>. Controlled, the caller
 /// passes <see cref="Open"/> (in a template, <c>@bind-Open</c>) and owns the state. Either way
@@ -222,11 +222,14 @@ public sealed class MenuItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
-    /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
+    /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
+    /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
     /// </summary>
     public string? TextValue { get; set; }
 
+    [SlotText]
     public Slot? ChildContent { get; set; }
 
     protected override Node Build() =>
@@ -256,11 +259,14 @@ public sealed class MenuCheckboxItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
-    /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
+    /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
+    /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
     /// </summary>
     public string? TextValue { get; set; }
 
+    [SlotText]
     public Slot? ChildContent { get; set; }
 
     protected override Node Build()
@@ -320,11 +326,14 @@ public sealed class MenuRadioItem : Component
     public Prop<bool> Disabled { get; set; } = false;
 
     /// <summary>
-    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (case and
-    /// leading white space ignored). Items without it are skipped by typeahead (until #83 reads the rendered text).
+    /// The item's text for typeahead: typing moves to the next item whose text starts with what was typed (ASCII case and
+    /// leading white space ignored). Without it, the item's content is used when it is only text, else the item's
+    /// rendered text (<see cref="Element.GetText"/>, without <c>aria-hidden</c> parts such as a
+    /// <see cref="MenuItemIndicator"/> or an icon). Set it when that text does not start with what a person would type.
     /// </summary>
     public string? TextValue { get; set; }
 
+    [SlotText]
     public Slot? ChildContent { get; set; }
 
     protected override Node Build()
@@ -394,7 +403,7 @@ internal static class MenuItemProps
         Action<MenuSelectEventArgs>? onSelect, Func<bool>? isChecked, Action? toggle, Slot? childContent)
     {
         var state = Use(MenuState.Context);
-        var entry = new MenuItemEntry(disabled, textValue, onSelect, toggle);
+        var entry = new MenuItemEntry(disabled, textValue ?? childContent?.Text, onSelect, toggle);
         if (isChecked is not null)
         {
             Provide(MenuItemCheckedState.Context, new MenuItemCheckedState(isChecked));
@@ -472,6 +481,12 @@ internal sealed class MenuItemEntry
 
     /// <summary>What a checkbox or radio item does when selected; null for a plain item.</summary>
     public Action? Toggle { get; }
+
+    /// <summary>
+    /// The rendered text typeahead read since the menu opened, kept on the item so it follows the item when the menu
+    /// is sorted again. Null until read, and again once the menu closes.
+    /// </summary>
+    public string? RenderedText { get; set; }
 }
 
 internal sealed class MenuItemCheckedState
@@ -523,7 +538,9 @@ internal sealed class MenuState
         Open = open;
         this.onOpenChange = onOpenChange;
         IsDisabled = index => items[index].Disabled.Value;
-        TextAt = index => items[index].TextValue;
+        // TextValue, or content that is only text, else the item's rendered text, read at the first key typed after
+        // the menu opens: a key that matches nothing in a long menu of rich items reads each item once per opening.
+        TextAt = index => items[index].TextValue ?? (items[index].RenderedText ??= items[index].Element.GetText());
     }
 
     public string TriggerId { get; }
@@ -545,7 +562,10 @@ internal sealed class MenuState
 
     public string DataState() => Open.Value ? "open" : "closed";
 
-    public void Register(MenuItemEntry entry) => items.Add(entry);
+    public void Register(MenuItemEntry entry)
+    {
+        items.Add(entry);
+    }
 
     /// <summary>Puts the items in the order they are shown, for the keys (they register in build order).</summary>
     private void SortByDom() => DomOrder.Sort(items, entry => entry.Element.Id);
@@ -576,6 +596,10 @@ internal sealed class MenuState
     {
         Active.Value = null;
         typeahead.Reset();
+        foreach (var entry in items)
+        {
+            entry.RenderedText = null;
+        }
     }
 
     /// <summary>
