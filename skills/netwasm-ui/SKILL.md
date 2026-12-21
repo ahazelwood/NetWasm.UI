@@ -108,7 +108,8 @@ Rules that cause most mistakes:
   object under the same key rebuilds rows that contain components or `@bind`; keep the same
   object to keep the row.
 - Other directives: `@using`, `@namespace`, `@inject IApi Api`, `@ref="field"`,
-  `@onclick:preventDefault`, `@* comment *@`, `@@` for a literal `@`. DOM event names match in any
+  `@onclick:preventDefault`, `@onkeydown:preventKeys="ArrowUp ArrowDown"` (prevent only those keys;
+  `ListenerFlags.PreventDefaultKeys` in C#), `@* comment *@`, `@@` for a literal `@`. DOM event names match in any
   case (`@onClick` listens for `click`); other names are custom events, kept as written.
 - An uppercase tag is a component, never a void element: write `<input>`, `<br>`, `<img>` in
   lower case.
@@ -231,6 +232,21 @@ Routes(
 Links: `<Link href="/x">`, `<NavLink href="/x" activeClass="on">`; code:
 `Router.Current!.Navigate("/x")`. Pages are disposed on navigation; keep state in a store. The
 server needs an SPA fallback to `index.html`; there is no hash routing.
+
+Lazy routes and views (with `<NetWasmCodeSplitting>true</NetWasmCodeSplitting>`): a page or view whose code is a
+piece, fetched when first shown.
+
+```csharp
+Route("/reports", LazyPage("reports", p => new ReportsPage().Render()).Fallback(Spinner))
+Div(Lazy("help", () => new HelpPanel().Render()).Fallback(Spinner))   // a region, like Suspense: inside an element
+NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")    // preload on hover and focus
+```
+
+In templates: `<Lazy piece="help">…<template slot="Fallback">…</template></Lazy>`. The piece name must be a string
+constant (lowercase letters, digits, hyphens) and the body a lambda written at the call; put the fallback in
+`.Fallback(…)`, never as an argument. Otherwise the build warns `NW1022` and the code stays in the main module. A
+`Lazy(…)` in a nested lambda whose body uses only the outer lambda's variables doesn't split and doesn't warn: copy
+them into a local first. A failed load goes to the nearest `ErrorBoundary`; `Reset()` retries.
 
 ## NetWasm constraints
 

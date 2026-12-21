@@ -1,0 +1,30 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <RootNamespace>LazyRouting</RootNamespace>
+    <!-- Code splitting: each Lazy, LazyPage and <Lazy> piece goes into LazyRouting.<piece>.lazy.wasm, fetched when it's
+         first shown. Publish with -p:NetWasmCodeSplitting=false to compare with one module. -->
+    <NetWasmCodeSplitting Condition="'$(NetWasmCodeSplitting)' == ''">true</NetWasmCodeSplitting>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <!-- The sample's own [JSImport] module: a full reload for a piece that fails its integrity check. -->
+    <NetWasmJavaScriptModule Include="page.mjs" Module="lazyrouting.page" />
+    <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
+</Project>

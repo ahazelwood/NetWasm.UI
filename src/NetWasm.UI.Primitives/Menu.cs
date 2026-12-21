@@ -99,8 +99,9 @@ public sealed class MenuTrigger : Component
                 }
             }, ListenerFlags.PreventDefault),
 
-            // Not prevented (see #78): that would also stop Tab, Enter and Space on the trigger.
-            OnKeyDown(e =>
+            // Only the arrow keys are prevented (they open the menu instead of scrolling the page): Tab, Enter and Space
+            // keep working on the trigger.
+            On("keydown", e =>
             {
                 pointer = false;
                 if (e.Key == "ArrowDown")
@@ -111,7 +112,7 @@ public sealed class MenuTrigger : Component
                 {
                     state.OpenAt("End");
                 }
-            }),
+            }, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp"),
             ChildContent is null ? Spread() : ChildContent);
         state.Trigger = trigger;
         OnCleanup(() =>
@@ -546,6 +547,9 @@ internal sealed class MenuState
 
     public void Register(MenuItemEntry entry) => items.Add(entry);
 
+    /// <summary>Puts the items in the order they are shown, for the keys (they register in build order).</summary>
+    private void SortByDom() => DomOrder.Sort(items, entry => entry.Element.Id);
+
     public void Unregister(MenuItemEntry entry)
     {
         items.Remove(entry);
@@ -580,6 +584,11 @@ internal sealed class MenuState
     /// </summary>
     public void OpenAt(string? edge)
     {
+        if (edge is not null)
+        {
+            SortByDom();
+        }
+
         var to = edge is null ? -1 : RovingFocus.Move(edge, -1, items.Count, vertical: true, isDisabled: IsDisabled);
         if (Open.Peek())
         {
@@ -628,6 +637,7 @@ internal sealed class MenuState
 
     public void OnKeyDown(DomEvent e)
     {
+        SortByDom();
         var from = Active.Peek() is { } active ? items.IndexOf(active) : -1;
         switch (e.Key)
         {

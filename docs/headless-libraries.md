@@ -215,9 +215,9 @@ items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemI
 its content only while its item is checked.
 
 The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
-and it should not contain text inputs (until
-[#78](https://github.com/matengo/NetWasm.UI/issues/78) lets a listener prevent the default for
-some keys only). Not in this version: submenus and a context menu.
+and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are cancelled, so
+they open the menu without scrolling the page and Tab, Enter and Space work as usual. Not in this
+version: submenus and a context menu.
 
 ### Select
 
@@ -269,9 +269,8 @@ Use it instead of a native `<select>` when the options need rich content or your
   list: ArrowUp and ArrowDown, Home and End, and PageUp and PageDown (ten options) move without
   wrapping and skip disabled options; typing moves to a matching option; Enter, Space and Tab pick
   and close; Escape closes without picking. A pointer click picks, and a click outside closes.
-  Keyboard order is the order the options were first built in; options reordered or inserted
-  later in a `@foreach` do not follow the DOM order yet
-  ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Inside another overlay, such as a
+  The keys follow the order the options are shown, also after a keyed `@foreach` moves them or an
+  `@if` adds one. Inside another overlay, such as a
     dialog, Escape closes only the list.
 - **Text.** Typeahead and `SelectValue` use the option's `TextValue`, or its `Value` when
   `TextValue` is not set: a primitive cannot read the text of its content yet
@@ -291,9 +290,10 @@ is selected and `data-disabled`; each option has `aria-selected`, `data-state` (
 styles all of them.
 
 While the list is open, the default action of every key in it is cancelled, so the arrow keys and
-Space do not scroll the page (per-key `preventDefault` is
-[#78](https://github.com/matengo/NetWasm.UI/issues/78)). That is why Tab picks and returns focus to
-the trigger instead of moving on, and why browser shortcuts do not work inside the open list.
+Space do not scroll the page, and typeahead takes any printable key. That is why Tab picks and
+returns focus to the trigger instead of moving on, and why browser shortcuts do not work inside the
+open list. On the trigger only ArrowDown and ArrowUp are cancelled: they open the list instead of
+scrolling the page.
 
 Not in this version: multiple selection and a searchable list (use [Combobox](#combobox)).
 
@@ -357,10 +357,10 @@ match it, right away or after fetching them.
   Unicode tables into the Wasm (see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)).
   For results from a server, debounce with `Html.After` and render the options when they arrive;
   `ComboboxEmpty` can say "Searching…" meanwhile. `samples/Primitives` does both.
-- **Key the rows by the query too**, as above. Keyboard order is the order the options were
-  built in, and options that a keyed `@foreach` keeps while others come back after a filter
-  change would stay ahead of them ([#91](https://github.com/matengo/NetWasm.UI/issues/91)). Keying
-  by `(query, value)` builds every row again, in order, for each new query.
+- **Key the rows by the query too**, as above. The arrow keys follow the order the options are
+  shown, but the option highlighted while typing is the first enabled one built, and options that
+  a keyed `@foreach` keeps while others come back after a filter change would stay ahead of them.
+  Keying by `(query, value)` builds every row again, in order, for each new query.
 - **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
   heading. A group is hidden, with its label, while none of its options are built, so a filter can
   leave every group in place and render only the matching options. Key the groups by the query
@@ -376,8 +376,8 @@ match it, right away or after fetching them.
   highlighted option. Escape closes the list, and a second Escape clears the input and the value.
   Clicking the input opens the list, and clicking an option picks it. In a dialog, Escape closes
     the list, then clears the input, and only then closes the dialog. In a popover, Escape also
-    closes the popover, because the input cannot cancel Escape for the browser yet
-    ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
+    closes the popover: the input does not cancel Escape for the browser, as it cancels the same
+    keys whether the list is open or closed.
 - **Committing.** When the input loses the focus (or on Enter with nothing highlighted), an option
   whose text is exactly the input's text is picked. Otherwise, with `AllowCustomValue` the text
   becomes the value, and without it the input goes back to the selected option's text. An empty
@@ -398,10 +398,10 @@ input and root have `data-disabled`; each option has `aria-selected`, `data-stat
 [`SelectContent`](#select), with the same props, data attributes and CSS variables, and defaults to
 `min-width: var(--nwui-anchor-width)` and `max-height: var(--nwui-available-height)`.
 
-The default action of the keys in the input is not cancelled, so typing and editing work as
-usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/issues/78)). The
-cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
-also submits it, and PageUp and PageDown can scroll the page.
+Only ArrowUp and ArrowDown (also with Alt) have their default actions cancelled in the input, so
+they don't move the caret or scroll the page, and typing and editing work as usual. The keys stay
+the same whether the list is open or closed, so Home and End also move the caret, Enter in a
+`<form>` also submits it, and PageUp and PageDown can scroll the page.
 
 Not in this version: a command palette (see [Command](#command)). For multiple selection with
 chips, see [MultiCombobox](#multicombobox).
@@ -477,8 +477,8 @@ The list is placed like [`SelectContent`](#select).
 Not in this version: moving between the chips with the arrow keys (ArrowLeft at the start of the
 input to highlight the last chip). It needs the caret position in the input, which a component
 cannot read yet; use Tab to reach a chip's remove button, or Backspace. The same keyboard limits
-as `Combobox` apply: Enter in a `<form>` also submits it, as the key's default action is not
-cancelled ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
+as `Combobox` apply: Enter in a `<form>` also submits it, as only ArrowUp and ArrowDown (also with
+Alt) have their default actions cancelled.
 
 ### Command
 
@@ -525,8 +525,8 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
   `Keywords`.
 - **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
   matching items yourself, for example from a server. Key the rows by the search too
-  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): keyboard order is the order the
-  items were built in ([#91](https://github.com/matengo/NetWasm.UI/issues/91)).
+  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): the item highlighted while typing is
+  the first enabled one built. The arrow keys follow the order the items are shown.
 - **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
   `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
   goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown
@@ -543,10 +543,10 @@ one `aria-disabled` and `data-disabled`. Hidden parts have the `hidden` attribut
 sets `display` on them, add `[hidden] { display: none }`. The ids of the input, list, items and
 headings are generated, as the ARIA references need them.
 
-The default action of the keys in the input is not cancelled
-([#78](https://github.com/matengo/NetWasm.UI/issues/78)): ArrowUp, ArrowDown, Home and End also
-move the caret in some browsers, Enter in a `<form>` also submits it, and the browser also sees
-the app's Ctrl+K. Not in this version: looping at the ends, fuzzy ranking and a loading state.
+The keys that move in the list or run an item (ArrowUp, ArrowDown, Home, End, PageUp, PageDown and
+Enter, without Ctrl, Alt or Meta) have their default actions cancelled in the input, so they don't
+move the caret, scroll the page or submit a `<form>`; typing, editing and other keys work as usual.
+The browser also sees the app's Ctrl+K. Not in this version: looping at the ends, fuzzy ranking and a loading state.
 
 ### Preview packages
 
@@ -613,12 +613,14 @@ non-modal panel, comboboxes and data tables.
 | Shared state between the parts of a component (`Tabs` and its `Tab`s) | `Provide`/`Use` context | [Context and stores](reactivity.md#context-and-stores) |
 | Outside click, Escape, focus leaving | `OnDocument(event, handler, within: panel)` and `e.Inside` | [Document and window listeners](components.md#building-component-libraries) |
 | Scroll and touch | `ListenerFlags.Capture` / `Passive`, `@onscroll:passive` | [Events](components.md#events) |
+| Arrow keys that don't scroll the page, while Tab and typing still work | `ListenerFlags.PreventDefaultKeys` with a key list, `@onkeydown:preventKeys="…"` | [Events](components.md#events) |
 | Calling DOM methods | `element.Call(...)`, `ShowModal()`, `Focus()`, `ScrollIntoView()` | [Element calls](components.md#building-component-libraries) |
 | Code that runs after the DOM is up to date | `OnMount`, or an event handler | [Lifecycle](reactivity.md#lifecycle) |
 | Delays (tooltip open delay, hover intent) and ignoring touch | `After(ms, action)` (dispose to cancel), `e.PointerType` | [Timers](reactivity.md#timers) |
 | Moving focus into a panel | `element.FocusFirst()`, `FocusLast()` | [Focus](components.md#building-component-libraries) |
 | Giving focus back | `ActiveElementId()`, then `Html.Focus(id)` on close; in Safari a clicked button is not focused, so also remember the trigger and `Focus()` it | [A focus scope](#example-a-focus-scope) |
 | Reading layout | `GetRect()`, `Viewport()`, `OnResize(element, …)` | [DOM reads](components.md#building-component-libraries) |
+| Keyboard order of parts that moved | `DocumentOrder(nodeIds, order)` in the key handler | [DOM reads](components.md#building-component-libraries) |
 | Escaping `overflow: hidden` | `Portal(target, …)` | [Portal](components.md#building-component-libraries) |
 | Content that animates out | `When(…).AnimateExit()`, `@if (…) animate-exit` | [Exit animations](components.md#exit-animations) |
 | Events from a component to its parent | `@on…` handlers on the component tag, or `EventChannel<T>` for app-wide events | [Events on components](templates.md#events-on-components), [Events](reactivity.md#events) |
@@ -695,7 +697,7 @@ The root creates the shared state and provides it; the parts use it:
 internal sealed class TabsState
 {
     public static readonly Context<TabsState> Context = new("NetWasm.UI.Primitives.Tabs");
-    // the selected value, the registered tabs in build order, ids from UseId…
+    // the selected value, the registered tabs, ids from UseId…
 }
 
 // Tabs.Build
@@ -738,9 +740,13 @@ OnCleanup(() => state.Unregister(value));
 - **Ids come from the root.** One `UseId` in the root gives every part a stable prefix, and the
   parts derive `aria-controls` and `aria-labelledby` from the root's id and their `Value`. So
   `Value` ends up in element ids and must be id-safe.
-- **Parts register themselves** in build order, which is document order for static markup, so
-  arrow-key navigation follows what the user sees. `OnCleanup` unregisters a part that an `@if` or
-  `@foreach` removes.
+- **Parts register themselves** in build order, which is document order for static markup.
+  `OnCleanup` unregisters a part that an `@if` or `@foreach` removes. A keyed `@foreach` that
+  moves parts, or an `@if` that adds one between others, leaves the build order behind, so before
+  the arrow keys move, the key handler puts the parts in document order with one call to
+  `Html.DocumentOrder(nodeIds, order)`: it fills `order` with the indices of the node ids in the
+  order they are in the DOM. Call it from event handlers, not while building or in a `Computed`;
+  on a host that cannot tell (the server), it keeps the order given.
 - **The context is internal.** A context is matched by the object, not the name, so two libraries'
   tabs nested in each other never see each other's state. Put the library in the name anyway: it
   is what the error message shows.
@@ -790,7 +796,9 @@ arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
 for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
 ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
 the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
-not navigate or no enabled item is left, so the caller leaves the event alone. With `from` = -1
+not navigate or no enabled item is left, so the caller leaves the event alone. Tabs and the
+accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the keys `Move`
+navigates with (the group's two arrow keys, Home and End), so those keys don't also scroll the page. With `from` = -1
 (nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
 and the previous key to the last.
 
@@ -859,7 +867,7 @@ disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Pri
 `Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
 trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
 (Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
-skip disabled items, and Enter and Space toggle. The content is a `role=region` labelled by its
+skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
 ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
@@ -960,9 +968,13 @@ Before a component ships:
   page, which exists after the first flush. Call them from `OnMount`, an effect that waits for it,
   or an event handler, never directly in `Build`.
 - **`preventDefault` is a flag, not a call.** `ListenerFlags.PreventDefault` (and
-  `@onkeydown:preventDefault`) applies to every event the listener gets, because the browser
-  decides before C# runs. A keydown listener with it also blocks Tab and typing; leave it off
-  arrow-key handlers.
+  `@onkeydown:preventDefault`) applies to every event the listener gets: the flags are applied
+  before the handler runs, and a handler has no `preventDefault` call. A keydown listener with it
+  also blocks Tab and typing; for arrow-key
+  handlers use `ListenerFlags.PreventDefaultKeys` with the keys the handler handles:
+  `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")` (or
+  `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"`). The list is fixed when the listener is
+  added, so list the keys the handler acts on in every state.
 - **Read props once.** `Build` runs once per instance. Copy a plain prop such as `Value` into a
   local before a lambda uses it, and make a prop a `Signal<T>` or `Prop<T>` if it must change later.
 - **Ids from values.** A part that puts its `Value` in an element id (like `Tab`) needs an id-safe

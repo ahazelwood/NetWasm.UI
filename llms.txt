@@ -20,6 +20,7 @@ Key facts for code generation:
 - [Async data and Suspense](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/async.md): `Resource<T>`, `Suspense`, `HttpClient` and JSON
 - [Forms and validation](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/forms.md): `Form`, `Field<T>`, validators, `@bind`, `FieldAttributes`
 - [Routing](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/routing.md): `Routes`, `Route`, `Link`, `NavLink`, parameters, nested routes, base path
+- [Lazy routes and views](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/code-splitting.md): `LazyPage`, `Lazy`, `<Lazy>`, `PreloadLazyOn` with NetWasm code splitting, and the `NW1022` rules
 - [Error handling](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/error-handling.md): `ErrorBoundary`, `App.OnError`
 - [JavaScript interop](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/js-interop.md): `[JSImport]`, `[JSExport]`, Promises, callbacks
 - [Testing](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/testing.md): rendering components in unit tests with `NwUi.Testing`

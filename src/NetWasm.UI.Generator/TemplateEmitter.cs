@@ -49,6 +49,9 @@ internal sealed class TemplateEmitter
     // back; without the property, templates keep AttrStr, so their attributes are what they were.
     private string AttrFormat => binding.ModelBinding ? "ModelAttrStr" : "AttrStr";
     private readonly StringBuilder sb = new();
+
+    // Names the parameter of each <Lazy> body's Lazy.TemplateScope, unique in the generated file.
+    private int lazyCount;
     private readonly List<(string Type, string Name)> refs = new();
     private readonly List<string> templates = new();
     // Per template: its ".Listen(...)" calls (rows of an @foreach), or "" for a plain template.
@@ -704,7 +707,7 @@ internal sealed class TemplateEmitter
             }
 
             var listened = new HashSet<string>(System.StringComparer.Ordinal);
-            foreach (var (evt, handler, flags) in ResolveHandlers(handlers))
+            foreach (var (evt, handler, flags, keys) in ResolveHandlers(handlers))
             {
                 // Capture (8) and passive (16) listeners are added on the element itself, not delegated.
                 if (!DelegatedEvents.Contains(evt) || (flags & (8 | 16)) != 0 || row.Events.Count == 255)
@@ -715,7 +718,13 @@ internal sealed class TemplateEmitter
                 listened.Add(evt);
                 var slot = row.Events.Count;
                 row.Listeners.Append(".Listen(").Append(hole.ToString(CultureInfo.InvariantCulture)).Append(", ").Append(Literal(evt))
-                    .Append(", (global::NetWasm.UI.Dom.ListenerFlags)").Append(flags.ToString(CultureInfo.InvariantCulture)).Append(')');
+                    .Append(", (global::NetWasm.UI.Dom.ListenerFlags)").Append(flags.ToString(CultureInfo.InvariantCulture));
+                if (keys is not null)
+                {
+                    row.Listeners.Append(", ").Append(Literal(keys));
+                }
+
+                row.Listeners.Append(')');
                 row.Events.Add(() =>
                 {
                     sb.Append("case ").Append(slot.ToString(CultureInfo.InvariantCulture)).Append(": ").Append(R).Append("Invoke(");
@@ -1826,21 +1835,28 @@ internal sealed class TemplateEmitter
 
     private void EmitHandlers(List<TAttribute> attrs)
     {
-        foreach (var (evt, a, flags) in ResolveHandlers(attrs))
+        foreach (var (evt, a, flags, keys) in ResolveHandlers(attrs))
         {
             Sep();
             sb.Append(H).Append("On(").Append(Literal(evt)).Append(", ");
             User(a.Code!);
-            sb.Append(", (global::NetWasm.UI.Dom.ListenerFlags)").Append(flags.ToString(CultureInfo.InvariantCulture)).Append(')');
+            sb.Append(", (global::NetWasm.UI.Dom.ListenerFlags)").Append(flags.ToString(CultureInfo.InvariantCulture));
+            if (keys is not null)
+            {
+                sb.Append(", ").Append(Literal(keys));
+            }
+
+            sb.Append(')');
         }
     }
 
     // Each event's handler and listener flags, in the order the events first appear.
-    private List<(string Event, TAttribute Handler, int Flags)> ResolveHandlers(List<TAttribute> attrs)
+    private List<(string Event, TAttribute Handler, int Flags, string? Keys)> ResolveHandlers(List<TAttribute> attrs)
     {
         var events = new List<string>();
         var handler = new Dictionary<string, TAttribute>();
         var flags = new Dictionary<string, int>();
+        Dictionary<string, string>? keys = null;
         var first = new Dictionary<string, TAttribute>();
         foreach (var a in attrs)
         {
@@ -1876,6 +1892,20 @@ internal sealed class TemplateEmitter
             }
 
             var modifier = spec.Substring(colon + 1);
+            if (modifier == "preventKeys")
+            {
+                // The keys whose default action the listener prevents (ListenerFlags.PreventDefaultKeys = 64).
+                var list = KeyList(a);
+                if (keys is not null && keys.ContainsKey(evt))
+                {
+                    throw Structure($"Duplicate '{a.Name}'.", a.Start, a.Name.Length);
+                }
+
+                (keys ??= new Dictionary<string, string>(System.StringComparer.Ordinal))[evt] = list;
+                flags[evt] |= 64;
+                continue;
+            }
+
             int bit;
             if (modifier == "preventDefault")
             {
@@ -1895,7 +1925,7 @@ internal sealed class TemplateEmitter
             }
             else
             {
-                throw Unsupported($"Unknown event modifier ':{modifier}' (supported: :preventDefault, :stopPropagation, :capture, :passive).", a.Start, a.Name.Length);
+                throw Unsupported($"Unknown event modifier ':{modifier}' (supported: :preventDefault, :preventKeys, :stopPropagation, :capture, :passive).", a.Start, a.Name.Length);
             }
 
             var on = true;
@@ -1913,7 +1943,7 @@ internal sealed class TemplateEmitter
             flags[evt] = on ? flags[evt] | bit : flags[evt] & ~bit;
         }
 
-        var resolved = new List<(string Event, TAttribute Handler, int Flags)>();
+        var resolved = new List<(string Event, TAttribute Handler, int Flags, string? Keys)>();
         foreach (var evt in events)
         {
             if (!handler.TryGetValue(evt, out var a))
@@ -1922,16 +1952,61 @@ internal sealed class TemplateEmitter
                 throw Structure($"Modifier '{f.Name}' without an '@on{evt}' handler.", f.Start, f.Name.Length);
             }
 
-            if ((flags[evt] & 16) != 0 && (flags[evt] & 1) != 0)
+            if ((flags[evt] & 16) != 0 && (flags[evt] & (1 | 64)) != 0)
             {
                 var f = first[evt];
-                throw Structure($"'@on{evt}' cannot be both :passive and :preventDefault.", f.Start, f.Name.Length);
+                throw Structure($"'@on{evt}' cannot be both :passive and :{((flags[evt] & 1) != 0 ? "preventDefault" : "preventKeys")}.", f.Start, f.Name.Length);
             }
 
-            resolved.Add((evt, a, flags[evt]));
+            resolved.Add((evt, a, flags[evt], keys is not null && keys.TryGetValue(evt, out var k) ? k : null));
         }
 
         return resolved;
+    }
+
+    /// <summary>
+    /// The value of an <c>@on…:preventKeys</c> modifier: <c>KeyboardEvent.key</c> values separated by spaces, each
+    /// with optional <c>Ctrl+</c>, <c>Alt+</c>, <c>Shift+</c> and <c>Meta+</c> prefixes, as dom.mjs reads them.
+    /// Checked here so a typo fails the build rather than the page.
+    /// </summary>
+    private static string KeyList(TAttribute a)
+    {
+        var separators = new[] { ' ', '\t', '\r', '\n' };
+        var text = a.Code?.Code.Trim(separators) ?? "";
+        if (text.Length == 0)
+        {
+            throw Parse($"'{a.Name}' needs the keys to prevent, e.g. {a.Name}=\"ArrowUp ArrowDown Home End\".", a.Start, a.Name.Length);
+        }
+
+        // Only the separators Listener.CheckKeys and dom.mjs split on: other whitespace or control characters are read
+        // differently by .NET and JS (U+0085, U+FEFF), so the host could prevent a key this check never saw.
+        foreach (var c in text)
+        {
+            if (System.Array.IndexOf(separators, c) < 0 && (char.IsWhiteSpace(c) || char.IsControl(c) || c == '\uFEFF'))
+            {
+                throw Unsupported($"'{a.Name}' separates keys with U+{(int)c:X4}; use spaces, tabs or line breaks.", a.Start, a.Name.Length);
+            }
+        }
+
+        var parts = text.Split(separators, System.StringSplitOptions.RemoveEmptyEntries);
+        foreach (var key in parts)
+        {
+            var at = key.Length > 1 ? key.LastIndexOf('+', key.Length - 2) : -1;
+            if (at <= 0)
+            {
+                continue;
+            }
+
+            foreach (var mod in key.Substring(0, at).Split('+'))
+            {
+                if (mod is not ("Ctrl" or "Alt" or "Shift" or "Meta"))
+                {
+                    throw Unsupported($"Unknown modifier '{mod}' in the key '{key}' of '{a.Name}' (Ctrl, Alt, Shift or Meta).", a.Start, a.Name.Length);
+                }
+            }
+        }
+
+        return string.Join(" ", parts);
     }
 
     private void EmitComponent(TElement el, bool nodePosition, TAttribute? skip = null)
@@ -1961,6 +2036,17 @@ internal sealed class TemplateEmitter
             }
 
             EmitSuspense(el);
+            return;
+        }
+
+        if (el.Tag == "Lazy" && IsBuiltInLazy(el))
+        {
+            if (nodePosition)
+            {
+                throw Structure("<Lazy> cannot be the only content of a template or block; wrap it in an element.", el.Start, el.Tag.Length + 1);
+            }
+
+            EmitLazy(el);
             return;
         }
 
@@ -3267,6 +3353,130 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
+    /// <summary>
+    /// <c>&lt;Lazy piece="name"&gt;…&lt;template slot="Fallback"&gt;…&lt;/template&gt;&lt;/Lazy&gt;</c>: content whose code
+    /// a build with code splitting moves into a piece. The call must name the piece with a constant and take the body as a
+    /// lambda written at the call. The body is made in <c>Lazy.TemplateScope</c> and captures its parameter, so C#
+    /// never caches its delegate in an outer scope's closure (a shape the build cannot cut).
+    /// </summary>
+    private void EmitLazy(TElement el)
+    {
+        TAttribute? piece = null;
+        foreach (var a in el.Attributes)
+        {
+            if (a.Name != "piece")
+            {
+                throw Unsupported($"'{a.Name}' is not supported on <Lazy>; it takes only piece.", a.Start, a.Name.Length);
+            }
+
+            piece = a;
+        }
+
+        if (piece is null || !piece.HasValue || piece.Segments.Count != 1 || piece.Segments[0].IsCode || !IsPieceName(piece.Segments[0].Text))
+        {
+            throw Structure("<Lazy piece=\"…\"> must be a constant of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit.", piece.Start, piece.Name.Length);
+        }
+
+        TElement? fallback = null;
+        var content = new List<TNode>();
+        foreach (var child in Trim(el.Children))
+        {
+            if (child is not TElement { Tag: "template" } t)
+            {
+                content.Add(child);
+                continue;
+            }
+
+            var slot = t.Attributes.Count == 1 ? t.Attributes[0] : null;
+            if (slot is null || slot.Name != "slot" || !slot.HasValue || slot.Segments.Count != 1 || slot.Segments[0].IsCode || slot.Segments[0].Text.Trim() != "Fallback")
+            {
+                throw Structure("<Lazy> only takes a <template slot=\"Fallback\">.", t.Start, t.Tag.Length + 1);
+            }
+
+            if (fallback is not null)
+            {
+                throw Structure("Slot 'Fallback' is given more than once.", t.Start, t.Tag.Length + 1);
+            }
+
+            fallback = t;
+        }
+
+        var body = SingleRoot(content, "<Lazy> content", el.Start)
+            ?? throw Structure("<Lazy> must contain exactly one root node besides the Fallback template.", el.Start, el.Tag.Length + 1);
+        TNode? fallbackBody = null;
+        if (fallback is not null)
+        {
+            fallbackBody = SingleRoot(fallback.Children, "The Fallback template", fallback.Start)
+                ?? throw Structure("The Fallback template must contain exactly one root node.", fallback.Start, fallback.Tag.Length + 1);
+        }
+
+        var scope = "__lazy" + lazyCount++;
+        sb.Append("global::NetWasm.UI.Lazy.TemplateScope(").Append(scope).Append(" => ").Append(H).Append("Lazy(\"").Append(piece.Segments[0].Text)
+            .Append("\", () => { _ = ").Append(scope).Append("; return ");
+        EmitNode(body, nodePosition: true);
+        sb.Append("; })");
+        if (fallbackBody is not null)
+        {
+            sb.Append(".Fallback(() => ");
+            EmitNode(fallbackBody, nodePosition: true);
+            sb.Append(')');
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// Whether a <c>&lt;Lazy&gt;</c> tag is the built-in one: it has a <c>piece</c> attribute, and the project has no
+    /// component named <c>Lazy</c> of its own. A template that used a component of that name before <c>&lt;Lazy&gt;</c>
+    /// was built in keeps it.
+    /// </summary>
+    // Null until the first <Lazy> tag: whether the project has a component named Lazy. Computed once per template, so
+    // a template with many <Lazy> tags reads componentProps once rather than once per tag.
+    private bool? projectHasLazyComponent;
+
+    private bool IsBuiltInLazy(TElement el)
+    {
+        if (!el.Attributes.Exists(static a => a.Name == "piece"))
+        {
+            return false;
+        }
+
+        projectHasLazyComponent ??= componentEvents.Contains("Lazy.") || HasLazyProp(componentProps);
+        return !projectHasLazyComponent.Value;
+
+        static bool HasLazyProp(ISet<string> props)
+        {
+            foreach (var prop in props)
+            {
+                if (prop.StartsWith("Lazy.", System.StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // The rule code splitting has for a piece's name, which names its file.
+    private static bool IsPieceName(string name)
+    {
+        if (name.Length is 0 or > 64 || name[0] == '-')
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private void EmitLink(TElement el, TAttribute? skip)
     {
         TAttribute? href = null;
@@ -3892,6 +4102,17 @@ internal static class Entities
                 if (int.TryParse(hex ? name.Substring(2) : name.Substring(1), hex ? NumberStyles.HexNumber : NumberStyles.Integer, CultureInfo.InvariantCulture, out var code)
                     && code >= 0 && code <= 0x10FFFF)
                 {
+                    // A surrogate is half of a UTF-16 pair, not a character, so ConvertFromUtf32 throws on it and the
+                    // generator would crash. Usually it is one half of a pair copied from a "\uD83D\uDE00" escape.
+                    if (code is >= 0xD800 and <= 0xDFFF)
+                    {
+                        throw new TemplateException(
+                            "NWUI001",
+                            $"'&{name};' is a UTF-16 surrogate, not a character. Use the character's own code point (e.g. '&#x1F600;', not '&#xD83D;&#xDE00;') or the character itself.",
+                            start + i,
+                            semi - i + 1);
+                    }
+
                     b.Append(char.ConvertFromUtf32(code));
                     i = semi;
                     continue;

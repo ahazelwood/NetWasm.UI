@@ -133,9 +133,10 @@ public sealed class ComboboxLabel : Component
 /// while the list is open), <c>data-state</c> (<c>open</c> or <c>closed</c>) and <c>data-disabled</c>. Its
 /// <c>id</c> is generated (the <see cref="ComboboxLabel"/> points at it); <c>autocomplete="off"</c> keeps the
 /// browser's own suggestions away.</para>
-/// <para>Its keydown default actions are not cancelled, so typing and editing work (issue #78: there is no per-key
-/// preventDefault yet). So ArrowUp, ArrowDown, Home and End also move the caret in the input, as some browsers do in
-/// a single-line field, and Enter in a <c>&lt;form&gt;</c> also submits it.</para>
+/// <para>Of its keydown default actions only ArrowUp and ArrowDown (also with Alt) are cancelled, so they don't move
+/// the caret or scroll the page, and typing and editing work. Home, End, PageUp and PageDown move in the open list and
+/// also move the caret, and Enter in a <c>&lt;form&gt;</c> also submits it, as they keep their default actions
+/// while the list is closed.</para>
 /// </remarks>
 public sealed class ComboboxInput : Component
 {
@@ -165,7 +166,7 @@ public sealed class ComboboxInput : Component
                 return state.Query.Value;
             }),
             OnInput(state.OnInput),
-            OnKeyDown(state.OnKeyDown),
+            On("keydown", state.OnKeyDown, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp Alt+ArrowDown Alt+ArrowUp"),
             On("focusout", state.OnFocusOut),
             OnClick(() => state.SetOpen(true, ComboboxState.HighlightSelected)));
 
@@ -261,9 +262,10 @@ public sealed class ComboboxContent : Component
 /// <remarks>
 /// <para>Its text, which goes into the input when it is picked, is <see cref="TextValue"/>, or <see cref="Value"/>
 /// when that is not set: the primitive cannot read the text of its content (issue #83).</para>
-/// <para>The keys move through the options in the order they were built, not their DOM order (issue #91). Options
-/// that a keyed <c>@foreach</c> keeps while others come back after a filter change stay ahead of them. Until that is
-/// fixed, key the rows by the query too (<c>@key="(query, item.Id)"</c>), so each new query builds them in order.</para>
+/// <para>The arrow keys move through the options in the order they are shown. The option highlighted while typing is
+/// the first enabled one built, and options that a keyed <c>@foreach</c> keeps while others come back after a filter
+/// change stay ahead of them, so key the rows by the query too (<c>@key="(query, item.Id)"</c>): each new query
+/// then builds them in order.</para>
 /// </remarks>
 public sealed class ComboboxItem : Component
 {
@@ -332,9 +334,9 @@ public sealed class ComboboxItem : Component
 /// query filters out does not leave its heading behind.
 /// </summary>
 /// <remarks>
-/// The keys move through the options in the order they were built, across the groups (issue #91). Groups and options
-/// written in order are built in order. When the options are filtered, key the groups by the query too
-/// (<c>@key="(query, group.Name)"</c>), so each new query builds them, and their options, in order.
+/// The arrow keys move through the options in the order they are shown, across the groups. The option highlighted
+/// while typing is the first enabled one built, so when the options are filtered, key the groups by the query too
+/// (<c>@key="(query, group.Name)"</c>): each new query then builds them, and their options, in order.
 /// </remarks>
 public sealed class ComboboxGroup : Component
 {
@@ -575,6 +577,12 @@ internal sealed class ComboboxState
             return;
         }
 
+        // The first enabled option, if that is what gets highlighted, is the first one shown.
+        if (value)
+        {
+            Listbox.SortByDom();
+        }
+
         Listbox.Highlighted.Value = null;
         autoHighlight.Value = highlight;
         Open.Value = value;
@@ -726,6 +734,7 @@ internal sealed class ComboboxState
 
     private void Move(string key)
     {
+        Listbox.SortByDom();
         var to = Listbox.Navigate(key, Listbox.IndexOf(Active()));
         if (to >= 0)
         {

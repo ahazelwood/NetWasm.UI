@@ -8,7 +8,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, IFileHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, IDomOrderQueries, IFileHost
 {
     public sealed class FakeNode
     {
@@ -150,6 +150,33 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
         Log.Add(("ReleaseFile", $"{fileId}"));
     }
 
+    /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> listeners (element, document and window) by handler id.</summary>
+    public Dictionary<int, string> ListenerKeys { get; } = new();
+
+    /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> template listeners by template id and slot.</summary>
+    public Dictionary<(int Template, int Slot), string> TemplateListenerKeys { get; } = new();
+
+    // As dom.mjs: releasing a node drops its listeners, so their key lists go too and ListenerKeys holds only live
+    // listeners. Template key lists stay, as templates are never released.
+    private void ReleaseNode(int id)
+    {
+        if (Nodes.Remove(id, out var node))
+        {
+            foreach (var handlerId in node.Listeners.Keys)
+            {
+                ListenerKeys.Remove(handlerId);
+            }
+        }
+    }
+
+    private void ReadKeys(byte[] ops, ref int pos, byte flags, int handlerId)
+    {
+        if ((flags & (byte)ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            ListenerKeys[handlerId] = ReadString(ops, ref pos);
+        }
+    }
+
     /// <summary>Document/window listeners by handler id.</summary>
     public Dictionary<int, (GlobalTarget Target, string Event, byte Flags, int WithinId)> GlobalListeners { get; } = new();
 
@@ -213,6 +240,62 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
         {
             results[i] = ContentBetween(anchors[2 * i], anchors[(2 * i) + 1]);
         }
+    }
+
+    /// <summary>
+    /// Like dom.mjs: -1 when node <paramref name="firstId"/> comes first in the tree, 1 when the other does, 0 for the
+    /// same node, a missing one, or nodes under different roots. Counts as one read.
+    /// </summary>
+    public int ComparePosition(int firstId, int secondId)
+    {
+        Reads++;
+        if (!Nodes.TryGetValue(firstId, out var a) || !Nodes.TryGetValue(secondId, out var b) || a == b)
+        {
+            return 0;
+        }
+
+        var pa = ChainOf(a);
+        var pb = ChainOf(b);
+        if (pa[0] != pb[0])
+        {
+            return 0;
+        }
+
+        // Below the last shared ancestor the chains part at two siblings: one scan of their parent's children
+        // orders them.
+        var k = 1;
+        while (k < pa.Count && k < pb.Count && pa[k] == pb[k])
+        {
+            k++;
+        }
+
+        if (k == pa.Count || k == pb.Count)
+        {
+            return k == pa.Count ? -1 : 1;   // an ancestor comes before what is inside it
+        }
+
+        foreach (var sibling in pa[k - 1].Children)
+        {
+            if (sibling == pa[k] || sibling == pb[k])
+            {
+                return sibling == pa[k] ? -1 : 1;
+            }
+        }
+
+        return 0;
+    }
+
+    // The nodes from the root down to the node.
+    private static List<FakeNode> ChainOf(FakeNode node)
+    {
+        var chain = new List<FakeNode> { node };
+        for (; node.Parent is { } parent; node = parent)
+        {
+            chain.Add(parent);
+        }
+
+        chain.Reverse();
+        return chain;
     }
 
     private bool ContentBetween(int startId, int endId)
@@ -422,7 +505,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                 case Op.Release:
                 {
                     var id = ReadInt(ops, ref pos);
-                    Nodes.Remove(id);
+                    ReleaseNode(id);
                     Log.Add(("Release", $"{id}"));
                     break;
                 }
@@ -432,7 +515,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var count = ReadInt(ops, ref pos);
                     for (var id = first; id < first + count; id++)
                     {
-                        Nodes.Remove(id);
+                        ReleaseNode(id);
                     }
 
                     Log.Add(("ReleaseBlock", $"{first} {count}"));
@@ -444,6 +527,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var eventName = ReadString(ops, ref pos);
                     var handlerId = ReadInt(ops, ref pos);
                     var flags = ops[pos++];
+                    ReadKeys(ops, ref pos, flags, handlerId);
                     Nodes[id].Listeners[handlerId] = (eventName, flags);
                     Log.Add(("AddListener", $"{id} {eventName} #{handlerId}"));
                     break;
@@ -453,6 +537,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var id = ReadInt(ops, ref pos);
                     var handlerId = ReadInt(ops, ref pos);
                     Nodes[id].Listeners.Remove(handlerId);
+                    ListenerKeys.Remove(handlerId);
                     Log.Add(("RemoveListener", $"{id} #{handlerId}"));
                     break;
                 }
@@ -500,6 +585,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var eventName = ReadString(ops, ref pos);
                     var handlerId = ReadInt(ops, ref pos);
                     var flags = ops[pos++];
+                    ReadKeys(ops, ref pos, flags, handlerId);
                     var within = ReadInt(ops, ref pos);
                     GlobalListeners[handlerId] = (target, eventName, flags, within);
                     Log.Add(("AddGlobalListener", $"{target} {eventName} #{handlerId}" + (within != 0 ? $" within {within}" : "")));
@@ -510,6 +596,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var handlerId = ReadInt(ops, ref pos);
                     GlobalListeners.Remove(handlerId);
                     ResizeObservers.Remove(handlerId);
+                    ListenerKeys.Remove(handlerId);
                     Log.Add(("RemoveGlobalListener", $"#{handlerId}"));
                     break;
                 }
@@ -546,6 +633,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomContentQueries, I
                     var eventName = ReadString(ops, ref pos);
                     var slot = ops[pos++];
                     var flags = ops[pos++];
+                    if ((flags & (byte)ListenerFlags.PreventDefaultKeys) != 0)
+                    {
+                        TemplateListenerKeys[(id, slot)] = ReadString(ops, ref pos);
+                    }
+
                     if (!Template.CanListen(eventName))
                     {
                         // As dom.mjs: a template listener is one of the events the host delegates.

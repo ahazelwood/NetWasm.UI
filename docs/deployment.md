@@ -51,6 +51,9 @@ parallel from the first response:
   <!-- /nwui:preload -->
 ```
 
+The pieces of an app built with code splitting (`<App>.<piece>.lazy.wasm`) get no link: they load when first
+used, or with `PreloadLazy`/`PreloadLazyOn` (see [Lazy routes and views](code-splitting.md)).
+
 The block is regenerated on every publish, because the runtime chunk names are content-hashed.
 Links start with `/`, or are relative when the page has a `<base href>`.
 

@@ -1,0 +1,63 @@
+@* Keyboard order after the items move (#91): a keyed @foreach that is reversed, and an @if that adds an item between
+   others, after the first build. The arrow keys follow the order shown in Tabs, Menu and Select. Shown on demand, so the
+   rest of the page has one menu. *@
+@using System.Linq
+@using NetWasm.UI.Primitives
+<section id="order-demo">
+    <h2>Keyboard order</h2>
+    <button id="order-show" type="button" @onclick="@(() => Shown.Value = true)">Show</button>
+    @if (Shown.Value) {
+        <div>
+            <button id="order-reverse" type="button" @onclick="Reverse">Reverse</button>
+            <button id="order-insert" type="button" @onclick="@(() => Inserted.Value = !Inserted.Value)">Insert</button>
+
+            <Tabs>
+                <TabList aria-label="Ordered tabs" id="order-tabs">
+                    @foreach (var name in Names.Value) {
+                        <Tab @key="name" Value="@name" Disabled="@(name == "beta")">@name</Tab>
+                    }
+                    @if (Inserted.Value) {
+                        <Tab Value="extra">extra</Tab>
+                    }
+                    <Tab Value="last">last</Tab>
+                </TabList>
+            </Tabs>
+
+            <Menu>
+                <MenuTrigger data-test="order-menu-trigger">Ordered menu</MenuTrigger>
+                <MenuContent SideOffset="@(4.0)">
+                    @foreach (var name in Names.Value) {
+                        <MenuItem @key="name" TextValue="@name" Disabled="@(name == "beta")" data-name="@name">@name</MenuItem>
+                    }
+                    @if (Inserted.Value) {
+                        <MenuItem TextValue="extra" data-name="extra">extra</MenuItem>
+                    }
+                    <MenuItem TextValue="last" data-name="last">last</MenuItem>
+                </MenuContent>
+            </Menu>
+
+            <Select>
+                <SelectTrigger id="order-select-trigger" aria-label="Ordered select">
+                    <SelectValue Placeholder="Pick one" />
+                </SelectTrigger>
+                <SelectContent SideOffset="@(4.0)">
+                    @foreach (var name in Names.Value) {
+                        <SelectItem @key="name" Value="@name" Disabled="@(name == "beta")">@name</SelectItem>
+                    }
+                    @if (Inserted.Value) {
+                        <SelectItem Value="extra">extra</SelectItem>
+                    }
+                    <SelectItem Value="last">last</SelectItem>
+                </SelectContent>
+            </Select>
+        </div>
+    }
+</section>
+
+@code {
+    public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "alpha", "beta", "gamma" });
+    public Signal<bool> Inserted { get; } = new(false);
+    public Signal<bool> Shown { get; } = new(false);
+
+    private void Reverse() => Names.Value = Names.Value.Reverse().ToArray();
+}

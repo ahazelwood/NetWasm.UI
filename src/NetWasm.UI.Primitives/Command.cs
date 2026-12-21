@@ -52,9 +52,9 @@ public sealed class Command : Component
 /// is the command's <see cref="Command.Search"/>.
 /// </summary>
 /// <remarks>
-/// Its keydown default actions are not cancelled, so typing and editing work (issue #78: there is no per-key
-/// preventDefault yet). So ArrowUp, ArrowDown, Home and End also move the caret in the input, as some browsers do in
-/// a single-line field, and Enter in a <c>&lt;form&gt;</c> also submits it.
+/// The keys that move in the list or pick an item (ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter, with no
+/// Ctrl, Alt or Meta) have their keydown default actions cancelled, so they don't move the caret, scroll the page or
+/// submit a <c>&lt;form&gt;</c>. Typing, editing and every other key work as usual.
 /// </remarks>
 public sealed class CommandInput : Component
 {
@@ -77,7 +77,7 @@ public sealed class CommandInput : Component
             Id(state.InputId),
             Value(() => state.Search.Value),
             OnInput(state.OnInput),
-            OnKeyDown(state.OnKeyDown));
+            On("keydown", state.OnKeyDown, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp Home End PageUp PageDown Enter"));
     }
 }
 
@@ -114,10 +114,10 @@ public sealed class CommandList : Component
 /// <remarks>
 /// <para>The built-in filter matches <see cref="Value"/> and <see cref="Keywords"/>, not the text of the content: the
 /// primitive cannot read it (issue #83).</para>
-/// <para>The keys move through the items in the order they were built, not their DOM order (issue #91). That is the
-/// DOM order with the built-in filter, which only hides items. When the caller filters with a keyed
-/// <c>@foreach</c>, key the rows by the search too (<c>@key="(search, item.Id)"</c>), so each new search builds them
-/// in order.</para>
+/// <para>The arrow keys move through the items in the order they are shown. The item highlighted while typing is the
+/// first enabled one built: with the built-in filter, which only hides items, that is the first one shown. When the
+/// caller filters with a keyed <c>@foreach</c>, key the rows by the search too (<c>@key="(search, item.Id)"</c>), so
+/// each new search builds them in order.</para>
 /// </remarks>
 public sealed class CommandItem : Component
 {
@@ -468,6 +468,7 @@ internal sealed class CommandState
             case "End":
             case "PageUp":
             case "PageDown":
+                Listbox.SortByDom();
                 var to = Listbox.Navigate(e.Key, Listbox.IndexOf(active.Peek()));
                 if (to >= 0)
                 {

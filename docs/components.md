@@ -119,6 +119,27 @@ the capture phase, before listeners below) and `Passive` (promise not to call `p
 `touchmove`, `wheel` and `scroll`). `Capture` and `Passive` listeners are added to the element
 itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
+A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
+default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
+keep working. A handler can't call `preventDefault` itself, so the keys are given with the listener:
+
+```csharp
+Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
+OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")
+```
+
+The list holds `KeyboardEvent.key` values separated by spaces (tabs and line breaks also work; other
+whitespace and control characters throw); `Space` is the space bar. A plain
+key matches with Ctrl, Alt and Meta up, with or without Shift. A key written with modifiers
+(`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or `Shift+Tab`) matches only with exactly
+those of Ctrl, Alt and Meta, and needs Shift when it names it. A single character matches in
+either case, as `e.key` is `k` for Ctrl+K and `K` with Shift or Caps Lock: `Ctrl+K` and `Ctrl+k`
+mean the same, and `Shift+K` asks for Shift. Every repeat of a held key is
+prevented, and no key is prevented while an input method composes text. The handler still gets
+every key. `PreventDefaultKeys` without a list, a list without the flag, an empty list and
+`Passive` with it throw. The list is fixed when the listener is added, so list the keys the handler
+acts on in every state.
+
 `DomEvent` carries `Value`, `Checked`, `Key`, `Repeat`, `Ctrl`/`Shift`/`Alt`/`Meta`, `Button`,
 `ClientX`/`ClientY`, `IsPlainClick` and `PointerType` (`"mouse"`, `"pen"` or `"touch"` for
 `pointer…` events, empty otherwise). For overlays it also has `TargetId` and `RelatedTargetId`
@@ -194,7 +215,14 @@ at once. The animation is plain CSS:
 @starting-style { .toast { opacity: 0; translate: 0 8px; } }      /* entering */
 .toast[data-state=closed] { animation: fade-out .2s forwards; }   /* leaving */
 @keyframes fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {                          /* users who asked for less motion */
+  .toast, .toast[data-state=closed] { transition: none; animation: none; }
+}
 ```
+
+Removal waits only for animations that actually run, so turning them off under
+`prefers-reduced-motion: reduce`, as above, removes the content at once for users who asked for less
+motion.
 
 The C# side is done with the content at once: its scope is disposed and a new branch or row can
 render beside it while it fades. A row that is rebuilt for a new item (see above) does not
@@ -401,7 +429,11 @@ click closes again. Added outside any component, effect or handler, dispose it y
 updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
 (they throw there, because a read would make the effect depend on layout). Under a host without
 reads (for example the prerenderer's) they throw `NotSupportedException`; prerendering returns
-zeros.
+zeros. `DocumentOrder(nodeIds, order)` follows the same rules, and puts the indices of the node
+ids (`element.Id`) in `order` in the order the nodes are in the DOM: a component whose parts
+register as they are built calls it before the arrow keys move, so a keyed `@foreach` that moved
+them, or an `@if` that added one, doesn't change where the keys go. A host that cannot tell (the
+server) keeps the order given instead of throwing.
 
 **Focus.** `element.FocusFirst()` and `FocusLast()` focus the first or last tabbable element
 inside `element` (the element itself when there is none), skipping disabled, hidden, `inert`,

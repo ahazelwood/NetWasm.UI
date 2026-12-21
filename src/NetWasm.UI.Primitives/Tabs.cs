@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NetWasm.UI;
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
 
@@ -65,7 +66,7 @@ public sealed class TabList : Component
 
 /// <summary>
 /// A tab button. Only the selected tab is in the tab order (roving tabindex); the arrow keys, Home and End
-/// move the selection and the focus between the tabs in the order they were built, skipping disabled tabs.
+/// move the selection and the focus between the tabs in the order they are shown, skipping disabled tabs.
 /// </summary>
 public sealed class Tab : Component
 {
@@ -103,15 +104,17 @@ public sealed class Tab : Component
                     state.Select(value);
                 }
             }),
-            OnKeyDown(e =>
+            // Only the keys that move between tabs are prevented, so they don't also scroll the page.
+            On("keydown", e =>
             {
+                state.SortByDom();
                 var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical, state.Rtl, state.IsDisabled);
                 if (to >= 0)
                 {
                     state.Select(state.ValueAt(to));
                     state.ElementAt(to).Focus();
                 }
-            }),
+            }, ListenerFlags.PreventDefaultKeys, RovingFocus.Keys(state.Vertical)),
             ChildContent is null ? Spread() : ChildContent);
 
         state.Register(value, button, disabled);
@@ -197,6 +200,15 @@ internal sealed class TabsState
     {
         tabs.RemoveAt(IndexOf(value));
         registrations.Value = registrations.Peek() + 1;
+    }
+
+    /// <summary>Puts the tabs in the order they are shown, for the keys (they register in build order).</summary>
+    public void SortByDom()
+    {
+        if (DomOrder.Sort(tabs, t => t.Element.Id))
+        {
+            registrations.Value = registrations.Peek() + 1;
+        }
     }
 
     /// <summary>

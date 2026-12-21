@@ -219,7 +219,7 @@ public sealed class MultiComboboxChipRemove : Component
 /// It has <c>aria-expanded</c>, <c>aria-controls</c>, <c>aria-activedescendant</c> (the highlighted option while
 /// the list is open), <c>data-state</c> (<c>open</c> or <c>closed</c>) and <c>data-disabled</c>. Its <c>id</c> is
 /// generated; <c>autocomplete="off"</c> keeps the browser's own suggestions away. As for <see cref="ComboboxInput"/>,
-/// its keydown default actions are not cancelled (issue #78).
+/// only ArrowUp and ArrowDown (also with Alt) have their keydown default actions cancelled.
 /// </remarks>
 public sealed class MultiComboboxInput : Component
 {
@@ -249,7 +249,7 @@ public sealed class MultiComboboxInput : Component
                 return state.Query.Value;
             }),
             OnInput(state.OnInput),
-            OnKeyDown(state.OnKeyDown),
+            On("keydown", state.OnKeyDown, ListenerFlags.PreventDefaultKeys, "ArrowDown ArrowUp Alt+ArrowDown Alt+ArrowUp"),
             On("focusout", state.OnFocusOut),
 
             // Keeps the MultiComboboxChips' mousedown cancel off the input, so a press still moves the caret.
@@ -337,8 +337,8 @@ public sealed class MultiComboboxContent : Component
 /// active descendant, and <c>data-disabled</c>. Picking it toggles its value.
 /// </summary>
 /// <remarks>
-/// The keys move through the options in the order they were built (issue #91): key the rows by the query too, as for
-/// <see cref="ComboboxItem"/>.
+/// The arrow keys move through the options in the order they are shown. Key the rows by the query too, as for
+/// <see cref="ComboboxItem"/>, so the option highlighted while typing is the first one shown.
 /// </remarks>
 public sealed class MultiComboboxItem : Component
 {
@@ -568,6 +568,12 @@ internal sealed class MultiComboboxState
             return;
         }
 
+        // The first enabled option, if that is what gets highlighted, is the first one shown.
+        if (value)
+        {
+            Listbox.SortByDom();
+        }
+
         Listbox.Highlighted.Value = null;
         autoHighlight.Value = highlight;
         Open.Value = value;
@@ -721,6 +727,7 @@ internal sealed class MultiComboboxState
 
     private void Move(string key)
     {
+        Listbox.SortByDom();
         var to = Listbox.Navigate(key, Listbox.IndexOf(Active()));
         if (to >= 0)
         {

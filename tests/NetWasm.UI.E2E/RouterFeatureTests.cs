@@ -186,6 +186,29 @@ public sealed class RouterFeatureTests : PageTest
     }
 
     [Fact]
+    public async Task A_guard_that_gives_up_on_back_puts_the_url_back()
+    {
+        await OpenAsync("/edit");
+        await Page.Locator("#guard-link").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Done");
+        await Page.Locator("#guard-dirty").CheckAsync();
+
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#guard-prompt")).ToBeVisibleAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");            // the browser has already moved
+        await Page.Locator("#guard-fail").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit/done");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Done");
+        await Expect(Page.Locator("#guard-prompt")).ToHaveCountAsync(0);
+
+        // The history is intact: back again, and leaving, reaches the editor.
+        await Page.GoBackAsync();
+        await Page.Locator("#guard-leave").ClickAsync();
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "/edit");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+    }
+
+    [Fact]
     public async Task A_query_change_keeps_the_page_and_does_not_ask()
     {
         await OpenAsync("/edit");
@@ -201,6 +224,21 @@ public sealed class RouterFeatureTests : PageTest
         await Expect(Page.Locator("#guard-build")).ToHaveTextAsync(build!);
         await Expect(Page.Locator("#guard-dirty")).ToBeCheckedAsync();
         await Expect(Page.Locator("#guard-prompt")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task A_page_reached_with_two_slashes_stays_on_this_site()
+    {
+        // https://site//edit gives the app path //edit, which matches /edit. Written as a URL alone, //edit?n=1 would
+        // name the host "edit": the history refused it with a SecurityError, so the query never changed.
+        await Page.GotoAsync(App.BaseUrl + "//edit");
+        await Page.Locator("#app:not([data-nwui-prerender]) #page").WaitForAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+
+        await Page.Locator("#guard-query").ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "//edit?n=1");
+        await Expect(Page.Locator("#guard-n")).ToHaveTextAsync("1");
     }
 
     [Fact]

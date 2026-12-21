@@ -55,6 +55,8 @@ const FLAG_PASSIVE = 16;
 // preventDefault only when the event carries files (a drag of files, a paste with files): a drop zone takes dropped
 // files without stopping text from being dragged or pasted as usual.
 const FLAG_PREVENT_DEFAULT_FILES = 32;
+// preventDefault only for the keys in the listener's key list, which the op carries after the flags (keyList).
+const FLAG_PREVENT_DEFAULT_KEYS = 64;
 const TABBABLE = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]';
 const isTabbable = (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
   (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0);
@@ -149,9 +151,49 @@ function isPlainClick(e) {
 const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
 
+const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
+// A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
+// Lock, so "Ctrl+K" must match either, as a plain key matches with or without Shift.
+// e.key is undefined on events that are not keyboard events (a key list on a click listener matches nothing).
+const foldKey = (k) => k?.length === 1 ? k.toLowerCase() : k;
+// A PreventDefaultKeys listener's key list ("ArrowDown Alt+ArrowDown Space"), read after its flags, as a set of
+// modifier bits (Ctrl 1, Alt 2, Shift 4, Meta 8) followed by the key. Null for other listeners. .NET has checked the
+// list (Listener.CheckKeys, or the template compiler for :preventKeys).
+function keyList(r, flags) {
+  if (!(flags & FLAG_PREVENT_DEFAULT_KEYS)) return null;
+  const keys = new Set();
+  // Split on exactly the separators .NET checked the list with (/\s/ also takes U+FEFF and others it rejects).
+  next: for (const k of r.str().split(/[ \t\r\n]+/)) {
+    if (!k) continue;
+    // The last "+" that is not the final character ends the modifiers, so "+" and "Ctrl++" name the plus key.
+    const at = k.length > 1 ? k.lastIndexOf("+", k.length - 2) : -1;
+    let m = 0;
+    if (at > 0) for (const mod of k.slice(0, at).split("+")) {
+      // An unknown modifier skips the key rather than counting as none, which would prevent the bare key. (> 0, not a
+      // truthiness test, so inherited names such as "toString" are unknown too.)
+      const bit = MODIFIER_BITS[mod];
+      if (!(bit > 0)) continue next;
+      m |= bit;
+    }
+    const key = k.slice(at + 1);
+    keys.add(m + (key === "Space" ? " " : foldKey(key)));
+  }
+  return keys;
+}
+
+// Whether a key list names the key of e: a key without Shift in the list also matches with Shift held. Never while an
+// input method composes text (229: the keydown that starts it, in browsers without isComposing on it).
+function namesKey(keys, e) {
+  if (e.isComposing || e.keyCode === 229) return false;
+  const m = (e.ctrlKey ? 1 : 0) | (e.altKey ? 2 : 0) | (e.metaKey ? 8 : 0);
+  const key = foldKey(e.key);
+  return keys.has(m + key) || (e.shiftKey && keys.has((m | 4) + key));
+}
+
 // What a listener's flags do to the event before its handler runs.
-function applyFlags(e, flags) {
+function applyFlags(e, flags, keys) {
   if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
+  if (keys && namesKey(keys, e)) e.preventDefault();
   if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
   if ((flags & FLAG_PREVENT_DEFAULT_FILES) && fileSupport()?.carries(e)) e.preventDefault();
   if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
@@ -420,8 +462,8 @@ export function createDomHost(options = {}) {
       const list = n[key]?.[type];
       if (list) {
         if (perNode) payload = null;
-        for (const [handlerId, flags] of list.slice()) {
-          applyFlags(e, flags);
+        for (const [handlerId, flags, keys] of list.slice()) {
+          applyFlags(e, flags, keys);
           payload ??= payloadFor(e, idKey, n, null);
           send(handlerId, payload, e);
         }
@@ -432,8 +474,8 @@ export function createDomHost(options = {}) {
       if (rows) {
         if (perNode) payload = null;
         for (let i = 0; i < rows.length; i++) {
-          const [slot, flags, hole] = rows[i];
-          applyFlags(e, flags);
+          const [slot, flags, hole, keys] = rows[i];
+          applyFlags(e, flags, keys);
           payload ??= payloadFor(e, idKey, n, null);
           sendRow(n[idKey] - hole, slot, payload, e);
         }
@@ -443,13 +485,13 @@ export function createDomHost(options = {}) {
     }
   }
 
-  function addDelegated(n, event, handlerId, flags) {
+  function addDelegated(n, event, handlerId, flags, keys) {
     if (!delegatedTypes.has(event)) {
       delegatedTypes.add(event);
       root.addEventListener(event, onDelegated);
     }
     const map = n[key] ??= {};
-    (map[event] ??= []).push([handlerId, flags]);
+    (map[event] ??= []).push([handlerId, flags, keys]);
   }
 
   function removeDelegated(n, handlerId) {
@@ -610,12 +652,12 @@ export function createDomHost(options = {}) {
     if (e.relatedTarget) settle(e.relatedTarget);
   }
 
-  function addGlobal(target, event, handlerId, flags, within) {
+  function addGlobal(target, event, handlerId, flags, keys, within) {
     const addedAt = performance.now();
     const skip = dispatching;
     const fn = (e) => {
       if (e === skip || e.timeStamp < addedAt) return;
-      applyFlags(e, flags);
+      applyFlags(e, flags, keys);
       settleEvent(e);
       sendEvent(handlerId, e, null, g.within);
     };
@@ -842,12 +884,13 @@ export function createDomHost(options = {}) {
           const event = r.str();
           const handlerId = r.i32();
           const flags = r.u8();
+          const keys = keyList(r, flags);
           if (DELEGATED.has(event) && !(flags & (FLAG_CAPTURE | FLAG_PASSIVE))) {
-            addDelegated(n, event, handlerId, flags);
+            addDelegated(n, event, handlerId, flags, keys);
             break;
           }
           const fn = (e) => {
-            applyFlags(e, flags);
+            applyFlags(e, flags, keys);
             settleEvent(e);
             // currentTarget, not n: hydration may move the listener to the server-rendered node.
             sendEvent(handlerId, e, e.currentTarget, null);
@@ -924,8 +967,9 @@ export function createDomHost(options = {}) {
           const event = r.str();
           const handlerId = r.i32();
           const flags = r.u8();
+          const keys = keyList(r, flags);
           const withinId = r.i32();
-          addGlobal(which === 1 ? doc.defaultView : doc, event, handlerId, flags, withinId ? node(withinId) ?? null : null);
+          addGlobal(which === 1 ? doc.defaultView : doc, event, handlerId, flags, keys, withinId ? node(withinId) ?? null : null);
           break;
         }
         case OP.RemoveGlobalListener: {
@@ -964,12 +1008,13 @@ export function createDomHost(options = {}) {
           const event = r.str();
           const slot = r.u8();
           const flags = r.u8();
+          const keys = keyList(r, flags);
           if (!DELEGATED.has(event)) throw new Error(`NetWasm.UI: a template cannot listen for '${event}'`);
           if (!delegatedTypes.has(event)) {
             delegatedTypes.add(event);
             root.addEventListener(event, onDelegated);
           }
-          (((t.rows ??= [])[hole] ??= {})[event] ??= []).push([slot, flags, hole]);
+          (((t.rows ??= [])[hole] ??= {})[event] ??= []).push([slot, flags, hole, keys]);
           break;
         }
         default:
@@ -1074,6 +1119,12 @@ export function createDomHost(options = {}) {
       }
       return false;
     },
+    // Keyboard order (Html.DocumentOrder sorts with it): -1 when node a comes first, 1 when b does, 0 for the same
+    // node, a missing one, or nodes under different roots (DISCONNECTED). FakeDomHost does the same.
+    comparePosition(a, b) {
+      const x = node(a), y = node(b), p = x && y && x !== y ? x.compareDocumentPosition(y) : 1;
+      return p & 1 ? 0 : p & 4 ? -1 : 1;
+    },
     viewport() {
       const w = doc.defaultView;
       return Float64Array.of(0, 0, w?.innerWidth ?? 0, w?.innerHeight ?? 0);
@@ -1135,6 +1186,7 @@ export function hasContent(anchors) {
   for (let i = 0; i < out.length; i++) out[i] = h.hasContent(v.getInt32(i * 8, true), v.getInt32(i * 8 + 4, true)) ? 1 : 0;
   return out;
 }
+export function comparePosition(a, b) { return host().comparePosition(a, b); }
 export function viewport() { return host().viewport(); }
 
 // The transfer state of a server-rendered page (hydrate.js), or "".
