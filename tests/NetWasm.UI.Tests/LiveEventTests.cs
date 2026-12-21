@@ -446,6 +446,27 @@ public class LiveEventTests : RendererTest
     }
 
     [Fact]
+    public void Given_values_survive_the_other_init_setters_in_any_order()
+    {
+        // IsComposing and Values build new input data; given values set before them must carry over, as with Files.
+        var e = new DomEvent("input")
+        {
+            ClipboardText = "a",
+            DataTransferTypes = new[] { "text/plain" },
+            IsComposing = true,
+            Values = new[] { "x" },
+            NewState = "open",
+            Files = Array.Empty<BrowserFile>(),
+        };
+
+        Assert.Equal("a", e.ClipboardText);
+        Assert.Equal(new[] { "text/plain" }, e.DataTransferTypes);
+        Assert.True(e.IsComposing);
+        Assert.Equal(new[] { "x" }, e.Values);
+        Assert.Equal("open", e.NewState);
+    }
+
+    [Fact]
     public void Given_values_are_not_sent_on_the_wire()
     {
         // Encode is the browser's payload, which has no live data: a decoded copy has none of the given values.

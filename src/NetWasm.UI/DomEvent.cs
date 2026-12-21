@@ -136,7 +136,7 @@ public readonly struct DomEvent
     public bool IsComposing
     {
         get => Input is { } data && data.Read().Composing;
-        init => Input = new InputData { Composing = value, Values = Input?.Read().Values, Files = Input?.Files };
+        init => Input = new InputData { Composing = value, Values = Input?.Read().Values, Files = Input?.Files, Given = Input?.Given };
     }
 
     /// <summary>
@@ -146,7 +146,7 @@ public readonly struct DomEvent
     public IReadOnlyList<string> Values
     {
         get => Input?.Read().Values ?? Array.Empty<string>();
-        init => Input = new InputData { Composing = Input is { } data && data.Read().Composing, Values = value, Files = Input?.Files };
+        init => Input = new InputData { Composing = Input is { } data && data.Read().Composing, Values = value, Files = Input?.Files, Given = Input?.Given };
     }
 
     // IsComposing and Values: null for most events, as the browser sends them only for an IME composition and a
