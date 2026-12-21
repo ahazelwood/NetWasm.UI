@@ -94,6 +94,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
+  the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
+  the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
+  early. The lookup stays linear however many scripts and comments the page holds.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
