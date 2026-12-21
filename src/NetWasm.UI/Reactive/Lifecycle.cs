@@ -51,7 +51,7 @@ public static class Lifecycle
         }
 
         var scope = Tracker.CurrentOwner;
-        Scheduler.AfterFlush(() =>
+        Scheduler.QueueAfterFlush(() =>
         {
             if (scope is null || !scope.IsDisposed)
             {

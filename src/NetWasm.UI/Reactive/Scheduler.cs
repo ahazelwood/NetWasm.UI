@@ -129,7 +129,27 @@ public static class Scheduler
     }
 
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
-    internal static void AfterFlush(Action action) => afterFlush.Enqueue(action);
+    internal static void QueueAfterFlush(Action action) => afterFlush.Enqueue(action);
+
+    /// <summary>
+    /// Runs <paramref name="action"/>, in its own batch, once the update now under way has reached the host: for work
+    /// that should happen once per update however many events asked for it (a component that reads its children's sizes
+    /// as they report them, then lays them out once). Called outside an update, it runs now. Actions run first in, first
+    /// out; one queued by an action runs after the actions already queued.
+    /// </summary>
+    public static void AfterFlush(Action action)
+    {
+        if (action is null)
+        {
+            throw new ArgumentNullException(nameof(action));
+        }
+
+        afterFlush.Enqueue(action);
+        if (!Updating)
+        {
+            Flush();
+        }
+    }
 
     /// <summary>
     /// Settles the computations queued with <see cref="EnqueueFirst"/>. Called only once the write that queued them
