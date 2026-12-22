@@ -63,6 +63,26 @@ public sealed partial class CleanupReader(Signal<int> store, List<int> seen) : C
     }
 }
 
+/// <summary>A [Computed] override of a virtual property: the generated part keeps 'override'.</summary>
+public class PricedItem
+{
+    public virtual int Price => 10;
+}
+
+public sealed partial class DiscountedItem : PricedItem
+{
+    public int Runs;
+
+    [Computed]
+    public override partial int Price { get; }
+
+    private int ComputePrice()
+    {
+        Runs++;
+        return 8;
+    }
+}
+
 public sealed class ComputedTests : RendererTest
 {
     // How many computations read the signal: a cache left subscribed to a longer-lived signal keeps its closure, and so
@@ -255,6 +275,7 @@ public sealed class ComputedTests : RendererTest
     [InlineData("public partial record struct S { [Computed] public partial int X { get; } private int ComputeX() => 1; }", "can't be in a struct")]
     [InlineData("public partial record R { [Computed] public partial int X { get; } private int ComputeX() => 1; }", "can't be in record 'R'")]
     [InlineData("public class O { public partial class C { [Computed] public partial int X { get; } private int ComputeX() => 1; } }", "is in 'O', which must be declared partial")]
+    [InlineData("public partial interface I { [Computed] public partial int X { get; } }", "can't be in interface 'I'")]
     public void Types_whose_copies_would_share_the_cache_and_non_partial_outers_are_errors(string code, string message)
     {
         var diagnostics = Run("using NetWasm.UI.Reactive; " + code);
@@ -280,9 +301,60 @@ public sealed class ComputedTests : RendererTest
     [InlineData("namespace N { public partial interface I { public partial class C { [Computed] public partial int X { get; } private int ComputeX() => 1; } } }")]
     [InlineData("namespace N { public partial class O<T, U> { public partial class C { [Computed] public partial int X { get; } private int ComputeX() => 1; } } }")]
     [InlineData("public partial class A { [Computed] internal partial int W { get; } private int ComputeW() => 1; [Computed] protected partial int X { get; } private int ComputeX() => 1; [Computed] private partial int Y { get; } private int ComputeY() => 1; [Computed] protected internal partial int Z { get; } private int ComputeZ() => 1; }")]
+    // Every modifier of the declaring part is repeated (CS8800 otherwise), and a keyword used as a name gets its '@'.
+    [InlineData("public class B { public virtual int X => 0; } public partial class D : B { [Computed] public override partial int X { get; } private int ComputeX() => 1; }")]
+    [InlineData("public class B { public virtual int X => 0; } public partial class D : B { [Computed] public sealed override partial int X { get; } private int ComputeX() => 1; }")]
+    [InlineData("public partial class V { [Computed] public virtual partial int X { get; } private int ComputeX() => 1; }")]
+    [InlineData("public class B { public int X => 0; } public partial class D : B { [Computed] public new partial int X { get; } private int ComputeX() => 1; }")]
+    [InlineData("namespace @event.@class { public partial class @event { [Computed] public partial int @class { get; } private int Computeclass() => 1; } }")]
+    [InlineData("public partial class G<@int> { [Computed] public partial int X { get; } private int ComputeX() => 1; }")]
+    // Names that differ only in case, or that read the same once '<', '>' and ',' are replaced, get files of their own.
+    [InlineData("public partial class H { [Computed] public partial int X { get; } private int ComputeX() => 1; [Computed] public partial int x { get; } private int Computex() => 2; }")]
+    [InlineData("public partial class C<T> { [Computed] public partial int X { get; } private int ComputeX() => 1; } public partial class C_T_ { [Computed] public partial int X { get; } private int ComputeX() => 1; }")]
     public void The_generated_part_joins_its_type_in_any_namespace_nesting_and_access(string code)
     {
         Assert.Empty(Run("using NetWasm.UI.Reactive; " + code));
+    }
+
+    [Fact]
+    public void A_read_that_finds_the_cache_allocates_nothing()
+    {
+        // The generated getter passes a static lambda, so a cache hit creates no delegate.
+        var order = new ComputedOrder { Quantity = 2, Price = 3m };
+        _ = order.Total;
+        _ = order.Total;
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++)
+        {
+            _ = order.Total;
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(1, order.Runs);
+    }
+
+    [Fact]
+    public void An_override_runs_its_own_formula_and_caches_it()
+    {
+        var item = new DiscountedItem();
+
+        Assert.Equal(8, item.Price);
+        Assert.Equal(8, item.Price);
+        Assert.Equal(1, item.Runs);
+    }
+
+    [Theory]
+    [InlineData("    [Computed] public int X => 1;")]
+    [InlineData("    [Computed] public partial int X { get; }\n    private int ComputeX() => 1;")]
+    [InlineData("    [NetWasm.UI.Reactive.ComputedAttribute] public int X => 1;")]
+    public void Computed_in_a_template_code_block_is_an_error_naming_the_property(string member)
+    {
+        var t = TemplateCompiler.Compile("C:\\p\\Bad.nwui", "<p></p>\n@code {\n" + member + "\n}\n", "App", "C:\\p");
+
+        Assert.Equal("NWUI024", t.Diagnostic!.Id);
+        Assert.Contains("[Computed] property 'X' isn't supported in @code yet", t.Diagnostic.Message);
+        Assert.Equal(2, t.Diagnostic.Lines.Start.Line);
     }
 
     [Fact]

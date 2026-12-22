@@ -206,20 +206,23 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
 internal static class ReactiveMember
 {
     /// <summary><c>[Reactive]</c>, <c>[ReactiveAttribute]</c>, optionally qualified.</summary>
-    public static AttributeSyntax? Find(PropertyDeclarationSyntax property)
+    public static AttributeSyntax? Find(PropertyDeclarationSyntax property) => Find(property, "Reactive");
+
+    /// <summary>The attribute <paramref name="name"/> (or <paramref name="name"/><c>Attribute</c>), optionally qualified.</summary>
+    public static AttributeSyntax? Find(PropertyDeclarationSyntax property, string name)
     {
         foreach (var list in property.AttributeLists)
         {
             foreach (var a in list.Attributes)
             {
-                var name = a.Name switch
+                var found = a.Name switch
                 {
                     QualifiedNameSyntax q => q.Right.Identifier.ValueText,
                     AliasQualifiedNameSyntax q => q.Name.Identifier.ValueText,
                     SimpleNameSyntax s => s.Identifier.ValueText,
                     _ => string.Empty,
                 };
-                if (name is "Reactive" or "ReactiveAttribute")
+                if (found == name || found == name + "Attribute")
                 {
                     return a;
                 }

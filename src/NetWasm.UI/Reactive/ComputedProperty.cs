@@ -9,9 +9,14 @@ public static class ComputedProperty
 {
     /// <summary>
     /// The value of the <see cref="Computed{T}"/> in <paramref name="cache"/>, created from <paramref name="compute"/>
-    /// on the first read. <paramref name="holder"/> is the object the property is on: a component owns the cache.
+    /// on the first read. <paramref name="holder"/> is the object the property is on, and what
+    /// <paramref name="compute"/> is called with: a component owns the cache.
     /// </summary>
-    public static T Get<T>(object holder, ref Computed<T>? cache, Func<T> compute)
+    /// <remarks>
+    /// <paramref name="compute"/> takes the holder so that the generated code can pass a static lambda, one delegate
+    /// for the type: a read that finds a live cache allocates nothing. Only creating the cache binds it to the holder.
+    /// </remarks>
+    public static T Get<T>(object holder, ref Computed<T>? cache, Func<object, T> compute)
     {
         var computed = cache;
         if (computed is { IsDisposed: false })
@@ -30,7 +35,7 @@ public static class ComputedProperty
             owner = component.ComputedOwner;
             if (owner is null || owner.IsDisposed)
             {
-                return compute();
+                return compute(holder);
             }
         }
 
@@ -41,7 +46,7 @@ public static class ComputedProperty
         Tracker.CurrentOwner = owner;
         try
         {
-            computed = cache = new Computed<T>(compute);
+            computed = cache = new Computed<T>(() => compute(holder));
         }
         finally
         {
