@@ -180,10 +180,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   - New API: `QueryCache`, `QueryRequest<T>.Cache`, `QueryAttribute.StaleTime`/`CacheTime`/`HttpCache`/
     `MaxAge`, `HttpCacheMode`, and an `AddOperation` overload with `cache` and `maxAge` (generated code).
   - Cost: apps that set no caching option and don't use `NwUi.Data` are byte-identical. An app with
-    `NwUi.Data` queries grows by 4,370 bytes raw / 606 Brotli (SsrBench `--variant queries`) for the
-    cache code in the shared entry; entries without a cache allocate nothing more and schedule no
-    timers. The first query with `StaleTime`/`CacheTime` adds 610 bytes raw / 69 Brotli
-    (`--variant queries-cache`).
+    `NwUi.Data` queries but no cache grows by 424 bytes raw / 127 Brotli (SsrBench `--variant queries`):
+    null checks in the shared entry and the `Cache` slot on `QueryRequest<T>`. The cache itself (policy,
+    clock and timers) is linked only into apps that create a `QueryCache`: the first query with
+    `StaleTime`/`CacheTime` adds 4,724 bytes raw / 927 Brotli (`--variant queries-cache`). Entries
+    without a cache allocate nothing more and schedule no timers.
 
 ### Changed
 

@@ -14,6 +14,12 @@ internal abstract class QueryEntryBase
     internal abstract void Invalidate();
 
     internal abstract QueryKey Key { get; }
+
+    // For QueryCacheState only. Cancels a running load, keeping the previous value; true when one was running.
+    internal abstract bool StopLoad();
+
+    // For QueryCacheState only: drops a kept entry whose CacheTime ended, unless a reader came back or it was cleared.
+    internal abstract void Drop();
 }
 
 // One shared query: its load, its result and the readers that read it.
@@ -31,7 +37,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
     private CancellationTokenSource? cts;
     private Task<T>? started;
     private Query<T>? readers;
-    private QueryCacheState? cache;
+    private QueryEntryCache? cache;
     private int count;
     private int generation;
     private bool seeded;
@@ -78,27 +84,25 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
         readers = reader;
         count++;
-        if (cache is not null || reader.Request.Cache is not null)
+        var policy = reader.Request.Cache;
+        if (policy is not null)
         {
-            JoinCache(reader.Request.Cache);
+            // A QueryCache exists, so its constructor has set Create.
+            cache ??= QueryEntryCache.Create!(count > 1, State == ResourceState.Ready);
         }
 
-        if (loading)
+        if (cache is not null && cache.Join(policy))
+        {
+            // Back to a kept, stale entry: the kept value stays visible while one shared load runs.
+            Start();
+        }
+        else if (loading)
         {
             reader.Tracker.Begin();
         }
         else if (generation == 0 && !seeded)
         {
             Start();
-        }
-        else if (cache is not null && cache.Parked)
-        {
-            // Back to a kept entry: a fresh value is served as is; a stale one is shown while one shared load runs.
-            cache.Parked = false;
-            if (cache.IsStale)
-            {
-                Start();
-            }
         }
     }
 
@@ -113,7 +117,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         reader.Tracker.End();
         if (--count == 0)
         {
-            if (cache is not null && cache.CacheTime > 0 && Park())
+            if (cache is not null && cache.Keep(this))
             {
                 return;
             }
@@ -275,7 +279,6 @@ internal sealed class QueryEntry<T> : QueryEntryBase
             Latest = task.Result;
             Error = null;
             State = ResourceState.Ready;
-            cache?.Loaded();
             if (transfer is not null && !recorded && HydrationData.IsServerRendering)
             {
                 recorded = true;
@@ -286,12 +289,9 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         {
             Error = task.Exception?.InnerException ?? new OperationCanceledException();
             State = ResourceState.Errored;
-            if (cache is not null)
-            {
-                cache.Stale = true;
-            }
         }
 
+        cache?.Settled(State == ResourceState.Ready);
         Scheduler.Batch(settle);
     }
 
@@ -339,96 +339,34 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         source?.Cancel();
     }
 
-    // Each reader that joins can only shorten StaleTime and lengthen CacheTime, for as long as the entry lives.
-    private void JoinCache(QueryCache? policy)
+    internal override bool StopLoad()
     {
-        if (HydrationData.IsServerRendering)
-        {
-            // A server render's client lives for one request: nothing to keep.
-            return;
-        }
-
-        if (cache is null)
-        {
-            // Readers already here read without a cache: they count as StaleTime 0.
-            cache = new QueryCacheState { StaleTime = count > 1 ? 0 : long.MaxValue };
-            if (State == ResourceState.Ready)
-            {
-                cache.Loaded();
-            }
-        }
-
-        var stale = policy?.StaleMilliseconds ?? 0;
-        var keep = policy?.CacheMilliseconds ?? 0;
-        if (stale < cache.StaleTime)
-        {
-            cache.StaleTime = stale;
-        }
-
-        if (keep > cache.CacheTime)
-        {
-            cache.CacheTime = keep;
-        }
-    }
-
-    // Keeps the entry without readers for CacheTime; false when there is no value to keep.
-    private bool Park()
-    {
-        var c = cache!;
-        if (loading)
-        {
-            // Nobody waits for the load: cancel it and keep the previous value, stale.
-            generation++;
-            loading = false;
-            var source = cts;
-            cts = null;
-            source?.Cancel();
-            c.Stale = true;
-            if (State == ResourceState.Refreshing)
-            {
-                State = ResourceState.Ready;
-            }
-        }
-
-        if (!c.HasValue)
+        if (!loading)
         {
             return false;
         }
 
-        c.Parked = true;
-        c.ExpiresAt = QueryCacheState.Now() + c.CacheTime;
-        if (!c.TimerPending)
+        generation++;
+        loading = false;
+        var source = cts;
+        cts = null;
+        source?.Cancel();
+        if (State == ResourceState.Refreshing)
         {
-            c.TimerPending = true;
-            QueryCacheState.Schedule(Delay(c.CacheTime), Expire);
+            State = ResourceState.Ready;
         }
 
         return true;
     }
 
-    // One timer per entry: a reader that came back and left again moved ExpiresAt, so it waits for the rest.
-    private void Expire()
+    internal override void Drop()
     {
-        var c = cache!;
-        c.TimerPending = false;
-        if (released || count != 0)
+        if (!released && count == 0)
         {
-            return;
+            client.Remove(partition, key);
+            Release();
         }
-
-        var left = c.ExpiresAt - QueryCacheState.Now();
-        if (left > 0)
-        {
-            c.TimerPending = true;
-            QueryCacheState.Schedule(Delay(left), Expire);
-            return;
-        }
-
-        client.Remove(partition, key);
-        Release();
     }
-
-    private static int Delay(long milliseconds) => milliseconds > int.MaxValue ? int.MaxValue : (int)milliseconds;
 
     private void Unlink(Query<T> reader)
     {

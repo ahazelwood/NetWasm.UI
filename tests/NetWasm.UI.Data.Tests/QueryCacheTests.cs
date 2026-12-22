@@ -255,4 +255,22 @@ public sealed class QueryCacheTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => new QueryCache { StaleTime = TimeSpan.FromSeconds(-1) });
         Assert.Throws<ArgumentOutOfRangeException>(() => new QueryCache { CacheTime = TimeSpan.FromSeconds(-1) });
     }
+
+    [Fact]
+    public void Source_and_cache_survive_any_initializer_order()
+    {
+        var source = new object();
+        var other = new object();
+        var first = new QueryRequest<string>(Key("a"), _ => Task.FromResult("A")) { Cache = Kept, Source = source };
+        var second = new QueryRequest<string>(Key("a"), _ => Task.FromResult("A")) { Source = source, Cache = Kept };
+
+        Assert.Same(source, first.Source);
+        Assert.Same(Kept, first.Cache);
+        Assert.Same(source, second.Source);
+        Assert.Same(Kept, second.Cache);
+        Assert.Same(other, (first with { Source = other }).Source);
+        Assert.Same(Kept, (first with { Source = other }).Cache);
+        Assert.Same(source, (first with { Cache = null }).Source);
+        Assert.Null((first with { Cache = null }).Cache);
+    }
 }

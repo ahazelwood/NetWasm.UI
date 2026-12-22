@@ -29,10 +29,13 @@ public readonly struct QueryRequest<T>
 
         Key = key;
         Fetch = fetch ?? throw new ArgumentNullException(nameof(fetch));
-        Source = null;
+        source = null;
         Transfer = null;
-        Cache = null;
     }
+
+    // The Source, or a QueryCacheBox holding the Source and the Cache. One field: a fifth one would grow every copy of
+    // the struct in every app, caching or not. Only the Cache setter creates a box.
+    private readonly object? source;
 
     /// <summary>What is read.</summary>
     public QueryKey Key { get; }
@@ -44,7 +47,11 @@ public readonly struct QueryRequest<T>
     /// The service instance the value comes from (compared by reference): the same key from two different services, such
     /// as two tenants' clients, gives two entries. <c>null</c> (the default) for data that does not depend on one.
     /// </summary>
-    public object? Source { get; init; }
+    public object? Source
+    {
+        get => QueryCacheBox.SourceOf(source);
+        init => source = QueryCacheBox.WithSource(source, value);
+    }
 
     /// <summary>How a server render hands the result to the hydrating browser; <c>null</c> (the default) to load it again there.</summary>
     public QueryTransfer<T>? Transfer { get; init; }
@@ -55,7 +62,29 @@ public readonly struct QueryRequest<T>
     /// <see cref="QueryCache.StaleTime"/> and the longest <see cref="QueryCache.CacheTime"/> among them. Override a
     /// generated request's setting with <c>with</c>: <c>api.ListRequest(filter) with { Cache = null }</c>.
     /// </summary>
-    public QueryCache? Cache { get; init; }
+    public QueryCache? Cache
+    {
+        get => QueryCacheBox.CacheOf(source);
+        init => source = QueryCacheBox.WithCache(source, value);
+    }
+}
+
+// Non-generic, so each QueryRequest<T> shares one copy.
+internal sealed class QueryCacheBox(object? source, QueryCache cache)
+{
+    private readonly object? source = source;
+    private readonly QueryCache cache = cache;
+
+    internal static object? SourceOf(object? field) => field is QueryCacheBox box ? box.source : field;
+
+    internal static QueryCache? CacheOf(object? field) => (field as QueryCacheBox)?.cache;
+
+    // Only a box can make a box: an app that never sets Cache never creates one.
+    internal static object? WithSource(object? field, object? source) => field is QueryCacheBox box ? box.With(source) : source;
+
+    internal static object? WithCache(object? field, QueryCache? cache) => cache is null ? SourceOf(field) : new QueryCacheBox(SourceOf(field), cache);
+
+    private QueryCacheBox With(object? source) => new(source, cache);
 }
 
 /// <summary>

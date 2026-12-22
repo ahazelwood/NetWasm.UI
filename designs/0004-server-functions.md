@@ -255,11 +255,15 @@ The fifth preview adds two opt-in caches on `[Query]`: a client cache in `NwUi.D
   parked entries with the rest.
 - **Server renders** never park: a render's `QueryClient` lives for one request.
 - **Zero cost when unused.** The policy is a `QueryCache` object on `QueryRequest.Cache`, created once
-  per operation as a static field by the generator only when the operation sets a time. Its state
-  lives in a separate `QueryCacheState`, allocated only for entries that have a cache; entries without
-  one allocate nothing more and schedule no timers. Time comes from an internal clock seam
-  (`Environment.TickCount64` and `Task.Delay`) that tests replace with a fake clock. The per-read
-  override is `request with { Cache = … }`, not a parameter on every generated helper.
+  per operation as a static field by the generator only when the operation sets a time. The shared
+  entry knows the cache only through an abstract `QueryEntryCache` (null checks and a few virtual
+  calls); the implementation, `QueryCacheState` with its clock, timers and parking, is created through
+  a factory that `QueryCache`'s constructor sets, so an app that never creates a `QueryCache` doesn't
+  link it. `QueryRequest<T>` stays four fields wide: `Source` and `Cache` share one slot, which holds
+  a small box only when `Cache` is set. Entries without a cache allocate nothing more and schedule no
+  timers. Time comes from an internal clock seam (`Stopwatch` and `Task.Delay`) that tests replace with
+  a fake clock. The per-read override is `request with { Cache = … }`, not a parameter on every
+  generated helper.
 - **HTTP: ETag over the encoded body.** A query with `HttpCache` sends
   `Cache-Control: private|public, max-age=N` and a strong ETag, a 128-bit non-cryptographic hash of
   the encoded body (so JSON and MessagePack differ). `If-None-Match` (`*`, `W/`, lists) gets `304` with

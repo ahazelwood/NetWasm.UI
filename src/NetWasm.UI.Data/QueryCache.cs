@@ -20,6 +20,13 @@ public sealed class QueryCache
     private TimeSpan staleTime;
     private TimeSpan cacheTime;
 
+    /// <summary>Creates a policy that neither serves values without a request nor keeps them; set the times with <c>init</c>.</summary>
+    public QueryCache()
+    {
+        // Only apps that create a policy link the cache: entries reach QueryCacheState through this factory alone.
+        QueryEntryCache.Create ??= QueryCacheState.New;
+    }
+
     /// <summary>
     /// How long a loaded value counts as fresh. A reader that joins a fresh value gets it without a request; one that joins
     /// a stale value sees it at once while one shared load runs in the background (stale-while-revalidate).
@@ -48,30 +55,121 @@ public sealed class QueryCache
     internal long CacheMilliseconds => cacheTime.Ticks / TimeSpan.TicksPerMillisecond;
 }
 
+// What a query entry knows of its cache. The implementation, QueryCacheState, is created only through Create, which
+// QueryCache's constructor sets: an app that never creates a QueryCache doesn't link the timers, the clock or the policy.
+internal abstract class QueryEntryCache
+{
+    // Null until a QueryCache exists; returns null in a server render, whose client lives for one request.
+    internal static Func<bool, bool, QueryEntryCache?>? Create;
+
+    // Set by invalidation and failed loads: the next reader that comes back loads again.
+    internal bool Stale;
+
+    // A reader joined (policy is null for one without a cache); true when the entry was kept and must load again.
+    internal abstract bool Join(QueryCache? policy);
+
+    // A load ended; a failed one leaves the entry stale.
+    internal abstract void Settled(bool loaded);
+
+    // The last reader left; true when the entry is kept.
+    internal abstract bool Keep(QueryEntryBase entry);
+}
+
 // The cache bookkeeping of one entry, allocated only when a reader with a QueryCache joins (never in a server render).
-internal sealed class QueryCacheState
+internal sealed class QueryCacheState : QueryEntryCache
 {
     // Milliseconds of a monotonic clock, and a one-shot timer. Tests swap in a fake clock.
     internal static Func<long> Now = static () => Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000);
     internal static Action<int, Action> Schedule = static (milliseconds, callback) => _ = Wait(milliseconds, callback);
 
-    // The shortest StaleTime and the longest CacheTime of the readers.
-    internal long StaleTime;
-    internal long CacheTime;
-    internal long UpdatedAt;
-    internal long ExpiresAt;
-    internal bool HasValue;
-    internal bool Stale;
-    internal bool Parked;
-    internal bool TimerPending;
+    // The shortest StaleTime and the longest CacheTime of the readers that joined while the entry lives.
+    private long staleTime;
+    private long cacheTime;
+    private long updatedAt;
+    private long expiresAt;
+    private bool hasValue;
+    private bool parked;
+    private bool timerPending;
+    private QueryEntryBase? entry;
+    private Action? expire;
 
-    internal bool IsStale => Stale || !HasValue || Now() - UpdatedAt >= StaleTime;
-
-    internal void Loaded()
+    private QueryCacheState(bool shared, bool ready)
     {
-        HasValue = true;
+        // Readers already here read without a cache: they count as StaleTime 0.
+        staleTime = shared ? 0 : long.MaxValue;
+        if (ready)
+        {
+            Settled(true);
+        }
+    }
+
+    internal static QueryEntryCache? New(bool shared, bool ready) => HydrationData.IsServerRendering ? null : new QueryCacheState(shared, ready);
+
+    internal override bool Join(QueryCache? policy)
+    {
+        var stale = policy?.StaleMilliseconds ?? 0;
+        var keep = policy?.CacheMilliseconds ?? 0;
+        if (stale < staleTime)
+        {
+            staleTime = stale;
+        }
+
+        if (keep > cacheTime)
+        {
+            cacheTime = keep;
+        }
+
+        // Back to a kept entry: a fresh value is served as is; a stale one is shown while one shared load runs.
+        if (!parked)
+        {
+            return false;
+        }
+
+        parked = false;
+        return Stale || !hasValue || Now() - updatedAt >= staleTime;
+    }
+
+    internal override void Settled(bool loaded)
+    {
+        if (!loaded)
+        {
+            Stale = true;
+            return;
+        }
+
+        hasValue = true;
         Stale = false;
-        UpdatedAt = Now();
+        updatedAt = Now();
+    }
+
+    internal override bool Keep(QueryEntryBase entry)
+    {
+        if (cacheTime == 0)
+        {
+            return false;
+        }
+
+        // Nobody waits for a running load: it is cancelled and the previous value kept, stale.
+        if (entry.StopLoad())
+        {
+            Stale = true;
+        }
+
+        if (!hasValue)
+        {
+            return false;
+        }
+
+        parked = true;
+        expiresAt = Now() + cacheTime;
+        if (!timerPending)
+        {
+            timerPending = true;
+            this.entry = entry;
+            Schedule(Delay(cacheTime), expire ??= Expire);
+        }
+
+        return true;
     }
 
     internal static void Reset()
@@ -79,6 +177,29 @@ internal sealed class QueryCacheState
         Now = static () => Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000);
         Schedule = static (milliseconds, callback) => _ = Wait(milliseconds, callback);
     }
+
+    // One timer per entry: a reader that came back and left again moved expiresAt, so it waits for the rest.
+    private void Expire()
+    {
+        timerPending = false;
+        if (!parked)
+        {
+            return;
+        }
+
+        var left = expiresAt - Now();
+        if (left > 0)
+        {
+            timerPending = true;
+            Schedule(Delay(left), expire!);
+            return;
+        }
+
+        parked = false;
+        entry!.Drop();
+    }
+
+    private static int Delay(long milliseconds) => milliseconds > int.MaxValue ? int.MaxValue : (int)milliseconds;
 
     private static async Task Wait(int milliseconds, Action callback)
     {

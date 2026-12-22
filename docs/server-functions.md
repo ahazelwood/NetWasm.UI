@@ -1449,11 +1449,11 @@ instead) and `IAsyncEnumerable` itself (async iterator state machines, `Configur
 `WithCancellation` wrappers). Further streaming queries add only their proxy method and item codec.
 
 HTTP caching is server code only (headers, ETag and `304`), so it adds nothing to the client. The
-[client cache](data.md#caching) lives in `NwUi.Data`: an app with `NwUi.Data` queries carries its code
-in the shared entry whether or not it sets a cache, 4,370 bytes raw / 606 Brotli (`--variant queries`:
-1,616,332 / 379,926). Setting `StaleTime`/`CacheTime` on a query adds 610 raw / 69 Brotli more
-(`--variant queries-cache`), the generated `QueryCache` field. Apps without `NwUi.Data`, like the
-variants above, are byte-identical.
+[client cache](data.md#caching) lives in `NwUi.Data`, and only apps that set a cache link it. An app
+with `NwUi.Data` queries and no cache grows by 424 bytes raw / 127 Brotli (`--variant queries`:
+1,612,386 / 379,447), for a few null checks in the shared entry. Setting `StaleTime`/`CacheTime` on a
+query links the cache (policy, clock and timers): 4,724 raw / 927 Brotli more (`--variant
+queries-cache`). Apps without `NwUi.Data`, like the variants above, are byte-identical.
 
 Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
 with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.
