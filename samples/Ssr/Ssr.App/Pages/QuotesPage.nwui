@@ -11,9 +11,17 @@
             }
         </ul>
     }
+    <form id="add-quote" @onsubmit="() => _ = AddAsync()">
+        <input id="quote-text" @bind="text" />
+        <button disabled="@add.Pending">Add</button>
+        @if (add.Error != null) {
+            <p class="error">@add.Error!.Message</p>
+        }
+    </form>
 </section>
 
 @using NetWasm.UI.Data
+@using NetWasm.UI.ServerFunctions
 @inject IQuoteApi Api
 
 @code {
@@ -21,6 +29,22 @@
 
     // Generated from the contract. A server render sends the result with the page, and the browser starts with it
     // instead of fetching; on client-side navigation the browser calls GET /api/quotes.
-    partial void OnInit() => quotes = Api.GetQuotesQuery();
+    partial void OnInit()
+    {
+        quotes = Api.GetQuotesQuery();
+        add = Api.AddCommand();
+    }
+
+    // A command: POST /api/fn/quote-api.add. Its [Invalidates] makes the list above load again when it succeeds.
+    private Command<NewQuote, ServerVoid> add = null!;
+    private readonly Signal<string> text = new("");
+
+    private async Task AddAsync()
+    {
+        if (await add.RunAsync(new NewQuote(text.Value)))
+        {
+            text.Value = "";
+        }
+    }
 }
 

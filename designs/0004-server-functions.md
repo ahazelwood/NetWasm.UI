@@ -101,8 +101,40 @@ mismatch must fail explicitly rather than interpret unrelated data as a valid re
 
 HTTP/JSON keeps the current public Weather endpoint usable and gives us a reference for
 size and latency. Compare any future `fetch` bridge or binary format with equivalent
-payloads, cancellation and error handling before switching. Writes, retries and automatic
-service discovery are outside this preview.
+payloads, cancellation and error handling before switching. Retries and automatic service
+discovery are outside this preview; writes are described below.
+
+## Writes, complex arguments and invalidation
+
+Reads alone push every change through a hand-written endpoint, and pages that showed the old data
+must be told to reload it. The second preview adds writes to the same contract:
+
+- **The attribute is optional.** A method without one is a command, `POST`, with safe defaults: no
+  retries, no caching, no transfer, the CSRF checks. `[Query]` opts into a side-effect-free `GET`
+  that can be shared, transferred and later retried and cached; `[Command]` only sets options
+  (`Method`, `Path`, `Idempotent`, `Invalidates`). The kind is never inferred from a method name,
+  and IDs default to `{contract}.{method}` in kebab-case, so like MagicOnion a plain interface works.
+  The operation's signature hash includes its method and argument shape, so versioned IDs are no
+  longer needed to detect a client and server that disagree.
+- **Bodies hold the arguments, not a wrapper.** A command's non-path arguments are its body: an
+  object keyed by parameter name in JSON, a positional array in MessagePack, written by generated
+  code. A query flattens one level of an object argument into the query string. `PUT` and `DELETE`
+  are idempotent by default; `DELETE` has no body.
+- **CSRF is the transport's job.** Commands require the `NwUi-Contract` header and a JSON or
+  MessagePack content type, which a cross-site form can't send without a CORS preflight, and the body
+  size is limited. Both hosts share the same `ServerEndpoint` code, so the rules can't drift apart.
+- **Invalidation is resolved at build time.** `[Invalidates]` names queries of the same or another
+  contract (or every query of a contract); the generator checks them and emits operation ID strings.
+  The client therefore needs no reference to another contract's code, and invalidating a contract it
+  never registered does nothing. With `NwUi.Data`, a successful command refetches the active shared
+  queries with those IDs before its caller continues. `QueryKey` keeps its operation separately for
+  this.
+- **Conflicts are an error kind.** `ServerConflictException` maps to 409 `Conflict` on both paths and
+  is never retried, so an edit form can show "changed by someone else" with or without push.
+
+Rejected: a wrapper DTO per command (more types, no benefit over generated writers), inferring
+queries from `Get…` names (a rename would change the HTTP method), and runtime invalidation by type
+(it would pull other contracts' code into the client).
 
 ## Migration and acceptance
 

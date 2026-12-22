@@ -88,7 +88,7 @@ public sealed class ServerFunctionHost
 
     /// <summary>
     /// Answers <paramref name="request"/> when its path is the route of a registered operation: with the result (status 200),
-    /// an error (4xx or 5xx, with an <c>{ "error", "message" }</c> body) or 405 for a method other than GET. Returns
+    /// 204 for a command with no result, an error (4xx or 5xx, with an <c>{ "error", "message" }</c> body) or 405 (with <c>Allow</c>) for a method the path does not serve. Returns
     /// <c>null</c> for any other path, so the caller can serve pages and files.
     /// </summary>
     /// <param name="request">The request. The caller still owns it and must dispose it.</param>
@@ -118,20 +118,30 @@ public sealed class ServerFunctionHost
             query = mark < 0 ? "" : text.Substring(mark);
         }
 
+        // A path may serve several methods (GET and DELETE /api/orders/{id}): match the path, then the method.
+        var method = request.Method.Method;
+        string? allow = null;
         foreach (var route in Routes())
         {
             if (route.Match(path, out var values))
             {
-                var method = request.Method;
-                if (!ReferenceEquals(method, HttpMethod.Get) && method.Method != "GET")
+                if (route.Method == method)
                 {
-                    var refused = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed) { Content = new ByteArrayContent([]) };
-                    refused.Content.Headers.TryAddWithoutValidation("Allow", "GET");
-                    return Task.FromResult<HttpResponseMessage?>(refused);
+                    return HandleAsync(route, new HostExchange(request, user, route, values, query, cancellationToken));
                 }
 
-                return HandleAsync(route, new HostExchange(request, user, route, values, query, cancellationToken));
+                if (allow is null || !ContainsMethod(allow, route.Method))
+                {
+                    allow = allow is null ? route.Method : allow + ", " + route.Method;
+                }
             }
+        }
+
+        if (allow is not null)
+        {
+            var refused = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed) { Content = new ByteArrayContent([]) };
+            refused.Content.Headers.TryAddWithoutValidation("Allow", allow);
+            return Task.FromResult<HttpResponseMessage?>(refused);
         }
 
         return Task.FromResult<HttpResponseMessage?>(null);
@@ -178,6 +188,19 @@ public sealed class ServerFunctionHost
         }
 
         return registry.Register(contract, configure, operations, createGuard, addService);
+    }
+
+    private static bool ContainsMethod(string allow, string method)
+    {
+        foreach (var part in allow.Split(", "))
+        {
+            if (part == method)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static async Task<HttpResponseMessage?> HandleAsync(HostRoute route, HostExchange exchange)
@@ -250,6 +273,7 @@ public sealed class ServerFunctionHost
         public HostRoute(ServerEndpoint endpoint)
         {
             Endpoint = endpoint;
+            Method = ServerHttp.MethodName(endpoint.Operation.Method);
             var parts = endpoint.Operation.Route.Substring(1).Split('/');
             segments = new string?[parts.Length];
             names = new string?[parts.Length];
@@ -267,6 +291,8 @@ public sealed class ServerFunctionHost
         }
 
         public ServerEndpoint Endpoint { get; }
+
+        public string Method { get; }
 
         public bool Match(string path, out string?[]? values)
         {
@@ -335,6 +361,8 @@ public sealed class ServerFunctionHost
     private class HostOrigin(HttpRequestMessage? request, ClaimsPrincipal? user) : ServerCallOrigin
     {
         private ClaimsPrincipal? user = user;
+
+        protected HttpRequestMessage? Request => request;
 
         public override ClaimsPrincipal User => user ??= Anonymous();
 
@@ -411,9 +439,42 @@ public sealed class ServerFunctionHost
             return found;
         }
 
+        public async ValueTask<ReadOnlyMemory<byte>?> ReadBodyAsync(long limit)
+        {
+            if (Request?.Content is not { } content)
+            {
+                return ReadOnlyMemory<byte>.Empty;
+            }
+
+            if (content.Headers.ContentLength > limit)
+            {
+                return null;
+            }
+
+            var stream = await content.ReadAsStreamAsync(aborted).ConfigureAwait(false);
+            await using (stream.ConfigureAwait(false))
+            {
+                var buffer = new ArrayBufferWriter<byte>();
+                while (true)
+                {
+                    var read = await stream.ReadAsync(buffer.GetMemory(4096), aborted).ConfigureAwait(false);
+                    if (read == 0)
+                    {
+                        return buffer.WrittenMemory;
+                    }
+
+                    buffer.Advance(read);
+                    if (buffer.WrittenCount > limit)
+                    {
+                        return null;
+                    }
+                }
+            }
+        }
+
         public void SetHeader(string name, string value) => (headers ??= []).Add(new(name, value));
 
-        public void Start(int status, string contentType)
+        public void Start(int status, string? contentType)
         {
             this.status = status;
             this.contentType = contentType;

@@ -149,14 +149,15 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         // Codecs: the client writes those of its own format; the server those of both (it answers what clients ask for),
         // unless a JSON context in the options replaces them.
         var builder = new DtoBuilder(ctx.SemanticModel.Compilation);
-        foreach (var op in contract.Operations)
+        call.WithData = !server && ctx.SemanticModel.Compilation.GetTypeByMetadataName(QueryRequestType) is not null;
+        for (var o = 0; o < contract.Operations.Count; o++)
         {
+            var op = contract.Operations[o];
             ct.ThrowIfCancellationRequested();
             DtoType? dto = null;
-            if (!call.JsonContext)
+            if (!op.Void && !call.JsonContext)
             {
-                var result = ((INamedTypeSymbol)type.GetMembers(op.Method).OfType<IMethodSymbol>().First().ReturnType).TypeArguments[0];
-                dto = builder.Build(result, "The result of " + contract.Display + "." + op.Method);
+                dto = builder.Build(op.ResultSymbol!, "The result of " + contract.Display + "." + op.Method);
                 if (dto is null && (!server || call.KnownOptions))
                 {
                     call.ProblemDescriptor = Descriptors.UnsupportedType;
@@ -166,6 +167,57 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             call.Results.Add(dto);
+
+            // A command's body is its arguments: a generated class with one field per argument, so the codecs write a
+            // JSON object keyed by parameter name and a positional MessagePack array, with no wrapper DTO in the contract.
+            DtoType? args = null;
+            if (op.HasBody)
+            {
+                args = new DtoType { Kind = DtoKind.Object, Reference = true, Type = ArgsType(contract, op) };
+                foreach (var p in op.Params.Where(static p => p.InBody))
+                {
+                    var member = builder.Build(p.Symbol!, "The argument '" + p.Name + "' of " + contract.Display + "." + op.Method);
+                    if (member is null)
+                    {
+                        call.ProblemDescriptor = Descriptors.UnsupportedType;
+                        call.Problem = builder.Problem + " Use a supported type: arguments are sent with the generated codecs.";
+                        return call;
+                    }
+
+                    args.Members.Add(new DtoMember { Name = p.Identifier, JsonName = p.Name, Type = member, Read = MemberRead.Setter });
+                }
+            }
+
+            call.Args.Add(args);
+            if (!server)
+            {
+                continue;
+            }
+
+            // The server builds flattened objects from the query string the way its codecs would build them.
+            for (var i = 0; i < op.Params.Count; i++)
+            {
+                var p = op.Params[i];
+                if (p.Fields is null)
+                {
+                    continue;
+                }
+
+                var flat = builder.Build(p.Symbol!, "The argument '" + p.Name + "' of " + contract.Display + "." + op.Method);
+                if (flat is { Kind: DtoKind.Nullable })
+                {
+                    flat = flat.Element;
+                }
+
+                if (flat is not { Kind: DtoKind.Object })
+                {
+                    call.ProblemDescriptor = Descriptors.UnsupportedType;
+                    call.Problem = (builder.Problem ?? "The argument '" + p.Name + "' of " + contract.Display + "." + op.Method + " is not an object.") + " Use a plain type with scalar properties.";
+                    return call;
+                }
+
+                call.Flat[o + "|" + i] = flat;
+            }
         }
 
 #pragma warning disable RSEXPERIMENTAL002
@@ -349,7 +401,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                     break;
                 }
 
-                if (routes.TryGetValue(op.NormalizedRoute, out other))
+                if (routes.TryGetValue(op.Http + " " + op.NormalizedRoute, out other))
                 {
                     clash = $"The route '{op.Route}' of '{contract.Display}.{op.Method}' is also used by '{other}'.";
                     break;
@@ -366,7 +418,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             foreach (var op in contract.Operations)
             {
                 ids[op.Id] = contract.Display;
-                routes[op.NormalizedRoute] = contract.Display + "." + op.Method;
+                routes[op.Http + " " + op.NormalizedRoute] = contract.Display + "." + op.Method;
             }
 
             valid.Add(call);
@@ -397,7 +449,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append(indent).Append("    public static readonly ").Append(Sf).Append("ServerOperation<").Append(op.ResultType).Append("> ").Append(op.Method)
                 .Append(" = new ").Append(Sf).Append("ServerOperation<").Append(op.ResultType).Append(">(\n");
             b.Append(indent).Append("        ").Append(Literal(op.Id)).Append(", ").Append(Literal(op.Route)).Append(", ")
-                .Append(op.Transfer ? "true" : "false").Append(", ").Append(Literal(op.Signature)).Append(",\n");
+                .Append(Sf).Append("ServerMethod.").Append(op.Http).Append(", ").Append(Bool(op.Idempotent)).Append(", ")
+                .Append(Bool(op.Transfer)).Append(", ").Append(Literal(op.Signature)).Append(",\n");
             b.Append(indent).Append("        ");
             if (op.Params.Count == 0)
             {
@@ -414,14 +467,25 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                         .Append(Bool(p.Nullable)).Append(", ").Append(Bool(p.InPath)).Append(", ")
                         .Append(p.Minimum is null ? "null" : p.Minimum + "L").Append(", ")
                         .Append(p.Maximum is null ? "null" : p.Maximum + "L").Append(", ")
-                        .Append(p.MinLength).Append(", ").Append(p.MaxLength).Append(", ").Append(Bool(p.Required)).Append("),\n");
+                        .Append(p.MinLength).Append(", ").Append(p.MaxLength).Append(", ").Append(Bool(p.Required)).Append(", ")
+                        .Append(Bool(p.InBody)).Append("),\n");
                 }
 
                 b.Append(indent).Append("        }");
             }
 
             b.Append(",\n");
-            b.Append(indent).Append("        ").Append(Bool(op.ResultNullable)).Append(");\n\n");
+            b.Append(indent).Append("        ").Append(Bool(op.ResultNullable)).Append(", ");
+            if (op.Invalidates.Count == 0)
+            {
+                b.Append("null");
+            }
+            else
+            {
+                b.Append("new string[] { ").Append(string.Join(", ", op.Invalidates.Select(Literal))).Append(" }");
+            }
+
+            b.Append(");\n\n");
         }
 
         b.Append(indent).Append("}\n");
@@ -446,49 +510,23 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         }
 
         var names = contract.Operations.Select(static op => QueryName(op.Method)).ToList();
-        b.Append(indent).Append("/// <summary>Shared reactive queries over <see cref=\"").Append(contract.Type).Append("\"/> (NwUi.Data).</summary>\n");
+        b.Append(indent).Append("/// <summary>Shared reactive queries and commands over <see cref=\"").Append(contract.Type).Append("\"/> (NwUi.Data).</summary>\n");
         b.Append(indent).Append(contract.Accessibility).Append(" static class ").Append(contract.QueriesName).Append('\n');
         b.Append(indent).Append("{\n");
         for (var i = 0; i < contract.Operations.Count; i++)
         {
             var op = contract.Operations[i];
             var name = names.Count(n => n == names[i]) > 1 ? op.Method : names[i];
-            var operation = contract.OperationsType + "." + op.Method;
-            var type = op.ResultType;
-            var request = Data + "QueryRequest<" + type + ">";
-            var query = Data + "Query<" + type + ">";
-            var key = "__" + op.Method + "Key";
-            var transfer = "__" + op.Method + "Transfer";
-            var parameters = string.Join("", op.Params.Select(static p => ", " + p.Type + " " + p.Identifier));
-            var arguments = string.Join("", op.Params.Select(static p => ", " + p.Identifier));
             var api = op.Params.Any(static p => p.Identifier == "api") ? "__nwuiApi" : "api";
-
-            b.Append(indent).Append("    private static readonly ").Append(Data).Append("QueryKey ").Append(key).Append(" = ").Append(Data)
-                .Append("QueryKey.Create(").Append(operation).Append(".Id);\n");
-            if (op.Transfer)
+            if (op.IsQuery)
             {
-                b.Append(indent).Append("    private static __NwuiTransferSlot<").Append(type).Append(">? ").Append(transfer).Append(";\n");
+                EmitQuery(b, indent, contract, op, name, api);
             }
-
-            b.Append('\n');
-            b.Append(indent).Append("    /// <summary>The <c>").Append(op.Id).Append("</c> query request, to compose with <c>Query.Create</c>.</summary>\n");
-            b.Append(indent).Append("    public static ").Append(request).Append(' ').Append(name).Append("Request(this ").Append(contract.Type)
-                .Append(' ').Append(api).Append(parameters).Append(") =>\n");
-            b.Append(indent).Append("        new ").Append(request).Append("(").Append(key);
-            foreach (var p in op.Params)
+            else
             {
-                b.Append(".With(").Append(p.Identifier).Append(')');
+                EmitCommand(b, indent, contract, op, name, api);
             }
-
-            b.Append(", __nwuiCt => ").Append(api).Append('.').Append(op.Method).Append('(').Append(string.Join("", op.Params.Select(static p => p.Identifier + ", "))).Append("__nwuiCt), ").Append(api).Append(", ")
-                .Append(op.Transfer ? "__NwuiTransfer(" + api + ", " + operation + ", ref " + transfer + ")" : "null").Append(");\n\n");
-
-            b.Append(indent).Append("    /// <summary>Reads <c>").Append(op.Id).Append("</c> as a shared query; call it while building a component.</summary>\n");
-            b.Append(indent).Append("    public static ").Append(query).Append(' ').Append(name).Append("Query(this ").Append(contract.Type).Append(' ').Append(api)
-                .Append(parameters).Append(") =>\n");
-            b.Append(indent).Append("        ").Append(Data).Append("Query.Create(").Append(name).Append("Request(").Append(api).Append(arguments).Append("));\n\n");
         }
-
         if (contract.Operations.Any(static op => op.Transfer))
         {
             // The transfer state is written with the codec of the api it reads through (the server guard's or the browser
@@ -534,6 +572,123 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private static string QueryName(string method) =>
         method.Length > 5 && method.EndsWith("Async", System.StringComparison.Ordinal) ? method.Substring(0, method.Length - 5) : method;
 
+    private static void EmitQuery(StringBuilder b, string indent, ContractModel contract, OperationModel op, string name, string api)
+    {
+        var operation = contract.OperationsType + "." + op.Method;
+        var type = op.ResultType;
+        var request = Data + "QueryRequest<" + type + ">";
+        var query = Data + "Query<" + type + ">";
+        var key = "__" + op.Method + "Key";
+        var transfer = "__" + op.Method + "Transfer";
+        var parameters = string.Join("", op.Params.Select(static p => ", " + p.Type + " " + p.Identifier));
+        var arguments = string.Join("", op.Params.Select(static p => ", " + p.Identifier));
+
+        b.Append(indent).Append("    private static readonly ").Append(Data).Append("QueryKey ").Append(key).Append(" = ").Append(Data)
+            .Append("QueryKey.Create(").Append(operation).Append(".Id);\n");
+        if (op.Transfer)
+        {
+            b.Append(indent).Append("    private static __NwuiTransferSlot<").Append(type).Append(">? ").Append(transfer).Append(";\n");
+        }
+
+        b.Append('\n');
+        b.Append(indent).Append("    /// <summary>The <c>").Append(op.Id).Append("</c> query request, to compose with <c>Query.Create</c>.</summary>\n");
+        b.Append(indent).Append("    public static ").Append(request).Append(' ').Append(name).Append("Request(this ").Append(contract.Type)
+            .Append(' ').Append(api).Append(parameters).Append(") =>\n");
+        b.Append(indent).Append("        new ").Append(request).Append("(").Append(key);
+        foreach (var p in op.Params)
+        {
+            if (p.Fields is null)
+            {
+                b.Append(".With(").Append(KeyArgument(p.Kind, p.Identifier, p.Nullable)).Append(')');
+                continue;
+            }
+
+            // A flattened object adds its fields in declaration order; a null object adds them all as null.
+            foreach (var field in p.Fields)
+            {
+                var access = p.Identifier + (p.Nullable ? "?." : ".") + field.Member;
+                b.Append(".With(").Append(KeyArgument(field.Kind, access, field.Nullable || p.Nullable)).Append(')');
+            }
+        }
+
+        b.Append(", __nwuiCt => ").Append(api).Append('.').Append(op.Method).Append('(').Append(string.Join("", op.Params.Select(static p => p.Identifier + ", ")))
+            .Append("__nwuiCt)").Append(op.Return == ReturnKind.ValueTaskOf ? ".AsTask()" : "").Append(")\n");
+        b.Append(indent).Append("        {\n");
+        b.Append(indent).Append("            Source = ").Append(api).Append(",\n");
+        if (op.Transfer)
+        {
+            b.Append(indent).Append("            Transfer = __NwuiTransfer(").Append(api).Append(", ").Append(operation).Append(", ref ").Append(transfer).Append("),\n");
+        }
+
+        b.Append(indent).Append("        };\n\n");
+
+        b.Append(indent).Append("    /// <summary>Reads <c>").Append(op.Id).Append("</c> as a shared query; call it while building a component.</summary>\n");
+        b.Append(indent).Append("    public static ").Append(query).Append(' ').Append(name).Append("Query(this ").Append(contract.Type).Append(' ').Append(api)
+            .Append(parameters).Append(") =>\n");
+        b.Append(indent).Append("        ").Append(Data).Append("Query.Create(").Append(name).Append("Request(").Append(api).Append(arguments).Append("));\n\n");
+    }
+
+    // api.CreateCommand(): the operation as a Command (pending, error and result state); several arguments are a tuple.
+    private static void EmitCommand(StringBuilder b, string indent, ContractModel contract, OperationModel op, string name, string api)
+    {
+        var result = op.ResultType;
+        string command;
+        string lambda;
+        string call;
+        if (op.Params.Count == 0)
+        {
+            command = Data + "Command<" + result + ">";
+            lambda = "__nwuiCt";
+            call = api + "." + op.Method + "(__nwuiCt)";
+        }
+        else if (op.Params.Count == 1)
+        {
+            command = Data + "Command<" + op.Params[0].Type + ", " + result + ">";
+            lambda = "(__nwuiArgs, __nwuiCt)";
+            call = api + "." + op.Method + "(__nwuiArgs, __nwuiCt)";
+        }
+        else
+        {
+            var tuple = "(" + string.Join(", ", op.Params.Select(static p => p.Type + " " + p.Identifier)) + ")";
+            command = Data + "Command<" + tuple + ", " + result + ">";
+            lambda = "(__nwuiArgs, __nwuiCt)";
+            call = api + "." + op.Method + "(" + string.Join("", op.Params.Select(static p => "__nwuiArgs." + p.Identifier + ", ")) + "__nwuiCt)";
+        }
+
+        b.Append(indent).Append("    /// <summary>The <c>").Append(op.Id).Append("</c> command, with its pending, error and result state.</summary>\n");
+        b.Append(indent).Append("    public static ").Append(command).Append(' ').Append(name).Append("Command(this ").Append(contract.Type).Append(' ').Append(api)
+            .Append(") =>\n");
+        b.Append(indent).Append("        new ").Append(command).Append('(');
+        switch (op.Return)
+        {
+            case ReturnKind.TaskOf:
+                b.Append(lambda).Append(" => ").Append(call);
+                break;
+            case ReturnKind.ValueTaskOf:
+                b.Append(lambda).Append(" => ").Append(call).Append(".AsTask()");
+                break;
+            default:
+                b.Append("async ").Append(lambda).Append(" =>\n");
+                b.Append(indent).Append("        {\n");
+                b.Append(indent).Append("            await ").Append(call).Append(".ConfigureAwait(true);\n");
+                b.Append(indent).Append("            return default;\n");
+                b.Append(indent).Append("        }");
+                break;
+        }
+
+        b.Append(");\n\n");
+    }
+
+    // A query key argument: enums as their long value, DateOnly as its day number and TimeOnly as its ticks (QueryKey also
+    // builds for netstandard2.1, which has neither).
+    private static string KeyArgument(ParamKind kind, string value, bool nullable) => kind switch
+    {
+        ParamKind.Enum => "(long?)" + (nullable ? "(" + value + ")" : value),
+        ParamKind.DateOnly => nullable ? "(" + value + ")?.DayNumber" : "(int?)" + value + ".DayNumber",
+        ParamKind.TimeOnly => nullable ? "(" + value + ")?.Ticks" : "(long?)" + value + ".Ticks",
+        _ => value,
+    };
+
     // Browser app ------------------------------------------------------------------------------------------------
 
     private static string EmitClients(List<Call> calls)
@@ -543,7 +698,10 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         b.Append("// <auto-generated/>\n#nullable enable\n\nnamespace NetWasm.UI.Generated\n{\n");
         b.Append("    internal static class ServerClientRegistrations\n    {\n");
         var i = 0;
-        var proxies = new SortedDictionary<string, ContractModel>(System.StringComparer.Ordinal);
+        var proxies = new SortedDictionary<string, Call>(System.StringComparer.Ordinal);
+
+        // The app has one ServerClient and the last registration sets it up, so every registration passes the same bridge.
+        var invalidates = calls.Any(static c => c.WithData && c.Contract!.Operations.Any(static op => op.Invalidates.Count > 0));
         var groups = calls
             .GroupBy(static c => (c.Contract!.Type, c.Configure, c.Format, c.JsonContext))
             .OrderBy(static g => g.Key.Type + "|" + g.Key.Configure + "|" + g.Key.Format + "|" + g.Key.JsonContext, System.StringComparer.Ordinal);
@@ -552,7 +710,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             var call = group.First();
             var contract = call.Contract!;
             var proxy = "ServerClientProxy_" + Sanitize(contract.Type);
-            proxies[proxy] = contract;
+            proxies[proxy] = call;
             foreach (var attribute in group.Select(static c => c.Attribute!).OrderBy(static a => a, System.StringComparer.Ordinal))
             {
                 b.Append("        ").Append(attribute).Append('\n');
@@ -572,24 +730,52 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                     .Append(call.Format).Append(", ").Append(Bool(call.JsonContext)).Append(");\n");
             }
 
+            var messagePack = call.Format == "MessagePack";
             var arguments = new StringBuilder();
             for (var o = 0; o < contract.Operations.Count; o++)
             {
                 var op = contract.Operations[o];
-                if (call.JsonContext)
+                if (!op.Void)
                 {
-                    b.Append("            var codec").Append(o).Append(" = ").Append(Sf).Append("ServerCodec.Json<").Append(op.ResultType).Append(">(options.JsonContext!);\n");
-                    arguments.Append(", codec").Append(o);
+                    if (call.JsonContext)
+                    {
+                        b.Append("            var codec").Append(o).Append(" = ").Append(Sf).Append("ServerCodec.Json<").Append(op.ResultType).Append(">(options.JsonContext!);\n");
+                        arguments.Append(", codec").Append(o);
+                    }
+                    else
+                    {
+                        arguments.Append(", ").Append(codecs.Codec(op.ResultType, call.Results[o]!, messagePack));
+                    }
                 }
-                else
+
+                // The body is always written with generated codecs: its class is generated too, so a JSON context can't know it.
+                if (call.Args[o] is { } args)
                 {
-                    arguments.Append(", ").Append(codecs.Codec(op.ResultType, call.Results[o]!, call.Format == "MessagePack"));
+                    arguments.Append(", ").Append(codecs.Codec(args.Type, args, messagePack));
                 }
             }
 
             b.Append("            return ").Append(Sf).Append("ServerClient.Register<").Append(contract.Type).Append(">(services, ")
-                .Append(call.JsonContext ? "" : "static ").Append("client => new ").Append(proxy).Append("(client").Append(arguments).Append("));\n");
-            b.Append("        }\n\n");
+                .Append(call.JsonContext ? "" : "static ").Append("client => new ").Append(proxy).Append("(client").Append(arguments).Append(')');
+            if (invalidates)
+            {
+                b.Append(", Invalidate");
+            }
+
+            b.Append(");\n        }\n\n");
+        }
+
+        if (invalidates)
+        {
+            // NwUi.Data: a command that succeeds refetches the queries it invalidates ([Invalidates]), across contracts.
+            b.Append("        private static void Invalidate(").Append(Sf).Append("ServerClient client)\n        {\n");
+            b.Append("            if (global::NetWasm.UI.Html.TryInject<").Append(Data).Append("QueryClient>(out var queries) && queries is not null)\n");
+            b.Append("            {\n");
+            b.Append("                client.OnCommandSucceeded(operation =>\n                {\n");
+            b.Append("                    foreach (var id in operation.Invalidates)\n                    {\n");
+            b.Append("                        queries.Invalidate(id);\n");
+            b.Append("                    }\n                });\n");
+            b.Append("            }\n        }\n");
         }
 
         b.Append("    }\n");
@@ -598,119 +784,227 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append('\n').Append(EmitProxy(pair.Value, pair.Key));
         }
 
+        AppendArgsClasses(b, proxies.Values.Select(static c => c.Contract!).Distinct());
         codecs.Write(b);
         b.Append("}\n");
         AppendInterceptsLocation(b);
         return b.ToString();
     }
 
-    private static string EmitProxy(ContractModel contract, string proxy)
+    private static void AppendArgsClasses(StringBuilder b, IEnumerable<ContractModel> contracts)
     {
+        var written = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var contract in contracts)
+        {
+            foreach (var op in contract.Operations.Where(static op => op.HasBody))
+            {
+                var type = ArgsType(contract, op);
+                if (!written.Add(type))
+                {
+                    continue;
+                }
+
+                b.Append("\n    file sealed class ").Append(type.Substring("global::NetWasm.UI.Generated.".Length)).Append("\n    {\n");
+                foreach (var p in op.Params.Where(static p => p.InBody))
+                {
+                    b.Append("        public ").Append(p.Type).Append(' ').Append(p.Identifier).Append(" = default!;\n");
+                }
+
+                b.Append("    }\n");
+            }
+        }
+    }
+
+    private static string ReturnType(OperationModel op) => op.Return switch
+    {
+        ReturnKind.Task => "global::System.Threading.Tasks.Task",
+        ReturnKind.ValueTask => "global::System.Threading.Tasks.ValueTask",
+        ReturnKind.ValueTaskOf => "global::System.Threading.Tasks.ValueTask<" + op.ResultType + ">",
+        _ => "global::System.Threading.Tasks.Task<" + op.ResultType + ">",
+    };
+
+    private static string EmitProxy(Call call, string proxy)
+    {
+        var contract = call.Contract!;
         var b = new StringBuilder();
         b.Append("    file sealed class ").Append(proxy).Append(" : ").Append(contract.Type).Append(", ").Append(Sf).Append("IServerCodecSource\n    {\n");
         b.Append("        private readonly ").Append(Sf).Append("ServerClient __nwuiClient;\n");
+        var parameters = new StringBuilder();
+        var assignments = new StringBuilder();
         for (var o = 0; o < contract.Operations.Count; o++)
         {
-            b.Append("        private readonly ").Append(Sf).Append("ServerCodec<").Append(contract.Operations[o].ResultType).Append("> __nwuiCodec").Append(o).Append(";\n");
+            var op = contract.Operations[o];
+            if (!op.Void)
+            {
+                b.Append("        private readonly ").Append(Sf).Append("ServerCodec<").Append(op.ResultType).Append("> __nwuiCodec").Append(o).Append(";\n");
+                parameters.Append(", ").Append(Sf).Append("ServerCodec<").Append(op.ResultType).Append("> codec").Append(o);
+                assignments.Append("            __nwuiCodec").Append(o).Append(" = codec").Append(o).Append(";\n");
+            }
+
+            if (call.Args[o] is not null)
+            {
+                var args = ArgsType(contract, op);
+                b.Append("        private readonly ").Append(Sf).Append("ServerCodec<").Append(args).Append("> __nwuiArgs").Append(o).Append(";\n");
+                parameters.Append(", ").Append(Sf).Append("ServerCodec<").Append(args).Append("> args").Append(o);
+                assignments.Append("            __nwuiArgs").Append(o).Append(" = args").Append(o).Append(";\n");
+            }
         }
 
-        b.Append("\n        public ").Append(proxy).Append('(').Append(Sf).Append("ServerClient client");
-        for (var o = 0; o < contract.Operations.Count; o++)
-        {
-            b.Append(", ").Append(Sf).Append("ServerCodec<").Append(contract.Operations[o].ResultType).Append("> codec").Append(o);
-        }
-
-        b.Append(")\n        {\n            __nwuiClient = client;\n");
-        for (var o = 0; o < contract.Operations.Count; o++)
-        {
-            b.Append("            __nwuiCodec").Append(o).Append(" = codec").Append(o).Append(";\n");
-        }
-
-        b.Append("        }\n\n");
+        b.Append("\n        public ").Append(proxy).Append('(').Append(Sf).Append("ServerClient client").Append(parameters).Append(")\n        {\n");
+        b.Append("            __nwuiClient = client;\n").Append(assignments).Append("        }\n\n");
         AppendCodecSource(b, contract, o => "__nwuiCodec" + o);
         for (var index = 0; index < contract.Operations.Count; index++)
         {
             var op = contract.Operations[index];
-            var codec = "__nwuiCodec" + index;
             b.Append('\n');
-            b.Append("        public global::System.Threading.Tasks.Task<").Append(op.ResultType).Append("> ").Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n");
+            b.Append("        public ").Append(ReturnType(op)).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n");
             b.Append("        {\n");
-            var operation = contract.OperationsType + "." + op.Method;
-            var segments = op.Route.Substring(1).Split('/');
-            var query = op.Params.Where(static p => !p.InPath).ToList();
-            if (query.Count == 0 && !op.Params.Any(static p => p.InPath))
+            var path = AppendPath(b, op);
+            var args = call.Args[index] is null ? Sf + "ServerVoid" : ArgsType(contract, op);
+            var send = new StringBuilder();
+            send.Append("__nwuiClient.SendAsync<").Append(args).Append(", ").Append(op.ResultType).Append(">(").Append(contract.OperationsType).Append('.').Append(op.Method)
+                .Append(", ").Append(op.Void ? Sf + (call.Format == "MessagePack" && !call.JsonContext ? "MessagePackVoidCodec" : "JsonVoidCodec") + ".Instance" : "__nwuiCodec" + index).Append(", ").Append(path).Append(", ");
+            if (call.Args[index] is null)
             {
-                b.Append("            return __nwuiClient.GetAsync(").Append(operation).Append(", ").Append(codec).Append(", ").Append(Literal(op.Route.Substring(1))).Append(", ").Append(op.Token).Append(");\n");
-                b.Append("        }\n");
-                continue;
+                send.Append("null, default");
+            }
+            else
+            {
+                send.Append("__nwuiArgs").Append(index).Append(", new ").Append(args).Append(" { ")
+                    .Append(string.Join(", ", op.Params.Where(static p => p.InBody).Select(static p => p.Identifier + " = " + p.Identifier))).Append(" }");
             }
 
-            b.Append("            var __nwuiPath = new global::System.Text.StringBuilder();\n");
-            var literal = new StringBuilder();
-            for (var s = 0; s < segments.Length; s++)
+            send.Append(", ").Append(op.Token).Append(')');
+            b.Append("            return ");
+            switch (op.Return)
             {
-                if (s > 0)
-                {
-                    literal.Append('/');
-                }
-
-                var segment = segments[s];
-                if (segment[0] != '{')
-                {
-                    literal.Append(segment);
-                    continue;
-                }
-
-                if (literal.Length > 0)
-                {
-                    b.Append("            __nwuiPath.Append(").Append(Literal(literal.ToString())).Append(");\n");
-                    literal.Clear();
-                }
-
-                var p = op.Params.First(x => x.Name == segment.Substring(1, segment.Length - 2));
-                b.Append("            __nwuiPath.Append(").Append(Format(p, p.Identifier)).Append(");\n");
+                case ReturnKind.ValueTaskOf:
+                    b.Append("new global::System.Threading.Tasks.ValueTask<").Append(op.ResultType).Append(">(").Append(send).Append(')');
+                    break;
+                case ReturnKind.ValueTask:
+                    b.Append("new global::System.Threading.Tasks.ValueTask(").Append(send).Append(')');
+                    break;
+                default:
+                    b.Append(send);
+                    break;
             }
 
-            if (literal.Length > 0)
-            {
-                b.Append("            __nwuiPath.Append(").Append(Literal(literal.ToString())).Append(");\n");
-            }
-
-            if (query.Count > 0)
-            {
-                b.Append("            var __nwuiSeparator = '?';\n");
-                foreach (var p in query)
-                {
-                    var key = Literal(p.Name + "=");
-                    if (p.Kind == ParamKind.String || p.Nullable)
-                    {
-                        var value = p.Kind == ParamKind.String ? p.Identifier : p.Identifier + ".Value";
-                        b.Append("            if (").Append(p.Identifier).Append(" is not null)\n            {\n");
-                        b.Append("                __nwuiPath.Append(__nwuiSeparator).Append(").Append(key).Append(").Append(").Append(Format(p, value)).Append(");\n");
-                        b.Append("                __nwuiSeparator = '&';\n            }\n\n");
-                    }
-                    else
-                    {
-                        b.Append("            __nwuiPath.Append(__nwuiSeparator).Append(").Append(key).Append(").Append(").Append(Format(p, p.Identifier)).Append(");\n");
-                        b.Append("            __nwuiSeparator = '&';\n");
-                    }
-                }
-            }
-
-            b.Append("            return __nwuiClient.GetAsync(").Append(operation).Append(", ").Append(codec).Append(", __nwuiPath.ToString(), ").Append(op.Token).Append(");\n");
-            b.Append("        }\n");
+            b.Append(";\n        }\n");
         }
 
         b.Append("    }\n");
         return b.ToString();
     }
 
-    private static string Format(ParamModel p, string value) => p.Kind switch
+    // Writes the route with its path segments, and the query string of the other arguments that aren't in the body
+    // (flattened objects one value per field); returns the expression of the path.
+    private static string AppendPath(StringBuilder b, OperationModel op)
+    {
+        var query = op.Params.Where(static p => !p.InPath && !p.InBody).ToList();
+        if (query.Count == 0 && !op.Params.Any(static p => p.InPath))
+        {
+            return Literal(op.Route.Substring(1));
+        }
+
+        b.Append("            var __nwuiPath = new global::System.Text.StringBuilder();\n");
+        var literal = new StringBuilder();
+        var segments = op.Route.Substring(1).Split('/');
+        for (var s = 0; s < segments.Length; s++)
+        {
+            if (s > 0)
+            {
+                literal.Append('/');
+            }
+
+            var segment = segments[s];
+            if (segment[0] != '{')
+            {
+                literal.Append(segment);
+                continue;
+            }
+
+            if (literal.Length > 0)
+            {
+                b.Append("            __nwuiPath.Append(").Append(Literal(literal.ToString())).Append(");\n");
+                literal.Clear();
+            }
+
+            var p = op.Params.First(x => x.Name == segment.Substring(1, segment.Length - 2));
+            b.Append("            __nwuiPath.Append(").Append(Format(p.Kind, p.Identifier)).Append(");\n");
+        }
+
+        if (literal.Length > 0)
+        {
+            b.Append("            __nwuiPath.Append(").Append(Literal(literal.ToString())).Append(");\n");
+        }
+
+        if (query.Count > 0)
+        {
+            b.Append("            var __nwuiSeparator = '?';\n");
+            foreach (var p in query)
+            {
+                if (p.Fields is null)
+                {
+                    AppendQueryValue(b, "            ", p.Name, p.Kind, p.Identifier, p.Nullable || p.Kind == ParamKind.String);
+                    continue;
+                }
+
+                var inner = "            ";
+                var target = p.Identifier;
+                if (p.Nullable)
+                {
+                    b.Append("            if (").Append(p.Identifier).Append(" is { } __nwui").Append(p.Name).Append(")\n            {\n");
+                    target = "__nwui" + p.Name;
+                    inner = "                ";
+                }
+
+                foreach (var field in p.Fields)
+                {
+                    AppendQueryValue(b, inner, field.Key, field.Kind, target + "." + field.Member, field.Nullable || field.Kind == ParamKind.String);
+                }
+
+                if (p.Nullable)
+                {
+                    b.Append("            }\n\n");
+                }
+            }
+        }
+
+        return "__nwuiPath.ToString()";
+    }
+
+    private static void AppendQueryValue(StringBuilder b, string indent, string key, ParamKind kind, string value, bool nullable)
+    {
+        var name = Literal(key + "=");
+        if (!nullable)
+        {
+            b.Append(indent).Append("__nwuiPath.Append(__nwuiSeparator).Append(").Append(name).Append(").Append(").Append(Format(kind, value)).Append(");\n");
+            b.Append(indent).Append("__nwuiSeparator = '&';\n");
+            return;
+        }
+
+        // A null value is left out; the server reads it as null.
+        b.Append(indent).Append("if (").Append(value).Append(" is { } __nwuiValue_").Append(Sanitize(key)).Append(")\n").Append(indent).Append("{\n");
+        b.Append(indent).Append("    __nwuiPath.Append(__nwuiSeparator).Append(").Append(name).Append(").Append(")
+            .Append(Format(kind, "__nwuiValue_" + Sanitize(key))).Append(");\n");
+        b.Append(indent).Append("    __nwuiSeparator = '&';\n").Append(indent).Append("}\n\n");
+    }
+
+    // Query-string and path values, in the formats ServerRequest reads; ASCII and culture-invariant.
+    private static string Format(ParamKind kind, string value) => kind switch
     {
         ParamKind.Boolean => "(" + value + " ? \"true\" : \"false\")",
-        ParamKind.String => "global::NetWasm.UI.Routing.Url.Encode(" + value + ")",
-        _ => value + ".ToString(global::System.Globalization.CultureInfo.InvariantCulture)",
+        ParamKind.String => Url + "(" + value + ")",
+        ParamKind.Guid => value + ".ToString(\"D\")",
+        ParamKind.Enum => "((long)" + value + ").ToString(" + Invariant + ")",
+        ParamKind.DateTime or ParamKind.TimeOnly => Url + "(" + value + ".ToString(\"O\", " + Invariant + "))",
+        ParamKind.DateOnly => value + ".ToString(\"O\", " + Invariant + ")",
+        ParamKind.TimeSpan => Url + "(" + value + ".ToString(\"c\", " + Invariant + "))",
+        _ => value + ".ToString(" + Invariant + ")",
     };
+
+    private const string Url = "global::NetWasm.UI.Routing.Url.Encode";
+    private const string Invariant = "global::System.Globalization.CultureInfo.InvariantCulture";
 
     private static void AppendCodecSource(StringBuilder b, ContractModel contract, System.Func<int, string> codec)
     {
@@ -718,6 +1012,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             .Append(Sf).Append("ServerOperation<TResult> operation)\n        {\n");
         for (var o = 0; o < contract.Operations.Count; o++)
         {
+            if (contract.Operations[o].Void)
+            {
+                continue;
+            }
+
             b.Append("            if ((object)operation == ").Append(contract.OperationsType).Append('.').Append(contract.Operations[o].Method).Append(")\n");
             b.Append("            {\n                return (").Append(Sf).Append("ServerCodec<TResult>)(object)").Append(codec(o)).Append(";\n            }\n\n");
         }
@@ -789,18 +1088,20 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                         .Append(codecs.Codec(op.ResultType, result, messagePack: true)).Append(", ");
                 }
 
-                var parsed = new StringBuilder();
-                for (var p = 0; p < op.Params.Count; p++)
+                b.Append("static (guard, request) =>\n            {\n");
+                if (call.Args[o] is { } args)
                 {
-                    var param = op.Params[p];
-                    parsed.Append("request.").Append(param.Nullable && param.Kind != ParamKind.String ? "Nullable" : "").Append(param.Kind).Append('(').Append(p).Append(')');
-
-                    // Run_ validates a non-nullable string, so a missing one is still a 400, not a null in the implementation.
-                    parsed.Append(param.Kind == ParamKind.String && !param.Nullable ? "!, " : ", ");
+                    b.Append("                var __nwuiArgs = request.Body(").Append(codecs.Codec(args.Type, args, messagePack: false)).Append(", ")
+                        .Append(codecs.Codec(args.Type, args, messagePack: true)).Append(");\n");
                 }
 
-                b.Append("static (guard, request) =>\n                ((").Append(guard).Append(")guard).Run_").Append(op.Method).Append("(request.Call, ")
-                    .Append(parsed).Append("request.Call.CancellationToken));\n");
+                b.Append("                return ((").Append(guard).Append(")guard).Run_").Append(op.Method).Append("(request.Call, ");
+                for (var p = 0; p < op.Params.Count; p++)
+                {
+                    b.Append(Argument(guard, op, p)).Append(", ");
+                }
+
+                b.Append("request.Call.CancellationToken).AsTask();\n            });\n");
             }
 
             if (call.Host)
@@ -825,10 +1126,108 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append('\n').Append(EmitGuard(pair.Value, pair.Key));
         }
 
+        AppendArgsClasses(b, guards.Values.Select(static c => c.Contract!).Distinct());
         codecs.Write(b);
         b.Append("}\n");
         AppendInterceptsLocation(b);
         return b.ToString();
+    }
+
+    // How the HTTP endpoint reads argument p: from the body, the path or the query string. Run_ validates it after.
+    private static string Argument(string guard, OperationModel op, int index)
+    {
+        var p = op.Params[index];
+        if (p.InBody)
+        {
+            return "__nwuiArgs." + p.Identifier;
+        }
+
+        if (p.Fields is not null)
+        {
+            return guard + ".Read_" + op.Method + "_" + index + "(request)";
+        }
+
+        var raw = "request.Raw(" + index + ")";
+        if (p.Kind == ParamKind.String)
+        {
+            // Run_ validates a non-nullable string, so a missing one is still a 400, not a null in the implementation.
+            return p.Nullable ? raw : raw + "!";
+        }
+
+        var read = "request." + p.Kind + "(" + raw + ", " + Literal(p.Name) + ")";
+        if (!p.Nullable)
+        {
+            read = "(" + read + " ?? throw request.Required(" + Literal(p.Name) + "))";
+        }
+
+        return p.Kind == ParamKind.Enum ? "(" + p.ScalarType + (p.Nullable ? "?" : "") + ")" + read : read;
+    }
+
+    // Builds a flattened argument from its query-string values the way the codecs build an object: constructor
+    // parameters, then init and settable properties. A nullable argument with none of its values is null.
+    private static void AppendFlatReader(StringBuilder b, OperationModel op, int index, DtoType flat)
+    {
+        var p = op.Params[index];
+        b.Append("\n        public static ").Append(flat.Type).Append(p.Nullable ? "?" : "").Append(" Read_").Append(op.Method).Append('_').Append(index)
+            .Append('(').Append(Sf).Append("ServerRequest request)\n        {\n");
+        CodecWriter.AppendLocals(b, flat);
+        if (p.Nullable)
+        {
+            b.Append("            var any = false;\n");
+        }
+
+        for (var m = 0; m < flat.Members.Count; m++)
+        {
+            var member = flat.Members[m];
+            var field = p.Fields!.FirstOrDefault(f => f.Member.TrimStart('@') == member.Name.TrimStart('@'));
+            if (field is null || member.Read == MemberRead.Ignore)
+            {
+                continue;
+            }
+
+            string read;
+            var key = Literal(field.Key);
+            if (field.Kind == ParamKind.String)
+            {
+                read = "r" + m;
+            }
+            else
+            {
+                read = "request." + field.Kind + "(r" + m + ", " + key + ")";
+                if (field.Kind == ParamKind.Enum)
+                {
+                    read = "(" + field.ScalarType + "?)" + read;
+                }
+
+                if (!field.Nullable)
+                {
+                    read += ".GetValueOrDefault()";
+                }
+            }
+
+            b.Append("            var r").Append(m).Append(" = request.Raw(").Append(key).Append(");\n");
+            b.Append("            if (r").Append(m).Append(" is not null)\n            {\n");
+            b.Append("                p").Append(m).Append(" = ").Append(read).Append(";\n");
+            if (CodecWriter.Tracked(member))
+            {
+                b.Append("                h").Append(m).Append(" = true;\n");
+            }
+
+            if (p.Nullable)
+            {
+                b.Append("                any = true;\n");
+            }
+
+            b.Append("            }\n\n");
+        }
+
+        if (p.Nullable)
+        {
+            b.Append("            if (!any)\n            {\n                return null;\n            }\n\n");
+        }
+
+        CodecWriter.AppendConstruct(b, flat);
+        b.Append("        }\n");
     }
 
     private static string EmitGuard(Call call, string guard)
@@ -851,33 +1250,44 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             .Append(Sf).Append("ServerOperation<TResult> operation) =>\n");
         b.Append("            __nwuiRegistration.TransferCodec(operation);\n");
 
-        foreach (var op in contract.Operations)
+        for (var o = 0; o < contract.Operations.Count; o++)
         {
+            var op = contract.Operations[o];
             var operation = contract.OperationsType + "." + op.Method;
             var task = "global::System.Threading.Tasks.Task<" + op.ResultType + ">";
+            var valueTask = "global::System.Threading.Tasks.ValueTask<" + op.ResultType + ">";
             var args = string.Join("", op.Params.Select(static p => p.Identifier + ", ")) + op.Token;
             var callParameter = Sf + "ServerCallContext __nwuiCall, ";
+
+            // The contract method, for components on the server: authorizes, then runs.
             b.Append('\n');
-            b.Append("        public async ").Append(task).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n        {\n");
+            b.Append("        public async ").Append(ReturnType(op)).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n        {\n");
             b.Append("            var __nwuiCall = __nwuiRegistration.Begin(__nwuiOrigin, ").Append(operation).Append(", ").Append(op.Token).Append(");\n");
             b.Append("            await __nwuiRegistration.AuthorizeAsync(__nwuiCall).ConfigureAwait(false);\n");
-            b.Append("            return await Run_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n        }\n\n");
+            b.Append("            ").Append(op.Void ? "" : "return ").Append("await Run_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n        }\n\n");
 
-            b.Append("        public async ").Append(task).Append(" Run_").Append(op.Method).Append('(').Append(callParameter).Append(Parameters(op)).Append(")\n        {\n");
+            // Run_: validates the arguments and calls the implementation through the filters; the endpoint has authorized.
+            b.Append("        public async ").Append(valueTask).Append(" Run_").Append(op.Method).Append('(').Append(callParameter).Append(Parameters(op)).Append(")\n        {\n");
             for (var i = 0; i < op.Params.Count; i++)
             {
-                var p = op.Params[i];
-                var validate = p.Kind == ParamKind.String ? !p.Nullable || p.Required || p.MinLength > 0 || p.MaxLength >= 0 : p.HasRange;
-                if (validate)
-                {
-                    b.Append("            ").Append(operation).Append(".Parameters[").Append(i).Append("].Validate(").Append(p.Identifier).Append(");\n");
-                }
+                AppendValidation(b, "            ", operation + ".Parameters[" + i + "]", op.Params[i], op.Params[i].Identifier, "__nwuiArg" + i);
             }
 
+            var direct = "__nwuiImpl." + op.Method + "(" + args + ")";
             b.Append("            try\n            {\n");
-            b.Append("                return __nwuiRegistration.HasFilters\n");
-            b.Append("                    ? await Filter_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false)\n");
-            b.Append("                    : await __nwuiImpl.").Append(op.Method).Append('(').Append(args).Append(").ConfigureAwait(false);\n");
+            b.Append("                if (__nwuiRegistration.HasFilters)\n                {\n");
+            b.Append("                    return await Filter_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n");
+            b.Append("                }\n\n");
+            if (op.Void)
+            {
+                b.Append("                await ").Append(direct).Append(".ConfigureAwait(false);\n");
+                b.Append("                return default;\n");
+            }
+            else
+            {
+                b.Append("                return await ").Append(direct).Append(".ConfigureAwait(false);\n");
+            }
+
             b.Append("            }\n");
             b.Append("            catch (global::System.Exception __nwuiException) when (__nwuiRegistration.Hides(__nwuiException, ").Append(op.Token).Append("))\n");
             b.Append("            {\n");
@@ -886,12 +1296,112 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
             // A separate method, so the closure is allocated only when there are filters.
             b.Append("        private ").Append(task).Append(" Filter_").Append(op.Method).Append('(').Append(callParameter).Append(Parameters(op)).Append(") =>\n");
-            b.Append("            __nwuiRegistration.FilterAsync(__nwuiCall, () => __nwuiImpl.").Append(op.Method).Append('(').Append(args).Append("));\n");
+            b.Append("            __nwuiRegistration.FilterAsync(__nwuiCall, ");
+            switch (op.Return)
+            {
+                case ReturnKind.TaskOf:
+                    b.Append("() => ").Append(direct);
+                    break;
+                case ReturnKind.ValueTaskOf:
+                    b.Append("() => ").Append(direct).Append(".AsTask()");
+                    break;
+                default:
+                    b.Append("async ").Append(task).Append(" () =>\n            {\n");
+                    b.Append("                await ").Append(direct).Append(".ConfigureAwait(false);\n");
+                    b.Append("                return default;\n            }");
+                    break;
+            }
+
+            b.Append(");\n");
+
+            for (var i = 0; i < op.Params.Count; i++)
+            {
+                if (call.Flat.TryGetValue(o + "|" + i, out var flat))
+                {
+                    AppendFlatReader(b, op, i, flat);
+                }
+            }
+        }
+
+        foreach (var validator in contract.Validators)
+        {
+            b.Append('\n');
+            for (var r = 0; r < validator.Rules.Count; r++)
+            {
+                b.Append("        private static readonly ").Append(Sf).Append("ServerParameter ").Append(validator.Name).Append("_").Append(r).Append(" = ")
+                    .Append(NewParameter(validator.Rules[r])).Append(";\n");
+            }
+
+            b.Append("\n        private static void ").Append(validator.Name).Append('(').Append(validator.Type).Append(" value)\n        {\n");
+            for (var r = 0; r < validator.Rules.Count; r++)
+            {
+                var rule = validator.Rules[r];
+                AppendValidation(b, "            ", validator.Name + "_" + r, rule, "value." + rule.Identifier, "__nwuiRule" + r);
+            }
+
+            for (var n = 0; n < validator.Nested.Count; n++)
+            {
+                var (member, nest) = validator.Nested[n];
+                AppendNested(b, "            ", nest, "value." + member, "__nwuiNested" + n);
+            }
+
+            b.Append("        }\n");
         }
 
         b.Append("    }\n");
         return b.ToString();
     }
+
+    // Checks one argument or property against its rules ([Range], [Required], lengths), then the objects it holds.
+    private static void AppendValidation(StringBuilder b, string indent, string parameter, ParamModel p, string value, string local)
+    {
+        switch (p.Kind)
+        {
+            case ParamKind.String when !p.Nullable || p.Required || p.MinLength > 0 || p.MaxLength >= 0:
+                b.Append(indent).Append(parameter).Append(".Validate(").Append(value).Append(");\n");
+                break;
+            case ParamKind.Int32 or ParamKind.Int64 when p.HasRange:
+                b.Append(indent).Append(parameter).Append(".Validate((long?)").Append(value).Append(");\n");
+                break;
+            case ParamKind.Object when !p.ValueType && (!p.Nullable || p.HasRules):
+                b.Append(indent).Append(parameter).Append(".Validate((object?)").Append(value).Append(");\n");
+                break;
+        }
+
+        if (p.Nested is { } nest)
+        {
+            AppendNested(b, indent, nest, value, local);
+        }
+    }
+
+    private static void AppendNested(StringBuilder b, string indent, NestModel nest, string value, string local)
+    {
+        switch (nest.Shape)
+        {
+            case NestShape.Direct:
+                b.Append(indent).Append("if (").Append(value).Append(" is { } ").Append(local).Append(")\n").Append(indent).Append("{\n");
+                b.Append(indent).Append("    ").Append(nest.Validator).Append('(').Append(local).Append(");\n");
+                b.Append(indent).Append("}\n\n");
+                break;
+            default:
+                b.Append(indent).Append("if (").Append(value).Append(" is { } ").Append(local).Append(")\n").Append(indent).Append("{\n");
+                b.Append(indent).Append("    foreach (var ").Append(local).Append("Item in ").Append(local).Append(nest.Shape == NestShape.Dictionary ? ".Values" : "").Append(")\n");
+                b.Append(indent).Append("    {\n");
+                b.Append(indent).Append("        if (").Append(local).Append("Item is { } ").Append(local).Append("Value)\n");
+                b.Append(indent).Append("        {\n");
+                b.Append(indent).Append("            ").Append(nest.Validator).Append('(').Append(local).Append("Value);\n");
+                b.Append(indent).Append("        }\n");
+                b.Append(indent).Append("    }\n");
+                b.Append(indent).Append("}\n\n");
+                break;
+        }
+    }
+
+    private static string NewParameter(ParamModel p) =>
+        "new " + Sf + "ServerParameter(" + Literal(p.Name) + ", " + Sf + "ServerParameterType." + p.Kind + ", " + Bool(p.Nullable) + ", " + Bool(p.InPath) + ", "
+        + (p.Minimum is null ? "null" : p.Minimum + "L") + ", " + (p.Maximum is null ? "null" : p.Maximum + "L") + ", "
+        + p.MinLength + ", " + p.MaxLength + ", " + Bool(p.Required) + ", " + Bool(p.InBody) + ")";
+
     // Shared -----------------------------------------------------------------------------------------------------
 
     private static string Parameters(OperationModel op) =>
@@ -904,6 +1414,10 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         b.Append("    file sealed class InterceptsLocationAttribute : global::System.Attribute\n    {\n");
         b.Append("        public InterceptsLocationAttribute(int version, string data)\n        {\n        }\n    }\n}\n");
     }
+
+    // The class of a command's body: a file-local type, written into the clients and servers files that use it.
+    private static string ArgsType(ContractModel contract, OperationModel op) =>
+        "global::NetWasm.UI.Generated.__NwuiArgs_" + Sanitize(contract.Type) + "_" + op.Method;
 
     private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
@@ -949,5 +1463,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
         /// <summary>The result of each operation, or <c>null</c> where a JSON context replaces the codecs.</summary>
         public List<DtoType?> Results = new();
+
+        /// <summary>The body of each operation (its generated arguments class), or <c>null</c> where it has none.</summary>
+        public List<DtoType?> Args = new();
+
+        /// <summary>The server's flattened object arguments, keyed by "operation|parameter" index.</summary>
+        public Dictionary<string, DtoType> Flat = new(System.StringComparer.Ordinal);
+
+        /// <summary>Whether the app uses NwUi.Data: the client refetches the queries its commands invalidate.</summary>
+        public bool WithData;
     }
 }

@@ -9,22 +9,18 @@ namespace NetWasm.UI.Data;
 /// server render transfers the result to the browser. Generated Server Functions helpers create these; by hand:
 /// <code>
 /// var items = Query.Create(() => new QueryRequest&lt;Item[]&gt;(
-///     QueryKey.Create("catalog.items.v1").With(category.Value), ct => api.GetItemsAsync(category.Value, ct), source: api));
+///     QueryKey.Create("catalog.items").With(category.Value), ct => api.GetItemsAsync(category.Value, ct)) { Source = api });
 /// </code>
+/// Change one setting of a generated request with <c>with</c>: <c>api.ListRequest(filter) with { Transfer = null }</c>.
 /// </summary>
 /// <typeparam name="T">The value type.</typeparam>
 public readonly struct QueryRequest<T>
 {
     /// <summary>Creates a request.</summary>
-    /// <param name="key">What is read; readers with equal keys and the same <paramref name="source"/> share one load.</param>
+    /// <param name="key">What is read; readers with equal keys and the same <see cref="Source"/> share one load.</param>
     /// <param name="fetch">Loads the value. Only the first reader's fetch runs; it must not read signals (it runs untracked).</param>
-    /// <param name="source">
-    /// The service instance the value comes from (compared by reference): the same key from two different services, such
-    /// as two tenants' clients, gives two entries. <c>null</c> for data that does not depend on one.
-    /// </param>
-    /// <param name="transfer">How a server render hands the result to the hydrating browser; <c>null</c> to load it again there.</param>
     /// <exception cref="ArgumentException"><paramref name="key"/> is <c>default</c>.</exception>
-    public QueryRequest(QueryKey key, Func<CancellationToken, Task<T>> fetch, object? source = null, QueryTransfer<T>? transfer = null)
+    public QueryRequest(QueryKey key, Func<CancellationToken, Task<T>> fetch)
     {
         if (!key.IsValid)
         {
@@ -33,8 +29,8 @@ public readonly struct QueryRequest<T>
 
         Key = key;
         Fetch = fetch ?? throw new ArgumentNullException(nameof(fetch));
-        Source = source;
-        Transfer = transfer;
+        Source = null;
+        Transfer = null;
     }
 
     /// <summary>What is read.</summary>
@@ -43,11 +39,14 @@ public readonly struct QueryRequest<T>
     /// <summary>Loads the value.</summary>
     public Func<CancellationToken, Task<T>> Fetch { get; }
 
-    /// <summary>The service instance the value comes from, or <c>null</c>.</summary>
-    public object? Source { get; }
+    /// <summary>
+    /// The service instance the value comes from (compared by reference): the same key from two different services, such
+    /// as two tenants' clients, gives two entries. <c>null</c> (the default) for data that does not depend on one.
+    /// </summary>
+    public object? Source { get; init; }
 
-    /// <summary>How a server render transfers the result, or <c>null</c>.</summary>
-    public QueryTransfer<T>? Transfer { get; }
+    /// <summary>How a server render hands the result to the hydrating browser; <c>null</c> (the default) to load it again there.</summary>
+    public QueryTransfer<T>? Transfer { get; init; }
 }
 
 /// <summary>

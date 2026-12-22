@@ -673,6 +673,12 @@ Measured at the same revision from the same feed, 5 loads each (`--variant manua
 The difference is the shared transport (status and error mapping, the contract check, the JSON
 error reader); each further operation adds only its generated proxy method.
 
+The sizes after commands, object arguments and invalidation were added (`--publish-only 1`, same
+feed for all three): hand-written 1,904,042 / 437,360, Server Functions 1,939,753 / 446,296
+(+35,711 / +8,936) and with `UseMessagePack()` 1,934,364 / 444,246 (+30,322 / +6,886). The Weather
+app uses none of the new features; they cost it about 3,000 bytes raw. See
+[Cost](server-functions.md#cost).
+
 #### Shared queries variant
 
 `SsrBench weather --variant queries` applies the Server Functions migration, then reads the
@@ -701,6 +707,11 @@ so a client built from other code loads again instead of misreading it. The hand
 (`--variant manual`) client at this revision is 1,856,524 / 434,928, unchanged from the table
 above, and the `Oz` Counter grows by 10 bytes raw / 29 Brotli (the core hooks
 for data libraries).
+
+At the revision that added commands, the query variant publishes 1,601,157 / 376,367, against
+1,939,753 / 446,296 for the keyed resource. Since the generated codecs replaced the JSON context,
+the page's `ApiJson` calls were the last use of System.Text.Json's serializer in the client, so the
+query variant drops it.
 
 Allocations on the query hot paths, in Wasm (`WasmBench queries`; each line is a case, bytes
 allocated per operation and nanoseconds per operation):

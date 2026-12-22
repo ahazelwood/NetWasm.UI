@@ -9,6 +9,11 @@ internal abstract class QueryEntryBase
 {
     // Releases the entry (cancelling its load) and detaches its readers; with rejoin, they join the client again.
     internal abstract void Reset(bool rejoin);
+
+    // Loads again for the active readers, cancelling a load that may have started before the data changed.
+    internal abstract void Invalidate();
+
+    internal abstract QueryKey Key { get; }
 }
 
 // One shared query: its load, its result and the readers that read it.
@@ -57,6 +62,8 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
     internal ResourceState State { get; private set; }
 
+    internal override QueryKey Key => queryKey;
+
     internal bool Matches(QueryKey other, object? source) => ReferenceEquals(partition.Source, source) && other.ToString() == key;
 
     internal void Attach(Query<T> reader)
@@ -99,6 +106,14 @@ internal sealed class QueryEntry<T> : QueryEntryBase
     internal void Refetch()
     {
         if (!released && !loading)
+        {
+            Start();
+        }
+    }
+
+    internal override void Invalidate()
+    {
+        if (!released)
         {
             Start();
         }
@@ -153,6 +168,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
     private void Start()
     {
         var id = ++generation;
+        var wasLoading = loading;
         cts?.Cancel();
         cts = new CancellationTokenSource();
         Scheduler.Untracked(run);
@@ -166,7 +182,11 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
         loading = true;
         State = State == ResourceState.Ready || State == ResourceState.Refreshing ? ResourceState.Refreshing : ResourceState.Pending;
-        Scheduler.Batch(begin);
+        if (!wasLoading)
+        {
+            // A restarted load keeps the readers' pending count from the load it replaces.
+            Scheduler.Batch(begin);
+        }
 
         // Keeps a server render (and its request) waiting until the task has ended, even when the readers are gone.
         LoadTracker? load = null;

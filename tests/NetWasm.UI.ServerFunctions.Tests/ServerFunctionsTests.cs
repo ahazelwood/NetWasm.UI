@@ -317,10 +317,16 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
         var routes = server.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(static e => e.DisplayName?.StartsWith("Server function ", StringComparison.Ordinal) == true)
-            .Select(static e => e.RoutePattern.RawText)
+            .Select(static e => e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single() + " " + e.RoutePattern.RawText)
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(["/api/fn/orders.fail.v1", "/api/fn/orders.search.v1", "/api/fn/profile.name.v1", "/api/orders/{id}", "/api/weatherforecast"], routes);
+        Assert.Equal(
+            [
+                "DELETE /api/notes/{id}", "GET /api/fn/notes-api.list", "GET /api/fn/orders.fail.v1", "GET /api/fn/orders.search.v1",
+                "GET /api/fn/profile.name.v1", "GET /api/notes/{id}", "GET /api/orders/{id}", "GET /api/weatherforecast",
+                "PATCH /api/fn/notes-api.rename", "POST /api/fn/notes-api.clear", "POST /api/fn/notes-api.create", "PUT /api/notes/{id}",
+            ],
+            routes);
         Assert.Throws<InvalidOperationException>(() => server.App.MapServerFunctions());
     }
 }
