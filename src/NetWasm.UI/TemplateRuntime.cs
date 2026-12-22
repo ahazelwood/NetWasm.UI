@@ -218,7 +218,7 @@ public static class TemplateRuntime
     /// </summary>
     /// <remarks>
     /// A row shows the item its key has in the current list. When a new list has a different item for a key that
-    /// stays (another object, or for a value type a value that is not equal), a row without
+    /// stays (another object, or for a value type or a string a value that is not equal), a row without
     /// <paramref name="setup"/> takes it in place, and a row with <paramref name="setup"/> is disposed and built
     /// again for the new item.
     /// </remarks>
