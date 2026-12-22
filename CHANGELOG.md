@@ -155,7 +155,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   handlers is observed once. The rect is read by `resize.mjs`, a browser module bundled only into
   apps that observe sizes, and travels in the event record every event has, so dispatching events is
   unchanged. Hydration moves an element's observations to the server's or the prerendered node.
-  Counter (Oz, Brotli): `Counter.wasm` +91 B (same size raw), `netwasm.page.mjs` +39 B (+200 B raw).
+  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +46 B (+188 B raw).
 
 ### Fixed
 
