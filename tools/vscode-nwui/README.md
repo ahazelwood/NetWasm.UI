@@ -18,6 +18,11 @@ The extension only colours the file. The C# inside is compiled, and its errors r
 NetWasm.UI source generator when you build. See the
 [template guide](https://github.com/matengo/NetWasm.UI/blob/main/docs/templates.md).
 
+For C# IntelliSense in the same files (hover, completion, go to definition, rename, errors while
+you type), also install [SharpLsp](https://marketplace.visualstudio.com/items?itemName=nimblesite.sharplsp)
+and set `"sharplsp.templates.extensions": [".nwui"]`. See
+[IntelliSense with SharpLsp](https://github.com/matengo/NetWasm.UI/blob/main/docs/templates.md#intellisense-with-sharplsp).
+
 ## Install
 
 Each [GitHub release](https://github.com/matengo/NetWasm.UI/releases/latest) has an `nwui.vsix`.

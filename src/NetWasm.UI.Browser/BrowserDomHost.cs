@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IScrollHost, IResizeHost
 {
     private const string Module = "nwui.dom";
 
@@ -37,6 +37,13 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     [JSImport("announcePage", AnnounceModule)]
     private static extern void AnnouncePageJs(bool focus, string focusTarget, bool announce);
+
+    // The scroll position with events (scroll.mjs). Only DomEvent.Scroll reaches this call, so the build bundles the
+    // module into apps that read the scroll position only (see IScrollHost).
+    private const string ScrollModule = "nwui.scroll";
+
+    [JSImport("useScrollPosition", ScrollModule)]
+    private static extern void UseScrollPositionJs();
 
     // The rect with resize observations (resize.mjs). Only Html.OnResize reaches this call, so the build bundles the
     // module into apps that observe sizes only (see IResizeHost).
@@ -116,6 +123,8 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     void IFileHost.ReleaseFile(int fileId) => ReleaseFileJs(fileId);
 
     void IAnnouncerHost.AnnouncePage(bool focus, string focusTarget, bool announce) => AnnouncePageJs(focus, focusTarget, announce);
+
+    void IScrollHost.UseScrollPosition() => UseScrollPositionJs();
 
     void IResizeHost.UseResizeRects() => UseResizeRectsJs();
 
