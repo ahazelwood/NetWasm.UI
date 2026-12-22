@@ -173,13 +173,50 @@ public sealed class Scope : IDisposable
             }
             else if (ownedCount - 1 == owned.Length)
             {
-                Array.Resize(ref owned, owned.Length * 2);
+                MakeRoom(owned);
             }
 
             owned[ownedCount - 1] = disposable;
         }
 
         ownedCount++;
+    }
+
+    /// <summary>
+    /// Called when the array is full: drops the scopes in it that are gone, and doubles it if it is still more than
+    /// half full. Content that is replaced (a <c>When</c> that toggles, a route that changes) gets a new scope each
+    /// time, and the old ones would otherwise stay here until this scope goes, which can be when the app does.
+    /// </summary>
+    /// <remarks>
+    /// Done here rather than when a scope is disposed, which would search the array for it every time. At least half
+    /// the array is free afterwards, so the walk costs each registration a constant share.
+    /// </remarks>
+    private void MakeRoom(IDisposable[] list)
+    {
+        var kept = list.Length;
+
+        // Not while this scope is being disposed (a cleanup can still add to it): Dispose is walking the array.
+        if (!disposed)
+        {
+            kept = 0;
+            for (var i = 0; i < list.Length; i++)
+            {
+                // Cleared first, so the array holds nothing past the kept ones.
+                var item = list[i];
+                list[i] = null!;
+                if (item is not Scope { disposed: true })
+                {
+                    list[kept++] = item;
+                }
+            }
+
+            ownedCount = kept + 1;
+        }
+
+        if (kept > list.Length / 2)
+        {
+            Array.Resize(ref owned, list.Length * 2);
+        }
     }
 
     /// <summary>
