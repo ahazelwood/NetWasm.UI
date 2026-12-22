@@ -71,6 +71,32 @@ its dependencies actually changed. So in a diamond (`a → b, c → d`) `d` reco
 `Computed` nobody reads is not recomputed, and one whose value didn't change stops propagation.
 An effect behind such a `Computed` is queued and then skipped without running.
 
+### [Computed] properties
+
+`[Computed]` gives a property the same cache. Declare it `partial` with no body, and put the
+formula in a method named `Compute` plus the property's name; a generator writes the property:
+
+```csharp
+public sealed partial class Board : Component
+{
+    [Computed] public partial int DoneCount { get; }
+
+    private int ComputeDoneCount() => Cards.Count(c => c.Done);
+}
+```
+
+Every binding that reads `DoneCount` shares one computation per change. The type must be a
+`partial` class: in a struct or a record, a copy would share the original's cache (build error
+`NWUI024`, which also covers a property with a body or a setter, a static one and a missing
+`Compute` method).
+
+In a component the cache belongs to the component and is disposed with it, so a `[Computed]` that
+reads an app store or a context value doesn't keep the component alive after it is removed. Read
+before the component is built or after it is removed, the formula is worked out on each read. In
+another class the cache lives as long as the object. A plain expression property
+(`public int DoneCount => …`) is already reactive, recomputed on each read; `[Computed]` is for a
+value that is costly or read in many places.
+
 ## Effect
 
 ```csharp

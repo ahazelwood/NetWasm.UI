@@ -1,0 +1,53 @@
+using System;
+using System.ComponentModel;
+
+namespace NetWasm.UI.Reactive;
+
+/// <summary>The cache behind a <see cref="ComputedAttribute"/> property. Called by generated code.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class ComputedProperty
+{
+    /// <summary>
+    /// The value of the <see cref="Computed{T}"/> in <paramref name="cache"/>, created from <paramref name="compute"/>
+    /// on the first read. <paramref name="holder"/> is the object the property is on: a component owns the cache.
+    /// </summary>
+    public static T Get<T>(object holder, ref Computed<T>? cache, Func<T> compute)
+    {
+        var computed = cache;
+        if (computed is { IsDisposed: false })
+        {
+            return computed.Value;
+        }
+
+        Scope? owner = null;
+        if (holder is Component component)
+        {
+            // The component's own scope, so the cache is disposed with it: a Computed subscribes to what it reads, and a
+            // longer-lived signal (a store, a context value) would otherwise hold the cache, and through its closure the
+            // component, after the component is gone. Not built yet, or already removed: there is nothing to own the
+            // cache, and a cache created now could never be disposed, so work the formula out without one. It is read
+            // in the reader's own tracking, as a plain expression property would be.
+            owner = component.ComputedOwner;
+            if (owner is null || owner.IsDisposed)
+            {
+                return compute();
+            }
+        }
+
+        // Created outside whatever is reading it (often a binding's effect, which would dispose it when it re-runs and
+        // leave the property with a dead cache): owned by the component, or in another class by nothing, so it lives as
+        // long as the object holding the field.
+        var previous = Tracker.CurrentOwner;
+        Tracker.CurrentOwner = owner;
+        try
+        {
+            computed = cache = new Computed<T>(compute);
+        }
+        finally
+        {
+            Tracker.CurrentOwner = previous;
+        }
+
+        return computed.Value;
+    }
+}
