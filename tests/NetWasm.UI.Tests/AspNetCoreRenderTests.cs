@@ -450,13 +450,16 @@ public class AspNetCoreRenderTests
 
         public ConcurrentQueue<string> Messages { get; } = new();
 
-        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors, Messages) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        // The structured {Path} value, which log stores keep apart from the message: a query string must not reach it either.
+        public ConcurrentQueue<object?> Paths { get; } = new();
+
+        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors, Messages, Paths) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         public void Dispose()
         {
         }
 
-        private sealed class Logger(ConcurrentQueue<Exception?> errors, ConcurrentQueue<string> messages) : ILogger
+        private sealed class Logger(ConcurrentQueue<Exception?> errors, ConcurrentQueue<string> messages, ConcurrentQueue<object?> paths) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state)
                 where TState : notnull => null;
@@ -469,6 +472,11 @@ public class AspNetCoreRenderTests
                 {
                     // The message first: a test waiting on Errors then reads both.
                     messages.Enqueue(formatter(state, exception));
+                    if (state is IEnumerable<KeyValuePair<string, object?>> values)
+                    {
+                        paths.Enqueue(values.FirstOrDefault(v => v.Key == "Path").Value);
+                    }
+
                     errors.Enqueue(exception);
                 }
             }
@@ -645,6 +653,37 @@ public class AspNetCoreRenderTests
         Assert.Equal(
             ["nwui.ssr.cleanup.errors:", "nwui.ssr.cleanup.errors:", "nwui.ssr.renders:full", "nwui.ssr.renders:full"],
             counts.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_cleanup_error_is_logged_with_the_requested_path_without_its_query_string()
+    {
+        var log = new ErrorLog("NetWasm.UI.ServerRendering");
+        var builder = Builder();
+        builder.Logging.AddProvider(log);
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(
+            () => new Lambda(() =>
+            {
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                return P("page");
+            }),
+            ClientFolder.Value,
+            (_, options) => options.Path = "/rewritten?token=y");
+        await app.StartAsync();
+        var client = app.GetTestClient();
+
+        Assert.Contains("<p>page</p>", await client.GetStringAsync("/asked?token=x").WaitAsync(Guard));
+        await Eventually(() => !log.Errors.IsEmpty);
+
+        // As for an error that reached no handler: the path the browser asked for, not the one configure set, and no
+        // query string, which can carry tokens, in the message or in its {Path} value.
+        var message = Assert.Single(log.Messages);
+        Assert.Contains("/asked", message);
+        Assert.DoesNotContain("token", message);
+        Assert.DoesNotContain("/rewritten", message);
+        Assert.Equal("/asked", Assert.Single(log.Paths));
     }
 
     // TestServer surfaces an exception the app does not handle to the client, or answers 500.
