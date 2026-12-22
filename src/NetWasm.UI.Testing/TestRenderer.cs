@@ -28,6 +28,9 @@ public sealed class TestRenderer : IDisposable
     private readonly FakeClock clock = new();
     private bool disposed;
 
+    /// <summary>The fake DOM, for tests of this repository that count its reads.</summary>
+    internal FakeDomHost Dom => dom;
+
     private TestRenderer()
     {
     }

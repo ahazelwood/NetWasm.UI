@@ -1,0 +1,13 @@
+@* A keyed @foreach row whose first listener prevents keys and is followed by more listeners than the template's first listener block holds. *@
+<ul>
+    @foreach (string item in Items) {
+        <li @key="item" tabindex="-1" @onkeydown='(DomEvent e) => Log.Add(item + " keydown " + e.Key)' @onkeydown:preventKeys="Home End" @onclick='() => Log.Add(item + " click")' @ondblclick='() => Log.Add(item + " dblclick")' @onkeyup='(DomEvent e) => Log.Add(item + " keyup " + e.Key)' @onfocusin='() => Log.Add(item + " focusin")'>
+            <input @oninput='() => Log.Add(item + " input")' @onchange='() => Log.Add(item + " change")'>@item
+        </li>
+    }
+</ul>
+
+@code {
+    public Signal<IReadOnlyList<string>> Items { get; } = new(new[] { "a", "b" });
+    public List<string> Log { get; } = new();
+}

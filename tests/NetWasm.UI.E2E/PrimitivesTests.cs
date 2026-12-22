@@ -349,6 +349,35 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task A_select_option_of_plain_text_is_its_text_for_typeahead_and_the_trigger()
+    {
+        if (AppServerFixture.BrowserName == "webkit")
+        {
+            // WebKit reports a ResizeObserver loop when a select list opens inside a modal dialog.
+            AllowPageError("ResizeObserver loop");
+        }
+
+        // <SelectItem Value="dark">Dark</SelectItem>, without TextValue (#83): the trigger shows "Dark", not "dark".
+        await ShowNestedAsync();
+        var trigger = Page.Locator("#nested-theme");
+        var list = Page.Locator("[data-list=nested-theme]");
+        await Page.ClickAsync("#open-nested-dialog");
+        await trigger.FocusAsync();
+
+        await Page.Keyboard.PressAsync("d");
+        await Expect(trigger).ToHaveTextAsync("Dark");
+        await Expect(list).ToBeHiddenAsync();
+
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeVisibleAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("l");
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(trigger).ToHaveTextAsync("Light");
+    }
+
+    [Fact]
     public async Task Escape_closes_a_combobox_list_in_a_dialog_then_clears_then_closes_the_dialog()
     {
         if (AppServerFixture.BrowserName == "webkit")
@@ -456,6 +485,42 @@ public sealed class PrimitivesTests : PageTest
 
     private Task<string?> FocusedTextAsync() =>
         Page.EvaluateAsync<string?>("() => document.activeElement?.textContent?.trim()");
+
+    // A keyed move keeps focus on the row it moves. Reversing [alpha, beta, gamma] swaps alpha and gamma, so the focused
+    // alpha tab is detached and put back; with insertBefore that blurred it to <body>. The same element stays focused,
+    // not a re-created one, and reversing back moves it again.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_focused_row_keeps_focus_when_a_keyed_list_moves_it(bool withoutMoveBefore)
+    {
+        if (withoutMoveBefore)
+        {
+            // A browser without Element.moveBefore: insertBefore blurs, and the focus is put back on the same element.
+            await Page.AddInitScriptAsync("delete Element.prototype.moveBefore; delete Document.prototype.moveBefore;");
+        }
+
+        await OpenPrimitivesAsync();
+        if (withoutMoveBefore)
+        {
+            Assert.False(await Page.EvaluateAsync<bool>("() => typeof document.body.moveBefore === 'function'"));
+        }
+        await Page.ClickAsync("#order-show");
+        var tabs = Page.Locator("#order-tabs [role=tab]");
+        await Expect(tabs).ToHaveTextAsync(["alpha", "beta", "gamma", "last"]);
+        await tabs.First.FocusAsync();
+        await Page.EvaluateAsync("() => { window.focusedTab = document.activeElement; }");
+
+        // click() from script, so the button does not take focus itself.
+        await Page.EvaluateAsync("() => document.getElementById('order-reverse').click()");
+        await Expect(tabs).ToHaveTextAsync(["gamma", "beta", "alpha", "last"]);
+        Assert.True(await Page.EvaluateAsync<bool>("() => document.activeElement === window.focusedTab"));
+
+        await Page.EvaluateAsync("() => document.getElementById('order-reverse').click()");
+        await Expect(tabs).ToHaveTextAsync(["alpha", "beta", "gamma", "last"]);
+        Assert.True(await Page.EvaluateAsync<bool>("() => document.activeElement === window.focusedTab"));
+        Assert.Equal("alpha", await FocusedTextAsync());
+    }
 
     [Fact]
     public async Task Tabs_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
@@ -639,6 +704,88 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Menu_typeahead_reads_deeply_nested_text_and_skips_aria_hidden_in_any_case()
+    {
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator(".menu-trigger");
+        await trigger.EvaluateAsync("t => t.scrollIntoView({ block: 'start' })");
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+
+        // Before the first key of this opening, which reads the rich items' text: "Deep " 5,000 elements down, in front of
+        // "200%" (display:none so layout never walks it), and a label hidden with aria-hidden="TRUE" in front of "Word wrap".
+        // Firefox crashes its tab on a tree 10,000 deep, with no key pressed and no app code running, so this stays at 5,000.
+        await Page.EvaluateAsync("""
+            () => {
+                const root = document.createElement("span");
+                root.style.display = "none";
+                let at = root;
+                for (let i = 0; i < 5000; i++) at = at.appendChild(document.createElement("span"));
+                at.textContent = "Deep ";
+                const zoom = document.getElementById("menu-zoom-200");
+                zoom.insertBefore(root, zoom.firstChild);
+                const quiet = document.createElement("span");
+                quiet.setAttribute("aria-hidden", "TRUE");
+                quiet.textContent = "Quiet ";
+                const wrap = document.getElementById("menu-wrap");
+                wrap.insertBefore(quiet, wrap.firstChild);
+            }
+            """);
+
+        await Page.Keyboard.PressAsync("d");
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("q");   // no item's text starts with "Quiet"
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(trigger).ToBeFocusedAsync();
+    }
+
+    // Playwright's Press knows only US-layout keys ("Unknown key" for д), and Type sends a character outside that layout
+    // as text input with no keydown. So the keydown, with the key a Russian or Greek layout reports, is dispatched on the
+    // focused item, where the menu's delegated keydown listener sees it like a real key press.
+    private Task PressOnFocusedAsync(string key) => Page.EvaluateAsync(
+        "k => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))", key);
+
+    [Fact]
+    public async Task Menu_typeahead_ignores_case_in_other_scripts_in_the_browser()
+    {
+        // The unit tests prove the case-insensitive match on desktop .NET; this proves it in the Wasm build, whose
+        // globalization data could differ. Lower-case keys find capitalized Cyrillic text and the other way round
+        // for Greek, so neither direction is a plain ASCII fold.
+        await OpenPrimitivesAsync();
+        var trigger = Page.Locator(".menu-trigger");
+        await trigger.EvaluateAsync("t => t.scrollIntoView({ block: 'start' })");
+        await trigger.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+        await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
+
+        // Before the first key of this opening, which reads the rich items' text: "Дом " in front of "Word wrap" and
+        // "ωμέγα " in front of "200%".
+        await Page.EvaluateAsync("""
+            () => {
+                const put = (id, text) => {
+                    const item = document.getElementById(id);
+                    const span = document.createElement("span");
+                    span.textContent = text;
+                    item.insertBefore(span, item.firstChild);
+                };
+                put("menu-wrap", "Дом ");
+                put("menu-zoom-200", "ωμέγα ");
+            }
+            """);
+
+        await PressOnFocusedAsync("д");
+        await Expect(Page.Locator("#menu-wrap")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await PressOnFocusedAsync("Ω");
+        await Expect(Page.Locator("#menu-zoom-200")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(trigger).ToBeFocusedAsync();
+    }
+
+    [Fact]
     public async Task Menu_opens_from_the_keyboard_moves_focus_and_selects()
     {
         await OpenPrimitivesAsync();
@@ -670,7 +817,14 @@ public sealed class PrimitivesTests : PageTest
         await Page.Keyboard.PressAsync("Home");
         await Expect(Page.Locator("#menu-new")).ToBeFocusedAsync();
 
-        // Typeahead by TextValue.
+        // Typeahead by the items' text, without TextValue (#83). "1" finds "100%", which is checked: its "●" indicator
+        // is aria-hidden, so it is not part of the text. "w" finds the checkbox item's text, around its hidden "✓".
+        await Page.Keyboard.PressAsync("1");
+        await Expect(Page.Locator("#menu-zoom-100")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);   // the typeahead buffer times out
+        await Page.Keyboard.PressAsync("w");
+        await Expect(Page.Locator("#menu-wrap")).ToBeFocusedAsync();
+        await Page.WaitForTimeoutAsync(600);
         await Page.Keyboard.PressAsync("s");
         await Expect(Page.Locator("#menu-save")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("h");

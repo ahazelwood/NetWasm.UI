@@ -227,6 +227,21 @@ public sealed class RouterFeatureTests : PageTest
     }
 
     [Fact]
+    public async Task A_page_reached_with_two_slashes_stays_on_this_site()
+    {
+        // https://site//edit gives the app path //edit, which matches /edit. Written as a URL alone, //edit?n=1 would
+        // name the host "edit": the history refused it with a SecurityError, so the query never changed.
+        await Page.GotoAsync(App.BaseUrl + "//edit");
+        await Page.Locator("#app:not([data-nwui-prerender]) #page").WaitForAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Editor");
+
+        await Page.Locator("#guard-query").ClickAsync();
+
+        await Expect(Page).ToHaveURLAsync(App.BaseUrl + "//edit?n=1");
+        await Expect(Page.Locator("#guard-n")).ToHaveTextAsync("1");
+    }
+
+    [Fact]
     public async Task A_link_to_the_current_page_while_a_back_step_waits_puts_the_url_back()
     {
         await OpenAsync("/");

@@ -21,6 +21,7 @@ internal sealed class HtmlDomHost : IDomHost
     /// <summary>The node mounted into the page, or null before <c>App.Mount</c>.</summary>
     public HtmlNode? Root { get; private set; }
 
+
     public string Html()
     {
         if (Root is null)
@@ -159,15 +160,13 @@ internal sealed class HtmlDomHost : IDomHost
                 {
                     var first = Get(ReadInt(ops, ref pos));
                     var end = Get(ReadInt(ops, ref pos));
-                    var siblings = first.Parent!.Children!;
-                    var from = siblings.IndexOf(first);
-                    var to = siblings.IndexOf(end);
-                    for (var k = from; k < to; k++)
+                    // The nodes from first up to (not including) end, along the sibling links.
+                    for (var n = first; n is not null && !ReferenceEquals(n, end);)
                     {
-                        siblings[k].Parent = null;
+                        var next = n.NextSibling;
+                        n.Detach();
+                        n = next;
                     }
-
-                    siblings.RemoveRange(from, to - from);
                     break;
                 }
                 case Op.Release:
@@ -196,6 +195,7 @@ internal sealed class HtmlDomHost : IDomHost
                     pos += 4;
                     SkipString(ops, ref pos);
                     pos += 5;
+                    SkipKeys(ops, ref pos);
                     break;
                 case Op.RemoveListener:
                     pos += 8;
@@ -236,7 +236,9 @@ internal sealed class HtmlDomHost : IDomHost
                 case Op.AddGlobalListener:
                     pos += 1;
                     SkipString(ops, ref pos);
-                    pos += 9;
+                    pos += 5;
+                    SkipKeys(ops, ref pos);
+                    pos += 4;
                     break;
                 case Op.RemoveGlobalListener:
                     pos += 4;
@@ -267,6 +269,7 @@ internal sealed class HtmlDomHost : IDomHost
                     pos += 8;
                     SkipString(ops, ref pos);
                     pos += 2;
+                    SkipKeys(ops, ref pos);
                     break;
                 case Op.CloneTemplate:
                 {
@@ -289,15 +292,7 @@ internal sealed class HtmlDomHost : IDomHost
     // As the browser does (a contenteditable element bound with BindText): the text, with a <br> for each line break.
     private static void SetInnerText(HtmlNode n, string value)
     {
-        if (n.Children is { } children)
-        {
-            foreach (var child in children)
-            {
-                child.Parent = null;
-            }
-
-            children.Clear();
-        }
+        n.RemoveChildren();
 
         var lines = value.Split('\n');
         for (var i = 0; i < lines.Length; i++)
@@ -346,6 +341,15 @@ internal sealed class HtmlDomHost : IDomHost
         var s = Encoding.UTF8.GetString(b.Slice(pos, len));
         pos += len;
         return s;
+    }
+
+    // The key list after a listener's flags byte (at pos - 1), when the flags have PreventDefaultKeys.
+    private static void SkipKeys(ReadOnlySpan<byte> ops, ref int pos)
+    {
+        if ((ops[pos - 1] & (byte)ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            SkipString(ops, ref pos);
+        }
     }
 
     private static void SkipString(ReadOnlySpan<byte> b, ref int pos)

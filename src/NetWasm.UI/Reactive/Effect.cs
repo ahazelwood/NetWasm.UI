@@ -16,6 +16,15 @@ public class Effect : Computation
     private bool scheduled;
     private bool started;
 
+    // The per-effect cycle guard, packed in one int so it fits in the padding after the bools above and an effect (one
+    // per bound attribute or text in a list row) allocates no more than before: the low 11 bits count runs in one
+    // scheduler drain (the limit is 1,000), the rest hold the low bits of that drain's number. Two drains 2^21 apart
+    // look alike, so a count can carry over from the earlier one; a carried-over count only makes the scheduler look
+    // for a cycle sooner, and it restarts the count of an effect that is not on one (see ResetRuns).
+    private int drainRuns;
+    private const int RunBits = 11;
+    private const int RunMask = (1 << RunBits) - 1;
+
     public Effect(Action action)
         : this()
     {
@@ -58,6 +67,27 @@ public class Effect : Computation
 #else
     internal static Action<Scope?>? Reran;
 #endif
+
+    /// <summary>Counts a run in scheduler drain <paramref name="currentDrain"/> and returns the runs in that drain so far.</summary>
+    internal int CountRun(int currentDrain)
+    {
+        var stamp = currentDrain << RunBits;
+        if ((drainRuns & ~RunMask) != stamp)
+        {
+            drainRuns = stamp;
+        }
+
+        // Saturate below the mask: past the limit the count only needs to stay over it.
+        if ((drainRuns & RunMask) < RunMask)
+        {
+            drainRuns++;
+        }
+
+        return drainRuns & RunMask;
+    }
+
+    /// <summary>Restarts the count of runs in the current drain (an effect that only follows a cycle keeps running).</summary>
+    internal void ResetRuns() => drainRuns &= ~RunMask;
 
     internal void AddCleanup(Action cleanup) => (cleanups ??= new List<Action>()).Add(cleanup);
 
