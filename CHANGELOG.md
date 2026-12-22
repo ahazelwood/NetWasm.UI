@@ -216,6 +216,27 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Cost: the Weather client grows by 9,811 bytes raw / 2,112 Brotli with JSON (1,492 Brotli with
     MessagePack, 1,377 with `NwUi.Data` queries). The retry filter (about 1,600 Brotli) is only linked
     when a contract has something to retry, and the idempotency key only with an idempotent command.
+- Server Functions: streaming queries. A `[Query]` can return `IAsyncEnumerable<T>`, and the browser
+  reads it with `await foreach` while the server is still producing items. See "Streaming" in
+  docs/server-functions.md.
+  - Items are framed: NDJSON (`application/x-ndjson`) with JSON, a value sequence with MessagePack.
+    The stream ends with an end frame, so a cut connection is `InvalidResponse` rather than a short
+    list; a failure after the first item arrives as an error frame and is thrown from `await foreach`
+    as `ServerFunctionException`. Errors before the first item get a normal status.
+  - ASP.NET Core and `ServerFunctionHost` (wasi:http) flush as items are produced; SSR enumerates the
+    implementation directly, through the same authorization and filters.
+  - Retried only before the first item (client filters see `Operation.IsStream` and `HasResult` set
+    once it has arrived; the items after it are read outside the filters); breaking out of the loop
+    or cancelling ends the request. NetWasm's browser `HttpClient` streams `fetch` bodies, so no
+    JavaScript is added.
+  - `ServerOperation.IsStream`, `ServerClient.StreamAsync<TItem>`, a `ServerOperation<TResult>`
+    constructor overload with `bool stream`,
+    `ServerServiceRegistration.AddStreamOperation`/`GuardStream` (used by generated code).
+  - `NWUI211`: a command returns `IAsyncEnumerable<T>`, or a streaming query has `Transfer = true`.
+    `NWUI209` now also reports `[Invalidates]` naming a streaming query.
+  - Cost: none for an app without streaming queries (its client `.wasm` is byte-identical). One
+    streaming query adds 67,967 bytes raw / 13,375 Brotli to the Weather client (SsrBench
+    `--variant functions-stream`); only the frame reader of the app's format is linked.
 
 ### Changed
 

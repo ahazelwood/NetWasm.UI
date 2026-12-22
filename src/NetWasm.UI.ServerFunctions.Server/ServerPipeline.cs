@@ -170,6 +170,9 @@ internal interface IServerExchange
     // Sets the status and content type (none for an empty response); the body follows in Body. Discards a body written before.
     void Start(int status, string? contentType);
 
+    // Sends what Body holds so far, for a streaming query; the response has started after the first flush.
+    ValueTask FlushAsync();
+
     ValueTask CompleteAsync();
 }
 
@@ -384,6 +387,9 @@ internal sealed class RecordingExchange(IServerExchange inner, long fingerprint)
         body.Clear();
     }
 
+    // Only commands are recorded, and they do not stream.
+    public ValueTask FlushAsync() => default;
+
     public ValueTask CompleteAsync()
     {
         completed = true;
@@ -506,6 +512,7 @@ internal static class ServerHttp
     public const string FailedMessage = "The server could not complete the request.";
     public const string JsonType = "application/json; charset=utf-8";
     public const string MessagePackType = "application/vnd.msgpack";
+    public const string NdjsonType = "application/x-ndjson; charset=utf-8";
 
     // MessagePack only when the client names it; anything else (*/*, application/json, nothing) gets JSON.
     public static bool AcceptsMessagePack(string? accept) =>
@@ -528,15 +535,7 @@ internal static class ServerHttp
     {
         // An argument error may say why more precisely (413 too large, 415 wrong content type); other kinds keep their status.
         var status = error == ServerFunctionError.InvalidArgument && statusCode is 413 or 415 ? statusCode.Value : Status(error);
-        // Fixed messages where the text could reveal internals or policy details.
-        message = error switch
-        {
-            ServerFunctionError.Failed or ServerFunctionError.InvalidResponse => FailedMessage,
-            ServerFunctionError.Unauthenticated => "Sign in to continue.",
-            ServerFunctionError.Forbidden => "Access denied.",
-            _ => message,
-        };
-
+        message = SafeMessage(error, message);
         if (messagePack)
         {
             exchange.Start(status, MessagePackType);
@@ -561,6 +560,15 @@ internal static class ServerHttp
 
         return exchange.CompleteAsync();
     }
+
+    // Fixed messages where the text could reveal internals or policy details.
+    public static string SafeMessage(ServerFunctionError error, string message) => error switch
+    {
+        ServerFunctionError.Failed or ServerFunctionError.InvalidResponse => FailedMessage,
+        ServerFunctionError.Unauthenticated => "Sign in to continue.",
+        ServerFunctionError.Forbidden => "Access denied.",
+        _ => message,
+    };
 
     public static bool IsJson(string? contentType) => MediaTypeIs(contentType, "application/json");
 

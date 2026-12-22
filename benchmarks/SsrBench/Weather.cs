@@ -83,9 +83,9 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions" or "functions-msgpack" or "queries" or "fullstack"))
+        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "fullstack"))
         {
-            throw new ArgumentException("--variant is manual, functions, functions-msgpack, queries or fullstack.");
+            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries or fullstack.");
         }
 
         var checks = options["checks"] is not null;
@@ -98,6 +98,7 @@ internal static partial class Weather
         {
             "functions" => "WeatherRefFunctions",
             "functions-msgpack" => "WeatherRefFunctionsMessagePack",
+            "functions-stream" => "WeatherRefFunctionsStream",
             "queries" => "WeatherRefQueries",
             "fullstack" => checks ? "WeatherRefFullstackChecks" : "WeatherRefFullstack",
             _ => "WeatherRef",
@@ -126,6 +127,7 @@ internal static partial class Weather
                 variant switch
                 {
                     "functions" => "Server Functions overlay; ",
+                    "functions-stream" => "Server Functions overlay with a streaming query; ",
                     "queries" => "Server Functions and queries overlay; ",
                     "fullstack" when checks => $"check hook (WeatherStore waits {DelayVariable}); ",
                     _ => "",
@@ -244,9 +246,14 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
-        if (variant is "functions" or "functions-msgpack" or "queries")
+        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries")
         {
             await UseServerFunctions(app);
+        }
+
+        if (variant == "functions-stream")
+        {
+            await UseStreaming(app);
         }
 
         if (variant == "functions-msgpack")
@@ -313,6 +320,49 @@ internal static partial class Weather
         await EditAsync(app, "WeatherRef.Client/Program.cs",
             [("builder.Services.AddServerClient<IWeatherApi>();", "builder.Services.AddServerClient<IWeatherApi>(o => o.UseMessagePack());")]);
     }
+    /// <summary>
+    /// A streaming query on top of <see cref="UseServerFunctions"/>: the contract gains
+    /// <c>IAsyncEnumerable&lt;WeatherForecast&gt; StreamForecastAsync</c>, and the page gets a Stream button that reads it
+    /// with <c>await foreach</c>. Measures what an app that does stream pays (the frame reader and writer, the stream proxy).
+    /// </summary>
+    private static async Task UseStreaming(string app)
+    {
+        await EditAsync(app, "WeatherRef.Shared/WeatherApi.cs",
+        [
+            ("using System;\n", "using System;\nusing System.Collections.Generic;\nusing System.Runtime.CompilerServices;\n"),
+            ("    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);\n",
+                "    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);\n\n" +
+                "    [Query(\"weather.stream.v1\", Path = \"/api/weatherstream\")]\n" +
+                "    IAsyncEnumerable<WeatherForecast> StreamForecastAsync(CancellationToken ct);\n"),
+            ("    public Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct) => Task.FromResult(Forecast());\n",
+                "    public Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct) => Task.FromResult(Forecast());\n\n" +
+                "    public async IAsyncEnumerable<WeatherForecast> StreamForecastAsync([EnumeratorCancellation] CancellationToken ct)\n" +
+                "    {\n" +
+                "        foreach (var forecast in Forecast())\n" +
+                "        {\n" +
+                "            await Task.Yield();\n" +
+                "            yield return forecast;\n" +
+                "        }\n" +
+                "    }\n"),
+        ]);
+        await EditAsync(app, "WeatherRef.Shared/Pages/WeatherPage.nwui",
+        [
+            ("    <div class=\"cta\">\n",
+                "    <p id=\"streamed\">@streamed.Value</p>\n    <button id=\"stream\" @onclick=\"() => _ = StreamAsync()\">Stream</button>\n    <div class=\"cta\">\n"),
+            ("@code {\n",
+                "@code {\n" +
+                "    private readonly Signal<int> streamed = new(0);\n\n" +
+                "    private async Task StreamAsync()\n" +
+                "    {\n" +
+                "        streamed.Value = 0;\n" +
+                "        await foreach (var forecast in Api.StreamForecastAsync(default))\n" +
+                "        {\n" +
+                "            streamed.Value++;\n" +
+                "        }\n" +
+                "    }\n\n"),
+        ]);
+    }
+
     /// <summary>
     /// NwUi.Data on top of <see cref="UseServerFunctions"/> (docs/data.md): the page reads the generated
     /// <c>GetForecastQuery()</c> instead of a keyed resource, and the browser app adds queries. The server render gets its

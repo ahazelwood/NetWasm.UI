@@ -16,6 +16,7 @@ public abstract class ServerOperation
 
     private static readonly string[] NoInvalidations = [];
 
+
     private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries)
     {
         Id = id ?? throw new ArgumentNullException(nameof(id));
@@ -60,6 +61,13 @@ public abstract class ServerOperation
     /// </summary>
     public int? Retries { get; }
 
+    /// <summary>
+    /// Whether this is a streaming query: the contract method returns <see cref="IAsyncEnumerable{T}"/>, the server sends
+    /// each item as it is produced and the browser reads them as they arrive. The type argument of
+    /// <see cref="ServerOperation{TResult}"/> is then <c>IAsyncEnumerable&lt;TItem&gt;</c>.
+    /// </summary>
+    public bool IsStream => ReferenceEquals(Invalidates, StreamMarker.Invalidates);
+
     /// <summary>The HTTP header that carries the idempotency key of an <see cref="Idempotent"/> command.</summary>
     public const string IdempotencyKeyHeader = "NwUi-Idempotency-Key";
 
@@ -100,10 +108,14 @@ public sealed class ServerOperation<TResult> : ServerOperation
     public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1)
         : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries) => ResultNullable = resultNullable;
 
+    /// <summary>Called by generated code for a <see cref="ServerOperation.IsStream">streaming query</see> when <paramref name="stream"/> is <c>true</c>.</summary>
+    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries, bool stream)
+        : base(id, route, method, idempotent, transfer, signature, parameters, stream ? StreamMarker.Invalidates : invalidates, retries) => ResultNullable = resultNullable;
+
     /// <inheritdoc/>
     public override Type ResultType => typeof(TResult);
 
-    /// <summary>Whether the contract declares the result nullable; otherwise a <c>null</c> response is invalid.</summary>
+    /// <summary>Whether the contract declares the result (the item of a stream) nullable; otherwise a <c>null</c> response is invalid.</summary>
     public bool ResultNullable { get; }
 }
 
@@ -313,4 +325,12 @@ public sealed class ServerParameter
 
         return true;
     }
+}
+
+// The Invalidates of a streaming query (queries invalidate nothing), so ServerOperation.IsStream needs no field: operations
+// that don't stream are as small as before. A type of its own, so an app without streams has neither it nor its static
+// constructor; a new array, not [], which is the Invalidates of other operations.
+internal static class StreamMarker
+{
+    internal static readonly string[] Invalidates = new string[0];
 }

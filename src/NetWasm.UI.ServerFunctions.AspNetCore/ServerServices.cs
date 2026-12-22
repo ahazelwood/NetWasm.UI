@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -144,6 +145,17 @@ internal sealed class HttpExchange(HttpContext context) : ServerCallOrigin, ISer
     {
         context.Response.StatusCode = status;
         context.Response.ContentType = contentType;
+    }
+
+    public async ValueTask FlushAsync()
+    {
+        if (!context.Response.HasStarted)
+        {
+            // Response buffering (and compression middleware that honors this) would hold the items back.
+            context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        }
+
+        await context.Response.BodyWriter.FlushAsync(context.RequestAborted).ConfigureAwait(false);
     }
 
     public async ValueTask CompleteAsync() => await context.Response.BodyWriter.FlushAsync(context.RequestAborted).ConfigureAwait(false);

@@ -102,3 +102,5 @@ NetWasm.UI.ServerFunctions.ServerStoredResponse.StatusCode.get -> int
 override NetWasm.UI.ServerFunctions.ServerIdempotencyKey.Equals(object? obj) -> bool
 override NetWasm.UI.ServerFunctions.ServerIdempotencyKey.GetHashCode() -> int
 override NetWasm.UI.ServerFunctions.ServerIdempotencyKey.ToString() -> string!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.AddStreamOperation<TItem>(NetWasm.UI.ServerFunctions.ServerOperation<System.Collections.Generic.IAsyncEnumerable<TItem>!>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TItem>? json, NetWasm.UI.ServerFunctions.ServerCodec<TItem>? messagePack, System.Func<object!, NetWasm.UI.ServerFunctions.ServerRequest!, System.Threading.Tasks.Task<System.Collections.Generic.IAsyncEnumerable<TItem>!>!>! invoke) -> NetWasm.UI.ServerFunctions.ServerServiceRegistration!
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.GuardStream<TItem>(NetWasm.UI.ServerFunctions.ServerCallContext! call, System.Collections.Generic.IAsyncEnumerable<TItem>! source) -> System.Collections.Generic.IAsyncEnumerable<TItem>!

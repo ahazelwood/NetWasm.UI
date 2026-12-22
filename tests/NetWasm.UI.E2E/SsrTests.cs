@@ -260,6 +260,66 @@ public abstract class SsrTests : PageTest
             Assert.Contains("\"InvalidArgument\"", await tooLong.Content.ReadAsStringAsync());
         }
     }
+
+    [Fact]
+    public async Task A_streaming_query_shows_each_item_as_it_arrives()
+    {
+        await OpenSsrAsync("/quotes");
+
+        await Page.ClickAsync("#stream");
+        await Expect(Page.Locator("#stream-status")).ToHaveTextAsync("Streaming…");
+
+        // The first quote shows while the server is still producing the others.
+        await Expect(Page.Locator("#streamed li").First).ToBeVisibleAsync();
+        Assert.Equal("Streaming…", await Page.Locator("#stream-status").TextContentAsync());
+
+        await Expect(Page.Locator("#stream-status")).ToHaveTextAsync("Done", new() { Timeout = 15_000 });
+        Assert.True(await Page.Locator("#streamed li").CountAsync() >= 3);
+        Assert.Equal(await Page.Locator("#quotes li").First.TextContentAsync(), await Page.Locator("#streamed li").First.TextContentAsync());
+        Assert.Empty(warnings);
+    }
+
+    [Theory]
+    [InlineData("application/x-ndjson")]
+    [InlineData("application/vnd.msgpack")]
+    public async Task A_streaming_query_sends_each_item_as_it_is_produced(string accept)
+    {
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, App.BaseUrl + "/api/fn/quotes.stream.v1");
+        request.Headers.Accept.ParseAdd(accept);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(accept, response.Content.Headers.ContentType?.MediaType);
+
+        // The server writes a quote every 400 ms; the first one arrives long before the last.
+        await using var body = await response.Content.ReadAsStreamAsync();
+        var buffer = new byte[64 * 1024];
+        var read = await body.ReadAsync(buffer);
+        var first = clock.ElapsedMilliseconds;
+        var total = read;
+        while (read > 0)
+        {
+            read = await body.ReadAsync(buffer.AsMemory(total));
+            total += read;
+        }
+
+        var last = clock.ElapsedMilliseconds;
+        Assert.True(last - first >= 600, $"first bytes at {first} ms, end at {last} ms");
+        var bytes = buffer.AsSpan(0, total);
+        if (accept == "application/x-ndjson")
+        {
+            var lines = System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\n').Split('\n');
+            Assert.True(lines.Length >= 4, string.Join("\n", lines));
+            Assert.StartsWith("{\"item\":\"", lines[0]);
+            Assert.Equal("{\"end\":true}", lines[^1]);
+        }
+        else
+        {
+            Assert.Equal(new byte[] { 0x92, 0x00 }, bytes[..2].ToArray());
+            Assert.Equal(new byte[] { 0x91, 0x02 }, bytes[^2..].ToArray());
+        }
+    }
 }
 
 /// <summary>Server rendering in ASP.NET Core (<c>MapNetWasmUI(root)</c>).</summary>

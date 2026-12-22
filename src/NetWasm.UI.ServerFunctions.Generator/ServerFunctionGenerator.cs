@@ -457,8 +457,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         foreach (var op in contract.Operations)
         {
             b.Append(indent).Append("    /// <summary>The <c>").Append(op.Id).Append("</c> operation (<c>").Append(op.Method).Append("</c>).</summary>\n");
-            b.Append(indent).Append("    public static readonly ").Append(Sf).Append("ServerOperation<").Append(op.ResultType).Append("> ").Append(op.Method)
-                .Append(" = new ").Append(Sf).Append("ServerOperation<").Append(op.ResultType).Append(">(\n");
+            b.Append(indent).Append("    public static readonly ").Append(Sf).Append("ServerOperation<").Append(OperationType(op)).Append("> ").Append(op.Method)
+                .Append(" = new ").Append(Sf).Append("ServerOperation<").Append(OperationType(op)).Append(">(\n");
             b.Append(indent).Append("        ").Append(Literal(op.Id)).Append(", ").Append(Literal(op.Route)).Append(", ")
                 .Append(Sf).Append("ServerMethod.").Append(op.Http).Append(", ").Append(Bool(op.Idempotent)).Append(", ")
                 .Append(Bool(op.Transfer)).Append(", ").Append(Literal(op.Signature)).Append(",\n");
@@ -496,7 +496,12 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 b.Append("new string[] { ").Append(string.Join(", ", op.Invalidates.Select(Literal))).Append(" }");
             }
 
-            if (op.Retries >= 0)
+            if (op.Stream)
+            {
+                // A separate constructor, so operations that don't stream pass no stream argument.
+                b.Append(", ").Append(op.Retries >= 0 ? op.Retries : -1).Append(", true");
+            }
+            else if (op.Retries >= 0)
             {
                 b.Append(", ").Append(op.Retries);
             }
@@ -534,6 +539,12 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             var op = contract.Operations[i];
             var name = names.Count(n => n == names[i]) > 1 ? op.Method : names[i];
             var api = op.Params.Any(static p => p.Identifier == "api") ? "__nwuiApi" : "api";
+            if (op.Stream)
+            {
+                // A stream is read with await foreach, not kept as a query.
+                continue;
+            }
+
             if (op.IsQuery)
             {
                 EmitQuery(b, indent, contract, op, name, api);
@@ -847,6 +858,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         ReturnKind.Task => "global::System.Threading.Tasks.Task",
         ReturnKind.ValueTask => "global::System.Threading.Tasks.ValueTask",
         ReturnKind.ValueTaskOf => "global::System.Threading.Tasks.ValueTask<" + op.ResultType + ">",
+        ReturnKind.AsyncEnumerable => "global::System.Collections.Generic.IAsyncEnumerable<" + op.ResultType + ">",
         _ => "global::System.Threading.Tasks.Task<" + op.ResultType + ">",
     };
 
@@ -887,6 +899,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append("        public ").Append(ReturnType(op)).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n");
             b.Append("        {\n");
             var path = AppendPath(b, op);
+            if (op.Stream)
+            {
+                // Streams are queries: no body and no idempotency key. The client reads the items as they arrive.
+                b.Append("            return __nwuiClient.StreamAsync<").Append(op.ResultType).Append(">(").Append(contract.OperationsType).Append('.').Append(op.Method)
+                    .Append(", __nwuiCodec").Append(index).Append(", ").Append(path).Append(", ").Append(op.Token).Append(");\n        }\n");
+                continue;
+            }
+
             var args = call.Args[index] is null ? Sf + "ServerVoid" : ArgsType(contract, op);
             var send = new StringBuilder();
             send.Append("__nwuiClient.SendAsync<").Append(args).Append(", ").Append(op.ResultType).Append(">(").Append(contract.OperationsType).Append('.').Append(op.Method)
@@ -1040,7 +1060,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             .Append(Sf).Append("ServerOperation<TResult> operation)\n        {\n");
         for (var o = 0; o < contract.Operations.Count; o++)
         {
-            if (contract.Operations[o].Void)
+            // A stream has no transfer state, and its codec is of the item, not of the operation's type.
+            if (contract.Operations[o].Void || contract.Operations[o].Stream)
             {
                 continue;
             }
@@ -1105,7 +1126,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             {
                 var op = contract.Operations[o];
                 var result = call.Results[o];
-                b.Append("            registration.AddOperation(").Append(contract.OperationsType).Append('.').Append(op.Method).Append(", ");
+                b.Append("            registration.").Append(op.Stream ? "AddStreamOperation(" : "AddOperation(").Append(contract.OperationsType).Append('.').Append(op.Method).Append(", ");
                 if (result is null)
                 {
                     b.Append("null, null, ");
@@ -1282,17 +1303,34 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         {
             var op = contract.Operations[o];
             var operation = contract.OperationsType + "." + op.Method;
-            var task = "global::System.Threading.Tasks.Task<" + op.ResultType + ">";
-            var valueTask = "global::System.Threading.Tasks.ValueTask<" + op.ResultType + ">";
+            var task = "global::System.Threading.Tasks.Task<" + OperationType(op) + ">";
+            var valueTask = "global::System.Threading.Tasks.ValueTask<" + OperationType(op) + ">";
             var args = string.Join("", op.Params.Select(static p => p.Identifier + ", ")) + op.Token;
             var callParameter = Sf + "ServerCallContext __nwuiCall, ";
 
             // The contract method, for components on the server: authorizes, then runs.
             b.Append('\n');
-            b.Append("        public async ").Append(ReturnType(op)).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n        {\n");
-            b.Append("            var __nwuiCall = __nwuiRegistration.Begin(__nwuiOrigin, ").Append(operation).Append(", ").Append(op.Token).Append(");\n");
-            b.Append("            await __nwuiRegistration.AuthorizeAsync(__nwuiCall).ConfigureAwait(false);\n");
-            b.Append("            ").Append(op.Void ? "" : "return ").Append("await Run_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n        }\n\n");
+            if (op.Stream)
+            {
+                // An iterator, so authorization runs on the first MoveNextAsync with the token WithCancellation gives.
+                b.Append("        public ").Append(ReturnType(op)).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(") =>\n");
+                b.Append("            Stream_").Append(op.Method).Append('(').Append(args).Append(");\n\n");
+                b.Append("        private async ").Append(ReturnType(op)).Append(" Stream_").Append(op.Method).Append('(')
+                    .Append(string.Join("", op.Params.Select(static p => p.Type + " " + p.Identifier + ", ")))
+                    .Append("[global::System.Runtime.CompilerServices.EnumeratorCancellation] global::System.Threading.CancellationToken ").Append(op.Token).Append(")\n        {\n");
+                b.Append("            var __nwuiCall = __nwuiRegistration.Begin(__nwuiOrigin, ").Append(operation).Append(", ").Append(op.Token).Append(");\n");
+                b.Append("            await __nwuiRegistration.AuthorizeAsync(__nwuiCall).ConfigureAwait(false);\n");
+                b.Append("            var __nwuiItems = await Run_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n");
+                b.Append("            await foreach (var __nwuiItem in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(__nwuiItems, false))\n            {\n");
+                b.Append("                yield return __nwuiItem;\n            }\n        }\n\n");
+            }
+            else
+            {
+                b.Append("        public async ").Append(ReturnType(op)).Append(' ').Append(op.Method).Append('(').Append(Parameters(op)).Append(")\n        {\n");
+                b.Append("            var __nwuiCall = __nwuiRegistration.Begin(__nwuiOrigin, ").Append(operation).Append(", ").Append(op.Token).Append(");\n");
+                b.Append("            await __nwuiRegistration.AuthorizeAsync(__nwuiCall).ConfigureAwait(false);\n");
+                b.Append("            ").Append(op.Void ? "" : "return ").Append("await Run_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n        }\n\n");
+            }
 
             // Run_: validates the arguments and calls the implementation through the filters; the endpoint has authorized.
             b.Append("        public async ").Append(valueTask).Append(" Run_").Append(op.Method).Append('(').Append(callParameter).Append(Parameters(op)).Append(")\n        {\n");
@@ -1303,17 +1341,27 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
             var direct = "__nwuiImpl." + op.Method + "(" + args + ")";
             b.Append("            try\n            {\n");
-            b.Append("                if (__nwuiRegistration.HasFilters)\n                {\n");
-            b.Append("                    return await Filter_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n");
-            b.Append("                }\n\n");
-            if (op.Void)
+            if (op.Stream)
             {
-                b.Append("                await ").Append(direct).Append(".ConfigureAwait(false);\n");
-                b.Append("                return default;\n");
+                // The filters see the stream before its first item; GuardStream hides the exceptions of the items.
+                b.Append("                return __nwuiRegistration.GuardStream(__nwuiCall, __nwuiRegistration.HasFilters\n");
+                b.Append("                    ? await Filter_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false)\n");
+                b.Append("                    : ").Append(direct).Append(");\n");
             }
             else
             {
-                b.Append("                return await ").Append(direct).Append(".ConfigureAwait(false);\n");
+                b.Append("                if (__nwuiRegistration.HasFilters)\n                {\n");
+                b.Append("                    return await Filter_").Append(op.Method).Append("(__nwuiCall, ").Append(args).Append(").ConfigureAwait(false);\n");
+                b.Append("                }\n\n");
+                if (op.Void)
+                {
+                    b.Append("                await ").Append(direct).Append(".ConfigureAwait(false);\n");
+                    b.Append("                return default;\n");
+                }
+                else
+                {
+                    b.Append("                return await ").Append(direct).Append(".ConfigureAwait(false);\n");
+                }
             }
 
             b.Append("            }\n");
@@ -1327,6 +1375,9 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append("            __nwuiRegistration.FilterAsync(__nwuiCall, ");
             switch (op.Return)
             {
+                case ReturnKind.AsyncEnumerable:
+                    b.Append("() => global::System.Threading.Tasks.Task.FromResult(").Append(direct).Append(')');
+                    break;
                 case ReturnKind.TaskOf:
                     b.Append("() => ").Append(direct);
                     break;
@@ -1434,6 +1485,10 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
     private static string Parameters(OperationModel op) =>
         string.Join("", op.Params.Select(static p => p.Type + " " + p.Identifier + ", ")) + "global::System.Threading.CancellationToken " + op.Token;
+
+    // The type argument of the operation: the item stream of a streaming query, otherwise the result.
+    private static string OperationType(OperationModel op) =>
+        op.Stream ? "global::System.Collections.Generic.IAsyncEnumerable<" + op.ResultType + ">" : op.ResultType;
 
     private static void AppendInterceptsLocation(StringBuilder b)
     {

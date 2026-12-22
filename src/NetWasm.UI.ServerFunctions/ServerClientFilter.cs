@@ -91,6 +91,7 @@ public sealed class ServerRequestContext
     /// <summary>Whether <see cref="Result"/> is set.</summary>
     public bool HasResult { get; private set; }
 
+
     /// <summary>State shared by the filters of this call.</summary>
     public IDictionary<string, object?> Items => items ??= new Dictionary<string, object?>(StringComparer.Ordinal);
 
@@ -128,6 +129,7 @@ public sealed class ServerRequestContext
 
     internal bool ResultNullable { get; }
 
+
     internal TResult ResultAs<TResult>() => !HasResult
         ? throw new InvalidOperationException($"A client filter of '{Operation.Id}' returned without calling next or setting Result.")
         : result is null ? default! : (TResult)result;
@@ -138,7 +140,8 @@ public sealed class ServerRequestContext
 /// <see cref="ServerOperation.Idempotent"/> command that fails with <see cref="ServerFunctionError.Unavailable"/>
 /// (network error, timeout, 502, 503, 504) or <see cref="ServerFunctionError.InProgress"/> is retried up to
 /// <see cref="MaxRetries"/> times, with exponential backoff and jitter. Other errors, cancellation and non-idempotent
-/// commands are never retried.
+/// commands are never retried. A <see cref="ServerOperation.IsStream">streaming query</see> is retried only until its
+/// first item arrives: the call then returns through the filters, and the items after it are read outside them.
 /// </summary>
 /// <remarks>
 /// Retry <c>n</c> (1-based) waits a random time between half and all of <c>min(MaxDelay, BaseDelay × 2^(n-1))</c>:

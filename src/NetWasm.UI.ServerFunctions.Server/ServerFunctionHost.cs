@@ -137,7 +137,9 @@ public sealed class ServerFunctionHost
             {
                 if (route.Method == method)
                 {
-                    return HandleAsync(route, new HostExchange(request, user, route, values, query, cancellationToken));
+                    // A stream is also canceled when the host stops reading its response (the client went away).
+                    var abort = route.Endpoint.Operation.IsStream ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+                    return HandleAsync(route, new HostExchange(request, user, route, values, query, abort?.Token ?? cancellationToken, abort));
                 }
 
                 if (allow is null || !ContainsMethod(allow, route.Method))
@@ -215,7 +217,21 @@ public sealed class ServerFunctionHost
 
     private static async Task<HttpResponseMessage?> HandleAsync(HostRoute route, HostExchange exchange)
     {
-        await route.Endpoint.HandleAsync(exchange).ConfigureAwait(false);
+        var run = route.Endpoint.HandleAsync(exchange);
+        if (route.Endpoint.Operation.IsStream)
+        {
+            await Task.WhenAny(run, exchange.Streaming).ConfigureAwait(false);
+        }
+
+        if (exchange.HasStarted)
+        {
+            // The first items are flushed: answer now with a body the endpoint keeps writing to, and end it when the
+            // endpoint is done (cut off, so the client sees an error, when it stopped without the end frame).
+            _ = run.ContinueWith(static (_, state) => ((HostExchange)state!).EndStream(), exchange, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return exchange.ToResponse();
+        }
+
+        await run.ConfigureAwait(false);
         exchange.Aborted.ThrowIfCancellationRequested();
         return exchange.ToResponse();
     }
@@ -410,10 +426,19 @@ public sealed class ServerFunctionHost
         }
     }
 
-    private sealed class HostExchange(HttpRequestMessage request, ClaimsPrincipal? user, HostRoute route, string?[]? pathValues, string query, CancellationToken aborted)
+    private sealed class HostExchange(
+        HttpRequestMessage request,
+        ClaimsPrincipal? user,
+        HostRoute route,
+        string?[]? pathValues,
+        string query,
+        CancellationToken aborted,
+        CancellationTokenSource? abort)
         : HostOrigin(request, user), IServerExchange
     {
         private readonly ArrayBufferWriter<byte> body = new();
+        private readonly TaskCompletionSource? streaming = abort is null ? null : new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private HostStreamBody? stream;
         private List<KeyValuePair<string, string>>? headers;
         private List<KeyValuePair<string, string>>? queryValues;
         private int status = 200;
@@ -423,8 +448,12 @@ public sealed class ServerFunctionHost
 
         public CancellationToken Aborted => aborted;
 
-        // The response is built after the pipeline completes, so an error can always replace a partial body.
-        public bool HasStarted => false;
+        // The response is built after the pipeline completes, so an error can replace a partial body; only a stream that
+        // has flushed has started.
+        public bool HasStarted => stream is not null;
+
+        // Completes when a streaming query flushes its first items.
+        public Task Streaming => streaming!.Task;
 
         public IBufferWriter<byte> Body => body;
 
@@ -493,11 +522,43 @@ public sealed class ServerFunctionHost
             body.Clear();
         }
 
-        public ValueTask CompleteAsync() => default;
+        public ValueTask FlushAsync()
+        {
+            if (abort is null)
+            {
+                return default;
+            }
+
+            if (stream is null)
+            {
+                stream = new HostStreamBody(abort);
+                streaming!.TrySetResult();
+            }
+
+            return Send();
+        }
+
+        public ValueTask CompleteAsync()
+        {
+            if (stream is null)
+            {
+                return default;
+            }
+
+            var sent = Send();
+            stream.Complete();
+            return sent;
+        }
+
+        // Ends the body of a stream after the endpoint returned; cut off if it did not complete.
+        public void EndStream() => stream?.Fail();
 
         public HttpResponseMessage ToResponse()
         {
-            var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ReadOnlyMemoryContent(body.WrittenMemory) };
+            var response = new HttpResponseMessage((HttpStatusCode)status)
+            {
+                Content = stream is not null ? new StreamContent(stream) : new ReadOnlyMemoryContent(body.WrittenMemory),
+            };
             if (contentType is not null)
             {
                 response.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
@@ -512,6 +573,18 @@ public sealed class ServerFunctionHost
             }
 
             return response;
+        }
+
+        private ValueTask Send()
+        {
+            if (body.WrittenCount == 0)
+            {
+                return default;
+            }
+
+            var chunk = body.WrittenSpan.ToArray();
+            body.Clear();
+            return stream!.WriteAsync(chunk, aborted);
         }
 
         private static List<KeyValuePair<string, string>> ParseQuery(string query)
