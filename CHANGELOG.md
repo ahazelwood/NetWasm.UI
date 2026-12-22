@@ -103,8 +103,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   scroll, 0 at the end), of the element it is on, or of the page for a document or window listener,
   so a scroll handler doesn't read them back from the DOM. It works with delegated, direct,
   template-row, document and window listeners, and with key lists. Listeners without the flag send
-  nothing more, and the position is read from the event only when `Scroll` is asked for.
-  Counter (Oz, Brotli): `Counter.wasm` +213 B (+99 B raw), `netwasm.page.mjs` +89 B (+292 B raw).
+  nothing more, and the position is read from the event only when `Scroll` is asked for. The page
+  side is `scroll.mjs`, a browser module bundled only into apps that read `Scroll`.
+  Counter (Oz, Brotli): `Counter.wasm` +84 B (+99 B raw), `netwasm.page.mjs` +89 B (+177 B raw).
 
 ### Changed
 
