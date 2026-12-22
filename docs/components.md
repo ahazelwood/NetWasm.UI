@@ -119,6 +119,27 @@ the capture phase, before listeners below) and `Passive` (promise not to call `p
 `touchmove`, `wheel` and `scroll`). `Capture` and `Passive` listeners are added to the element
 itself instead of being delegated; `Passive` with `PreventDefault` throws.
 
+A keydown handler that handles some keys, such as the arrow keys of a list, can prevent the
+default action of those keys only, so they don't scroll the page while Tab, typing and shortcuts
+keep working. A handler can't call `preventDefault` itself, so the keys are given with the listener:
+
+```csharp
+Div(On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End"))
+OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")
+```
+
+The list holds `KeyboardEvent.key` values separated by spaces (tabs and line breaks also work; other
+whitespace and control characters throw); `Space` is the space bar. A plain
+key matches with Ctrl, Alt and Meta up, with or without Shift. A key written with modifiers
+(`Ctrl+`, `Alt+`, `Shift+`, `Meta+`, as in `Alt+ArrowDown` or `Shift+Tab`) matches only with exactly
+those of Ctrl, Alt and Meta, and needs Shift when it names it. A single character matches in
+either case, as `e.key` is `k` for Ctrl+K and `K` with Shift or Caps Lock: `Ctrl+K` and `Ctrl+k`
+mean the same, and `Shift+K` asks for Shift. Every repeat of a held key is
+prevented, and no key is prevented while an input method composes text. The handler still gets
+every key. `PreventDefaultKeys` without a list, a list without the flag, an empty list and
+`Passive` with it throw. The list is fixed when the listener is added, so list the keys the handler
+acts on in every state.
+
 `DomEvent` carries `Value`, `Checked`, `Key`, `Repeat`, `Ctrl`/`Shift`/`Alt`/`Meta`, `Button`,
 `ClientX`/`ClientY`, `IsPlainClick` and `PointerType` (`"mouse"`, `"pen"` or `"touch"` for
 `pointer…` events, empty otherwise). For overlays it also has `TargetId` and `RelatedTargetId`
@@ -159,9 +180,9 @@ Ul(Each(items, i => i.Id, item =>
   rebuilt, when the list is reordered (a longest-increasing-subsequence diff gives the minimum
   number of moves). Put per-row state that changes in signals on the item (`item.Done`).
 - A row shows its key's item. When a new list has a different item for a key that stays (another
-  object, or for a value type a value that is not equal), that row is disposed and rendered again
-  for the new item, in the same place, and its local state starts over. Keep the same object to
-  keep the row.
+  object, or for a value type or a string a value that is not equal), that row is disposed and
+  rendered again for the new item, in the same place, and its local state starts over. Keep the
+  same object to keep the row; an equal string counts as the same item.
 - To change a list, assign a new list to the signal (`items.Value = newList`) or mutate and call
   `items.Touch()`.
 
@@ -194,7 +215,14 @@ at once. The animation is plain CSS:
 @starting-style { .toast { opacity: 0; translate: 0 8px; } }      /* entering */
 .toast[data-state=closed] { animation: fade-out .2s forwards; }   /* leaving */
 @keyframes fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {                          /* users who asked for less motion */
+  .toast, .toast[data-state=closed] { transition: none; animation: none; }
+}
 ```
+
+Removal waits only for animations that actually run, so turning them off under
+`prefers-reduced-motion: reduce`, as above, removes the content at once for users who asked for less
+motion.
 
 The C# side is done with the content at once: its scope is disposed and a new branch or row can
 render beside it while it fades. A row that is rebuilt for a new item (see above) does not
@@ -315,6 +343,21 @@ new Card
 The slot is built where the child places it, so it lives in the child's scope (and is disposed
 with it) but still reads the parent's signals.
 
+A component that needs the text of plain-text content, as a select shows the chosen option's
+text, marks the slot `[SlotText]` and reads `Slot.Text`. A template then passes content that is
+only text (`<Option>France</Option>`) as `new Slot("France")`, and `Text` is `"France"` while
+building and on the server; for other content it is null. Slots without the attribute keep the
+usual form.
+
+```csharp
+public sealed class Option : Component
+{
+    [SlotText] public Slot? ChildContent { get; set; }
+
+    protected override Node Build() => Span(ChildContent?.Text ?? "(rich content)");
+}
+```
+
 A `Slot<T>` takes an argument, for per-item templates such as table cells. Place it with
 `slot.With(arg)`; in a template, `@render(slot, arg)`:
 
@@ -396,8 +439,11 @@ that hides itself and listens for a click outside the editor keeps that listener
 click closes again. Added outside any component, effect or handler, dispose it yourself.
 `OnResize(element, rect => …)` observes an element's size the same way.
 
-**DOM reads.** `element.GetRect()`, `element.Contains(other)`, `element.HasFocus()`,
-`ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM
+**DOM reads.** `element.GetRect()`, `element.GetText()`, `element.Contains(other)`,
+`element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously.
+`GetText()` is the text a person reads: the `textContent` without the text of
+`aria-hidden="true"` elements in any case (icons, check marks), with each run of white space made one space
+and the ends trimmed, as typeahead needs it. They apply the pending DOM
 updates first. Call them from event handlers or `OnMount`, not while building or inside an effect
 (they throw there, because a read would make the effect depend on layout). Under a host without
 reads (for example the prerenderer's) they throw `NotSupportedException`; prerendering returns

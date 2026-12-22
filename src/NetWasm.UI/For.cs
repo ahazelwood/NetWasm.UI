@@ -8,8 +8,8 @@ namespace NetWasm.UI;
 /// <summary>
 /// Keyed list rendering. Each item is built once inside its own scope. When the list changes,
 /// removed keys are disposed, new keys are built, and only items whose relative order changed
-/// are moved. A key that stays but has a different item (another object, or for a value type a
-/// value that is not equal) is disposed and built again for that item, in the same place.
+/// are moved. A key that stays but has a different item (another object, or for a value type or
+/// a string a value that is not equal) is disposed and built again for that item, in the same place.
 /// </summary>
 public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
     where TKey : notnull
@@ -225,11 +225,29 @@ internal sealed class KeyedList : IDisposable
     private static bool Same(object left, object right) => ReferenceEquals(left, right) || left.Equals(right);
 
     /// <summary>
-    /// Whether a key's item is still the one its content was rendered for: the same object, or for a value type
-    /// an equal value. When it is not, the content has to show the new item (see <see cref="Replace"/>).
+    /// Whether a key's item is still the one its content was rendered for: the same object, for a value type an
+    /// equal value, and for a string an equal string. When it is not, the content has to show the new item (see
+    /// <see cref="Replace"/>).
     /// </summary>
-    internal static bool SameItem<T>(T rendered, T item) =>
-        typeof(T).IsValueType ? EqualityComparer<T>.Default.Equals(rendered, item) : ReferenceEquals(rendered, item);
+    internal static bool SameItem<T>(T rendered, T item)
+    {
+        if (typeof(T).IsValueType)
+        {
+            return EqualityComparer<T>.Default.Equals(rendered, item);
+        }
+
+        if (ReferenceEquals(rendered, item))
+        {
+            return true;
+        }
+
+        // A string is a value: it can't change, and two equal strings render the same, so an equal string is the same
+        // item even when it is another object (a constant put back, a string built again, string keys fetched again).
+        // Other classes, records included, keep reference identity: an Equals that compares by an Id, or a record's
+        // shallow equality over a mutable member, can call a newer object with changed data equal, and the row would
+        // keep showing the old one.
+        return rendered is string text && item is string other && string.Equals(text, other);
+    }
 
     /// <summary>
     /// Renders the item at <paramref name="index"/> again, in place: what was rendered for it is removed and

@@ -145,6 +145,50 @@ public sealed class LazyRouteTests : PageTest
     }
 
     [Fact]
+    public async Task A_piece_that_fails_its_integrity_check_makes_retry_reload_the_page()
+    {
+        // As after a redeploy: the piece's bytes are not the ones this page's manifest lists.
+        AllowConsoleError("integrity");
+        await StartAtAsync("/");
+        var served = 0;
+        await Page.RouteAsync("**/LazyRouting.user.lazy.wasm", async route =>
+        {
+            if (Interlocked.Increment(ref served) == 1)
+            {
+                await route.FulfillAsync(new() { Status = 200, ContentType = "application/wasm", BodyBytes = [0, 97, 115, 109, 1, 0, 0, 0] });
+                return;
+            }
+
+            await route.ContinueAsync();
+        });
+
+        await Page.Locator("#nav-user").ClickAsync();
+        await Expect(Page.Locator("#error")).ToContainTextAsync("failed its integrity check");
+
+        await Page.EvaluateAsync("() => { window.beforeRetry = true; }");
+        var reloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Page.Load += (_, _) => reloaded.TrySetResult();
+        await Page.Locator("#retry").ClickAsync();
+        await reloaded.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("User 42");
+        Assert.False(await Page.EvaluateAsync<bool>("() => window.beforeRetry === true"));     // a new page, not a Reset
+        Assert.Equal("/users/42", new Uri(Page.Url).AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData("/users/abc")]
+    [InlineData("/users/-1")]
+    [InlineData("/users/99999999")]
+    public async Task A_user_id_that_is_not_a_user_shows_not_found(string path)
+    {
+        await StartAtAsync(path);
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("User not found");
+        await Expect(Page).ToHaveTitleAsync("User not found");
+        await Expect(Page.Locator("#error")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task A_lazy_layout_opened_directly_shows_its_nested_routes()
     {
         await StartAtAsync("/docs/intro");

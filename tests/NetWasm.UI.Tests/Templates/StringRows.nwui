@@ -1,0 +1,25 @@
+@* @foreach rows over strings, each with state of its own (a component with a count and a bound input, and an @if).
+   A string is compared by value, so an equal string put back keeps its row. *@
+<div class="string-rows">
+    <ul class="keyed">
+        @foreach (string name in Keyed) {
+            <li @key="name">@name<DraftField />@if (name.Length > 2) {<em>long</em>}</li>
+        }
+    </ul>
+    <ul class="initial">
+        @foreach (string name in ByInitial) {
+            <li @key="name[0]">@name<DraftField /></li>
+        }
+    </ul>
+    <ul class="plain">
+        @foreach (string name in Plain) {
+            <li>@name<DraftField /></li>
+        }
+    </ul>
+</div>
+
+@code {
+    public Signal<IReadOnlyList<string>> Keyed { get; } = new(new[] { "ann", "bo" });
+    public Signal<IReadOnlyList<string>> ByInitial { get; } = new(new[] { "ann", "bo" });
+    public Signal<IReadOnlyList<string>> Plain { get; } = new(new[] { "ann", "bo" });
+}

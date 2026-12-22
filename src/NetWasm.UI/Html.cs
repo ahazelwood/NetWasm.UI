@@ -108,6 +108,20 @@ public static class Html
     public static Listener On(string eventName, Action handler, ListenerFlags flags = ListenerFlags.None) =>
         new(eventName, handler, flags);
 
+    /// <summary>
+    /// A listener that prevents the default action only for the keys in <paramref name="keys"/>, with
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> in <paramref name="flags"/>:
+    /// <c>On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")</c> keeps the page from
+    /// scrolling on the keys the handler handles, and leaves Tab, typing and shortcuts alone. See
+    /// <see cref="ListenerFlags.PreventDefaultKeys"/> for modifiers, repeats and input methods.
+    /// </summary>
+    public static Listener On(string eventName, Action<DomEvent> handler, ListenerFlags flags, string keys) =>
+        new(eventName, handler, flags, keys);
+
+    /// <summary>Like <see cref="On(string, Action{DomEvent}, ListenerFlags, string)"/>, without the event data.</summary>
+    public static Listener On(string eventName, Action handler, ListenerFlags flags, string keys) =>
+        new(eventName, handler, flags, keys);
+
     public static Listener OnClick(Action<DomEvent> handler) => new("click", handler);
     public static Listener OnClick(Action handler) => new("click", handler);
     public static Listener OnInput(Action<DomEvent> handler) => new("input", handler);
@@ -274,8 +288,8 @@ public static class Html
     /// what to show meanwhile. Without code splitting, <paramref name="body"/> builds the content at once.
     /// </summary>
     /// <param name="piece">
-    /// The piece's name: a string constant of 1 to 64 lowercase letters, digits and hyphens. Calls with the same name share
-    /// one piece.
+    /// The piece's name: a string constant of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or
+    /// digit; another name throws <see cref="ArgumentException"/>. Calls with the same name share one piece.
     /// </param>
     /// <param name="body">
     /// Builds the content: a lambda written at the call. A method group, a name that isn't a constant or a lambda the
@@ -300,13 +314,15 @@ public static class Html
     /// <summary>
     /// Starts fetching <paramref name="piece"/> without building anything, for example before a navigation. Completes
     /// once it's loaded; at once when it's loaded already or the build doesn't split. A failed load throws, and leaves
-    /// the piece unloaded.
+    /// the piece unloaded. A name outside the rule for <see cref="Lazy(string, Func{Node})"/> throws
+    /// <see cref="ArgumentException"/>, and a name the build has no piece for fails the load.
     /// </summary>
-    public static Task PreloadLazy(string piece) => LazyLoading.Preload(piece);
+    public static Task PreloadLazy(string piece) => LazyLoading.Preload(LazyLoading.CheckName(piece));
 
     /// <summary>
     /// Preloads <paramref name="piece"/> when the pointer moves over the element this is in, or the element gets focus:
-    /// <c>NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")</c>.
+    /// <c>NavLink("/reports", "active", PreloadLazyOn("reports"), "Reports")</c>. It tries once per element: a failed
+    /// preload is ignored, and opening the view loads the piece again and reports the error there.
     /// </summary>
     public static Fragment PreloadLazyOn(string piece) => new LazyPreloadOn(piece);
 
@@ -424,15 +440,29 @@ public static class Html
     /// popover) is not delivered to it.
     /// </summary>
     public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
-        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, within);
+        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, null, within);
 
-    /// <summary>Like <see cref="OnDocument"/>, on <c>window</c> (resize, scroll, blur…).</summary>
+    /// <summary>
+    /// Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>, preventing the default action
+    /// only for the keys in <paramref name="keys"/> (<see cref="ListenerFlags.PreventDefaultKeys"/>):
+    /// <c>OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K")</c>.
+    /// The keys come after <paramref name="within"/>, so a call that passes <c>null</c> for <c>within</c> means the
+    /// same as before this overload.
+    /// </summary>
+    public static IDisposable OnDocument(string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within, string keys) =>
+        GlobalListener.Add(GlobalTarget.Document, eventName, handler, flags, keys, within);
+
+    /// <summary>Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>, on <c>window</c> (resize, scroll, blur…).</summary>
     public static IDisposable OnWindow(string eventName, Action<DomEvent> handler, ListenerFlags flags = ListenerFlags.None, Element? within = null) =>
-        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, within);
+        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, null, within);
+
+    /// <summary>Like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?, string)"/>, on <c>window</c>.</summary>
+    public static IDisposable OnWindow(string eventName, Action<DomEvent> handler, ListenerFlags flags, Element? within, string keys) =>
+        GlobalListener.Add(GlobalTarget.Window, eventName, handler, flags, keys, within);
 
     /// <summary>
     /// Calls <paramref name="handler"/> with the element's new <see cref="Element.GetRect"/> whenever its size changes
-    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument"/>.
+    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
     /// </summary>
     public static IDisposable OnResize(Element element, Action<Rect> handler) => GlobalListener.Resize(element, handler);
 
