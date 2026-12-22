@@ -1,0 +1,19 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0-netwasm: a NetWasm server (wasi:http, wasmtime serve); net10.0: ASP.NET Core (NwUi.ServerFunctions.AspNetCore). -->
+    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.ServerFunctions</RootNamespace>
+    <PackageId>NwUi.ServerFunctions.Server</PackageId>
+    <Description>Server side of NetWasm.UI Server Functions for any host: guards that authorize and validate every call, server filters, JSON/MessagePack negotiation, and ServerFunctionHost, which serves server contracts from a NetWasm wasi:http service (wasmtime serve). ASP.NET Core apps use NwUi.ServerFunctions.AspNetCore, which builds on it.</Description>
+    <PackageTags>$(PackageTags);rpc;http;wasi</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- PrivateAssets="none": the generator and its props reach the server project through this package. -->
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" PrivateAssets="none" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.AspNetCore" />
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Tests" />
+  </ItemGroup>
+</Project>

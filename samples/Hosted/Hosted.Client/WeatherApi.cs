@@ -1,9 +1,9 @@
-using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Hosted.Shared;
+using NetWasm.Browser;
 
 namespace Hosted.Client;
 
@@ -14,13 +14,14 @@ public sealed partial class ApiJson : JsonSerializerContext
 {
 }
 
-public sealed class WeatherApi(HttpClient http)
+/// <summary>The server's API, called with the browser's fetch.</summary>
+public sealed class WeatherApi(IFetchClient fetch, string baseUri)
 {
     public async Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct)
     {
-        using var response = await http.GetAsync("api/weatherforecast", ct);
+        using var response = await fetch.SendAsync(FetchRequest.Get(baseUri + "api/weatherforecast"), ct);
         response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadAsStringAsync(ct);
+        var json = await response.ReadAsStringAsync(ct);
         return JsonSerializer.Deserialize(json, ApiJson.Default.WeatherForecastArray) ?? [];
     }
 }

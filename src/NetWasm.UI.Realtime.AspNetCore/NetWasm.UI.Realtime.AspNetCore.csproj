@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>NetWasm.UI.Realtime</RootNamespace>
+    <PackageId>NwUi.Realtime.AspNetCore</PackageId>
+    <Description>ASP.NET Core side of NetWasm.UI realtime events: AddRealtime and MapRealtime serve one Server-Sent Events stream per browser app, IRealtimePublisher sends IRealtimeEvent DTOs to all clients, a user, a group or a tenant partition, and a pluggable IRealtimeBus carries them between server nodes.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;realtime;pubsub;sse</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- PrivateAssets="none": the generator and its props reach the server project through this package. -->
+    <ProjectReference Include="..\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" PrivateAssets="none" SetTargetFramework="TargetFramework=net10.0" />
+    <InternalsVisibleTo Include="NetWasm.UI.Realtime.Tests" />
+  </ItemGroup>
+</Project>

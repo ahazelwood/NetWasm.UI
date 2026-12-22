@@ -7,7 +7,7 @@
 | [Templates (`.nwui`)](templates.md) | The Razor-like template syntax, the source generator and editor support |
 | [Reactivity](reactivity.md) | `Signal`, `[Reactive]` properties, `Computed`, `Effect`, `Selector`, batching, scopes, context, events (`EventChannel`) and lifecycle |
 | [Services and DI](services.md) | `Services`, `Inject<T>()`, `@inject`, scoped and lazy services |
-| [Async data and Suspense](async.md) | `Resource<T>`, `Suspense`, `HttpClient` and JSON |
+| [Async data and Suspense](async.md) | `Resource<T>`, `Suspense`, `fetch` and JSON |
 | [Forms and validation](forms.md) | `Form`, `Field<T>`, validators, `@bind`, model binding (`Model<T>`, typed binders), accessible errors |
 | [Build a component library](component-library-tutorial.md) | Tutorial: a headless library, its tests, a themed library on top, and packages |
 | [Building a headless library](headless-libraries.md) | Layering, API conventions, compound components, dialog and menu patterns, an accessibility checklist |
@@ -22,6 +22,8 @@
 | [Server-side rendering](ssr.md) | Rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration, transferred data, the `--fullstack` template (preview) |
 | [Server Functions](server-functions.md) | `NwUi.ServerFunctions` (preview): typed reads called directly in server renders and over HTTP in the browser |
 | [Shared queries](data.md) | `NwUi.Data` (preview): reads shared by several components, transferred from a server render to hydration |
+| [Realtime events](realtime.md) | `NwUi.Realtime` (preview): events from the server and other browsers, delivered to `EventChannel<T>`, with audiences, groups and tenant partitions |
+| [Push invalidation](data.md#push-invalidation-from-the-server) | `NwUi.ServerFunctions.Realtime` (preview): other users' commands refresh the queries on screen; edit forms hold their value and show a notice |
 | [Publishing and size](deployment.md) | Release builds, what to deploy, hosting, caching, keeping the Wasm small |
 | [Security](security.md) | Content Security Policy, Trusted Types, XSS |
 | [Compatibility and versioning](compatibility.md) | Supported SDKs and browsers, the 0.x versioning policy |

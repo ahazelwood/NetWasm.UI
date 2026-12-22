@@ -74,7 +74,7 @@ public sealed partial class ApiJson : JsonSerializerContext;
 var users = JsonSerializer.Deserialize(json, ApiJson.Default.UserArray);
 ```
 
-See [Async data and Suspense](async.md#httpclient-and-json) and `samples/Fetch`.
+See [Async data and Suspense](async.md#fetch-and-json) and `samples/Fetch`.
 
 ## Your own libraries
 
@@ -250,7 +250,7 @@ reaches. A large library still adds a lot. In Release (`Oz`, NetWasm.Sdk 0.14.2)
 | App | `.wasm` (Brotli) |
 |---|---:|
 | `samples/Counter`: router, forms, components | 88 KB |
-| `samples/Fetch`: `HttpClient` and `System.Text.Json` | 435 KB |
+| `samples/Fetch`: `fetch` (NetWasm.Browser) and `System.Text.Json` | 182 KB |
 
 To see what a package costs, publish in Release before and after you add it and compare; see
 [Publishing and size](deployment.md#size). `wasm-opt` at `Oz` can be slow with large

@@ -3,10 +3,11 @@ using System;
 namespace NetWasm.UI.Data;
 
 /// <summary>
-/// What a query reads: a versioned operation ID and its typed arguments, in order. Two readers with equal keys (and
-/// the same <see cref="QueryRequest{T}.Source"/>) share one entry, and a server render transfers a result under its key.
+/// What a query reads: an operation ID and its typed arguments, in order. Two readers with equal keys (and the same
+/// <see cref="QueryRequest{T}.Source"/>) share one entry, and a server render transfers a result under its key.
+/// <see cref="QueryClient.Invalidate(string)"/> reloads every key of an operation.
 /// <code>
-/// var key = QueryKey.Create("catalog.items.v1").With(category).With(page);
+/// var key = QueryKey.Create("catalog.items").With(category).With(page);
 /// </code>
 /// </summary>
 /// <remarks>
@@ -14,23 +15,30 @@ namespace NetWasm.UI.Data;
 /// string, delimiters inside strings, argument types and argument order all give different keys, and no hash or case
 /// folding is involved. Keys are written into server-rendered pages, so never put a credential or a private identifier
 /// in one.</para>
-/// <para>Each <c>With</c> allocates the new key's string once.</para>
+/// <para>Each <c>With</c> allocates the new key's string once. An enum is added as its <see cref="long"/> value
+/// (<c>.With((long?)status)</c>), a <c>DateOnly</c> as its <c>DayNumber</c> and a <c>TimeOnly</c> as its <c>Ticks</c>.</para>
 /// </remarks>
 public readonly struct QueryKey : IEquatable<QueryKey>
 {
     // Format "1." + operation length + ':' + operation, then per argument: s<length>:<chars>, i<digits>;, l<digits>;,
-    // t, f or n (null). The leading "1." versions the encoding itself.
+    // t, f or n (null), g<32 hex digits> (Guid), d<ticks>; (DateTime), p<ticks>; (TimeSpan), m<lo>.<mid>.<hi>.<flags>;
+    // (decimal, without trailing zeros). The leading "1." versions the encoding itself.
     private readonly string? value;
+    private readonly string? operation;
 
-    private QueryKey(string value) => this.value = value;
+    private QueryKey(string value, string operation)
+    {
+        this.value = value;
+        this.operation = operation;
+    }
 
-    /// <summary>Starts a key for <paramref name="operation"/>, a stable ID that includes a version (<c>weather.forecast.v1</c>).</summary>
+    /// <summary>Starts a key for <paramref name="operation"/>, a stable operation ID (<c>weather.forecast</c>).</summary>
     /// <exception cref="ArgumentException"><paramref name="operation"/> is null or empty.</exception>
     public static QueryKey Create(string operation)
     {
         if (string.IsNullOrEmpty(operation))
         {
-            throw new ArgumentException("A query key needs an operation ID, such as 'weather.forecast.v1'.", nameof(operation));
+            throw new ArgumentException("A query key needs an operation ID, such as 'weather.forecast'.", nameof(operation));
         }
 
         Span<char> header = stackalloc char[16];
@@ -38,7 +46,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
         header[1] = '.';
         var n = 2 + Digits((ulong)operation.Length, header.Slice(2));
         header[n++] = ':';
-        return new QueryKey(Concat(header.Slice(0, n), operation.AsSpan()));
+        return new QueryKey(Concat(header.Slice(0, n), operation.AsSpan()), operation);
     }
 
     /// <summary>Adds a string argument (<c>null</c> and <c>""</c> differ).</summary>
@@ -53,7 +61,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
         header[0] = 's';
         var n = 1 + Digits((ulong)argument.Length, header.Slice(1));
         header[n++] = ':';
-        return new QueryKey(Concat(Value.AsSpan(), header.Slice(0, n), argument.AsSpan()));
+        return new QueryKey(Concat(Value.AsSpan(), header.Slice(0, n), argument.AsSpan()), operation!);
     }
 
     /// <summary>Adds an <see cref="int"/> argument.</summary>
@@ -65,25 +73,53 @@ public readonly struct QueryKey : IEquatable<QueryKey>
     /// <summary>Adds a <see cref="bool"/> argument.</summary>
     public QueryKey With(bool? argument) => argument is { } v ? Append(v ? 't' : 'f') : Append('n');
 
+    /// <summary>Adds a <see cref="Guid"/> argument.</summary>
+    public QueryKey With(Guid? argument)
+    {
+        if (argument is not { } v)
+        {
+            return Append('n');
+        }
+
+        Span<char> text = stackalloc char[33];
+        text[0] = 'g';
+        v.TryFormat(text.Slice(1), out _, "N");
+        return new QueryKey(Concat(Value.AsSpan(), text), operation!);
+    }
+
+    /// <summary>Adds a <see cref="DateTime"/> argument (its ticks: the kind is not part of the key).</summary>
+    public QueryKey With(DateTime? argument) => argument is { } v ? Number('d', v.Ticks) : Append('n');
+
+    /// <summary>Adds a <see cref="TimeSpan"/> argument.</summary>
+    public QueryKey With(TimeSpan? argument) => argument is { } v ? Number('p', v.Ticks) : Append('n');
+
+    /// <summary>Adds a <see cref="decimal"/> argument; equal values give equal keys (<c>1.0m</c> and <c>1.00m</c>).</summary>
+    public QueryKey With(decimal? argument)
+    {
+        if (argument is not { } v)
+        {
+            return Append('n');
+        }
+
+        // Dividing by 1 with 28 decimals drops trailing zeros, so the bits are canonical; no culture-dependent formatting.
+        var bits = decimal.GetBits(v / 1.0000000000000000000000000000m);
+        Span<char> text = stackalloc char[48];
+        text[0] = 'm';
+        var n = 1;
+        for (var i = 0; i < 4; i++)
+        {
+            n += Digits((uint)bits[i], text.Slice(n));
+            text[n++] = i == 3 ? ';' : '.';
+        }
+
+        return new QueryKey(Concat(Value.AsSpan(), text.Slice(0, n)), operation!);
+    }
+
     /// <summary>Whether this is a key made with <see cref="Create"/> (not <c>default</c>).</summary>
     public bool IsValid => value is not null;
 
-    // The operation ID, for diagnostics (which must not show the arguments).
-    internal string Operation
-    {
-        get
-        {
-            var key = Value;
-            var length = 0;
-            var i = 2;
-            for (; key[i] != ':'; i++)
-            {
-                length = (length * 10) + (key[i] - '0');
-            }
-
-            return key.Substring(i + 1, length);
-        }
-    }
+    /// <summary>The operation ID the key was created with; empty for <c>default</c>.</summary>
+    public string Operation => operation ?? string.Empty;
 
     private string Value => value ?? throw new InvalidOperationException("Use QueryKey.Create to make a query key.");
 
@@ -109,7 +145,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
     {
         Span<char> one = stackalloc char[1];
         one[0] = c;
-        return new QueryKey(Concat(Value.AsSpan(), one));
+        return new QueryKey(Concat(Value.AsSpan(), one), operation!);
     }
 
     private QueryKey Number(char type, long number)
@@ -130,7 +166,7 @@ public readonly struct QueryKey : IEquatable<QueryKey>
 
         n += Digits(magnitude, text.Slice(n));
         text[n++] = ';';
-        return new QueryKey(Concat(Value.AsSpan(), text.Slice(0, n)));
+        return new QueryKey(Concat(Value.AsSpan(), text.Slice(0, n)), operation!);
     }
 
     // <length>:<text>, as the key writes a string.

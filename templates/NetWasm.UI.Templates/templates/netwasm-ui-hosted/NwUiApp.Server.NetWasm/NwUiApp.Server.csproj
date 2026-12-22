@@ -17,6 +17,16 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NwUi.Server" Version="0.22.0" />
+<!--#if (fullstack) -->
+    <!-- ServerFunctionHost: IWeatherApi's endpoint and its guard (ServiceExports.cs). -->
+    <PackageReference Include="NwUi.ServerFunctions.Server" Version="0.22.0" />
+<!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>
+<!--#if (fullstack) -->
+  <ItemGroup>
+    <!-- WeatherStore's data, embedded in the component. -->
+    <EmbeddedResource Include="weather.json" LogicalName="weather.json" />
+  </ItemGroup>
+<!--#endif -->
 </Project>

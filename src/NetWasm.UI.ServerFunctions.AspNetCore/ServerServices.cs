@@ -1,421 +1,205 @@
 using System;
-using System.Collections.Generic;
+using System.Buffers;
 using System.ComponentModel;
-using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Primitives;
 
 namespace NetWasm.UI.ServerFunctions;
-
-/// <summary>Who may call a server contract registered with <c>AddServerService</c>. Choose exactly one.</summary>
-public sealed class ServerServiceOptions
-{
-    internal ServerServiceOptions()
-    {
-    }
-
-    internal bool IsConfigured { get; private set; }
-
-    internal bool Anonymous { get; private set; }
-
-    internal string? Policy { get; private set; }
-
-    /// <summary>Anyone may call the contract, signed in or not.</summary>
-    public ServerServiceOptions AllowAnonymous() => Set(anonymous: true, policy: null);
-
-    /// <summary>Callers must satisfy the default authorization policy (by default, be signed in).</summary>
-    public ServerServiceOptions RequireAuthorization() => Set(anonymous: false, policy: null);
-
-    /// <summary>Callers must satisfy the authorization policy named <paramref name="policy"/>.</summary>
-    public ServerServiceOptions RequireAuthorization(string policy)
-    {
-        if (string.IsNullOrEmpty(policy))
-        {
-            throw new ArgumentException("Name the authorization policy.", nameof(policy));
-        }
-
-        return Set(anonymous: false, policy);
-    }
-
-    private ServerServiceOptions Set(bool anonymous, string? policy)
-    {
-        if (IsConfigured)
-        {
-            throw new InvalidOperationException("Access to the server contract is already set: call one of AllowAnonymous() and RequireAuthorization().");
-        }
-
-        IsConfigured = true;
-        Anonymous = anonymous;
-        Policy = policy;
-        return this;
-    }
-}
 
 /// <summary>Called by the code the NwUi.ServerFunctions source generator writes for <c>AddServerService</c>.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class ServerServices
 {
     /// <summary>Records the registration of <paramref name="contract"/> and the services its guard needs.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="contract">The contract.</param>
+    /// <param name="configure">The options callback of <c>AddServerService</c>.</param>
+    /// <param name="operations">The contract's operations.</param>
+    /// <param name="createGuard">Creates the guard of an HTTP call; the origin carries the request's services.</param>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="configure"/> did not choose who may call the contract, or the contract, one of its IDs or one of its
     /// routes is already registered.
     /// </exception>
-    public static ServerServiceRegistration Register(IServiceCollection services, Type contract, Action<ServerServiceOptions> configure, ServerOperation[] operations, Action<IEndpointRouteBuilder, ServerServiceRegistration> map)
+    public static ServerServiceRegistration Register(
+        IServiceCollection services,
+        Type contract,
+        Action<ServerServiceOptions> configure,
+        ServerOperation[] operations,
+        Func<ServerServiceRegistration, ServerCallOrigin, object> createGuard)
     {
         ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(contract);
-        ArgumentNullException.ThrowIfNull(configure);
-        ArgumentNullException.ThrowIfNull(operations);
-        ArgumentNullException.ThrowIfNull(map);
-
-        var options = new ServerServiceOptions();
-        configure(options);
-        if (!options.IsConfigured)
-        {
-            throw new InvalidOperationException(
-                $"Choose who may call {contract.Name}: options.AllowAnonymous(), options.RequireAuthorization() or options.RequireAuthorization(\"policy\").");
-        }
-
-        var registry = services.FirstOrDefault(static d => d.ServiceType == typeof(ServerFunctionRegistry))?.ImplementationInstance as ServerFunctionRegistry;
-        if (registry is null)
-        {
-            registry = new ServerFunctionRegistry();
-            services.AddSingleton(registry);
-        }
-
-        var registration = new ServerServiceRegistration(contract, options, operations, map);
-        registry.Add(registration);
+        var registry = Registry(services);
+        var registration = registry.Register(contract, configure, operations, createGuard, addService: null);
         services.AddHttpContextAccessor();
-        if (!options.Anonymous)
+        services.TryAddSingleton<IServerIdempotencyStore>(static _ => new MemoryServerIdempotencyStore());
+        if (!registration.AllowsAnonymous && !registration.HasAuthorizeCallback)
         {
             services.AddAuthorizationCore();
         }
 
         return registration;
     }
-}
 
-/// <summary>
-/// A server contract registered with <c>AddServerService</c>: its operations and who may call them. The generated guard
-/// and endpoints use it to authorize, report failures and write responses.
-/// </summary>
-public sealed class ServerServiceRegistration
-{
-    private readonly Action<IEndpointRouteBuilder, ServerServiceRegistration> map;
-
-    internal ServerServiceRegistration(Type contract, ServerServiceOptions options, ServerOperation[] operations, Action<IEndpointRouteBuilder, ServerServiceRegistration> map)
+    /// <summary>The caller of in-process calls made through <paramref name="services"/>: the current HTTP request, if any.</summary>
+    /// <param name="services">The scope's services.</param>
+    public static ServerCallOrigin Origin(IServiceProvider services)
     {
-        Contract = contract;
-        AllowsAnonymous = options.Anonymous;
-        Policy = options.Policy;
-        Operations = operations;
-        this.map = map;
+        ArgumentNullException.ThrowIfNull(services);
+        return new ScopeOrigin(services);
     }
 
-    /// <summary>The <see cref="ServerContractAttribute">[ServerContract]</see> interface.</summary>
-    public Type Contract { get; }
-
-    /// <summary>The contract's operations.</summary>
-    public IReadOnlyList<ServerOperation> Operations { get; }
-
-    /// <summary>Whether anyone may call the contract (<see cref="ServerServiceOptions.AllowAnonymous"/>).</summary>
-    public bool AllowsAnonymous { get; }
-
-    /// <summary>The authorization policy callers must satisfy, or <c>null</c> for the default policy (or <see cref="AllowsAnonymous"/>).</summary>
-    public string? Policy { get; }
-
-    /// <summary>
-    /// Checks that the current request's user may call <paramref name="operation"/>. Called by the generated guard before
-    /// it validates the arguments or calls the implementation.
-    /// </summary>
-    /// <exception cref="ServerFunctionException"><see cref="ServerFunctionError.Unauthenticated"/> or <see cref="ServerFunctionError.Forbidden"/>.</exception>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public Task AuthorizeAsync(IServiceProvider services, ServerOperation operation)
+    internal static ServerFunctionRegistry Registry(IServiceCollection services)
     {
-        if (AllowsAnonymous)
+        var registry = services.FirstOrDefault(static d => d.ServiceType == typeof(ServerFunctionRegistry))?.ImplementationInstance as ServerFunctionRegistry;
+        if (registry is null)
         {
-            return Task.CompletedTask;
+            registry = new ServerFunctionRegistry(AspNetCoreHost.Instance);
+            services.AddSingleton(registry);
         }
 
-        var user = services.GetService<IHttpContextAccessor>()?.HttpContext?.User;
-        return AuthorizeAsync(services, user);
+        return registry;
     }
 
-    /// <summary>Whether the guard replaces <paramref name="exception"/> with <see cref="ServerFunctionError.Failed"/>: anything but a <see cref="ServerFunctionException"/> or the caller's cancellation.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public bool Hides(Exception exception, CancellationToken cancellationToken) =>
-        exception is not ServerFunctionException && !(exception is OperationCanceledException && cancellationToken.IsCancellationRequested);
-
-    /// <summary>Logs <paramref name="exception"/> and returns the <see cref="ServerFunctionError.Failed"/> error the caller sees instead.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public ServerFunctionException Fail(IServiceProvider services, ServerOperation operation, Exception exception)
+    // In-process calls (server rendering): the user and headers of the request being rendered, read when first asked for.
+    private sealed class ScopeOrigin(IServiceProvider services) : ServerCallOrigin
     {
-        Log.Failed(services, operation, exception);
-        return new ServerFunctionException(ServerFunctionError.Failed, FailedMessage);
+        private ClaimsPrincipal? user;
+
+        public override ClaimsPrincipal User => user ??= Context?.User ?? Anonymous();
+
+        public override IServiceProvider? Services => services;
+
+        public override string? GetRequestHeader(string name) => Context is { } context ? HttpExchange.Header(context, name) : null;
+
+        private HttpContext? Context => services.GetService<IHttpContextAccessor>()?.HttpContext;
+    }
+}
+
+internal sealed class HttpExchange(HttpContext context) : ServerCallOrigin, IServerExchange
+{
+    public static RequestDelegate Handler(ServerEndpoint endpoint) => context => endpoint.HandleAsync(new HttpExchange(context));
+
+    public ServerCallOrigin Origin => this;
+
+    public override ClaimsPrincipal User => context.User;
+
+    public override IServiceProvider? Services => context.RequestServices;
+
+    public CancellationToken Aborted => context.RequestAborted;
+
+    public bool HasStarted => context.Response.HasStarted;
+
+    public IBufferWriter<byte> Body => context.Response.BodyWriter;
+
+    public override string? GetRequestHeader(string name) => Header(context, name);
+
+    public string? GetPathValue(string name) => context.Request.RouteValues.TryGetValue(name, out var value) ? value as string : null;
+
+    public string? GetQueryValue(string name, out bool repeated)
+    {
+        var values = context.Request.Query[name];
+        repeated = values.Count > 1;
+        return values.Count == 1 ? values[0] : null;
     }
 
-    /// <summary>Maps <paramref name="operation"/>'s GET endpoint. Called by generated code from <c>MapServerFunctions</c>.</summary>
-    [EditorBrowsable(EditorBrowsableState.Never)]
-    public IEndpointConventionBuilder MapGet<TResult>(IEndpointRouteBuilder endpoints, ServerOperation<TResult> operation, Func<HttpContext, ServerRequest, Task<TResult>> invoke)
+    public async ValueTask<ReadOnlyMemory<byte>?> ReadBodyAsync(long limit)
     {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        ArgumentNullException.ThrowIfNull(operation);
-        ArgumentNullException.ThrowIfNull(invoke);
-        return endpoints.MapGet(operation.Route, (RequestDelegate)(context => HandleAsync(context, operation, invoke)))
-            .WithDisplayName("Server function " + operation.Id);
+        var request = context.Request;
+        if (request.ContentLength > limit)
+        {
+            return null;
+        }
+
+        var reader = request.BodyReader;
+        while (true)
+        {
+            var result = await reader.ReadAsync(context.RequestAborted).ConfigureAwait(false);
+            if (result.Buffer.Length > limit)
+            {
+                reader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+                return null;
+            }
+
+            if (result.IsCompleted)
+            {
+                var body = result.Buffer.ToArray();
+                reader.AdvanceTo(result.Buffer.End);
+                return body;
+            }
+
+            reader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+        }
     }
 
-    internal void Map(IEndpointRouteBuilder endpoints) => map(endpoints, this);
+    public void SetHeader(string name, string value) => context.Response.Headers[name] = value;
 
-    internal const string FailedMessage = "The server could not complete the request.";
-
-    private async Task AuthorizeAsync(IServiceProvider services, ClaimsPrincipal? user)
+    public void Start(int status, string? contentType)
     {
-        user ??= new ClaimsPrincipal(new ClaimsIdentity());
+        context.Response.StatusCode = status;
+        context.Response.ContentType = contentType;
+    }
+
+    public async ValueTask FlushAsync()
+    {
+        if (!context.Response.HasStarted)
+        {
+            // Response buffering (and compression middleware that honors this) would hold the items back.
+            context.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        }
+
+        await context.Response.BodyWriter.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+    }
+
+    public async ValueTask CompleteAsync() => await context.Response.BodyWriter.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+
+    public static string? Header(HttpContext context, string name)
+    {
+        var values = context.Request.Headers[name];
+        return values.Count == 0 ? null : values.ToString();
+    }
+}
+
+internal sealed partial class AspNetCoreHost : IServerHost
+{
+    public static readonly AspNetCoreHost Instance = new();
+
+    public string RegisterMethod => "AddServerService";
+
+    public IServerIdempotencyStore? GetIdempotencyStore(ServerCallOrigin origin) => origin.Services?.GetService<IServerIdempotencyStore>();
+
+    public void Validate(Type contract, ServerServiceOptions options)
+    {
+    }
+
+    public async ValueTask<bool> AuthorizeAsync(ServerCallContext call, string? policy)
+    {
+        var services = call.Services ?? throw new InvalidOperationException("The call has no request services to authorize with.");
         var authorization = services.GetRequiredService<IAuthorizationService>();
         AuthorizationResult result;
-        if (Policy is null)
+        if (policy is null)
         {
-            var policy = await services.GetRequiredService<IAuthorizationPolicyProvider>().GetDefaultPolicyAsync().ConfigureAwait(false);
-            result = await authorization.AuthorizeAsync(user, resource: null, policy).ConfigureAwait(false);
+            var defaultPolicy = await services.GetRequiredService<IAuthorizationPolicyProvider>().GetDefaultPolicyAsync().ConfigureAwait(false);
+            result = await authorization.AuthorizeAsync(call.User, resource: null, defaultPolicy).ConfigureAwait(false);
         }
         else
         {
-            result = await authorization.AuthorizeAsync(user, resource: null, Policy).ConfigureAwait(false);
+            result = await authorization.AuthorizeAsync(call.User, resource: null, policy).ConfigureAwait(false);
         }
 
-        if (!result.Succeeded)
-        {
-            throw user.Identity?.IsAuthenticated == true
-                ? new ServerFunctionException(ServerFunctionError.Forbidden, "Access denied.")
-                : new ServerFunctionException(ServerFunctionError.Unauthenticated, "Sign in to continue.");
-        }
+        return result.Succeeded;
     }
 
-    private async Task HandleAsync<TResult>(HttpContext context, ServerOperation<TResult> operation, Func<HttpContext, ServerRequest, Task<TResult>> invoke)
+    public void LogFailure(ServerCallOrigin origin, ServerOperation operation, Exception exception)
     {
-        var response = context.Response;
-        response.Headers[ServerOperation.SignatureHeader] = operation.Signature;
-        if (!AllowsAnonymous)
-        {
-            response.Headers.CacheControl = "no-store";
-        }
-
-        try
-        {
-            // Clients without the header (curl, a hand-written HttpClient) are served; a different contract is refused.
-            var requested = context.Request.Headers[ServerOperation.SignatureHeader];
-            if (!StringValues.IsNullOrEmpty(requested) && !string.Equals(requested.ToString(), operation.Signature, StringComparison.Ordinal))
-            {
-                throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The client has a different version of '{operation.Id}'. Reload the page.");
-            }
-
-            if (!AllowsAnonymous)
-            {
-                await AuthorizeAsync(context.RequestServices, context.User).ConfigureAwait(false);
-            }
-
-            var result = await invoke(context, new ServerRequest(context, operation, this)).ConfigureAwait(false);
-            response.StatusCode = StatusCodes.Status200OK;
-            response.ContentType = "application/json; charset=utf-8";
-            await JsonSerializer.SerializeAsync(response.Body, result, operation.Result, context.RequestAborted).ConfigureAwait(false);
-        }
-        catch (ServerFunctionException e) when (!response.HasStarted)
-        {
-            await WriteErrorAsync(context, e.Error, e.Message).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
-        {
-        }
-        catch (Exception e) when (!response.HasStarted)
-        {
-            Log.Failed(context.RequestServices, operation, e);
-            await WriteErrorAsync(context, ServerFunctionError.Failed, FailedMessage).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task WriteErrorAsync(HttpContext context, ServerFunctionError error, string message)
-    {
-        var response = context.Response;
-        response.StatusCode = error switch
-        {
-            ServerFunctionError.InvalidArgument => StatusCodes.Status400BadRequest,
-            ServerFunctionError.Unauthenticated => StatusCodes.Status401Unauthorized,
-            ServerFunctionError.Forbidden => StatusCodes.Status403Forbidden,
-            ServerFunctionError.NotFound => StatusCodes.Status404NotFound,
-            ServerFunctionError.ContractMismatch => StatusCodes.Status409Conflict,
-            ServerFunctionError.Unavailable => StatusCodes.Status503ServiceUnavailable,
-            _ => StatusCodes.Status500InternalServerError,
-        };
-
-        // Fixed messages where the text could reveal internals or policy details.
-        message = error switch
-        {
-            ServerFunctionError.Failed or ServerFunctionError.InvalidResponse => FailedMessage,
-            ServerFunctionError.Unauthenticated => "Sign in to continue.",
-            ServerFunctionError.Forbidden => "Access denied.",
-            _ => message,
-        };
-
-        response.ContentType = "application/json; charset=utf-8";
-        await using var writer = new Utf8JsonWriter(response.Body);
-        writer.WriteStartObject();
-        writer.WriteString("error"u8, error.ToString());
-        writer.WriteString("message"u8, message);
-        writer.WriteEndObject();
-        await writer.FlushAsync(context.RequestAborted).ConfigureAwait(false);
-    }
-}
-
-/// <summary>Reads the arguments of a server function request. Used by generated endpoints.</summary>
-[EditorBrowsable(EditorBrowsableState.Never)]
-public sealed class ServerRequest
-{
-    internal ServerRequest(HttpContext context, ServerOperation operation, ServerServiceRegistration registration)
-    {
-        Context = context;
-        Operation = operation;
-        Registration = registration;
-    }
-
-    /// <summary>The request.</summary>
-    public HttpContext Context { get; }
-
-    /// <summary>The operation.</summary>
-    public ServerOperation Operation { get; }
-
-    /// <summary>The contract's registration.</summary>
-    public ServerServiceRegistration Registration { get; }
-
-    /// <summary>Reads the <see cref="int"/> argument at <paramref name="index"/>.</summary>
-    public int Int32(int index) => NullableInt32(index) ?? throw Invalid(index, "is required");
-
-    /// <summary>Reads the <see cref="Nullable{Int32}"/> argument at <paramref name="index"/>.</summary>
-    public int? NullableInt32(int index)
-    {
-        var raw = Raw(index);
-        if (raw is null)
-        {
-            return null;
-        }
-
-        return int.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : throw Invalid(index, "must be a whole number");
-    }
-
-    /// <summary>Reads the <see cref="long"/> argument at <paramref name="index"/>.</summary>
-    public long Int64(int index) => NullableInt64(index) ?? throw Invalid(index, "is required");
-
-    /// <summary>Reads the <see cref="Nullable{Int64}"/> argument at <paramref name="index"/>.</summary>
-    public long? NullableInt64(int index)
-    {
-        var raw = Raw(index);
-        if (raw is null)
-        {
-            return null;
-        }
-
-        return long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : throw Invalid(index, "must be a whole number");
-    }
-
-    /// <summary>Reads the <see cref="bool"/> argument at <paramref name="index"/>.</summary>
-    public bool Boolean(int index) => NullableBoolean(index) ?? throw Invalid(index, "is required");
-
-    /// <summary>Reads the <see cref="Nullable{Boolean}"/> argument at <paramref name="index"/>.</summary>
-    public bool? NullableBoolean(int index) => Raw(index) switch
-    {
-        null => null,
-        "true" => true,
-        "false" => false,
-        _ => throw Invalid(index, "must be true or false"),
-    };
-
-    /// <summary>Reads the <see cref="string"/> argument at <paramref name="index"/>; <c>null</c> when it is absent.</summary>
-    public string? String(int index) => Raw(index);
-
-    private string? Raw(int index)
-    {
-        var parameter = Operation.Parameters[index];
-        if (parameter.InPath)
-        {
-            return Context.Request.RouteValues.TryGetValue(parameter.Name, out var value) ? value as string : null;
-        }
-
-        var values = Context.Request.Query[parameter.Name];
-        return values.Count switch
-        {
-            0 => null,
-            1 => values[0],
-            _ => throw Invalid(index, "is given more than once"),
-        };
-    }
-
-    private ServerFunctionException Invalid(int index, string problem) =>
-        new(ServerFunctionError.InvalidArgument, $"'{Operation.Parameters[index].Name}' {problem}.");
-}
-
-internal sealed class ServerFunctionRegistry
-{
-    private readonly List<ServerServiceRegistration> registrations = [];
-    private readonly Dictionary<string, string> ids = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> routes = new(StringComparer.Ordinal);
-
-    public IReadOnlyList<ServerServiceRegistration> Registrations => registrations;
-
-    public bool Mapped { get; set; }
-
-    public void Add(ServerServiceRegistration registration)
-    {
-        var name = registration.Contract.FullName ?? registration.Contract.Name;
-        if (registrations.Any(r => r.Contract == registration.Contract))
-        {
-            throw new InvalidOperationException($"{name} is already registered with AddServerService; a contract has one implementation.");
-        }
-
-        var added = new List<(string Id, string Route)>();
-        foreach (var operation in registration.Operations)
-        {
-            var route = Normalize(operation.Route);
-            if (ids.TryGetValue(operation.Id, out var other) || added.Any(a => a.Id == operation.Id))
-            {
-                throw new InvalidOperationException($"The operation ID '{operation.Id}' of {name} is also used by {other ?? name}.");
-            }
-
-            if (routes.TryGetValue(route, out other) || added.Any(a => a.Route == route))
-            {
-                throw new InvalidOperationException($"The route '{operation.Route}' of {name} is also used by {other ?? name}.");
-            }
-
-            added.Add((operation.Id, route));
-        }
-
-        foreach (var (id, route) in added)
-        {
-            ids[id] = name;
-            routes[route] = name;
-        }
-
-        registrations.Add(registration);
-    }
-
-    // Literal segments match case-insensitively in ASP.NET Core routing; parameters match anything.
-    private static string Normalize(string route) => string.Join('/', route.Split('/').Select(static s => s.StartsWith('{') ? "{}" : s.ToLowerInvariant()));
-}
-
-internal static partial class Log
-{
-    public static void Failed(IServiceProvider services, ServerOperation operation, Exception exception)
-    {
-        var logger = services.GetService<ILoggerFactory>()?.CreateLogger("NetWasm.UI.ServerFunctions");
+        var logger = origin.Services?.GetService<ILoggerFactory>()?.CreateLogger("NetWasm.UI.ServerFunctions");
         if (logger is not null)
         {
             Failed(logger, operation.Id, exception);

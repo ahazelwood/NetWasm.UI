@@ -50,6 +50,71 @@
 - **Secrets.** Everything in the `.wasm` file, including strings and constants, can be read by
   anyone who downloads it. Keep API keys on the server.
 
+## Server Functions
+
+[Server Functions](server-functions.md) are HTTP endpoints like any other. The package does part of
+the work; the rest is yours.
+
+What the package does:
+
+- **Commands are protected against cross-site request forgery.** A command (`POST`, `PUT`, `PATCH`
+  or `DELETE`) needs the `NwUi-Contract` header (400 without it), and a body must be JSON or
+  MessagePack (415 otherwise). A form or a script on another site can't send that without a CORS
+  preflight, which the server refuses unless you allow that origin. Both hosts, ASP.NET Core and
+  `ServerFunctionHost`, check the same rules.
+- **Bodies are limited** to `MaxRequestBodySize` (1 MiB by default; 413 above it).
+- **Arguments are validated** before authorization and the implementation run, on HTTP and
+  in-process calls alike: types, path segments and the `[Range]`, `[Required]`, `[StringLength]`,
+  `[MinLength]` and `[MaxLength]` attributes on arguments and object properties.
+- **No internals leak.** Exception messages and stack traces are never sent, except the message of a
+  `ServerFunctionException` the implementation throws on purpose.
+- **No caching unless you ask.** Commands, streams, errors and every query without
+  `[Query(HttpCache = …)]` answer with `Cache-Control: no-store`.
+- **Retried commands run once.** Only queries and idempotent commands (`PUT`, `DELETE`,
+  `Idempotent = true`) are retried. Each call of an idempotent command carries an
+  `NwUi-Idempotency-Key`; the server checks it after authorization, keeps it per user (the
+  `NameIdentifier` claim, else the authenticated name) and operation, and refuses a key reused with
+  other arguments (400) or that is not 1 to 128 printable ASCII characters (400). See
+  [Retries and idempotency](server-functions.md#retries-and-idempotency).
+
+What you must do:
+
+- **Authorize every contract** with `RequireAuthorization(...)` or `Authorize(...)`, or say
+  `AllowAnonymous()` on purpose. In the implementation, check that the caller may read or change the
+  record it names: an ID in a URL or a body is user input.
+- **Allow cross-origin calls only from origins you trust.** Never combine `AllowAnyOrigin` (or a
+  reflected origin) with cookie authentication.
+- **Detect lost updates.** When two users can edit the same record, send a version with the edit and
+  throw `ServerConflictException` (409 `Conflict`) when it no longer matches. See
+  [Optimistic concurrency](server-functions.md#optimistic-concurrency-409-conflict).
+- **Mark a command idempotent only if running it twice is safe.** `PUT` and `DELETE` are idempotent by
+  default and retried. Use `POST` for anything that appends, charges or sends.
+- **Plan the idempotency store.** The default keeps keys and stored responses in memory, for 10
+  minutes, per server instance. Stored responses hold the caller's result, so a distributed store you
+  plug in (`IServerIdempotencyStore`) must be as private as the data itself and expire entries. With
+  several instances and the memory store, a retry that reaches another instance runs the command
+  again. Anonymous callers share one scope: a key is random, but don't rely on it as a secret.
+- **Keep side effects out of queries.** A `[Query]` is a `GET`: browsers, proxies and the client may
+  call it again or ahead of time, and it has no CSRF check. Anything that changes data is a command.
+
+### Caching
+
+A query can opt in to [HTTP caching](server-functions.md#http-caching) and to the
+[client cache](data.md#caching). Both keep a result after the user saw it, so choose with care:
+
+- **`HttpCacheMode.Public` is for data that is the same for everyone.** A CDN, a company proxy or
+  a shared browser may keep a public response and give it to another user. It is a build error
+  (`NWUI212`) on a contract that does not call `AllowAnonymous()` or that requires authorization, and
+  registration throws when the generator could not check it. That is not enough on its own: a public
+  query must also not read the user, cookies or headers to shape its result. Use
+  `HttpCacheMode.Private` when in doubt; only the user's browser keeps a private response.
+- **`MaxAge` delays changes.** Within it the browser answers from its cache without asking the server,
+  even after a command invalidated the query, and even after the user lost access. Keep it short, or
+  use `Private` without `MaxAge`: the browser then asks each time and gets a cheap `304`.
+- **The client cache outlives the page that read it.** Call `QueryClient.Clear()` after sign-in,
+  sign-out and tenant switches, so a kept result of another identity is never shown. Server renders
+  never use the client cache.
+
 ## Content Security Policy
 
 This is a strict policy that works. It is the one `SecurityTests` runs against `samples/Counter`

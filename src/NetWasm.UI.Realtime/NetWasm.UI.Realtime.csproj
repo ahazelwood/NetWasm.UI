@@ -1,0 +1,25 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0 for event projects shared with ASP.NET Core servers; net10.0-netwasm for browser apps. -->
+    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.Realtime</RootNamespace>
+    <PackageId>NwUi.Realtime</PackageId>
+    <Description>Realtime events for NetWasm.UI: the server publishes plain DTOs (IRealtimeEvent) to all clients, a user, a group or a tenant, and components subscribe to them like local events with EventChannel&lt;T&gt;. One shared Server-Sent Events connection, generated codecs, tenant partitions. The ASP.NET Core side is NwUi.Realtime.AspNetCore.</Description>
+    <PackageTags>$(PackageTags);realtime;pubsub;sse;events</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The codec runtime and the source generator (analyzers/dotnet/cs) come with NwUi.ServerFunctions. -->
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" />
+    <InternalsVisibleTo Include="NetWasm.UI.Realtime.AspNetCore" />
+    <InternalsVisibleTo Include="NetWasm.UI.Realtime.Tests" />
+  </ItemGroup>
+  <!-- The Server-Sent Events transport is browser-only: the .NET build (server rendering, tests) has none. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Compile Remove="SseRealtimeTransport.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="build\realtime.mjs" Pack="true" PackagePath="build;buildTransitive" />
+    <None Include="build\NetWasm.UI.Realtime.targets" Pack="true" PackagePath="build\NwUi.Realtime.targets;buildTransitive\NwUi.Realtime.targets" />
+  </ItemGroup>
+</Project>

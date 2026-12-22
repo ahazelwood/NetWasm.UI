@@ -640,8 +640,8 @@ headers; "Brotli 11" is the same file compressed by the harness, for comparison 
 | Hydrated (app.start returned) ms | 120.9 (110–122.8) |
 | First working Refresh click ms | 120.9 (110.3–123.1) |
 
-The Weather client is much larger than the Counter because it pulls in `HttpClient` and
-`System.Text.Json`. The first interaction needs 24 requests (the API call the click makes comes
+The Weather client was much larger than the Counter because it pulled in `HttpClient` and
+`System.Text.Json` (since then it uses `fetch`; see [Fetch transport](#fetch-transport)). The first interaction needs 24 requests (the API call the click makes comes
 after them); no data is fetched before it, because the forecasts come with the page as transfer
 state.
 
@@ -654,7 +654,7 @@ among its preload paths.
 
 `SsrBench weather --variant functions` applies the [Server Functions migration](server-functions.md#migrating-a-hand-written-api)
 to the generated template before it publishes (it fails if the template text it edits has
-changed): `[ServerContract]` and `[Query]` on `IWeatherApi`, `AddServerService` and
+changed): `IServerContract` and `[Query]` on `IWeatherApi`, `AddServerService` and
 `MapServerFunctions()` on the server, `AddServerClient<IWeatherApi>()` in the client. The URL, the
 JSON and the transferred state stay the same, and the same checks apply. It also fails if a client
 file contains ASP.NET Core code. `--publish-only 1` stops after these checks of the published
@@ -672,6 +672,17 @@ Measured at the same revision from the same feed, 5 loads each (`--variant manua
 
 The difference is the shared transport (status and error mapping, the contract check, the JSON
 error reader); each further operation adds only its generated proxy method.
+
+The sizes after commands, object arguments and invalidation were added (`--publish-only 1`, same
+feed for all three): hand-written 1,904,042 / 437,360, Server Functions 1,939,753 / 446,296
+(+35,711 / +8,936) and with `UseMessagePack()` 1,934,364 / 444,246 (+30,322 / +6,886). The Weather
+app uses none of the new features; they cost it about 3,000 bytes raw. See
+[Cost](server-functions.md#cost).
+
+With retries, idempotency keys and client filters (on by default): Server Functions 1,949,564 /
+448,408 (+9,811 / +2,112 against the revision above) and with `UseMessagePack()` 1,937,945 /
+445,738 (+3,581 / +1,492). Without the retry filter (every operation `Retries = 0`), Server
+Functions is 1,943,339 / 446,808. The hand-written client is unchanged.
 
 #### Shared queries variant
 
@@ -702,6 +713,12 @@ so a client built from other code loads again instead of misreading it. The hand
 above, and the `Oz` Counter grows by 10 bytes raw / 29 Brotli (the core hooks
 for data libraries).
 
+At the revision that added commands, the query variant publishes 1,601,157 / 376,367, against
+1,939,753 / 446,296 for the keyed resource. With retries and client filters it is 1,605,759 /
+377,744 (+4,602 / +1,377), against 1,949,564 / 448,408. Since the generated codecs replaced the JSON context,
+the page's `ApiJson` calls were the last use of System.Text.Json's serializer in the client, so the
+query variant drops it.
+
 Allocations on the query hot paths, in Wasm (`WasmBench queries`; each line is a case, bytes
 allocated per operation and nanoseconds per operation):
 
@@ -717,6 +734,118 @@ wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.
 | A reader joining and leaving an entry another reader keeps | 248 | 600 |
 | The same with its key and request built | 320 | 750 |
 | `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
+
+#### Realtime events
+
+`SsrBench weather --variant realtime` applies the Server Functions migration, then adds
+[realtime events](realtime.md): one event type, `ForecastUpdated(int Day)`, in the shared
+project; `builder.Services.AddRealtime()` in the client; `AddRealtime(o => o.AllowAnonymous())`
+and `MapRealtime()` on the server; and in `WeatherPage.nwui` a subscription that refetches the
+forecast: `Updates.Subscribe(_ => forecasts.Refetch())`.
+
+Measured from the same feed (`--publish-only 1`):
+
+| | Server Functions | + realtime | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,945,267 / 447,962 | 1,959,363 / 451,140 | +14,096 / +3,178 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,268,010 / 521,254 | 2,282,931 / 524,858 | +14,921 / +3,604 |
+
+The client, its SSE transport, the envelope and one event type cost about 14 KB raw and 3 KB
+Brotli. The `EventSource` module adds 825 bytes raw / 359 Brotli of JavaScript.
+
+A further event type costs this much. The rows add one thing each to the realtime variant above, in
+order; Brotli differences of a few hundred bytes are noise at this size.
+
+| Second event type | .wasm raw | Brotli 11 |
+|---|---:|---:|
+| The record `ForecastNote(int Day)`, unused by realtime | +581 | +396 |
+| Marked `IRealtimeEvent`: registered, its codec and channel, no subscriber | +794 | +62 |
+| Injected and subscribed in a component | +1,418 | −161 |
+| **Total for a subscribed type** | **+2,793** | **+297** |
+
+For comparison, without realtime: a local `EventChannel<T>` that a component creates and
+publishes costs 101 bytes, subscribing to it with a lambda 1,052, a second lambda 148, and
+registering and injecting it as a service 1,182.
+
+Before this revision a registered type cost about 7,000 bytes and a subscribed one 14,404. Three
+changes brought them down:
+
+- `EventChannel<T>` is a thin typed facade over a non-generic `EventChannel` that holds the
+  handlers and the publish loop. NetWasm compiles generic code once per type argument, also for
+  reference types, so only `Subscribe`, `Publish` and the handler cast are compiled per type
+  (subscribing and a lambda: 5,121 → 1,060).
+- The browser app's event codecs are non-generic (`JsonEventCodec`/`MessagePackEventCodec`):
+  the framing and errors are shared, and a type adds its reader (and its writer only if the app
+  publishes). Registration is one instance per type, and the realtime client dispatches without
+  generics.
+- `Services` stores entries as objects and looks them up by `Type`; only a thin cast is
+  compiled per service type. That saves about 1.3 KB for every service type any app injects:
+  the `functions` variant is 4,297 bytes smaller (1,949,564 → 1,945,267) and `queries` 6,148
+  (1,612,386 → 1,606,238). Other variants only shrink too.
+
+The `functions` and `queries` variants don't reference `NwUi.Realtime`; their only change is
+the smaller `Services`.
+
+#### Push invalidation
+
+`SsrBench weather --variant push` applies the queries variant, then adds
+[push invalidation](data.md#push-invalidation-from-the-server): a command
+`[Invalidates(nameof(GetForecastAsync))] Task RefreshForecastAsync()` in the contract,
+`NwUi.ServerFunctions.Realtime` in the shared and client projects (`.AspNetCore` on the server),
+`builder.Services.AddRealtime()` and `builder.AddServerInvalidation()` in the client, and
+`AddRealtime(o => o.AllowAnonymous())`, `AddServerInvalidation()` and `MapRealtime()` on the
+server. The page is unchanged: its `GetForecastQuery()` loads again when the server pushes.
+`--variant push-hold` also holds that query (`HoldRemoteChanges()`) and shows a notice when it
+changed.
+
+Measured from the same feed (`--publish-only 1`), raw .wasm bytes; Brotli 11 from one compressor,
+so compare Brotli only within a row:
+
+| | .wasm raw | Brotli 11 |
+|---|---:|---:|
+| `queries` | 1,606,238 | 378,635 |
+| `queries` + realtime + one event that calls `Refetch()` (by hand) | 1,623,675 | 382,384 |
+| `push` | 1,636,082 | 385,289 |
+| `push-hold` | 1,638,036 | 385,898 |
+
+- **Push vs. writing it by hand** (one realtime event type whose subscriber refetches): +12,407
+  raw / +2,905 Brotli. That buys every `[Invalidates]` command broadcasting by itself, coalescing,
+  echo suppression, reconnect handling and the key helpers.
+- **Push vs. the queries app without realtime**: +29,844 raw / +6,654 Brotli, of which realtime
+  itself (the client, its transport and channel) is most of the rest.
+- **Hold for one reader**: +1,954 raw / +609 Brotli. Readers that don't hold pay nothing:
+  the held value lives in `HeldQuery<T>`, not in `Query<T>` or the cache entry.
+- **Apps that don't reference the package pay nothing**: `functions`, `queries`,
+  `queries-cache` and `realtime` are byte-identical to before (1,945,267, 1,606,238, 1,610,964
+  and 1,959,363 bytes raw). The generator emits the invalidation code only when the app
+  references `NwUi.ServerFunctions.Realtime`.
+
+#### Fetch transport
+
+The client sends server function calls with NetWasm.Browser's `IFetchClient` (the browser's `fetch`)
+instead of `HttpClient`, and the template's hand-written `WeatherApi` (`--variant manual`) does the
+same, so no variant has `HttpClient` in its Wasm (no `System.Net.Http` string is left in any `.wasm`).
+Before: the push revision above; after: this revision, each from its own feed (`--publish-only 1`).
+Brotli 11 from one compressor:
+
+| Variant | Before .wasm raw / Brotli | After .wasm raw / Brotli | Difference | .wasm + .mjs + .js Brotli |
+|---|---:|---:|---:|---:|
+| `manual` | 1,902,696 / 436,957 | 999,363 / 241,180 | −903,333 / −195,777 | 510,311 → 309,719 (−200,592, −39 %) |
+| `functions` | 1,945,267 / 448,052 | 1,055,393 / 254,398 | −889,874 / −193,654 | 521,401 → 322,979 (−198,422, −38 %) |
+| `queries` | 1,606,238 / 378,657 | 714,362 / 184,123 | −891,876 / −194,534 | 452,004 → 252,710 (−199,294, −44 %) |
+| `queries-cache` | 1,610,964 / 379,641 | 719,313 / 184,774 | −891,651 / −194,867 | 453,000 → 253,360 (−199,640, −44 %) |
+| `functions-stream` | 2,013,197 / 460,755 | 1,125,142 / 269,705 | −888,055 / −191,050 | 534,089 → 338,286 (−195,803, −37 %) |
+| `realtime` | 1,959,363 / 451,208 | 1,068,998 / 257,484 | −890,365 / −193,724 | 524,929 → 326,380 (−198,549, −38 %) |
+| `push` | 1,636,082 / 384,967 | 743,347 / 190,569 | −892,735 / −194,398 | 458,671 → 259,466 (−199,205, −43 %) |
+| `push-hold` | 1,638,036 / 385,950 | 745,334 / 191,295 | −892,702 / −194,655 | 459,669 → 260,195 (−199,474, −43 %) |
+| `fullstack` | 1,605,761 / 378,326 | 713,886 / 183,838 | −891,875 / −194,488 | 451,724 → 252,463 (−199,261, −44 %) |
+
+- About 890 KB raw and 194 KB Brotli of Wasm go in every variant: `HttpClient`, its handler
+  pipeline, header parsing and the wasi:http client under it. The rest is JavaScript: the
+  `netwasm.runtime.http` module (9,171 raw) is no longer loaded, and the raw adapter is 25 KB smaller.
+- The differences between variants (streaming, realtime, push, hold) are unchanged, so the earlier
+  sections still give what each feature costs.
+- An app that registers `UseServerHttpClient(http)` or uses `HttpClient` itself pays the old size again.
 
 #### Fullstack template
 

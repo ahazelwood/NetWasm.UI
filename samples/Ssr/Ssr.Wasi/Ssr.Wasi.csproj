@@ -15,7 +15,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Server\NetWasm.UI.ServerFunctions.Server.csproj" />
     <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+    <!-- The guard and routes of IQuoteApi (ServerFunctionHost.Add in ServiceExports.cs). -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <!-- A package reference to NwUi.Server imports this file; a project reference does not. -->
   <Import Project="..\..\..\src\NetWasm.UI.Server\build\NwUi.Server.targets" />

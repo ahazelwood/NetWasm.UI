@@ -164,8 +164,13 @@
       const a = map.get(r);
       if (!a) continue;
       h.resized.set(handlerId, a);
-      h.resizeObserver?.unobserve(r);
-      h.resizeObserver?.observe(a);
+      // The first handler moves the node's whole set, which its observations are sent to.
+      const ids = h.resizedByNode.get(r);
+      if (!ids) continue;
+      h.resizedByNode.delete(r);
+      h.resizedByNode.set(a, ids);
+      h.resizeObserver.unobserve(r);
+      h.resizeObserver.observe(a);
     }
     // The controls the user changed before the app listened get the events the browser sent then, so bindings and
     // handlers see the edits. They go out once this mount has returned, as the listeners call into .NET. A focused

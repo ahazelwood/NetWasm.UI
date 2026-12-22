@@ -1,11 +1,10 @@
-#if (!fullstack)
-using System;
-using System.Net.Http;
-#endif
 using System.Runtime.InteropServices.JavaScript;
-#if (!ssr && !fullstack)
+#if (!fullstack && !ssr)
 using System.Threading;
 using System.Threading.Tasks;
+#endif
+#if (!fullstack)
+using NetWasm.Browser;
 #endif
 using NetWasm.UI.Browser;
 #if (fullstack)
@@ -36,7 +35,7 @@ public static partial class Program
     public static void Start()
     {
         var builder = NetWasmApp.CreateBuilder();
-        // The generated IWeatherApi client: GET /api/weatherforecast, with the contract's JSON.
+        // The generated IWeatherApi client: GET /api/weatherforecast, with the contract's JSON, sent with the browser's fetch.
         builder.Services.AddServerClient<IWeatherApi>();
         // One query cache for the whole app.
         builder.AddQueries();
@@ -54,7 +53,8 @@ public static partial class Program
     public static void Start(string origin)
     {
         var builder = NetWasmApp.CreateBuilder();
-        builder.Services.Add<IWeatherApi>(new HttpWeatherApi(new HttpClient { BaseAddress = new Uri(origin + "/") }));
+        // The browser's fetch (NetWasm.Browser) rather than HttpClient, which would add about 200 KB to the download.
+        builder.Services.Add<IWeatherApi>(new HttpWeatherApi(Fetch.Default, origin + "/"));
         builder.AddRouting();
 
         var app = builder.Build();
@@ -63,7 +63,7 @@ public static partial class Program
 #else
     /// <summary>The page passes its origin: the API is served by the same ASP.NET Core app.</summary>
     [JSExport("start")]
-    public static void Start(string origin) => Run(new HttpClient { BaseAddress = new Uri(origin + "/") });
+    public static void Start(string origin) => Run(Fetch.Default, origin + "/");
 
     /// <summary>
     /// Called by publish-time prerendering (NetWasmUIPrerenderExport), which runs the app in Node without a page or a
@@ -71,26 +71,25 @@ public static partial class Program
     /// browser loads the data once the app has started.
     /// </summary>
     [JSExport("prerender")]
-    public static void Prerender() => Run(new HttpClient(new PendingHandler()) { BaseAddress = new Uri("http://localhost/") });
+    public static void Prerender() => Run(new PendingFetch(), "http://localhost/");
 
-    private static void Run(HttpClient http)
+    private static void Run(IFetchClient fetch, string baseUri)
     {
         var builder = NetWasmApp.CreateBuilder();
 
-        // One WeatherApi for the whole app, created on first use with the HttpClient injected.
-        builder.Services
-            .Add(http)
-            .AddSingleton<WeatherApi>();
+        // One WeatherApi for the whole app. The browser's fetch (NetWasm.Browser) rather than HttpClient, which would add
+        // about 200 KB to the download.
+        builder.Services.Add(new WeatherApi(fetch, baseUri));
         builder.AddRouting();
 
         var app = builder.Build();
         app.Mount<AppRoot>("#app");
     }
 
-    private sealed class PendingHandler : HttpMessageHandler
+    private sealed class PendingFetch : IFetchClient
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            new TaskCompletionSource<HttpResponseMessage>().Task;
+        public Task<FetchResponse> SendAsync(FetchRequest request, CancellationToken cancellationToken) =>
+            new TaskCompletionSource<FetchResponse>().Task;
     }
 #endif
 }

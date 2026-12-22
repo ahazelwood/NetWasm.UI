@@ -1,8 +1,8 @@
-using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using NetWasm.Browser;
 
 namespace Fetch;
 
@@ -30,8 +30,8 @@ public sealed partial class ApiJson : JsonSerializerContext
 {
 }
 
-/// <summary>A small typed client over HttpClient (which NetWasm implements with fetch).</summary>
-public sealed class Api(HttpClient http)
+/// <summary>A small typed client over the browser's fetch (NetWasm.Browser's IFetchClient).</summary>
+public sealed class Api(IFetchClient fetch, string baseUri)
 {
     public async Task<User[]> GetUsersAsync(CancellationToken ct)
     {
@@ -47,8 +47,8 @@ public sealed class Api(HttpClient http)
 
     private async Task<string> GetAsync(string path, CancellationToken ct)
     {
-        using var response = await http.GetAsync(path, ct);
+        using var response = await fetch.SendAsync(FetchRequest.Get(baseUri + path), ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
+        return await response.ReadAsStringAsync(ct);
     }
 }

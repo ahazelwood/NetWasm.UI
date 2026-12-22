@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The app's components, shared by the browser client (Ssr.Client) and both servers that render it to HTML
-       (Ssr.AspNetCore and Ssr.Wasi). netstandard2.1 works in all of them, like NwUi's own component libraries. -->
+       (Ssr.AspNetCore and Ssr.Wasi), and the IQuoteApi contract. net10.0 works in all of them. -->
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <RootNamespace>Ssr.App</RootNamespace>
@@ -11,7 +11,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
     <ProjectReference Include="..\..\..\src\NetWasm.UI.Data\NetWasm.UI.Data.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" />
     <ProjectReference Include="..\..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <!-- The contract's operations and query helpers (a package reference to NwUi.ServerFunctions brings it). -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false"
                       UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
