@@ -62,6 +62,7 @@ Rules:
 | An event handler | The boundary around the element with the listener |
 | An `OnMount` callback | The boundary around the component that registered it |
 | A `SetInterval` tick or an `After` callback | The boundary around the component that started the timer |
+| A `Scheduler.AfterFlush` action | The boundary around the code that asked for it |
 | An effect's cleanup (`OnCleanup` inside an effect) | The boundary around where the effect was created; the next one out when that boundary goes away with the effect |
 | An `OnCleanup` callback registered while building | `App.OnError` (the boundary may already be gone) |
 | The fallback itself | The next boundary out |

@@ -75,7 +75,7 @@ internal sealed class PageAnnouncer
 
         if (Scheduler.Updating)
         {
-            Scheduler.AfterFlush(Run);
+            Scheduler.QueueAfterFlush(Run);
         }
         else
         {
