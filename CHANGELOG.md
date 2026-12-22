@@ -97,6 +97,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   items), so a package can put content into nodes the app created. The core keeps the page well-formed
   and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
 
+- Docs: C# IntelliSense in `.nwui` files with [SharpLsp](https://github.com/Nimblesite/SharpLsp)
+  0.40.2 or later (`"sharplsp.templates.extensions": [".nwui"]`): hover, completion, go to
+  definition, references, rename and errors while you type, in VS Code and other LSP editors. See
+  [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp).
+
 ### Changed
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
