@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -303,10 +304,16 @@ public abstract class RouteOutlet : Fragment
 
     private void Show()
     {
-        if (page is not null)
+        ExceptionDispatchInfo? error = null;
+        if (pageScope is not null)
         {
-            RemovePage(page);
-            pageScope!.Dispose();
+            // A page that failed to build has a scope but no node.
+            if (page is not null)
+            {
+                RemovePage(page);
+            }
+
+            error = pageScope.DisposeAll();
         }
 
         page = null;
@@ -322,11 +329,14 @@ public abstract class RouteOutlet : Fragment
         page = pageScope.Run(() => BuildPage(route, parameters));
         if (page is null)
         {
-            pageScope.Dispose();
+            error = pageScope.DisposeAll(error);
             pageScope = null;
-            return;
+        }
+        else
+        {
+            InsertPage(page);
         }
 
-        InsertPage(page);
+        error?.Throw();
     }
 }

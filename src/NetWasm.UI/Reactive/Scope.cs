@@ -293,18 +293,24 @@ public sealed class Scope : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => DisposeAll()?.Throw();
+
+    /// <summary>
+    /// As <see cref="Dispose"/>, but returns the first error instead of throwing it, for callers that put something in
+    /// the place of what goes: they finish that first and then throw it, so the page is not left with neither. An
+    /// <paramref name="error"/> the caller already has comes first and is the one returned.
+    /// </summary>
+    internal ExceptionDispatchInfo? DisposeAll(ExceptionDispatchInfo? error = null)
     {
         if (disposed)
         {
-            return;
+            return error;
         }
 
         disposed = true;
         // In reverse creation order, so children go before parents. One that throws (a cleanup whose error App.OnError
         // rethrows, or a registered disposable) must not keep the others alive: nothing else holds them, and a second
         // Dispose does nothing. The first error is thrown once all are gone.
-        ExceptionDispatchInfo? error = null;
         var list = owned;
         for (var i = ownedCount - 1; i >= 0; i--)
         {
@@ -316,7 +322,7 @@ public sealed class Scope : IDisposable
         ownedCount = 0;
         contexts = null;
         ErrorHandler = null;
-        error?.Throw();
+        return error;
     }
 
     /// <summary>
