@@ -57,6 +57,23 @@ public class QueryKeyTests
     }
 
     [Fact]
+    public void Typed_keys_keep_the_operation_and_tell_values_apart()
+    {
+        var op = QueryKey.Create("notes-api.list");
+        var id = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+        QueryKey[] keys =
+        [
+            op.With(id), op.With(Guid.Empty), op.With((Guid?)null), op.With(new DateTime(2026, 1, 2)), op.With(TimeSpan.FromTicks(new DateTime(2026, 1, 2).Ticks)),
+            op.With(1.5m), op.With(-1.5m), op.With(15m), op.With(1L), op.With(1),
+        ];
+
+        Assert.Equal(keys.Length, keys.Select(k => k.ToString()).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(keys, k => Assert.Equal("notes-api.list", k.Operation));
+        Assert.Equal("1.14:notes-api.listg0f8fad5bd9cb469fa16570867728950e", op.With(id).ToString());
+        Assert.Equal(op.With(1.5m), op.With(1.500m));
+        Assert.Equal("", default(QueryKey).Operation);
+    }
+    [Fact]
     public void A_key_needs_an_operation()
     {
         Assert.Throws<ArgumentException>(() => QueryKey.Create(""));
@@ -73,7 +90,7 @@ public class QueryTests
     private static QueryKey Key(string arg) => QueryKey.Create("items.v1").With(arg);
 
     private static QueryRequest<string> Request(Loads loads, string arg, object? source = null) =>
-        new(Key(arg), ct => loads.Fetch(arg, ct), source, Text);
+        new(Key(arg), ct => loads.Fetch(arg, ct)) { Source = source, Transfer = Text };
 
     private static Node Reader(QueryRequest<string> request, Func<Node, Node> tag)
     {
@@ -210,6 +227,56 @@ public class QueryTests
     }
 
     [Fact]
+    public void Invalidate_reloads_active_keys_by_key_operation_or_predicate_and_keeps_the_current_value()
+    {
+        var loads = new Loads();
+        using var client = new QueryClient();
+        object tenant = new();
+        var others = new QueryRequest<string>(QueryKey.Create("other").With("a"), ct => loads.Fetch("other", ct));
+        using var r = Render(() => Div(
+            Reader(Request(loads, "a"), static t => P(t)),
+            Reader(Request(loads, "b", tenant), static t => Span(t)),
+            Reader(others, static t => Em(t))), client);
+        for (var i = 0; i < 3; i++)
+        {
+            loads.Resolve(i, "v" + i);
+        }
+
+        client.Invalidate(Key("a"));
+        Assert.Equal(4, loads.Started.Count);
+        Assert.Equal("a", loads.Started[3].Key);
+        Assert.Equal("v0", r.Find("p").Text);
+        loads.Resolve(3, "A");
+        Assert.Equal("A", r.Find("p").Text);
+
+        client.Invalidate("items.v1");
+        Assert.Equal(["a", "b"], loads.Started.Skip(4).Select(l => l.Key).Order());
+
+        client.Invalidate(k => k.Operation == "other");
+        Assert.Equal("other", loads.Started[^1].Key);
+        Assert.Equal(7, loads.Started.Count);
+
+        client.Invalidate("nobody.reads.this");
+        client.Invalidate(Key("z"));
+        client.Invalidate(default(QueryKey));
+        Assert.Equal(7, loads.Started.Count);
+    }
+
+    [Fact]
+    public void Invalidating_a_running_load_cancels_and_restarts_it()
+    {
+        var loads = new Loads();
+        using var client = new QueryClient();
+        using var r = Render(() => Reader(Request(loads, "a"), static t => P(t)), client);
+
+        client.Invalidate("items.v1");
+
+        Assert.True(loads.Started[0].Token.IsCancellationRequested);
+        loads.Resolve(0, "stale");
+        loads.Resolve(1, "fresh");
+        Assert.Equal("fresh", r.Find("p").Text);
+    }
+    [Fact]
     public void Loads_count_toward_the_nearest_suspense()
     {
         var loads = new Loads();
@@ -250,7 +317,7 @@ public class QueryTests
             calls++;
             await Task.Yield();
             return "A";
-        }, null, Text);
+        }) { Transfer = Text };
 
         var result = await ServerRenderer.RenderAsync(() => new Lambda(() => Div(
             Reader(Shared(), static t => P(t)),
@@ -301,7 +368,7 @@ public class QueryTests
         using var client = new QueryClient { OnDiagnostic = messages.Add };
         var transfer = new QueryTransfer<string>("v1", static s => s, s => s == "A" && diagnostic == "could not be read" ? throw new FormatException() : s);
         using var r = TestRenderer.Hydrate(new Lambda(() =>
-            Reader(new QueryRequest<string>(Key("a"), ct => loads.Fetch("a", ct), null, transfer), static t => P(t))),
+            Reader(new QueryRequest<string>(Key("a"), ct => loads.Fetch("a", ct)) { Transfer = transfer }, static t => P(t))),
             state, new Services().Add(client));
 
         Assert.Single(loads.Started);
@@ -324,5 +391,51 @@ public class QueryTests
         later.Value = true;
         Assert.Single(loads.Started);
         Assert.Equal("…", r.Find("p").Text);
+    }
+}
+
+public class CommandTests
+{
+    [Fact]
+    public async Task A_command_tracks_pending_result_and_error()
+    {
+        var loads = new Loads();
+        var create = new Command<string, string>((text, ct) => loads.Fetch(text, ct));
+        var seen = new List<string>();
+        using var effect = new Effect(() => seen.Add($"{create.Pending}:{create.Result}:{create.Error?.Message}"));
+
+        var first = create.RunAsync("milk");
+        Assert.True(create.Pending);
+        loads.Resolve(0, "#1");
+        Assert.True(await first);
+        Assert.Equal("#1", create.Result);
+
+        var second = create.RunAsync("eggs");
+        loads.Fail(1, "conflict");
+        Assert.False(await second);
+        Assert.Equal("conflict", create.Error!.Message);
+        Assert.Equal("#1", create.Result);
+
+        create.Reset();
+        Assert.Null(create.Error);
+        Assert.Null(create.Result);
+        Assert.Equal(["False::", "True::", "False:#1:", "True:#1:", "False:#1:conflict", "False::"], seen);
+    }
+
+    [Fact]
+    public async Task A_newer_run_wins_and_a_throwing_delegate_becomes_the_error()
+    {
+        var loads = new Loads();
+        var save = new Command<string>(ct => loads.Fetch("save", ct));
+        _ = save.RunAsync();
+        _ = save.RunAsync();
+        loads.Resolve(1, "new");
+        loads.Resolve(0, "old");
+        Assert.Equal("new", save.Result);
+        Assert.False(save.Pending);
+
+        var broken = new Command<int>(_ => throw new InvalidOperationException("sync"));
+        Assert.False(await broken.RunAsync());
+        Assert.Equal("sync", broken.Error!.Message);
     }
 }

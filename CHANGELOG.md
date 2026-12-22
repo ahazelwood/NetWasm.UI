@@ -125,6 +125,219 @@ See [Compatibility and versioning](docs/compatibility.md).
   definition, references, rename and errors while you type, in VS Code and other LSP editors. See
   [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp).
 
+- Server Functions: results in JSON or MessagePack, from plain classes and records. The generator writes
+  the codecs for each contract's result types, following System.Text.Json's defaults (camelCase,
+  constructors, `init`/`required`, `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonPropertyOrder]`), so the
+  JSON is unchanged for existing clients. `AddServerClient<T>(o => o.UseMessagePack())` makes the
+  browser ask for MessagePack; the server answers each request in the format it asks for, from the same
+  endpoint, and `AddServerService<T, TImpl>(o => o.….UseMessagePack())` writes a server-rendered page's
+  results in it. `UseJson(MyJsonContext.Default)` on both sides keeps a System.Text.Json context for
+  types the codecs don't support. New build errors: `NWUI207` (unsupported result type) and `NWUI208`
+  (options not a lambda at the call, or a conditional format). See "Result types" and "JSON or
+  MessagePack" in docs/server-functions.md.
+- Server Functions on NetWasm wasi:http servers (part of #191). The new package
+  `NwUi.ServerFunctions.Server` (`net10.0` and `net10.0-netwasm`) holds the server side that does not
+  depend on a host: guards, server filters and JSON/MessagePack negotiation. `NwUi.ServerFunctions.AspNetCore`
+  builds on it. Its `ServerFunctionHost` serves contracts from a wasi:http component (`wasmtime serve`)
+  or any host that speaks `HttpRequestMessage`:
+  `new ServerFunctionHost().Add<IQuoteApi, QuoteStore>(o => o.AllowAnonymous())`, then
+  `await host.TryHandleAsync(request)` in `Handle` (null for paths that are not routes; 405 with
+  an `Allow` header listing the route's methods for other methods), and `host.AddTo(services, request)` for a server render that calls
+  the same guarded service in the process. `Add` is rewritten at compile time like `AddServerService`.
+  Without ASP.NET Core, callers are anonymous unless the app passes a `ClaimsPrincipal`;
+  `RequireAuthorization("policy")` throws there. See "NetWasm wasi:http" in docs/server-functions.md.
+- Server Functions: `options.Authorize(call => …)` authorizes with a callback that sees the call's
+  user, operation and request headers, on both hosts. A denied call is `Unauthenticated` or `Forbidden`.
+- Server filters: `IServerFunctionFilter.InvokeAsync(ServerCallContext context, ServerFunctionDelegate next)`
+  runs around calls after authorization and argument validation, on HTTP and in-process calls alike, for
+  logging, metrics or exception mapping. Add one per contract with `options.AddFilter(filter)`, or for every
+  contract with `services.AddServerFunctionFilter(filter)` (ASP.NET Core) or `host.AddFilter(filter)`.
+  Global filters run outside per-contract ones. A filter can answer a call itself by setting
+  `context.Result` without calling `next`. See "Server filters" in docs/server-functions.md.
+- Server Functions: writes and complex arguments. See "Commands", "Arguments", "Invalidation" and
+  "Optimistic concurrency (409 Conflict)" in docs/server-functions.md.
+  - Commands: a contract method without an attribute is a `POST` command; `[Command]` sets
+    `Method = ServerMethod.Put`/`Patch`/`Delete`, `Path`, `Idempotent` (on by default for `PUT` and
+    `DELETE`) and `Invalidates`. Commands return `Task`/`ValueTask` (204) or a result. Their non-path
+    arguments are the body, an object keyed by parameter name in JSON or a positional array in
+    MessagePack; `DELETE` has no body. Contracts can return `ValueTask` and `ValueTask<T>`.
+  - IDs are optional: `[Query]` and commands default to `{contract}.{method}` in kebab case
+    (`INotesApi.ListAsync` is `notes-api.list`), and no longer need a version suffix. The signature
+    includes the method, so `GET` and `DELETE` can share a path.
+  - Arguments: plain classes and records as command bodies; in queries, `Guid`, enums, `DateTime`,
+    `DateOnly`, `TimeOnly`, `TimeSpan`, `decimal` and objects flattened one level into the query string;
+    `Guid` path segments. `[Range]`, `[Required]`, `[StringLength]`, `[MinLength]` and `[MaxLength]` on
+    arguments and object properties are checked before the call on both paths; other validation
+    attributes are a build error.
+  - CSRF protection on both hosts: commands need the `NwUi-Contract` header (400) and a JSON or
+    MessagePack body (415), and bodies are limited by `MaxRequestBodySize` (1 MiB by default, 413).
+    Commands answer with `Cache-Control: no-store`.
+  - `[Invalidates(nameof(ListAsync))]`, `[Invalidates(typeof(IOtherApi), nameof(IOtherApi.M))]`,
+    `[Invalidates(typeof(IOtherApi))]` and `[Command(Invalidates = [...])]`: after a command succeeds,
+    the client refetches the active shared queries of those operations, also of other contracts. Targets
+    are checked at build time (`NWUI209`) and reach the client as operation IDs.
+  - `ServerFunctionError.Conflict` (409) and `ServerConflictException`, for edits whose data changed in
+    the meantime. The browser throws a `ServerConflictException` too.
+  - `ServerOperation` describes each operation at run time: `Method`, `IsQuery`, `Idempotent`,
+    `Invalidates`, `HasBody`.
+- NwUi.Data: commands and invalidation. See "Commands" and "Invalidation" in docs/data.md.
+  - `Command<TResult>` and `Command<TArgs, TResult>` (`Pending`, `Error`, `Result`, `RunAsync`,
+    `Reset`), and generated `Api.XxxCommand()` helpers for commands.
+  - `QueryClient.Invalidate(QueryKey)`, `Invalidate(string operation)` and `Invalidate(Func<QueryKey, bool>)`
+    refetch the matching active queries, with or without Server Functions.
+  - `QueryKey.With` for `Guid`, `decimal`, `DateTime` and `TimeSpan` (enums as `(long)value`), and
+    `QueryKey.Operation`.
+- `dotnet new netwasm-ui-hosted --fullstack --server netwasm` (with or without `--ssr`) creates the
+  fullstack app with a wasi:http server: `WeatherStore` reads `weather.json` from an embedded resource
+  and a `ServerFunctionHost` serves `IWeatherApi`. It was rejected before.
+- Server Functions: retries and idempotency. See "Retries and idempotency" and "Client filters" in
+  docs/server-functions.md.
+  - Client filters: `IServerClientFilter.SendAsync(ServerRequestContext, next)` runs around each call
+    in the browser and sees the operation, the idempotency key, headers (`SetHeader`), the try
+    (`Attempt`) and the result or exception; it can answer without the server by setting `Result`.
+    Add them per contract with `AddServerClient<T>(o => o.AddFilter(filter))`. A filter returns a `Task`;
+    a contract without filters sends directly.
+  - `ServerRetryFilter`, on by default: queries and idempotent commands are retried on `Unavailable`
+    (network error, timeout, 502–504) and `InProgress`, twice, with exponential backoff and jitter
+    (100–200 ms, then 200–400 ms). `Retry-After` in seconds replaces the backoff, up to
+    `MaxRetryAfter` (10 s). Never on 4xx, `Conflict`, `ContractMismatch`, `Failed` or cancellation, and
+    never for other commands. `UseRetries(filter)` changes it per contract, `UseRetries(null)` turns it
+    off, and `[Query(Retries = n)]`/`[Command(Retries = n)]` per operation.
+  - Idempotency keys: each call of an idempotent command sends a random `NwUi-Idempotency-Key`,
+    reused across its retries. Both hosts run the command once per key (per user and operation),
+    replay the stored response to repeats (`NwUi-Idempotent-Replay: true`), answer 409 `InProgress`
+    with `Retry-After: 1` while the first still runs, and refuse a key reused with other arguments
+    (400). `IServerIdempotencyStore` with `MemoryServerIdempotencyStore` as the default (10 minutes,
+    10,000 keys, single instance); replace it through DI on ASP.NET Core or
+    `ServerFunctionHost.IdempotencyStore` on wasi.
+  - `ServerFunctionError.InProgress`, `ServerFunctionException.RetryAfter`, `ServerOperation.Retries`
+    and `ServerOperation.IdempotencyKeyHeader`.
+  - `NWUI210`: `Retries` below `-1`, or above `0` on a command that is not idempotent.
+  - Cost: the Weather client grows by 9,811 bytes raw / 2,112 Brotli with JSON (1,492 Brotli with
+    MessagePack, 1,377 with `NwUi.Data` queries). The retry filter (about 1,600 Brotli) is only linked
+    when a contract has something to retry, and the idempotency key only with an idempotent command.
+- Server Functions: streaming queries. A `[Query]` can return `IAsyncEnumerable<T>`, and the browser
+  reads it with `await foreach` while the server is still producing items. See "Streaming" in
+  docs/server-functions.md.
+  - Items are framed: NDJSON (`application/x-ndjson`) with JSON, a value sequence with MessagePack.
+    The stream ends with an end frame, so a cut connection is `InvalidResponse` rather than a short
+    list; a failure after the first item arrives as an error frame and is thrown from `await foreach`
+    as `ServerFunctionException`. Errors before the first item get a normal status.
+  - ASP.NET Core and `ServerFunctionHost` (wasi:http) flush as items are produced; SSR enumerates the
+    implementation directly, through the same authorization and filters.
+  - Retried only before the first item (client filters see `Operation.IsStream` and `HasResult` set
+    once it has arrived; the items after it are read outside the filters); breaking out of the loop
+    or cancelling ends the request. NetWasm's browser `HttpClient` streams `fetch` bodies, so no
+    JavaScript is added.
+  - `ServerOperation.IsStream`, `ServerClient.StreamAsync<TItem>`, a `ServerOperation<TResult>`
+    constructor overload with `bool stream`,
+    `ServerServiceRegistration.AddStreamOperation`/`GuardStream` (used by generated code).
+  - `NWUI211`: a command returns `IAsyncEnumerable<T>`, or a streaming query has `Transfer = true`.
+    `NWUI209` now also reports `[Invalidates]` naming a streaming query.
+  - Cost: none for an app without streaming queries (its client `.wasm` is byte-identical). One
+    streaming query adds 67,967 bytes raw / 13,375 Brotli to the Weather client (SsrBench
+    `--variant functions-stream`); only the frame reader of the app's format is linked.
+- Caching for queries, opt-in on `[Query]` (part of the Server Functions and `NwUi.Data` previews).
+  See "Caching" in docs/data.md and docs/server-functions.md.
+  - Client cache in `NwUi.Data`: `[Query(StaleTime = 30, CacheTime = 300)]` (seconds), or
+    `new QueryRequest<T>(key, fetch) { Cache = new QueryCache { StaleTime = …, CacheTime = … } }`.
+    `CacheTime` keeps an entry for that long after its last reader leaves; a reader that comes back
+    within `StaleTime` of the last load gets the value without a request, and later sees it while one
+    shared load runs (stale-while-revalidate). Readers of a key share the shortest `StaleTime` and the
+    longest `CacheTime`. Override one read with `Api.ListRequest(…) with { Cache = null }`.
+    Invalidation marks kept entries stale (they load on the next read) and still loads active ones;
+    `QueryClient.Clear()` drops kept entries too. Server renders ignore the cache.
+  - HTTP caching: `[Query(HttpCache = HttpCacheMode.Private, MaxAge = 60)]` (or `Public`) sends
+    `Cache-Control: private|public, max-age=N` and a strong `ETag` (a hash of the encoded body), and
+    answers a matching `If-None-Match` with `304 Not Modified` on ASP.NET Core and `ServerFunctionHost`.
+    Every Server Functions response sends `Vary: Accept`. Streams, commands and errors always send
+    `no-store`. The browser's `fetch` revalidates with its own HTTP cache, so the client has none.
+  - `NWUI212`: a negative time, `MaxAge` without `HttpCache`, a caching option on a stream, or
+    `HttpCacheMode.Public` on a contract whose options don't call `AllowAnonymous()` or that requires
+    authorization. Registration also throws for `Public` on a contract that is not anonymous.
+  - New API: `QueryCache`, `QueryRequest<T>.Cache`, `QueryAttribute.StaleTime`/`CacheTime`/`HttpCache`/
+    `MaxAge`, `HttpCacheMode`, and an `AddOperation` overload with `cache` and `maxAge` (generated code).
+  - Cost: apps that set no caching option and don't use `NwUi.Data` are byte-identical. An app with
+    `NwUi.Data` queries but no cache grows by 424 bytes raw / 127 Brotli (SsrBench `--variant queries`):
+    null checks in the shared entry and the `Cache` slot on `QueryRequest<T>`. The cache itself (policy,
+    clock and timers) is linked only into apps that create a `QueryCache`: the first query with
+    `StaleTime`/`CacheTime` adds 4,724 bytes raw / 927 Brotli (`--variant queries-cache`). Entries
+    without a cache allocate nothing more and schedule no timers.
+- Realtime events, preview: new packages `NwUi.Realtime` (browser) and `NwUi.Realtime.AspNetCore`
+  (server) push server events into the same `EventChannel<T>` components already use for local
+  events. See docs/realtime.md and designs/0006-realtime.md.
+  - Event types are plain DTOs marked with the empty `IRealtimeEvent` interface. The generator finds
+    every marked type the client sees, emits its codecs and registers an `EventChannel<T>` for it.
+    `builder.Services.AddRealtime(o => o.UseMessagePack().Receive<A>())` picks the format and
+    optionally limits the set. Subscribe as for local events:
+    `Inject<EventChannel<OrderUpdated>>().Subscribe(…)`.
+  - One shared Server-Sent Events connection per app (`EventSource`, default path `/_nwui/live`),
+    opened when the first channel gets a subscriber. Delivery is at most once; after a reconnect
+    `EventChannel<RealtimeReconnected>` fires so the app can refetch. Unknown event types and
+    signature mismatches are ignored.
+  - Server: `AddRealtime(…)` and `MapRealtime()`, `IRealtimePublisher.PublishAsync(evt,
+    Audience.All|User(id)|Group(name)|Partition(id))`, server-side groups (`IRealtimeGroups`),
+    heartbeats and a pluggable `IRealtimeBus` backplane (in memory by default). Subscribing needs
+    `RequireAuthorization(…)` or an explicit `AllowAnonymous()`.
+  - Multi-tenant: `PartitionBy(ctx => …)` runs at subscribe time (null rejects the connection),
+    and every audience stays in the sender's partition unless the server names another.
+  - Browser-to-browser publish is opt-in per type with `AllowClientPublish<T>(audiences, policy)`
+    and `RealtimeClient.PublishAsync`, under the command CSRF rule, a body limit and a
+    `LimitPublish` hook. The sender's own connection is skipped unless `IncludeSelf`.
+  - Transport-neutral: `IRealtimeTransport` (browser), `IRealtimeServerTransport` and `IRealtimeBus`
+    (server); SSE is the default (`UseSse()`). ASP.NET Core only for now.
+  - Diagnostics `NWUI213` (options not literal calls), `NWUI214` (duplicate `Receive<T>`), `NWUI215`
+    (duplicate event ID), `NWUI216` (abstract or generic event type, invalid ID); unsupported members
+    are `NWUI207`.
+  - Cost: apps that don't reference the package get no realtime code. One subscribed event type
+    adds 14,096 bytes raw / 3,178 Brotli of `.wasm` and 825 bytes of JavaScript to the Weather
+    client (SsrBench `--variant realtime`). Each further subscribed type adds 2,793 bytes raw
+    (the record included), and a type that is only registered about 1.4 KB; `Receive<T>()`
+    drops the ones an app doesn't use.
+- Push invalidation, preview: new packages `NwUi.ServerFunctions.Realtime` (shared project and
+  browser) and `NwUi.ServerFunctions.Realtime.AspNetCore` (server). When a command with
+  `[Invalidates]` succeeds, the server pushes the invalidated query IDs over the app's `NwUi.Realtime`
+  connection, and the other browser apps invalidate them as if they had run the command: another
+  user's open list loads again and renders the change. See "Push invalidation from the server" in
+  docs/data.md and the new `samples/LiveOrders`.
+  - Setup: `builder.Services.AddRealtime(); builder.AddServerInvalidation();` in the browser,
+    `services.AddRealtime(…); services.AddServerInvalidation();` on the server. The contract doesn't
+    change, and a `Receive<T>()` list doesn't have to name the invalidation event.
+  - Only an operation ID (and optionally a query key) is sent, never data; each app refetches with
+    its own authorization. Pushes stay in the caller's realtime partition (multi-tenant apps), and
+    skip the calling app (it sends its connection ID in the `NwUi-Realtime-Connection` header).
+  - Browser: pushes that arrive close together are applied once (100 ms plus 0–50 ms jitter);
+    active queries refetch and keep their value meanwhile, kept ones are marked stale, operations
+    the app doesn't read are ignored, and after a reconnect every query is invalidated.
+  - `query.HoldRemoteChanges()` returns a `HeldQuery<T>` for edit forms: it keeps the value it
+    loaded while the shared query (and every list) updates, and sets `Changed` / `ChangedValue`
+    when the data changed elsewhere; `Accept()` takes the new value. The app's own commands are
+    applied at once. Readers that don't hold pay nothing.
+  - `[BroadcastInvalidations(InvalidationAudience.User|None)]` limits a command's push to the
+    caller's own connections or turns it off (default `All`, the whole partition).
+    `IServerInvalidator` pushes from jobs and webhooks, by operation or by key, with
+    `InPartition(tenant)` outside a request.
+  - Generated `…Queries.<Name>Key(args)` helpers build a query's key without the api, the same on
+    the client and the server (`OrdersApiQueries.GetKey(42)`).
+  - Diagnostic `NWUI217`: `[BroadcastInvalidations]` on a query, on a command without
+    `[Invalidates]`, or with an unknown audience.
+  - Cost: apps that don't reference the packages are unchanged (SsrBench `functions`, `queries`,
+    `queries-cache` and `realtime` byte-identical). In the Weather client, push adds 12,407 bytes
+    raw / 2,905 Brotli over a hand-written realtime event that refetches the query, and 29,844 /
+    6,654 over `queries`; holding one reader adds 1,954 / 609 (SsrBench `--variant push`,
+    `push-hold`). No breaking changes.
+
+- Server Functions: the browser sends calls with NetWasm.Browser's `IFetchClient` (`Fetch.Default`),
+  the browser's `fetch`, instead of `HttpClient`, so an app whose own code doesn't use `HttpClient`
+  no longer has it in the Wasm. SsrBench Weather `functions`: 1,945,267 → 1,055,393 bytes raw
+  (448,052 → 254,398 Brotli); every Weather variant loses about 199 KB Brotli, 37–44 % of its download
+  ([benchmarks](docs/benchmarks.md#fetch-transport)). New: `new ServerClient(IFetchClient fetch, string baseUri[, filters])`,
+  an `IFetchClient` registered in the app services is used by `AddServerClient`, and
+  `services.UseServerHttpClient(http)` sends through an `HttpClient` you choose, with its handlers
+  (it costs nothing in apps that don't call it). `NwUi.ServerFunctions` depends on `NetWasm.Browser`.
+  The hosted template's `WeatherApi`, `samples/Hosted` and `samples/Fetch` use `IFetchClient` too.
+  See [Transport](docs/server-functions.md#transport-fetch-in-the-browser).
+
 - `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
   changes have reached the host, and many requests in one update can share one run; outside an
   update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
@@ -133,6 +346,103 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
+  longer uses an `HttpClient` registered in the app services. Before:
+  `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
+  server client. After: move the handler's work to a client filter
+  (`AddServerClient<T>(o => o.AddFilter(new AuthFilter()))`, which sets the header with
+  `context.SetHeader`), or keep the handler with `builder.Services.UseServerHttpClient(http);`, which
+  brings `HttpClient` back into the Wasm. On .NET (server rendering, tests) a registered `HttpClient`
+  is still used.
+- **Breaking (Server Functions, preview):** browser calls have no 100-second `HttpClient.Timeout`;
+  `fetch` waits until the browser or network gives up. Before: a call that hung failed as
+  `Unavailable` after 100 s. After: pass a token with a deadline
+  (`new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token`) where one matters.
+- **Breaking (Server Functions, preview):** an `IFetchClient` registered in the app services is now
+  used by `AddServerClient`, before the browser's own `fetch`. Apps that registered one for their own
+  code send their server calls through it too.
+- On .NET, the `HttpClient` transport reads responses as soon as the headers arrive
+  (`ResponseHeadersRead`) for every call, not only streams. Results are unchanged.
+- **Breaking (template, preview):** the hosted template's `WeatherApi` and `HttpWeatherApi` take
+  `(IFetchClient fetch, string baseUri)` instead of an `HttpClient`, and `NwUiApp.Client` references
+  `NetWasm.Browser`. Before: `new WeatherApi(new HttpClient { BaseAddress = new Uri(origin + "/") })`.
+  After: `new WeatherApi(Fetch.Default, origin + "/")`. Existing apps are unaffected; to shrink one,
+  make the same change and stop using `HttpClient`.
+
+- `EventChannel<T>` is a thin typed facade over a new non-generic base class `EventChannel`,
+  which holds the handlers and the publish loop. Subscribing to a further `EventChannel<T>`
+  (with a lambda) costs 1,060 bytes raw instead of 5,121.
+  - `HasSubscribers` moved to the base class. Source code that uses it compiles unchanged, but
+    assemblies built against an earlier version must be rebuilt.
+  - `Publish` of a value-type event boxes it once.
+- `Services` (`Inject`, `Add`, `AddLazy`) stores entries as objects keyed by the service's
+  `Type`, so each injected service type costs about 1.3 KB less `.wasm`. No API change.
+  SsrBench Weather: `functions` −4,297 bytes raw, `queries` −6,148.
+
+- **Breaking (Server Functions, preview):** every query without `HttpCache` answers with
+  `Cache-Control: no-store`. Before, queries of anonymous contracts sent no `Cache-Control`, so
+  browsers and proxies could cache them by their own rules. To let them keep a result, opt in:
+  before `[Query] Task<Price[]> PricesAsync(…)` (no header); after
+  `[Query(HttpCache = HttpCacheMode.Public, MaxAge = 60)] Task<Price[]> PricesAsync(…)`
+  (`public, max-age=60` and an `ETag`). Responses also carry `Vary: Accept`.
+- **Breaking (Server Functions, preview):** queries and `PUT`/`DELETE` (and `Idempotent = true`)
+  commands are retried. Before: an `Unavailable` failure reached the caller at once. After: it reaches
+  the caller only after two retries. Keep the old behavior with `AddServerClient<T>(o => o.UseRetries(null))`
+  or `Retries = 0`. `new ServerClient(http, baseUri)` retries too; pass `[]` as filters to send
+  directly. A command marked `Put`/`Delete` that is not safe to run twice should be a `Post`.
+- **Breaking (Server Functions, preview):** `ServerClient.OnCommandSucceeded(Action<ServerOperation>)`
+  is replaced by client filters; `NwUi.Data`'s invalidation is a generated filter. Before:
+  `client.OnCommandSucceeded(op => …)`. After: a filter that runs `await next(context);` and then its
+  code when `!context.Operation.IsQuery`. `ServerClient.Register(services, create, initialize)` is
+  replaced by `Register(services, create)` and `Register(services, create, filters, filter)`, and the
+  `ServerOperation<TResult>` constructor takes a trailing `retries`; both are used by generated code,
+  so rebuild projects that use the generator.
+- Server Functions: the options lambda of `AddServerClient` may call `AddFilter(…)` and
+  `UseRetries(…)` with any argument that doesn't use the options (`NWUI208` allowed only format calls
+  before).
+
+- **Breaking (Server Functions, preview):** a contract inherits `IServerContract` instead of having
+  `[ServerContract(typeof(ApiJson))]`, and its results need no JSON context. Replace
+  `[ServerContract(typeof(ApiJson))] public interface IWeatherApi` with
+  `public interface IWeatherApi : IServerContract`, and delete the context if nothing else uses it (or
+  keep it with `UseJson(ApiJson.Default)` on the client and the server). `ServerOperation<T>` no longer
+  has `Result`, `Serialize` or `Deserialize`: transfer with the `NwUi.Data` query helpers, or a resource
+  serializer of your own. A result type the generated codecs don't support (`char`, polymorphic types,
+  converters) is now `NWUI207`; `NWUI205` is retired. Transfer state is versioned by format too
+  (`json:` or `mp:`), so pages rendered before the upgrade are fetched once in the browser.
+- **Breaking (Server Functions, preview):** `ServerServiceOptions`, `ServerServiceRegistration`,
+  `ServerRequest` and the other types the generated server code uses moved from
+  `NwUi.ServerFunctions.AspNetCore` to `NwUi.ServerFunctions.Server`, in the same namespace. Apps that
+  reference `NwUi.ServerFunctions.AspNetCore` get the new package with it and only need to rebuild, so
+  the generator rewrites `AddServerService` against the new members. Code that called those members
+  directly (they are meant for generated code) changes:
+  - `ServerRequest.Context` (the `HttpContext`) is gone: a guard or filter reads the caller from
+    `ServerCallContext` (`User`, `GetRequestHeader(name)`, `Services`, `CancellationToken`).
+  - `ServerServiceRegistration.MapGet(endpoints, operation, invoke)` and `AddCodecs(...)` are replaced by
+    `AddOperation(operation, json, messagePack, invoke)`, which serves the operation on every host.
+  - `AuthorizeAsync(services, operation)` and `Fail(services, operation, exception)` take the call's
+    `ServerCallContext` instead of an `IServiceProvider` and the operation.
+  - `ServerServices.Register(..., map)` takes `createGuard` (a guard factory) instead of a mapping callback.
+- **Breaking (NwUi.Data, preview):** `QueryRequest<T>` takes only the key and the fetch; the source and
+  the transfer are `init` properties, so a reader can change one with `with`. Before:
+  `new QueryRequest<Quote[]>(key, fetch, source, transfer)`. After:
+  `new QueryRequest<Quote[]>(key, fetch) { Source = source, Transfer = transfer }`. Generated helpers
+  are unchanged for callers.
+- **Breaking (NwUi.Data, preview):** `QueryKey.Create(operation)` keeps the operation apart from the
+  arguments (`QueryKey.Operation`), so invalidation can find every key of an operation. Keys and their
+  transfer encoding are unchanged; code that parsed `ToString()` to find the operation reads
+  `Operation` instead.
+- **Breaking (Server Functions, preview):** a contract method without `[Query]` or `[Command]` is a
+  `POST` command instead of the build error `NWUI201`. Contracts that compiled before are unchanged.
+  `[Query]` no longer requires an ID: `[Query("weather.forecast.v1")]` keeps its URL, and `[Query]`
+  uses the default ID. Generated proxies call `ServerClient.SendAsync(operation, codec, path,
+  argumentsCodec, arguments, idempotencyKey, ct)` with a codec for every operation; rebuild projects that use the
+  generator.
+- samples/Ssr: the quotes page adds a quote with a command, `IQuoteApi.AddAsync`, which invalidates
+  the list.
+- samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
+  on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
+  instead of text.
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
   and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is

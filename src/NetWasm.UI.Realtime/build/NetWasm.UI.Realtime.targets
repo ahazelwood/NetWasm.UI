@@ -1,0 +1,10 @@
+<Project>
+  <!-- Registers the nwui.realtime module (one shared EventSource and the publish POST) in browser apps (NetWasm.Sdk
+       records OutputType=JsModule in _NetWasmWorkerKind). Set NetWasmUIAddRealtimeModule=false to register it yourself. -->
+  <PropertyGroup>
+    <NetWasmUIRealtimeModulePath>$(MSBuildThisFileDirectory)realtime.mjs</NetWasmUIRealtimeModulePath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NetWasmUIAddRealtimeModule)' != 'false' and '$(NetWasmJavaScriptHosts)' != 'worker' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
+    <NetWasmJavaScriptModule Include="$(NetWasmUIRealtimeModulePath)" Module="nwui.realtime" />
+  </ItemGroup>
+</Project>

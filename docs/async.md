@@ -1,6 +1,7 @@
 # Async data and Suspense
 
-NetWasm compiles `async`/`await` and `Task`, and `HttpClient` runs on the browser's `fetch`.
+NetWasm compiles `async`/`await` and `Task`, and calls the browser's `fetch` through NetWasm.Browser's
+`IFetchClient` or `HttpClient`.
 NetWasm.UI turns a task into reactive state with `Resource<T>`, and shows a placeholder while
 data loads with `Suspense`. `samples/Fetch` is the complete example.
 
@@ -30,7 +31,7 @@ Each of these members is a tracked read, so a binding that uses it updates when 
 The resource belongs to the scope it is created in, usually `OnInit` or `Build`. When the
 component is removed, a running load is cancelled through its `CancellationToken`. When the
 source changes during a load, that load is cancelled and its result is ignored. Pass the token
-on to `HttpClient`.
+on to the request.
 
 ```razor
 <p>@(details.Loading ? "Loading…" : details.Error is { } e ? "Failed: " + e.Message : details.Latest?.Bio)</p>
@@ -65,13 +66,17 @@ In C#: `Suspense(() => new UserList { Api = api }.Render(), () => P("Loading…"
 - `OnMount` callbacks inside the content run while it is still detached. For focus or
   measurement, use an effect on the resource instead.
 
-## HttpClient and JSON
+## Fetch and JSON
 
+- `IFetchClient` from the `NetWasm.Browser` package calls `fetch` directly. `samples/Fetch` uses
+  `Fetch.Default`, reads the body with `ReadAsStringAsync(ct)` and deserializes it with
+  `System.Text.Json`. It is much smaller than `HttpClient`: an app that uses it and no `HttpClient`
+  saves about 200 KB with Brotli.
 - `HttpClient` and `System.Text.Json` are part of NetWasm's framework; no package reference is
-  needed. See [Libraries and packages](libraries.md).
+  needed. Use `HttpClient` when you need its message handlers. See [Libraries and packages](libraries.md).
 - Use a source-generated `JsonSerializerContext`: NetWasm has no reflection-based serializer.
-- Give `HttpClient` an absolute `BaseAddress`. `samples/Fetch` passes `location.origin` from
-  `app.mjs` to its `start` export.
+- Pass an absolute base URI. `samples/Fetch` passes `location.origin` from `app.mjs` to its `start`
+  export.
 
 ## Size
 
@@ -79,8 +84,8 @@ Async adds to the Wasm module:
 
 - The first use of `async`/`Task` adds about 15–20 KB with Brotli: the task machinery is
   compiled in.
-- `HttpClient` and `System.Text.Json` together make `samples/Fetch` a 435 KB Wasm module, against
-  88 KB for the Counter demo app (Brotli, NetWasm.Sdk 0.14.2).
+- `fetch` (NetWasm.Browser) and `System.Text.Json` together make `samples/Fetch` a 182 KB Wasm module
+  (Brotli, `Oz`), against 94 KB for the Counter. With `HttpClient` it was 435 KB (NetWasm.Sdk 0.14.2).
 
 Prefer a small hand-written API layer to large generic clients when size matters. See
 [Publishing and size](deployment.md).

@@ -10,5 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+    <InternalsVisibleTo Include="NetWasm.UI.Data.Tests" />
+    <!-- HeldQuery reads the reader's query key. -->
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Realtime" />
   </ItemGroup>
 </Project>

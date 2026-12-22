@@ -29,16 +29,12 @@
     "fullstack": {
       "type": "parameter",
       "datatype": "bool",
-      "description": "A fullstack app (preview): the API as a Server Functions contract in the Shared project, and the page's data as a query (NwUi.ServerFunctions, NwUi.Data). Rendered in the browser; add --ssr to render on the server and hydrate. ASP.NET Core server only.",
+      "description": "A fullstack app (preview): the API as a Server Functions contract in the Shared project, and the page's data as a query (NwUi.ServerFunctions, NwUi.Data). Rendered in the browser; add --ssr to render on the server and hydrate. Works with either server.",
       "defaultValue": "false"
     },
     "ssr": {
       "type": "computed",
       "value": "(ssrOption)"
-    },
-    "fullstackOnNetWasm": {
-      "type": "computed",
-      "value": "(fullstack && server == \"netwasm\")"
     },
     "aspnetcore": {
       "type": "computed",
@@ -79,10 +75,6 @@
       "exclude": [ ".template.config/**", "**/bin/**", "**/obj/**", "**/*.user", "NwUiApp.Server.NetWasm/**", "ssr/**", "fullstack/**" ],
       "modifiers": [
         {
-          "condition": "(fullstackOnNetWasm)",
-          "exclude": [ "**/*" ]
-        },
-        {
           "condition": "(ssr)",
           "exclude": [ "NwUiApp.Client/AppRoot.cs", "NwUiApp.Client/Pages/**" ]
         },
@@ -97,7 +89,7 @@
       ]
     },
     {
-      "condition": "(ssr && !fullstackOnNetWasm)",
+      "condition": "(ssr)",
       "source": "./NwUiApp.Client/",
       "target": "./NwUiApp.Shared/",
       "include": [ "AppRoot.cs", "Pages/HomePage.nwui", "Pages/CounterPage.nwui" ]
@@ -108,25 +100,35 @@
       "target": "./NwUiApp.Shared/"
     },
     {
-      "condition": "(fullstack && !fullstackOnNetWasm)",
+      "condition": "(fullstack)",
       "source": "./fullstack/",
       "target": "./",
       "modifiers": [
         {
           "condition": "(!ssr)",
           "exclude": [ "NwUiApp.Shared/Pages/**" ]
+        },
+        {
+          "condition": "(netwasmServer)",
+          "exclude": [ "NwUiApp.Server/WeatherStore.cs" ]
         }
       ]
     },
     {
-      "condition": "(fullstack && !ssr && !fullstackOnNetWasm)",
+      "condition": "(fullstack && !ssr)",
       "source": "./fullstack/NwUiApp.Shared/Pages/",
       "target": "./NwUiApp.Client/Pages/"
     },
     {
-      "condition": "(netwasmServer && !fullstackOnNetWasm)",
+      "condition": "(netwasmServer)",
       "source": "./NwUiApp.Server.NetWasm/",
-      "target": "./NwUiApp.Server/"
+      "target": "./NwUiApp.Server/",
+      "modifiers": [
+        {
+          "condition": "(!fullstack)",
+          "exclude": [ "WeatherStore.cs" ]
+        }
+      ]
     }
   ],
   "primaryOutputs": [
@@ -136,14 +138,7 @@
   ],
   "postActions": [
     {
-      "condition": "(fullstackOnNetWasm)",
-      "description": "Error: --fullstack needs the ASP.NET Core server (Server Functions run on ASP.NET Core only). No files were created.",
-      "manualInstructions": [ { "text": "Remove --server netwasm, or remove --fullstack." } ],
-      "actionId": "00000000-0000-0000-0000-000000000001",
-      "continueOnError": false
-    },
-    {
-      "condition": "(!skipRestore && !fullstackOnNetWasm)",
+      "condition": "(!skipRestore)",
       "description": "Restore NuGet packages.",
       "manualInstructions": [ { "text": "Run 'dotnet restore'" } ],
       "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",

@@ -220,7 +220,7 @@ public sealed class WidgetsServerFixture : AppServerFixture
     }
 }
 
-/// <summary>Serves <c>samples/Fetch</c>: HttpClient + System.Text.Json with Resource and Suspense.</summary>
+/// <summary>Serves <c>samples/Fetch</c>: NetWasm.Browser's fetch + System.Text.Json with Resource and Suspense.</summary>
 public sealed class FetchServerFixture : AppServerFixture
 {
     public FetchServerFixture()
@@ -310,6 +310,36 @@ public sealed class SsrServerFixture : AppServerFixture
 }
 
 /// <summary>
+/// Runs <c>samples/LiveOrders/LiveOrders.Server</c>: server functions with push invalidation over NwUi.Realtime.
+/// </summary>
+public sealed class LiveOrdersServerFixture : AppServerFixture
+{
+    public LiveOrdersServerFixture()
+        : base("LiveOrders")
+    {
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("samples", "LiveOrders", "LiveOrders.Server"), "--urls", $"http://localhost:{port}"];
+
+    protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
+}
+/// <summary>
+/// Runs <c>samples/Realtime/Realtime.Server</c>: ASP.NET Core with NwUi.Realtime, serving the Realtime.Client chat.
+/// </summary>
+public sealed class RealtimeServerFixture : AppServerFixture
+{
+    public RealtimeServerFixture()
+        : base("Realtime")
+    {
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("samples", "Realtime", "Realtime.Server"), "--urls", $"http://localhost:{port}"];
+
+    protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
+}
+/// <summary>
 /// Runs <c>samples/Ssr/Ssr.Wasi</c>: the same app rendered by a NetWasm wasi:http component under <c>wasmtime serve</c>.
 /// </summary>
 public sealed class WasiSsrServerFixture() : WasmtimeServerFixture(Path.Combine("samples", "Ssr", "Ssr.Wasi"), "Ssr.Wasi");
@@ -378,6 +408,18 @@ public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>
     public const string Name = "ssr";
 }
 
+/// <summary>samples/LiveOrders runs its own ASP.NET Core server.</summary>
+[CollectionDefinition(Name)]
+public sealed class LiveOrdersCollection : ICollectionFixture<LiveOrdersServerFixture>
+{
+    public const string Name = "live-orders";
+}
+/// <summary>samples/Realtime runs its own ASP.NET Core server.</summary>
+[CollectionDefinition(Name)]
+public sealed class RealtimeCollection : ICollectionFixture<RealtimeServerFixture>
+{
+    public const string Name = "realtime";
+}
 /// <summary>samples/Ssr under wasmtime.</summary>
 [CollectionDefinition(Name)]
 public sealed class WasiSsrCollection : ICollectionFixture<WasiSsrServerFixture>

@@ -5,11 +5,15 @@
     <OutputType>Library</OutputType>
     <RootNamespace>NetWasm.UI.ServerFunctions</RootNamespace>
     <PackageId>NwUi.ServerFunctions</PackageId>
-    <Description>Typed Server Functions for NetWasm.UI: declare a [ServerContract] interface once, call it directly during server rendering and over HTTP from the browser (AddServerClient). Includes the source generator; the ASP.NET Core side is NwUi.ServerFunctions.AspNetCore.</Description>
+    <Description>Typed Server Functions for NetWasm.UI: declare an IServerContract interface once, call it directly during server rendering and over HTTP from the browser (AddServerClient), in JSON or MessagePack with generated codecs for plain DTOs. Includes the source generator; the ASP.NET Core side is NwUi.ServerFunctions.AspNetCore.</Description>
     <PackageTags>$(PackageTags);rpc;http</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+    <!-- The browser's fetch (IFetchClient), the transport of ServerClient; HttpClient stays out of the Wasm. -->
+    <PackageReference Include="NetWasm.Browser" Version="0.17.0" />
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Tests" />
+    <InternalsVisibleTo Include="NetWasm.UI.Realtime" />
   </ItemGroup>
 
   <!-- The Server Functions source generator ships in this package (analyzers/dotnet/cs). -->

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using NwUiApp.Shared;
 
 namespace NwUiApp.Server;
@@ -53,9 +54,16 @@ public sealed partial class WeatherStore(ILogger<WeatherStore> logger) : IWeathe
     private static async Task<WeatherForecast[]> ReadAsync()
     {
         await using var stream = new FileStream(DataFile, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        return await JsonSerializer.DeserializeAsync(stream, ApiJson.Default.WeatherForecastArray) ?? [];
+        return await JsonSerializer.DeserializeAsync(stream, StoreJson.Default.WeatherForecastArray) ?? [];
     }
 
     [LoggerMessage(LogLevel.Debug, "Reading the forecast.")]
     private static partial void Reading(ILogger logger);
+}
+
+/// <summary>Reads weather.json without reflection, so the server can be trimmed or published with native AOT.</summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(WeatherForecast[]))]
+internal sealed partial class StoreJson : JsonSerializerContext
+{
 }

@@ -18,6 +18,8 @@ habits do not apply.
   are read once. Lists mutated in place need `signal.Touch()`.
 - NetWasm has no reflection. Use a source-generated `JsonSerializerContext`. `HttpClient`,
   `System.Text.Json` and LINQ are built in; do not add `NetWasm.System.*` packages.
+- For HTTP calls prefer `IFetchClient` from the `NetWasm.Browser` package (`Fetch.Default`):
+  `HttpClient` adds about 200 KB (Brotli) to the download.
 - Packages are `NwUi.*`; namespaces are `NetWasm.UI.*`.
 
 ## Commands

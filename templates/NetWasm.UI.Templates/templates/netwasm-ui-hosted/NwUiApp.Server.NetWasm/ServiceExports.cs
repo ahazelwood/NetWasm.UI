@@ -1,13 +1,13 @@
 using System;
 using System.IO;
-#if (!ssr)
+#if (!ssr && !fullstack)
 using System.Linq;
 #endif
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
-#if (!ssr)
+#if (!ssr && !fullstack)
 using System.Text.Json;
 using System.Text.Json.Serialization;
 #endif
@@ -15,6 +15,9 @@ using System.Threading.Tasks;
 #if (ssr)
 using NetWasm.UI;
 using NetWasm.UI.Server;
+#endif
+#if (fullstack)
+using NetWasm.UI.ServerFunctions;
 #endif
 using NwUiApp.Shared;
 
@@ -35,7 +38,15 @@ namespace NwUiApp.Server;
 #endif
 public static partial class ServiceExports
 {
-#if (ssr)
+#if (fullstack)
+    // IWeatherApi's endpoint, generated from the contract: GET /api/weatherforecast, behind a guard that authorizes and
+    // validates every call and answers in JSON (or MessagePack, if the request's Accept header asks for it). Anyone may
+    // read the forecast.
+    private static readonly ServerFunctionHost Functions = new ServerFunctionHost()
+        .Add<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());
+
+#endif
+#if (ssr || fullstack)
     public static async partial Task<HttpResponseMessage> Handle(HttpRequestMessage request)
 #else
     public static partial Task<HttpResponseMessage> Handle(HttpRequestMessage request) =>
@@ -47,6 +58,14 @@ public static partial class ServiceExports
         // Dispose the request, even without a body: an unconsumed request body keeps the wasi:http task running, so
         // wasmtime serve never frees the instance and stops serving after about 250 requests.
         using var _ = request;
+#if (fullstack)
+        if (await Functions.TryHandleAsync(request) is { } response)
+        {
+            return response;
+        }
+
+        var path = request.RequestUri!.AbsolutePath;
+#else
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/weatherforecast")
         {
@@ -56,6 +75,7 @@ public static partial class ServiceExports
             return Text(JsonSerializer.Serialize(Forecast(), ServerJson.Default.WeatherForecastArray), "application/json");
 #endif
         }
+#endif
 
         // Unknown API paths are 404s, not client routes.
         if (path.StartsWith("/api/", StringComparison.Ordinal))
@@ -75,7 +95,12 @@ public static partial class ServiceExports
             new ServerRenderOptions
             {
                 Path = request.RequestUri.PathAndQuery,
+#if (fullstack)
+                // The same guarded IWeatherApi as over HTTP, called in the process: no request to itself.
+                Services = Functions.AddTo(new Services(), request),
+#else
                 Services = new Services().Add<IWeatherApi>(new WeatherStore()),
+#endif
             });
         return Text(ServerRenderer.InjectIntoPage(Page(), result), "text/html");
 #else
@@ -99,7 +124,7 @@ public static partial class ServiceExports
 
         return page;
     }
-#else
+#elif (!fullstack)
     private static readonly string[] Summaries =
         ["Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"];
 
@@ -140,7 +165,7 @@ public static partial class ServiceExports
     private static HttpResponseMessage Text(string text, string mediaType) =>
         new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, mediaType) };
 }
-#if (!ssr)
+#if (!ssr && !fullstack)
 
 /// <summary>System.Text.Json source generation: NetWasm has no reflection-based serializer.</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
