@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -79,25 +80,31 @@ public sealed class Show : Fragment
             self = (Effect)Tracker.Current!;
             Tracker.Untracked(() =>
             {
-                if (current is not null)
+                ExceptionDispatchInfo? error = null;
+                if (branch is not null)
                 {
-                    Leave(current, animateExit);
-                    branch!.Dispose();
+                    // A branch that failed to build has a scope but no node.
+                    if (current is not null)
+                    {
+                        Leave(current, animateExit);
+                    }
+
+                    error = branch.DisposeAll();
                     current = null;
                     branch = null;
                 }
 
                 var builder = value ? render : fallback;
-                if (builder is null)
+                if (builder is not null)
                 {
-                    return;
+                    branch = new Scope(owner);
+                    branch.DrivenBy(self);
+                    current = branch.Run(builder);
+                    Enter(current, animateExit);
+                    Renderer.InsertBefore(anchor.Id, current.Id);
                 }
 
-                branch = new Scope(owner);
-                branch.DrivenBy(self);
-                current = branch.Run(builder);
-                Enter(current, animateExit);
-                Renderer.InsertBefore(anchor.Id, current.Id);
+                error?.Throw();
             });
         });
     }

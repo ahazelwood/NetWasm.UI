@@ -53,12 +53,13 @@ internal sealed class DynamicRegion : Fragment
             {
                 // Disposing the branch also disposes what the component made: its effects, cleanups and listeners.
                 current?.Remove();
-                branch?.Dispose();
+                var error = branch?.DisposeAll();
                 current = null;
                 branch = null;
 
                 if (next is null)
                 {
+                    error?.Throw();
                     return;
                 }
 
@@ -82,13 +83,14 @@ internal sealed class DynamicRegion : Fragment
                 catch
                 {
                     // What the component made before it threw (effects, cleanups) goes now, not with the next choice.
-                    // The error itself goes on to the boundary.
-                    branch.Dispose();
+                    // The error itself goes on to the boundary, also when one of those cleanups throws.
+                    _ = branch.DisposeAll();
                     branch = null;
                     throw;
                 }
 
                 Renderer.InsertBefore(anchor.Id, current.Id);
+                error?.Throw();
             });
         });
     }
