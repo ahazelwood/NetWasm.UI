@@ -310,6 +310,21 @@ public sealed class SsrServerFixture : AppServerFixture
 }
 
 /// <summary>
+/// Runs <c>samples/LiveOrders/LiveOrders.Server</c>: server functions with push invalidation over NwUi.Realtime.
+/// </summary>
+public sealed class LiveOrdersServerFixture : AppServerFixture
+{
+    public LiveOrdersServerFixture()
+        : base("LiveOrders")
+    {
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) =>
+        ["run", "--project", Path.Combine("samples", "LiveOrders", "LiveOrders.Server"), "--urls", $"http://localhost:{port}"];
+
+    protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
+}
+/// <summary>
 /// Runs <c>samples/Realtime/Realtime.Server</c>: ASP.NET Core with NwUi.Realtime, serving the Realtime.Client chat.
 /// </summary>
 public sealed class RealtimeServerFixture : AppServerFixture
@@ -393,6 +408,12 @@ public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>
     public const string Name = "ssr";
 }
 
+/// <summary>samples/LiveOrders runs its own ASP.NET Core server.</summary>
+[CollectionDefinition(Name)]
+public sealed class LiveOrdersCollection : ICollectionFixture<LiveOrdersServerFixture>
+{
+    public const string Name = "live-orders";
+}
 /// <summary>samples/Realtime runs its own ASP.NET Core server.</summary>
 [CollectionDefinition(Name)]
 public sealed class RealtimeCollection : ICollectionFixture<RealtimeServerFixture>

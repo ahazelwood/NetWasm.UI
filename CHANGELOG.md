@@ -294,6 +294,38 @@ See [Compatibility and versioning](docs/compatibility.md).
     client (SsrBench `--variant realtime`). Each further subscribed type adds 2,793 bytes raw
     (the record included), and a type that is only registered about 1.4 KB; `Receive<T>()`
     drops the ones an app doesn't use.
+- Push invalidation, preview: new packages `NwUi.ServerFunctions.Realtime` (shared project and
+  browser) and `NwUi.ServerFunctions.Realtime.AspNetCore` (server). When a command with
+  `[Invalidates]` succeeds, the server pushes the invalidated query IDs over the app's `NwUi.Realtime`
+  connection, and the other browser apps invalidate them as if they had run the command: another
+  user's open list loads again and renders the change. See "Push invalidation from the server" in
+  docs/data.md and the new `samples/LiveOrders`.
+  - Setup: `builder.Services.AddRealtime(); builder.AddServerInvalidation();` in the browser,
+    `services.AddRealtime(…); services.AddServerInvalidation();` on the server. The contract doesn't
+    change, and a `Receive<T>()` list doesn't have to name the invalidation event.
+  - Only an operation ID (and optionally a query key) is sent, never data; each app refetches with
+    its own authorization. Pushes stay in the caller's realtime partition (multi-tenant apps), and
+    skip the calling app (it sends its connection ID in the `NwUi-Realtime-Connection` header).
+  - Browser: pushes that arrive close together are applied once (100 ms plus 0–50 ms jitter);
+    active queries refetch and keep their value meanwhile, kept ones are marked stale, operations
+    the app doesn't read are ignored, and after a reconnect every query is invalidated.
+  - `query.HoldRemoteChanges()` returns a `HeldQuery<T>` for edit forms: it keeps the value it
+    loaded while the shared query (and every list) updates, and sets `Changed` / `ChangedValue`
+    when the data changed elsewhere; `Accept()` takes the new value. The app's own commands are
+    applied at once. Readers that don't hold pay nothing.
+  - `[BroadcastInvalidations(InvalidationAudience.User|None)]` limits a command's push to the
+    caller's own connections or turns it off (default `All`, the whole partition).
+    `IServerInvalidator` pushes from jobs and webhooks, by operation or by key, with
+    `InPartition(tenant)` outside a request.
+  - Generated `…Queries.<Name>Key(args)` helpers build a query's key without the api, the same on
+    the client and the server (`OrdersApiQueries.GetKey(42)`).
+  - Diagnostic `NWUI217`: `[BroadcastInvalidations]` on a query, on a command without
+    `[Invalidates]`, or with an unknown audience.
+  - Cost: apps that don't reference the packages are unchanged (SsrBench `functions`, `queries`,
+    `queries-cache` and `realtime` byte-identical). In the Weather client, push adds 12,407 bytes
+    raw / 2,905 Brotli over a hand-written realtime event that refetches the query, and 29,844 /
+    6,654 over `queries`; holding one reader adds 1,954 / 609 (SsrBench `--variant push`,
+    `push-hold`). No breaking changes.
 
 ### Changed
 

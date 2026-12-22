@@ -20,6 +20,7 @@ public sealed class RealtimeGenerator : IIncrementalGenerator
     private const string Rt = "global::NetWasm.UI.Realtime.";
     private const string Sf = "global::NetWasm.UI.ServerFunctions.";
     private const string Marker = "NetWasm.UI.Realtime.IRealtimeEvent";
+    internal const string InvalidationEvent = "NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated";
     private const string Assembly = "NetWasm.UI.Realtime";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -106,6 +107,15 @@ public sealed class RealtimeGenerator : IIncrementalGenerator
                     call.Problems.Add((Descriptors.InvalidReceive, location,
                         $"Receive<{Display(type)}>(): the type is not a realtime event this app can see. It must implement IRealtimeEvent, be accessible from this project and be declared in this project or in one that references NwUi.Realtime."));
                 }
+            }
+
+            // NwUi.ServerFunctions.Realtime's invalidation event rides on the same connection: referencing the package
+            // is the opt-in, so a Receive<T>() list does not have to name it.
+            if (compilation.GetTypeByMetadataName(InvalidationEvent) is { } invalidation
+                && found.Contains(invalidation, SymbolEqualityComparer.Default)
+                && !receive.Contains(invalidation, SymbolEqualityComparer.Default))
+            {
+                receive.Add(invalidation);
             }
 
             selected = receive;

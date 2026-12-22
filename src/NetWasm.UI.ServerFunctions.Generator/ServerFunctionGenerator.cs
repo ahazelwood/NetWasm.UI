@@ -21,6 +21,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private const string Di = "global::Microsoft.Extensions.DependencyInjection.";
     private const string Data = "global::NetWasm.UI.Data.";
     private const string QueryRequestType = "NetWasm.UI.Data.QueryRequest`1";
+    private const string PushFilterType = "NetWasm.UI.ServerFunctions.Realtime.ServerInvalidation";
+    private const string BroadcastsType = "Microsoft.Extensions.DependencyInjection.ServerInvalidationServiceCollectionExtensions";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -150,6 +152,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         // unless a JSON context in the options replaces them.
         var builder = new DtoBuilder(ctx.SemanticModel.Compilation);
         call.WithData = !server && ctx.SemanticModel.Compilation.GetTypeByMetadataName(QueryRequestType) is not null;
+        call.WithPush = call.WithData && ctx.SemanticModel.Compilation.GetTypeByMetadataName(PushFilterType) is not null;
+        call.WithBroadcasts = server && ctx.SemanticModel.Compilation.GetTypeByMetadataName(BroadcastsType) is not null;
         for (var o = 0; o < contract.Operations.Count; o++)
         {
             var op = contract.Operations[o];
@@ -654,21 +658,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         b.Append(indent).Append("    public static ").Append(request).Append(' ').Append(name).Append("Request(this ").Append(contract.Type)
             .Append(' ').Append(api).Append(parameters).Append(") =>\n");
         b.Append(indent).Append("        new ").Append(request).Append("(").Append(key);
-        foreach (var p in op.Params)
-        {
-            if (p.Fields is null)
-            {
-                b.Append(".With(").Append(KeyArgument(p.Kind, p.Identifier, p.Nullable)).Append(')');
-                continue;
-            }
-
-            // A flattened object adds its fields in declaration order; a null object adds them all as null.
-            foreach (var field in p.Fields)
-            {
-                var access = p.Identifier + (p.Nullable ? "?." : ".") + field.Member;
-                b.Append(".With(").Append(KeyArgument(field.Kind, access, field.Nullable || p.Nullable)).Append(')');
-            }
-        }
+        AppendKeyArguments(b, op);
 
         b.Append(", __nwuiCt => ").Append(api).Append('.').Append(op.Method).Append('(').Append(string.Join("", op.Params.Select(static p => p.Identifier + ", ")))
             .Append("__nwuiCt)").Append(op.Return == ReturnKind.ValueTaskOf ? ".AsTask()" : "").Append(")\n");
@@ -685,6 +675,15 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         }
 
         b.Append(indent).Append("        };\n\n");
+
+        // The key alone, for code without the api (a server pushing an invalidation, a test): equal to the request's.
+        b.Append(indent).Append("    /// <summary>The <c>").Append(op.Id).Append("</c> query key for these arguments, as <c>").Append(name)
+            .Append("Request</c> builds it: for <c>QueryClient.Invalidate</c> or <c>IServerInvalidator.InvalidateAsync</c>.</summary>\n");
+        b.Append(indent).Append("    public static ").Append(Data).Append("QueryKey ").Append(name).Append("Key(")
+            .Append(string.Join(", ", op.Params.Select(static p => p.Type + " " + p.Identifier))).Append(") =>\n");
+        b.Append(indent).Append("        ").Append(key);
+        AppendKeyArguments(b, op);
+        b.Append(";\n\n");
 
         b.Append(indent).Append("    /// <summary>Reads <c>").Append(op.Id).Append("</c> as a shared query; call it while building a component.</summary>\n");
         b.Append(indent).Append("    public static ").Append(query).Append(' ').Append(name).Append("Query(this ").Append(contract.Type).Append(' ').Append(api)
@@ -741,6 +740,26 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         }
 
         b.Append(");\n\n");
+    }
+
+    // The key arguments of a query, after its operation's key.
+    private static void AppendKeyArguments(StringBuilder b, OperationModel op)
+    {
+        foreach (var p in op.Params)
+        {
+            if (p.Fields is null)
+            {
+                b.Append(".With(").Append(KeyArgument(p.Kind, p.Identifier, p.Nullable)).Append(')');
+                continue;
+            }
+
+            // A flattened object adds its fields in declaration order; a null object adds them all as null.
+            foreach (var field in p.Fields)
+            {
+                var access = p.Identifier + (p.Nullable ? "?." : ".") + field.Member;
+                b.Append(".With(").Append(KeyArgument(field.Kind, access, field.Nullable || p.Nullable)).Append(')');
+            }
+        }
     }
 
     // A query key argument: enums as their long value, DateOnly as its day number and TimeOnly as its ticks (QueryKey also
@@ -841,16 +860,25 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             // NwUi.Data: a command that succeeds refetches the queries it invalidates ([Invalidates]), across contracts.
             // The filter runs outside the retries, so it sees the final result once.
             b.Append("        private static ").Append(Sf).Append("IServerClientFilter? Invalidate() =>\n");
-            b.Append("            global::NetWasm.UI.Html.TryInject<").Append(Data).Append("QueryClient>(out var queries) && queries is not null ? new InvalidateFilter(queries) : null;\n\n");
-            b.Append("        private sealed class InvalidateFilter : ").Append(Sf).Append("IServerClientFilter\n        {\n");
-            b.Append("            private readonly ").Append(Data).Append("QueryClient queries;\n\n");
-            b.Append("            public InvalidateFilter(").Append(Data).Append("QueryClient queries) => this.queries = queries;\n\n");
-            b.Append("            public async global::System.Threading.Tasks.Task SendAsync(").Append(Sf).Append("ServerRequestContext context, ")
-                .Append(Sf).Append("ServerClientDelegate next)\n            {\n");
-            b.Append("                await next(context).ConfigureAwait(false);\n");
-            b.Append("                foreach (var id in context.Operation.Invalidates)\n                {\n");
-            b.Append("                    queries.Invalidate(id);\n");
-            b.Append("                }\n            }\n        }\n");
+            if (calls.Any(static c => c.WithPush))
+            {
+                // NwUi.ServerFunctions.Realtime: the same, and the call names this app's realtime connection so the
+                // server's broadcast of the invalidation skips it, and holding readers take the change as their own.
+                b.Append("            global::NetWasm.UI.ServerFunctions.Realtime.ServerInvalidation.CreateClientFilter();\n");
+            }
+            else
+            {
+                b.Append("            global::NetWasm.UI.Html.TryInject<").Append(Data).Append("QueryClient>(out var queries) && queries is not null ? new InvalidateFilter(queries) : null;\n\n");
+                b.Append("        private sealed class InvalidateFilter : ").Append(Sf).Append("IServerClientFilter\n        {\n");
+                b.Append("            private readonly ").Append(Data).Append("QueryClient queries;\n\n");
+                b.Append("            public InvalidateFilter(").Append(Data).Append("QueryClient queries) => this.queries = queries;\n\n");
+                b.Append("            public async global::System.Threading.Tasks.Task SendAsync(").Append(Sf).Append("ServerRequestContext context, ")
+                    .Append(Sf).Append("ServerClientDelegate next)\n            {\n");
+                b.Append("                await next(context).ConfigureAwait(false);\n");
+                b.Append("                foreach (var id in context.Operation.Invalidates)\n                {\n");
+                b.Append("                    queries.Invalidate(id);\n");
+                b.Append("                }\n            }\n        }\n");
+            }
         }
 
         b.Append("    }\n");
@@ -1193,6 +1221,20 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 }
 
                 b.Append("request.Call.CancellationToken).AsTask();\n            });\n");
+            }
+
+            if (!call.Host && call.WithBroadcasts)
+            {
+                // NwUi.ServerFunctions.Realtime: commands whose pushed invalidations don't go to everyone in the partition.
+                foreach (var op in contract.Operations)
+                {
+                    if (op.Broadcast > 0)
+                    {
+                        b.Append("            global::Microsoft.Extensions.DependencyInjection.ServerInvalidationServiceCollectionExtensions.SetBroadcast(services, \"")
+                            .Append(op.Id).Append("\", global::NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience.")
+                            .Append(op.Broadcast == 1 ? "User" : "None").Append(");\n");
+                    }
+                }
             }
 
             if (call.Host)
@@ -1597,5 +1639,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
         /// <summary>Whether the app uses NwUi.Data: the client refetches the queries its commands invalidate.</summary>
         public bool WithData;
+
+        /// <summary>Whether the app uses NwUi.ServerFunctions.Realtime: its commands' invalidations go through the package's filter.</summary>
+        public bool WithPush;
+
+        /// <summary>Whether the server uses NwUi.ServerFunctions.Realtime.AspNetCore: [BroadcastInvalidations] audiences are registered.</summary>
+        public bool WithBroadcasts;
     }
 }

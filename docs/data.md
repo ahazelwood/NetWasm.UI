@@ -193,6 +193,274 @@ when the command succeeds, before the call returns, whether the command runs thr
 `…Command()` helper or a direct interface call. See
 [Server Functions: Invalidation](server-functions.md#invalidation).
 
+## Push invalidation from the server
+
+`[Invalidates]` refreshes the app that ran the command. Other users who look at the same data
+still see the old value until they load it again. With `NwUi.ServerFunctions.Realtime` the server
+tells them: when a command succeeds, it pushes the IDs of the queries the command invalidates to
+the other browser apps, over the app's [realtime](realtime.md) connection, and those apps
+invalidate the queries as if they had run the command themselves. A user updates an order, and
+every open order list loads again.
+
+The push carries **only the query's operation ID** (and, for targeted pushes, a query key), never
+the data. Each app loads the new data with its own server function call, with its own user's
+authorization.
+
+The [LiveOrders sample](../samples/LiveOrders) is the code on this page: an order list that
+refreshes by itself and an edit form that holds its value.
+
+### Set it up
+
+| Project | Package |
+|---|---|
+| Shared | `NwUi.ServerFunctions.Realtime` (with `NwUi.ServerFunctions` and `NwUi.Data`) |
+| Client | `NwUi.ServerFunctions.Realtime` and `NwUi.Realtime` |
+| Server (ASP.NET Core) | `NwUi.ServerFunctions.Realtime.AspNetCore` (with `NwUi.ServerFunctions.AspNetCore` and `NwUi.Realtime.AspNetCore`) |
+
+The contract doesn't change: the `[Invalidates]` lists you already have are what is pushed.
+
+```csharp
+public interface IOrdersApi : IServerContract
+{
+    [Query]
+    Task<Order[]> ListAsync(CancellationToken ct);
+
+    [Query]
+    Task<Order?> GetAsync(int id, CancellationToken ct);
+
+    [Invalidates(nameof(ListAsync), nameof(GetAsync))]
+    Task<Order> SaveAsync(int id, string status, int version, CancellationToken ct);
+}
+```
+
+In the browser app, add the realtime connection and invalidation after the queries:
+
+```csharp
+builder.Services.AddServerClient<IOrdersApi>();
+builder.AddQueries();
+builder.Services.AddRealtime();
+builder.AddServerInvalidation();
+```
+
+On the server, add invalidation after realtime:
+
+```csharp
+builder.Services.AddServerService<IOrdersApi, OrderStore>(o => o.RequireAuthorization());
+builder.Services.AddRealtime(o => o.RequireAuthorization());
+builder.Services.AddServerInvalidation();
+
+app.MapServerFunctions();
+app.MapRealtime();
+```
+
+If `AddRealtime` lists its events with `Receive<T>()`, you don't have to list the invalidation
+event: referencing the package adds it. The connection opens when the app starts.
+
+### What happens, step by step
+
+Alice and Bob both have the order list open. Bob saves order 1:
+
+1. Bob's `SaveAsync` call succeeds. Bob's own app invalidates `ListAsync` and `GetAsync` at once,
+   before his `await` returns, as without push.
+2. The server pushes `{ op: "orders-api.list" }` and `{ op: "orders-api.get" }` to every other
+   connection in Bob's [partition](#who-gets-the-push). Bob's own connection is skipped: his call
+   carries its connection ID in the `NwUi-Realtime-Connection` header, which the package adds.
+3. Alice's app collects what arrives for about 100 ms (plus a random 0–50 ms, so a thousand
+   browsers don't all reload at the same instant). Operations it doesn't read are ignored.
+4. It invalidates the matching queries in one pass. Each query that a component on screen reads
+   loads again, once, however many readers and invalidations it has. A query that nobody reads but
+   the [cache](#caching) keeps is only marked stale: it loads when a reader comes back.
+5. While it loads, Alice still sees the old list (`Latest`), not a loading state. When the new
+   list arrives, her view renders again with Bob's change.
+
+So **the list updates too**, not only its cache: every component that shows the query shows the new
+value. If the push fails (the server can't publish), Bob's command still succeeds; the other apps
+catch up on their next load.
+
+### Apply and Hold
+
+Reloading is right for a list, but not for a form the user is editing: if Bob changes a booking
+while Alice edits it, her fields must not change under her hands. A reader chooses:
+
+- **Apply** (the default): the query shows the new value as soon as it has loaded. Lists, details,
+  dashboards.
+- **Hold**: `HoldRemoteChanges()` keeps showing the value the query had, and tells the reader that
+  there is a newer one. Edit forms.
+
+```csharp
+// Apply: the list shows other users' changes.
+orders = api.ListQuery();
+
+// Hold: the form keeps the order it loaded.
+order = api.GetQuery(1).HoldRemoteChanges();
+```
+
+`HoldRemoteChanges()` returns a `HeldQuery<T>`. Its members are tracked, like a query's:
+
+| Member | |
+|---|---|
+| `Value` | The held value: the first value the query loaded, this app's own saves, or the value taken with `Accept()` |
+| `Changed` | `true` when the data changed elsewhere and `ChangedValue` is newer than `Value` |
+| `ChangedValue` | The newer value, while `Changed` |
+| `Accept()` | Takes `ChangedValue` as `Value` and clears `Changed` |
+| `Query` | The query itself: `Query.Value` is always the latest value |
+| `Peek()` | `Value` without tracking |
+
+What happens when Bob saves an order that Alice's form holds:
+
+1. The push arrives, and the order's query loads again. **The query is shared**: Alice's order list
+   (Apply) shows Bob's change.
+2. Alice's form still shows `Value`, the order she started editing. `Changed` turns `true` and
+   `ChangedValue` holds Bob's order.
+3. Alice decides. `Accept()` takes Bob's order into the form; or she saves anyway, and the version
+   check refuses it (see the recipe below).
+4. If the query reloads and its value equals the held one again (records compare by value), `Changed`
+   turns back to `false`.
+
+Alice's **own** saves are always applied: her command marks the operations it invalidates as
+changed locally, so her held form takes the saved order (and its new version) without a notice.
+When the query's arguments change (the form opens another order), the hold starts over.
+
+Holding costs one small object per holding reader. Readers that don't hold pay nothing.
+
+### Recipe: an edit form that doesn't change under the user
+
+The form holds the order, keeps a draft of the field, sends the version it shows, and shows a notice
+when someone else changed the order. This is the sample's `OrdersRoot`, trimmed:
+
+```csharp
+private readonly Signal<string> status = new(string.Empty);
+private readonly Signal<string> result = new(string.Empty);
+private HeldQuery<Order?> order = null!;
+
+protected override Node Build()
+{
+    api = Inject<IOrdersApi>();
+    order = api.GetQuery(1).HoldRemoteChanges();
+
+    // The draft follows the held order: when it first loads, after this app's own save, and after Accept().
+    _ = new Effect(() => status.Value = order.Value?.Status ?? string.Empty);
+
+    return Main(
+        When(() => order.Changed, () => P(Class("notice"),
+            Text(() => "Someone else changed this order to \"" + order.ChangedValue?.Status + "\". "),
+            Button(OnClick(order.Accept), "Load their version"))),
+        Label("Status ", Input(Spread(Bind(status)))),
+        P("Version ", Text(() => order.Value?.Version.ToString() ?? "")),
+        Button(OnClick(Save), "Save"),
+        P(Text(() => result.Value)));
+}
+
+private async void Save()
+{
+    if (order.Peek() is not { } current)
+    {
+        return;
+    }
+
+    try
+    {
+        // The version the form shows: if someone saved after it was loaded, the server answers 409.
+        var saved = await api.SaveAsync(current.Id, status.Peek(), current.Version, default);
+        result.Value = "Saved version " + saved.Version + ".";
+    }
+    catch (ServerConflictException e)
+    {
+        result.Value = "Conflict: " + e.Message;
+    }
+}
+```
+
+On the server, `SaveAsync` refuses a stale version with `ServerConflictException` (see
+[Optimistic concurrency](server-functions.md#optimistic-concurrency-409-conflict)):
+
+```csharp
+if (order.Version != version)
+{
+    throw new ServerConflictException("Order " + id + " was changed by someone else (now version " + order.Version + ").");
+}
+```
+
+Hold and the version check do different jobs, and a form needs both. Hold tells the user early, while
+they edit; the version check is what makes it safe, because a push can arrive late or not at all
+(the connection was down).
+
+### Reacting in your own way
+
+`Changed` is an ordinary tracked value, so any reaction is plain reactivity: show a toast, disable the
+Save button, or accept automatically while the form has no edits.
+
+```csharp
+// Accept at once while the user hasn't typed anything.
+_ = new Effect(() =>
+{
+    if (order.Changed && status.Value == order.Peek()?.Status)
+    {
+        order.Accept();
+    }
+});
+```
+
+To ignore other users' changes entirely for one reader, hold and never accept. To ignore them for a
+whole query, don't invalidate it on the server (see [Who gets the push](#who-gets-the-push)).
+
+### Who gets the push
+
+- **Partitions.** Pushes go through the realtime connection, so they follow its
+  [partitions](realtime.md#multi-tenant-apps-partitions). In a multi-tenant app, partition by tenant
+  and a command of tenant A reaches only tenant A's apps. The browser never chooses a partition.
+
+  ```csharp
+  builder.Services.AddRealtime(o => o
+      .RequireAuthorization()
+      .PartitionBy(http => http.User.FindFirst("tenant")?.Value));
+  builder.Services.AddServerInvalidation();
+  ```
+
+- **Audience per command.** By default every connection in the partition gets the push. For
+  per-user data (a cart), push only to the user's other tabs and devices, or not at all:
+
+  ```csharp
+  [Invalidates(nameof(GetCartAsync))]
+  [BroadcastInvalidations(InvalidationAudience.User)]   // or InvalidationAudience.None
+  Task AddToCartAsync(int productId, CancellationToken ct);
+  ```
+
+- **Tenant switch and sign-out.** Call `QueryClient.Clear()` so that no kept result of the previous
+  tenant is shown, and `RealtimeClient.Reconnect()` so the connection gets the new partition.
+- **Other contracts.** `[Invalidates(typeof(IStockApi), nameof(IStockApi.LevelAsync))]` is pushed like
+  the others; apps that read stock levels load them again.
+- **From jobs and webhooks.** Inject `IServerInvalidator` (see
+  [Server Functions: Push to other browsers](server-functions.md#push-to-other-browsers)).
+
+### Reconnects and missed pushes
+
+A push is delivered at most once: an app whose connection is down misses it. When the connection
+comes back, the app invalidates **every** query, since it can't know what it missed: active queries
+load again, kept ones are marked stale. Holding readers keep their value and get `Changed` if the
+data changed meanwhile.
+
+Pushes that arrive close together are applied once, after the short wait in step 3 above. A query
+named by several pushes, or by both its operation and a key, loads once.
+
+### Security
+
+- Only operation IDs and query keys are sent. A query key contains the query's arguments (the order
+  ID 42), so push a key only to users who may know it; the default command pushes send no key at all.
+- Every refetch is an ordinary call: the server authorizes it as usual, so an app that isn't allowed
+  to read the data gets nothing new.
+- The partition comes from the server (`PartitionBy`), never from the browser.
+- The `NwUi-Realtime-Connection` header only says which connection to skip. If the browser app calls
+  the server on another origin, allow the header in the server's CORS policy.
+
+### Size
+
+Apps that don't reference `NwUi.ServerFunctions.Realtime` don't change. In the hosted Weather app
+with one query (see [benchmarks](benchmarks.md#push-invalidation)), push invalidation adds
+12,407 bytes raw / 2,905 Brotli to the same app that refetches the query by hand from its own
+realtime event, and 29,844 / 6,654 to the app without realtime. Holding one reader adds
+1,954 / 609 more. A pushed invalidation is one small event; the refetch is an ordinary query call.
+
 ## Caching
 
 By default an entry lives only while a component reads it. Navigate from a list to a detail

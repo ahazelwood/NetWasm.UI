@@ -151,6 +151,9 @@ internal sealed class OperationModel
     public string Token = "";
     public List<ParamModel> Params = new();
     public List<string> Invalidates = new();
+
+    // [BroadcastInvalidations] (NwUi.ServerFunctions.Realtime): -1 not set (All), 0 All, 1 User, 2 None.
+    public int Broadcast = -1;
     public Location? Location;
 
     public bool IsQuery => Http == "Get";
@@ -191,6 +194,7 @@ internal static class ContractReader
     private const string QueryAttribute = "NetWasm.UI.ServerFunctions.QueryAttribute";
     private const string CommandAttribute = "NetWasm.UI.ServerFunctions.CommandAttribute";
     private const string InvalidatesAttribute = "NetWasm.UI.ServerFunctions.InvalidatesAttribute";
+    private const string BroadcastAttribute = "NetWasm.UI.ServerFunctions.Realtime.BroadcastInvalidationsAttribute";
     private const string DataAnnotations = "System.ComponentModel.DataAnnotations.";
 
     public static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
@@ -680,6 +684,27 @@ internal static class ContractReader
         if (invalidates.Count > 0 && !Resolve(contract, invalidates, where, at, op.Invalidates, fail))
         {
             ok = false;
+        }
+
+        // NwUi.ServerFunctions.Realtime: who the server pushes this command's invalidations to.
+        if (Attribute(method, BroadcastAttribute) is { } broadcast)
+        {
+            if (query is not null || op.Invalidates.Count == 0)
+            {
+                fail(Descriptors.InvalidBroadcast, at, query is not null
+                    ? $"The query '{where}' has [BroadcastInvalidations], but only a command that invalidates queries pushes invalidations. Remove the attribute."
+                    : $"The command '{where}' has [BroadcastInvalidations] but invalidates no queries, so there is nothing to push. Add [Invalidates(...)] or Invalidates = [...], or remove the attribute.");
+                ok = false;
+            }
+            else if (broadcast.ConstructorArguments is { Length: 1 } a && a[0].Value is int audience && audience is >= 0 and <= 2)
+            {
+                op.Broadcast = audience;
+            }
+            else
+            {
+                fail(Descriptors.InvalidBroadcast, at, $"[BroadcastInvalidations] on '{where}' must name InvalidationAudience.All, User or None.");
+                ok = false;
+            }
         }
 
         if (!ok || returns is null)
@@ -1368,4 +1393,7 @@ internal static class Descriptors
 
     public static readonly DiagnosticDescriptor InvalidEvent = new(
         "NWUI216", "Invalid realtime event type", "{0}", "NetWasm.UI.Realtime", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidBroadcast = new(
+        "NWUI217", "Invalid invalidation broadcast", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 }
