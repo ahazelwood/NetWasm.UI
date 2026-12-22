@@ -245,8 +245,8 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
   shown route has a title (the not-found page, say), the document's own `<title>` comes back, as
   when the page is opened directly.
   With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
-  built first (put the main area before the sidebar). Prerendered pages get the title in their
-  `<title>`. The text is set as is, never parsed as HTML.
+  built first (put the main area before the sidebar). Prerendered and server-rendered pages get
+  the title in their `<title>`. The text is set as is, never parsed as HTML.
 - **`PageTitle`:** a title set from inside a page, for one from the route's parameters (`"User 42"`)
   or from loaded data, or one that changes while the page is shown. It renders nothing, and goes with its page. It wins over the title of
   its page's route and of the layouts around it, but a child page's title (a route title or another
@@ -274,6 +274,34 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
   histories implement it; a custom C# `IHistory` gets titles by implementing it too (the default
   does nothing). A custom history passed to `createDomHost({ history })` in JavaScript can take
   titles over with an optional `setTitle(title)`; without it they go to the document.
+
+## Focus and announcements
+
+After a client-side navigation the page changes, but focus stays on the link that was clicked (or on `body`, if
+that link went with the old page) and screen readers hear nothing. A full page load would start focus at the top of
+the new page and read its title. Two router options do the same; both are off by default:
+
+```csharp
+BrowserApp.Start(new App(), new RouterOptions { Focus = true, Announce = true });
+builder.AddRouting(new RouterOptions { Focus = true, Announce = true });               // NetWasmApp
+Router.Install(history, new RouterOptions { Focus = true, Announce = true });          // your own history
+```
+
+- **When:** after a navigation to another path has committed, once guards allow it, back and forward included. Not
+  on the first page, not when only the query or the `#fragment` changes, not for a navigation to the path already
+  shown, and not for a reload: the user stays on the same page then. A trailing slash alone is the same path.
+- **`Focus`:** moves focus to `main`, or, in a page without `main`, to the first heading (`h1` to `h6`) in document
+  order, so an `h2` before the `h1` wins. With neither, focus stays where it is. `FocusTarget` is a CSS selector tried
+  first (`FocusTarget = "#content h1"`); when it matches nothing, `main` and the headings follow. The target gets
+  `tabindex="-1"` only if it has no `tabindex`, and it is focused without scrolling, since the router has scrolled
+  already. A `FocusTarget` that a lazy page or a page still loading its data adds a moment later (within 3 seconds)
+  gets focus when it appears, unless the user has moved focus since. Browsers may draw a focus ring on the target;
+  `main:focus:not(:focus-visible) { outline: none }` hides it for mouse users only.
+- **`Announce`:** writes the new `document.title`, or the first heading's text when the title is empty, into one
+  visually hidden `aria-live="polite"` region the router adds to the end of `body`. It clears the region first, so
+  the same title twice in a row is read twice.
+- **Cost:** the code behind them, and the browser module `nwui.announce`, are only in apps that pass options; the
+  router's navigations don't check for them, and an app without options is the same size as before.
 
 ## Lazy routes
 

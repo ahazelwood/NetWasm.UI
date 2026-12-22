@@ -138,9 +138,20 @@ new keys get new rows.
     place. What lived in the old row starts over: a component's state, a typed-in value, focus.
 
   Keep the same object to keep the row. An item counts as different when it is another object,
-  or for a value type when it is not equal to the old value. Without `@key` the items are their
-  own keys, so a row whose key stays already has an equal item and is kept. A `@foreach` whose
-  body is not compiled to rows, and `Each` in C#, follow the same rule: the row is built again.
+  or for a value type or a `string` when it is not equal to the old value: a list that puts back
+  an equal string (a constant, a string built again, string keys fetched again) keeps its rows.
+  Other classes, records included, are compared by reference even when they override `Equals`:
+  an `Equals` that compares by an Id, or a record with a mutable member, could call a newer
+  object with changed data equal, and the row would go on showing the old one. Without `@key`
+  the items are their own keys, so a row whose key stays already has an equal item and is kept.
+  A `@foreach` whose body is not compiled to rows, and `Each` in C#, follow the same rule: the
+  row is built again.
+- **A row that moves keeps its DOM, and the focus inside it.** Reordering the list moves the
+  row's nodes rather than rebuilding them, so a focused tab, button or input in the row stays
+  focused, with its caret, its selection and an IME composition in progress, and no blur or
+  focus event fires. Where the browser has `Element.moveBefore` the row itself moves, which also
+  keeps running CSS animations and iframes; elsewhere the row that holds focus stays put and the
+  rows between it and its new place move around it.
 - **A row's bindings run together.** The `@expr` text and bound attributes of a row's own
   elements are one effect per row. When something one of them reads changes, all of them are
   evaluated again and only the values that differ are written to the DOM. Keep expensive work in
@@ -690,6 +701,17 @@ User C# is emitted under `#line`, so C# errors also point at the template, for e
 
 ## Editor support
 
+Two tools cover `.nwui` files:
+
+| What | Tool | Editors |
+|---|---|---|
+| Syntax highlighting, comments, bracket matching | `tools/vscode-nwui` | VS Code |
+| C# IntelliSense: hover, completion, go to definition, find references, rename, live errors | [SharpLsp](https://github.com/Nimblesite/SharpLsp) 0.40.2 or later | VS Code and any editor with an LSP client |
+
+Use both in VS Code: the extension handles the markup and SharpLsp handles the C#.
+
+### Syntax highlighting (VS Code)
+
 `tools/vscode-nwui` is a small VS Code extension that highlights `.nwui` files. It uses VS Code's
 own HTML and C# grammars, so markup, `@expressions`, `@if`/`@switch`/`@foreach` with their
 `case` labels, directive attributes (`@onclick="…"`, `@attributes`), components, `@prop`, `@event`
@@ -710,5 +732,61 @@ code --install-extension nwui.vsix
 npm test                            # grammar tests
 ```
 
-There is no IntelliSense or go-to-definition inside templates yet. C# errors show up in the build
-and point at the `.nwui` line.
+### IntelliSense with SharpLsp
+
+[SharpLsp](https://github.com/Nimblesite/SharpLsp) is a C# and F# language server. It can give C#
+features in template files whose generator maps the C# back with `#line` directives. The
+NetWasm.UI generator does this: each piece of your C# is emitted under `#line` at the same
+line and column, and its own scaffolding is under `#line hidden`. Every `.nwui` file is already an
+`AdditionalFiles` item through the `NetWasm.UI` package, so the project needs no changes.
+
+What works in a `.nwui` file:
+
+- **Hover** with types and XML docs: fields and methods in `@code`, `@expressions`, lambdas
+  in attributes (`@onclick="() => count.Value++"`), slot context variables (`error.Message`)
+- **Completion** after `.` in `@code`, `@(...)`, attribute values and lambdas, including members
+  you have just typed and not saved
+- **Go to definition** to your own code, other `.nwui` files and framework source
+- **Find references** and **rename**: a rename edits the template, never generated code
+- **Errors while you type**: C# errors underline the exact characters in the template, for example
+  `CS1061` on a misspelled member in `@onclick`
+
+Markup features (HTML tag completion, attribute names, formatting) are not part of this. They stay
+with the editor's own `.nwui` extension.
+
+**VS Code:**
+
+1. Install [SharpLsp](https://marketplace.visualstudio.com/items?itemName=nimblesite.sharplsp)
+   (`nimblesite.sharplsp`) and the [NetWasm.UI extension](#syntax-highlighting-vs-code).
+2. Add this to your workspace `.vscode/settings.json` (or your user settings):
+
+   ```json
+   {
+     "sharplsp.templates.extensions": [".nwui"]
+   }
+   ```
+
+3. Reload the window and open a `.nwui` file. The first load of the project takes a few seconds.
+
+**Other editors** (Neovim, Helix, Zed, Sublime Text, …): run the `sharplsp` server for `.nwui` files
+as well as `.cs`, and put a `sharplsp.toml` beside your solution or project:
+
+```toml
+[templates]
+extensions = [".nwui"]
+```
+
+SharpLsp starts at the workspace root and walks upward to find the file. An LSP client can also
+pass the same list as the `sharplsp.templates.extensions` initialization option.
+
+Known limitations:
+
+- Hover and go to definition on a component tag (`<Stepper />`) only work with the cursor on the
+  first letter of the name. Errors on the tag, such as an unknown component, are shown correctly.
+  Reported in [Nimblesite/SharpLsp#619](https://github.com/Nimblesite/SharpLsp/issues/619).
+- On Windows ARM64, the SharpLsp 0.42.0 `win32-arm64` package ships x64 helper processes, and no
+  project loads (`Could not load file or assembly 'Microsoft.Build.Framework'`). Use an x64 or
+  macOS/Linux machine until that is fixed. See
+  [the report](https://github.com/Nimblesite/SharpLsp/issues/619#issuecomment-7946433079).
+
+Without SharpLsp, C# errors still show up in the build and point at the `.nwui` line.

@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IScrollHost
 {
     private const string Module = "nwui.dom";
 
@@ -30,6 +30,20 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     [JSImport("releaseFile", FilesModule)]
     private static extern void ReleaseFileJs(int fileId);
+
+    // Focus and announcements after a navigation (announce.mjs). Only the router's RouterOptions.Focus and Announce
+    // reach this call, so the build bundles the module into apps that turn them on only (see IAnnouncerHost).
+    private const string AnnounceModule = "nwui.announce";
+
+    [JSImport("announcePage", AnnounceModule)]
+    private static extern void AnnouncePageJs(bool focus, string focusTarget, bool announce);
+
+    // The scroll position with events (scroll.mjs). Only DomEvent.Scroll reaches this call, so the build bundles the
+    // module into apps that read the scroll position only (see IScrollHost).
+    private const string ScrollModule = "nwui.scroll";
+
+    [JSImport("useScrollPosition", ScrollModule)]
+    private static extern void UseScrollPositionJs();
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
@@ -100,6 +114,10 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     void IFileHost.KeepFile(int fileId) => KeepFileJs(fileId);
 
     void IFileHost.ReleaseFile(int fileId) => ReleaseFileJs(fileId);
+
+    void IAnnouncerHost.AnnouncePage(bool focus, string focusTarget, bool announce) => AnnouncePageJs(focus, focusTarget, announce);
+
+    void IScrollHost.UseScrollPosition() => UseScrollPositionJs();
 
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()

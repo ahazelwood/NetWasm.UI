@@ -245,6 +245,15 @@ new Effect(() => Console.WriteLine("count is " + count.Value.ToString() + ", ste
 
 Handlers of an `EventChannel<T>` also run untracked when it publishes.
 
+An effect that writes a signal it reads, directly or through other effects, re-runs until the
+values stop changing. One that never settles is a cycle: once an effect has run more than 1,000
+times in one update, and the effects that queued it lead back to it, it is disposed and the rest of
+the update finishes. The error, an `InvalidOperationException` whose message starts with "Reactive update cycle
+detected", goes to the nearest `ErrorBoundary` around that effect, then to `App.OnError`; with
+neither, the update rethrows it once the DOM is up to date. The page keeps working: lists and
+bindings that only followed the cycle still update afterwards. Read a value you also write with
+`Peek()` to break the loop.
+
 ## Selector
 
 For "is this the selected row?" across many rows:

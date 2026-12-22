@@ -102,9 +102,22 @@ public static class ServerRenderer
     /// It faults with what the render's unmount threw (<c>OnCleanup</c> callbacks, disposed services), after the state
     /// went back. NwUi.AspNetCore holds the request (its services) and the render's permit until then.
     /// </summary>
-    internal static SerialRun<ServerRenderResult> StartIsolated(Func<Component> root, ServerRenderOptions options, CancellationToken cancellationToken = default)
+    /// <param name="unobserved">
+    /// Gets the render's errors that nothing handled and nothing can rethrow (see <c>ErrorHandling.Unobserved</c>), which
+    /// otherwise go to standard error: NwUi.AspNetCore logs them. It is called with <paramref name="unobservedTarget"/>,
+    /// so a caller can pass a static callback instead of allocating a closure for every render.
+    /// </param>
+    /// <param name="unobservedTarget">The first argument of <paramref name="unobserved"/>; both or neither.</param>
+    internal static SerialRun<ServerRenderResult> StartIsolated(
+        Func<Component> root,
+        ServerRenderOptions options,
+        CancellationToken cancellationToken = default,
+        Action<object, Exception>? unobserved = null,
+        object? unobservedTarget = null)
     {
         var state = RenderState.Rent();
+        state.UnobservedError = unobserved;
+        state.UnobservedErrorTarget = unobservedTarget;
         var run = SerialContext.Start(state, () => RenderCore(root, options, cancellationToken));
         return new SerialRun<ServerRenderResult>(run.Result, ReturnWhenDone(state, run.Completion));
     }
@@ -153,7 +166,8 @@ public static class ServerRenderer
         {
             Timers.Schedule = static (_, _) => { };
             Renderer.Initialize(host);
-            Router.Install(new MemoryHistory(string.IsNullOrEmpty(options.Path) ? "/" : options.Path), options.BasePath);
+            var history = new MemoryHistory(string.IsNullOrEmpty(options.Path) ? "/" : options.Path);
+            Router.Install(history, options.BasePath);
             ServerRendering.Active = true;
             TransferState.BeginRecording();
             var idle = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,7 +208,8 @@ public static class ServerRenderer
 
             var html = host.Html();
             var state = TransferState.EndRecording();
-            return new ServerRenderResult(html, state, timedOut);
+            // Read after the loads: a PageTitle from loaded data sets it last, as in the browser.
+            return new ServerRenderResult(html, state, timedOut, title: history.Title);
         }
         finally
         {
@@ -307,7 +322,9 @@ public static class ServerRenderer
     /// <see cref="ServerRenderResult.Html"/> as its content and the <see cref="HydrateAttribute"/>, and the transfer
     /// state goes into a <c>&lt;script type="application/json" id="nwui-state"&gt;</c> before <c>&lt;/body&gt;</c>, after
     /// an inline script that hydrates the page (with a Content-Security-Policy, allow it by its hash or
-    /// <c>'unsafe-inline'</c>). A result that was not <see cref="ServerRenderResult.Rendered"/> leaves the page as it is.
+    /// <c>'unsafe-inline'</c>). A title the render set (a route's title or a <c>PageTitle</c>) replaces the page's
+    /// <c>&lt;title&gt;</c>, as prerendering does. A result that was not <see cref="ServerRenderResult.Rendered"/> leaves
+    /// the page as it is.
     /// </summary>
     /// <param name="page">The page's HTML (index.html).</param>
     /// <param name="result">The render.</param>
@@ -335,6 +352,8 @@ public static class ServerRenderer
             return page;
         }
 
+        // The title goes in first, so the mount is found in the page as it is written.
+        page = WithTitle(page, result.Title);
         var mount = FindMount(page, selector.Substring(1));
         var sb = new StringBuilder(page.Length + result.Html.Length + (result.State?.Length ?? 0) + HydrateScriptTag.Length + 96);
         sb.Append(page, 0, mount.AttributeAt).Append(' ').Append(HydrateAttribute)
@@ -349,6 +368,79 @@ public static class ServerRenderer
 
         sb.Append(page, scriptsAt, page.Length - scriptsAt);
         return sb.ToString();
+    }
+
+    /// <summary>The start of the element that keeps the page's own title next to a render's (see <see cref="WithTitle"/>).</summary>
+    internal const string TitleMetaStart = "<meta name=\"nwui-title\" content=\"";
+
+    internal const string TitleMetaEnd = "\">";
+
+    /// <summary>
+    /// The page's <c>&lt;title&gt;</c> element as prerender.mjs finds it: the first <c>&lt;title&gt;</c> and the
+    /// <c>&lt;/title&gt;</c> after it, case ignored. <c>Start</c> is -1 when the page has none.
+    /// </summary>
+    internal static (int Start, int OwnStart, int OwnEnd, int End) FindTitle(string page)
+    {
+        const string open = "<title>";
+        const string close = "</title>";
+        var start = page.IndexOf(open, StringComparison.OrdinalIgnoreCase);
+        if (start < 0)
+        {
+            return (-1, -1, -1, -1);
+        }
+
+        var ownStart = start + open.Length;
+        var ownEnd = page.IndexOf(close, ownStart, StringComparison.OrdinalIgnoreCase);
+        return ownEnd < 0 ? (-1, -1, -1, -1) : (start, ownStart, ownEnd, ownEnd + close.Length);
+    }
+
+    /// <summary>
+    /// The page with <paramref name="title"/> in its <c>&lt;title&gt;</c>, and the page's own title after it in
+    /// <c>&lt;meta name="nwui-title"&gt;</c>, which the browser app restores when no title applies: the output of
+    /// prerender.mjs. A null or empty title, or a page without a <c>&lt;title&gt;</c>, leaves the page as it is.
+    /// </summary>
+    internal static string WithTitle(string page, string? title)
+    {
+        if (string.IsNullOrEmpty(title))
+        {
+            return page;
+        }
+
+        var (start, ownStart, ownEnd, end) = FindTitle(page);
+        if (start < 0)
+        {
+            return page;
+        }
+
+        var sb = new StringBuilder(page.Length + title.Length + TitleMetaStart.Length + 16);
+        sb.Append(page, 0, start);
+        AppendTitle(sb, title, page.AsSpan(ownStart, ownEnd - ownStart));
+        sb.Append(page, end, page.Length - end);
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Writes <c>&lt;title&gt;</c> with <paramref name="title"/> as text, then the meta with <paramref name="own"/>, the
+    /// page's title as written (already HTML, so only its quotes are escaped for the attribute, as prerender.mjs does).
+    /// </summary>
+    internal static void AppendTitle(StringBuilder sb, string title, ReadOnlySpan<char> own)
+    {
+        sb.Append("<title>");
+        HtmlText.EscapeText(sb, title);
+        sb.Append("</title>").Append(TitleMetaStart);
+        foreach (var c in own)
+        {
+            if (c == '"')
+            {
+                sb.Append("&quot;");
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        sb.Append(TitleMetaEnd);
     }
 
     /// <summary>The inline script <see cref="InjectIntoPage"/> puts before <c>&lt;/body&gt;</c>.</summary>
@@ -393,13 +485,13 @@ public static class ServerRenderer
         {
             if (string.CompareOrdinal(page, i, "<!--", 0, 4) == 0)
             {
-                var endComment = page.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                var endComment = CommentEnd(page, i);
                 if (endComment < 0)
                 {
                     break;
                 }
 
-                i = endComment + 3;
+                i = endComment;
                 continue;
             }
 
@@ -523,13 +615,13 @@ public static class ServerRenderer
         {
             if (string.CompareOrdinal(page, i, "<!--", 0, 4) == 0)
             {
-                var endComment = page.IndexOf("-->", i + 4, StringComparison.Ordinal);
+                var endComment = CommentEnd(page, i);
                 if (endComment < 0)
                 {
                     return -1;
                 }
 
-                i = endComment + 3;
+                i = endComment;
                 continue;
             }
 
@@ -560,10 +652,75 @@ public static class ServerRenderer
                 }
             }
 
+            // A start tag is skipped to its '>', so a '<' in a quoted attribute value (title="<script>") starts nothing.
+            if (!isClose && nameAt < page.Length && IsAsciiLetter(page[nameAt]))
+            {
+                i = TagEnd(page, i);
+                continue;
+            }
+
             i++;
         }
 
         return -1;
+    }
+
+    // The index after the comment that starts at `at` ("<!--"), or -1 when it never ends. "<!-->" and "<!--->" are
+    // empty comments, as the HTML parser reads them, not the start of one that runs to the next "-->".
+    private static int CommentEnd(string page, int at)
+    {
+        var p = at + 4;
+        if (p < page.Length && page[p] == '>')
+        {
+            return p + 1;
+        }
+
+        if (p + 1 < page.Length && page[p] == '-' && page[p + 1] == '>')
+        {
+            return p + 2;
+        }
+
+        var end = page.IndexOf("-->", p, StringComparison.Ordinal);
+        return end < 0 ? -1 : end + 3;
+    }
+
+    // The index after the '>' that ends the start tag at `at`, past quoted attribute values; the page's end when none does.
+    // Each character is read once. A quote starts a value only after '=', as in the parser; elsewhere it is part of a name.
+    private static int TagEnd(string page, int at)
+    {
+        var afterEquals = false;
+        for (var p = at + 1; p < page.Length; p++)
+        {
+            var c = page[p];
+            if (c == '>')
+            {
+                return p + 1;
+            }
+
+            if (afterEquals && c is '"' or '\'')
+            {
+                var endQuote = page.IndexOf(c, p + 1);
+                if (endQuote < 0)
+                {
+                    return page.Length;
+                }
+
+                p = endQuote;
+                afterEquals = false;
+                continue;
+            }
+
+            if (c == '=')
+            {
+                afterEquals = true;
+            }
+            else if (!IsSpace(c))
+            {
+                afterEquals = false;
+            }
+        }
+
+        return page.Length;
     }
 
     // The raw text element whose start tag is at `at`, and where its content starts; null for any other markup.
@@ -578,8 +735,9 @@ public static class ServerRenderer
             return null;
         }
 
-        var close = page.IndexOf('>', after);
-        return (lowerTag, close < 0 ? page.Length : close + 1);
+        // TagEnd, not the next '>': a quoted '>' in an attribute (<script data-x="a>b">) doesn't end the start tag, so the
+        // raw text starts where the parser starts it.
+        return (lowerTag, TagEnd(page, at));
     }
 
     private static bool MatchesAt(string s, int at, string lowerValue)
