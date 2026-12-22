@@ -87,7 +87,7 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | RemoveListener | id, handlerId | |
 | AddGlobalListener | target (u8: 0 = document, 1 = window), event, handlerId, flags, [keys], withinId (0 = none) | a `document` or `window` listener (`Html.OnDocument`, `Html.OnWindow`); with a `withinId`, the event says whether its target is inside that element |
 | RemoveGlobalListener | handlerId | also stops an `ObserveResize` |
-| ObserveResize | id, handlerId | a `ResizeObserver` on the element (`Html.OnResize`); dispatches an empty `resize` event |
+| ObserveResize | id, handlerId | a `ResizeObserver` on the element (`Html.OnResize`); dispatches a `resize` event with the element's rect |
 | Mount | id, selector | `document.querySelector(selector).appendChild`. A target with `data-nwui-hydrate` or `data-nwui-prerender` is hydrated when the page loaded its hydration script (server rendering, or prerendering with `NetWasmUIHydrate`); otherwise its content is replaced |
 | Portal | id, selector | appends to the target like `Mount` (`Html.Portal`), but never replaces prerendered content |
 | Call | id, method, argCount (u8), args (str)… | calls `node[method](...args)` with string arguments |

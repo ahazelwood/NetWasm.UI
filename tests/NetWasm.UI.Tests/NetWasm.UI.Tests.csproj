@@ -32,6 +32,7 @@
   <ItemGroup>
     <!-- The browser host's script, for the test that compares its delegated events with the C# side. -->
     <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\dom.mjs" LogicalName="dom.mjs" />
+    <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\resize.mjs" LogicalName="resize.mjs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Inputs and expected output of GeneratorSnapshotTests: read from disk, never compiled here. -->

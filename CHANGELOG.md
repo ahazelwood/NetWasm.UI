@@ -464,6 +464,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   Brotli against main at the time of writing; the Brotli delta moves with main); the JavaScript
   doesn't change.
 
+- `Html.OnResize` handlers get the element's new rect with each observation (#262): `dom.mjs` sends its
+  `getBoundingClientRect()`, so a handler no longer makes a synchronous `GetRect` call for each one
+  (a host that sends no rect is still asked). `dom.mjs` also keeps observations per element, so an
+  observation or a removal touches only that element's handlers, and an element with several
+  handlers is observed once. The rect is read by `resize.mjs`, a browser module bundled only into
+  apps that observe sizes, and travels in the event record every event has, so dispatching events is
+  unchanged. Hydration moves an element's observations to the server's or the prerendered node.
+  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +46 B (+188 B raw).
+
 ### Fixed
 
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
