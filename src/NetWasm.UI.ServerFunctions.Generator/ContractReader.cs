@@ -1227,8 +1227,21 @@ internal static class ContractReader
             Shape(s, result, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
         }
 
+        return Fnv(s.ToString());
+    }
+
+    // The signature of a realtime event: its ID and the shape its codecs write, so both sides agree on both.
+    internal static string EventSignature(string id, ITypeSymbol type)
+    {
+        var s = new StringBuilder("event ").Append(id).Append('|');
+        Shape(s, type, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+        return Fnv(s.ToString());
+    }
+
+    private static string Fnv(string text)
+    {
         var hash = 2166136261u;
-        foreach (var by in Encoding.UTF8.GetBytes(s.ToString()))
+        foreach (var by in Encoding.UTF8.GetBytes(text))
         {
             hash = unchecked((hash ^ by) * 16777619u);
         }
@@ -1343,4 +1356,16 @@ internal static class Descriptors
 
     public static readonly DiagnosticDescriptor InvalidCaching = new(
         "NWUI212", "Invalid server function caching", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidRealtimeOptions = new(
+        "NWUI213", "Invalid realtime options", "{0}", "NetWasm.UI.Realtime", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidReceive = new(
+        "NWUI214", "Invalid realtime Receive", "{0}", "NetWasm.UI.Realtime", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor DuplicateEventId = new(
+        "NWUI215", "Duplicate realtime event ID", "{0}", "NetWasm.UI.Realtime", DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidEvent = new(
+        "NWUI216", "Invalid realtime event type", "{0}", "NetWasm.UI.Realtime", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

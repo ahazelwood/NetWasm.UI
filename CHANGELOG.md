@@ -185,8 +185,40 @@ See [Compatibility and versioning](docs/compatibility.md).
     clock and timers) is linked only into apps that create a `QueryCache`: the first query with
     `StaleTime`/`CacheTime` adds 4,724 bytes raw / 927 Brotli (`--variant queries-cache`). Entries
     without a cache allocate nothing more and schedule no timers.
+- Realtime events, preview: new packages `NwUi.Realtime` (browser) and `NwUi.Realtime.AspNetCore`
+  (server) push server events into the same `EventChannel<T>` components already use for local
+  events. See docs/realtime.md and designs/0006-realtime.md.
+  - Event types are plain DTOs marked with the empty `IRealtimeEvent` interface. The generator finds
+    every marked type the client sees, emits its codecs and registers an `EventChannel<T>` for it.
+    `builder.Services.AddRealtime(o => o.UseMessagePack().Receive<A>())` picks the format and
+    optionally limits the set. Subscribe as for local events:
+    `Inject<EventChannel<OrderUpdated>>().Subscribe(…)`.
+  - One shared Server-Sent Events connection per app (`EventSource`, default path `/_nwui/live`),
+    opened when the first channel gets a subscriber. Delivery is at most once; after a reconnect
+    `EventChannel<RealtimeReconnected>` fires so the app can refetch. Unknown event types and
+    signature mismatches are ignored.
+  - Server: `AddRealtime(…)` and `MapRealtime()`, `IRealtimePublisher.PublishAsync(evt,
+    Audience.All|User(id)|Group(name)|Partition(id))`, server-side groups (`IRealtimeGroups`),
+    heartbeats and a pluggable `IRealtimeBus` backplane (in memory by default). Subscribing needs
+    `RequireAuthorization(…)` or an explicit `AllowAnonymous()`.
+  - Multi-tenant: `PartitionBy(ctx => …)` runs at subscribe time (null rejects the connection),
+    and every audience stays in the sender's partition unless the server names another.
+  - Browser-to-browser publish is opt-in per type with `AllowClientPublish<T>(audiences, policy)`
+    and `RealtimeClient.PublishAsync`, under the command CSRF rule, a body limit and a
+    `LimitPublish` hook. The sender's own connection is skipped unless `IncludeSelf`.
+  - Transport-neutral: `IRealtimeTransport` (browser), `IRealtimeServerTransport` and `IRealtimeBus`
+    (server); SSE is the default (`UseSse()`). ASP.NET Core only for now.
+  - Diagnostics `NWUI213` (options not literal calls), `NWUI214` (duplicate `Receive<T>`), `NWUI215`
+    (duplicate event ID), `NWUI216` (abstract or generic event type, invalid ID); unsupported members
+    are `NWUI207`.
+  - Cost: apps that don't reference the package are byte-identical. One subscribed event type adds
+    19,402 bytes raw / 4,118 Brotli of `.wasm` and 825 bytes of JavaScript to the Weather client
+    (SsrBench `--variant realtime`); each further subscribed type about 14 KB raw.
 
 ### Changed
+
+- `EventChannel<T>` shares the non-generic part of its subscriptions between event types, so each
+  further `EventChannel<T>` an app subscribes to costs about 2 KB less `.wasm`. No API change.
 
 - **Breaking (Server Functions, preview):** every query without `HttpCache` answers with
   `Cache-Control: no-store`. Before, queries of anonymous contracts sent no `Cache-Control`, so

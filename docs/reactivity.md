@@ -240,6 +240,10 @@ Keep data that components render in signals (a store), and use a channel only fo
 itself. A service that receives server messages often does both: it updates the store and then
 publishes.
 
+For events from the server or from other browsers, [NwUi.Realtime](realtime.md) feeds the same
+`EventChannel<T>`: the server publishes an `IRealtimeEvent` type and components subscribe to it as
+above.
+
 ## Lifecycle
 
 ```csharp

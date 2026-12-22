@@ -735,6 +735,36 @@ wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.
 | The same with its key and request built | 320 | 750 |
 | `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
 
+#### Realtime events
+
+`SsrBench weather --variant realtime` applies the Server Functions migration, then adds
+[realtime events](realtime.md): one event type, `ForecastUpdated(int Day)`, in the shared
+project; `builder.Services.AddRealtime()` in the client; `AddRealtime(o => o.AllowAnonymous())`
+and `MapRealtime()` on the server; and in `WeatherPage.nwui` a subscription that refetches the
+forecast: `Updates.Subscribe(_ => forecasts.Refetch())`.
+
+Measured from the same feed (`--publish-only 1`):
+
+| | Server Functions | + realtime | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,949,564 / 448,391 | 1,968,966 / 452,509 | +19,402 / +4,118 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,272,307 / 521,749 | 2,292,534 / 526,224 | +20,227 / +4,475 |
+
+The client, its SSE transport, the envelope and one event type cost about 19 KB raw and 4 KB
+Brotli. The `EventSource` module adds 825 bytes raw / 359 Brotli of JavaScript. A further event
+type costs:
+
+| Second event type | .wasm raw |
+|---|---:|
+| Registered, no subscriber | about +7,000 |
+| Registered and subscribed in a component | +14,404 |
+
+Most of the second figure is `EventChannel<T>` itself: the compiler builds its code once per
+event type. The non-generic parts of a subscription are shared since this revision (it was
++16,622 before). Records cost about 500 bytes more than plain classes (generated equality and
+`ToString`). The `functions` and `queries` variants are unchanged byte for byte: an app that
+doesn't reference `NwUi.Realtime` doesn't change.
+
 #### Fullstack template
 
 `SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack --ssr` as

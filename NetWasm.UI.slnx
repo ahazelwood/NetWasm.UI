@@ -15,6 +15,11 @@
     <Project Path="samples/Primitives.Theme/Primitives.Theme.csproj" />
     <Project Path="samples/LazyRouting/LazyRouting.csproj" />
     <Project Path="samples/Routing/Routing.csproj" />
+    <Project Path="samples/Realtime/Realtime.Client/Realtime.Client.csproj" />
+    <Project Path="samples/Realtime/Realtime.Server/Realtime.Server.csproj">
+      <BuildDependency Project="samples/Realtime/Realtime.Client/Realtime.Client.csproj" />
+    </Project>
+    <Project Path="samples/Realtime/Realtime.Shared/Realtime.Shared.csproj" />
     <Project Path="samples/Ssr/Ssr.App/Ssr.App.csproj" />
     <!-- Both servers publish Ssr.Client with their own global properties, which builds its references again: one at a
          time, after the solution's own build of Ssr.Client, so no two builds write the same bin folder at once. -->
@@ -44,6 +49,8 @@
     <Project Path="src/NetWasm.UI.Primitives/NetWasm.UI.Primitives.csproj" />
     <Project Path="src/NetWasm.UI.Server/NetWasm.UI.Server.csproj" />
     <Project Path="src/NetWasm.UI.Data/NetWasm.UI.Data.csproj" />
+    <Project Path="src/NetWasm.UI.Realtime/NetWasm.UI.Realtime.csproj" />
+    <Project Path="src/NetWasm.UI.Realtime.AspNetCore/NetWasm.UI.Realtime.AspNetCore.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions/NetWasm.UI.ServerFunctions.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.AspNetCore/NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.Generator/NetWasm.UI.ServerFunctions.Generator.csproj" />
@@ -59,6 +66,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/NetWasm.UI.Data.Tests/NetWasm.UI.Data.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.E2E/NetWasm.UI.E2E.csproj" />
+    <Project Path="tests/NetWasm.UI.Realtime.Tests/NetWasm.UI.Realtime.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.ServerFunctions.Tests/NetWasm.UI.ServerFunctions.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.Tests/NetWasm.UI.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.WasiRender/NetWasm.UI.WasiRender.csproj" />

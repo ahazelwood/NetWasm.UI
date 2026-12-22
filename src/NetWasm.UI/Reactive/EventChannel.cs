@@ -9,7 +9,7 @@ namespace NetWasm.UI.Reactive;
 /// </summary>
 public sealed class EventChannel<T>
 {
-    private Subscription[] subscriptions = [];
+    private EventSubscription[] subscriptions = [];
 
     /// <summary>True while at least one handler is subscribed.</summary>
     public bool HasSubscribers => subscriptions.Length > 0;
@@ -29,20 +29,8 @@ public sealed class EventChannel<T>
             throw new ArgumentNullException(nameof(handler));
         }
 
-        // The subscriber's scope: the component or branch being built, the scope that created the running effect, or
-        // the scope of the running event handler. The handler runs with it, so Use and Inject inside the handler
-        // resolve from where it subscribed, not from wherever the message is published.
-        // Made in an event handler, it ends with that handler's component or row, not with the branch the handler's
-        // element is in (see Scope.HandlerLifetime).
-        var owner = Scope.ForLookup;
-        var owned = Tracker.Current is Effect || Tracker.CurrentOwner is not null;
-        var subscription = new Subscription(this, handler, owner, owned ? owner : Scope.HandlerLifetime);
-        subscriptions = [.. subscriptions, subscription];
-        if (owned)
-        {
-            Lifecycle.OnCleanup(subscription.Dispose);
-        }
-
+        var subscription = new Subscription(this, handler);
+        subscriptions = EventSubscription.Add(subscriptions, subscription);
         return subscription;
     }
 
@@ -59,85 +47,35 @@ public sealed class EventChannel<T>
             return;
         }
 
-        Scheduler.BeginBatch();
-
-        // Handlers run outside the publisher's computation and build: published while B builds, a handler of A must
-        // not see B's scope as the one it is building in (each Invoke supplies the subscriber's own scope instead).
-        var previous = Tracker.Current;
-        var previousOwner = Tracker.CurrentOwner;
-        Tracker.Current = null;
-        Tracker.CurrentOwner = null;
+        var previous = EventSubscription.BeginPublish(out var previousOwner);
         try
         {
             foreach (var subscription in snapshot)
             {
-                subscription.Invoke(message);
+                ((Subscription)subscription).Invoke(message);
             }
         }
         finally
         {
-            Tracker.Current = previous;
-            Tracker.CurrentOwner = previousOwner;
-            Scheduler.EndBatch();
+            EventSubscription.EndPublish(previous, previousOwner);
         }
     }
 
-    private void Remove(Subscription subscription)
+    // Only what needs T is here; the scope and array handling is in EventSubscription, so it is not compiled again
+    // for every event type.
+    private sealed class Subscription(EventChannel<T> channel, Action<T> handler) : EventSubscription
     {
-        var current = subscriptions;
-        var index = Array.IndexOf(current, subscription);
-        if (index < 0)
-        {
-            return;
-        }
-
-        var next = new Subscription[current.Length - 1];
-        Array.Copy(current, 0, next, 0, index);
-        Array.Copy(current, index + 1, next, index, next.Length - index);
-        subscriptions = next;
-    }
-
-    private sealed class Subscription : IDisposable
-    {
-        private readonly EventChannel<T> channel;
-        // The scope the handler runs in, and the one whose disposal ends the subscription.
-        private readonly Scope? owner;
-        private readonly Scope? lifetime;
-        private Action<T>? handler;
-
-        public Subscription(EventChannel<T> channel, Action<T> handler, Scope? owner, Scope? lifetime)
-        {
-            this.channel = channel;
-            this.handler = handler;
-            this.owner = owner;
-            this.lifetime = lifetime;
-        }
+        private Action<T>? handler = handler;
 
         public void Invoke(T message)
         {
             // Unsubscribed earlier in the same Publish, or its scope is gone.
             var h = handler;
-            if (h is null)
+            if (h is null || !TryEnter(out var scope, out var previous))
             {
                 return;
             }
 
-            if (lifetime is { IsDisposed: true })
-            {
-                // A subscription made in an event handler isn't tied to the handler's component by a cleanup: it ends
-                // here, the first time a message finds that component gone, rather than staying in the channel (and
-                // keeping what the handler captured alive) for as long as the channel lives.
-                Dispose();
-                return;
-            }
-
-            // As Renderer.Invoke and Timers.Fire do: the handler runs in the subscriber's scope, so Use, Inject and
-            // timers it starts belong there; once that scope is gone (a branch the subscribing handler hid), in the
-            // nearest one still there. A subscription made outside any scope (a service) has none, and Use still
-            // throws there rather than resolving from the publisher.
-            var scope = owner is { IsDisposed: true } gone ? gone.Live : owner;
-            var previous = Tracker.HandlerOwner;
-            Tracker.HandlerOwner = scope;
             try
             {
                 h(message);
@@ -152,7 +90,7 @@ public sealed class EventChannel<T>
             }
         }
 
-        public void Dispose()
+        private protected override void Detach()
         {
             if (handler is null)
             {
@@ -160,7 +98,98 @@ public sealed class EventChannel<T>
             }
 
             handler = null;
-            channel.Remove(this);
+            channel.subscriptions = Remove(channel.subscriptions, this);
         }
+    }
+}
+
+/// <summary>The part of an <see cref="EventChannel{T}"/> subscription that does not depend on the message type.</summary>
+internal abstract class EventSubscription : IDisposable
+{
+    // The scope the handler runs in, and the one whose disposal ends the subscription.
+    private Scope? owner;
+    private Scope? lifetime;
+
+    // The subscriber's scope: the component or branch being built, the scope that created the running effect, or
+    // the scope of the running event handler. The handler runs with it, so Use and Inject inside the handler
+    // resolve from where it subscribed, not from wherever the message is published.
+    // Made in an event handler, it ends with that handler's component or row, not with the branch the handler's
+    // element is in (see Scope.HandlerLifetime).
+    internal static EventSubscription[] Add(EventSubscription[] current, EventSubscription subscription)
+    {
+        var owner = Scope.ForLookup;
+        var owned = Tracker.Current is Effect || Tracker.CurrentOwner is not null;
+        subscription.owner = owner;
+        subscription.lifetime = owned ? owner : Scope.HandlerLifetime;
+        var next = new EventSubscription[current.Length + 1];
+        Array.Copy(current, next, current.Length);
+        next[current.Length] = subscription;
+        if (owned)
+        {
+            Lifecycle.OnCleanup(subscription.Dispose);
+        }
+
+        return next;
+    }
+
+    internal static EventSubscription[] Remove(EventSubscription[] current, EventSubscription subscription)
+    {
+        var index = Array.IndexOf(current, subscription);
+        if (index < 0)
+        {
+            return current;
+        }
+
+        var next = new EventSubscription[current.Length - 1];
+        Array.Copy(current, 0, next, 0, index);
+        Array.Copy(current, index + 1, next, index, next.Length - index);
+        return next;
+    }
+
+    // Handlers run outside the publisher's computation and build: published while B builds, a handler of A must
+    // not see B's scope as the one it is building in (each Invoke supplies the subscriber's own scope instead).
+    internal static Computation? BeginPublish(out Scope? previousOwner)
+    {
+        Scheduler.BeginBatch();
+        var previous = Tracker.Current;
+        previousOwner = Tracker.CurrentOwner;
+        Tracker.Current = null;
+        Tracker.CurrentOwner = null;
+        return previous;
+    }
+
+    internal static void EndPublish(Computation? previous, Scope? previousOwner)
+    {
+        Tracker.Current = previous;
+        Tracker.CurrentOwner = previousOwner;
+        Scheduler.EndBatch();
+    }
+
+    public void Dispose() => Detach();
+
+    private protected abstract void Detach();
+
+    // False when the subscription's lifetime is over. Otherwise sets the handler's scope as Tracker.HandlerOwner and
+    // returns the previous one, which the caller restores.
+    private protected bool TryEnter(out Scope? scope, out Scope? previous)
+    {
+        if (lifetime is { IsDisposed: true })
+        {
+            // A subscription made in an event handler isn't tied to the handler's component by a cleanup: it ends
+            // here, the first time a message finds that component gone, rather than staying in the channel (and
+            // keeping what the handler captured alive) for as long as the channel lives.
+            Dispose();
+            scope = previous = null;
+            return false;
+        }
+
+        // As Renderer.Invoke and Timers.Fire do: the handler runs in the subscriber's scope, so Use, Inject and
+        // timers it starts belong there; once that scope is gone (a branch the subscribing handler hid), in the
+        // nearest one still there. A subscription made outside any scope (a service) has none, and Use still
+        // throws there rather than resolving from the publisher.
+        scope = owner is { IsDisposed: true } gone ? gone.Live : owner;
+        previous = Tracker.HandlerOwner;
+        Tracker.HandlerOwner = scope;
+        return true;
     }
 }
