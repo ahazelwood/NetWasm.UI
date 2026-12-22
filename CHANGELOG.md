@@ -114,8 +114,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   `getBoundingClientRect()`, so a handler no longer makes a synchronous `GetRect` call for each one
   (a host that sends no rect is still asked). `dom.mjs` also keeps observations per element, so an
   observation or a removal touches only that element's handlers, and an element with several
-  handlers is observed once. Apps that never observe a size don't carry the payload dispatch.
-  Counter (Oz, Brotli): `Counter.wasm` +66 B (+122 B raw), `netwasm.page.mjs` +65 B (+298 B raw).
+  handlers is observed once. The rect is read by `resize.mjs`, a browser module bundled only into
+  apps that observe sizes, and apps that never observe one don't carry the payload dispatch either.
+  Counter (Oz, Brotli): `Counter.wasm` -143 B (+122 B raw), `netwasm.page.mjs` +77 B (+185 B raw).
 
 ### Fixed
 
