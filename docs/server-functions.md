@@ -544,11 +544,57 @@ builder.Services.AddServerClient<INotesApi>();
 
 Components `@inject INotesApi Api` and call `await Api.ListAsync(filter, ct)` or
 `await Api.CreateAsync(note, ct)` the same way on both sides. Requests go under the app builder's
-`BaseUri` (the page's base URI in the browser), with an `HttpClient` registered in the app's services
-if there is one (its `BaseAddress`, when set, replaces the base URI), or else one the app creates and
-disposes when it stops. Cancelling the token cancels the request. Queries and idempotent commands
-are [retried](#retries-and-idempotency) by default; add headers or logging with
+`BaseUri` (the page's base URI in the browser) and are sent with the browser's `fetch` (see
+[Transport](#transport-fetch-in-the-browser)). Cancelling the token aborts the request. Queries and
+idempotent commands are [retried](#retries-and-idempotency) by default; add headers or logging with
 [client filters](#client-filters).
+
+### Transport: fetch in the browser
+
+In the browser, the client sends its requests with NetWasm.Browser's `IFetchClient` (`Fetch.Default`),
+which calls the browser's `fetch` directly. `HttpClient` is not in the Wasm unless your own code uses
+it: that saves about 890 KB of Wasm, about 194 KB with Brotli
+([benchmarks](benchmarks.md#fetch-transport)). `NwUi.ServerFunctions` depends on `NetWasm.Browser`, so
+there is nothing to add. On .NET (server rendering, tests), where there is no `fetch`, the client uses
+an `HttpClient`.
+
+The client takes the first of these from the app's services:
+
+| Registered | Requests go through | Base URI |
+|---|---|---|
+| `services.UseServerHttpClient(http)` | that `HttpClient`, in the browser too | its `BaseAddress`, else the app's `BaseUri` |
+| An `IFetchClient` (`services.Add<IFetchClient>(…)`) | it | the app's `BaseUri` |
+| Nothing (browser) | `Fetch.Default` | the app's `BaseUri` |
+| Nothing (.NET) | a registered `HttpClient`, else one the app creates and disposes when it stops | its `BaseAddress`, else the app's `BaseUri` |
+
+What `fetch` does for you, as the browser's `HttpClient` did before:
+
+- **Cookies.** Requests use `credentials: "same-origin"`, so cookie authentication and the
+  [realtime](#push-to-other-browsers) connection work on the app's own origin.
+- **HTTP cache.** Requests use the default cache mode, so the browser revalidates
+  [cached queries](#http-caching) with `If-None-Match` and turns a `304` into the result it kept.
+- **Streaming.** Response bodies are read as `fetch` delivers them, so [streams](#streaming) arrive
+  item by item.
+
+What is different from `HttpClient`:
+
+- **No timeout of its own.** `HttpClient` gave up after 100 seconds; `fetch` waits until the browser
+  or the network gives up. Pass a token from a `CancellationTokenSource` with `CancelAfter` when a
+  call needs a deadline. A network failure is still `Unavailable` and is retried.
+- **No `HttpMessageHandler`s.** Move what a handler did to a [client filter](#client-filters): it
+  sees the operation, can set headers on every try (`context.SetHeader("Authorization", …)`), and
+  runs around retries. A handler that can't be a filter keeps working with `UseServerHttpClient`:
+
+```csharp
+var builder = NetWasmApp.CreateBuilder();
+// Only when the calls must go through HttpClient's handlers: brings HttpClient back into the Wasm.
+builder.Services.UseServerHttpClient(new HttpClient(new MyHandler()) { BaseAddress = new Uri(origin + "/") });
+builder.Services.AddServerClient<INotesApi>();
+```
+
+`UseServerHttpClient` costs nothing in apps that don't call it: the trimmer removes it and
+`HttpClient` with it. To send through your own fetch wrapper, or a fake in tests, register an
+`IFetchClient`, or construct a client with `new ServerClient(fetch, baseUri)`.
 
 ## Retries and idempotency
 
@@ -569,7 +615,7 @@ On by default, through the built-in `ServerRetryFilter` (a [client filter](#clie
 
 A call is retried only when it failed with:
 
-- `Unavailable`: the network failed, the request timed out (an `HttpClient.Timeout`), or a proxy or
+- `Unavailable`: the network failed, the request timed out (`HttpClient.Timeout`, on .NET), or a proxy or
   the server answered 502, 503 or 504, or another 5xx without the `NwUi-Contract` header (a server or
   proxy that is not the server function endpoint).
 - `InProgress`: the server is still running the same idempotent command (see below).
@@ -1211,7 +1257,7 @@ than a value: a filter must not cache, buffer or replay it.
 
 ### In the browser
 
-NetWasm's `HttpClient` reads `fetch` response bodies as they arrive, so items reach `await foreach`
+The client reads `fetch` response bodies as they arrive, so items reach `await foreach`
 as the server sends them, with no JavaScript of your own. This was checked in Chromium, Firefox and
 WebKit (Safari): with the server writing a line every 700 ms, Chromium handed the app chunks at
 about 45, 741, 1,451 and 2,155 ms. A NetWasm.UI browser test checks it end to end on both hosts.
@@ -1312,7 +1358,7 @@ a helper the generator can't read, `AddServerService` and `ServerFunctionHost.Ad
 Even on an anonymous contract, a `Public` query must not read cookies, the user or the request to
 shape its result. See [Security](security.md#caching).
 
-**What the browser does.** The browser's `HttpClient` calls `fetch`, and `fetch` uses the browser's
+**What the browser does.** The client calls `fetch` with the default cache mode, so it uses the browser's
 HTTP cache. Within `max-age` the browser answers from its cache without a request. After it, the
 browser sends `If-None-Match` itself; when the server answers `304`, the browser gives the client a
 `200` with the body it kept. So the generated client never sees a `304`, and you don't need to do

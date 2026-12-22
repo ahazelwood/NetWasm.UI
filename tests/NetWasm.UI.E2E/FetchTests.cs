@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
-/// <summary>HttpClient + System.Text.Json in the browser, driven by Resource and Suspense.</summary>
+/// <summary>NetWasm.Browser's fetch (IFetchClient) + System.Text.Json in the browser, driven by Resource and Suspense.</summary>
 [Collection(AppCollection.Name)]
 public sealed class FetchTests : PageTest
 {

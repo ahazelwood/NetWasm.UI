@@ -64,7 +64,7 @@ behind an interface:
 
 ```
 App/      netstandard2.1 (or net10.0-netwasm;net10.0): components, pages, IQuoteSource
-Client/   net10.0-netwasm: App.Mount(...) with an HttpClient-based IQuoteSource
+Client/   net10.0-netwasm: App.Mount(...) with a fetch-based IQuoteSource
 Server/   ASP.NET Core or a wasi:http component: renders App with a direct IQuoteSource
 ```
 

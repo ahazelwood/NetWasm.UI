@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using NetWasm.Browser;
 
 namespace NetWasm.UI.ServerFunctions;
 
@@ -17,7 +17,7 @@ internal abstract class ServerStreamReader
 
     // Takes the 2xx response (and disposes it on failure), reads up to the first item (or the end) and sets the Result.
     // An error frame before the first item throws here, inside the pipeline, so it may be retried.
-    internal abstract Task StartAsync(ServerRequestContext context, HttpResponseMessage response);
+    internal abstract Task StartAsync(ServerRequestContext context, FetchResponse response);
 }
 
 internal enum ServerFrame
@@ -33,7 +33,7 @@ internal enum ServerFrame
 // The codec creates the reader of its format (ServerCodec.CreateFrames), so an app has the parser of its format only.
 internal abstract class ServerFrameReader(ServerOperation operation) : IDisposable
 {
-    private HttpResponseMessage? response;
+    private FetchResponse? response;
     private Stream? body;
     private bool eof;
 
@@ -51,7 +51,7 @@ internal abstract class ServerFrameReader(ServerOperation operation) : IDisposab
 
     public abstract bool IsFormat(string? mediaType);
 
-    public async Task StartAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    public async Task StartAsync(FetchResponse response, CancellationToken cancellationToken)
     {
         Dispose();
         this.response = response;
@@ -65,9 +65,9 @@ internal abstract class ServerFrameReader(ServerOperation operation) : IDisposab
 
         try
         {
-            body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            body = await response.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is IOException or HttpRequestException)
+        catch (Exception e) when (e is IOException or FetchException)
         {
             Dispose();
             throw Lost();
@@ -134,7 +134,7 @@ internal abstract class ServerFrameReader(ServerOperation operation) : IDisposab
         {
             throw Lost();
         }
-        catch (Exception e) when (e is IOException or HttpRequestException or ObjectDisposedException)
+        catch (Exception e) when (e is IOException or FetchException or ObjectDisposedException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             throw Lost();
@@ -350,9 +350,9 @@ internal sealed class ServerStreamReader<T>(ServerOperation operation, ServerCod
 
     internal override string MediaType => frames.MediaType;
 
-    internal override async Task StartAsync(ServerRequestContext context, HttpResponseMessage response)
+    internal override async Task StartAsync(ServerRequestContext context, FetchResponse response)
     {
-        if (!frames.IsFormat(response.Content.Headers.ContentType?.MediaType))
+        if (!frames.IsFormat(ServerClient.MediaType(response)))
         {
             var status = (int)response.StatusCode;
             response.Dispose();

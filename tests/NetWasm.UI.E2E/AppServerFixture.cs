@@ -220,7 +220,7 @@ public sealed class WidgetsServerFixture : AppServerFixture
     }
 }
 
-/// <summary>Serves <c>samples/Fetch</c>: HttpClient + System.Text.Json with Resource and Suspense.</summary>
+/// <summary>Serves <c>samples/Fetch</c>: NetWasm.Browser's fetch + System.Text.Json with Resource and Suspense.</summary>
 public sealed class FetchServerFixture : AppServerFixture
 {
     public FetchServerFixture()
