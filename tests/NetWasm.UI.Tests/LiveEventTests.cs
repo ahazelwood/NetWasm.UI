@@ -405,6 +405,52 @@ public class LiveEventTests : RendererTest
     }
 
     [Fact]
+    public void A_scroll_position_listener_gets_the_scroll_and_the_live_event()
+    {
+        // The scroll position rides at the end of the payload and the live members read the browser event, so one
+        // handler gets both: a wheel listener that reads where it is and cancels the page's own scroll.
+        Dom.LiveText[EventStrings.Clipboard] = "live";
+        ScrollPosition? seen = null;
+        var cancelled = false;
+        var text = "";
+        App.Mount(new Lambda(() => Div(On("wheel", e =>
+        {
+            seen = e.Scroll;
+            cancelled = e.PreventDefault();
+            text = e.ClipboardText;
+        }, ListenerFlags.ScrollPosition))), "#app");
+        var (handlerId, _) = Assert.Single(Dom.Query("div")!.Listeners);
+
+        Renderer.Dispatch(handlerId, new DomEvent("wheel") { Scroll = new ScrollPosition(40, 0, 900, 100, 300, 100) }.Encode());
+
+        Assert.Equal(40, seen!.Value.Top);
+        Assert.True(cancelled);
+        Assert.Equal("live", text);
+        Assert.Equal(1, Dom.PreventDefaultCalls);
+    }
+
+    [Fact]
+    public void Given_values_and_a_scroll_position_keep_each_other()
+    {
+        // Both live in the event's input data, so each init and each `with` copy must carry the other along.
+        var at = new ScrollPosition(10, 0, 500, 100, 200, 100);
+        var scrollFirst = new DomEvent("paste") { Scroll = at, ClipboardText = "a", Values = ["v"] };
+        var givenFirst = new DomEvent("paste") { ClipboardText = "a", Scroll = at, IsComposing = true };
+
+        foreach (var e in new[] { scrollFirst, givenFirst, scrollFirst with { IsComposing = true }, givenFirst with { Values = ["w"] } })
+        {
+            Assert.Equal(at, e.Scroll);
+            Assert.Equal("a", e.ClipboardText);
+        }
+
+        // A copy given another value keeps the scroll position, and the original keeps its own value.
+        var changed = scrollFirst with { ClipboardText = "b" };
+        Assert.Equal(at, changed.Scroll);
+        Assert.Equal("b", changed.ClipboardText);
+        Assert.Equal("a", scrollFirst.ClipboardText);
+    }
+
+    [Fact]
     public void Missing_or_null_given_values_answer_empty()
     {
         // Null given values count as empty, not as an error.
