@@ -140,7 +140,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   (a host that sends no rect is still asked). `dom.mjs` also keeps observations per element, so an
   observation or a removal touches only that element's handlers, and an element with several
   handlers is observed once. The rect is read by `resize.mjs`, a browser module bundled only into
-  apps that observe sizes, and apps that never observe one don't carry the payload dispatch either.
+  apps that observe sizes, and travels in the event record every event has, so dispatching events is
+  unchanged. Hydration moves an element's observations to the server's or the prerendered node.
   Counter (Oz, Brotli): `Counter.wasm` -143 B (+122 B raw), `netwasm.page.mjs` +77 B (+185 B raw).
 
 ### Fixed

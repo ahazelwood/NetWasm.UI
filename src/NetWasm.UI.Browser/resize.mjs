@@ -5,16 +5,19 @@
 // apps that observe sizes, and no other app carries it. Without it, an observation carries no rect and the handler
 // reads one (Element.GetRect). A page that loads it gets it plugged into dom.mjs at once, before any observation.
 
-// The payload of an observation: x, y, width and height as little-endian doubles (NetWasm.UI.Dom.GlobalListener).
-// Layout is already up to date inside a ResizeObserver callback, so reading the rect there is cheap.
+// The payload of an observation: an event record (NetWasm.UI.DomEvent) with nothing but the six doubles a scroll
+// position closes it with, so .NET dispatches it as any event. They hold the rect in the fields that mean the same:
+// top, left, no scroll size, client height and width. Layout is already up to date inside a ResizeObserver callback, so
+// reading the rect there is cheap.
 globalThis[Symbol.for("nwui.resize")] = target => {
   const r = target.getBoundingClientRect();
-  const payload = new Uint8Array(32);
+  const payload = new Uint8Array(90);
   const view = new DataView(payload.buffer);
-  view.setFloat64(0, r.x, true);
-  view.setFloat64(8, r.y, true);
-  view.setFloat64(16, r.width, true);
-  view.setFloat64(24, r.height, true);
+  payload[37] = 16; // inputFlags: a scroll position follows
+  view.setFloat64(42, r.y, true);
+  view.setFloat64(50, r.x, true);
+  view.setFloat64(74, r.height, true);
+  view.setFloat64(82, r.width, true);
   return payload;
 };
 

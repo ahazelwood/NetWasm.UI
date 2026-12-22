@@ -1017,7 +1017,7 @@ export function createDomHost(options = {}) {
             hydrating = false;
             if (hydrate) {
               mounted.add(hydrate(n, target,
-                { nodes, key, idKey, rowKey, propKey, listeners, nodeListeners, globals, resized, resizeObserver }));
+                { nodes, key, idKey, rowKey, propKey, listeners, nodeListeners, globals, resized, resizedByNode, resizeObserver }));
               break;
             }
             target.removeAttribute("data-nwui-hydrate");

@@ -16,7 +16,8 @@ public sealed class AppRoot : Component
                 NavLink("/counter", "active", "Counter"),
                 NavLink("/quotes", "active", "Quotes"),
                 NavLink("/form", "active", "Form"),
-                NavLink("/shared", "active", "Shared")),
+                NavLink("/shared", "active", "Shared"),
+                NavLink("/size", "active", "Size")),
             Main(
                 Routes(
                     () => P(Class("not-found"), "Nothing lives at ", Code(Text(() => Router.Current!.PathName)), "."),
@@ -24,5 +25,6 @@ public sealed class AppRoot : Component
                     Route("/counter", () => new CounterPage().Render()),
                     Route("/quotes", () => new QuotesPage().Render(), title: "Quotes"),
                     Route("/form", () => new FormPage().Render()),
-                    Route("/shared", () => new SharedPage().Render()))));
+                    Route("/shared", () => new SharedPage().Render()),
+                    Route("/size", () => new SizePage().Render()))));
 }

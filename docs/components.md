@@ -437,7 +437,9 @@ added while building. Added from an event handler, they are removed when that ha
 that hides itself and listens for a click outside the editor keeps that listener. They return an
 `IDisposable`: dispose it to remove the listener sooner, for example when a popover opened by a
 click closes again. Added outside any component, effect or handler, dispose it yourself.
-`OnResize(element, rect => …)` observes an element's size the same way.
+`OnResize(element, rect => …)` observes an element's size the same way. The browser measures the rect
+once per observation, before any handler runs, so several handlers on one element get the same one even
+if an earlier handler changed the layout; call `GetRect()` for the size at that moment.
 
 **DOM reads.** `element.GetRect()`, `element.GetText()`, `element.Contains(other)`,
 `element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously.

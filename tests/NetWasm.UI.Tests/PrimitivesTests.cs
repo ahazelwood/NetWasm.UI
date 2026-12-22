@@ -415,11 +415,46 @@ public class PrimitivesTests : RendererTest
         // The host would answer a read with this one: the handler must get the one the event carries.
         Dom.Rects[nodeId] = new Rect(0, 0, 1, 1);
         var sent = new Rect(5, -12.5, 320, 87.25);
-        Renderer.Dispatch(handlerId, GlobalListener.WriteRect(sent));
+        Renderer.Dispatch(handlerId, ResizePayload(sent));
 
         Assert.Equal(new[] { sent }, rects);
-        Assert.Equal(sent, GlobalListener.ReadRect(GlobalListener.WriteRect(sent)));
-        Assert.Null(GlobalListener.ReadRect([1, 2, 3]));
+    }
+
+    // What resize.mjs sends: 90 bytes, all zero but the flag that a scroll position follows and four of its six doubles.
+    private static byte[] ResizePayload(Rect rect)
+    {
+        var bytes = new byte[90];
+        bytes[37] = 16;
+        BitConverter.TryWriteBytes(bytes.AsSpan(42), rect.Y);
+        BitConverter.TryWriteBytes(bytes.AsSpan(50), rect.X);
+        BitConverter.TryWriteBytes(bytes.AsSpan(74), rect.Height);
+        BitConverter.TryWriteBytes(bytes.AsSpan(82), rect.Width);
+        return bytes;
+    }
+
+    [Fact]
+    public void The_resize_payload_is_the_event_record_resize_mjs_writes()
+    {
+        using var stream = typeof(PrimitivesTests).Assembly.GetManifestResourceStream("resize.mjs")!;
+        var js = new StreamReader(stream).ReadToEnd();
+        foreach (var line in new[]
+        {
+            "new Uint8Array(90)", "payload[37] = 16;", "setFloat64(42, r.y, true)", "setFloat64(50, r.x, true)",
+            "setFloat64(74, r.height, true)", "setFloat64(82, r.width, true)",
+        })
+        {
+            Assert.Contains(line, js);
+        }
+
+        // The same bytes DomEvent writes for a resize event with those fields.
+        var rect = new Rect(5, -12.5, 320, 87.25);
+        var e = new DomEvent("resize")
+        {
+            Scroll = new ScrollPosition(top: rect.Y, left: rect.X, scrollHeight: 0, scrollWidth: 0, clientHeight: rect.Height, clientWidth: rect.Width),
+        };
+        Assert.Equal(e.Encode(), ResizePayload(rect));
+        Assert.Equal(rect, DomEvent.Decode("resize", ResizePayload(rect)).ObservedRect);
+        Assert.Null(DomEvent.Decode("resize", []).ObservedRect);
     }
 
     [Fact]
@@ -467,8 +502,8 @@ public class PrimitivesTests : RendererTest
         var (handlerId, _) = Assert.Single(Dom.ResizeObservers);
         var first = new Rect(0, 0, 10, 10);
         var second = new Rect(0, 0, 20, 20);
-        Renderer.Dispatch(handlerId, GlobalListener.WriteRect(first));
-        Renderer.Dispatch(handlerId, GlobalListener.WriteRect(second));
+        Renderer.Dispatch(handlerId, ResizePayload(first));
+        Renderer.Dispatch(handlerId, ResizePayload(second));
 
         Assert.Equal("boom", Assert.Single(errors).Message);
         Assert.Equal(new[] { first, second }, rects);

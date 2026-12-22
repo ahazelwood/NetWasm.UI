@@ -82,9 +82,8 @@ public sealed class Attr : IContent
 /// <summary>An event listener. Registered with the owning scope so it is removed when the subtree goes away.</summary>
 public sealed class Listener : IContent, IDisposable
 {
-    // An Action<DomEvent>, an Action for a listener that doesn't need the event data (no wrapper delegate), or an
-    // Action<byte[]> for one that reads the host's payload itself. One field for all keeps the object the size it was
-    // before Keys.
+    // An Action<DomEvent>, or an Action for a listener that doesn't need the event data (no wrapper delegate). One
+    // field for both keeps the object the size it was before Keys.
     private readonly Delegate handler;
     private readonly ListenerFlags flags;
     private int handlerId;
@@ -217,23 +216,10 @@ public sealed class Listener : IContent, IDisposable
     /// <summary>A not-yet-attached listener with the same handler and flags.</summary>
     internal Listener Copy() => new(this);
 
-    // A listener that reads the host's payload itself, for observations whose payload isn't an event record (a resize
-    // observation's rect).
-    internal Listener(string eventName, Action<byte[]> raw)
-    {
-        EventName = eventName;
-        handler = raw;
-    }
-
-    /// <summary>True when the payload goes to the handler as it came, without being decoded as a <see cref="DomEvent"/>.</summary>
-    internal bool TakesPayload => handler is Action<byte[]>;
-
     internal string EventName { get; }
 
     /// <summary>The scope that was current when the listener was attached; errors are reported there.</summary>
     internal Scope? Owner { get; set; }
-
-    internal void InvokeRaw(byte[] payload) => ((Action<byte[]>)handler)(payload);
 
     internal void Invoke(DomEvent e)
     {
@@ -246,8 +232,7 @@ public sealed class Listener : IContent, IDisposable
 #if NETSTANDARD2_1
             ((Action<DomEvent>)handler)(e);
 #else
-            // The public constructors take only Action or Action<DomEvent>; a payload listener (Action<byte[]>) gets its
-            // payload through InvokeRaw instead. So no checked cast is needed on the event path.
+            // The constructors take only Action or Action<DomEvent>, so no checked cast is needed on the event path.
             Unsafe.As<Action<DomEvent>>(handler)(e);
 #endif
         }

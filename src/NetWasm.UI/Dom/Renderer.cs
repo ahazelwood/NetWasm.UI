@@ -354,6 +354,9 @@ public static class Renderer
     // without IScrollHost (the server, the test host) have nothing to load.
     private static bool scrollPositionUsed;
 
+    // Process-wide, as scrollPositionUsed: set once the app first observes a size.
+    private static bool resizeRectsUsed;
+
     /// <summary>
     /// Tells the host, once, that the app reads scroll positions (see <see cref="IScrollHost"/>), so that the browser
     /// host's module that sends them is bundled into the apps that read them, and only those.
@@ -364,6 +367,19 @@ public static class Renderer
         {
             scrollPositionUsed = true;
             (host as IScrollHost)?.UseScrollPosition();
+        }
+    }
+
+    /// <summary>
+    /// Tells the host, once, that the app observes sizes (see <see cref="IResizeHost"/>), so that the browser host's
+    /// module that sends the rect with each observation is bundled into the apps that observe them, and only those.
+    /// </summary>
+    internal static void UseResizeRects()
+    {
+        if (!resizeRectsUsed)
+        {
+            resizeRectsUsed = true;
+            (host as IResizeHost)?.UseResizeRects();
         }
     }
 
@@ -721,14 +737,7 @@ public static class Renderer
             return;
         }
 
-        if (listener.TakesPayload)
-        {
-            invokeRaw!(listener, payload);
-        }
-        else
-        {
-            Invoke(listener, DomEvent.Decode(listener.EventName, payload));
-        }
+        Invoke(listener, DomEvent.Decode(listener.EventName, payload));
     }
 
     /// <summary>
@@ -749,14 +758,7 @@ public static class Renderer
     {
         if (handlers.TryGetValue(handlerId, out var listener))
         {
-            if (listener.TakesPayload)
-            {
-                invokeRaw!(listener, Array.Empty<byte>());
-            }
-            else
-            {
-                Invoke(listener, e);
-            }
+            Invoke(listener, e);
         }
     }
 
@@ -769,40 +771,6 @@ public static class Renderer
         try
         {
             listener.Invoke(e);
-        }
-        catch (Exception ex)
-        {
-            ErrorHandling.Report(ex, listener.Owner);
-        }
-        finally
-        {
-            Tracker.HandlerOwner = previous;
-        }
-    });
-
-    // Set by UseRawListeners, which only the listeners that take their payload call (resize observations): through this
-    // field rather than a direct call, so an app without one carries none of InvokeRaw. Only such a listener reaches it.
-    private static Action<UI.Listener, byte[]>? invokeRaw;
-
-    // The first resize listener also tells the host, so the browser host's resize module, which sends the rect with each
-    // observation, is bundled into the apps that observe sizes only (see IResizeHost).
-    internal static void UseRawListeners()
-    {
-        if (invokeRaw is null)
-        {
-            invokeRaw = InvokeRaw;
-            (host as IResizeHost)?.UseResizeRects();
-        }
-    }
-
-    // Apart from Invoke, so the closure every event dispatch allocates doesn't carry the payload too.
-    private static void InvokeRaw(UI.Listener listener, byte[] payload) => Scheduler.Batch(() =>
-    {
-        var previous = Tracker.HandlerOwner;
-        Tracker.HandlerOwner = listener.Owner;
-        try
-        {
-            listener.InvokeRaw(payload);
         }
         catch (Exception ex)
         {

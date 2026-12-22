@@ -1,5 +1,4 @@
 using System;
-using System.Buffers.Binary;
 using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Dom;
@@ -62,44 +61,21 @@ internal sealed class GlobalListener : IDisposable
         var owner = result.LifetimeOwner(out var outlives);
         UI.Listener? listener = null;
 
-        // The host sends the rect with the event; a host that sends nothing is asked for it.
-        Renderer.UseRawListeners();
-        Action<byte[]> measured = payload => handler(ReadRect(payload) ?? element.GetRect());
-        listener = new UI.Listener("resize", outlives
-            ? payload => { Track(listener!); measured(payload); }
-            : measured);
+        // The host sends the rect with the event; a host that sends none is asked for it.
+        Renderer.UseResizeRects();
+        listener = new UI.Listener("resize", e =>
+        {
+            if (outlives)
+            {
+                Track(listener!);
+            }
+
+            handler(e.ObservedRect ?? element.GetRect());
+        });
         listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
         result.handlerId = Renderer.ObserveResize(element.Id, listener);
         result.Own(owner);
         return result;
-    }
-
-    /// <summary>The rect of a resize payload: x, y, width and height as little-endian doubles. Null when there is none.</summary>
-    internal static Rect? ReadRect(byte[] payload)
-    {
-        if (payload.Length < 32)
-        {
-            return null;
-        }
-
-        var span = new ReadOnlySpan<byte>(payload);
-        return new Rect(
-            BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(span)),
-            BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(span.Slice(8))),
-            BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(span.Slice(16))),
-            BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(span.Slice(24))));
-    }
-
-    /// <summary>The payload <see cref="ReadRect"/> reads: what the browser host sends with a resize observation.</summary>
-    internal static byte[] WriteRect(Rect rect)
-    {
-        var bytes = new byte[32];
-        var span = new Span<byte>(bytes);
-        BinaryPrimitives.WriteInt64LittleEndian(span, BitConverter.DoubleToInt64Bits(rect.X));
-        BinaryPrimitives.WriteInt64LittleEndian(span.Slice(8), BitConverter.DoubleToInt64Bits(rect.Y));
-        BinaryPrimitives.WriteInt64LittleEndian(span.Slice(16), BitConverter.DoubleToInt64Bits(rect.Width));
-        BinaryPrimitives.WriteInt64LittleEndian(span.Slice(24), BitConverter.DoubleToInt64Bits(rect.Height));
-        return bytes;
     }
 
     /// <summary>

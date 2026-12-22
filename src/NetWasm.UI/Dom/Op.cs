@@ -30,8 +30,8 @@ public enum Op : byte
     Call = 21,            // id, method, argCount(u8), args(string)…  (node[method](...args))
     AddGlobalListener = 22, // target(u8: 0 document, 1 window), event, handlerId, flags, [keys], withinId (0 = none)
     RemoveGlobalListener = 23, // handlerId     (also stops an ObserveResize)
-    ObserveResize = 24,   // id, handlerId      (ResizeObserver; dispatches a "resize" event whose payload is the
-                          // element's rect: x, y, width, height as little-endian f64)
+    ObserveResize = 24,   // id, handlerId      (ResizeObserver; dispatches a "resize" event with the element's rect
+                          // where a scroll position goes, see DomEvent.ObservedRect; an empty one from a host without it)
     Portal = 25,          // id, selector       (append to the target like Mount, but never replaces prerendered content)
     TemplateListener = 26, // templateId, hole, event, slot(u8), flags, [keys]  (an element of every clone listens without a
                            // listener op per clone: the event is dispatched to handler 0 with firstId, slot and
