@@ -415,6 +415,24 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void The_host_is_told_once_that_the_app_scrolls_and_a_new_host_again()
+    {
+        // What makes the browser host load scrollto.mjs: before the first scroll, and never for an app without one.
+        App.Mount(new Lambda(() => Div()), "#app");
+        Assert.Equal(0, Dom.ScrollToUses);
+
+        Html.ScrollWindowTo(0, 900);
+        Html.ScrollWindowBy(0, 10);
+        Assert.Equal(1, Dom.ScrollToUses);
+
+        Renderer.Reset();
+        var next = new FakeDomHost();
+        Renderer.Initialize(next);
+        Html.ScrollWindowTo(0, 900);
+        Assert.Equal(1, next.ScrollToUses);
+    }
+
+    [Fact]
     public void ScrollWindowTo_and_ScrollWindowBy_scroll_the_page_in_order()
     {
         App.Mount(new Lambda(() => Div()), "#app");

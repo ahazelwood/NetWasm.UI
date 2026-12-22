@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -178,6 +178,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         var text = LiveText.TryGetValue(kind, out var v) ? v : string.Empty;
         return maxLength >= 0 && text.Length > maxLength ? text.Substring(0, maxLength) : text; // as events.mjs cuts it
     }
+
+    /// <summary>How often the app told the host that it scrolls in code (<see cref="IScrollToHost"/>): once, before its first scroll.</summary>
+    public int ScrollToUses { get; private set; }
+
+    void IScrollToHost.UseScrollTo() => ScrollToUses++;
 
     void IFileHost.KeepFile(int fileId)
     {

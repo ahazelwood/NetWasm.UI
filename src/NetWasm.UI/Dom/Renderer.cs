@@ -163,6 +163,7 @@ public static class Renderer
     {
         Scheduler.Flushed -= Flush;
         host = null;
+        scrollToUsed = false; // the next host hasn't been told
         batch.Clear();
         handlers.Clear();
         nextNodeId = 1;
