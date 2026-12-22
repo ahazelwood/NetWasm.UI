@@ -180,6 +180,8 @@ public class RenderIsolationTests
             AssertCrossRender(() => dict["a"] = 5);
             AssertCrossRender(() => dict.Remove("a"));
             AssertCrossRender(() => dict.TryPeek("a", out _));
+            // A copy reads the original without tracking it, but still may not carry the other render's state out.
+            AssertCrossRender(() => _ = new SignalDictionary<string, int>(dict, null, null));
         });
 
         Assert.Equal(2, dict.Count);

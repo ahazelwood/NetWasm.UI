@@ -9,8 +9,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 ### Added
 
 - `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
-  `settings["theme"]` re-runs only when that key is set or removed; `Count`, `Keys` and enumerating
-  track every change, and `Touch(key)` re-runs a key's readers after an in-place edit. Writes in
+  `settings["theme"]` re-runs only when that key is set or removed; `Count` and `Keys` re-run when a
+  key is added or removed, `Values` and enumerating on every change, and `Touch(key)` re-runs a
+  key's readers after an in-place edit. Writes in
   one batch re-run each reader once. A `@foreach` over its keys updates only the rows whose key
   was added, removed or changed. See "SignalDictionary" in docs/reactivity.md. Apps that don't
   use it don't change: it's a new class, so trimming drops it.

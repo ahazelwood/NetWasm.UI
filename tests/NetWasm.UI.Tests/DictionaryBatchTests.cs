@@ -103,6 +103,51 @@ public sealed class DictionaryBatchTests : RendererTest
     }
 
     [Fact]
+    public void Replace_all_that_removes_and_adds_keys_updates_a_keyed_loop_that_reads_with_the_indexer()
+    {
+        // The row reads its key with the indexer, which throws for a key that is gone: the loop must drop the row
+        // before the row's binding would run.
+        var view = new DictionaryRows();
+        App.Mount(view, "#app");
+        Scheduler.Batch(() =>
+        {
+            view.Settings["a"] = "A";
+            view.Settings["b"] = "B";
+            view.Settings["c"] = "C";
+        });
+
+        view.Settings.ReplaceAll(new Dictionary<string, string> { ["a"] = "A2", ["d"] = "D" });
+
+        Assert.Equal(new[] { "a=A2", "d=D" }, Items().Split(',').OrderBy(r => r, StringComparer.Ordinal));
+
+        view.Settings.ReplaceAll(new Dictionary<string, string>());
+        Assert.Equal("", Items());
+    }
+
+    [Fact]
+    public void A_value_change_updates_its_row_without_running_the_loop_over_the_keys_again()
+    {
+        var settings = new SignalDictionary<string, string> { ["a"] = "A", ["b"] = "B" };
+        var loops = 0;
+        App.Mount(new Host(() => Ul(Each(
+            () => { loops++; return settings.Keys.ToList(); },
+            k => k,
+            k => Li(Text(() => k + "=" + settings[k]))))), "#app");
+        var rows = Dom.QueryAll("li");
+
+        settings["a"] = "A2";
+        settings.Touch("b");
+
+        Assert.Equal(1, loops);
+        Assert.Equal("a=A2,b=B", Items());
+        Assert.Same(rows[0], Dom.QueryAll("li")[0]);
+
+        settings["c"] = "C";
+        Assert.Equal(2, loops);
+        Assert.Equal("a=A2,b=B,c=C", Items());
+    }
+
+    [Fact]
     public void A_key_changed_and_removed_in_one_batch_is_safe_when_the_row_reads_it_with_TryGetValue()
     {
         var settings = new SignalDictionary<string, string> { ["a"] = "A", ["b"] = "B" };

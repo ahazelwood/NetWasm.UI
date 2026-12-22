@@ -43,17 +43,34 @@ public class SignalDictionaryTests : RendererTest
     }
 
     [Fact]
-    public void Count_keys_values_and_enumeration_track_every_change()
+    public void Count_and_keys_track_keys_added_or_removed_and_not_value_changes()
     {
         var d = new SignalDictionary<int, string>();
         var seen = new List<string>();
-        _ = new Effect(() => seen.Add(d.Count + ":" + string.Join(",", d.Keys) + ":" + string.Join(",", d.Values) + ":" + d.Sum(p => p.Key)));
+        _ = new Effect(() => seen.Add(d.Count + ":" + string.Join(",", d.Keys) + ":" + string.Join(",", ((IDictionary<int, string>)d).Keys)));
+
+        d.Add(1, "x");
+        d[2] = "y";
+        d[1] = "z";      // a value change: the key set is the same
+        d.Touch(2);      // likewise
+        d.Remove(1);
+
+        Assert.Equal(["0::", "1:1:1", "2:1,2:1,2", "1:2:2"], seen);
+    }
+
+    [Fact]
+    public void Values_and_enumeration_track_every_change()
+    {
+        var d = new SignalDictionary<int, string>();
+        var seen = new List<string>();
+        _ = new Effect(() => seen.Add(string.Join(",", d.Values) + ":" + d.Sum(p => p.Key)));
 
         d.Add(1, "x");
         d[2] = "y";
         d[1] = "z";
+        d.Remove(2);
 
-        Assert.Equal(["0:::0", "1:1:x:1", "2:1,2:x,y:3", "2:1,2:z,y:3"], seen);
+        Assert.Equal([":0", "x:1", "x,y:3", "z,y:3", "z:1"], seen);
     }
 
     [Fact]
@@ -103,6 +120,61 @@ public class SignalDictionaryTests : RendererTest
         Assert.Equal(2, runs["changed"]);
         Assert.Equal(2, runs["new"]);
         Assert.Equal(3, d.Count);
+    }
+
+    [Fact]
+    public void Replace_all_with_nothing_changed_re_runs_nobody_and_keeps_keys_and_values()
+    {
+        // Keys and values that compare equal to the ones there are no change: the dictionary keeps what it has, so
+        // the key set its readers saw is still the one it holds.
+        var d = new SignalDictionary<string, string>(null, StringComparer.OrdinalIgnoreCase, StringComparer.OrdinalIgnoreCase)
+        {
+            ["a"] = "x",
+            ["b"] = "y",
+        };
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = d.Count; _ = string.Join(",", d.Values); _ = d.TryGetValue("a", out _); });
+
+        d.ReplaceAll(new Dictionary<string, string> { ["B"] = "Y", ["A"] = "X" });
+
+        Assert.Equal(1, runs);
+        Assert.Equal("a,b", string.Join(",", d.Keys));
+        Assert.Equal("x", d["A"]);
+    }
+
+    [Fact]
+    public void Replace_all_with_only_value_changes_leaves_key_set_readers_alone()
+    {
+        var d = new SignalDictionary<string, int> { ["a"] = 1, ["b"] = 2, ["c"] = 3 };
+        var keyRuns = 0;
+        var valueRuns = 0;
+        var bRuns = 0;
+        _ = new Effect(() => { keyRuns++; _ = d.Keys.ToList(); });
+        _ = new Effect(() => { valueRuns++; _ = d.Values.ToList(); });
+        _ = new Effect(() => { bRuns++; _ = d["b"]; });
+
+        // Two values change, in one update; "b" keeps its value, so its reader stays put too.
+        d.ReplaceAll(new Dictionary<string, int> { ["a"] = 10, ["b"] = 2, ["c"] = 30 });
+
+        Assert.Equal((1, 2, 1), (keyRuns, valueRuns, bRuns));
+        Assert.Equal((10, 2, 30), (d["a"], d["b"], d["c"]));
+    }
+
+    [Fact]
+    public void Replace_all_that_only_adds_keys_re_runs_key_set_readers_once_and_leaves_kept_keys_alone()
+    {
+        var d = new SignalDictionary<string, int> { ["a"] = 1 };
+        var keys = new List<string>();
+        var aRuns = 0;
+        _ = new Effect(() => keys.Add(string.Join(",", d.Keys.Order())));
+        _ = new Effect(() => { aRuns++; _ = d["a"]; });
+
+        // The new keys come first, so the first change found is an addition.
+        d.ReplaceAll(new Dictionary<string, int> { ["b"] = 2, ["c"] = 3, ["a"] = 1 });
+
+        Assert.Equal(["a", "a,b,c"], keys);
+        Assert.Equal(1, aRuns);
+        Assert.Equal((2, 3), (d["b"], d["c"]));
     }
 
     [Fact]
@@ -189,7 +261,7 @@ public class SignalDictionaryTests : RendererTest
         Assert.False(d.Remove("x"));
 
         Assert.Equal(1, runs);
-        Assert.Equal(1, d.Count);
+        Assert.Single(d);
     }
 
     [Fact]

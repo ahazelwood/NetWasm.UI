@@ -7,7 +7,8 @@ namespace NetWasm.UI.Reactive;
 /// <summary>
 /// A dictionary whose changes are reactive, per key. Reading one key (the indexer, <see cref="TryGetValue"/>,
 /// <see cref="ContainsKey"/>) tracks that key only: setting or removing another key does not re-run the reader.
-/// Reading the whole (<see cref="Count"/>, <see cref="Keys"/>, enumerating) tracks every change.
+/// Reading the key set (<see cref="Count"/>, <see cref="Keys"/>) tracks keys that are added or removed, not value changes;
+/// reading the values (<see cref="Values"/>, enumerating) tracks every change.
 /// </summary>
 /// <remarks>
 /// String keys compare ordinally unless a comparer is given, as elsewhere in the framework. A key's tracking node
@@ -18,7 +19,10 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
 {
     private readonly Dictionary<TKey, TValue> items;
     private readonly IEqualityComparer<TValue> valueComparer;
-    // Readers of the key set and of every value: Count, Keys, Values, enumerating.
+    // Readers of the key set (Count, Keys): notified when a key is added or removed, not when a value changes, so a
+    // loop over the keys is not reconciled for each value change.
+    private readonly SourceNode keySet = new();
+    // Readers of the values (Values, enumerating): notified on every change.
     private readonly SourceNode all = new();
     // Readers of single keys, present or not. A node is dropped when its last reader goes (KeyNode.Unobserved).
     private readonly Dictionary<TKey, KeyNode> keys;
@@ -46,8 +50,15 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
         keys = new Dictionary<TKey, KeyNode>(comparer);
         this.valueComparer = valueComparer ?? EqualityComparer<TValue>.Default;
         // Another SignalDictionary is copied without tracking it: a copy made in an effect shouldn't subscribe the effect
-        // to the whole original.
-        var source = items is SignalDictionary<TKey, TValue> other ? other.items : items;
+        // to the whole original. It is still read, so the original's owner is checked: a copy must not carry another
+        // render's state out.
+        var source = items;
+        if (items is SignalDictionary<TKey, TValue> other)
+        {
+            other.CheckOwner();
+            source = other.items;
+        }
+
         if (source is not null)
         {
             foreach (var pair in source)
@@ -81,34 +92,34 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
                 }
 
                 items[key] = value;
+                Notify(key, added: false);
             }
             else
             {
                 items.Add(key, value);
+                Notify(key, added: true);
             }
-
-            Notify(key);
         }
     }
 
-    /// <summary>The number of entries. Tracks every change.</summary>
+    /// <summary>The number of entries. Tracks keys that are added or removed.</summary>
     public int Count
     {
         get
         {
-            TrackAll();
+            TrackKeySet();
             return items.Count;
         }
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.IsReadOnly => false;
 
-    /// <summary>The keys. Tracks every change.</summary>
+    /// <summary>The keys. Tracks keys that are added or removed, not value changes.</summary>
     public IEnumerable<TKey> Keys
     {
         get
         {
-            TrackAll();
+            TrackKeySet();
             return items.Keys;
         }
     }
@@ -127,7 +138,7 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
     {
         get
         {
-            TrackAll();
+            TrackKeySet();
             return items.Keys;
         }
     }
@@ -166,7 +177,7 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
     {
         CheckOwner();
         items.Add(key, value);
-        Notify(key);
+        Notify(key, added: true);
     }
 
     public bool Remove(TKey key)
@@ -194,6 +205,7 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
         Scheduler.BeginBatch();
         try
         {
+            keySet.Notify();
             all.Notify();
             foreach (var key in items.Keys)
             {
@@ -220,7 +232,7 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
         CheckOwner();
         if (items.ContainsKey(key))
         {
-            Notify(key);
+            Notify(key, added: false);
         }
     }
 
@@ -252,7 +264,10 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
         return items.TryGetValue(item.Key, out var value) && valueComparer.Equals(value, item.Value) && Remove(item.Key);
     }
 
-    /// <summary>Replaces the contents with <paramref name="entries"/>, in one update. Readers of keys whose value is unchanged don't re-run.</summary>
+    /// <summary>
+    /// Replaces the contents with <paramref name="entries"/>, in one update. Readers of keys whose value is unchanged
+    /// don't re-run, and an entry equal to the one there (by the key and value comparers) keeps the key and value it has.
+    /// </summary>
     public void ReplaceAll(IEnumerable<KeyValuePair<TKey, TValue>> entries)
     {
         if (entries is null)
@@ -267,38 +282,64 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
             next[pair.Key] = pair.Value;
         }
 
+        // Work out the change before notifying anyone: the keys that go, and the keys that come or get another value.
+        // One pass over each side.
+        List<TKey>? gone = null;
+        foreach (var pair in items)
+        {
+            if (!next.ContainsKey(pair.Key))
+            {
+                (gone ??= new List<TKey>()).Add(pair.Key);
+            }
+        }
+
+        List<KeyValuePair<TKey, TValue>>? set = null;
+        var added = false;
+        foreach (var pair in next)
+        {
+            if (!items.TryGetValue(pair.Key, out var old))
+            {
+                added = true;
+                (set ??= new List<KeyValuePair<TKey, TValue>>()).Add(pair);
+            }
+            else if (!valueComparer.Equals(old, pair.Value))
+            {
+                (set ??= new List<KeyValuePair<TKey, TValue>>()).Add(pair);
+            }
+        }
+
+        if (gone is null && set is null)
+        {
+            return;
+        }
+
         Scheduler.BeginBatch();
         try
         {
-            // One pass over each side: keys that went, then keys that are new or changed.
-            var changed = false;
-            foreach (var pair in items)
+            // Whole-dictionary readers first, as for Remove (see NotifyRemoved): a loop over the keys drops the rows of
+            // keys that went before their bindings would read them.
+            if (gone is not null || added)
             {
-                if (!next.ContainsKey(pair.Key))
+                keySet.Notify();
+            }
+
+            all.Notify();
+            if (gone is not null)
+            {
+                foreach (var key in gone)
                 {
-                    NotifyKey(pair.Key);
-                    changed = true;
+                    items.Remove(key);
+                    NotifyKey(key);
                 }
             }
 
-            foreach (var pair in next)
+            if (set is not null)
             {
-                if (!items.TryGetValue(pair.Key, out var old) || !valueComparer.Equals(old, pair.Value))
+                foreach (var pair in set)
                 {
+                    items[pair.Key] = pair.Value;
                     NotifyKey(pair.Key);
-                    changed = true;
                 }
-            }
-
-            items.Clear();
-            foreach (var pair in next)
-            {
-                items.Add(pair.Key, pair.Value);
-            }
-
-            if (changed)
-            {
-                all.Notify();
             }
         }
         finally
@@ -333,12 +374,24 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
         all.Track();
     }
 
-    private void Notify(TKey key)
+    private void TrackKeySet()
+    {
+        CheckOwner();
+        keySet.Track();
+    }
+
+    // A key set or added: its readers, the values' readers, and when it is new the key set's.
+    private void Notify(TKey key, bool added)
     {
         Scheduler.BeginBatch();
         try
         {
             NotifyKey(key);
+            if (added)
+            {
+                keySet.Notify();
+            }
+
             all.Notify();
         }
         finally
@@ -355,6 +408,7 @@ public sealed class SignalDictionary<TKey, TValue> : IDictionary<TKey, TValue>, 
         Scheduler.BeginBatch();
         try
         {
+            keySet.Notify();
             all.Notify();
             NotifyKey(key);
         }
