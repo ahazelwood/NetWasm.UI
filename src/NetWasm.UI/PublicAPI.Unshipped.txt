@@ -4,6 +4,17 @@ NetWasm.UI.Dom.IDomOrderQueries.ComparePosition(int firstId, int secondId) -> in
 NetWasm.UI.Dom.IDomTextQueries
 NetWasm.UI.Dom.IDomTextQueries.GetText(int id) -> string!
 NetWasm.UI.Dom.ListenerFlags.PreventDefaultKeys = 64 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.DomEvent.ClipboardText.get -> string!
+NetWasm.UI.DomEvent.ClipboardText.init -> void
+NetWasm.UI.DomEvent.ClipboardTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.DomEvent.ClipboardTypes.init -> void
+NetWasm.UI.DomEvent.DataTransferText.get -> string!
+NetWasm.UI.DomEvent.DataTransferText.init -> void
+NetWasm.UI.DomEvent.DataTransferTypes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.DomEvent.DataTransferTypes.init -> void
+NetWasm.UI.DomEvent.PreventDefault() -> bool
+NetWasm.UI.DomEvent.ReadClipboardText(int maxLength) -> string!
+NetWasm.UI.DomEvent.ReadDataTransferText(int maxLength) -> string!
 NetWasm.UI.Element.GetText() -> string!
 NetWasm.UI.Lazy
 NetWasm.UI.Lazy.Fallback(System.Func<NetWasm.UI.Node!>! fallback) -> NetWasm.UI.Lazy!

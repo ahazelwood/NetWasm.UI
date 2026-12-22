@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost
 {
     public sealed class FakeNode
     {
@@ -143,6 +143,41 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     /// <summary>The ids of the browser files the app kept (IFileHost.KeepFile: it read them from an event), in order.</summary>
     public List<int> KeptFiles { get; } = new();
     public int BatchCount { get; private set; }
+
+    // IEventHost: what the event being dispatched holds, as a test sets it before firing. The renderer only
+    // calls these while a handler runs (DomEvent checks the dispatch number), so the fake needs no "dispatching" state.
+
+    /// <summary>Whether the event being dispatched can be cancelled (false: as on a passive listener).</summary>
+    public bool LiveCancelable { get; set; } = true;
+
+    /// <summary>How many times a handler cancelled the event being dispatched (IEventHost.PreventDefault).</summary>
+    public int PreventDefaultCalls { get; private set; }
+
+    /// <summary>String lists by kind (NetWasm.UI.Dom.EventStrings): dataTransfer / clipboardData types.</summary>
+    public Dictionary<int, string[]> LiveStrings { get; } = new();
+
+    /// <summary>Texts by kind (NetWasm.UI.Dom.EventStrings): dataTransfer / clipboardData plain text.</summary>
+    public Dictionary<int, string> LiveText { get; } = new();
+
+    bool IEventHost.PreventDefault()
+    {
+        if (!LiveCancelable)
+        {
+            return false;
+        }
+
+        PreventDefaultCalls++;
+        Log.Add(("PreventDefault", ""));
+        return true;
+    }
+
+    string[] IEventHost.Strings(int kind) => LiveStrings.TryGetValue(kind, out var v) ? v : Array.Empty<string>();
+
+    string IEventHost.Text(int kind, int maxLength)
+    {
+        var text = LiveText.TryGetValue(kind, out var v) ? v : string.Empty;
+        return maxLength >= 0 && text.Length > maxLength ? text.Substring(0, maxLength) : text; // as events.mjs cuts it
+    }
 
     void IFileHost.KeepFile(int fileId)
     {
