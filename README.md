@@ -76,6 +76,8 @@ namespaces are `NetWasm.UI`.
 | [`NwUi.Data`](https://www.nuget.org/packages/NwUi.Data) (preview) | Shared queries: one load per key for all the components that read it, transferred from a server render to hydration. With Server Functions, generated `…Query()` helpers. See [Shared queries](docs/data.md). | `dotnet add package NwUi.Data` in the shared project (or the app). |
 | [`NwUi.Realtime`](https://www.nuget.org/packages/NwUi.Realtime) (preview) | Realtime events from the server and other browsers: plain `IRealtimeEvent` DTOs, delivered over one shared connection to the same `EventChannel<T>` components use for local events. See [Realtime events](docs/realtime.md). | `dotnet add package NwUi.Realtime` in the shared project and the client. |
 | [`NwUi.Realtime.AspNetCore`](https://www.nuget.org/packages/NwUi.Realtime.AspNetCore) (preview) | The server side: `AddRealtime()`, `MapRealtime()` and `IRealtimePublisher`, with audiences, groups, tenant partitions and authorization. | `dotnet add package NwUi.Realtime.AspNetCore` in the server. |
+| [`NwUi.ServerFunctions.Realtime`](https://www.nuget.org/packages/NwUi.ServerFunctions.Realtime) (preview) | Push invalidation: when another user's command changes data, the server tells the open apps over the realtime connection and their queries load again; `HoldRemoteChanges()` keeps an edit form's value and flags the change instead. See [Push invalidation](docs/data.md#push-invalidation-from-the-server). | `dotnet add package NwUi.ServerFunctions.Realtime` in the shared project and the client. |
+| [`NwUi.ServerFunctions.Realtime.AspNetCore`](https://www.nuget.org/packages/NwUi.ServerFunctions.Realtime.AspNetCore) (preview) | The server side: `AddServerInvalidation()` pushes the `[Invalidates]` of successful commands, and `IServerInvalidator` pushes from jobs and webhooks. ASP.NET Core only. | `dotnet add package NwUi.ServerFunctions.Realtime.AspNetCore` in the server. |
 | [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, accordion, tabs, popover, tooltip, menu, dialog and alert dialog, select, combobox, multi-select combobox, command menu, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
 | VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See below. |
 
@@ -239,6 +241,7 @@ Built something with NetWasm.UI? Open a pull request that adds it here.
 - [Services and DI](docs/services.md): `Services`, `Inject<T>()`, `@inject`
 - [Async data and Suspense](docs/async.md): `Resource<T>`, `Suspense`, `HttpClient`
 - [Realtime events](docs/realtime.md): events from the server and other browsers, audiences, groups, multi-tenant (preview)
+- [Push invalidation](docs/data.md#push-invalidation-from-the-server): refresh other users' queries when a command changes data; hold edit forms (preview)
 - [Forms and validation](docs/forms.md)
 - [Routing](docs/routing.md): parameters, nested routes, base path
 - [Lazy routes and views](docs/code-splitting.md): pages and views whose code loads when first shown (code splitting)
@@ -286,11 +289,14 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.Data` | `NwUi.Data`: shared queries and their transfer to hydration. |
 | `src/NetWasm.UI.Realtime` | `NwUi.Realtime`: realtime events in the browser app (one shared Server-Sent Events connection). |
 | `src/NetWasm.UI.Realtime.AspNetCore` | `NwUi.Realtime.AspNetCore`: the realtime endpoint, publisher, groups and partitions in ASP.NET Core. |
+| `src/NetWasm.UI.ServerFunctions.Realtime` | `NwUi.ServerFunctions.Realtime`: pushed query invalidation in the browser app, and `HeldQuery<T>` for edit forms. |
+| `src/NetWasm.UI.ServerFunctions.Realtime.AspNetCore` | `NwUi.ServerFunctions.Realtime.AspNetCore`: the server filter that pushes command invalidations, and `IServerInvalidator`. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
 | `samples/LazyRouting`        | Lazy routes and views with NetWasm code splitting: `LazyPage`, `<Lazy>`, preloading on hover, retry after a failed load. |
 | `samples/Fetch`              | `HttpClient` + `System.Text.Json` with `Resource` and `Suspense`.    |
 | `samples/Realtime`           | Realtime chat with `NwUi.Realtime`: an ASP.NET Core server, a browser app and shared event types. |
+| `samples/LiveOrders`         | Push invalidation: an order list that shows other users' saves, and an edit form that holds its value and shows a notice. |
 | `samples/Widgets`            | Several independent apps (Wasm instances) on one page.              |
 | `samples/Interop`            | `[JSImport]`, `JSObject`, callbacks and Promises: a JS library in a component. |
 | `samples/Primitives`         | `NwUi.Primitives` components (dialog, popover, menu, select, combobox, command, accordion, …), a generic item select, a data table, model binding and the template language. |

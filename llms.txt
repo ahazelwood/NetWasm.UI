@@ -37,6 +37,7 @@ Key facts for code generation:
 - [Server Functions](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/server-functions.md): typed reads from a shared interface, called directly in server renders and over HTTP in the browser, with `NwUi.ServerFunctions` (preview)
 - [Shared queries](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/data.md): reads shared by several components, loaded once per server render and transferred to hydration, with `NwUi.Data` (preview)
 - [Realtime events](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/realtime.md): server-to-browser events (and browser-to-browser through the server) delivered to `EventChannel<T>`, with audiences, groups and tenant partitions, with `NwUi.Realtime` (preview)
+- [Push invalidation](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/data.md#push-invalidation-from-the-server): the server pushes a command's `[Invalidates]` to other browsers so their queries refetch; `HoldRemoteChanges()` for edit forms, with `NwUi.ServerFunctions.Realtime` (preview)
 - [Publishing and size](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/deployment.md): release builds, hosting, ASP.NET Core, prerendering, keeping the Wasm small
 - [Security](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/security.md): Content Security Policy, Trusted Types, XSS
 - [AI coding assistants](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/ai-assistants.md): `AGENTS.md`, the agent skill, Context7, `llms.txt`

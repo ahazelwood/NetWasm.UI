@@ -26,7 +26,7 @@ internal static partial class Weather
     [
         "src/NetWasm.UI", "src/NetWasm.UI.Browser", "src/NetWasm.UI.Server", "src/NetWasm.UI.AspNetCore",
         "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "src/NetWasm.UI.ServerFunctions",
-        "src/NetWasm.UI.ServerFunctions.Server", "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "src/NetWasm.UI.Realtime", "src/NetWasm.UI.Realtime.AspNetCore", "tools/DevServer", "templates/NetWasm.UI.Templates",
+        "src/NetWasm.UI.ServerFunctions.Server", "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "src/NetWasm.UI.Realtime", "src/NetWasm.UI.Realtime.AspNetCore", "src/NetWasm.UI.ServerFunctions.Realtime", "src/NetWasm.UI.ServerFunctions.Realtime.AspNetCore", "tools/DevServer", "templates/NetWasm.UI.Templates",
     ];
 
     // Runs before the page's scripts: records hydration (app.mjs sets data-ready after app.start) and clicks Refresh
@@ -83,9 +83,9 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "realtime" or "fullstack"))
+        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "realtime" or "push" or "push-hold" or "fullstack"))
         {
-            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries, queries-cache, realtime or fullstack.");
+            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries, queries-cache, realtime, push, push-hold or fullstack.");
         }
 
         var checks = options["checks"] is not null;
@@ -102,6 +102,8 @@ internal static partial class Weather
             "queries" => "WeatherRefQueries",
             "queries-cache" => "WeatherRefQueriesCache",
             "realtime" => "WeatherRefRealtime",
+            "push" => "WeatherRefPush",
+            "push-hold" => "WeatherRefPushHold",
             "fullstack" => checks ? "WeatherRefFullstackChecks" : "WeatherRefFullstack",
             _ => "WeatherRef",
         });
@@ -133,6 +135,8 @@ internal static partial class Weather
                     "queries" => "Server Functions and queries overlay; ",
                     "queries-cache" => "Server Functions and queries overlay with StaleTime and CacheTime; ",
                     "realtime" => "Server Functions overlay with one realtime event; ",
+                    "push" => "Server Functions and queries overlay with server-pushed invalidation; ",
+                    "push-hold" => "Server Functions and queries overlay with server-pushed invalidation and one holding reader; ",
                     "fullstack" when checks => $"check hook (WeatherStore waits {DelayVariable}); ",
                     _ => "",
                 } +
@@ -250,7 +254,7 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
-        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "realtime")
+        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "realtime" or "push" or "push-hold")
         {
             await UseServerFunctions(app);
         }
@@ -270,9 +274,14 @@ internal static partial class Weather
             await UseRealtime(app);
         }
 
-        if (variant is "queries" or "queries-cache")
+        if (variant is "queries" or "queries-cache" or "push" or "push-hold")
         {
             await UseQueries(app);
+        }
+
+        if (variant is "push" or "push-hold")
+        {
+            await UsePush(app, hold: variant == "push-hold");
         }
 
         if (variant == "queries-cache")
@@ -416,6 +425,51 @@ internal static partial class Weather
 
         Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);
     }
+    /// <summary>
+    /// Server-pushed invalidation on top of <see cref="UseQueries"/> (docs/data.md): the contract gains a command that
+    /// invalidates the forecast, the browser app adds <c>AddRealtime()</c> and <c>AddServerInvalidation()</c>, and the server
+    /// <c>AddRealtime</c>, <c>AddServerInvalidation</c> and <c>MapRealtime</c>. Measures what an app that does use push pays
+    /// (the realtime client, the invalidation event and receiver, the command's client filter). With
+    /// <paramref name="hold"/> the page also holds its query (<c>HoldRemoteChanges()</c>) and shows when it changed: what
+    /// one holding reader adds.
+    /// </summary>
+    private static async Task UsePush(string app, bool hold)
+    {
+        var version = await PackageVersionAsync(app);
+        string Package(string id) => $"<PackageReference Include=\"{id}\" Version=\"{version}\" />";
+
+        await Edit("WeatherRef.Shared/WeatherRef.Shared.csproj", (Package("NwUi.Data"), Package("NwUi.Data") + Package("NwUi.ServerFunctions.Realtime")));
+        await Edit("WeatherRef.Shared/WeatherApi.cs",
+            ("    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);\n",
+                "    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);\n\n    [Invalidates(nameof(GetForecastAsync))]\n    Task RefreshForecastAsync(CancellationToken ct);\n"),
+            ("    public Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct) => Task.FromResult(Forecast());\n",
+                "    public Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct) => Task.FromResult(Forecast());\n\n" +
+                "    public Task RefreshForecastAsync(CancellationToken ct) => Task.CompletedTask;\n"));
+        if (hold)
+        {
+            await Edit("WeatherRef.Shared/Pages/WeatherPage.nwui",
+                ("@using NetWasm.UI.Data", "@using NetWasm.UI.Data\n@using NetWasm.UI.ServerFunctions.Realtime"),
+                ("    <div class=\"cta\">\n", "    @if (held.Changed) {\n        <p class=\"notice\">The forecast changed.</p>\n    }\n    <div class=\"cta\">\n"),
+                ("private Query<WeatherForecast[]> forecasts = null!;", "private Query<WeatherForecast[]> forecasts = null!;\n    private HeldQuery<WeatherForecast[]> held = null!;"),
+                ("forecasts = Api.GetForecastQuery();", "held = (forecasts = Api.GetForecastQuery()).HoldRemoteChanges();"));
+        }
+
+        await Edit("WeatherRef.Server/WeatherRef.Server.csproj",
+            (Package("NwUi.ServerFunctions.AspNetCore"), Package("NwUi.ServerFunctions.AspNetCore") + Package("NwUi.ServerFunctions.Realtime.AspNetCore")));
+        await Edit("WeatherRef.Server/Program.cs",
+            ("builder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());\n",
+                "builder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());\n" +
+                "builder.Services.AddRealtime(options => options.AllowAnonymous());\nbuilder.Services.AddServerInvalidation();\n"),
+            ("app.MapServerFunctions();", "app.MapServerFunctions();\napp.MapRealtime();"));
+
+        await Edit("WeatherRef.Client/WeatherRef.Client.csproj", (Package("NwUi.ServerFunctions"), Package("NwUi.ServerFunctions") + Package("NwUi.ServerFunctions.Realtime")));
+        await Edit("WeatherRef.Client/Program.cs",
+            ("using NetWasm.UI.Data;", "using NetWasm.UI.Data;\nusing NetWasm.UI.Realtime;\nusing NetWasm.UI.ServerFunctions.Realtime;"),
+            ("        builder.AddQueries();", "        builder.AddQueries();\n        builder.Services.AddRealtime();\n        builder.AddServerInvalidation();"));
+
+        Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);
+    }
+
     /// <summary>
     /// NwUi.Data on top of <see cref="UseServerFunctions"/> (docs/data.md): the page reads the generated
     /// <c>GetForecastQuery()</c> instead of a keyed resource, and the browser app adds queries. The server render gets its

@@ -29,7 +29,9 @@ open page should react without the user reloading:
 - notifications ("your export is ready"),
 - live status (an order, a build, a job),
 - chat and comments,
-- "someone else changed this": tell the page to reload its data.
+- "someone else changed this": tell the page to reload its data. For server function queries,
+  `NwUi.ServerFunctions.Realtime` does this for you: see
+  [Push invalidation from the server](data.md#push-invalidation-from-the-server).
 
 Don't use them for:
 
@@ -391,7 +393,8 @@ builder.Services.AddRealtime(o => o
 - Code that runs outside a request (a background service, a message handler) has no partition.
   It must use `InPartition(id)` or `Audience.Partition(id)`; `PublishAsync` throws otherwise.
 - The backplane carries the partition with each event, so it holds across server nodes.
-- After a tenant switch, call `RealtimeClient.Reconnect()`.
+- After a tenant switch, call `RealtimeClient.Reconnect()`. With `NwUi.Data`, also call
+  `QueryClient.Clear()` so no result of the previous tenant stays in the cache.
 
 ```csharp
 // A background job that finished an import for one tenant:
@@ -469,6 +472,19 @@ public sealed class RealtimeConnectionFilter(RealtimeClient realtime) : IServerC
 
 On the server, `IRealtimeContext.ConnectionId` is that ID, and `IRealtimeContext.Partition` the
 request's partition. `o.IncludeSelf = true` turns the skipping off.
+
+With `NwUi.ServerFunctions.Realtime` and `builder.AddServerInvalidation()`, commands with
+`[Invalidates]` already send the header (their [pushed invalidations](data.md#push-invalidation-from-the-server)
+skip the caller that way). Add the filter above only to skip the sender of your own events published
+by other server function calls.
+
+### Pushing query invalidations
+
+`NwUi.ServerFunctions.Realtime` uses this connection to refresh other users' queries when a command
+changes data: see [Push invalidation from the server](data.md#push-invalidation-from-the-server). Its
+event (`nwui.invalidate`, carrying only an operation ID and an optional query key) shares the
+connection, the partitions and the authorization described here. If `AddRealtime` lists events with
+`Receive<T>()`, the invalidation event is added for you.
 
 ## Recipes
 
@@ -573,6 +589,8 @@ At run time:
 | `InvalidOperationException` from `AddRealtime` saying it wasn't rewritten | The source generator didn't run: the project doesn't reference the package (only a transitive project reference), or `InterceptorsNamespaces` was changed |
 | `ArgumentException` from `PublishAsync` | The type isn't an event type of this app (or server): it doesn't implement `IRealtimeEvent`, the project doesn't see it, or `Receive<T>()` left it out |
 | `InvalidOperationException` from `PublishAsync` on the server | Connections are partitioned, and the code runs outside a request: use `InPartition(id)` |
+| `InvalidOperationException` at startup saying `AddServerInvalidation()` needs the realtime connection | The browser app calls `builder.AddServerInvalidation()` but not `builder.Services.AddRealtime()` |
+| `InvalidOperationException` from the server's `AddServerInvalidation()` | `AddRealtime` wasn't called before it |
 | The connection gets 401 or 403 | Not signed in, a policy failed, or `PartitionBy` returned `null` |
 | `RealtimePublishException` 400 / 403 / 404 / 409 / 413 / 415 / 429 | A publish without the header, or with a bad audience / no `AllowClientPublish` rule, a refused audience or policy / an event the server doesn't know / an event with another shape on the server (redeploy both sides) / too large / bad content type / `LimitPublish` refused |
 | Events arrive late in batches, or not at all | A proxy buffers the response. The server sends `X-Accel-Buffering: no`. Turn off buffering for the realtime path in other proxies |

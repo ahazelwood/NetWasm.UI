@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The IOrdersApi contract and its store, shared by the browser app (LiveOrders.Client) and the server
+       (LiveOrders.Server). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>LiveOrders.Shared</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Data\NetWasm.UI.Data.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Realtime\NetWasm.UI.ServerFunctions.Realtime.csproj" />
+    <!-- The contract's operations and query helpers (a package reference to NwUi.ServerFunctions brings it). -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+</Project>

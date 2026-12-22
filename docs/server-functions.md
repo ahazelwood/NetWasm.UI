@@ -42,6 +42,10 @@ to the server. Nothing from the server packages or ASP.NET Core reaches the brow
 To use [commands and shared queries in components](#use-it-in-components), also reference `NwUi.Data`
 in the shared project.
 
+To [push invalidations to other browsers](#push-to-other-browsers), reference
+`NwUi.ServerFunctions.Realtime` in the shared project and the client, and
+`NwUi.ServerFunctions.Realtime.AspNetCore` on the server. Apps that don't reference them are unchanged.
+
 ## Declare the contract
 
 In the shared project, declare an interface that inherits `IServerContract`. Nothing in it says how
@@ -323,6 +327,7 @@ codecs.
 | `NWUI210` | `Retries` is below `-1`, or above `0` on a command that is not idempotent (a `POST` or `PATCH` without `Idempotent = true`) | Use `0` to turn retries off and a positive count only on queries and idempotent commands; make the command idempotent (`Method = ServerMethod.Put` or `Idempotent = true`) only if running it twice is safe |
 | `NWUI211` | A method returns `IAsyncEnumerable<T>` but is not a `[Query]`, or is a streaming query with `Transfer = true` | Stream only from queries, and leave out `Transfer`: a stream is read in the browser, not sent with the page. See [Streaming](#streaming) |
 | `NWUI212` | A caching option is invalid: `StaleTime`, `CacheTime` or `MaxAge` is negative, `HttpCache` is not an `HttpCacheMode`, `MaxAge` is set without `HttpCache`, a [stream](#streaming) sets a caching option, or `HttpCache = HttpCacheMode.Public` is on a contract whose `AddServerService` or `ServerFunctionHost.Add` options don't call `AllowAnonymous()`, or call `RequireAuthorization` or `Authorize` | Use zero or positive seconds; use `Private` for data that may be private to the caller. See [Caching](#caching) |
+| `NWUI217` | `[BroadcastInvalidations]` is on a query, on a command without `[Invalidates]`, or doesn't name `InvalidationAudience.All`, `User` or `None` | Put it only on commands that invalidate queries, with one of the three audiences. See [Push to other browsers](#push-to-other-browsers) |
 
 `NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
 context.
@@ -875,6 +880,60 @@ The shared project that declares `IOrdersApi` must see `IStockApi` and `IDashboa
 `typeof` and `nameof` name them. If they live in a project that can't be referenced, invalidate by ID
 in code instead: `queries.Invalidate("stock-api.level")`.
 
+### Push to other browsers
+
+`[Invalidates]` refreshes the app that ran the command. With `NwUi.ServerFunctions.Realtime` (and
+`NwUi.ServerFunctions.Realtime.AspNetCore` on the server), the server also pushes the invalidated
+operation IDs to the other browser apps over the [realtime](realtime.md) connection, so another
+user's open list loads again. Only IDs are sent, never data. Setup, the step-by-step behavior and
+the per-reader Hold mode for edit forms are in [Push invalidation from the server](data.md#push-invalidation-from-the-server).
+
+```csharp
+// Server
+builder.Services.AddRealtime(o => o.RequireAuthorization().PartitionBy(http => http.User.FindFirst("tenant")?.Value));
+builder.Services.AddServerInvalidation();
+
+// Browser
+builder.Services.AddRealtime();
+builder.AddServerInvalidation();
+```
+
+Every successful command with `[Invalidates]` is pushed to all connections in the caller's partition,
+except the caller's own. `[BroadcastInvalidations]` changes that for one command:
+
+| Attribute | Pushed to |
+|---|---|
+| (none) or `[BroadcastInvalidations(InvalidationAudience.All)]` | Every other connection in the partition |
+| `[BroadcastInvalidations(InvalidationAudience.User)]` | The calling user's other connections (tabs, devices) |
+| `[BroadcastInvalidations(InvalidationAudience.None)]` | Nobody: only the calling app refreshes |
+
+The push happens after the command succeeded; a failure to publish is logged (category
+`NetWasm.UI.ServerFunctions.Realtime`) and doesn't fail the command. Commands that throw push nothing.
+
+Data can also change outside a command: a background job, a webhook, an import. Inject
+`IServerInvalidator` and push the operation, or one key built with the generated `…Key` helper (in the
+shared project's `…Queries` class, so client and server build the same key):
+
+```csharp
+public sealed class OrderImport(IServerInvalidator invalidator)
+{
+    public async Task RunAsync(string tenant, int changedOrder, CancellationToken ct)
+    {
+        // ... import ...
+
+        // No request here: name the partition.
+        var tenantApps = invalidator.InPartition(tenant);
+        await tenantApps.InvalidateAsync(OrdersApiOperations.ListAsync.Id, cancellationToken: ct);
+        await tenantApps.InvalidateAsync(OrdersApiQueries.GetKey(changedOrder), cancellationToken: ct);
+    }
+}
+```
+
+In a request (a server filter, an endpoint), `InvalidateAsync` publishes to the request's partition.
+Outside one, with partitions configured, use `InPartition(…)` or `to: Audience.Partition(…)`; without
+partitions, `Audience.All` reaches every connection. A key carries the query's arguments: push it only
+to users who may know them.
+
 ## Optimistic concurrency (409 Conflict)
 
 Two users who edit the same record must not overwrite each other's changes silently. Send the version
@@ -971,7 +1030,8 @@ successful save the form's query already holds the new version:
 
 This works without any push channel: a conflict is found when the user saves. Copy the loaded text
 into `text` when the note loads (for example in an `Effect` on `note.Latest`) if the form should start
-with it.
+with it. To tell the user while they edit, before they save, add `NwUi.ServerFunctions.Realtime` and
+hold the form's query: see [Recipe: an edit form that doesn't change under the user](data.md#recipe-an-edit-form-that-doesnt-change-under-the-user).
 
 ## Streaming
 
@@ -1483,6 +1543,9 @@ validation and the filters add nothing to the client.
 - The client cache has no size limit: keep `CacheTime` short for keys with many values. HTTP caching
   has no `Last-Modified`, `s-maxage` or `stale-while-revalidate`, and the ETag is computed after the
   query ran: a `304` saves sending the body, not running the query.
+  - [Pushed invalidations](#push-to-other-browsers) are sent by ASP.NET Core servers only (not by
+    `ServerFunctionHost`), at most once: an app that was disconnected reloads all its queries when it
+    reconnects.
 - `DELETE` commands have no body: their arguments are path segments or query-string values.
 - Objects in the query string (queries and `DELETE`) are flattened one level, with scalar properties
   only. Send nested objects and collections in a command's body.

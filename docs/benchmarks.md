@@ -786,6 +786,40 @@ changes brought them down:
 The `functions` and `queries` variants don't reference `NwUi.Realtime`; their only change is
 the smaller `Services`.
 
+#### Push invalidation
+
+`SsrBench weather --variant push` applies the queries variant, then adds
+[push invalidation](data.md#push-invalidation-from-the-server): a command
+`[Invalidates(nameof(GetForecastAsync))] Task RefreshForecastAsync()` in the contract,
+`NwUi.ServerFunctions.Realtime` in the shared and client projects (`.AspNetCore` on the server),
+`builder.Services.AddRealtime()` and `builder.AddServerInvalidation()` in the client, and
+`AddRealtime(o => o.AllowAnonymous())`, `AddServerInvalidation()` and `MapRealtime()` on the
+server. The page is unchanged: its `GetForecastQuery()` loads again when the server pushes.
+`--variant push-hold` also holds that query (`HoldRemoteChanges()`) and shows a notice when it
+changed.
+
+Measured from the same feed (`--publish-only 1`), raw .wasm bytes; Brotli 11 from one compressor,
+so compare Brotli only within a row:
+
+| | .wasm raw | Brotli 11 |
+|---|---:|---:|
+| `queries` | 1,606,238 | 378,635 |
+| `queries` + realtime + one event that calls `Refetch()` (by hand) | 1,623,675 | 382,384 |
+| `push` | 1,636,082 | 385,289 |
+| `push-hold` | 1,638,036 | 385,898 |
+
+- **Push vs. writing it by hand** (one realtime event type whose subscriber refetches): +12,407
+  raw / +2,905 Brotli. That buys every `[Invalidates]` command broadcasting by itself, coalescing,
+  echo suppression, reconnect handling and the key helpers.
+- **Push vs. the queries app without realtime**: +29,844 raw / +6,654 Brotli, of which realtime
+  itself (the client, its transport and channel) is most of the rest.
+- **Hold for one reader**: +1,954 raw / +609 Brotli. Readers that don't hold pay nothing:
+  the held value lives in `HeldQuery<T>`, not in `Query<T>` or the cache entry.
+- **Apps that don't reference the package pay nothing**: `functions`, `queries`,
+  `queries-cache` and `realtime` are byte-identical to before (1,945,267, 1,606,238, 1,610,964
+  and 1,959,363 bytes raw). The generator emits the invalidation code only when the app
+  references `NwUi.ServerFunctions.Realtime`.
+
 #### Fullstack template
 
 `SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack --ssr` as
