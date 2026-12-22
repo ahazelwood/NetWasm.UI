@@ -9,14 +9,15 @@ namespace NetWasm.UI;
 /// </summary>
 public readonly struct ScrollPosition : IEquatable<ScrollPosition>
 {
-    public ScrollPosition(double top, double left, double scrollHeight, double scrollWidth, double clientHeight, double clientWidth)
+    /// <summary>Horizontal before vertical in each pair, as in <see cref="Element.ScrollTo"/> and the DOM's <c>scrollTo(x, y)</c>.</summary>
+    public ScrollPosition(double left, double top, double scrollWidth, double scrollHeight, double clientWidth, double clientHeight)
     {
-        Top = top;
         Left = left;
-        ScrollHeight = scrollHeight;
+        Top = top;
         ScrollWidth = scrollWidth;
-        ClientHeight = clientHeight;
+        ScrollHeight = scrollHeight;
         ClientWidth = clientWidth;
+        ClientHeight = clientHeight;
     }
 
     /// <summary><c>scrollTop</c>: how far the content is scrolled up.</summary>

@@ -118,7 +118,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   meantime. On the server they do nothing. The page side is `scrollto.mjs`, a browser module
   bundled only into apps that scroll in code. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
   `ScrollLeft` record the position, and `TestRenderer.Scroll` and `TestRenderer.ScrollWindow`
-  scroll as a user would and fire `scroll` with `DomEvent.Scroll` filled in.
+  scroll as a user would and fire `scroll`, with `DomEvent.Scroll` filled in for the listeners that
+  ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. All take left
+  before top, and so does the `ScrollPosition` constructor, now `(left, top, scrollWidth,
+  scrollHeight, clientWidth, clientHeight)`.
   Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +14 B (+148 B raw).
 
 ### Changed

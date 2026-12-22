@@ -64,11 +64,13 @@ write the DOM is already up to date.
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
 | `SetRect(element, rect)` | Set what the element's `GetRect()` returns and notify its `Html.OnResize` observers |
+| `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser |
+| `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |
 | `Viewport` | What `Html.Viewport()` returns (1024 × 768 unless set) |
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
 
 A `TestElement` has `Tag`, `NamespaceUri`, `Text`, `Html`, `Value`, `Attributes`, `GetAttribute`,
-`HasAttribute`, `GetProperty`, `Children`, `Parent`, `IsConnected` and its own `Find` and `FindAll`. Elements
+`HasAttribute`, `GetProperty`, `ScrollLeft`, `ScrollTop`, `Children`, `Parent`, `IsConnected` and its own `Find` and `FindAll`. Elements
 compare equal when they wrap the same node, so `Assert.Equal(r.Find("#a"), r.Focused)` works.
 
 Events follow the browser: capture listeners run from the root down, then the target, then

@@ -462,7 +462,8 @@ public static class Html
 
     /// <summary>
     /// Scrolls the page to <paramref name="left"/>, <paramref name="top"/> (<c>window.scrollTo</c>), at once, in order
-    /// with the other DOM updates, as <see cref="Element.ScrollTo"/> does for an element.
+    /// with the other DOM updates, as <see cref="Element.ScrollTo"/> does for an element. Both axes are set; to move one
+    /// and keep the other, use <see cref="ScrollWindowBy"/> with 0 for the one to keep.
     /// </summary>
     public static void ScrollWindowTo(double left, double top) => Renderer.ScrollTo(0, relative: false, left, top);
 

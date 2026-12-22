@@ -197,19 +197,25 @@ public sealed class TestRenderer : IDisposable
         Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
     }
 
-    /// <summary>The page's scroll position: where <c>Html.ScrollWindowTo</c> and <c>ScrollWindowBy</c> put it.</summary>
+    /// <summary>The page's scroll position: where <c>Html.ScrollWindowTo</c>, <c>ScrollWindowBy</c> or <see cref="ScrollWindow"/> left it.</summary>
     public double WindowScrollTop => dom.WindowScrollTop;
 
+    /// <summary>Like <see cref="WindowScrollTop"/>, horizontally.</summary>
+    public double WindowScrollLeft => dom.WindowScrollLeft;
+
     /// <summary>
-    /// Scrolls the page to <paramref name="top"/> as the user would and fires <c>scroll</c> at the window's listeners,
-    /// whose <see cref="DomEvent.Scroll"/> has the new position, the window's height <paramref name="clientHeight"/>,
-    /// and the page's <paramref name="scrollHeight"/> (0 when not given: there is no layout to take it from).
+    /// Scrolls the page to <paramref name="left"/>, <paramref name="top"/> as the user would and fires <c>scroll</c> at
+    /// the window's listeners. In one added with <see cref="ListenerFlags.ScrollPosition"/>, <see cref="DomEvent.Scroll"/>
+    /// has the new position, the window's height <paramref name="clientHeight"/>, and the page's
+    /// <paramref name="scrollHeight"/> (0 when not given: there is no layout to take it from); in any other it is null,
+    /// as in a browser.
     /// </summary>
-    public void ScrollWindow(double top, double clientHeight, double scrollHeight = 0)
+    public void ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0)
     {
         ThrowIfDisposed();
+        dom.WindowScrollLeft = left;
         dom.WindowScrollTop = top;
-        var e = new DomEvent("scroll") { Scroll = new ScrollPosition(top, dom.WindowScrollLeft, scrollHeight, 0, clientHeight, 0) };
+        var e = new DomEvent("scroll") { Scroll = new ScrollPosition(left, top, 0, scrollHeight, 0, clientHeight) };
         Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
     }
 
@@ -246,24 +252,24 @@ public sealed class TestRenderer : IDisposable
     }
 
     /// <summary>
-    /// Scrolls <paramref name="element"/> to <paramref name="top"/>, <paramref name="left"/> as the user would and fires
-    /// <c>scroll</c> at its own listeners (it doesn't bubble). Their <see cref="DomEvent.Scroll"/> has the new position,
-    /// with the client size from <see cref="SetRect"/>, and the scroll height given (there is no layout to take it from:
-    /// 0 when not given).
+    /// Scrolls <paramref name="element"/> to <paramref name="left"/>, <paramref name="top"/> as the user would and fires
+    /// <c>scroll</c> at its own listeners (it doesn't bubble). In one added with <see cref="ListenerFlags.ScrollPosition"/>,
+    /// <see cref="DomEvent.Scroll"/> has the new position, with the client size from <see cref="SetRect"/>, and the scroll
+    /// height given (there is no layout to take it from: 0 when not given); in any other it is null, as in a browser.
     /// </summary>
-    public void Scroll(TestElement element, double top, double left = 0, double scrollHeight = 0)
+    public void Scroll(TestElement element, double left, double top, double scrollHeight = 0)
     {
         ArgumentNullException.ThrowIfNull(element);
         ThrowIfDisposed();
         var node = element.Node;
-        node.ScrollTop = top;
         node.ScrollLeft = left;
+        node.ScrollTop = top;
         // Not GetRect: the host counts the app's reads, and this one is the test's.
         dom.Rects.TryGetValue(node.Id, out var rect);
         var e = new DomEvent("scroll")
         {
             TargetId = node.Id,
-            Scroll = new ScrollPosition(top, left, scrollHeight, 0, rect.Height, rect.Width),
+            Scroll = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height),
         };
         Scheduler.Batch(() => Deliver(node, e, capture: false));
     }
@@ -308,7 +314,7 @@ public sealed class TestRenderer : IDisposable
         {
             if (eventName == e.Type && ((flags & (byte)ListenerFlags.Capture) != 0) == capture)
             {
-                Renderer.Dispatch(handlerId, e);
+                Renderer.Dispatch(handlerId, ForListener(e, flags));
                 stop |= (flags & (byte)ListenerFlags.StopPropagation) != 0;
             }
         }
@@ -319,7 +325,7 @@ public sealed class TestRenderer : IDisposable
             {
                 if (eventName == e.Type)
                 {
-                    Renderer.DispatchRow(first, slot, e);
+                    Renderer.DispatchRow(first, slot, ForListener(e, flags));
                     stop |= (flags & (byte)ListenerFlags.StopPropagation) != 0;
                 }
             }
@@ -330,15 +336,20 @@ public sealed class TestRenderer : IDisposable
 
     private void DeliverGlobal(GlobalTarget globalTarget, DomEvent e, FakeDomHost.FakeNode? target)
     {
-        foreach (var (handlerId, (listenerTarget, eventName, _, withinId)) in dom.GlobalListeners.ToArray())
+        foreach (var (handlerId, (listenerTarget, eventName, flags, withinId)) in dom.GlobalListeners.ToArray())
         {
             if (listenerTarget == globalTarget && eventName == e.Type)
             {
                 var inside = withinId != 0 && target is not null && IsWithin(target, withinId);
-                Renderer.Dispatch(handlerId, e with { Inside = inside });
+                Renderer.Dispatch(handlerId, ForListener(e, flags) with { Inside = inside });
             }
         }
     }
+
+    // The event as the browser sends it to a listener with these flags: the scroll position only to one that asks for it,
+    // so a component that forgets the flag finds Scroll null in its tests too.
+    private static DomEvent ForListener(DomEvent e, byte flags) =>
+        (flags & (byte)ListenerFlags.ScrollPosition) != 0 || e.Scroll is null ? e : e with { Scroll = null };
 
     private bool IsWithin(FakeDomHost.FakeNode node, int ancestorId)
     {

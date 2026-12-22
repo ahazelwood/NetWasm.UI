@@ -315,9 +315,9 @@ public class TestRendererTests
             return Button(Id("down"), OnClick(() => Html.ScrollWindowBy(0, 30)));
         }));
 
-        r.ScrollWindow(500, clientHeight: 700, scrollHeight: 4000);
+        r.ScrollWindow(0, 500, clientHeight: 700, scrollHeight: 4000);
 
-        Assert.Equal(new ScrollPosition(500, 0, 4000, 0, 700, 0), Assert.Single(seen));
+        Assert.Equal(new ScrollPosition(0, 500, 0, 4000, 0, 700), Assert.Single(seen));
         r.Click(r.Find("#down"));
         Assert.Equal(530, r.WindowScrollTop);
     }
@@ -335,9 +335,9 @@ public class TestRendererTests
         var el = r.Find("#box");
         r.SetRect(el, new Rect(0, 0, 300, 400));
 
-        r.Scroll(el, 250);
+        r.Scroll(el, 0, 250);
 
-        Assert.Equal(new ScrollPosition(250, 0, 0, 0, 400, 300), Assert.Single(seen));
+        Assert.Equal(new ScrollPosition(0, 250, 0, 0, 300, 400), Assert.Single(seen));
         Assert.Equal(0, parentScrolls);
         Assert.Equal(250, el.ScrollTop);
 
@@ -345,6 +345,57 @@ public class TestRendererTests
         r.Click(r.Find("#up"));
         Assert.Equal(200, el.ScrollTop);
         Assert.Equal(0, el.ScrollLeft);
+    }
+
+    [Fact]
+    public void Scrolling_takes_left_before_top_as_ScrollTo_does()
+    {
+        ScrollPosition? page = null, box = null;
+        Element? node = null;
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", e => page = e.Scroll, ListenerFlags.Passive | ListenerFlags.ScrollPosition);
+            return node = Div(Id("box"), On("scroll", e => box = e.Scroll, ListenerFlags.Passive | ListenerFlags.ScrollPosition));
+        }));
+        var el = r.Find("#box");
+
+        r.Scroll(el, 20, 300);
+        Assert.Equal((20, 300), (box!.Value.Left, box.Value.Top));
+        Assert.Equal((20, 300), (el.ScrollLeft, el.ScrollTop));
+        Scheduler.Batch(() => node!.ScrollTo(30, 400));
+        Assert.Equal((30, 400), (el.ScrollLeft, el.ScrollTop));
+
+        r.ScrollWindow(40, 500, clientHeight: 700);
+        Assert.Equal((40, 500), (page!.Value.Left, page.Value.Top));
+        Assert.Equal((40, 500), (r.WindowScrollLeft, r.WindowScrollTop));
+    }
+
+    [Fact]
+    public void A_listener_without_the_ScrollPosition_flag_gets_no_position_as_in_a_browser()
+    {
+        var seen = new List<(string From, bool HasPosition)>();
+        void See(string from, DomEvent e) => seen.Add((from, e.Scroll is not null));
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", e => See("window", e), ListenerFlags.Passive);
+            OnWindow("scroll", e => See("window asks", e), ListenerFlags.Passive | ListenerFlags.ScrollPosition);
+            OnDocument("scroll", e => See("document", e));
+            return Div(Id("box"),
+                On("scroll", e => See("box", e), ListenerFlags.Passive),
+                On("scroll", e => See("box asks", e), ListenerFlags.Passive | ListenerFlags.ScrollPosition));
+        }));
+
+        r.Scroll(r.Find("#box"), 0, 250);
+        Assert.Equal([("box", false), ("box asks", true)], seen);
+
+        seen.Clear();
+        r.ScrollWindow(0, 500, clientHeight: 700);
+        Assert.Equal([("window", false), ("window asks", true)], seen);
+
+        // An event a test makes itself is delivered the same way.
+        seen.Clear();
+        r.DispatchDocument(new DomEvent("scroll") { Scroll = new ScrollPosition(0, 10, 0, 0, 0, 0) });
+        Assert.Equal([("document", false)], seen);
     }
 
     [Fact]
