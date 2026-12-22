@@ -110,7 +110,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
   fields of that state (#109).
 
-- `Html.OnResize` handlers get the element's new rect with each observation: `dom.mjs` sends its
+- `Html.OnResize` handlers get the element's new rect with each observation (#262): `dom.mjs` sends its
   `getBoundingClientRect()`, so a handler no longer makes a synchronous `GetRect` call for each one
   (a host that sends no rect is still asked). `dom.mjs` also keeps observations per element, so an
   observation or a removal touches only that element's handlers, and an element with several
