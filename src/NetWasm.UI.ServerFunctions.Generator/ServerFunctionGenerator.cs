@@ -335,7 +335,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
     // A JSON context's Default property comes from the System.Text.Json generator, which this generator cannot see, so
     // UseJson(AppJson.Default) (and the registration around it) does not bind: take the candidate with that many arguments.
-    private static IMethodSymbol? Resolve(SemanticModel model, InvocationExpressionSyntax invocation, CancellationToken ct)
+    internal static IMethodSymbol? Resolve(SemanticModel model, InvocationExpressionSyntax invocation, CancellationToken ct)
     {
         var info = model.GetSymbolInfo(invocation, ct);
         if (info.Symbol is IMethodSymbol method)
@@ -361,7 +361,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         return found;
     }
 
-    private static bool Unconditional(SyntaxNode node, SyntaxNode lambda)
+    internal static bool Unconditional(SyntaxNode node, SyntaxNode lambda)
     {
         for (var n = node.Parent; n is not null && n != lambda; n = n.Parent)
         {
@@ -1532,7 +1532,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private static string OperationType(OperationModel op) =>
         op.Stream ? "global::System.Collections.Generic.IAsyncEnumerable<" + op.ResultType + ">" : op.ResultType;
 
-    private static void AppendInterceptsLocation(StringBuilder b)
+    internal static void AppendInterceptsLocation(StringBuilder b)
     {
         b.Append("\nnamespace System.Runtime.CompilerServices\n{\n");
         b.Append("    [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]\n");
@@ -1544,7 +1544,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
     private static string ArgsType(ContractModel contract, OperationModel op) =>
         "global::NetWasm.UI.Generated.__NwuiArgs_" + Sanitize(contract.Type) + "_" + op.Method;
 
-    private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
+    internal static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     private static string Bool(bool value) => value ? "true" : "false";
 

@@ -50,6 +50,43 @@ internal sealed class CodecWriter
         return name + ".Instance";
     }
 
+    /// <summary>
+    /// A new realtime event codec of <paramref name="eventType"/> in one format, for a browser app: a non-generic class, so
+    /// an event type adds its reader and writer only.
+    /// </summary>
+    public string EventCodec(string eventType, DtoType root, bool messagePack)
+    {
+        root = Canon(root);
+        Mark(root, messagePack);
+        var key = (messagePack ? "em|" : "ej|") + eventType;
+        if (!codecs.TryGetValue(key, out var name))
+        {
+            name = (messagePack ? "__NwuiMessagePackEventCodec" : "__NwuiJsonEventCodec") + codecs.Count;
+            codecs.Add(key, name);
+            var c = classes;
+            c.Append("\n    file sealed class ").Append(name).Append(" : global::NetWasm.UI.Realtime.").Append(messagePack ? "MessagePackEventCodec" : "JsonEventCodec").Append("\n    {\n");
+            if (messagePack)
+            {
+                c.Append("        protected override void Write(ref ").Append(Sf).Append("MessagePackWriter w, object o)\n        {\n");
+                c.Append("            var v = (").Append(eventType).Append(")o;\n");
+                c.Append("            ").Append(PackWrite(root, "v", "0")).Append('\n');
+                c.Append("        }\n\n");
+                c.Append("        protected override object Read(ref ").Append(Sf).Append("MessagePackReader r) => ").Append(PackRead(root)).Append(";\n");
+            }
+            else
+            {
+                c.Append("        protected override void Write(").Append(Tj).Append("Utf8JsonWriter w, object o)\n        {\n");
+                c.Append("            var v = (").Append(eventType).Append(")o;\n");
+                c.Append("            ").Append(JsonWrite(root, "v", "0")).Append('\n');
+                c.Append("        }\n\n");
+                c.Append("        protected override object Read(ref ").Append(Tj).Append("Utf8JsonReader r) => ").Append(JsonRead(root)).Append(";\n");
+            }
+
+            c.Append("    }\n");
+        }
+
+        return "new " + name + "()";
+    }
     public void Write(StringBuilder b)
     {
         if (IsEmpty)

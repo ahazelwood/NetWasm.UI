@@ -71,6 +71,9 @@ static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
 static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
 static NetWasm.UI.Routing.Router.Install(NetWasm.UI.Routing.IHistory! history, NetWasm.UI.Routing.RouterOptions! options, string? basePath = null) -> NetWasm.UI.Routing.Router!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
+*REMOVED*NetWasm.UI.Reactive.EventChannel<T>.HasSubscribers.get -> bool
+NetWasm.UI.Reactive.EventChannel
+NetWasm.UI.Reactive.EventChannel.HasSubscribers.get -> bool
 NetWasm.UI.Dom.ListenerFlags.ScrollPosition = 128 -> NetWasm.UI.Dom.ListenerFlags
 NetWasm.UI.DomEvent.Scroll.get -> NetWasm.UI.ScrollPosition?
 NetWasm.UI.DomEvent.Scroll.init -> void

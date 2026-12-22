@@ -735,6 +735,57 @@ wasmtime run benchmarks/WasmBench/bin/Release/net10.0-netwasm/publish/WasmBench.
 | The same with its key and request built | 320 | 750 |
 | `Resource.Create(fetch)` and `Dispose()`, for comparison | 480 | 740 |
 
+#### Realtime events
+
+`SsrBench weather --variant realtime` applies the Server Functions migration, then adds
+[realtime events](realtime.md): one event type, `ForecastUpdated(int Day)`, in the shared
+project; `builder.Services.AddRealtime()` in the client; `AddRealtime(o => o.AllowAnonymous())`
+and `MapRealtime()` on the server; and in `WeatherPage.nwui` a subscription that refetches the
+forecast: `Updates.Subscribe(_ => forecasts.Refetch())`.
+
+Measured from the same feed (`--publish-only 1`):
+
+| | Server Functions | + realtime | Difference |
+|---|---:|---:|---:|
+| .wasm raw / Brotli 11 | 1,945,267 / 447,962 | 1,959,363 / 451,140 | +14,096 / +3,178 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,268,010 / 521,254 | 2,282,931 / 524,858 | +14,921 / +3,604 |
+
+The client, its SSE transport, the envelope and one event type cost about 14 KB raw and 3 KB
+Brotli. The `EventSource` module adds 825 bytes raw / 359 Brotli of JavaScript.
+
+A further event type costs this much. The rows add one thing each to the realtime variant above, in
+order; Brotli differences of a few hundred bytes are noise at this size.
+
+| Second event type | .wasm raw | Brotli 11 |
+|---|---:|---:|
+| The record `ForecastNote(int Day)`, unused by realtime | +581 | +396 |
+| Marked `IRealtimeEvent`: registered, its codec and channel, no subscriber | +794 | +62 |
+| Injected and subscribed in a component | +1,418 | −161 |
+| **Total for a subscribed type** | **+2,793** | **+297** |
+
+For comparison, without realtime: a local `EventChannel<T>` that a component creates and
+publishes costs 101 bytes, subscribing to it with a lambda 1,052, a second lambda 148, and
+registering and injecting it as a service 1,182.
+
+Before this revision a registered type cost about 7,000 bytes and a subscribed one 14,404. Three
+changes brought them down:
+
+- `EventChannel<T>` is a thin typed facade over a non-generic `EventChannel` that holds the
+  handlers and the publish loop. NetWasm compiles generic code once per type argument, also for
+  reference types, so only `Subscribe`, `Publish` and the handler cast are compiled per type
+  (subscribing and a lambda: 5,121 → 1,060).
+- The browser app's event codecs are non-generic (`JsonEventCodec`/`MessagePackEventCodec`):
+  the framing and errors are shared, and a type adds its reader (and its writer only if the app
+  publishes). Registration is one instance per type, and the realtime client dispatches without
+  generics.
+- `Services` stores entries as objects and looks them up by `Type`; only a thin cast is
+  compiled per service type. That saves about 1.3 KB for every service type any app injects:
+  the `functions` variant is 4,297 bytes smaller (1,949,564 → 1,945,267) and `queries` 6,148
+  (1,612,386 → 1,606,238). Other variants only shrink too.
+
+The `functions` and `queries` variants don't reference `NwUi.Realtime`; their only change is
+the smaller `Services`.
+
 #### Fullstack template
 
 `SsrBench weather --variant fullstack` publishes `dotnet new netwasm-ui-hosted --fullstack --ssr` as

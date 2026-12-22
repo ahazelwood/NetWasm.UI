@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The ASP.NET Core half of samples/Realtime: serves Realtime.Client, the /_nwui/live stream and POST /api/announce. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Realtime.Server</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <NetWasmUIClientProject>..\Realtime.Client\Realtime.Client.csproj</NetWasmUIClientProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.AspNetCore\NetWasm.UI.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Realtime.AspNetCore\NetWasm.UI.Realtime.AspNetCore.csproj" />
+    <ProjectReference Include="..\Realtime.Shared\Realtime.Shared.csproj" />
+    <!-- The event types' codecs (AddRealtime in Program.cs). -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <!-- A package reference to NwUi.AspNetCore imports this file; a project reference does not. -->
+  <Import Project="..\..\..\src\NetWasm.UI.AspNetCore\build\NwUi.AspNetCore.targets" />
+</Project>

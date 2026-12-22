@@ -26,7 +26,7 @@ internal static partial class Weather
     [
         "src/NetWasm.UI", "src/NetWasm.UI.Browser", "src/NetWasm.UI.Server", "src/NetWasm.UI.AspNetCore",
         "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "src/NetWasm.UI.ServerFunctions",
-        "src/NetWasm.UI.ServerFunctions.Server", "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "tools/DevServer", "templates/NetWasm.UI.Templates",
+        "src/NetWasm.UI.ServerFunctions.Server", "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "src/NetWasm.UI.Realtime", "src/NetWasm.UI.Realtime.AspNetCore", "tools/DevServer", "templates/NetWasm.UI.Templates",
     ];
 
     // Runs before the page's scripts: records hydration (app.mjs sets data-ready after app.start) and clicks Refresh
@@ -83,9 +83,9 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "fullstack"))
+        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "realtime" or "fullstack"))
         {
-            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries, queries-cache or fullstack.");
+            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries, queries-cache, realtime or fullstack.");
         }
 
         var checks = options["checks"] is not null;
@@ -101,6 +101,7 @@ internal static partial class Weather
             "functions-stream" => "WeatherRefFunctionsStream",
             "queries" => "WeatherRefQueries",
             "queries-cache" => "WeatherRefQueriesCache",
+            "realtime" => "WeatherRefRealtime",
             "fullstack" => checks ? "WeatherRefFullstackChecks" : "WeatherRefFullstack",
             _ => "WeatherRef",
         });
@@ -131,6 +132,7 @@ internal static partial class Weather
                     "functions-stream" => "Server Functions overlay with a streaming query; ",
                     "queries" => "Server Functions and queries overlay; ",
                     "queries-cache" => "Server Functions and queries overlay with StaleTime and CacheTime; ",
+                    "realtime" => "Server Functions overlay with one realtime event; ",
                     "fullstack" when checks => $"check hook (WeatherStore waits {DelayVariable}); ",
                     _ => "",
                 } +
@@ -248,7 +250,7 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
-        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache")
+        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "realtime")
         {
             await UseServerFunctions(app);
         }
@@ -261,6 +263,11 @@ internal static partial class Weather
         if (variant == "functions-msgpack")
         {
             await UseMessagePack(app);
+        }
+
+        if (variant == "realtime")
+        {
+            await UseRealtime(app);
         }
 
         if (variant is "queries" or "queries-cache")
@@ -372,6 +379,43 @@ internal static partial class Weather
         ]);
     }
 
+    /// <summary>
+    /// One realtime event on top of <see cref="UseServerFunctions"/> (docs/realtime.md): the shared project gains
+    /// <c>ForecastUpdated : IRealtimeEvent</c>, the page refetches when it arrives, the browser app adds
+    /// <c>AddRealtime()</c> and the server <c>AddRealtime</c> and <c>MapRealtime</c>. Measures what an app that does
+    /// use realtime pays (the SSE module, the client, one event type's codecs).
+    /// </summary>
+    private static async Task UseRealtime(string app)
+    {
+        var version = await PackageVersionAsync(app);
+        string Package(string id) => $"<PackageReference Include=\"{id}\" Version=\"{version}\" />";
+
+        await Edit("WeatherRef.Shared/WeatherRef.Shared.csproj", (Package("NwUi.ServerFunctions"), Package("NwUi.ServerFunctions") + Package("NwUi.Realtime")));
+        await Edit("WeatherRef.Shared/WeatherApi.cs",
+            ("using NetWasm.UI.ServerFunctions;", "using NetWasm.UI.ServerFunctions;\nusing NetWasm.UI.Realtime;"),
+            ("public interface IWeatherApi : IServerContract\n", "public sealed record ForecastUpdated(int Version) : IRealtimeEvent;\n\npublic interface IWeatherApi : IServerContract\n"));
+        await Edit("WeatherRef.Shared/Pages/WeatherPage.nwui",
+            ("@inject IWeatherApi Api", "@inject IWeatherApi Api\n@inject EventChannel<ForecastUpdated> Updates"),
+            ("    partial void OnInit() =>\n        forecasts = Resource.Create(\"weather\", Api.GetForecastAsync, ApiJson.Serialize, ApiJson.Deserialize);",
+                "    partial void OnInit()\n    {\n        forecasts = Resource.Create(\"weather\", Api.GetForecastAsync, ApiJson.Serialize, ApiJson.Deserialize);\n" +
+                "        Updates.Subscribe(_ => forecasts.Refetch());\n    }"));
+
+        await Edit("WeatherRef.Server/WeatherRef.Server.csproj",
+            (Package("NwUi.ServerFunctions.AspNetCore"), Package("NwUi.ServerFunctions.AspNetCore") + Package("NwUi.Realtime.AspNetCore")));
+        await Edit("WeatherRef.Server/Program.cs",
+            ("builder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());\n",
+                "builder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());\nbuilder.Services.AddRealtime(options => options.AllowAnonymous());\n"),
+            ("app.MapServerFunctions();", "app.MapServerFunctions();\napp.MapRealtime();"),
+            (".Add(context.RequestServices.GetRequiredService<IWeatherApi>()));",
+                ".Add(context.RequestServices.GetRequiredService<IWeatherApi>()).Add(new NetWasm.UI.Reactive.EventChannel<ForecastUpdated>()));"));
+
+        await Edit("WeatherRef.Client/WeatherRef.Client.csproj", (Package("NwUi.ServerFunctions"), Package("NwUi.ServerFunctions") + Package("NwUi.Realtime")));
+        await Edit("WeatherRef.Client/Program.cs",
+            ("using NetWasm.UI.ServerFunctions;", "using NetWasm.UI.ServerFunctions;\nusing NetWasm.UI.Realtime;"),
+            ("builder.Services.AddServerClient<IWeatherApi>();", "builder.Services.AddServerClient<IWeatherApi>();\n        builder.Services.AddRealtime();"));
+
+        Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);
+    }
     /// <summary>
     /// NwUi.Data on top of <see cref="UseServerFunctions"/> (docs/data.md): the page reads the generated
     /// <c>GetForecastQuery()</c> instead of a keyed resource, and the browser app adds queries. The server render gets its

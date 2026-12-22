@@ -17,6 +17,7 @@ of a particular API in a released package.
 | [0003: Application builder](0003-application-builder.md) | Who owns services, routing and mounted roots in the browser? |
 | [0004: Server Functions](0004-server-functions.md) | How do a local call and an HTTP call enforce the same contract? |
 | [0005: Queries and hydration](0005-queries-and-hydration.md) | When do two readers share work, and when must the client fetch again? |
+| [0006: Realtime events](0006-realtime.md) | How do server events reach components without leaking across users or tenants? |
 
 ## Maintaining a design
 
