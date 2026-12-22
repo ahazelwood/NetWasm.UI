@@ -504,14 +504,20 @@ export function createDomHost(options = {}) {
   let applying = false;
   const pending = [];
 
+  // globalThis.__nwuiEvent is the event whose handler is running, for events.mjs (DomEvent.PreventDefault() and the
+  // members that read the event). Unlike `dispatching` it is never inherited: a queued event, a resize and a folder
+  // drop sent after its walk have no live event, so they can't cancel or read the event that happens to be running
+  // around them. It is a global rather than per host so every host and every copy of this module agree on it.
   function send(handlerId, payload, e) {
     if (applying) { pending.push(handlerId, payload); return; }
-    const previous = dispatching;
+    const previous = dispatching, live = globalThis.__nwuiEvent;
     dispatching = e ?? previous;
+    globalThis.__nwuiEvent = e;
     try {
       dispatch?.(handlerId, payload);
     } finally {
       dispatching = previous;
+      globalThis.__nwuiEvent = live;
     }
   }
 
@@ -1123,10 +1129,11 @@ export function createDomHost(options = {}) {
         if (outer) applying = false;
       }
       if (outer) {
+        // Through send, with no event: the queued event's own dispatch is over, so it has no live event (above).
         while (pending.length > 0) {
           const handlerId = pending.shift();
           const payload = pending.shift();
-          dispatch?.(handlerId, payload);
+          send(handlerId, payload);
         }
         if (!rendered) {
           rendered = true;

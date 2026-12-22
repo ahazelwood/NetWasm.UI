@@ -10,8 +10,27 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IScrollHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost, IResizeHost
 {
+    // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
+    // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
+    private const string EventsModule = "nwui.events";
+
+    [JSImport("eventPreventDefault", EventsModule)]
+    private static extern bool EventPreventDefaultJs();
+
+    [JSImport("eventStrings", EventsModule)]
+    private static extern string[] EventStringsJs(int kind);
+
+    [JSImport("eventText", EventsModule)]
+    private static extern string EventTextJs(int kind, int maxLength);
+
+    bool IEventHost.PreventDefault() => EventPreventDefaultJs();
+
+    string[] IEventHost.Strings(int kind) => EventStringsJs(kind);
+
+    string IEventHost.Text(int kind, int maxLength) => EventTextJs(kind, maxLength);
+
     private const string Module = "nwui.dom";
 
     // Model binding support (binding.mjs). Only this call imports from it, and only an app that binds reaches it, so

@@ -26,6 +26,8 @@ public static class Renderer
         internal int Generation;
         internal int FlushCount;
         internal bool BindingUsed;
+        internal int NextDispatch;
+        internal int ActiveDispatch;
 
         // The templates defined for this host, by template id (see Template.Defined).
         internal bool[] Defined = Array.Empty<bool>();
@@ -61,6 +63,18 @@ public static class Renderer
     {
         get => RenderState.Current.Renderer.Rows;
         set => RenderState.Current.Renderer.Rows = value;
+    }
+
+    private static int nextDispatch
+    {
+        get => RenderState.Current.Renderer.NextDispatch;
+        set => RenderState.Current.Renderer.NextDispatch = value;
+    }
+
+    private static int activeDispatch
+    {
+        get => RenderState.Current.Renderer.ActiveDispatch;
+        set => RenderState.Current.Renderer.ActiveDispatch = value;
     }
 
     private static bool bindingUsed
@@ -117,6 +131,9 @@ public static class Renderer
     // Rows that take events through their template's listeners (Template.Listen), by their first node id. The host
     // dispatches such an event to RowEventHandler with the row's first node id and the listener's slot.
     private static TemplateRow?[] rows = Array.Empty<TemplateRow?>();
+    // The last dispatch number given out, and the number of the dispatch whose handler is running (0: none).
+    private static int nextDispatch;
+    private static int activeDispatch;
 #endif
 
     /// <summary>The handler id the host dispatches a template listener's event to. Listener ids start at 1.</summary>
@@ -717,6 +734,26 @@ public static class Renderer
     /// </summary>
     public static void Dispatch(int handlerId, byte[] payload)
     {
+        // Number this dispatch, so DomEvent members that act on the live event (IEventHost) work only while
+        // this handler runs synchronously, and not from a copy kept past it (an await, a field) that a later event's
+        // dispatch could otherwise answer. Restored afterwards, since a handler can cause a nested dispatch (focus).
+        var previous = activeDispatch;
+        nextDispatch = nextDispatch == int.MaxValue ? 1 : nextDispatch + 1; // 0 means "none"; wraps after 2^31 events
+        activeDispatch = nextDispatch;
+        try
+        {
+            DispatchNumbered(handlerId, payload, activeDispatch);
+        }
+        finally
+        {
+            activeDispatch = previous;
+        }
+    }
+
+    internal static int ActiveDispatch => activeDispatch;
+
+    private static void DispatchNumbered(int handlerId, byte[] payload, int dispatchId)
+    {
         if (handlerId == RowEventHandler)
         {
             // first node id (i32), slot (u8), then the event payload.
@@ -725,7 +762,7 @@ public static class Renderer
                 var first = payload[0] | (payload[1] << 8) | (payload[2] << 16) | (payload[3] << 24);
                 if ((uint)first < (uint)rows.Length && rows[first] is { } row)
                 {
-                    row.Handle(payload[4], DomEvent.Decode(row.ListenerEvent(payload[4]), payload, 5));
+                    row.Handle(payload[4], DomEvent.Decode(row.ListenerEvent(payload[4]), payload, 5, dispatchId));
                 }
             }
 
@@ -737,7 +774,7 @@ public static class Renderer
             return;
         }
 
-        Invoke(listener, DomEvent.Decode(listener.EventName, payload));
+        Invoke(listener, DomEvent.Decode(listener.EventName, payload, 0, dispatchId));
     }
 
     /// <summary>
