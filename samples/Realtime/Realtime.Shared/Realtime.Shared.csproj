@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The realtime event types, shared by the browser app (Realtime.Client) and the server (Realtime.Server). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Realtime.Shared</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" />
+  </ItemGroup>
+</Project>

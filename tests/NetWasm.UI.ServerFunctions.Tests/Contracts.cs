@@ -18,15 +18,13 @@ internal sealed record Order(int Id, string Customer, long Total, bool? Paid, st
 [JsonSerializable(typeof(string))]
 internal sealed partial class ApiJson : JsonSerializerContext;
 
-[ServerContract(typeof(ApiJson))]
-internal interface IWeatherApi
+internal interface IWeatherApi : IServerContract
 {
     [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
     Task<WeatherForecast[]> GetForecastAsync(CancellationToken cancellationToken);
 }
 
-[ServerContract(typeof(ApiJson))]
-internal interface IOrdersApi
+internal interface IOrdersApi : IServerContract
 {
     [Query("orders.get.v1", Path = "/api/orders/{id}")]
     Task<Order?> GetAsync(int id, CancellationToken cancellationToken);
@@ -44,11 +42,60 @@ internal interface IOrdersApi
     Task<Order[]> FailAsync(string mode, CancellationToken cancellationToken);
 }
 
-[ServerContract(typeof(ApiJson))]
-internal interface IProfileApi
+internal interface IProfileApi : IServerContract
 {
     [Query("profile.name.v1")]
     Task<string> GetNameAsync(CancellationToken cancellationToken);
+}
+
+internal enum NoteKind
+{
+    Plain,
+    Todo,
+}
+
+internal sealed record Note(int Id, string Text, NoteKind Kind, int Version);
+
+/// <summary>A query filter: flattened into the query string (<c>?text=a&amp;take=10&amp;kind=1</c>).</summary>
+internal sealed class NoteFilter
+{
+    public string? Text { get; set; }
+
+    public int Take { get; set; } = 10;
+
+    public NoteKind? Kind { get; set; }
+
+    public DateTime? Since { get; set; }
+}
+
+internal sealed record EditNote([Required, StringLength(20, MinimumLength = 1)] string Text, NoteKind Kind, int Version, NoteTag[]? Tags = null);
+
+internal sealed record NoteTag([StringLength(5)] string Name);
+
+/// <summary>Writes: commands with bodies, every method, invalidation and conflicts. Default IDs (<c>notes-api.*</c>).</summary>
+internal interface INotesApi : IServerContract
+{
+    [Query]
+    Task<Note[]> ListAsync(NoteFilter filter, CancellationToken cancellationToken);
+
+    [Query(Path = "/api/notes/{id}")]
+    ValueTask<Note?> GetAsync(int id, CancellationToken cancellationToken);
+
+    [Invalidates(nameof(ListAsync))]
+    Task<Note> CreateAsync(EditNote note, CancellationToken cancellationToken);
+
+    [Command(Method = ServerMethod.Put, Path = "/api/notes/{id}", Invalidates = [nameof(ListAsync), nameof(GetAsync)])]
+    Task<Note> UpdateAsync(int id, EditNote note, CancellationToken cancellationToken);
+
+    [Command(Method = ServerMethod.Patch)]
+    Task<string> RenameAsync(int id, string text, Guid tag, CancellationToken cancellationToken);
+
+    [Command(Method = ServerMethod.Delete, Path = "/api/notes/{id}")]
+    [Invalidates(nameof(ListAsync), nameof(GetAsync))]
+    [Invalidates(typeof(IWeatherApi))]
+    ValueTask DeleteAsync(int id, CancellationToken cancellationToken);
+
+    Task ClearAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>What the implementations saw: invocation counts and cancellation.</summary>
@@ -143,5 +190,93 @@ internal sealed class ProfileApi(Calls calls, IHttpContextAccessor accessor) : I
     {
         calls.Add(nameof(GetNameAsync));
         return Task.FromResult(accessor.HttpContext!.User.Identity!.Name!);
+    }
+}
+
+/// <summary>Notes in memory, with a version per note for optimistic concurrency.</summary>
+internal sealed class NotesApi(Calls calls) : INotesApi
+{
+    private readonly Dictionary<int, Note> notes = new() { [1] = new Note(1, "Milk", NoteKind.Todo, 1) };
+
+    public Task<Note[]> ListAsync(NoteFilter filter, CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(ListAsync));
+        lock (notes)
+        {
+            return Task.FromResult(notes.Values
+                .Where(n => (filter.Text is null || n.Text.Contains(filter.Text, StringComparison.Ordinal)) && (filter.Kind is null || n.Kind == filter.Kind))
+                .OrderBy(static n => n.Id)
+                .Take(filter.Take)
+                .ToArray());
+        }
+    }
+
+    public ValueTask<Note?> GetAsync(int id, CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(GetAsync));
+        lock (notes)
+        {
+            return new(notes.GetValueOrDefault(id));
+        }
+    }
+
+    public Task<Note> CreateAsync(EditNote note, CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(CreateAsync));
+        lock (notes)
+        {
+            var created = new Note(notes.Count == 0 ? 1 : notes.Keys.Max() + 1, note.Text, note.Kind, 1);
+            notes[created.Id] = created;
+            return Task.FromResult(created);
+        }
+    }
+
+    public Task<Note> UpdateAsync(int id, EditNote note, CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(UpdateAsync));
+        lock (notes)
+        {
+            if (!notes.TryGetValue(id, out var current))
+            {
+                throw new ServerFunctionException(ServerFunctionError.NotFound, "No such note.");
+            }
+
+            if (current.Version != note.Version)
+            {
+                throw new ServerConflictException("Someone else changed this note. Reload it to see their changes.");
+            }
+
+            var updated = current with { Text = note.Text, Kind = note.Kind, Version = current.Version + 1 };
+            notes[id] = updated;
+            return Task.FromResult(updated);
+        }
+    }
+
+    public Task<string> RenameAsync(int id, string text, Guid tag, CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(RenameAsync));
+        return Task.FromResult(id + ":" + text + ":" + tag.ToString("N"));
+    }
+
+    public ValueTask DeleteAsync(int id, CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(DeleteAsync));
+        lock (notes)
+        {
+            notes.Remove(id);
+        }
+
+        return default;
+    }
+
+    public Task ClearAsync(CancellationToken cancellationToken)
+    {
+        calls.Add(nameof(ClearAsync));
+        lock (notes)
+        {
+            notes.Clear();
+        }
+
+        return Task.CompletedTask;
     }
 }

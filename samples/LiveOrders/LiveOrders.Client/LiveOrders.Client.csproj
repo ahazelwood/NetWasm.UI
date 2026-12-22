@@ -1,0 +1,30 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The browser half of samples/LiveOrders: an order list and an edit form that refresh when another browser saves,
+       over the app's one Server-Sent Events connection. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <RootNamespace>LiveOrders.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Realtime\NetWasm.UI.ServerFunctions.Realtime.csproj" />
+    <ProjectReference Include="..\LiveOrders.Shared\LiveOrders.Shared.csproj" />
+    <!-- The generated IOrdersApi client and the realtime event codecs; a package reference to NwUi.ServerFunctions brings it. -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
+    <!-- A package reference to NwUi.Realtime registers it; a project reference does not. -->
+    <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Realtime\build\realtime.mjs" Module="nwui.realtime" />
+    <Content Include="wwwroot\**" CopyToPublishDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

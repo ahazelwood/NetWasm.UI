@@ -44,7 +44,7 @@ internal sealed class VisitPage : Component
         var owner = Local.Value;
         owner.User ??= visit.User;
         var io = Resource.Create("io", ct => visit.LoadAsync("io", ct), static s => s, static s => s);
-        var profile = Query.Create(new QueryRequest<string>(ProfileKey, ct => visit.LoadAsync("query", ct), null, Transfer));
+        var profile = Query.Create(new QueryRequest<string>(ProfileKey, ct => visit.LoadAsync("query", ct)) { Transfer = Transfer });
         return Section(
             P(Class("user"), visit.User),
             P(Class("local"), owner.User ?? ""),
