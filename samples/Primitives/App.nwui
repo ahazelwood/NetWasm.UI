@@ -515,6 +515,7 @@
 
     <ModelBindingDemo />
     <TypedBindDemo />
+    <LiveEventDemo />
     <ScrollDemo />
 </main>
 
