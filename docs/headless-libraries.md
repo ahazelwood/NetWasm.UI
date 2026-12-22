@@ -177,15 +177,15 @@ A dropdown menu of actions, with optional checkbox and radio items:
     <MenuTrigger>Options</MenuTrigger>
     <MenuContent SideOffset="@(4.0)">
         <MenuLabel>File</MenuLabel>
-        <MenuItem TextValue="New" OnSelect="@(e => NewFile())">New</MenuItem>
-        <MenuItem TextValue="Open" Disabled="@true">Open…</MenuItem>
+        <MenuItem OnSelect="@(e => NewFile())">New</MenuItem>
+        <MenuItem Disabled="@true">Open…</MenuItem>
         <MenuSeparator />
-        <MenuCheckboxItem TextValue="Word wrap" @bind-Checked="WordWrap">
+        <MenuCheckboxItem @bind-Checked="WordWrap">
             <MenuItemIndicator>✓</MenuItemIndicator> Word wrap
         </MenuCheckboxItem>
         <MenuRadioGroup aria-label="Zoom" @bind-Value="Zoom">
-            <MenuRadioItem Value="100" TextValue="100%"><MenuItemIndicator>●</MenuItemIndicator> 100%</MenuRadioItem>
-            <MenuRadioItem Value="200" TextValue="200%"><MenuItemIndicator>●</MenuItemIndicator> 200%</MenuRadioItem>
+            <MenuRadioItem Value="100"><MenuItemIndicator>●</MenuItemIndicator> 100%</MenuRadioItem>
+            <MenuRadioItem Value="200"><MenuItemIndicator>●</MenuItemIndicator> 200%</MenuRadioItem>
         </MenuRadioGroup>
     </MenuContent>
 </Menu>
@@ -200,9 +200,12 @@ labelled by the trigger. The trigger has `aria-haspopup="menu"`, `aria-expanded`
   open it on the first item, ArrowUp on the last.
 - **Moving.** ArrowDown and ArrowUp move between the items and wrap; Home and End go to the first
   and last. Disabled items are skipped. Moving the pointer over an item focuses it.
-- **Typeahead.** Typing moves to the next item whose `TextValue` starts with the typed
-  characters. Items without a `TextValue` are skipped; until
-  [#83](https://github.com/matengo/NetWasm.UI/issues/83) the text is not read from the item.
+- **Typeahead.** Typing moves to the next item whose text starts with the typed characters. The
+  text is the item's content when that is only text, else its rendered text, read with
+  `element.GetText()` at the first key typed after the menu opens: without `aria-hidden` parts
+  such as a `MenuItemIndicator` or an icon, so it follows text that changes between openings.
+  Set `TextValue` when that text does not start with what a person would type; an item with no
+  text is skipped.
 - **Selecting.** Enter, Space or a click calls `OnSelect`, toggles a checkbox item or selects a
   radio item, and closes the menu. Set `e.KeepOpen = true` in `OnSelect` to leave it open.
 - **Closing.** Escape, Tab and a click outside close the menu, and focus returns to the trigger.
@@ -215,9 +218,9 @@ items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemI
 its content only while its item is checked.
 
 The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
-and it should not contain text inputs (until
-[#78](https://github.com/matengo/NetWasm.UI/issues/78) lets a listener prevent the default for
-some keys only). Not in this version: submenus and a context menu.
+and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are cancelled, so
+they open the menu without scrolling the page and Tab, Enter and Space work as usual. Not in this
+version: submenus and a context menu.
 
 ### Select
 
@@ -238,7 +241,7 @@ Use it instead of a native `<select>` when the options need rich content or your
             <SelectItem Value="is" TextValue="Iceland" Disabled="@true">🇮🇸 Iceland</SelectItem>
         </SelectGroup>
         <SelectSeparator />
-        <SelectItem Value="us" TextValue="United States">🇺🇸 United States</SelectItem>
+        <SelectItem Value="us">United States</SelectItem>
     </SelectContent>
 </Select>
 ```
@@ -272,10 +275,14 @@ Use it instead of a native `<select>` when the options need rich content or your
   The keys follow the order the options are shown, also after a keyed `@foreach` moves them or an
   `@if` adds one. Inside another overlay, such as a
     dialog, Escape closes only the list.
-- **Text.** Typeahead and `SelectValue` use the option's `TextValue`, or its `Value` when
-  `TextValue` is not set: a primitive cannot read the text of its content yet
-  ([#83](https://github.com/matengo/NetWasm.UI/issues/83)). So set `TextValue` when the value is a
-  code, and note that the trigger shows that text, not the option's rich content.
+- **Text.** An option whose content is only text (`<SelectItem Value="us">United
+  States</SelectItem>`) uses that text for typeahead and `SelectValue`, on the server too. For
+  other content, typeahead reads the option's rendered text (`element.GetText()`, without
+  `aria-hidden` parts) once per opening of the list, or once per typed search on the closed
+  trigger, but `SelectValue` shows the `Value`, because it renders before the DOM
+  can be read. So set `TextValue` on options with rich content, like the flags above: the
+  trigger then shows that text, not the rich content. An option without content shows its
+  `Value`.
 - **Labelling.** Name the trigger with `aria-label`, `aria-labelledby` or a `<label for>` pointing
   at its `id`. The list is labelled by the trigger's generated `id`. If you set your own `id` on
   `SelectTrigger`, give `SelectContent` an `aria-labelledby` too, as above.
@@ -290,9 +297,10 @@ is selected and `data-disabled`; each option has `aria-selected`, `data-state` (
 styles all of them.
 
 While the list is open, the default action of every key in it is cancelled, so the arrow keys and
-Space do not scroll the page (per-key `preventDefault` is
-[#78](https://github.com/matengo/NetWasm.UI/issues/78)). That is why Tab picks and returns focus to
-the trigger instead of moving on, and why browser shortcuts do not work inside the open list.
+Space do not scroll the page, and typeahead takes any printable key. That is why Tab picks and
+returns focus to the trigger instead of moving on, and why browser shortcuts do not work inside the
+open list. On the trigger only ArrowDown and ArrowUp are cancelled: they open the list instead of
+scrolling the page.
 
 Not in this version: multiple selection and a searchable list (use [Combobox](#combobox)).
 
@@ -375,8 +383,8 @@ match it, right away or after fetching them.
   highlighted option. Escape closes the list, and a second Escape clears the input and the value.
   Clicking the input opens the list, and clicking an option picks it. In a dialog, Escape closes
     the list, then clears the input, and only then closes the dialog. In a popover, Escape also
-    closes the popover, because the input cannot cancel Escape for the browser yet
-    ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
+    closes the popover: the input does not cancel Escape for the browser, as it cancels the same
+    keys whether the list is open or closed.
 - **Committing.** When the input loses the focus (or on Enter with nothing highlighted), an option
   whose text is exactly the input's text is picked. Otherwise, with `AllowCustomValue` the text
   becomes the value, and without it the input goes back to the selected option's text. An empty
@@ -397,10 +405,10 @@ input and root have `data-disabled`; each option has `aria-selected`, `data-stat
 [`SelectContent`](#select), with the same props, data attributes and CSS variables, and defaults to
 `min-width: var(--nwui-anchor-width)` and `max-height: var(--nwui-available-height)`.
 
-The default action of the keys in the input is not cancelled, so typing and editing work as
-usual (per-key `preventDefault` is [#78](https://github.com/matengo/NetWasm.UI/issues/78)). The
-cost: ArrowUp, ArrowDown, Home and End also move the caret in some browsers, Enter in a `<form>`
-also submits it, and PageUp and PageDown can scroll the page.
+Only ArrowUp and ArrowDown (also with Alt) have their default actions cancelled in the input, so
+they don't move the caret or scroll the page, and typing and editing work as usual. The keys stay
+the same whether the list is open or closed, so Home and End also move the caret, Enter in a
+`<form>` also submits it, and PageUp and PageDown can scroll the page.
 
 Not in this version: a command palette (see [Command](#command)). For multiple selection with
 chips, see [MultiCombobox](#multicombobox).
@@ -476,8 +484,8 @@ The list is placed like [`SelectContent`](#select).
 Not in this version: moving between the chips with the arrow keys (ArrowLeft at the start of the
 input to highlight the last chip). It needs the caret position in the input, which a component
 cannot read yet; use Tab to reach a chip's remove button, or Backspace. The same keyboard limits
-as `Combobox` apply: Enter in a `<form>` also submits it, as the key's default action is not
-cancelled ([#78](https://github.com/matengo/NetWasm.UI/issues/78)).
+as `Combobox` apply: Enter in a `<form>` also submits it, as only ArrowUp and ArrowDown (also with
+Alt) have their default actions cancelled.
 
 ### Command
 
@@ -515,9 +523,8 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
 | `CommandDialog` | a `Dialog` whose content is a `Command` | `Open`, `DefaultOpen`, `OnOpenChange`, `Label`, `Search`, `ShouldFilter` |
 
 - **Filtering.** An item is shown when its `Value` or one of its `Keywords` contains the search
-  (without leading and trailing spaces), ignoring ASCII case. It is a plain contains, without fuzzy
-  scoring or sorting,
-  and it folds only ASCII letters so the Unicode tables stay out of the Wasm. Items that do not
+  (without leading and trailing spaces), ignoring case in any script (as `StringComparison.OrdinalIgnoreCase`
+  does, with no culture). It is a plain contains, without fuzzy scoring or sorting. Items that do not
   match get `hidden`, and so do groups with no item shown and, while there is a search, the
   separators (unless `AlwaysRender`). The filter does not read the item's content text
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
@@ -542,10 +549,10 @@ one `aria-disabled` and `data-disabled`. Hidden parts have the `hidden` attribut
 sets `display` on them, add `[hidden] { display: none }`. The ids of the input, list, items and
 headings are generated, as the ARIA references need them.
 
-The default action of the keys in the input is not cancelled
-([#78](https://github.com/matengo/NetWasm.UI/issues/78)): ArrowUp, ArrowDown, Home and End also
-move the caret in some browsers, Enter in a `<form>` also submits it, and the browser also sees
-the app's Ctrl+K. Not in this version: looping at the ends, fuzzy ranking and a loading state.
+The keys that move in the list or run an item (ArrowUp, ArrowDown, Home, End, PageUp, PageDown and
+Enter, without Ctrl, Alt or Meta) have their default actions cancelled in the input, so they don't
+move the caret, scroll the page or submit a `<form>`; typing, editing and other keys work as usual.
+The browser also sees the app's Ctrl+K. Not in this version: looping at the ends, fuzzy ranking and a loading state.
 
 ### Preview packages
 
@@ -612,6 +619,7 @@ non-modal panel, comboboxes and data tables.
 | Shared state between the parts of a component (`Tabs` and its `Tab`s) | `Provide`/`Use` context | [Context and stores](reactivity.md#context-and-stores) |
 | Outside click, Escape, focus leaving | `OnDocument(event, handler, within: panel)` and `e.Inside` | [Document and window listeners](components.md#building-component-libraries) |
 | Scroll and touch | `ListenerFlags.Capture` / `Passive`, `@onscroll:passive` | [Events](components.md#events) |
+| Arrow keys that don't scroll the page, while Tab and typing still work | `ListenerFlags.PreventDefaultKeys` with a key list, `@onkeydown:preventKeys="…"` | [Events](components.md#events) |
 | Calling DOM methods | `element.Call(...)`, `ShowModal()`, `Focus()`, `ScrollIntoView()` | [Element calls](components.md#building-component-libraries) |
 | Code that runs after the DOM is up to date | `OnMount`, or an event handler | [Lifecycle](reactivity.md#lifecycle) |
 | Delays (tooltip open delay, hover intent) and ignoring touch | `After(ms, action)` (dispose to cancel), `e.PointerType` | [Timers](reactivity.md#timers) |
@@ -794,7 +802,9 @@ arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
 for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
 ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
 the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
-not navigate or no enabled item is left, so the caller leaves the event alone. With `from` = -1
+not navigate or no enabled item is left, so the caller leaves the event alone. Tabs and the
+accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the keys `Move`
+navigates with (the group's two arrow keys, Home and End), so those keys don't also scroll the page. With `from` = -1
 (nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
 and the previous key to the last.
 
@@ -815,7 +825,8 @@ OnKeyDown(e =>
 ```
 
 It collects typed characters and finds the next enabled item whose text starts with them,
-ignoring ASCII case and leading white space (no culture tables, which keeps the Wasm small).
+ignoring case in any script (as `StringComparison.OrdinalIgnoreCase` does, with no culture) and
+leading white space.
 Typing one letter again (`b`, `b`, `b`) cycles through the items that start with it. The text
 starts over when `Timeout` (500 ms) has passed since the last key; the time comes from
 `Stopwatch`, or pass your own as the last argument (tests do). `Search` is not empty while the
@@ -863,7 +874,7 @@ disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Pri
 `Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
 trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
 (Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
-skip disabled items, and Enter and Space toggle. The content is a `role=region` labelled by its
+skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
 ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
@@ -964,9 +975,13 @@ Before a component ships:
   page, which exists after the first flush. Call them from `OnMount`, an effect that waits for it,
   or an event handler, never directly in `Build`.
 - **`preventDefault` is a flag, not a call.** `ListenerFlags.PreventDefault` (and
-  `@onkeydown:preventDefault`) applies to every event the listener gets, because the browser
-  decides before C# runs. A keydown listener with it also blocks Tab and typing; leave it off
-  arrow-key handlers.
+  `@onkeydown:preventDefault`) applies to every event the listener gets: the flags are applied
+  before the handler runs, and a handler has no `preventDefault` call. A keydown listener with it
+  also blocks Tab and typing; for arrow-key
+  handlers use `ListenerFlags.PreventDefaultKeys` with the keys the handler handles:
+  `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")` (or
+  `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"`). The list is fixed when the listener is
+  added, so list the keys the handler acts on in every state.
 - **Read props once.** `Build` runs once per instance. Copy a plain prop such as `Value` into a
   local before a lambda uses it, and make a prop a `Signal<T>` or `Prop<T>` if it must change later.
 - **Ids from values.** A part that puts its `Value` in an element id (like `Tab`) needs an id-safe

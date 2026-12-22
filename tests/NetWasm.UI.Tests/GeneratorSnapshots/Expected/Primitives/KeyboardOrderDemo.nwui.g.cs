@@ -212,7 +212,7 @@ new MenuItem {
 #line 33 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                       ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "extra" })) }.Render()), 
+ = new global::NetWasm.UI.Slot("extra") }.Render()), 
 #line (35,22)-(35,29) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
 new MenuItem {
 #line hidden
@@ -224,7 +224,7 @@ new MenuItem {
 #line 35 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                 ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "last" })) } })) } })) }, 
+ = new global::NetWasm.UI.Slot("last") } })) } })) }, 
 #line (39,14)-(39,19) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
 new Select {
 #line hidden
@@ -316,7 +316,7 @@ new SelectItem {
 #line 48 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                   ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "extra" })) }.Render()), 
+ = new global::NetWasm.UI.Slot("extra") }.Render()), 
 #line (50,22)-(50,31) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
 new SelectItem {
 #line hidden
@@ -328,7 +328,7 @@ new SelectItem {
 #line 50 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "last" })) } })) } })) }).Root)).Root;
+ = new global::NetWasm.UI.Slot("last") } })) } })) }).Root)).Root;
     }
 
 #line 57 "/_/samples/Primitives/KeyboardOrderDemo.nwui"

@@ -448,13 +448,15 @@ public class AspNetCoreRenderTests
     {
         public ConcurrentQueue<Exception?> Errors { get; } = new();
 
-        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        public ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string name) => name == category ? new Logger(Errors, Messages) : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         public void Dispose()
         {
         }
 
-        private sealed class Logger(ConcurrentQueue<Exception?> errors) : ILogger
+        private sealed class Logger(ConcurrentQueue<Exception?> errors, ConcurrentQueue<string> messages) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state)
                 where TState : notnull => null;
@@ -465,10 +467,137 @@ public class AspNetCoreRenderTests
             {
                 if (logLevel == LogLevel.Error)
                 {
+                    // The message first: a test waiting on Errors then reads both.
+                    messages.Enqueue(formatter(state, exception));
                     errors.Enqueue(exception);
                 }
             }
         }
+    }
+
+    [Fact]
+    public async Task An_error_that_reached_no_handler_is_logged_with_the_app_and_not_written_to_stderr()
+    {
+        var log = new ErrorLog("NetWasm.UI.ServerRendering");
+        var builder = Builder();
+        builder.Logging.AddProvider(log);
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            ErrorHandling.Unobserved(new InvalidOperationException("unobserved"));
+            return P("page");
+        }), ClientFolder.Value);
+        await app.StartAsync();
+        var client = app.GetTestClient();
+        var saved = Console.Error;
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+        try
+        {
+            Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+            await Eventually(() => !log.Errors.IsEmpty);
+        }
+        finally
+        {
+            Console.SetError(saved);
+        }
+
+        Assert.Equal("unobserved", Assert.IsType<InvalidOperationException>(Assert.Single(log.Errors)).Message);
+        Assert.Empty(stderr.ToString());
+    }
+
+    [Fact]
+    public async Task An_error_that_reached_no_handler_is_logged_with_the_requested_path_even_when_configure_renders_another()
+    {
+        var log = new ErrorLog("NetWasm.UI.ServerRendering");
+        var builder = Builder();
+        builder.Logging.AddProvider(log);
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(
+            () => new Lambda(() =>
+            {
+                ErrorHandling.Unobserved(new InvalidOperationException("unobserved"));
+                return P("page");
+            }),
+            ClientFolder.Value,
+            (_, options) => options.Path = "/rewritten");
+        await app.StartAsync();
+        var client = app.GetTestClient();
+
+        Assert.Contains("<p>page</p>", await client.GetStringAsync("/asked?q=1").WaitAsync(Guard));
+        await Eventually(() => !log.Errors.IsEmpty);
+
+        // The path the browser asked for, read from the request when the error happens, not the one configure set, and
+        // without the query string, which can carry tokens.
+        var message = Assert.Single(log.Messages);
+        Assert.Contains("/asked", message);
+        Assert.DoesNotContain("q=1", message);
+        Assert.DoesNotContain("/rewritten", message);
+    }
+
+    [Fact]
+    public async Task Without_a_logger_factory_an_error_that_reached_no_handler_is_dropped_and_the_page_is_served()
+    {
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        // Request services without logging: the render's error goes nowhere, as the cleanup errors do, and must not
+        // fail the request or fall back to stderr.
+        app.Use(async (context, next) =>
+        {
+            context.RequestServices = new ServiceCollection().BuildServiceProvider();
+            await next(context);
+        });
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            ErrorHandling.Unobserved(new InvalidOperationException("unobserved"));
+            return P("page");
+        }), ClientFolder.Value);
+        await app.StartAsync();
+        var client = app.GetTestClient();
+        var saved = Console.Error;
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+        try
+        {
+            Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+        }
+        finally
+        {
+            Console.SetError(saved);
+        }
+
+        Assert.Empty(stderr.ToString());
+    }
+
+    [Fact]
+    public async Task Every_render_gets_the_same_error_callback_with_the_request_as_its_target()
+    {
+        // One delegate for all requests: a closure per request would allocate on every page for errors that almost
+        // never happen.
+        var seen = new ConcurrentQueue<(object? Callback, object? Target)>();
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            var state = RenderState.Current;
+            seen.Enqueue((state.UnobservedError, state.UnobservedErrorTarget));
+            return P("page");
+        }), ClientFolder.Value);
+        await app.StartAsync();
+        var client = app.GetTestClient();
+
+        await client.GetStringAsync("/").WaitAsync(Guard);
+        await client.GetStringAsync("/").WaitAsync(Guard);
+
+        var renders = seen.ToArray();
+        Assert.Equal(2, renders.Length);
+        Assert.NotNull(renders[0].Callback);
+        Assert.Same(renders[0].Callback, renders[1].Callback);
+        Assert.All(renders, r => Assert.IsAssignableFrom<HttpContext>(r.Target));
     }
 
     [Fact]
@@ -631,6 +760,34 @@ public class AspNetCoreRenderTests
 
         // At the root, the page is unchanged.
         Assert.Contains("<base href=\"/\" />", await client.GetStringAsync("/").WaitAsync(Guard));
+    }
+
+    [Fact]
+    public async Task A_rendered_page_gets_its_route_title_with_and_without_a_path_base()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "nwui-aspnetcore-title-" + Environment.ProcessId);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "shell.html"),
+            "<!doctype html><html><head><base href=\"/\" /><title>Shop</title></head><body><div id=\"app\"></div></body></html>");
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        app.UsePathBase("/shop");
+        app.UseRouting();
+        app.MapNetWasmUI(() => new Lambda(() => Div(Routes(
+            Route("/users/{id}", p => Div(PageTitle("User <" + p.Get("id") + ">"), P(p.Get("id"))), title: "User"),
+            Route("/plain", () => P("plain"))))), folder);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        const string Titled = "<title>User &lt;42&gt;</title><meta name=\"nwui-title\" content=\"Shop\"></head>";
+        Assert.Contains("<base href=\"/shop/\" />" + Titled, await client.GetStringAsync("/shop/users/42").WaitAsync(Guard));
+        Assert.Contains("<base href=\"/\" />" + Titled, await client.GetStringAsync("/users/42").WaitAsync(Guard));
+
+        // A page without a title keeps the shell's.
+        var plain = await client.GetStringAsync("/shop/plain").WaitAsync(Guard);
+        Assert.Contains("<title>Shop</title></head>", plain);
+        Assert.DoesNotContain("nwui-title", plain);
     }
 
     [Fact]
