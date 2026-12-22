@@ -214,7 +214,7 @@ public class OnMountSchedulingTests : RendererTest
             return P("x");
         }), "#app"));
 
-        Assert.Equal("Reactive update cycle detected.", ex.Message);
+        Assert.StartsWith("Reactive update cycle detected:", ex.Message);
     }
 
     [Fact]

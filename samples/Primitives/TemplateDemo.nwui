@@ -26,6 +26,14 @@
     @* Use in an event handler looks up the context from the scope that added the handler. *@
     <button id="tpl-theme" type="button" @onclick="() => Theme.Value = Use(Accent)">Read the accent</button>
     <output id="tpl-theme-out">@Theme</output>
+    @* Keyed rows over strings, each with a bound input: Refill puts back equal strings built again, so every row, and
+       the focus and text of its input, stays. *@
+    <button id="tpl-refill" type="button" @onclick="Refill">Refill the names</button> <output id="tpl-refills">@Refills</output>
+    <ul id="tpl-names">
+        @foreach (string name in Names) {
+            <li @key="name">@name <input class="tpl-note" aria-label="@name" @bind="NoteFor(name)" /></li>
+        }
+    </ul>
 </div>
 
 @code {
@@ -37,8 +45,30 @@
     public Signal<bool> LaterHeader { get; } = new(false);
     public Signal<bool> ExitHeader { get; } = new(true);
     public Signal<int> Rated { get; } = new(0);
+    public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "ann", "bo", "cid" });
+    public Signal<int> Refills { get; } = new(0);
+    private readonly Dictionary<string, Signal<string>> notes = new();
 
     partial void OnInit() => Provide(Accent, "teal");
+
+    // Puts back the same names as new string objects, as a list fetched or built again has them: equal values, but
+    // not the same references, which is the case a keyed row has to treat as the same item. The literals alone would
+    // be the same interned objects, and the demo would show nothing.
+    private void Refill()
+    {
+        var names = new string[Names.Value.Count];
+        for (var i = 0; i < names.Length; i++)
+        {
+            // A copy with the same characters: a new instance, never the interned one.
+            names[i] = new string(Names.Value[i].ToCharArray());
+        }
+
+        Names.Value = names;
+        Refills.Value++;
+    }
+
+    private Signal<string> NoteFor(string name) =>
+        notes.TryGetValue(name, out var note) ? note : notes[name] = new Signal<string>("");
 
     private Component Even() => new TplPane { Label = "even" };
 
