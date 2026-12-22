@@ -138,7 +138,8 @@ public sealed class ServerInvalidation
     private async Task FlushLater()
     {
         var ms = 100 + (int)((uint)Environment.TickCount % 50);
-        await (Wait?.Invoke(ms) ?? Task.Delay(ms)).ConfigureAwait(false);
+        // Back on the app's context: the query client is single-threaded.
+        await (Wait?.Invoke(ms) ?? Task.Delay(ms)).ConfigureAwait(true);
         try
         {
             Flush();
@@ -178,7 +179,7 @@ public sealed class ServerInvalidation
                 context.SetHeader(ConnectionHeader, id);
             }
 
-            await next(context).ConfigureAwait(false);
+            await next(context).ConfigureAwait(true);
             invalidation.InvalidateLocal(invalidates);
         }
     }
