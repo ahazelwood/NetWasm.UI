@@ -8,6 +8,26 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Per-key `preventDefault` (#78): `ListenerFlags.PreventDefaultKeys` with a key list prevents the
+  default action only for the keys a handler handles, so arrow keys, Home and End don't scroll the
+  page while Tab, typing and shortcuts keep working:
+  `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")`. The list
+  holds `KeyboardEvent.key` values (`Space` for the space bar); a plain key matches with Ctrl, Alt
+  and Meta up, with or without Shift, and `Alt+ArrowDown` or `Shift+Tab` match those modifiers; a
+  single character matches in either case, so `Ctrl+K` is Ctrl+K with or without Shift.
+  Repeats are prevented, and nothing is prevented while an input method composes text. New
+  overloads: `Html.On`, the `Listener` constructors and `Template.Listen` take the list after the
+  flags, and `OnDocument` and `OnWindow` after `within`. Existing calls compile unchanged and mean
+  what they did. In templates, `@onkeydown:preventKeys="ArrowUp ArrowDown"`; an
+  unknown modifier, or a separator other than a space, tab or line break, is `NWUI003` (in C#, an `ArgumentException`). The list is checked in the browser, as the browser decides before
+  C# runs; it is sent only with the flag, so other listeners, their ops and the generated code of
+  templates without the modifier don't change. The primitives use it: `Tab` and `AccordionTrigger`
+  prevent their arrow keys, Home and End only; `MenuTrigger` and `SelectTrigger` prevent
+  ArrowDown and ArrowUp; `ComboboxInput` and `MultiComboboxInput` prevent ArrowDown and ArrowUp,
+  also with Alt; `CommandInput` prevents ArrowUp, ArrowDown, Home, End, PageUp, PageDown and Enter.
+  Counter (Oz, Brotli): `Counter.wasm` +25 B (+243 B raw), `netwasm.page.mjs` +252 B (+592 B raw),
+  for reading and checking the key list in `dom.mjs`.
+
 - Navigation guards. `Router.BeforeNavigate(nav => …)` runs before every navigation, and
   `Router.BeforeLeave(…)`, called while building a page, runs only when a navigation would dispose
   that page. A guard can allow, refuse or `nav.Redirect(path)`; it can answer later
@@ -18,6 +38,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   tells whether a navigation happened. Without guards, navigation runs the same code as before.
 - `Router.BeforeUnload(() => isDirty)` turns on the browser's own "leave site?" prompt while it
   returns true. See "Navigation guards" and "Warning before the tab closes" in docs/routing.md (#109).
+- Menu and Select typeahead work without `TextValue` (#83). An item whose content is only text
+  uses that text; for other content, typeahead reads the item's rendered text once per opening
+  (on a closed Select trigger, once per typed search), at the first key typed, without its `aria-hidden` parts (a `MenuItemIndicator`, an icon), so it
+  follows text that changes between openings. A `SelectItem` whose content is only text also shows that text in `SelectValue`
+  instead of its `Value`. `TextValue` stays the override for rich content.
+  - `element.GetText()`: the element's text as a person reads it, read synchronously like
+    `GetRect()`. Hosts answer it through the optional `IDomTextQueries`; an app that never calls
+    it keeps none of it. `TestRenderer` supports it.
+  - `Slot(string)`, `Slot.Text` and `[SlotText]`: a slot of plain text that a component can read
+    while building and on the server. A template passes content that is only text
+    (`<MenuItem>Save</MenuItem>`) this way only to slot properties marked `[SlotText]` (the Menu
+    items' and `SelectItem`'s), so other templates compile as before.
 - Reloading the current page, opt-in: `Router.Reload()` throws the shown page away and builds it
   again, keeping the layouts around it (`Reload(RouteLevel.All)` rebuilds from the outermost
   `Routes`). `Link(href, reload: true, …)`, `NavLink(…, reload: true, …)` and `<Link reload>` in
@@ -46,6 +78,39 @@ See [Compatibility and versioning](docs/compatibility.md).
   untouched. Without code splitting, each lazy view builds its content at once. Apps that don't use these helpers
   compile to the same Wasm as before. Startup preloading (`NetWasm.UI.Preload.targets`) no longer adds links for `*.lazy.wasm`
   files, which would have downloaded every piece at startup.
+- Focus and announcements after a navigation, opt-in (#238; WCAG 2.4.3 and 4.1.3): `RouterOptions`, passed to the
+  new overloads `Router.Install(history, options, basePath)`, `BrowserApp.Start(root, routerOptions, …)` and
+  `AddRouting(options, basePath)`. After a navigation to another path commits, `Focus = true` moves focus to `main`,
+  or without one to the first heading (`h1`–`h6`) in document order; `FocusTarget` is a CSS selector tried first.
+  The target gets `tabindex="-1"` only when it has none, and is focused with `preventScroll`. `Announce = true`
+  writes the new `document.title` into a visually hidden `aria-live="polite"` region the router adds, cleared first
+  so the same title is read again. Neither acts on the first page, a query-only change, a `#fragment` jump, the
+  path already shown or a reload. Off by default; the existing overloads don't change, and `Install(history, null)`
+  still means the base path. The code is created only when an option is on, the router's navigations don't check
+  for it, and the browser code is a module of its own, `nwui.announce` (`announce.mjs`), bundled only into apps that
+  turn an option on. Counter (no options, Oz): `Counter.wasm` the same size and code; only two callback export names
+  differ, as they carry method numbers of `NetWasm.UI.Browser` that its new methods move. JavaScript unchanged. See
+  [Focus and announcements](docs/routing.md#focus-and-announcements).
+
+- A hook for packages to contribute to prerendered pages: while a route renders,
+  `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
+  items), so a package can put content into nodes the app created. The core keeps the page well-formed
+  and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
+
+- Scroll position with events, on request (#263): a listener with `ListenerFlags.ScrollPosition` gets
+  `DomEvent.Scroll`, a `ScrollPosition` with `Top`, `Left`, `ScrollHeight`, `ScrollWidth`,
+  `ClientHeight`, `ClientWidth`, `Bottom` (`Top + ClientHeight`) and `Remaining` (what is left to
+  scroll, 0 at the end), of the element it is on, or of the page for a document or window listener,
+  so a scroll handler doesn't read them back from the DOM. It works with delegated, direct,
+  template-row, document and window listeners, and with key lists. Listeners without the flag send
+  nothing more, and the position is read from the event only when `Scroll` is asked for. The page
+  side is `scroll.mjs`, a browser module bundled only into apps that read `Scroll`.
+  Counter (Oz, Brotli): `Counter.wasm` +84 B (+99 B raw), `netwasm.page.mjs` +89 B (+177 B raw).
+
+- Docs: C# IntelliSense in `.nwui` files with [SharpLsp](https://github.com/Nimblesite/SharpLsp)
+  0.40.2 or later (`"sharplsp.templates.extensions": [".nwui"]`): hover, completion, go to
+  definition, references, rename and errors while you type, in VS Code and other LSP editors. See
+  [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp).
 
 - Server Functions: results in JSON or MessagePack, from plain classes and records. The generator writes
   the codecs for each contract's result types, following System.Text.Json's defaults (camelCase,
@@ -107,18 +172,87 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
   on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
   instead of text.
+- Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
+  as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
+  and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
+  still no culture: an accent is a different letter, so `e` doesn't find `é`. The casing data is the
+  same the router already uses for paths.
 - History entries the router adds carry `{ nwuiPos: n }` as their `history.state` instead of
   `null`, so a back or forward step a guard refuses can be undone exactly. Once the router listens
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
   first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
   fields of that state (#109).
+- Keyed lists: a `string` item is compared by value, as a value type is. A keyed `@foreach` row,
+  a template row or an `Each` row whose key gets an equal string that is another object (a
+  constant put back, a string built again, string keys fetched again) is kept, with its focus,
+  typed text and component state; it used to be disposed and built again. Other classes, records
+  included, are still compared by reference even when they override `Equals`: an `Equals` by Id,
+  or a record with a mutable member, would call a newer object with changed data equal and keep
+  showing the old one. See "Rows of an `@foreach`" in docs/templates.md. Counter (Oz):
+  `Counter.wasm` +113 B raw, for the string check in the keyed list's item comparison (+29 B
+  Brotli against main at the time of writing; the Brotli delta moves with main); the JavaScript
+  doesn't change.
 
 ### Fixed
 
+- Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
+  rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
+  the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
+  and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
+  links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
+  search engines and link previews saw the same title on every page. The title is the one set after the page's data
+  loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
+  `ServerRenderer.InjectIntoPage` and `MapNetWasmUI` write the same bytes. A page without a title, or a shell without
+  `<title>`, is unchanged.
+- Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
+  its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
+  path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
+  logger, standard error on .NET now gets the whole exception after the same first line. The browser and WASI build
+  is unchanged, and a request allocates nothing for this.
+- Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
+  the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
+  the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
+  early. The lookup stays linear however many scripts and comments the page holds.
+- Server rendering: the mount lookup reads `<!-->` and `<!--->` as empty comments, as the parser does, instead of
+  comments that run to the next `-->`, and a `<` in a quoted attribute value inside the mount (`title="<script>"`)
+  starts no script, comment or end tag. A quoted `>` in a script's or style's own start tag doesn't start its
+  text either. It stays linear.
+- Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
+  every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
+  `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
+  when a piece fails its integrity check after a new deployment, and samples/LazyRouting reloads the page then.
+- Keyed lists keep focus when they move a row. A reorder that moved the row holding the focused
+  element (a tab, a button, an input) blurred it to `<body>`, so a keyboard user lost their place.
+  Rows already on the page now move with `Element.moveBefore` where the browser has it, which keeps
+  focus, CSS animations and iframes. Elsewhere, or when `moveBefore` refuses the move, the row that
+  holds focus stays in the page and the rows between it and its new place move around it, so no
+  blur or focus event fires and the caret, the selection and an IME composition are kept.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +268 B (+928 B raw), `Counter.wasm` unchanged.
+- A reactive cycle is stopped per effect: once an effect runs more than 1,000 times in one update and
+  the effects that queued it lead back to it, it is disposed, and an `InvalidOperationException`
+  ("Reactive update cycle detected: ...") goes to its `ErrorBoundary` or `App.OnError`, like an exception
+  from its run (with neither, the update rethrows it once the DOM is up to date). Effects that only follow
+  the cycle, such as a keyed list, keep running. The guard used to count every effect's runs together up to 100,000, so a
+  cycle next to a 10,000-row keyed list froze the page for about 6 s; the exception escaped the event
+  handler's boundary, the DOM ops of that update were not sent, and the effect stayed subscribed, so the
+  next write froze the page again (in Wasm, a second uncaught throw ended the program). Now that cycle
+  stops after about 1,000 list walks. An effect that needs more than 1,000 runs to settle in one update
+  is now taken for a cycle. The Counter sample's .wasm at Oz grows by 915 B raw (117 B
+  Brotli).
+- Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
+  such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
+  It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
+  character itself. Other references compile as before.
 - Router: a navigation guard that throws during a back or forward step (synchronously, or an async
   guard that faults or cancels itself) puts the URL back on the page still shown, as a refusal
   does. The URL used to stay on the step's target while the app kept the old page. The exception
   still reaches the caller or `App.OnError` as before.
+- Router: an app path that starts with two slashes, as `https://site//example.com/x` gives, stays a
+  path on this site. `Router.Href` puts `/.` in front of it (the browser drops it, so the address
+  bar is unchanged), so links, `Navigate` and the URL a refused back step puts back no longer point
+  at the host `example.com` or make the history throw a `SecurityError`. If putting the URL back
+  fails anyway, the error goes to `App.OnError` and no longer replaces a guard's own exception.
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select

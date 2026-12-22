@@ -221,9 +221,9 @@ public static class Renderer
 
     /// <summary>
     /// Declares a listener of a defined template: the element at <paramref name="hole"/> of every clone listens
-    /// for the event, with no op per clone (see <see cref="Template.Listen"/>).
+    /// for the event, with no op per clone (see <see cref="Template.Listen(int, string, ListenerFlags)"/>).
     /// </summary>
-    internal static void TemplateListener(int templateId, int hole, string eventName, int slot, ListenerFlags flags)
+    internal static void TemplateListener(int templateId, int hole, string eventName, int slot, ListenerFlags flags, string? keys)
     {
         batch.Op(Op.TemplateListener);
         batch.Int(templateId);
@@ -231,6 +231,10 @@ public static class Renderer
         batch.String(eventName);
         batch.Byte((byte)slot);
         batch.Byte((byte)flags);
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            batch.String(keys!);
+        }
     }
 
     internal static void TrackRow(int first, TemplateRow row)
@@ -343,6 +347,37 @@ public static class Renderer
         {
             bindingUsed = true;
             (host as IBindingHost)?.UseBinding();
+        }
+    }
+
+    // Process-wide: set once the app first reads a scroll position. A browser process has one host to tell, and hosts
+    // without IScrollHost (the server, the test host) have nothing to load.
+    private static bool scrollPositionUsed;
+
+    /// <summary>
+    /// Tells the host, once, that the app reads scroll positions (see <see cref="IScrollHost"/>), so that the browser
+    /// host's module that sends them is bundled into the apps that read them, and only those.
+    /// </summary>
+    internal static void UseScrollPosition()
+    {
+        if (!scrollPositionUsed)
+        {
+            scrollPositionUsed = true;
+            (host as IScrollHost)?.UseScrollPosition();
+        }
+    }
+
+    /// <summary>
+    /// Moves focus and announces the page after a navigation (see <see cref="IAnnouncerHost"/>), after flushing the
+    /// pending ops so the new page is in the document. Only the router's <see cref="Routing.PageAnnouncer"/> calls it,
+    /// so only an app that turns those options on bundles the browser host's module.
+    /// </summary>
+    internal static void AnnouncePage(bool focus, string focusTarget, bool announce)
+    {
+        if (host is IAnnouncerHost announcer)
+        {
+            Flush();
+            announcer.AnnouncePage(focus, focusTarget, announce);
         }
     }
 
@@ -467,13 +502,7 @@ public static class Renderer
     /// </summary>
     internal static IDomQueries Queries()
     {
-        if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
-        {
-            throw new InvalidOperationException(
-                "DOM reads (GetRect, ActiveElementId, Contains, Viewport) are not allowed while building a component or inside a " +
-                "Computed/Effect. Call them from OnMount or an event handler.");
-        }
-
+        RefuseReadWhileBuilding();
         if (host is not IDomQueries queries)
         {
             throw new NotSupportedException(
@@ -482,6 +511,33 @@ public static class Renderer
 
         Flush();
         return queries;
+    }
+
+    /// <summary>
+    /// The host's text read (see <see cref="IDomTextQueries"/>), after flushing the pending ops. Same rules as
+    /// <see cref="Queries"/>. Its own interface, so an app that never reads text keeps none of it.
+    /// </summary>
+    internal static IDomTextQueries TextQueries()
+    {
+        RefuseReadWhileBuilding();
+        if (host is not IDomTextQueries queries)
+        {
+            throw new NotSupportedException(
+                host is null ? "The renderer is not initialized." : "The DOM host does not support reading text (it does not implement IDomTextQueries).");
+        }
+
+        Flush();
+        return queries;
+    }
+
+    private static void RefuseReadWhileBuilding()
+    {
+        if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
+        {
+            throw new InvalidOperationException(
+                "DOM reads (GetRect, GetText, ActiveElementId, Contains, Viewport) are not allowed while building a component or inside a " +
+                "Computed/Effect. Call them from OnMount or an event handler.");
+        }
     }
 
     /// <summary>
@@ -580,6 +636,11 @@ public static class Renderer
         batch.String(listener.EventName);
         batch.Int(handlerId);
         batch.Byte((byte)flags);
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            batch.String(listener.Keys!);
+        }
+
         return handlerId;
     }
 
@@ -605,6 +666,11 @@ public static class Renderer
         batch.String(listener.EventName);
         batch.Int(handlerId);
         batch.Byte((byte)flags);
+        if ((flags & ListenerFlags.PreventDefaultKeys) != 0)
+        {
+            batch.String(listener.Keys!);
+        }
+
         batch.Int(withinId);
         return handlerId;
     }
@@ -659,7 +725,7 @@ public static class Renderer
     }
 
     /// <summary>
-    /// Delivers an event that a host already decoded to a row's template listener (see <see cref="Template.Listen"/>):
+    /// Delivers an event that a host already decoded to a row's template listener (see <see cref="Template.Listen(int, string, ListenerFlags)"/>):
     /// <paramref name="firstId"/> is the row's first node id and <paramref name="slot"/> the listener's slot.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

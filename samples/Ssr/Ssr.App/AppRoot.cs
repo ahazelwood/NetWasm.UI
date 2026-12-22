@@ -22,7 +22,7 @@ public sealed class AppRoot : Component
                     () => P(Class("not-found"), "Nothing lives at ", Code(Text(() => Router.Current!.PathName)), "."),
                     Route("/", () => new HomePage().Render()),
                     Route("/counter", () => new CounterPage().Render()),
-                    Route("/quotes", () => new QuotesPage().Render()),
+                    Route("/quotes", () => new QuotesPage().Render(), title: "Quotes"),
                     Route("/form", () => new FormPage().Render()),
                     Route("/shared", () => new SharedPage().Render()))));
 }

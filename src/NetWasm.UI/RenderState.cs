@@ -104,6 +104,12 @@ internal sealed class RenderState
     internal Exception? PendingError;
     internal Action<Exception>? GlobalErrorHandler;
 
+    // Where ErrorHandling.Unobserved sends this render's errors, called with UnobservedErrorTarget: the host's logger
+    // (NwUi.AspNetCore); null for stderr. A static callback and a target rather than a closure, so a host that sets one
+    // on every request allocates nothing for errors that almost never happen.
+    internal Action<object, Exception>? UnobservedError;
+    internal object? UnobservedErrorTarget;
+
     // What App.Unmount threw after the render (NwUi.Server reports it once the render is done).
     internal Exception? CleanupError;
     internal Action<int, Action> Schedule = Timers.Real;
@@ -226,6 +232,9 @@ internal sealed class RenderState
         scheduler.FlushRequested = false;
         scheduler.DrainingAfterFlush = false;
         scheduler.Settling = false;
+        scheduler.Drain = 0;
+        scheduler.Running = null;
+        scheduler.Wakes = null;
 
         var renderer = Renderer;
         renderer.Host = null;
@@ -275,6 +284,8 @@ internal sealed class RenderState
         Mounted.Clear();
         PendingError = null;
         GlobalErrorHandler = null;
+        UnobservedError = null;
+        UnobservedErrorTarget = null;
         CleanupError = null;
         Schedule = Timers.Real;
         Mounting = null;

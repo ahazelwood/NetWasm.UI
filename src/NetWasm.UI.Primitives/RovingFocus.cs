@@ -59,6 +59,12 @@ public static class RovingFocus
         };
     }
 
+    /// <summary>
+    /// The keys <see cref="Move(string?, int, int, bool, bool, Func{int, bool}?, bool)"/> navigates with, as a
+    /// <see cref="NetWasm.UI.Dom.ListenerFlags.PreventDefaultKeys"/> list: the group's arrow keys, Home and End.
+    /// </summary>
+    internal static string Keys(bool vertical) => vertical ? "ArrowUp ArrowDown Home End" : "ArrowLeft ArrowRight Home End";
+
     /// <summary>The first enabled index from <paramref name="start"/> in steps of <paramref name="step"/>, or -1.</summary>
     private static int Find(int start, int step, int count, Func<int, bool>? isDisabled, bool loop)
     {
