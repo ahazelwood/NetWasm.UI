@@ -782,11 +782,12 @@ export function createDomHost(options = {}) {
     const n = resized.get(handlerId);
     if (n) {
       resized.delete(handlerId);
+      // Always there: both maps change together, here and in hydrate.js.
       const ids = resizedByNode.get(n);
-      ids?.delete(handlerId);
-      if (!ids || ids.size === 0) {
+      ids.delete(handlerId);
+      if (!ids.size) {
         resizedByNode.delete(n);
-        resizeObserver?.unobserve(n);
+        resizeObserver.unobserve(n);
       }
     }
   }
