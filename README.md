@@ -74,18 +74,38 @@ namespaces are `NetWasm.UI`.
 | [`NwUi.ServerFunctions.AspNetCore`](https://www.nuget.org/packages/NwUi.ServerFunctions.AspNetCore) (preview) | The server side: `AddServerService<T, TImpl>()` and `MapServerFunctions()`, with authorization and validation on every call. | `dotnet add package NwUi.ServerFunctions.AspNetCore` in the server. |
 | [`NwUi.Data`](https://www.nuget.org/packages/NwUi.Data) (preview) | Shared queries: one load per key for all the components that read it, transferred from a server render to hydration. With Server Functions, generated `…Query()` helpers. See [Shared queries](docs/data.md). | `dotnet add package NwUi.Data` in the shared project (or the app). |
 | [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, accordion, tabs, popover, tooltip, menu, dialog and alert dialog, select, combobox, multi-select combobox, command menu, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
-| VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See below. |
-| [SharpLsp](https://github.com/Nimblesite/SharpLsp) (third party) | C# IntelliSense in `.nwui`: hover, completion, go to definition, references, rename, live errors. VS Code and other LSP editors. | Set `sharplsp.templates.extensions` to `[".nwui"]`. See [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp). |
+| VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See [Editor setup](#editor-setup). |
+| [SharpLsp](https://github.com/Nimblesite/SharpLsp) (third party) | C# IntelliSense in `.nwui`: hover, completion, go to definition, references, rename, live errors. VS Code and other LSP editors. | See [Editor setup](#editor-setup). |
 
-### VS Code extension
+### Editor setup
 
-The extension is not on the Marketplace yet. Install it from a GitHub release:
+For the full `.nwui` experience in VS Code, install two extensions:
+
+**1. NetWasm.UI templates: syntax highlighting.** It is not on the Marketplace yet. Install it
+from a GitHub release:
 
 1. Download `nwui.vsix` from the [latest release](https://github.com/matengo/NetWasm.UI/releases/latest).
 2. Run `code --install-extension nwui.vsix`. Or, in VS Code, open the Extensions view, click
    **…** and choose **Install from VSIX…**.
 
 To build it from source, see [tools/vscode-nwui](tools/vscode-nwui/README.md).
+
+**2. SharpLsp: C# IntelliSense.** Hover, completion, go to definition, find references,
+rename and errors while you type, for the C# in your templates.
+
+1. Install [SharpLsp](https://marketplace.visualstudio.com/items?itemName=nimblesite.sharplsp)
+   (0.40.2 or later): `code --install-extension nimblesite.sharplsp`.
+2. Add this to `.vscode/settings.json`:
+
+   ```json
+   {
+     "sharplsp.templates.extensions": [".nwui"]
+   }
+   ```
+
+Other editors (Neovim, Helix, Zed, …) can use SharpLsp with a `sharplsp.toml`. See
+[IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp) for setup and known
+limitations.
 
 ## Quick look
 
