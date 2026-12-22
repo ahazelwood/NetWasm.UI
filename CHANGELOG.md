@@ -97,7 +97,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   items), so a package can put content into nodes the app created. The core keeps the page well-formed
   and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
 
-- Scroll position with events, on request: a listener with `ListenerFlags.ScrollPosition` gets
+- Scroll position with events, on request (#263): a listener with `ListenerFlags.ScrollPosition` gets
   `DomEvent.Scroll`, a `ScrollPosition` with `Top`, `Left`, `ScrollHeight`, `ScrollWidth`,
   `ClientHeight`, `ClientWidth`, `Bottom` (`Top + ClientHeight`) and `Remaining` (what is left to
   scroll, 0 at the end), of the element it is on, or of the page for a document or window listener,
