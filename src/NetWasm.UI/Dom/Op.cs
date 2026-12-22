@@ -88,4 +88,11 @@ public enum ListenerFlags : byte
     /// is prevented on every repeat; a key pressed while an input method is composing text is never prevented.
     /// </remarks>
     PreventDefaultKeys = 64,
+
+    /// <summary>
+    /// Sends the scroll position with each event (<see cref="DomEvent.Scroll"/>): of the element the listener is on, or
+    /// of the page for a document or window listener. Listeners without it don't carry those fields. Combine it with
+    /// <see cref="Passive"/> for <c>scroll</c>, so the browser never waits for the handler.
+    /// </summary>
+    ScrollPosition = 128,
 }
