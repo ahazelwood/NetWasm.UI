@@ -53,7 +53,8 @@ These are questions, not prerequisites for Fullstack Preview.
 
 ## Other ideas
 
-- **Tools:** a `.nwui` language server using the generated C# for IntelliSense.
+- **Tools:** `.nwui` markup completion (tags, attributes, components). C# IntelliSense works
+  through [SharpLsp](docs/templates.md#intellisense-with-sharplsp).
 - **Rendering:** reduce [per-row Wasm work](docs/benchmarks.md#still-open) and investigate
   batching several JS-to-Wasm events in one frame with a microtask.
 - **Accessibility:** manage focus and announce route changes after navigation.

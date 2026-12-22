@@ -8,6 +8,8 @@
     <NetWasmUIDomModulePath>$(MSBuildThisFileDirectory)dom.mjs</NetWasmUIDomModulePath>
     <NetWasmUIBindingModulePath>$(MSBuildThisFileDirectory)binding.mjs</NetWasmUIBindingModulePath>
     <NetWasmUIFilesModulePath>$(MSBuildThisFileDirectory)files.mjs</NetWasmUIFilesModulePath>
+    <NetWasmUIAnnounceModulePath>$(MSBuildThisFileDirectory)announce.mjs</NetWasmUIAnnounceModulePath>
+    <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <NetWasmJavaScriptModule Include="$(MSBuildThisFileDirectory)dom.mjs" Module="nwui.dom" />
@@ -15,6 +17,10 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIBindingModulePath)" Module="nwui.binding" />
     <!-- File support, which dom.mjs uses when it is loaded. The build bundles it only into apps that read files. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIFilesModulePath)" Module="nwui.files" />
+    <!-- Focus and announcements after a navigation (RouterOptions.Focus, Announce). The build bundles it only into apps that turn one on. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIAnnounceModulePath)" Module="nwui.announce" />
+    <!-- The scroll position with events (ListenerFlags.ScrollPosition). The build bundles it only into apps that read it. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIScrollModulePath)" Module="nwui.scroll" />
   </ItemGroup>
 
   <!-- Publish-time <link rel=preload/modulepreload> injection into index.html (NetWasmUIPreload=false to disable). -->

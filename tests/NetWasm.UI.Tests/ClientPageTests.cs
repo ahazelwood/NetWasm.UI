@@ -34,6 +34,11 @@ public class ClientPageTests
         "<html><body><main id=\"app\"></main></body><script>x</script></html>",
         "<html><body><p>no mount</p></body></html>",
         "<html><body><div id=\"app\"></div></body></html><!-- </body> -->",
+        "<html><head><title>Shop</title><base href=\"/\"></head><body><div id=\"app\"></div></body></html>",
+        "<html><head><TITLE>Say \"hi\" &amp; wave</TITLE></head><body><div id=\"app\"></div></body></html>",
+        "<html><body><div id=\"app\"><title>inside</title></div></body></html>",
+        "<html><head><title><base href=\"/\"></title></head><body><div id=\"app\"></div></body></html>",
+        "<html><head><title>unclosed</head><body><div id=\"app\"></div></body></html>",
         "",
     ];
 
@@ -42,6 +47,8 @@ public class ClientPageTests
         yield return [null];
         yield return [new ServerRenderResult("", null, timedOut: false, rendered: false)];
         yield return [new ServerRenderResult("<p class=\"user\">ada</p>", null, timedOut: false)];
+        yield return [new ServerRenderResult("<p>u</p>", null, timedOut: false, title: "User <42> & \"co\" ✓")];
+        yield return [new ServerRenderResult("<p>u</p>", "{}", timedOut: false, title: "")];
         yield return [new ServerRenderResult("<p>Åsa ✓</p></body>", "{\"user\":\"\\u003C/body\\u003E å\"}", timedOut: true)];
         // Larger than a block of the response, with pairs and lone surrogates across the block edges.
         yield return [new ServerRenderResult(string.Concat(Enumerable.Repeat("<p>a😀ö</p>", 2000)) + "\ud800x", "{\"rows\":\"" + new string('å', 5000) + "\"}", timedOut: false)];

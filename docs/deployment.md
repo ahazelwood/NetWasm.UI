@@ -150,6 +150,7 @@ bundles, and falls back to `node` on the `PATH` (22 or later).
 | `NetWasmUIPrerenderExport` | `start` | The `[JSExport]` that starts the app. |
 | `NetWasmUIPrerenderModule` | `browser/<App>.mjs` | The app module. |
 | `NetWasmUIPrerenderNode` | NetWasm's Node, else `node` | The Node executable. |
+| `NetWasmUIPrerenderOption` items | | For packages: `<NetWasmUIPrerenderOption Include="name" Value="…" />` passes a setting to the package's own code while pages prerender. See [Contributions from packages](architecture.md#contributions-from-packages). |
 
 The mount element must be an empty element selected by `#id`, as in `BrowserApp.Start(root, "#app")`.
 
