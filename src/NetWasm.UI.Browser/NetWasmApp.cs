@@ -89,6 +89,39 @@ public static class NetWasmAppBuilderExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Like <see cref="AddRouting(NetWasmAppBuilder, string?)"/>, with the router's opt-in features turned on, such as
+    /// moving focus and announcing the page after a navigation. Calling it after the builder already has routing does
+    /// nothing, as calling <see cref="AddRouting(NetWasmAppBuilder, string?)"/> again does.
+    /// </summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="options">The features to turn on (<see cref="RouterOptions"/>).</param>
+    /// <param name="basePath">As for <see cref="AddRouting(NetWasmAppBuilder, string?)"/>.</param>
+    public static NetWasmAppBuilder AddRouting(this NetWasmAppBuilder builder, RouterOptions options, string? basePath = null)
+    {
+        if (options is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+
+        var first = routed != builder;
+        AddRouting(builder, basePath);
+        if (first)
+        {
+            // Runs after the start hook AddRouting added, which installed the router: the router's own code and that
+            // hook stay as they were, so apps that never pass options compile to the same Wasm as before.
+            builder.OnStart(() =>
+            {
+                if (Router.Current is { } router)
+                {
+                    PageAnnouncer.Attach(router, options);
+                }
+            });
+        }
+
+        return builder;
+    }
+
     // "https://example.com/my-app/" -> "/my-app/". An ASCII scan: System.Uri would add to every routed app's Wasm.
     internal static string PathOf(string baseUri)
     {

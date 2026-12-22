@@ -17,7 +17,6 @@ public sealed class Router
     private Computed<RouteQuery>? query;
     private NavigationPipeline? pipeline;
     private int warnings;
-
     // Set by the first guard. Navigations go through the pipeline only then, so apps without guards don't include that code.
     // The last argument is the pages a reload rebuilds, null for any other navigation.
     private Func<string, NavigationKind, List<RouteOutlet>?, ValueTask<bool>>? start;
@@ -64,6 +63,27 @@ public sealed class Router
         Current?.Dispose();
         Current = new Router(history, basePath ?? string.Empty);
         return Current;
+    }
+
+    /// <summary>
+    /// Installs a router with opt-in features (<see cref="RouterOptions"/>) on top of <paramref name="history"/> and
+    /// makes it <see cref="Current"/>.
+    /// </summary>
+    /// <param name="history">The history to read and drive.</param>
+    /// <param name="options">The features to turn on, such as <see cref="RouterOptions.Focus"/> and <see cref="RouterOptions.Announce"/>.</param>
+    /// <param name="basePath">As for <see cref="Install(IHistory, string?)"/>.</param>
+    public static Router Install(IHistory history, RouterOptions options, string? basePath = null)
+    {
+        if (options is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+
+        // Installed as without options, then given the features: the router's own code doesn't change, so an app that
+        // never passes options compiles to the same Wasm as before.
+        var router = Install(history, basePath);
+        PageAnnouncer.Attach(router, options);
+        return router;
     }
 
     /// <summary>Removes the current router. Intended for tests.</summary>
@@ -845,15 +865,57 @@ public sealed class Router
         }
     }
 
-    /// <summary>The browser URL for an app path: <see cref="BasePath"/> + <paramref name="appPath"/>. Other URLs are returned unchanged.</summary>
+    /// <summary>
+    /// The browser URL for an app path: <see cref="BasePath"/> + <paramref name="appPath"/>. Other URLs are returned
+    /// unchanged. An app path the browser would read as another host (<c>//example.com/x</c>, which a visit to
+    /// <c>https://site//example.com/x</c> gives) stays a path on this site: it gets <c>/.</c> in front, which the
+    /// browser drops, so the address bar shows the same path.
+    /// </summary>
     public string Href(string appPath)
     {
-        if (BasePath.Length == 0 || appPath.Length == 0 || appPath[0] != '/' || (appPath.Length > 1 && appPath[1] == '/'))
+        if (ReadsAsHost(appPath))
+        {
+            // Every app path becomes a URL here (links, Navigate, the URL a refused back step puts back), so this one
+            // check keeps them all on this site. Without it the history throws a SecurityError for such a path, and a
+            // link would point at the other host. With a base path the result already starts with it.
+            return BasePath.Length != 0 && appPath[0] == '/' ? BasePath + appPath : "/." + appPath;
+        }
+
+        if (BasePath.Length == 0 || appPath.Length == 0 || appPath[0] != '/')
         {
             return appPath;
         }
 
         return appPath == "/" ? BasePath + "/" : BasePath + appPath;
+    }
+
+    /// <summary>
+    /// True when the browser would read <paramref name="url"/> as a URL with a host of its own (<c>//host/x</c>).
+    /// Its URL parser drops tabs and line breaks anywhere and controls and spaces in front, and reads a backslash
+    /// as a slash, so <c>/\host</c> and <c> //host</c> count too. Stops at the first character that settles it.
+    /// </summary>
+    private static bool ReadsAsHost(string url)
+    {
+        var slashes = 0;
+        foreach (var c in url)
+        {
+            if (c is '\t' or '\n' or '\r' || (slashes == 0 && c <= ' '))
+            {
+                continue;
+            }
+
+            if (c is not ('/' or '\\'))
+            {
+                return false;
+            }
+
+            if (++slashes == 2)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>True when the current path is exactly <paramref name="href"/> or (unless <paramref name="exact"/>) starts with it.</summary>

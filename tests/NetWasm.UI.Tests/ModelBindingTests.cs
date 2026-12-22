@@ -94,7 +94,12 @@ public class ModelBindingTests : RendererTest
         Type(input, "x");
         saving.SetException(new InvalidOperationException("offline"));
 
-        Assert.Equal("Unhandled exception: System.InvalidOperationException: offline" + Environment.NewLine, log.ToString());
+        // The first line is what the browser shows; on .NET the whole exception follows, with the stack trace of the
+        // rethrow that reported it.
+        var lines = log.ToString().Split(Environment.NewLine);
+        Assert.Equal("Unhandled exception: System.InvalidOperationException: offline", lines[0]);
+        Assert.Equal("System.InvalidOperationException: offline", lines[1]);
+        Assert.Contains(lines, l => l.TrimStart().StartsWith("at ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -110,8 +115,8 @@ public class ModelBindingTests : RendererTest
             new TimeoutException("no answer", new IOException("socket closed"))));
 
         Assert.Equal("Unhandled exception: System.InvalidOperationException: save failed"
-            + " ---> System.TimeoutException: no answer ---> System.IO.IOException: socket closed" + Environment.NewLine,
-            log.ToString());
+            + " ---> System.TimeoutException: no answer ---> System.IO.IOException: socket closed",
+            log.ToString().Split(Environment.NewLine)[0]);
     }
 
     [Fact]

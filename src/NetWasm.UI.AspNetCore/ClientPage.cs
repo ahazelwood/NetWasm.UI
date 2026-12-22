@@ -12,7 +12,7 @@ namespace NetWasm.UI.AspNetCore;
 /// the path base in <c>&lt;base href="/"&gt;</c>, the render and its scripts (<see cref="ServerRenderer.InjectIntoPage"/>)
 /// and the live-reload tag. The parts in between are encoded once; a request writes them and its own values to the
 /// response (a shell with its exact length; a render chunked). The bytes are those of
-/// <c>InjectReloadClient(InjectIntoPage(WithPathBase(page)))</c>.
+/// <c>InjectReloadClient(InjectIntoPage(WithPathBase(page)))</c>, the render's title included.
 /// </summary>
 internal sealed class ClientPage
 {
@@ -23,6 +23,9 @@ internal sealed class ClientPage
 
     private readonly string html;
     private readonly bool reload;
+    // The page's own title (between <title> and </title>), and the whole element as bytes for a render without a title.
+    private readonly string ownTitle = string.Empty;
+    private readonly byte[] titleElement = [];
     private readonly Layout plain;
     // Null when the page has no mount element, or an edit the split cannot place exactly: a render goes through
     // the string path, which also throws InjectIntoPage's exception.
@@ -52,7 +55,14 @@ internal sealed class ClientPage
         }
 
         plain = Build(html, edits);
-        rendered = BuildRendered(html, baseAt, reload, reloadEnd);
+        var title = ServerRenderer.FindTitle(html);
+        if (title.Start >= 0)
+        {
+            ownTitle = html.Substring(title.OwnStart, title.OwnEnd - title.OwnStart);
+            titleElement = Encoding.UTF8.GetBytes(html.Substring(title.Start, title.End - title.Start));
+        }
+
+        rendered = BuildRendered(html, baseAt, reload, reloadEnd, title.Start, title.End);
     }
 
     /// <summary>The dev server's <see cref="ClientDevServer.Version"/> when the page was read; 0 without one.</summary>
@@ -99,6 +109,17 @@ internal sealed class ClientPage
                 case Hole.Html:
                     WriteUtf8(writer, render!.Html);
                     break;
+                case Hole.Title when string.IsNullOrEmpty(render!.Title):
+                    writer.Write(titleElement);
+                    break;
+                case Hole.Title:
+                {
+                    var sb = new StringBuilder(render!.Title!.Length + ownTitle.Length + 64);
+                    ServerRenderer.AppendTitle(sb, render.Title, ownTitle);
+                    WriteUtf8(writer, sb.ToString());
+                    break;
+                }
+
                 case Hole.State when render!.State is { } state:
                     writer.Write(StateStart);
                     WriteUtf8(writer, state);
@@ -131,7 +152,7 @@ internal sealed class ClientPage
         }
     }
 
-    private static Layout? BuildRendered(string html, int baseAt, bool reload, int reloadEnd)
+    private static Layout? BuildRendered(string html, int baseAt, bool reload, int reloadEnd, int titleStart, int titleEnd)
     {
         PageMount mount;
         try
@@ -156,6 +177,20 @@ internal sealed class ClientPage
             return null;
         }
 
+        var scriptsAt = mount.BodyEnd < 0 ? html.Length : mount.BodyEnd;
+        if (titleStart >= 0)
+        {
+            // A title that overlaps the mount element, or with another edit inside it, is left to the string path, which
+            // puts the title in before it finds the mount (InjectIntoPage).
+            bool Inside(int at) => at > titleStart && at < titleEnd;
+            if ((titleStart < mount.ContentEnd && titleEnd > mount.AttributeAt) || Inside(baseAt) || Inside(scriptsAt) || (reload && Inside(reloadEnd)))
+            {
+                return null;
+            }
+
+            edits.Add(new Edit(titleStart, titleEnd - titleStart, Rank.Title, null, Hole.Title));
+        }
+
         // A <base> in the mount element's content is replaced by the render, as InjectIntoPage replaces it.
         if (baseAt >= 0 && (baseAt < mount.AttributeAt || baseAt >= mount.ContentEnd))
         {
@@ -164,7 +199,6 @@ internal sealed class ClientPage
 
         edits.Add(new Edit(mount.AttributeAt, 0, Rank.Attribute, " " + ServerRenderer.HydrateAttribute, Hole.None));
         edits.Add(new Edit(mount.ContentStart, mount.ContentEnd - mount.ContentStart, Rank.Html, null, Hole.Html));
-        var scriptsAt = mount.BodyEnd < 0 ? html.Length : mount.BodyEnd;
         edits.Add(new Edit(scriptsAt, 0, Rank.Scripts, ServerRenderer.HydrateScriptTag, Hole.None));
         edits.Add(new Edit(scriptsAt, 0, Rank.State, null, Hole.State));
         if (reload)
@@ -221,12 +255,14 @@ internal sealed class ClientPage
         PathBase,
         Html,
         State,
+        Title,
     }
 
     // The order of edits at the same offset: the hydrate scripts and the state go before the reload tag.
     private enum Rank : byte
     {
         PathBase,
+        Title,
         Attribute,
         Html,
         Scripts,

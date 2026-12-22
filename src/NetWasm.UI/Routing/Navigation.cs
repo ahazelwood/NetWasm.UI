@@ -456,14 +456,24 @@ internal sealed class NavigationPipeline
     /// </summary>
     private void Restore(string from)
     {
-        var now = ReadPosition();
-        if (position >= 0 && now >= 0 && now != position && history is IBrowserHistory h)
+        try
         {
-            h.Go(position - now);
+            var now = ReadPosition();
+            if (position >= 0 && now >= 0 && now != position && history is IBrowserHistory h)
+            {
+                h.Go(position - now);
+            }
+            else
+            {
+                history.Navigate(router.Href(from), replace: true);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            history.Navigate(router.Href(from), replace: true);
+            // The app already stays where it is; only the address bar is off. Callers run this while a guard's own
+            // exception is on its way out, or from an unawaited task, so throwing here would replace that error or
+            // lose this one. Report it instead, like any other error the navigation can't hand to a caller.
+            ErrorHandling.Report(ex, null);
         }
     }
 
