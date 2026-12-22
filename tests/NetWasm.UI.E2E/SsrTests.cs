@@ -177,6 +177,23 @@ public abstract class SsrTests : PageTest
         Assert.Equal(1, await Page.EvaluateAsync<int>("() => window.__apiCalls"));
     }
 
+    [Fact]
+    public async Task A_page_has_its_route_title_from_the_server_and_keeps_it_after_hydration()
+    {
+        await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/quotes");
+        await Expect(page).ToHaveTitleAsync("Quotes");
+
+        await OpenSsrAsync("/quotes");
+        await Expect(Page).ToHaveTitleAsync("Quotes");
+
+        // A page without a title gets the shell's back, which the server kept in <meta name="nwui-title">.
+        await Page.ClickAsync("nav a[href='/']");
+        await Expect(Page).ToHaveTitleAsync("NetWasm.UI – SSR");
+        Assert.Empty(warnings);
+    }
+
     private const string SharedMatch = "1: Programs must be written for people to read. — Harold Abelson";
 
     [Fact]

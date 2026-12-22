@@ -55,6 +55,12 @@ const FLAG_PASSIVE = 16;
 // preventDefault only when the event carries files (a drag of files, a paste with files): a drop zone takes dropped
 // files without stopping text from being dragged or pasted as usual.
 const FLAG_PREVENT_DEFAULT_FILES = 32;
+// preventDefault only for the keys in the listener's key list, which the op carries after the flags (keyList).
+const FLAG_PREVENT_DEFAULT_KEYS = 64;
+// The listener asks for the scroll position (ListenerFlags.ScrollPosition); every other listener's payload goes without it.
+const FLAG_SCROLL_POSITION = 128;
+// The input flag that marks the scroll position at the end of the payload (DomEvent.ScrollFlag).
+const INPUT_SCROLL = 16;
 const TABBABLE = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]';
 const isTabbable = (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
   (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0);
@@ -66,6 +72,61 @@ function focusEdge(n, last) {
     if (isTabbable(all[i])) { all[i].focus(); return; }
   }
   n.focus?.();
+}
+// Puts child before ref. A node that is already in the page (a keyed row moving) goes through moveBefore where the
+// browser has it: insertBefore detaches the node first, which blurs a focused element inside it, and a keyboard user
+// who reorders a list loses their place. moveBefore keeps focus, the caret and an IME composition, and also keeps
+// running CSS animations and iframes. It refuses some moves (the node and its new parent must share a root).
+function placeBefore(parent, child, ref) {
+  if (child.isConnected && parent.moveBefore) {
+    try { parent.moveBefore(child, ref); return; } catch { /* not movable: handled below as without moveBefore */ }
+  }
+  const active = child.isConnected ? child.ownerDocument.activeElement : null;
+  if (!active || active === child.ownerDocument.body || !child.contains(active)) {
+    parent.insertBefore(child, ref);
+  } else if (child.parentNode === parent) {
+    shiftAround(parent, child, ref);
+  } else {
+    reinsertFocused(parent, child, ref);
+  }
+}
+// Moves child before ref, both in parent, without detaching child: the siblings between them go to its other side,
+// which gives the same order. The focused element in child is never taken out of the page, so no blur, focus,
+// focusout or focusin fires, a screen reader hears no focus change, and the caret and an IME composition are kept.
+// It costs one move per sibling in between instead of one; only the row that holds focus takes this path, and a keyed
+// list moves each row at most once per update, so an update stays linear in the number of rows.
+function shiftAround(parent, child, ref) {
+  if (ref === child) return;
+  if (ref === null || child.compareDocumentPosition(ref) & 4 /* DOCUMENT_POSITION_FOLLOWING */) {
+    // Moving down: the siblings from child up to ref go before child, in their order.
+    for (let n = child.nextSibling; n !== ref;) { const next = n.nextSibling; parent.insertBefore(n, child); n = next; }
+  } else {
+    // Moving up: the siblings from ref up to child go after child; walking back keeps their order.
+    for (let n = child.previousSibling; ;) {
+      const prev = n.previousSibling;
+      parent.insertBefore(n, child.nextSibling);
+      if (n === ref) break;
+      n = prev;
+    }
+  }
+}
+// Moves child, which holds focus, to another parent: it has to leave the page, so focus is put back on the same
+// element afterwards, with preventScroll so the page does not jump to it. The selection of a text field is set again
+// only if the move lost it: WebKit scrolls a focused field into view on setSelectionRange, preventScroll or not.
+function reinsertFocused(parent, child, ref) {
+  let active = child.ownerDocument.activeElement;
+  while (active.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  let selection = null;
+  try {
+    if (active.selectionStart != null) selection = [active.selectionStart, active.selectionEnd, active.selectionDirection];
+  } catch { /* an input type without a text selection */ }
+  parent.insertBefore(child, ref);
+  if (active.getRootNode().activeElement === active) return;
+  active.focus({ preventScroll: true });
+  if (selection && (active.selectionStart !== selection[0] || active.selectionEnd !== selection[1] ||
+    active.selectionDirection !== selection[2])) {
+    try { active.setSelectionRange(...selection); } catch { /* the value changed type meanwhile */ }
+  }
 }
 // Marks n closed and detaches it once the (finite) animations and transitions that starts have finished. C# has
 // already let go of n, so it is inert meanwhile. Nothing to wait for: it goes at once.
@@ -80,6 +141,13 @@ function removeAnimated(n) {
   if (running.length === 0) { n.remove(); return; }
   Promise.all(running.map(a => a.finished.catch(() => {}))).then(() => n.remove());
 }
+// getText: n's text, without aria-hidden="true" (any case) subtrees; a TreeWalker, so a deep tree can't overflow the stack.
+function textOf(n) {
+  let s = "", c, w = document.createTreeWalker(n, 5, e => /^true$/i.test(e.getAttribute?.("aria-hidden")) ? 2 : 1);
+  while (c = w.nextNode()) if (c.nodeType === 3) s += c.data;
+  return s;
+}
+
 const listenOptions = (flags) => (flags & (FLAG_CAPTURE | FLAG_PASSIVE)) ? { capture: !!(flags & FLAG_CAPTURE), passive: !!(flags & FLAG_PASSIVE) } : undefined;
 
 const EV_CTRL = 1, EV_SHIFT = 2, EV_ALT = 4, EV_META = 8, EV_CHECKED = 16, EV_REPEAT = 32, EV_INSIDE = 64, EV_RELATED_INSIDE = 128;
@@ -148,10 +216,53 @@ function isPlainClick(e) {
 // itself in here when the page loads it; without it, events report no files and the page carries no file code.
 const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
+// The scroll position a listener asks for (scroll.mjs, the "nwui.scroll" module), in apps that read it.
+const scrollSupport = () => globalThis[Symbol.for("nwui.scroll")];
+
+
+const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
+// A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
+// Lock, so "Ctrl+K" must match either, as a plain key matches with or without Shift.
+// e.key is undefined on events that are not keyboard events (a key list on a click listener matches nothing).
+const foldKey = (k) => k?.length === 1 ? k.toLowerCase() : k;
+// A PreventDefaultKeys listener's key list ("ArrowDown Alt+ArrowDown Space"), read after its flags, as a set of
+// modifier bits (Ctrl 1, Alt 2, Shift 4, Meta 8) followed by the key. Null for other listeners. .NET has checked the
+// list (Listener.CheckKeys, or the template compiler for :preventKeys).
+function keyList(r, flags) {
+  if (!(flags & FLAG_PREVENT_DEFAULT_KEYS)) return null;
+  const keys = new Set();
+  // Split on exactly the separators .NET checked the list with (/\s/ also takes U+FEFF and others it rejects).
+  next: for (const k of r.str().split(/[ \t\r\n]+/)) {
+    if (!k) continue;
+    // The last "+" that is not the final character ends the modifiers, so "+" and "Ctrl++" name the plus key.
+    const at = k.length > 1 ? k.lastIndexOf("+", k.length - 2) : -1;
+    let m = 0;
+    if (at > 0) for (const mod of k.slice(0, at).split("+")) {
+      // An unknown modifier skips the key rather than counting as none, which would prevent the bare key. (> 0, not a
+      // truthiness test, so inherited names such as "toString" are unknown too.)
+      const bit = MODIFIER_BITS[mod];
+      if (!(bit > 0)) continue next;
+      m |= bit;
+    }
+    const key = k.slice(at + 1);
+    keys.add(m + (key === "Space" ? " " : foldKey(key)));
+  }
+  return keys;
+}
+
+// Whether a key list names the key of e: a key without Shift in the list also matches with Shift held. Never while an
+// input method composes text (229: the keydown that starts it, in browsers without isComposing on it).
+function namesKey(keys, e) {
+  if (e.isComposing || e.keyCode === 229) return false;
+  const m = (e.ctrlKey ? 1 : 0) | (e.altKey ? 2 : 0) | (e.metaKey ? 8 : 0);
+  const key = foldKey(e.key);
+  return keys.has(m + key) || (e.shiftKey && keys.has((m | 4) + key));
+}
 
 // What a listener's flags do to the event before its handler runs.
-function applyFlags(e, flags) {
+function applyFlags(e, flags, keys) {
   if (flags & FLAG_PREVENT_DEFAULT) e.preventDefault();
+  if (keys && namesKey(keys, e)) e.preventDefault();
   if ((flags & FLAG_PREVENT_DEFAULT_PLAIN_CLICK) && isPlainClick(e)) e.preventDefault();
   if ((flags & FLAG_PREVENT_DEFAULT_FILES) && fileSupport()?.carries(e)) e.preventDefault();
   if (flags & FLAG_STOP_PROPAGATION) e.stopPropagation();
@@ -165,8 +276,9 @@ function containsNode(scope, n) {
 // u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value, then, only when one is set,
 // i32 targetId, i32 relatedTargetId, str newState, then, only when set or when input data follows, str pointerType, then
 // input data (u8 inputFlags, u32 count, values, then the files, as files.mjs reports them). `idKey` reads a node's renderer id; `scope` is the node the listener is
-// on (for relatedTarget containment); `within` is the element of a document/window listener.
-function payloadFor(e, idKey, scope, within) {
+// on (for relatedTarget containment); `within` is the element of a document/window listener. With
+// FLAG_SCROLL_POSITION in `listenerFlags`, the payload ends with the scroll position of `scope`, or of the page when there is none.
+function payloadFor(e, idKey, scope, within, listenerFlags) {
   const t = e.target;
   let key = "", value = "", flags = 0, button = 0, x = 0, y = 0;
   const targetId = (idKey && t?.[idKey]) | 0;
@@ -202,6 +314,9 @@ function payloadFor(e, idKey, scope, within) {
   const files = fileSupport()?.report(e);
   if (files) inputFlags |= files.flags;
 
+  const scroll = (listenerFlags & FLAG_SCROLL_POSITION) ? scrollSupport()?.(scope) : null;
+  if (scroll) inputFlags |= INPUT_SCROLL;
+
   const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
@@ -212,6 +327,7 @@ function payloadFor(e, idKey, scope, within) {
     const fields = [{ u8: inputFlags }, values ? values.length : 0];
     if (values) fields.push(...values);
     if (files) fields.push(...files.fields);
+    if (scroll) fields.push(...scroll);
     tail = encodeRecord(fields);
   }
 
@@ -396,10 +512,10 @@ export function createDomHost(options = {}) {
 
   // Sends an event from a listener on the element itself or on document/window (the listeners a drop reaches: drop
   // isn't delegated). A drop that holds a folder is sent once file support has read the folder's files.
-  function sendEvent(handlerId, e, scope, within) {
+  function sendEvent(handlerId, e, scope, within, flags) {
     const walk = e.type === "drop" ? fileSupport()?.walk(e, scope) : null;
-    if (walk) walk.then(() => send(handlerId, payloadFor(e, idKey, scope, within), null));
-    else send(handlerId, payloadFor(e, idKey, scope, within), e);
+    if (walk) walk.then(() => send(handlerId, payloadFor(e, idKey, scope, within, flags), null));
+    else send(handlerId, payloadFor(e, idKey, scope, within, flags), e);
   }
 
   function sendRow(first, slot, payload, e) {
@@ -420,10 +536,11 @@ export function createDomHost(options = {}) {
       const list = n[key]?.[type];
       if (list) {
         if (perNode) payload = null;
-        for (const [handlerId, flags] of list.slice()) {
-          applyFlags(e, flags);
-          payload ??= payloadFor(e, idKey, n, null);
-          send(handlerId, payload, e);
+        for (const [handlerId, flags, keys] of list.slice()) {
+          applyFlags(e, flags, keys);
+          // A listener that asks for the scroll position gets a payload of its own; the others share one.
+          if (flags & FLAG_SCROLL_POSITION) send(handlerId, payloadFor(e, idKey, n, null, flags), e);
+          else send(handlerId, payload ??= payloadFor(e, idKey, n, null, 0), e);
         }
         if (e.cancelBubble) return;
       }
@@ -432,10 +549,10 @@ export function createDomHost(options = {}) {
       if (rows) {
         if (perNode) payload = null;
         for (let i = 0; i < rows.length; i++) {
-          const [slot, flags, hole] = rows[i];
-          applyFlags(e, flags);
-          payload ??= payloadFor(e, idKey, n, null);
-          sendRow(n[idKey] - hole, slot, payload, e);
+          const [slot, flags, hole, keys] = rows[i];
+          applyFlags(e, flags, keys);
+          if (flags & FLAG_SCROLL_POSITION) sendRow(n[idKey] - hole, slot, payloadFor(e, idKey, n, null, flags), e);
+          else sendRow(n[idKey] - hole, slot, payload ??= payloadFor(e, idKey, n, null, 0), e);
         }
         if (e.cancelBubble) return;
       }
@@ -443,13 +560,13 @@ export function createDomHost(options = {}) {
     }
   }
 
-  function addDelegated(n, event, handlerId, flags) {
+  function addDelegated(n, event, handlerId, flags, keys) {
     if (!delegatedTypes.has(event)) {
       delegatedTypes.add(event);
       root.addEventListener(event, onDelegated);
     }
     const map = n[key] ??= {};
-    (map[event] ??= []).push([handlerId, flags]);
+    (map[event] ??= []).push([handlerId, flags, keys]);
   }
 
   function removeDelegated(n, handlerId) {
@@ -610,14 +727,14 @@ export function createDomHost(options = {}) {
     if (e.relatedTarget) settle(e.relatedTarget);
   }
 
-  function addGlobal(target, event, handlerId, flags, within) {
+  function addGlobal(target, event, handlerId, flags, keys, within) {
     const addedAt = performance.now();
     const skip = dispatching;
     const fn = (e) => {
       if (e === skip || e.timeStamp < addedAt) return;
-      applyFlags(e, flags);
+      applyFlags(e, flags, keys);
       settleEvent(e);
-      sendEvent(handlerId, e, null, g.within);
+      sendEvent(handlerId, e, null, g.within, flags);
     };
     target.addEventListener(event, fn, listenOptions(flags));
     // `within` is read per event: hydration moves it to the server-rendered node.
@@ -795,7 +912,7 @@ export function createDomHost(options = {}) {
         case OP.InsertBefore: {
           const ref = node(r.i32());
           const child = node(r.i32());
-          ref.parentNode.insertBefore(child, ref);
+          placeBefore(ref.parentNode, child, ref);
           binding?.touch(child);
           break;
         }
@@ -842,15 +959,16 @@ export function createDomHost(options = {}) {
           const event = r.str();
           const handlerId = r.i32();
           const flags = r.u8();
+          const keys = keyList(r, flags);
           if (DELEGATED.has(event) && !(flags & (FLAG_CAPTURE | FLAG_PASSIVE))) {
-            addDelegated(n, event, handlerId, flags);
+            addDelegated(n, event, handlerId, flags, keys);
             break;
           }
           const fn = (e) => {
-            applyFlags(e, flags);
+            applyFlags(e, flags, keys);
             settleEvent(e);
             // currentTarget, not n: hydration may move the listener to the server-rendered node.
-            sendEvent(handlerId, e, e.currentTarget, null);
+            sendEvent(handlerId, e, e.currentTarget, null, flags);
           };
           const options = listenOptions(flags);
           n.addEventListener(event, fn, options);
@@ -924,8 +1042,9 @@ export function createDomHost(options = {}) {
           const event = r.str();
           const handlerId = r.i32();
           const flags = r.u8();
+          const keys = keyList(r, flags);
           const withinId = r.i32();
-          addGlobal(which === 1 ? doc.defaultView : doc, event, handlerId, flags, withinId ? node(withinId) ?? null : null);
+          addGlobal(which === 1 ? doc.defaultView : doc, event, handlerId, flags, keys, withinId ? node(withinId) ?? null : null);
           break;
         }
         case OP.RemoveGlobalListener: {
@@ -964,12 +1083,13 @@ export function createDomHost(options = {}) {
           const event = r.str();
           const slot = r.u8();
           const flags = r.u8();
+          const keys = keyList(r, flags);
           if (!DELEGATED.has(event)) throw new Error(`NetWasm.UI: a template cannot listen for '${event}'`);
           if (!delegatedTypes.has(event)) {
             delegatedTypes.add(event);
             root.addEventListener(event, onDelegated);
           }
-          (((t.rows ??= [])[hole] ??= {})[event] ??= []).push([slot, flags, hole]);
+          (((t.rows ??= [])[hole] ??= {})[event] ??= []).push([slot, flags, hole, keys]);
           break;
         }
         default:
@@ -1058,6 +1178,9 @@ export function createDomHost(options = {}) {
       const p = node(parentId), c = node(childId);
       return !!(p && c && p.contains(c));
     },
+    // Element.GetText, for typeahead: the text a person reads, white space runs made one space and trimmed, as in
+    // FakeDomHost.GetText.
+    getText(id) { const n = node(id); return n ? textOf(n).replace(/\s+/g, " ").trim() : ""; },
     // Slot fallback content: does anything render between two sibling anchors? Comments (empty @if, @foreach and
     // components leave only their anchors) and whitespace text don't count; elements and other text do. An element
     // leaving through animate-exit doesn't count either: removeAnimated marks it inert and data-state="closed" in
@@ -1134,6 +1257,7 @@ export function nodeById(id) { return host().nodeById(id); }
 export function getRect(id) { return host().getRect(id); }
 export function activeElementId() { return host().activeElementId(); }
 export function contains(parentId, childId) { return host().contains(parentId, childId); }
+export function getText(id) { return host().getText(id); }
 // A batch: (start, end) int32 pairs in, one byte per pair out (1 = content). One call per check round, not per region.
 export function hasContent(anchors) {
   const h = host(), v = new DataView(anchors.buffer, anchors.byteOffset, anchors.byteLength);

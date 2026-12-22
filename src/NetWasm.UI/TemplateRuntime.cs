@@ -214,11 +214,11 @@ public static class TemplateRuntime
     /// effect or listener per binding: <paramref name="setup"/> runs once when the row is created, for content
     /// that is applied once; <paramref name="bind"/> writes the row's reactive text and attributes (each with a
     /// slot below <paramref name="slots"/>) and runs again when something it read changes; <paramref name="events"/>
-    /// receives the events of the template's listeners (see <see cref="Template.Listen"/>) with the listener's slot.
+    /// receives the events of the template's listeners (see <see cref="Template.Listen(int, string, Dom.ListenerFlags)"/>) with the listener's slot.
     /// </summary>
     /// <remarks>
     /// A row shows the item its key has in the current list. When a new list has a different item for a key that
-    /// stays (another object, or for a value type a value that is not equal), a row without
+    /// stays (another object, or for a value type or a string a value that is not equal), a row without
     /// <paramref name="setup"/> takes it in place, and a row with <paramref name="setup"/> is disposed and built
     /// again for the new item.
     /// </remarks>

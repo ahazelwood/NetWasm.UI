@@ -164,6 +164,14 @@ public sealed class Element : Node
     /// </summary>
     public Rect GetRect() => Renderer.Queries().GetRect(Id);
 
+    /// <summary>
+    /// The element's text as a person reads it: its <c>textContent</c> without the text of <c>aria-hidden="true"</c>
+    /// elements in it (icons, check marks), with each run of white space made one space and the ends trimmed. Flushes
+    /// pending DOM updates first, so it reads the text as rendered now. Same rules as <see cref="GetRect"/>; throws
+    /// <see cref="NotSupportedException"/> when the DOM host cannot read text (see <see cref="IDomTextQueries"/>).
+    /// </summary>
+    public string GetText() => Renderer.TextQueries().GetText(Id);
+
     /// <summary>True when <paramref name="other"/> is this element or inside it. Same rules as <see cref="GetRect"/>.</summary>
     public bool Contains(Element other) => Renderer.Queries().Contains(Id, other.Id);
 

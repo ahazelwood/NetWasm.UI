@@ -38,7 +38,7 @@ flowchart LR
 | Project | Role |
 |---|---|
 | `src/NetWasm.UI` | Reactivity, renderer, components, `Html` API, router. Targets `net10.0-netwasm`, `net10.0` (tests, servers) and `netstandard2.1` (component libraries). Has no browser dependency. |
-| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, `binding.mjs` (model binding support, bundled only into apps that bind) and `files.mjs` (file support, bundled only into apps that read files). `net10.0-netwasm` only. |
+| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, `binding.mjs` (model binding support, bundled only into apps that bind) `files.mjs` (file support, bundled only into apps that read files) and `announce.mjs` (focus and announcements after a navigation, bundled only into apps that turn on `RouterOptions.Focus` or `Announce`). `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
 | `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
 | `src/NetWasm.UI.AspNetCore` | Hosting in ASP.NET Core: `MapNetWasmUI`, live reload and publishing the client with the server. `net10.0`. |
@@ -83,9 +83,9 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | AppendChild, InsertBefore | parent/reference, child | `InsertBefore` uses `reference.parentNode`; appending to a comment inserts before it (template insertion points) |
 | Remove / Release | id | `Remove` detaches but keeps the handle; `Release` drops it and its listeners |
 | ReleaseBlock | firstId, count | `Release` for the ids `firstId` to `firstId + count - 1`: the nodes of a template clone, or of several clones whose ids follow each other (a cleared list sends one) |
-| AddListener | id, event, handlerId, flags | flags: 1 = preventDefault, 2 = stopPropagation, 4 = preventDefault only for a plain primary click, 8 = capture, 16 = passive (8 and 16 are never delegated), 32 = preventDefault only when the event carries files (dragged over, dropped or pasted) |
+| AddListener | id, event, handlerId, flags, [keys] | flags: 1 = preventDefault, 2 = stopPropagation, 4 = preventDefault only for a plain primary click, 8 = capture, 16 = passive (8 and 16 are never delegated), 32 = preventDefault only when the event carries files (dragged over, dropped or pasted), 64 = preventDefault only for the keys in a key list. With 64, a str with the list (keys separated by spaces, as `ListenerFlags.PreventDefaultKeys` takes them) follows the flags; without it, nothing does |
 | RemoveListener | id, handlerId | |
-| AddGlobalListener | target (u8: 0 = document, 1 = window), event, handlerId, flags, withinId (0 = none) | a `document` or `window` listener (`Html.OnDocument`, `Html.OnWindow`); with a `withinId`, the event says whether its target is inside that element |
+| AddGlobalListener | target (u8: 0 = document, 1 = window), event, handlerId, flags, [keys], withinId (0 = none) | a `document` or `window` listener (`Html.OnDocument`, `Html.OnWindow`); with a `withinId`, the event says whether its target is inside that element |
 | RemoveGlobalListener | handlerId | also stops an `ObserveResize` |
 | ObserveResize | id, handlerId | a `ResizeObserver` on the element (`Html.OnResize`); dispatches an empty `resize` event |
 | Mount | id, selector | `document.querySelector(selector).appendChild`. A target with `data-nwui-hydrate` or `data-nwui-prerender` is hydrated when the page loaded its hydration script (server rendering, or prerendering with `NetWasmUIHydrate`); otherwise its content is replaced |
@@ -96,7 +96,7 @@ Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerend
 | DefineTemplate | templateId, html | parses the HTML into a `<template>` once and records the paths to its holes |
 | DefineSvgTemplate | templateId, html | `DefineTemplate` for SVG content (`Template.Svg`, and `.nwui` blocks inside an `<svg>`): the HTML is parsed inside an `<svg>` wrapper, which is then dropped, so its elements are SVG elements. `build/prerender.mjs` treats it as `DefineTemplate`, since the page's parser puts the serialized markup in the SVG namespace |
 | CloneTemplate | templateId, firstId | clones it; the root gets `firstId`, hole *i* gets `firstId + i` |
-| TemplateListener | templateId, hole, event, slot (u8), flags | the element at that hole of every clone listens for the event, with no op per clone. The event is dispatched to handler 0, with the clone's `firstId` (i32) and the slot before the event payload. See [Rows](#rows) |
+| TemplateListener | templateId, hole, event, slot (u8), flags, [keys] | the element at that hole of every clone listens for the event, with no op per clone. The event is dispatched to handler 0, with the clone's `firstId` (i32) and the slot before the event payload. See [Rows](#rows) |
 | SetTextInt | id, value (i32) | sets a text node to the decimal number, so C# builds no string |
 | RemoveRange | firstId, endId | detaches `firstId` and its next siblings up to, not including, `endId` (a keyed list dropping a run of items) |
 | RemoveAnimated | id | `Remove` that lets an element animate out: sets `data-state="closed"` and `inert`, waits for its finite CSS animations and transitions (including descendants), then detaches it. Comes from `Show`/`For` with `.AnimateExit()`; the handle can be released at once because the host keeps its own reference. `build/prerender.mjs` removes at once |
@@ -146,8 +146,8 @@ event and disposed with the row, so a timer, channel subscription or document li
 starts goes with the row rather than with the list.
 
 The keyed list keeps a row while its key is in the list and has the same item. When a new list
-has a different item for that key (another object, or for a value type a value that is not
-equal), the whole row shows the new item. A row without `setup` takes it in place: `bind` runs
+has a different item for that key (another object, or for a value type or a string a value
+that is not equal), the whole row shows the new item. A row without `setup` takes it in place: `bind` runs
 for the new item and later events get it. A row with `setup` is disposed and rendered again
 for the new item where it was (`KeyedList.Replace`), because what `setup` created was built
 for the old one. Every other keyed list (`Each`, a `@foreach` that is not rows) keeps the item
@@ -223,6 +223,58 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    page also gets `nwui.hydrate.js` and Mount hydrates the prerendered children, as for
    [server rendering](#server-rendering); without it, Mount replaces them. `serialize` writes the same
    `<!--nw-->` text markers as `HtmlNode`.
+
+### Contributions from packages
+
+While a route renders, the child process sets `globalThis.nwuiPrerender` (it is absent in the browser).
+A package's own JavaScript module, running inside the app, uses it to put content into nodes the app
+created, for example a rendered markdown body that is otherwise empty until the app starts:
+
+| Member | Meaning |
+|---|---|
+| `version` | `1`. A package checks `globalThis.nwuiPrerender?.version >= 1` and does nothing otherwise. |
+| `options` | A frozen object of the `--option name=value` pairs, from `NetWasmUIPrerenderOption` items in the package's build targets. Values are strings; the core doesn't interpret them. |
+| `parse(html)` | The template parser, returning plain nodes: `{ type: "element", tag, attrs: [[name, value]], children }`, `{ type: "text", data }`, `{ type: "comment", data }`, with `source: true` (values as written in HTML). It is not a full HTML parser: close every tag. |
+| `insert(id, nodes, { before })` | Puts plain nodes into the node the app created with that id: as the children of an element that has none, or, with `before: true`, before it (a fragment's anchor). Returns `false` and writes nothing if the node is unknown or refused, and always with `--hydrate` (below). Without `source`, text and attribute values are plain text and are escaped. |
+
+The core keeps the page well-formed, and nothing more. It is not a sanitizer: handlers and URLs pass,
+and content policy stays in the package.
+
+- Nodes are serialized, never pasted as a string, so every element and comment is closed.
+- A `<script>` the package creates is dropped (inserted at runtime it would never run, in a page it would), and a
+  `<plaintext>` is unwrapped. `<base>` and `<meta http-equiv>` are dropped: they would change where the page's own
+  module script loads from, or reload the page. So are `shadowroot*` attributes: a declarative shadow root would hide
+  the app's nodes until the app starts.
+- A tag or attribute name that isn't valid drops the element with its content, or the attribute. An `attrs` entry
+  that isn't a `[name, value]` pair is skipped.
+- A comment that could end early, or that looks like the prerender or hydration markers, is dropped, and so are
+  attribute values that contain those markers, `data-nwui-*` attributes and `id="nwui-state"`: the next publish and
+  hydration read them, the last as the transfer state. With `source: true`, an `id` written with a character reference
+  is dropped too. `<` and `>` in a contributed attribute value are written as character references; the app's own
+  attribute values are written as before.
+- Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`,
+  `textarea`, `title`) take text only, in any context (inside `svg` and `math` too, where HTML parsing resumes at
+  `foreignObject` and the other integration points), whether the package created them or the app did. A `<script>` the
+  app created does too, so a package can fill an empty `<script type="application/ld+json">`. `before: true` inside
+  one of them returns `false`.
+- Their text is checked joined. Text that is written as it is (all of them but `textarea` and `title`) is refused if it
+  contains any `<`, so nothing in it is markup in any context: CSS doesn't need one. `JSON.stringify` does not escape
+  `<`, so a package writing JSON must do it itself, or `insert` returns `false` when the JSON holds a `<`:
+  `JSON.stringify(data).replace(/</g, "\\u003c")` (still valid JSON, the same value once parsed). In a
+  script that also rules out `<!--` and `<script`, which can keep its end tag from closing it. Text for `textarea` and
+  `title` is always escaped, and refused only if it contains their end tag (ASCII case-insensitive). A refused text
+  drops the element, or `insert` into it returns `false`.
+- Whether text is written as it is or escaped is decided when the page is written, from where the element is then:
+  inside `svg` and `math` all text is escaped. The app may fill a target before attaching it, or move it later.
+- `insert` returns `false` for a `<plaintext>` the app created, as a target or as an anchor's parent, and for any node the
+  app put inside a text-only element or a `<plaintext>`: the parser reads all of it as text. Contributed nodes the app
+  moves into one later are left out of the page.
+- Nodes nested more than 1,000 deep, given to `insert` or `parse`, throw a `RangeError`; `insert` writes nothing.
+- With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`: hydration matches the page's nodes to the app's
+  own tree by position, and that tree has no contributed nodes: they would be removed, and before an anchor they
+  would shift the app's own nodes out of place.
+
+Nothing changes for an app without such a package: no new output, and the option list is empty.
 
 ## Server rendering
 

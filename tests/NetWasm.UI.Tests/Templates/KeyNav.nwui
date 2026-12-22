@@ -1,0 +1,14 @@
+@* Per-key preventDefault (:preventKeys) on an element, in rows of an @foreach, and next to other modifiers. *@
+<div>
+    <div class="grid" tabindex="0" @onkeydown="(DomEvent e) => Keys.Add(e.Key)" @onkeydown:preventKeys="ArrowUp ArrowDown  Alt+ArrowDown Space"></div>
+    <ul>
+        @foreach (string item in Items) {
+            <li @key="item" tabindex="-1" @onkeydown="(DomEvent e) => Keys.Add(item + e.Key)" @onkeydown:preventKeys="Home End" @onkeydown:stopPropagation>@item</li>
+        }
+    </ul>
+</div>
+
+@code {
+    public Signal<IReadOnlyList<string>> Items { get; } = new(new[] { "a", "b" });
+    public List<string> Keys { get; } = new();
+}

@@ -562,6 +562,16 @@ public partial class TemplateTests : RendererTest
     [InlineData("<div @onclick:preventDefault></div>", "NWUI002", "without an '@onclick' handler")]
     [InlineData("<div @ontouchstart=\"F\" @ontouchstart:passive @ontouchstart:preventDefault></div>", "NWUI002", "both :passive and :preventDefault")]
     [InlineData("<div @onclick=\"F\" @onclick:once></div>", "NWUI003", ":capture, :passive")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:once></div>", "NWUI003", ":preventKeys")]
+    [InlineData("<div @onkeydown:preventKeys=\"Home\"></div>", "NWUI002", "without an '@onkeydown' handler")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys></div>", "NWUI001", "needs the keys to prevent")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"  \"></div>", "NWUI001", "needs a C# value")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home Control+End\"></div>", "NWUI003", "Unknown modifier 'Control'")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Bogus\u0085Ctrl+x\"></div>", "NWUI003", "separates keys with U+0085")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Ctrl+x\uFEFFy\"></div>", "NWUI003", "separates keys with U+FEFF")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home\" @onkeydown:preventKeys=\"End\"></div>", "NWUI002", "Duplicate '@onkeydown:preventKeys'")]
+    [InlineData("<div @ontouchstart=\"F\" @ontouchstart:passive @ontouchstart:preventKeys=\"A\"></div>", "NWUI002", "both :passive and :preventKeys")]
     [InlineData("@if (x) { <a></a> }", "NWUI002", "wrap it in an element")]
     [InlineData("<div>@(a</div>", "NWUI001", "Unbalanced")]
     [InlineData("<div>a &nosuch; b</div>", "NWUI001", "Unknown entity '&nosuch;'")]
@@ -585,6 +595,20 @@ public partial class TemplateTests : RendererTest
         Assert.NotNull(result.Diagnostic);
         Assert.Equal(id, result.Diagnostic!.Id);
         Assert.Contains(message, result.Diagnostic.Message);
+    }
+
+    [Fact]
+    public void Prevent_keys_modifier_passes_the_key_list_with_its_flag()
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Keys.nwui",
+            "<div @onkeydown=\"F\" @onkeydown:preventKeys=\" +  Ctrl++ Shift+Tab\" @onkeydown:stopPropagation></div>", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("(global::NetWasm.UI.Dom.ListenerFlags)66, \"+ Ctrl++ Shift+Tab\")", result.Source);
+
+        // Without the modifier, nothing changes: no key list and no flag 64.
+        var plain = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:preventDefault></div>", "App", "C:\\p\\");
+        Assert.Contains("(global::NetWasm.UI.Dom.ListenerFlags)1)", plain.Source);
     }
 
     [Fact]
@@ -653,6 +677,73 @@ public partial class TemplateTests : RendererTest
         // The slot name and the context name sit between #line directives that map them to the .nwui file.
         Assert.Contains(" = new(global::NetWasm.UI.Content[] (", context.Source);
         Assert.Contains(") => new global::NetWasm.UI.Content[] {", context.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>Save</Card>", "Save")]
+    [InlineData("<Card>Tom &amp; Jerry</Card>", "Tom & Jerry")]
+    [InlineData("<Card>\n    Word wrap\n</Card>", "Word wrap")]   // the template drops white space with a line break around text
+    [InlineData("<Card>Say \"hi\"</Card>", "Say \"hi\"")]
+    public void Content_that_is_only_text_is_a_text_slot_for_a_SlotText_property(string markup, string text)
+    {
+        // Slot(string): no lambda, and a component can read Slot.Text (Select shows it as the chosen option's text).
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>", "App", "C:\\p\\", textSlots: CardTextSlots);
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("new global::NetWasm.UI.Slot(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(text, true) + ")", result.Source);
+        Assert.DoesNotContain("global::System.Func<global::NetWasm.UI.Content[]>", result.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>@name</Card>")]
+    [InlineData("<Card>Hello @name</Card>")]
+    [InlineData("<Card>Save <b>now</b></Card>")]
+    [InlineData("<Card><b>Save</b></Card>")]
+    [InlineData("<Card>@if (on) { <i>on</i> }</Card>")]
+    public void Content_with_more_than_text_stays_a_slot_lambda(string markup)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>\n@code { string name = \"\"; bool on; }", "App", "C:\\p\\", textSlots: CardTextSlots);
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {", result.Source);
+    }
+
+    [Theory]
+    [InlineData("<Card>Save</Card>", null)]                    // no [SlotText] anywhere: the output is as without the feature
+    [InlineData("<Card>Save</Card>", "Other.ChildContent")]    // another component's slot
+    [InlineData("<Card>Save</Card>", "Card.Header")]           // another slot of the same component
+    [InlineData("<Kit.Card>Save</Kit.Card>", "Other.ChildContent")]
+    public void Content_that_is_only_text_stays_a_slot_lambda_for_a_slot_not_marked_SlotText(string markup, string? textSlots)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div>" + markup + "</div>", "App", "C:\\p\\", textSlots: textSlots);
+
+        Assert.Null(result.Diagnostic);
+        Assert.DoesNotContain("Slot(\"Save\")", result.Source);
+        Assert.Contains("new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] {", result.Source);
+    }
+
+    [Fact]
+    public void A_qualified_tag_matches_its_SlotText_property_by_class_name()
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", "<div><Kit.Card>Save</Kit.Card></div>", "App", "C:\\p\\", textSlots: CardTextSlots);
+
+        Assert.Contains("new global::NetWasm.UI.Slot(\"Save\")", result.Source);
+    }
+
+    // Card's slots that read Slot.Text, as the generator finds [SlotText] properties.
+    private const string CardTextSlots = "Card.ChildContent|Card.Header";
+
+    [Fact]
+    public void A_named_slot_of_only_text_is_a_text_slot_and_a_context_slot_is_not()
+    {
+        var named = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><Card><template slot=\"Header\">Title</template><b>body</b></Card></div>", "App", "C:\\p\\", textSlots: CardTextSlots);
+        Assert.Contains("new global::NetWasm.UI.Slot(\"Title\")", named.Source);
+
+        var context = TemplateCompiler.Compile(
+            "C:\\p\\Host.nwui", "<div><List><template slot=\"Row\" context=\"row\">Row</template></List></div>", "App", "C:\\p\\", textSlots: "List.Row");
+        Assert.DoesNotContain("Slot(\"Row\")", context.Source);
+        Assert.Contains(" = new(global::NetWasm.UI.Content[] (", context.Source);
     }
 
     [Theory]
