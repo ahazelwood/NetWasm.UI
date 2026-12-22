@@ -702,7 +702,7 @@ From [the retry tests](../tests/NetWasm.UI.ServerFunctions.Tests/ServerRetryTest
 ```csharp
 public sealed class AuthHeaderFilter(Func<string> token) : IServerClientFilter
 {
-    public ValueTask SendAsync(ServerRequestContext context, ServerClientDelegate next)
+    public Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
     {
         context.SetHeader("Authorization", "Bearer " + token());
         return next(context);
@@ -724,7 +724,9 @@ What a filter sees and can do, through `ServerRequestContext`:
   the result (`null` for a command without one). Failures are `ServerFunctionException`s; catch them
   around `next` to log or map them.
 - Setting `Result` and returning without calling `next` answers the call without the server: a mock,
-  or a cached value. Returning without either fails the call with `InvalidOperationException`.
+  or a cached value. `Result` is an `object`; a value that isn't the operation's result type fails the
+  call with `InvalidCastException`. Returning without either fails the call with
+  `InvalidOperationException`.
 - Calling `next` again retries. `Attempt` is the try's number (0 for the first), which the retry
   filter increases before each retry.
 
@@ -734,10 +736,16 @@ called in the lambda. With `NwUi.Data`, the generated [invalidation](#invalidati
 them, once, after the last try succeeded. Filters belong to the contract's registration: each
 `AddServerClient<T>()` has its own, so register the filter on each contract that needs it.
 
-A contract without filters (`o => o.UseRetries(null)` and no `AddFilter`) sends its calls directly,
-with no filter context. With filters, each call allocates one context object (and its headers and
-`Items` when used), plus the key of an idempotent command; the default retry filter adds nothing
-else until a call fails.
+Each call allocates one `ServerRequestContext`, with or without filters (its headers and `Items` only
+when used), plus the key of an idempotent command. A contract without filters
+(`o => o.UseRetries(null)` and no `AddFilter`) sends it directly, without the pipeline; the default
+retry filter allocates nothing else until a call fails. A filter that only passes the call on can
+return `next(context)` without `async`, as `AuthHeaderFilter` does.
+
+The retry filter is in the Wasm only when a contract registered in the browser has a query or an
+idempotent command with retries: the generator references it only then. A contract whose operations
+all have `Retries = 0`, or that only has `POST` commands, leaves it out (about 6,200 bytes raw, 1,600
+Brotli). The idempotency key code is in the Wasm only when a contract has an idempotent command.
 
 Filters run only in the browser. A server render calls the implementation in the process, through
 the [server filters](#server-filters).
@@ -1103,15 +1111,17 @@ above, applied to the template's `--ssr` Weather app) against the hand-written v
 
 | Client, per load | Hand-written | Server Functions (JSON) | Server Functions (MessagePack) |
 |---|---:|---:|---:|
-| .wasm raw / Brotli 11 | 1,904,042 / 437,360 | 1,956,873 / 450,512 | 1,951,714 / 449,308 |
-| Difference | | +52,831 / +13,152 | +47,672 / +11,948 |
-| .wasm + .mjs + .js raw / Brotli 11 | 2,226,785 / 510,717 | 2,280,075 / 523,913 | 2,274,916 / 522,709 |
+| .wasm raw / Brotli 11 | 1,904,042 / 437,360 | 1,949,564 / 448,408 | 1,937,945 / 445,738 |
+| Difference | | +45,522 / +11,048 | +33,903 / +8,378 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,226,785 / 510,718 | 2,272,307 / 521,766 | 2,260,688 / 519,099 |
 
-Retries and client filters added about 17,100 bytes raw (4,216 Brotli with JSON, 5,062 with
-MessagePack): the filter pipeline, the retry filter with its backoff and `Retry-After` handling, and
-the idempotency key. They are in every client, since the retry filter is on by default; an app that
-turns retries off still carries them. Calls that succeed on the first try cost one context object
-each.
+Retries and client filters added 9,811 bytes raw (2,112 Brotli) with JSON and 3,581 (1,492 Brotli)
+with MessagePack, which already links some of the same framework code. Of that, about 6,200 raw (1,600
+Brotli) is the retry filter: its backoff, jitter and `Retry-After` handling and the timer behind
+`Task.Delay`. The rest is the filter pipeline, the request context and the `InProgress` and
+`Retry-After` errors. The Weather contract has one query, so the retry filter is linked; it has no
+idempotent command, so the key code is not. Calls that succeed on the first try cost one context
+object each.
 
 Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
 with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.

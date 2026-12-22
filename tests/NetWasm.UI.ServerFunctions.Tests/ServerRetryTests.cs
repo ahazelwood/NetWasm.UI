@@ -29,10 +29,10 @@ public sealed class ServerRetryTests
 
         sent = 0;
         delays.Clear();
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => Get(Client(_ => { sent++; return Status(503); }, Retry(delays, random: 0.999999))));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => Get(Client(_ => { sent++; return Status(503); }, Retry(delays, random: ulong.MaxValue))));
         Assert.Equal(ServerFunctionError.Unavailable, e.Error);
         Assert.Equal(3, sent);
-        Assert.All(delays.Zip([200, 400]), d => Assert.InRange(d.First.TotalMilliseconds, d.Second - 0.01, d.Second));
+        Assert.All(delays.Zip([200, 400]), d => Assert.Equal(d.Second, d.First.TotalMilliseconds));
     }
 
     [Fact]
@@ -40,13 +40,13 @@ public sealed class ServerRetryTests
     {
         var filter = new ServerRetryFilter { MaxRetries = 10 };
         var unavailable = new ServerFunctionException(ServerFunctionError.Unavailable, "x");
-        double[] caps = [200, 400, 800, 1600, 2000, 2000];
+        int[] caps = [200, 400, 800, 1600, 2000, 2000];
         for (var attempt = 0; attempt < caps.Length; attempt++)
         {
             for (var i = 0; i < 50; i++)
             {
                 Assert.True(filter.ShouldRetry(Forecast, unavailable, attempt, out var delay));
-                Assert.InRange(delay.TotalMilliseconds, caps[attempt] / 2, caps[attempt]);
+                Assert.InRange(delay, caps[attempt] / 2, caps[attempt]);
             }
         }
     }
@@ -276,7 +276,7 @@ public sealed class ServerRetryTests
         options = Options(o => o.UseRetries(null).AddFilter(log).UseRetries(custom));
         Assert.Equal<IServerClientFilter>([custom, log], options.Filters);
 
-        static ServerClientOptions Options(Action<ServerClientOptions> configure) => ServerClientOptions.Create(configure, ServerFormat.Json, jsonContext: false);
+        static ServerClientOptions Options(Action<ServerClientOptions> configure) => ServerClientOptions.Create(configure, ServerFormat.Json, jsonContext: false, ServerRetryFilter.Default);
     }
 
     [Theory]
@@ -449,7 +449,7 @@ public sealed class ServerRetryTests
     private static Task<WeatherForecast[]> Get(ServerClient client) => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", None);
 
     private static Task<ServerVoid> Put(ServerClient client, ServerOperation<ServerVoid> operation) =>
-        client.SendAsync<ServerVoid, ServerVoid>(operation, JsonVoidCodec.Instance, "t", null, default, None);
+        client.SendAsync<ServerVoid, ServerVoid>(operation, JsonVoidCodec.Instance, "t", null, default, operation.Idempotent ? ServerClient.NewIdempotencyKey() : null, None);
 
     private static async Task<(HttpStatusCode Status, string Body, HttpResponseMessage Response)> PutNote(HttpClient http, string? key, string text)
     {
@@ -472,11 +472,11 @@ public sealed class ServerRetryTests
         return host;
     }
 
-    private static ServerRetryFilter Retry(List<TimeSpan> delays, double? random = null) => new()
+    private static ServerRetryFilter Retry(List<TimeSpan> delays, ulong? random = null) => new()
     {
         Delay = (delay, _) =>
         {
-            delays.Add(delay);
+            delays.Add(TimeSpan.FromMilliseconds(delay));
             return Task.CompletedTask;
         },
         Random = random is { } r ? () => r : null,
@@ -524,7 +524,7 @@ public sealed class ServerRetryTests
 
     private sealed class LogFilter(List<string> seen) : IServerClientFilter
     {
-        public async ValueTask SendAsync(ServerRequestContext context, ServerClientDelegate next)
+        public async Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
         {
             seen.Add("before " + context.Attempt);
             context.SetHeader("Authorization", "Bearer 0");
@@ -545,7 +545,7 @@ public sealed class ServerRetryTests
     // Copied into docs/server-functions.md, "Client filters".
     public sealed class AuthHeaderFilter(Func<string> token) : IServerClientFilter
     {
-        public ValueTask SendAsync(ServerRequestContext context, ServerClientDelegate next)
+        public Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
         {
             context.SetHeader("Authorization", "Bearer " + token());
             return next(context);
@@ -554,14 +554,14 @@ public sealed class ServerRetryTests
 
     private sealed class MockFilter(object? result, bool skip = false) : IServerClientFilter
     {
-        public ValueTask SendAsync(ServerRequestContext context, ServerClientDelegate next)
+        public Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
         {
             if (!skip)
             {
                 context.Result = result;
             }
 
-            return default;
+            return Task.CompletedTask;
         }
     }
 

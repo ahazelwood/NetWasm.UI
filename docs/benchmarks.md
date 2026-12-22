@@ -679,9 +679,10 @@ feed for all three): hand-written 1,904,042 / 437,360, Server Functions 1,939,75
 app uses none of the new features; they cost it about 3,000 bytes raw. See
 [Cost](server-functions.md#cost).
 
-With retries, idempotency keys and client filters (on by default): Server Functions 1,956,873 /
-450,512 (+17,120 / +4,216 against the revision above) and with `UseMessagePack()` 1,951,714 /
-449,308 (+17,350 / +5,062). The hand-written client is unchanged.
+With retries, idempotency keys and client filters (on by default): Server Functions 1,949,564 /
+448,408 (+9,811 / +2,112 against the revision above) and with `UseMessagePack()` 1,937,945 /
+445,738 (+3,581 / +1,492). Without the retry filter (every operation `Retries = 0`), Server
+Functions is 1,943,339 / 446,808. The hand-written client is unchanged.
 
 #### Shared queries variant
 
@@ -713,8 +714,8 @@ above, and the `Oz` Counter grows by 10 bytes raw / 29 Brotli (the core hooks
 for data libraries).
 
 At the revision that added commands, the query variant publishes 1,601,157 / 376,367, against
-1,939,753 / 446,296 for the keyed resource. With retries and client filters it is 1,618,432 /
-381,520 (+17,275 / +5,153), against 1,956,873 / 450,512. Since the generated codecs replaced the JSON context,
+1,939,753 / 446,296 for the keyed resource. With retries and client filters it is 1,605,759 /
+377,744 (+4,602 / +1,377), against 1,949,564 / 448,408. Since the generated codecs replaced the JSON context,
 the page's `ApiJson` calls were the last use of System.Text.Json's serializer in the client, so the
 query variant drops it.
 

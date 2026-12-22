@@ -243,6 +243,33 @@ public sealed class ServerFunctionGeneratorTests
         Assert.Contains(", 1);", generated);
     }
 
+    [Theory]
+    [InlineData("[Command] Task SendAsync(int id, CancellationToken ct);", false, false)]
+    [InlineData("[Command(Idempotent = true, Retries = 0)] Task SendAsync(int id, CancellationToken ct);", false, true)]
+    [InlineData("[Command(Method = ServerMethod.Put)] Task SendAsync(int id, CancellationToken ct);", true, true)]
+    [InlineData("[Query] Task<Item> SendAsync(CancellationToken ct);", true, false)]
+    public void The_retry_filter_and_idempotency_keys_are_only_referenced_when_used(string operation, bool retried, bool keyed)
+    {
+        var (generated, diagnostics) = Run($$"""
+            public interface IRetryApi : IServerContract
+            {
+                {{operation}}
+            }
+
+            public static class Setup
+            {
+                public static void Client(NetWasmAppServices services) => services.AddServerClient<IRetryApi>();
+                public static void Configured(NetWasmAppServices services) => services.AddServerClient<IRetryApi>(o => o.UseJson());
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(retried, generated.Contains("ServerRetryFilter.Default", StringComparison.Ordinal));
+        Assert.Equal(!retried, generated.Contains("Array.Empty<global::NetWasm.UI.ServerFunctions.IServerClientFilter>()", StringComparison.Ordinal));
+        Assert.Equal(!retried, generated.Contains("ServerFormat.Json, false, null);", StringComparison.Ordinal));
+        Assert.Equal(keyed, generated.Contains("ServerClient.NewIdempotencyKey()", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Server_options_the_generator_cannot_read_still_get_both_formats_codecs()
     {

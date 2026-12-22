@@ -147,9 +147,13 @@ again is safe. The third preview retries those calls:
   are one filter (`ServerRetryFilter`, on by default), so apps can replace it and add auth headers,
   logging or mocks next to it. Filters are per contract registration
   (`AddServerClient<T>(o => o.AddFilter(…))`): the generator still reads the format from the lambda at
-  build time, and the filters run when the app starts. A contract without filters sends directly; with
-  filters, a call allocates one context. `NwUi.Data`'s invalidation is a generated filter outside them,
-  replacing the earlier `OnCommandSucceeded` hook.
+  build time, and the filters run when the app starts. A contract without filters sends directly. Each
+  call allocates one non-generic context holding the result as `object`, so the send path is in the
+  Wasm once rather than once per result type; filters return `Task`, since `ValueTask`'s async builder
+  isn't otherwise linked. The generator references the retry filter only when a contract has something
+  to retry, and creates the idempotency key in the proxy of an idempotent command, so neither is in a
+  Wasm that doesn't use it. `NwUi.Data`'s invalidation is a generated filter outside them, replacing
+  the earlier `OnCommandSucceeded` hook.
 - **What is retried.** Queries and idempotent commands (`PUT`, `DELETE`, `Idempotent = true`), on
   `Unavailable` (network error, timeout, 502–504, 5xx without the contract header) and `InProgress`,
   twice by default with exponential backoff and jitter (100–200 ms, then 200–400 ms). `Retry-After` in

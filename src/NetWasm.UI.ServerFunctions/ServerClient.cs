@@ -53,8 +53,8 @@ public static class ServerClientExtensions
 public sealed class ServerClientOptions
 {
     private bool set;
-    private IServerClientFilter[] filters = { ServerRetryFilter.Default };
-    private int retryIndex;
+    private IServerClientFilter[] filters = { };
+    private int retryIndex = -1;
 
     internal ServerClientOptions()
     {
@@ -68,7 +68,8 @@ public sealed class ServerClientOptions
 
     /// <summary>
     /// The client filters of the contract, in the order they run: the retry filter (<see cref="ServerRetryFilter.Default"/>
-    /// unless <see cref="UseRetries"/> changes it) and then those of <see cref="AddFilter"/>.
+    /// when the contract has a query or an idempotent command that may be retried, unless <see cref="UseRetries"/>
+    /// changes it) and then those of <see cref="AddFilter"/>.
     /// </summary>
     public IReadOnlyList<IServerClientFilter> Filters => filters;
 
@@ -144,12 +145,20 @@ public sealed class ServerClientOptions
 
     /// <summary>
     /// Runs <paramref name="configure"/> and checks it chose what the generator read at compile time. Called by the code
-    /// the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices, Action{ServerClientOptions})"/>.
+    /// the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices, Action{ServerClientOptions})"/>,
+    /// which passes <see cref="ServerRetryFilter.Default"/> as <paramref name="retries"/> only for a contract with
+    /// something to retry, so the filter is not in the Wasm of apps that never retry.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static ServerClientOptions Create(Action<ServerClientOptions>? configure, ServerFormat format, bool jsonContext)
+    public static ServerClientOptions Create(Action<ServerClientOptions>? configure, ServerFormat format, bool jsonContext, ServerRetryFilter? retries)
     {
         var options = new ServerClientOptions();
+        if (retries is not null)
+        {
+            options.filters = new IServerClientFilter[] { retries };
+            options.retryIndex = 0;
+        }
+
         configure?.Invoke(options);
         if (options.Format != format || (options.JsonContext is not null) != jsonContext)
         {
@@ -182,8 +191,6 @@ public sealed class ServerClientOptions
 /// </summary>
 public sealed class ServerClient : IDisposable
 {
-    private static readonly IServerClientFilter[] DefaultFilters = { ServerRetryFilter.Default };
-
     private readonly HttpClient http;
     private readonly bool ownsHttp;
     private readonly IServerClientFilter[] filters;
@@ -198,7 +205,7 @@ public sealed class ServerClient : IDisposable
     /// <param name="http">The HTTP client.</param>
     /// <param name="baseUri">The absolute URL the routes are relative to; a trailing slash is added when missing.</param>
     public ServerClient(HttpClient http, string baseUri)
-        : this(http, baseUri, DefaultFilters)
+        : this(http, baseUri, new IServerClientFilter[] { ServerRetryFilter.Default })
     {
     }
 
@@ -225,7 +232,7 @@ public sealed class ServerClient : IDisposable
             return;
         }
 
-        ServerClientDelegate next = static context => context.SendToServerAsync();
+        ServerClientDelegate next = SendToServerAsync;
         for (var i = filters.Length - 1; i >= 0; i--)
         {
             var filter = filters[i];
@@ -248,17 +255,17 @@ public sealed class ServerClient : IDisposable
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create) =>
-        Register(services, create, null, null);
+        Register(services, create, new IServerClientFilter[] { ServerRetryFilter.Default }, null);
 
     /// <summary>
     /// Registers the generated proxy of <typeparamref name="T"/>, created by <paramref name="create"/> with a client that
-    /// runs the filters of <paramref name="options"/> (the default retries without them), inside the one
-    /// <paramref name="filter"/> returns in the app scope on first use (the generator passes one that refetches
-    /// invalidated queries when the app uses NwUi.Data). Called by the code the generator writes for
-    /// <see cref="ServerClientExtensions.AddServerClient{T}"/>.
+    /// runs <paramref name="filters"/> (the generator passes those of <see cref="ServerClientOptions.Filters"/>, or the
+    /// default retries when the contract has something to retry), inside the one <paramref name="filter"/> returns in the
+    /// app scope on first use (the generator passes one that refetches invalidated queries when the app uses NwUi.Data).
+    /// Called by the code the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create, ServerClientOptions? options, Func<IServerClientFilter?>? filter)
+    public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create, IReadOnlyList<IServerClientFilter> filters, Func<IServerClientFilter?>? filter)
     {
         if (services is null)
         {
@@ -270,11 +277,12 @@ public sealed class ServerClient : IDisposable
             throw new ArgumentNullException(nameof(create));
         }
 
+        var list = filters as IServerClientFilter[] ?? Copy(filters);
+
         // Every contract registers the same lazy client, which owns the HTTP client; the last registration wins.
         var baseUri = services.BaseUri;
         services.AddSingleton(() => FromApp(baseUri));
-        var filters = options?.Filters as IServerClientFilter[] ?? DefaultFilters;
-        return services.AddSingleton(() => create(Html.Inject<ServerClient>().With(filters, filter?.Invoke())));
+        return services.AddSingleton(() => create(Html.Inject<ServerClient>().With(list, filter?.Invoke())));
     }
 
     /// <summary>
@@ -290,7 +298,7 @@ public sealed class ServerClient : IDisposable
             throw new ArgumentNullException(nameof(codec));
         }
 
-        return SendAsync<ServerVoid, TResult>(operation, codec, path, null, default, cancellationToken);
+        return SendAsync<ServerVoid, TResult>(operation, codec, path, null, default, null, cancellationToken);
     }
 
     /// <summary>
@@ -298,7 +306,8 @@ public sealed class ServerClient : IDisposable
     /// <paramref name="arguments"/> as the body with <paramref name="argumentsCodec"/> (when the operation has one) and
     /// reading the result with <paramref name="codec"/>, which also sets the format of the request and its errors (for
     /// <see cref="ServerVoid"/>, answered with 204, <see cref="JsonVoidCodec"/> or <see cref="MessagePackVoidCodec"/>).
-    /// The call runs through the client's <see cref="Filters"/>. Called by generated proxies.
+    /// <paramref name="idempotencyKey"/> (from <see cref="NewIdempotencyKey"/> for an idempotent command, otherwise
+    /// <c>null</c>) is sent with every try. The call runs through the client's <see cref="Filters"/>. Called by generated proxies.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed; <see cref="ServerFunctionException.Error"/> says why.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
@@ -308,6 +317,7 @@ public sealed class ServerClient : IDisposable
         string path,
         ServerCodec<TArguments>? argumentsCodec,
         TArguments arguments,
+        string? idempotencyKey,
         CancellationToken cancellationToken)
     {
         if (operation is null)
@@ -325,19 +335,28 @@ public sealed class ServerClient : IDisposable
             throw new ArgumentNullException(nameof(path));
         }
 
-        // One key per call, the same for every retry, so the server runs an idempotent command once.
-        var key = !operation.IsQuery && operation.Idempotent ? NewKey() : null;
-        if (pipeline is not null)
-        {
-            return FilteredAsync(operation, codec, path, argumentsCodec, arguments, key, cancellationToken);
-        }
-
-        return SendCoreAsync(operation, codec, path, argumentsCodec, arguments, key, null, cancellationToken);
+        // The arguments are serialized once, before the first try; the rest of the call is not generic, so it is in the
+        // Wasm once rather than once per result type.
+        var context = new ServerRequestContext(
+            operation,
+            codec,
+            path,
+            argumentsCodec?.Serialize(arguments),
+            argumentsCodec?.MediaType,
+            operation.ResultNullable,
+            idempotencyKey,
+            cancellationToken);
+        return ResultAsync<TResult>(context);
     }
 
-    // 32 lower-case hex digits of a random GUID, written by hand: Guid's formatting would add to the Wasm.
-    private static string NewKey()
+    /// <summary>
+    /// A new idempotency key: 32 lower-case hex digits of a random GUID. Generated proxies of idempotent commands call it
+    /// once per call and pass it to <see cref="SendAsync"/>.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static string NewIdempotencyKey()
     {
+        // Written by hand: Guid's formatting would add to the Wasm.
         Span<byte> bytes = stackalloc byte[16];
         Guid.NewGuid().TryWriteBytes(bytes);
         Span<char> chars = stackalloc char[32];
@@ -393,53 +412,49 @@ public sealed class ServerClient : IDisposable
         return true;
     }
 
-    private async Task<TResult> FilteredAsync<TArguments, TResult>(
-        ServerOperation<TResult> operation,
-        ServerCodec<TResult> codec,
-        string path,
-        ServerCodec<TArguments>? argumentsCodec,
-        TArguments arguments,
-        string? key,
-        CancellationToken cancellationToken)
+    private async Task<TResult> ResultAsync<TResult>(ServerRequestContext context)
     {
-        var context = new ServerRequestContext<TArguments, TResult>(this, operation, codec, path, argumentsCodec, arguments, key, cancellationToken);
-        await pipeline!(context).ConfigureAwait(false);
-        return context.TypedResult;
+        if (pipeline is null)
+        {
+            await SendToServerAsync(context).ConfigureAwait(false);
+        }
+        else
+        {
+            await pipeline(context).ConfigureAwait(false);
+        }
+
+        return context.ResultAs<TResult>();
     }
 
     // One try: the request is built again each time, since a sent HttpRequestMessage cannot be reused.
-    internal async Task<TResult> SendCoreAsync<TArguments, TResult>(
-        ServerOperation<TResult> operation,
-        ServerCodec<TResult> codec,
-        string path,
-        ServerCodec<TArguments>? argumentsCodec,
-        TArguments arguments,
-        string? key,
-        List<KeyValuePair<string, string>>? headers,
-        CancellationToken cancellationToken)
+    private async Task SendToServerAsync(ServerRequestContext context)
     {
+        var operation = context.Operation;
+        var codec = context.Codec;
+        var cancellationToken = context.CancellationToken;
         cancellationToken.ThrowIfCancellationRequested();
-        using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + path);
+        using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + context.Path);
         request.Headers.TryAddWithoutValidation("Accept", codec.MediaType);
         request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
-        if (key is not null)
+        if (context.IdempotencyKey is { } key)
         {
             request.Headers.TryAddWithoutValidation(ServerOperation.IdempotencyKeyHeader, key);
         }
 
-        if (headers is not null)
+        if (context.Headers is { } headers)
         {
-            foreach (var header in headers)
+            for (var i = 0; i < headers.Count; i++)
             {
+                var header = headers[i];
                 request.Headers.Remove(header.Key);
                 request.Headers.TryAddWithoutValidation(header.Key, header.Value);
             }
         }
 
-        if (argumentsCodec is not null)
+        if (context.Body is { } bytes)
         {
-            var content = new ByteArrayContent(argumentsCodec.Serialize(arguments));
-            content.Headers.TryAddWithoutValidation("Content-Type", argumentsCodec.MediaType);
+            var content = new ByteArrayContent(bytes);
+            content.Headers.TryAddWithoutValidation("Content-Type", context.BodyType);
             request.Content = content;
         }
 
@@ -488,9 +503,10 @@ public sealed class ServerClient : IDisposable
                 throw Failure(operation, status, message, error, response);
             }
 
-            if (typeof(TResult) == typeof(ServerVoid))
+            if (codec.IsVoid)
             {
-                return default!;
+                context.Result = null;
+                return;
             }
 
             if (!IsFormat(response.Content.Headers.ContentType?.MediaType, codec.Format))
@@ -498,22 +514,22 @@ public sealed class ServerClient : IDisposable
                 throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not {codec.Format}.", status);
             }
 
-            TResult? result;
+            object? result;
             try
             {
-                result = codec.Deserialize(body);
+                result = codec.DeserializeObject(body);
             }
             catch (FormatException)
             {
                 throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.", status);
             }
 
-            if (result is null && !operation.ResultNullable)
+            if (result is null && !context.ResultNullable)
             {
                 throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is empty.", status);
             }
 
-            return result!;
+            context.Result = result;
         }
     }
 
@@ -522,10 +538,10 @@ public sealed class ServerClient : IDisposable
     {
         if (Html.TryInject<HttpClient>(out var http) && http is not null)
         {
-            return new ServerClient(http, Slash(http.BaseAddress?.AbsoluteUri ?? baseUri), owns: false, DefaultFilters);
+            return new ServerClient(http, Slash(http.BaseAddress?.AbsoluteUri ?? baseUri), owns: false, new IServerClientFilter[] { });
         }
 
-        return new ServerClient(new HttpClient(), Slash(baseUri), owns: true, DefaultFilters);
+        return new ServerClient(new HttpClient(), Slash(baseUri), owns: true, new IServerClientFilter[] { });
     }
 
     private static string Slash(string baseUri) =>
@@ -579,7 +595,7 @@ public sealed class ServerClient : IDisposable
             seconds = seconds * 10 + (c - '0');
         }
 
-        return TimeSpan.FromSeconds(seconds);
+        return new TimeSpan(seconds * TimeSpan.TicksPerSecond);
     }
 
     private static ServerFunctionException Failure(ServerOperation operation, int status, string? message, string? error, HttpResponseMessage response)

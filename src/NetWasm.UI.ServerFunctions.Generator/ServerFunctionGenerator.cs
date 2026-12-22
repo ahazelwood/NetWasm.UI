@@ -740,10 +740,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append(")\n        {\n");
+            // The retry filter is only referenced, and so only in the Wasm, when the contract has something to retry.
+            var retries = contract.Operations.Any(static op => (op.IsQuery || op.Idempotent) && op.Retries != 0)
+                ? Sf + "ServerRetryFilter.Default"
+                : "null";
             if (call.Configure)
             {
                 b.Append("            var options = ").Append(Sf).Append("ServerClientOptions.Create(configure, ").Append(Sf).Append("ServerFormat.")
-                    .Append(call.Format).Append(", ").Append(Bool(call.JsonContext)).Append(");\n");
+                    .Append(call.Format).Append(", ").Append(Bool(call.JsonContext)).Append(", ").Append(retries).Append(");\n");
             }
 
             var messagePack = call.Format == "MessagePack";
@@ -774,10 +778,12 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append("            return ").Append(Sf).Append("ServerClient.Register<").Append(contract.Type).Append(">(services, ")
                 .Append(call.JsonContext ? "" : "static ").Append("client => new ").Append(proxy).Append("(client").Append(arguments).Append(')');
             var invalidating = call.WithData && contract.Operations.Any(static op => op.Invalidates.Count > 0);
-            if (call.Configure || invalidating)
-            {
-                b.Append(", ").Append(call.Configure ? "options" : "null").Append(", ").Append(invalidating ? "Invalidate" : "null");
-            }
+            b.Append(", ").Append(call.Configure
+                    ? "options.Filters"
+                    : retries == "null"
+                        ? "global::System.Array.Empty<" + Sf + "IServerClientFilter>()"
+                        : "new " + Sf + "IServerClientFilter[] { " + retries + " }")
+                .Append(", ").Append(invalidating ? "Invalidate" : "null");
 
             b.Append(");\n        }\n\n");
         }
@@ -791,7 +797,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append("        private sealed class InvalidateFilter : ").Append(Sf).Append("IServerClientFilter\n        {\n");
             b.Append("            private readonly ").Append(Data).Append("QueryClient queries;\n\n");
             b.Append("            public InvalidateFilter(").Append(Data).Append("QueryClient queries) => this.queries = queries;\n\n");
-            b.Append("            public async global::System.Threading.Tasks.ValueTask SendAsync(").Append(Sf).Append("ServerRequestContext context, ")
+            b.Append("            public async global::System.Threading.Tasks.Task SendAsync(").Append(Sf).Append("ServerRequestContext context, ")
                 .Append(Sf).Append("ServerClientDelegate next)\n            {\n");
             b.Append("                await next(context).ConfigureAwait(false);\n");
             b.Append("                foreach (var id in context.Operation.Invalidates)\n                {\n");
@@ -895,7 +901,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                     .Append(string.Join(", ", op.Params.Where(static p => p.InBody).Select(static p => p.Identifier + " = " + p.Identifier))).Append(" }");
             }
 
-            send.Append(", ").Append(op.Token).Append(')');
+            // One idempotency key per call of an idempotent command, the same for all its retries.
+            send.Append(", ").Append(!op.IsQuery && op.Idempotent ? Sf + "ServerClient.NewIdempotencyKey()" : "null").Append(", ").Append(op.Token).Append(')');
             b.Append("            return ");
             switch (op.Return)
             {

@@ -117,8 +117,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Client filters: `IServerClientFilter.SendAsync(ServerRequestContext, next)` runs around each call
     in the browser and sees the operation, the idempotency key, headers (`SetHeader`), the try
     (`Attempt`) and the result or exception; it can answer without the server by setting `Result`.
-    Add them per contract with `AddServerClient<T>(o => o.AddFilter(filter))`. A contract without
-    filters sends directly.
+    Add them per contract with `AddServerClient<T>(o => o.AddFilter(filter))`. A filter returns a `Task`;
+    a contract without filters sends directly.
   - `ServerRetryFilter`, on by default: queries and idempotent commands are retried on `Unavailable`
     (network error, timeout, 502–504) and `InProgress`, twice, with exponential backoff and jitter
     (100–200 ms, then 200–400 ms). `Retry-After` in seconds replaces the backoff, up to
@@ -135,8 +135,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   - `ServerFunctionError.InProgress`, `ServerFunctionException.RetryAfter`, `ServerOperation.Retries`
     and `ServerOperation.IdempotencyKeyHeader`.
   - `NWUI210`: `Retries` below `-1`, or above `0` on a command that is not idempotent.
-  - Cost: the Weather client grows by about 17,100 bytes raw (4,216 Brotli with JSON, 5,062 with
-    MessagePack, 5,153 with `NwUi.Data` queries).
+  - Cost: the Weather client grows by 9,811 bytes raw / 2,112 Brotli with JSON (1,492 Brotli with
+    MessagePack, 1,377 with `NwUi.Data` queries). The retry filter (about 1,600 Brotli) is only linked
+    when a contract has something to retry, and the idempotency key only with an idempotent command.
 
 ### Changed
 
@@ -149,7 +150,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   is replaced by client filters; `NwUi.Data`'s invalidation is a generated filter. Before:
   `client.OnCommandSucceeded(op => …)`. After: a filter that runs `await next(context);` and then its
   code when `!context.Operation.IsQuery`. `ServerClient.Register(services, create, initialize)` is
-  replaced by `Register(services, create)` and `Register(services, create, options, filter)`, and the
+  replaced by `Register(services, create)` and `Register(services, create, filters, filter)`, and the
   `ServerOperation<TResult>` constructor takes a trailing `retries`; both are used by generated code,
   so rebuild projects that use the generator.
 - Server Functions: the options lambda of `AddServerClient` may call `AddFilter(…)` and
@@ -191,7 +192,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   `POST` command instead of the build error `NWUI201`. Contracts that compiled before are unchanged.
   `[Query]` no longer requires an ID: `[Query("weather.forecast.v1")]` keeps its URL, and `[Query]`
   uses the default ID. Generated proxies call `ServerClient.SendAsync(operation, codec, path,
-  argumentsCodec, arguments, ct)` with a codec for every operation; rebuild projects that use the
+  argumentsCodec, arguments, idempotencyKey, ct)` with a codec for every operation; rebuild projects that use the
   generator.
 - samples/Ssr: the quotes page adds a quote with a command, `IQuoteApi.AddAsync`, which invalidates
   the list.

@@ -20,23 +20,36 @@ public interface IServerClientFilter
     /// <summary>Handles the call in <paramref name="context"/>, usually by awaiting <paramref name="next"/>.</summary>
     /// <param name="context">The call.</param>
     /// <param name="next">The rest of the pipeline: the following filters and then the server.</param>
-    ValueTask SendAsync(ServerRequestContext context, ServerClientDelegate next);
+    Task SendAsync(ServerRequestContext context, ServerClientDelegate next);
 }
 
 /// <summary>The rest of the client pipeline, passed to <see cref="IServerClientFilter.SendAsync"/>.</summary>
 /// <param name="context">The call.</param>
-public delegate ValueTask ServerClientDelegate(ServerRequestContext context);
+public delegate Task ServerClientDelegate(ServerRequestContext context);
 
 /// <summary>One call through the client filters: what is sent, and the result once it is known.</summary>
-public abstract class ServerRequestContext
+public sealed class ServerRequestContext
 {
     private List<KeyValuePair<string, string>>? headers;
     private Dictionary<string, object?>? items;
+    private object? result;
 
-    private protected ServerRequestContext(ServerOperation operation, string path, string? idempotencyKey, CancellationToken cancellationToken)
+    internal ServerRequestContext(
+        ServerOperation operation,
+        ServerCodec codec,
+        string path,
+        byte[]? body,
+        string? bodyType,
+        bool resultNullable,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
     {
         Operation = operation;
+        Codec = codec;
         Path = path;
+        Body = body;
+        BodyType = bodyType;
+        ResultNullable = resultNullable;
         IdempotencyKey = idempotencyKey;
         CancellationToken = cancellationToken;
     }
@@ -62,12 +75,21 @@ public abstract class ServerRequestContext
 
     /// <summary>
     /// The result, once <c>next</c> returned or a filter set it (<c>null</c> for a command without one). Setting it
-    /// before calling <c>next</c> answers the call without the server; it must be of the operation's result type.
+    /// before calling <c>next</c> answers the call without the server; it must be of the operation's result type (the
+    /// caller gets an <see cref="InvalidCastException"/> otherwise).
     /// </summary>
-    public abstract object? Result { get; set; }
+    public object? Result
+    {
+        get => result;
+        set
+        {
+            result = value;
+            HasResult = true;
+        }
+    }
 
     /// <summary>Whether <see cref="Result"/> is set.</summary>
-    public bool HasResult { get; private protected set; }
+    public bool HasResult { get; private set; }
 
     /// <summary>State shared by the filters of this call.</summary>
     public IDictionary<string, object?> Items => items ??= new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -97,54 +119,18 @@ public abstract class ServerRequestContext
 
     internal List<KeyValuePair<string, string>>? Headers => headers;
 
-    internal abstract ValueTask SendToServerAsync();
-}
+    // What the server call needs, written once: the arguments are serialized before the first try.
+    internal ServerCodec Codec { get; }
 
-internal sealed class ServerRequestContext<TArguments, TResult> : ServerRequestContext
-{
-    private readonly ServerClient client;
-    private readonly ServerCodec<TResult> codec;
-    private readonly ServerCodec<TArguments>? argumentsCodec;
-    private readonly TArguments arguments;
-    private TResult? result;
+    internal byte[]? Body { get; }
 
-    public ServerRequestContext(
-        ServerClient client,
-        ServerOperation<TResult> operation,
-        ServerCodec<TResult> codec,
-        string path,
-        ServerCodec<TArguments>? argumentsCodec,
-        TArguments arguments,
-        string? idempotencyKey,
-        CancellationToken cancellationToken)
-        : base(operation, path, idempotencyKey, cancellationToken)
-    {
-        this.client = client;
-        this.codec = codec;
-        this.argumentsCodec = argumentsCodec;
-        this.arguments = arguments;
-    }
+    internal string? BodyType { get; }
 
-    public override object? Result
-    {
-        get => HasResult && typeof(TResult) != typeof(ServerVoid) ? result : null;
-        set
-        {
-            result = value is null ? default : (TResult)value;
-            HasResult = true;
-        }
-    }
+    internal bool ResultNullable { get; }
 
-    public TResult TypedResult => HasResult
-        ? result!
-        : throw new InvalidOperationException($"A client filter of '{Operation.Id}' returned without calling next or setting Result.");
-
-    internal override async ValueTask SendToServerAsync()
-    {
-        result = await client.SendCoreAsync((ServerOperation<TResult>)Operation, codec, Path, argumentsCodec, arguments, IdempotencyKey, Headers, CancellationToken)
-            .ConfigureAwait(false);
-        HasResult = true;
-    }
+    internal TResult ResultAs<TResult>() => !HasResult
+        ? throw new InvalidOperationException($"A client filter of '{Operation.Id}' returned without calling next or setting Result.")
+        : result is null ? default! : (TResult)result;
 }
 
 /// <summary>
@@ -177,32 +163,22 @@ public sealed class ServerRetryFilter : IServerClientFilter
     public int MaxRetries { get; init; } = 2;
 
     /// <summary>The longest wait of the first retry; it doubles for each next one: 200 ms.</summary>
-    public TimeSpan BaseDelay { get; init; } = TimeSpan.FromMilliseconds(200);
+    public TimeSpan BaseDelay { get; init; } = new(200 * TimeSpan.TicksPerMillisecond);
 
     /// <summary>The longest wait between two tries without <c>Retry-After</c>: 2 s.</summary>
-    public TimeSpan MaxDelay { get; init; } = TimeSpan.FromSeconds(2);
+    public TimeSpan MaxDelay { get; init; } = new(2 * TimeSpan.TicksPerSecond);
 
     /// <summary>The longest <c>Retry-After</c> the filter waits for; with a longer one the error reaches the caller: 10 s.</summary>
-    public TimeSpan MaxRetryAfter { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan MaxRetryAfter { get; init; } = new(10 * TimeSpan.TicksPerSecond);
 
-    // Test seams: the wait and the random number in [0, 1).
-    internal Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = static (delay, ct) => Task.Delay(delay, ct);
+    // Test seams: the wait in milliseconds (Task.Delay when null) and the random number.
+    internal Func<int, CancellationToken, Task>? Delay { get; set; }
 
-    internal Func<double>? Random { get; set; }
+    internal Func<ulong>? Random { get; set; }
 
     /// <inheritdoc/>
-    public async ValueTask SendAsync(ServerRequestContext context, ServerClientDelegate next)
+    public async Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
     {
-        if (context is null)
-        {
-            throw new ArgumentNullException(nameof(context));
-        }
-
-        if (next is null)
-        {
-            throw new ArgumentNullException(nameof(next));
-        }
-
         while (true)
         {
             try
@@ -212,16 +188,17 @@ public sealed class ServerRetryFilter : IServerClientFilter
             }
             catch (ServerFunctionException e) when (ShouldRetry(context.Operation, e, context.Attempt, out var delay))
             {
-                await Delay(delay, context.CancellationToken).ConfigureAwait(false);
+                await (Delay?.Invoke(delay, context.CancellationToken) ?? Task.Delay(delay, context.CancellationToken)).ConfigureAwait(false);
                 context.Attempt++;
             }
         }
     }
 
-    // Whether try `attempt` (0-based) of `operation`, which failed with `exception`, is sent again, and after how long.
-    internal bool ShouldRetry(ServerOperation operation, ServerFunctionException exception, int attempt, out TimeSpan delay)
+    // Whether try `attempt` (0-based) of `operation`, which failed with `exception`, is sent again, and after how many
+    // milliseconds. Integer math: no floating point or TimeSpan conversions in the Wasm.
+    internal bool ShouldRetry(ServerOperation operation, ServerFunctionException exception, int attempt, out int delay)
     {
-        delay = default;
+        delay = 0;
         if (!operation.Idempotent
             || attempt >= (operation.Retries ?? MaxRetries)
             || exception.Error is not (ServerFunctionError.Unavailable or ServerFunctionError.InProgress))
@@ -231,7 +208,7 @@ public sealed class ServerRetryFilter : IServerClientFilter
 
         if (exception.RetryAfter is { } after)
         {
-            delay = after < TimeSpan.Zero ? TimeSpan.Zero : after;
+            delay = Milliseconds(after.Ticks);
             return after <= MaxRetryAfter;
         }
 
@@ -241,12 +218,21 @@ public sealed class ServerRetryFilter : IServerClientFilter
             cap = MaxDelay.Ticks;
         }
 
-        delay = TimeSpan.FromTicks((long)(cap * (0.5 + 0.5 * NextDouble())));
+        // A random wait in [cap - cap / 2, cap]: the top 32 random bits scale the half.
+        var ms = Milliseconds(cap);
+        var half = (ulong)(ms / 2);
+        delay = ms - (int)half + (int)(((NextRandom() >> 32) * (half + 1)) >> 32);
         return true;
     }
 
+    private static int Milliseconds(long ticks)
+    {
+        var ms = ticks / TimeSpan.TicksPerMillisecond;
+        return ms < 0 ? 0 : ms > int.MaxValue ? int.MaxValue : (int)ms;
+    }
+
     // xorshift64*: System.Random would add its tables to the Wasm, and jitter needs no quality.
-    private double NextDouble()
+    private ulong NextRandom()
     {
         if (Random is { } random)
         {
@@ -258,6 +244,6 @@ public sealed class ServerRetryFilter : IServerClientFilter
         x ^= x << 25;
         x ^= x >> 27;
         state = x;
-        return ((x * 0x2545F4914F6CDD1DUL) >> 11) * (1.0 / (1UL << 53));
+        return x * 0x2545F4914F6CDD1DUL;
     }
 }
