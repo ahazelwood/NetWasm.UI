@@ -251,6 +251,12 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         var known = argument?.Expression is LambdaExpressionSyntax;
         if (argument?.Expression is LambdaExpressionSyntax lambda)
         {
+            var parameters = lambda switch
+            {
+                SimpleLambdaExpressionSyntax simple => new[] { simple.Parameter.Identifier.ValueText },
+                ParenthesizedLambdaExpressionSyntax list => list.ParameterList.Parameters.Select(static p => p.Identifier.ValueText).ToArray(),
+                _ => System.Array.Empty<string>(),
+            };
             foreach (var inner in lambda.Body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
                 // Calls inside a nested lambda (o.Authorize(call => IsAdmin(call))) run later and cannot choose the format.
@@ -262,8 +268,13 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 if (Resolve(model, inner, ct) is not IMethodSymbol m
                     || m.ContainingType is not { } owner || owner.Name != options || owner.ContainingNamespace?.ToDisplayString() != "NetWasm.UI.ServerFunctions")
                 {
-                    // A helper could choose the format where the generator cannot see it.
-                    known = false;
+                    // A helper given the options (Configure(o), o.MyDefaults()) could choose the format where the generator
+                    // cannot see it; one that never sees them (o.AddFilter(CreateFilter())) cannot.
+                    if (inner.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => parameters.Contains(id.Identifier.ValueText)))
+                    {
+                        known = false;
+                    }
+
                     continue;
                 }
 
@@ -483,6 +494,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             else
             {
                 b.Append("new string[] { ").Append(string.Join(", ", op.Invalidates.Select(Literal))).Append(" }");
+            }
+
+            if (op.Retries >= 0)
+            {
+                b.Append(", ").Append(op.Retries);
             }
 
             b.Append(");\n\n");
@@ -724,10 +740,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             }
 
             b.Append(")\n        {\n");
+            // The retry filter is only referenced, and so only in the Wasm, when the contract has something to retry.
+            var retries = contract.Operations.Any(static op => (op.IsQuery || op.Idempotent) && op.Retries != 0)
+                ? Sf + "ServerRetryFilter.Default"
+                : "null";
             if (call.Configure)
             {
                 b.Append("            var options = ").Append(Sf).Append("ServerClientOptions.Create(configure, ").Append(Sf).Append("ServerFormat.")
-                    .Append(call.Format).Append(", ").Append(Bool(call.JsonContext)).Append(");\n");
+                    .Append(call.Format).Append(", ").Append(Bool(call.JsonContext)).Append(", ").Append(retries).Append(");\n");
             }
 
             var messagePack = call.Format == "MessagePack";
@@ -757,10 +777,13 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
 
             b.Append("            return ").Append(Sf).Append("ServerClient.Register<").Append(contract.Type).Append(">(services, ")
                 .Append(call.JsonContext ? "" : "static ").Append("client => new ").Append(proxy).Append("(client").Append(arguments).Append(')');
-            if (invalidates)
-            {
-                b.Append(", Invalidate");
-            }
+            var invalidating = call.WithData && contract.Operations.Any(static op => op.Invalidates.Count > 0);
+            b.Append(", ").Append(call.Configure
+                    ? "options.Filters"
+                    : retries == "null"
+                        ? "global::System.Array.Empty<" + Sf + "IServerClientFilter>()"
+                        : "new " + Sf + "IServerClientFilter[] { " + retries + " }")
+                .Append(", ").Append(invalidating ? "Invalidate" : "null");
 
             b.Append(");\n        }\n\n");
         }
@@ -768,14 +791,18 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         if (invalidates)
         {
             // NwUi.Data: a command that succeeds refetches the queries it invalidates ([Invalidates]), across contracts.
-            b.Append("        private static void Invalidate(").Append(Sf).Append("ServerClient client)\n        {\n");
-            b.Append("            if (global::NetWasm.UI.Html.TryInject<").Append(Data).Append("QueryClient>(out var queries) && queries is not null)\n");
-            b.Append("            {\n");
-            b.Append("                client.OnCommandSucceeded(operation =>\n                {\n");
-            b.Append("                    foreach (var id in operation.Invalidates)\n                    {\n");
-            b.Append("                        queries.Invalidate(id);\n");
-            b.Append("                    }\n                });\n");
-            b.Append("            }\n        }\n");
+            // The filter runs outside the retries, so it sees the final result once.
+            b.Append("        private static ").Append(Sf).Append("IServerClientFilter? Invalidate() =>\n");
+            b.Append("            global::NetWasm.UI.Html.TryInject<").Append(Data).Append("QueryClient>(out var queries) && queries is not null ? new InvalidateFilter(queries) : null;\n\n");
+            b.Append("        private sealed class InvalidateFilter : ").Append(Sf).Append("IServerClientFilter\n        {\n");
+            b.Append("            private readonly ").Append(Data).Append("QueryClient queries;\n\n");
+            b.Append("            public InvalidateFilter(").Append(Data).Append("QueryClient queries) => this.queries = queries;\n\n");
+            b.Append("            public async global::System.Threading.Tasks.Task SendAsync(").Append(Sf).Append("ServerRequestContext context, ")
+                .Append(Sf).Append("ServerClientDelegate next)\n            {\n");
+            b.Append("                await next(context).ConfigureAwait(false);\n");
+            b.Append("                foreach (var id in context.Operation.Invalidates)\n                {\n");
+            b.Append("                    queries.Invalidate(id);\n");
+            b.Append("                }\n            }\n        }\n");
         }
 
         b.Append("    }\n");
@@ -874,7 +901,8 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                     .Append(string.Join(", ", op.Params.Where(static p => p.InBody).Select(static p => p.Identifier + " = " + p.Identifier))).Append(" }");
             }
 
-            send.Append(", ").Append(op.Token).Append(')');
+            // One idempotency key per call of an idempotent command, the same for all its retries.
+            send.Append(", ").Append(!op.IsQuery && op.Idempotent ? Sf + "ServerClient.NewIdempotencyKey()" : "null").Append(", ").Append(op.Token).Append(')');
             b.Append("            return ");
             switch (op.Return)
             {

@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Tests" />
   </ItemGroup>
 
   <!-- The Server Functions source generator ships in this package (analyzers/dotnet/cs). -->

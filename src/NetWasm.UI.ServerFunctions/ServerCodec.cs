@@ -24,16 +24,11 @@ public enum ServerFormat
 /// <see cref="JsonSerializerContext"/> instead.
 /// </summary>
 /// <typeparam name="T">The value type.</typeparam>
-public abstract class ServerCodec<T>
+public abstract class ServerCodec<T> : ServerCodec
 {
     private protected ServerCodec()
     {
     }
-
-    /// <summary>The wire format.</summary>
-    public abstract ServerFormat Format { get; }
-
-    internal string MediaType => Format == ServerFormat.MessagePack ? ServerMedia.MessagePack : ServerMedia.Json;
 
     /// <summary>Writes <paramref name="value"/> to <paramref name="output"/>.</summary>
     /// <param name="output">The buffer to write to.</param>
@@ -105,13 +100,33 @@ public abstract class ServerCodec<T>
 
     private protected abstract T Read(ReadOnlySpan<byte> data);
 
-    // The "message" and "error" of an error body in this format, if it has them; each format reads its own so unused ones trim away.
-    internal abstract string? ReadMessage(ReadOnlySpan<byte> body, out string? error);
+    internal sealed override object? DeserializeObject(ReadOnlySpan<byte> data) => Deserialize(data);
 }
 
-/// <summary>Creates <see cref="ServerCodec{T}"/>s.</summary>
-public static class ServerCodec
+/// <summary>
+/// The base of <see cref="ServerCodec{T}"/>, through which the client reads results without knowing their type (so its
+/// HTTP code is in the Wasm once, not once per result type), and the factory of <see cref="Json{T}"/>.
+/// </summary>
+public abstract class ServerCodec
 {
+    private protected ServerCodec()
+    {
+    }
+
+    /// <summary>The wire format.</summary>
+    public abstract ServerFormat Format { get; }
+
+    internal string MediaType => Format == ServerFormat.MessagePack ? ServerMedia.MessagePack : ServerMedia.Json;
+
+    // Whether this is the codec of ServerVoid, whose 204 answers have no body.
+    internal virtual bool IsVoid => false;
+
+    // The "message" and "error" of an error body in this format, if it has them; each format reads its own so unused ones trim away.
+    internal abstract string? ReadMessage(ReadOnlySpan<byte> body, out string? error);
+
+    // Deserialize, boxed.
+    internal abstract object? DeserializeObject(ReadOnlySpan<byte> data);
+
     /// <summary>A JSON codec that serializes with <paramref name="context"/>, which must declare <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The value type.</typeparam>
     /// <param name="context">The source-generated JSON context.</param>
@@ -253,6 +268,8 @@ public sealed class JsonVoidCodec : JsonCodecBase<ServerVoid>
     /// <summary>The instance.</summary>
     public static JsonVoidCodec Instance { get; } = new();
 
+    internal override bool IsVoid => true;
+
     /// <inheritdoc/>
     public override void Serialize(IBufferWriter<byte> output, ServerVoid value)
     {
@@ -271,6 +288,8 @@ public sealed class MessagePackVoidCodec : MessagePackServerCodec<ServerVoid>
 
     /// <summary>The instance.</summary>
     public static MessagePackVoidCodec Instance { get; } = new();
+
+    internal override bool IsVoid => true;
 
     /// <inheritdoc/>
     protected override void Write(ref MessagePackWriter writer, ServerVoid value) => writer.WriteNil();

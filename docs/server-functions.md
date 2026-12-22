@@ -14,9 +14,11 @@ A contract has two kinds of operations:
 - **Commands** (every other method, HTTP `POST` by default) change data. They take request bodies and
   plain objects as arguments, and are never cached or sent with a page.
 
-Both are served by ASP.NET Core or by a NetWasm wasi:http component. It is a preview: streaming and
-retries are not part of it yet (see [Limitations](#limitations-preview)). The design is in
-[designs/0004](../designs/0004-server-functions.md).
+Both are served by ASP.NET Core or by a NetWasm wasi:http component. Queries and idempotent commands
+are [retried](#retries-and-idempotency) when the server can't be reached, and the server runs an
+idempotent command once however often it is sent. Calls go through [client filters](#client-filters)
+for headers, logging or mocks. It is a preview: streaming is not part of it yet (see
+[Limitations](#limitations-preview)). The design is in [designs/0004](../designs/0004-server-functions.md).
 
 ## Packages
 
@@ -97,8 +99,9 @@ never retried, cached or sent with a page, and the server applies the
 [request checks](#security-csrf-and-request-limits). The kind of an operation never comes from its name.
 
 - `[Query]` makes a method a read (`GET`). Only queries can be shared by components, carry their
-  result in a server-rendered page (`Transfer = true`) or be [invalidated](#invalidation).
-- `[Command]` changes a command's options: `Method`, `Path`, `Idempotent` and `Invalidates`.
+  result in a server-rendered page (`Transfer = true`) or be [invalidated](#invalidation). Its
+  `Retries` sets how often it is [retried](#retries-and-idempotency).
+- `[Command]` changes a command's options: `Method`, `Path`, `Idempotent`, `Retries` and `Invalidates`.
 
 ### IDs and routes
 
@@ -190,7 +193,8 @@ public interface IQuoteApi : IServerContract
 | Option | Default | Meaning |
 |---|---|---|
 | `Method` | `ServerMethod.Post` | `Post`, `Put` or `Patch` send a body. `Delete` has none, so its arguments must be path segments or query-string values |
-| `Idempotent` | `true` for `Put` and `Delete`, otherwise `false` | Running the command twice has the same effect as once. It is exposed as `ServerOperation.Idempotent`; a later release uses it to allow retries |
+| `Idempotent` | `true` for `Put` and `Delete`, otherwise `false` | Running the command twice has the same effect as once. The browser then sends it with an idempotency key and [retries](#retries-and-idempotency) it, and the server runs it once per key |
+| `Retries` | the client's retry filter (2) | How often an idempotent command is retried; `0` turns retries off. A non-idempotent command can't set more than `0` (`NWUI210`) |
 | `Path` | `/api/fn/{id}` | The route, as for queries |
 | `Invalidates` | none | Queries of the same contract to refetch after success, like `[Invalidates]` |
 
@@ -280,7 +284,9 @@ Two MessagePack details:
 
 The `options => …` must be a lambda written at the call. The generator reads it to know which codecs
 to write, so it calls at most one of `UseJson()`, `UseJson(context)` or `UseMessagePack()`, outside
-any condition. Anything else is a build error (`NWUI208`).
+any condition. Anything else is a build error (`NWUI208`). The lambda may also add
+[client filters](#client-filters) (`o.UseMessagePack().AddFilter(new AuthHeaderFilter(GetToken))`):
+their arguments are evaluated when the app starts, as long as they don't use `o`.
 
 ### Bring your own JSON context
 
@@ -311,8 +317,9 @@ codecs.
 | `NWUI204` | A route is invalid, uses an unknown or unsupported argument, or is used twice for the same method | Name an argument of the method in `{…}`, of a path type |
 | `NWUI206` | `AddServerClient<T>()`, `AddServerService<T, TImpl>()` or `ServerFunctionHost.Add<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route | Register each contract once; give each operation one owner |
 | `NWUI207` | An argument or result type, or a type inside it, is not a [supported type](#result-types) | Use a supported type, or for results a [JSON context](#bring-your-own-json-context) |
-| `NWUI208` | The options of `AddServerClient`, `AddServerService` or `ServerFunctionHost.Add` are not a lambda at the call, or choose a format conditionally or more than once | Write `o => o.UseMessagePack()` at the call |
+| `NWUI208` | The options of `AddServerClient`, `AddServerService` or `ServerFunctionHost.Add` are not a lambda at the call, choose a format conditionally or more than once, or pass `o` to a method | Write `o => o.UseMessagePack()` at the call; filters may be created by helpers that don't take `o` |
 | `NWUI209` | `[Invalidates]` names a method that does not exist or is not a `[Query]`, a type that is not a contract, no query at all, or is on a query | Name queries with `nameof`; put `[Invalidates]` only on commands |
+| `NWUI210` | `Retries` is below `-1`, or above `0` on a command that is not idempotent (a `POST` or `PATCH` without `Idempotent = true`) | Use `0` to turn retries off and a positive count only on queries and idempotent commands; make the command idempotent (`Method = ServerMethod.Put` or `Idempotent = true`) only if running it twice is safe |
 
 `NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
 context.
@@ -531,7 +538,217 @@ Components `@inject INotesApi Api` and call `await Api.ListAsync(filter, ct)` or
 `await Api.CreateAsync(note, ct)` the same way on both sides. Requests go under the app builder's
 `BaseUri` (the page's base URI in the browser), with an `HttpClient` registered in the app's services
 if there is one (its `BaseAddress`, when set, replaces the base URI), or else one the app creates and
-disposes when it stops. Cancelling the token cancels the request.
+disposes when it stops. Cancelling the token cancels the request. Queries and idempotent commands
+are [retried](#retries-and-idempotency) by default; add headers or logging with
+[client filters](#client-filters).
+
+## Retries and idempotency
+
+Networks drop requests, and a server that is restarting answers 502–504 for a moment. The browser
+sends a call again when that happens and it is safe to do so: for a query, and for a command that is
+idempotent (running it twice has the same effect as once). Other commands are never sent twice, since
+the server may already have run them.
+
+### What is retried
+
+On by default, through the built-in `ServerRetryFilter` (a [client filter](#client-filters)):
+
+| Operation | Retried? | Default |
+|---|---|---|
+| `[Query]` | Yes | 2 retries, 3 tries in all |
+| `[Command]` with `Method = Put` or `Delete`, or `Idempotent = true` | Yes, with an idempotency key | 2 retries |
+| Any other command (no attribute, `Post`, `Patch`) | Never | – |
+
+A call is retried only when it failed with:
+
+- `Unavailable`: the network failed, the request timed out (an `HttpClient.Timeout`), or a proxy or
+  the server answered 502, 503 or 504, or another 5xx without the `NwUi-Contract` header (a server or
+  proxy that is not the server function endpoint).
+- `InProgress`: the server is still running the same idempotent command (see below).
+
+It is never retried after `InvalidArgument`, `Unauthenticated`, `Forbidden`, `NotFound`, `Conflict`,
+`ContractMismatch`, `Failed` (the implementation threw), `InvalidResponse` or a cancellation of your
+token. The last error reaches the caller when the retries are used up.
+
+### Backoff
+
+Retry *n* waits a random time between half and all of `min(MaxDelay, BaseDelay × 2^(n-1))`, so many
+browsers that lost the same server don't come back at the same moment. With the defaults
+(`BaseDelay` 200 ms, `MaxDelay` 2 s):
+
+| Try | Waits before it |
+|---|---|
+| 1 | – |
+| 2 (retry 1) | 100–200 ms |
+| 3 (retry 2) | 200–400 ms |
+| more, with `MaxRetries` above 2 | 400–800 ms, 800–1600 ms, then 1–2 s each |
+
+A `Retry-After` header in seconds (with 502–504, or with `InProgress`, which sends `Retry-After: 1`)
+replaces the computed wait. One longer than `MaxRetryAfter` (10 s) is not waited for: the error
+reaches the caller at once, with the header's value in `ServerFunctionException.RetryAfter`.
+Cancelling the call's token stops the wait.
+
+### Change the policy
+
+Per operation, with `Retries` (`-1`, the default, uses the filter's `MaxRetries`):
+
+```csharp
+public interface IStockApi : IServerContract
+{
+    [Query(Retries = 0)]                                    // never retried: show the error at once
+    Task<decimal> PriceAsync(string symbol, CancellationToken cancellationToken);
+
+    [Command(Method = ServerMethod.Put, Retries = 5)]       // idempotent, up to 5 retries
+    Task SaveWatchAsync(int id, CancellationToken cancellationToken);
+
+    [Command(Idempotent = true, Retries = 0)]               // deduped by key, but never sent twice
+    Task NotifyAsync(int id, CancellationToken cancellationToken);
+}
+```
+
+Per contract, when the browser registers it:
+
+```csharp
+builder.Services.AddServerClient<INotesApi>(o => o.UseRetries(new ServerRetryFilter
+{
+    MaxRetries = 4,
+    BaseDelay = TimeSpan.FromMilliseconds(500),
+    MaxDelay = TimeSpan.FromSeconds(5),
+}));
+
+builder.Services.AddServerClient<IStockApi>(o => o.UseRetries(null));    // no retries for this contract
+```
+
+`ServerClient` created by hand (`new ServerClient(http, baseUri)`) uses `ServerRetryFilter.Default`;
+pass a filter list (`new ServerClient(http, baseUri, [])`) to choose.
+
+### Idempotency keys
+
+A retried command may already have run: the response, not the request, may be what got lost. So the
+browser sends each call of an idempotent command with a new random key, in the
+`NwUi-Idempotency-Key` header, and sends the same key with each retry of that call. The server
+remembers the keys it has seen and runs the command once per key:
+
+1. **First request with a key.** The server claims the key and runs the command. When the response's
+   status is below 500 (a result, or an error such as `Conflict` or `NotFound`), it stores the status,
+   content type and body under the key. A 5xx is not stored: the key is released, so a retry runs
+   the command again.
+2. **The same key again, after the first finished.** The server does not run the command. It sends
+   the stored response again, with `NwUi-Idempotent-Replay: true`. So a `PUT` whose response was lost
+   gets the result of its first run, not a false `Conflict` from the version it already wrote.
+3. **The same key while the first is still running.** The server answers 409 with
+   `{"error":"InProgress"}` and `Retry-After: 1`. The browser retries after a second and then gets
+   the stored result. `InProgress` is told apart from `Conflict` and `ContractMismatch` by the error
+   in the body, so it never looks like either.
+4. **The same key with other arguments.** Refused with 400 `InvalidArgument`: a key belongs to one
+   request. The server compares a hash of the route values, query string and body.
+
+A key is 1 to 128 printable ASCII characters (`!` to `~`); anything else is 400 `InvalidArgument`. A
+request without a key, from `curl` or a hand-written client, runs as before. Queries and
+non-idempotent commands ignore the header.
+
+Keys are scoped per user and operation: the store's key is the caller's `NameIdentifier` claim (or,
+when there is none, the name of an authenticated user; anonymous callers share one scope), the
+operation ID and the key. One user can't replay another user's response by sending their key.
+
+Calls from a server render run in the process, have no key, and are not deduped.
+
+### The idempotency store
+
+The server keeps keys in an `IServerIdempotencyStore`. The default, `MemoryServerIdempotencyStore`,
+keeps them in memory for 10 minutes and at most 10,000 at a time; when it is full, new keys are not
+remembered (the command still runs) until old ones expire.
+
+| Host | Default | Change it |
+|---|---|---|
+| ASP.NET Core | A singleton `MemoryServerIdempotencyStore`, added by `AddServerService` | `builder.Services.AddSingleton<IServerIdempotencyStore>(new MemoryServerIdempotencyStore(TimeSpan.FromMinutes(30)))`, registered before or after `AddServerService` |
+| `ServerFunctionHost` | `host.IdempotencyStore = new MemoryServerIdempotencyStore()` | Set `IdempotencyStore` before the first request; `null` turns deduplication off |
+
+The memory store works for **one server instance**. Behind a load balancer, a retry can reach
+another instance that has never seen the key and runs the command again. `wasmtime serve` runs a
+static `ServerFunctionHost` once per instance (it creates instances as requests come in), so there,
+too, the memory store dedupes only retries that reach the same instance. For several instances,
+implement `IServerIdempotencyStore` on a shared store (Redis, a database table):
+
+```csharp
+public interface IServerIdempotencyStore
+{
+    // Claims the key for this request and returns null, or returns the entry another request made:
+    // its Response is null while that request is still running.
+    ValueTask<ServerIdempotencyEntry?> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
+
+    // Stores the response of the request that claimed the key.
+    ValueTask CompleteAsync(ServerIdempotencyKey key, ServerStoredResponse response, CancellationToken cancellationToken);
+
+    // Forgets the key: the request failed (5xx) or was cancelled, so a retry runs the command again.
+    ValueTask ReleaseAsync(ServerIdempotencyKey key, CancellationToken cancellationToken);
+}
+```
+
+`TryBeginAsync` must claim atomically (`SET key value NX` in Redis, an `INSERT` that fails on a
+duplicate in SQL). Give claimed keys an expiry, so a server that crashes mid-request doesn't hold
+them forever. A store that throws fails the call (`Failed`) before the command runs.
+
+## Client filters
+
+A client filter runs around each call the browser sends, at the level of the operation rather than
+of the HTTP request: it sees which operation is called (its ID, whether it is a query, idempotent,
+its retries), the idempotency key, and the result or the exception. Use one to add an
+authentication header, log or time calls, or answer calls in a test without a server. Retries are
+the built-in one, `ServerRetryFilter`.
+
+From [the retry tests](../tests/NetWasm.UI.ServerFunctions.Tests/ServerRetryTests.cs):
+
+```csharp
+public sealed class AuthHeaderFilter(Func<string> token) : IServerClientFilter
+{
+    public Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
+    {
+        context.SetHeader("Authorization", "Bearer " + token());
+        return next(context);
+    }
+}
+```
+
+```csharp
+builder.Services.AddServerClient<INotesApi>(o => o.AddFilter(new AuthHeaderFilter(() => tokens.Current)));
+```
+
+What a filter sees and can do, through `ServerRequestContext`:
+
+- `Operation`, `Path` (relative to the base URI, with the arguments filled in), `IdempotencyKey`
+  (`null` unless the operation is an idempotent command), `CancellationToken`, and `Items`, a
+  dictionary the filters of one call share.
+- `SetHeader(name, value)` sends a header with every following try, replacing an earlier value.
+- `await next(context)` runs the following filters and sends the request. Afterwards `Result` holds
+  the result (`null` for a command without one). Failures are `ServerFunctionException`s; catch them
+  around `next` to log or map them.
+- Setting `Result` and returning without calling `next` answers the call without the server: a mock,
+  or a cached value. `Result` is an `object`; a value that isn't the operation's result type fails the
+  call with `InvalidCastException`. Returning without either fails the call with
+  `InvalidOperationException`.
+- Calling `next` again retries. `Attempt` is the try's number (0 for the first), which the retry
+  filter increases before each retry.
+
+Order: the retry filter runs first, then the filters of `AddFilter` in the order they were added, so
+they see (and add headers to) every try. `UseRetries(…)` replaces the retry filter wherever it is
+called in the lambda. With `NwUi.Data`, the generated [invalidation](#invalidation) runs outside all of
+them, once, after the last try succeeded. Filters belong to the contract's registration: each
+`AddServerClient<T>()` has its own, so register the filter on each contract that needs it.
+
+Each call allocates one `ServerRequestContext`, with or without filters (its headers and `Items` only
+when used), plus the key of an idempotent command. A contract without filters
+(`o => o.UseRetries(null)` and no `AddFilter`) sends it directly, without the pipeline; the default
+retry filter allocates nothing else until a call fails. A filter that only passes the call on can
+return `next(context)` without `async`, as `AuthHeaderFilter` does.
+
+The retry filter is in the Wasm only when a contract registered in the browser has a query or an
+idempotent command with retries: the generator references it only then. A contract whose operations
+all have `Retries = 0`, or that only has `POST` commands, leaves it out (about 6,200 bytes raw, 1,600
+Brotli). The idempotency key code is in the Wasm only when a contract has an idempotent command.
+
+Filters run only in the browser. A server render calls the implementation in the process, through
+the [server filters](#server-filters).
 
 ## Use it in components
 
@@ -814,12 +1031,13 @@ browser:
 | `NotFound` | 404 | The implementation threw `new ServerFunctionException(ServerFunctionError.NotFound, "…")` |
 | `Conflict` | 409 | The implementation threw `ServerConflictException`: the data changed since the client read it. The browser throws a `ServerConflictException` too. Never retried |
 | `ContractMismatch` | 409 | The client and the server have different versions of the operation, or the server does not have it |
-| `Failed` | 500 | The implementation threw anything else. The exception is logged; the caller sees a fixed message |
-| `Unavailable` | 503 | The server could not be reached, timed out or answered 502–504 |
+| `InProgress` | 409 | The server is still running an idempotent command with the same [idempotency key](#idempotency-keys). Sent with `Retry-After: 1`; the retry filter retries it |
+| `Failed` | 500 | The implementation threw anything else. The exception is logged; the caller sees a fixed message. Never retried |
+| `Unavailable` | 502–504, other 5xx without `NwUi-Contract` | The server could not be reached, timed out, or a proxy answered. Retried for queries and idempotent commands; `RetryAfter` holds a `Retry-After` header |
 | `InvalidResponse` | – | The response is not a server function result: not in the requested format, malformed, too deeply nested, or empty for a non-nullable result |
 
-The error's kind travels in the response body (`{"error":"Conflict","message":"…"}`), so the two 409s
-are told apart.
+The error's kind travels in the response body (`{"error":"Conflict","message":"…"}`), so the three
+409s are told apart. A 409 without a known error is `ContractMismatch`.
 
 On `ServerFunctionHost`, a route called with a method none of its operations has answers
 `405 Method Not Allowed` with an `Allow` header. On ASP.NET Core, endpoint routing answers it (405,
@@ -846,6 +1064,19 @@ commands always need it.
   into the query string; path segments take `Guid`.
 - `NwUi.Data`'s `QueryRequest<T>` and `QueryKey` changed; see the [changelog](../CHANGELOG.md) and
   [Shared queries](data.md).
+- **Queries and `PUT`/`DELETE` commands are retried.** A call that failed with `Unavailable` (network
+  error, timeout, 502–504) used to reach the caller at once; it is now retried twice, 100–400 ms
+  apart, and reaches the caller only if all three tries fail. Keep the old behavior per contract with
+  `AddServerClient<T>(o => o.UseRetries(null))`, or per operation with `Retries = 0`. A
+  `new ServerClient(http, baseUri)` retries too; `new ServerClient(http, baseUri, [])` doesn't.
+- **`PUT` and `DELETE` commands carry an idempotency key**, and the server stores their responses
+  for 10 minutes to replay them. A command marked `Put`/`Delete` that is not safe to run twice (it
+  appends, sends mail) should be a `Post` instead.
+- **`ServerClient.OnCommandSucceeded` is gone.** Code that ran after a successful command is a
+  [client filter](#client-filters) now: `await next(context);` and then your code, for
+  `!context.Operation.IsQuery`. `ServerClient.Register(services, create, initialize)` became
+  `Register(services, create)` and `Register(services, create, options, filter)`; both are called by
+  generated code, not by apps.
 
 ### From a hand-written API
 
@@ -880,9 +1111,17 @@ above, applied to the template's `--ssr` Weather app) against the hand-written v
 
 | Client, per load | Hand-written | Server Functions (JSON) | Server Functions (MessagePack) |
 |---|---:|---:|---:|
-| .wasm raw / Brotli 11 | 1,904,042 / 437,360 | 1,939,753 / 446,296 | 1,934,364 / 444,246 |
-| Difference | | +35,711 / +8,936 | +30,322 / +6,886 |
-| .wasm + .mjs + .js raw / Brotli 11 | 2,226,785 / 510,717 | 2,262,496 / 519,645 | 2,257,107 / 517,601 |
+| .wasm raw / Brotli 11 | 1,904,042 / 437,360 | 1,949,564 / 448,408 | 1,937,945 / 445,738 |
+| Difference | | +45,522 / +11,048 | +33,903 / +8,378 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,226,785 / 510,718 | 2,272,307 / 521,766 | 2,260,688 / 519,099 |
+
+Retries and client filters added 9,811 bytes raw (2,112 Brotli) with JSON and 3,581 (1,492 Brotli)
+with MessagePack, which already links some of the same framework code. Of that, about 6,200 raw (1,600
+Brotli) is the retry filter: its backoff, jitter and `Retry-After` handling and the timer behind
+`Task.Delay`. The rest is the filter pipeline, the request context and the `InProgress` and
+`Retry-After` errors. The Weather contract has one query, so the retry filter is linked; it has no
+idempotent command, so the key code is not. Calls that succeed on the first try cost one context
+object each.
 
 Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
 with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.
@@ -904,7 +1143,10 @@ validation and the filters add nothing to the client.
 
 ## Limitations (preview)
 
-- No streaming and no retries yet. `Idempotent` is recorded on each operation for retries to come.
+- No streaming yet.
+- The default idempotency store is in memory, so commands are deduped per server instance only. Use a
+  shared [`IServerIdempotencyStore`](#the-idempotency-store) for several instances.
+- `Retry-After` is read in seconds; the HTTP-date form is ignored (the computed backoff is used).
 - No caching: a query's result lives as long as a component reads it (see [Shared queries](data.md)).
 - `DELETE` commands have no body: their arguments are path segments or query-string values.
 - Objects in the query string (queries and `DELETE`) are flattened one level, with scalar properties

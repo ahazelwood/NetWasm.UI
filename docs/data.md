@@ -226,8 +226,8 @@ Measured in Wasm (`wasmtime run WasmBench.wasm queries`; see
 | A standalone `Resource.Create(fetch)`, for comparison | 480 |
 
 The hosted `--ssr` Weather template with `GetForecastQuery()` publishes a smaller `.wasm`
-than the same page with a keyed `Resource`: 1,601,157 / 376,367 bytes (raw / Brotli 11) against
-1,939,753 / 446,296. The query reads the result with the operation's generated codec, so the
+than the same page with a keyed `Resource`: 1,605,759 / 377,744 bytes (raw / Brotli 11) against
+1,949,564 / 448,408. The query reads the result with the operation's generated codec, so the
 template's System.Text.Json context, which the resource used, is trimmed away. Apps that don't reference
 `NwUi.Data` are unchanged. `dotnet new netwasm-ui-hosted --fullstack --ssr` creates that app; see
 [Fullstack template](benchmarks.md#fullstack-template) for its size, requests and throughput.
