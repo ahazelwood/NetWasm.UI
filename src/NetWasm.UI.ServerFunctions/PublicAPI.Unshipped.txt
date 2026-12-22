@@ -177,7 +177,8 @@ NetWasm.UI.ServerFunctions.ServerFunctionError.InProgress = 9 -> NetWasm.UI.Serv
 NetWasm.UI.ServerFunctions.ServerFunctionException.RetryAfter.get -> System.TimeSpan?
 NetWasm.UI.ServerFunctions.ServerFunctionException.RetryAfter.init -> void
 NetWasm.UI.ServerFunctions.ServerOperation.Retries.get -> int?
-NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries = -1, bool stream = false) -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries = -1) -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries, bool stream) -> void
 NetWasm.UI.ServerFunctions.ServerRequestContext
 NetWasm.UI.ServerFunctions.ServerRequestContext.Attempt.get -> int
 NetWasm.UI.ServerFunctions.ServerRequestContext.Attempt.set -> void
@@ -207,5 +208,4 @@ static NetWasm.UI.ServerFunctions.ServerRetryFilter.Default.get -> NetWasm.UI.Se
 virtual NetWasm.UI.ServerFunctions.ServerClientDelegate.Invoke(NetWasm.UI.ServerFunctions.ServerRequestContext! context) -> System.Threading.Tasks.Task!
 static NetWasm.UI.ServerFunctions.ServerClient.NewIdempotencyKey() -> string!
 NetWasm.UI.ServerFunctions.ServerOperation.IsStream.get -> bool
-NetWasm.UI.ServerFunctions.ServerRequestContext.StreamStarted.get -> bool
 NetWasm.UI.ServerFunctions.ServerClient.StreamAsync<TItem>(NetWasm.UI.ServerFunctions.ServerOperation<System.Collections.Generic.IAsyncEnumerable<TItem>!>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TItem>! codec, string! path, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TItem>!

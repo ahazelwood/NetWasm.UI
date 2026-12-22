@@ -496,14 +496,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 b.Append("new string[] { ").Append(string.Join(", ", op.Invalidates.Select(Literal))).Append(" }");
             }
 
-            if (op.Retries >= 0)
-            {
-                b.Append(", ").Append(op.Retries);
-            }
-
             if (op.Stream)
             {
-                b.Append(", stream: true");
+                // A separate constructor, so operations that don't stream pass no stream argument.
+                b.Append(", ").Append(op.Retries >= 0 ? op.Retries : -1).Append(", true");
+            }
+            else if (op.Retries >= 0)
+            {
+                b.Append(", ").Append(op.Retries);
             }
 
             b.Append(");\n\n");

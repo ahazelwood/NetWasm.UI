@@ -15,8 +15,8 @@ internal abstract class ServerStreamReader
     internal abstract string MediaType { get; }
 
 
-    // Takes the 2xx response (and disposes it on failure), reads up to the first item, sets StreamStarted when there is
-    // one, and sets the Result. An error frame before the first item throws here, inside the pipeline, so it may be retried.
+    // Takes the 2xx response (and disposes it on failure), reads up to the first item (or the end) and sets the Result.
+    // An error frame before the first item throws here, inside the pipeline, so it may be retried.
     internal abstract Task StartAsync(ServerRequestContext context, HttpResponseMessage response);
 }
 
@@ -30,36 +30,33 @@ internal enum ServerFrame
 //   JSON (application/x-ndjson): one object per line, {"item":v}, {"error":"Code","message":"…"} or {"end":true};
 //   MessagePack (application/vnd.msgpack): a sequence of arrays, [0, v], [1, "Code", "…"] or [2].
 // A response that ends without the end frame was cut off, and is an error rather than a shorter list.
-internal sealed class ServerFrameReader(ServerOperation operation, bool messagePack) : IDisposable
+// The codec creates the reader of its format (ServerCodec.CreateFrames), so an app has the parser of its format only.
+internal abstract class ServerFrameReader(ServerOperation operation) : IDisposable
 {
-    public const string Ndjson = "application/x-ndjson";
-
-    private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = MessagePackReader.MaxDepth };
-
     private HttpResponseMessage? response;
     private Stream? body;
-    private byte[] buffer = [];
-    private int start;
-    private int end;
-    private int scanned;
-    private int itemStart;
-    private int itemEnd;
     private bool eof;
 
-    public string MediaType => messagePack ? ServerMedia.MessagePack : Ndjson;
+    // The buffered bytes: [start, end) are unparsed, and the frame parsers advance start past each frame they return.
+    protected byte[] buffer = [];
+    protected int start;
+    protected int end;
+    protected int itemStart;
+    protected int itemEnd;
+
+    public abstract string MediaType { get; }
 
     // The bytes of the item NextAsync returned, until the next call.
     public ReadOnlySpan<byte> Item => buffer.AsSpan(itemStart, itemEnd - itemStart);
 
-    public bool IsFormat(string? mediaType) => messagePack
-        ? ServerClient.IsFormat(mediaType, ServerFormat.MessagePack)
-        : mediaType is not null && ServerClient.EqualsAscii(mediaType, Ndjson);
+    public abstract bool IsFormat(string? mediaType);
 
     public async Task StartAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         Dispose();
         this.response = response;
-        start = end = scanned = 0;
+        start = end = 0;
+        Reset();
         eof = false;
         if (buffer.Length == 0)
         {
@@ -118,8 +115,8 @@ internal sealed class ServerFrameReader(ServerOperation operation, bool messageP
         if (start > 0)
         {
             Buffer.BlockCopy(buffer, start, buffer, 0, end - start);
+            Shifted(start);
             end -= start;
-            scanned -= start;
             start = 0;
         }
 
@@ -156,12 +153,61 @@ internal sealed class ServerFrameReader(ServerOperation operation, bool messageP
     private ServerFunctionException Lost() =>
         new(ServerFunctionError.Unavailable, $"The connection to the server was lost while reading '{operation.Id}'.");
 
-    private ServerFunctionException Malformed() =>
+    protected ServerFunctionException Malformed() =>
         new(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.");
 
-    private bool TryParse(out ServerFrame frame) => messagePack ? TryParseMessagePack(out frame) : TryParseJson(out frame);
+    // Parses the next whole frame in [start, end), or returns false to read more. An error frame throws.
+    protected abstract bool TryParse(out ServerFrame frame);
 
-    private bool TryParseJson(out ServerFrame frame)
+    // A new response begins.
+    protected virtual void Reset()
+    {
+    }
+
+    // The unparsed bytes moved down by count.
+    protected virtual void Shifted(int count)
+    {
+    }
+
+    protected ServerFunctionException Failure(string? error, string? message)
+    {
+        var kind = error switch
+        {
+            "InvalidArgument" => ServerFunctionError.InvalidArgument,
+            "Unauthenticated" => ServerFunctionError.Unauthenticated,
+            "Forbidden" => ServerFunctionError.Forbidden,
+            "NotFound" => ServerFunctionError.NotFound,
+            "ContractMismatch" => ServerFunctionError.ContractMismatch,
+            "Unavailable" => ServerFunctionError.Unavailable,
+            "InvalidResponse" => ServerFunctionError.InvalidResponse,
+            "Conflict" => ServerFunctionError.Conflict,
+            "InProgress" => ServerFunctionError.InProgress,
+            _ => ServerFunctionError.Failed,
+        };
+        message ??= $"'{operation.Id}' failed.";
+        return kind == ServerFunctionError.Conflict ? new ServerConflictException(message) : new ServerFunctionException(kind, message);
+    }
+}
+
+// application/x-ndjson: one JSON object per line.
+internal sealed class JsonFrameReader(ServerOperation operation) : ServerFrameReader(operation)
+{
+    public const string Ndjson = "application/x-ndjson";
+
+    private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = MessagePackReader.MaxDepth };
+
+    // How far [start, end) has been searched for a newline.
+    private int scanned;
+
+    public override string MediaType => Ndjson;
+
+    public override bool IsFormat(string? mediaType) => mediaType is not null && ServerClient.EqualsAscii(mediaType, Ndjson);
+
+    protected override void Reset() => scanned = 0;
+
+    protected override void Shifted(int count) => scanned -= count;
+
+    protected override bool TryParse(out ServerFrame frame)
     {
         frame = default;
         while (true)
@@ -222,7 +268,28 @@ internal sealed class ServerFrameReader(ServerOperation operation, bool messageP
         }
     }
 
-    private bool TryParseMessagePack(out ServerFrame frame)
+    private static bool IsBlank(ReadOnlySpan<byte> line)
+    {
+        foreach (var b in line)
+        {
+            if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+// application/vnd.msgpack: a sequence of MessagePack arrays.
+internal sealed class MessagePackFrameReader(ServerOperation operation) : ServerFrameReader(operation)
+{
+    public override string MediaType => ServerMedia.MessagePack;
+
+    public override bool IsFormat(string? mediaType) => ServerClient.IsFormat(mediaType, ServerFormat.MessagePack);
+
+    protected override bool TryParse(out ServerFrame frame)
     {
         frame = default;
         if (start == end)
@@ -271,44 +338,12 @@ internal sealed class ServerFrameReader(ServerOperation operation, bool messageP
 
         throw Failure(error, message);
     }
-
-    private ServerFunctionException Failure(string? error, string? message)
-    {
-        var kind = error switch
-        {
-            "InvalidArgument" => ServerFunctionError.InvalidArgument,
-            "Unauthenticated" => ServerFunctionError.Unauthenticated,
-            "Forbidden" => ServerFunctionError.Forbidden,
-            "NotFound" => ServerFunctionError.NotFound,
-            "ContractMismatch" => ServerFunctionError.ContractMismatch,
-            "Unavailable" => ServerFunctionError.Unavailable,
-            "InvalidResponse" => ServerFunctionError.InvalidResponse,
-            "Conflict" => ServerFunctionError.Conflict,
-            "InProgress" => ServerFunctionError.InProgress,
-            _ => ServerFunctionError.Failed,
-        };
-        message ??= $"'{operation.Id}' failed.";
-        return kind == ServerFunctionError.Conflict ? new ServerConflictException(message) : new ServerFunctionException(kind, message);
-    }
-
-    private static bool IsBlank(ReadOnlySpan<byte> line)
-    {
-        foreach (var b in line)
-        {
-            if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r'))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 }
 
 // The items of one streaming call. ServerClient.StreamAsync reads it once; filters see it as the Result.
 internal sealed class ServerStreamReader<T>(ServerOperation operation, ServerCodec<T> codec) : ServerStreamReader, IAsyncEnumerable<T>, IDisposable
 {
-    private readonly ServerFrameReader frames = new(operation, codec.Format == ServerFormat.MessagePack);
+    private readonly ServerFrameReader frames = codec.CreateFrames(operation);
     private readonly bool nullable = ((ServerOperation<IAsyncEnumerable<T>>)operation).ResultNullable;
     private ServerFrame first = ServerFrame.End;
     private int read;
@@ -335,7 +370,6 @@ internal sealed class ServerStreamReader<T>(ServerOperation operation, ServerCod
             throw;
         }
 
-        context.StreamStarted = first == ServerFrame.Item;
         context.Result = this;
     }
 

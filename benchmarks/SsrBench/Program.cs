@@ -39,8 +39,9 @@ static int Help(int exitCode)
           report <file.json>                     the Markdown tables of a saved run
           weather [--loads 5] [--out file.json]  the hosted --ssr Weather reference
                   [--work dir] [--feed dir] [--no-build 1] [--channel chrome|msedge|chromium]
-                  [--variant manual|functions|functions-msgpack|queries|fullstack]
-                                                 functions, functions-msgpack, queries: the --ssr app migrated; fullstack: --fullstack --ssr
+                  [--variant manual|functions|functions-msgpack|functions-stream|queries|fullstack]
+                                                 functions, functions-msgpack, queries: the --ssr app migrated;
+                                                 functions-stream: functions plus one streaming query; fullstack: --fullstack --ssr
                   [--publish-only 1]             publish and check the client (no server code), no browser
                   [--checks 1]                   fullstack only: end-to-end hydration, request and fallback checks
                   [--throughput 1] [--concurrency 1,8,64] [--warmup 2] [--duration 5]

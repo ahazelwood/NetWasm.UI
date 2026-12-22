@@ -352,9 +352,10 @@ public sealed class ServerClient : IDisposable
 
     /// <summary>
     /// Calls <paramref name="operation"/>, a streaming query, at <paramref name="path"/> and reads its items with
-    /// <paramref name="codec"/> as they arrive. The call runs through the client's <see cref="Filters"/>, which see
-    /// <see cref="ServerRequestContext.StreamStarted"/> once the first item has arrived; a retry filter tries again only
-    /// before that. Stopping the enumeration (or canceling <paramref name="cancellationToken"/>) aborts the request.
+    /// <paramref name="codec"/> as they arrive. The call runs through the client's <see cref="Filters"/> until the first
+    /// item has arrived (<c>next</c> returns with <see cref="ServerRequestContext.HasResult"/> set), so a retry filter tries
+    /// again only before that; the items are then read outside the filters. Stopping the enumeration (or canceling <paramref name="cancellationToken"/>)
+    /// aborts the request.
     /// Called by generated proxies.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed, before or during the stream; <see cref="ServerFunctionException.Error"/> says why.</exception>
@@ -382,13 +383,24 @@ public sealed class ServerClient : IDisposable
         }
 
         using var reader = new ServerStreamReader<TItem>(operation, codec);
-        var context = new ServerRequestContext(operation, codec, path, null, null, operation.ResultNullable, null, cancellationToken) { Stream = reader };
-        await (pipeline is null ? SendToServerAsync(context) : pipeline(context)).ConfigureAwait(false);
+        var context = new ServerRequestContext(operation, codec, path, null, null, operation.ResultNullable, null, cancellationToken);
+
+        // The filters around a terminal for this call's reader. Built per call, so the client has no stream state.
+        ServerClientDelegate next = context => SendStreamAsync(context, reader);
+        for (var i = filters.Length - 1; i >= 0; i--)
+        {
+            var filter = filters[i];
+            var inner = next;
+            next = context => filter.SendAsync(context, inner);
+        }
+
+        await next(context).ConfigureAwait(false);
         await foreach (var item in context.ResultAs<IAsyncEnumerable<TItem>>().WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             yield return item;
         }
     }
+
 
     /// <summary>
     /// A new idempotency key: 32 lower-case hex digits of a random GUID. Generated proxies of idempotent commands call it
@@ -473,10 +485,9 @@ public sealed class ServerClient : IDisposable
         var operation = context.Operation;
         var codec = context.Codec;
         var cancellationToken = context.CancellationToken;
-        var stream = context.Stream;
         cancellationToken.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + context.Path);
-        request.Headers.TryAddWithoutValidation("Accept", stream?.MediaType ?? codec.MediaType);
+        request.Headers.TryAddWithoutValidation("Accept", codec.MediaType);
         request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
         if (context.IdempotencyKey is { } key)
         {
@@ -503,11 +514,7 @@ public sealed class ServerClient : IDisposable
         HttpResponseMessage response;
         try
         {
-            // A stream is read as it arrives; anything else is read whole.
-            response = await http.SendAsync(
-                request,
-                stream is null ? HttpCompletionOption.ResponseContentRead : HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken).ConfigureAwait(false);
+            response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -518,8 +525,7 @@ public sealed class ServerClient : IDisposable
             throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
         }
 
-        var kept = false;
-        try
+        using (response)
         {
             var status = (int)response.StatusCode;
             var signature = Header(response, ServerOperation.SignatureHeader);
@@ -540,14 +546,6 @@ public sealed class ServerClient : IDisposable
             if (!string.Equals(signature, operation.Signature, StringComparison.Ordinal))
             {
                 throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has a different version of '{operation.Id}'. Reload the page.", status);
-            }
-
-            if (stream is not null && status is >= 200 and <= 299)
-            {
-                // The reader owns the response from here, and disposes it when the stream ends or fails.
-                kept = true;
-                await stream.StartAsync(context, response).ConfigureAwait(false);
-                return;
             }
 
             var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
@@ -586,13 +584,89 @@ public sealed class ServerClient : IDisposable
 
             context.Result = result;
         }
-        finally
+    }
+
+    // One try of a streaming query. The same request as SendToServerAsync, but the response is read as it arrives and handed
+    // to the stream's reader, which owns it from then on. Only StreamAsync references it, so it is not in the Wasm of an app
+    // without streams, and the shared send path has no stream code.
+    private async Task SendStreamAsync(ServerRequestContext context, ServerStreamReader stream)
+    {
+        var operation = context.Operation;
+        var cancellationToken = context.CancellationToken;
+        cancellationToken.ThrowIfCancellationRequested();
+        using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + context.Path);
+        request.Headers.TryAddWithoutValidation("Accept", stream.MediaType);
+        request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
+        if (context.Headers is { } headers)
         {
-            if (!kept)
+            for (var i = 0; i < headers.Count; i++)
             {
-                response.Dispose();
+                var header = headers[i];
+                request.Headers.Remove(header.Key);
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
             }
         }
+
+        if (context.Body is { } bytes)
+        {
+            var content = new ByteArrayContent(bytes);
+            content.Headers.TryAddWithoutValidation("Content-Type", context.BodyType);
+            request.Content = content;
+        }
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ServerFunctionException(ServerFunctionError.Unavailable, $"'{operation.Id}' timed out.");
+        }
+        catch (HttpRequestException)
+        {
+            throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
+        }
+
+        var status = (int)response.StatusCode;
+        try
+        {
+            var signature = Header(response, ServerOperation.SignatureHeader);
+            if (signature is null)
+            {
+                // Not answered by a server function endpoint: a proxy, the auth middleware or another route.
+                throw status switch
+                {
+                    404 => new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has no operation '{operation.Id}'.", status),
+                    401 => new ServerFunctionException(ServerFunctionError.Unauthenticated, "Sign in to continue.", status),
+                    403 => new ServerFunctionException(ServerFunctionError.Forbidden, "Access denied.", status),
+                    502 or 503 or 504 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status) { RetryAfter = RetryAfter(response) },
+                    >= 500 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status),
+                    _ => new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not a server function result ({status}).", status),
+                };
+            }
+
+            if (!string.Equals(signature, operation.Signature, StringComparison.Ordinal))
+            {
+                throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has a different version of '{operation.Id}'. Reload the page.", status);
+            }
+
+            if (status is < 200 or > 299)
+            {
+                // A failure before the first item is a normal error response.
+                var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                var message = context.Codec.ReadMessage(body, out var error);
+                throw Failure(operation, status, message, error, response);
+            }
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+
+        // The reader disposes the response when the stream ends or fails.
+        await stream.StartAsync(context, response).ConfigureAwait(false);
     }
 
     // Runs in the app scope, on first use: a registered HttpClient is borrowed, otherwise the app owns a new one.

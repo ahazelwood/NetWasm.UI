@@ -195,9 +195,12 @@ before the last one exists. The fourth preview lets a `[Query]` return `IAsyncEn
   synchronously available or 16 KB are pending, so a slow producer streams item by item and a fast one
   doesn't send a packet per item. Responses carry `Cache-Control: no-store` and
   `X-Accel-Buffering: no` for proxies.
-- **Retries only before the first item.** The terminal sets `ServerRequestContext.StreamStarted`
-  when it hands the stream to the caller, and `ServerRetryFilter` doesn't retry after that: the caller
-  has already seen items, and a replay would repeat them. A mid-stream network error is
+- **Retries only before the first item.** A stream has its own terminal, which returns through the
+  client filters as soon as the first item has arrived (`HasResult` is set; filters tell a stream by
+  `Operation.IsStream`); the caller then reads the rest outside the filters. The chain is built per
+  stream call around a closure over that call's reader, so `ServerClient` and `ServerRequestContext`
+  carry no stream state. So `ServerRetryFilter` needs no stream code,
+  and nothing can replay items the caller has already seen. A mid-stream network error is
   `Unavailable` to the caller. Streams are queries, so they carry no idempotency key.
 - **Cancellation ends the request.** Breaking out of `await foreach`, or cancelling its token,
   disposes the response, which ends the fetch. The server's iterator gets `RequestAborted`.
@@ -212,9 +215,14 @@ before the last one exists. The fourth preview lets a `[Query]` return `IAsyncEn
 - **Browser.** NetWasm's `HttpClient` reads `fetch`'s `ReadableStream` as it arrives (checked in
   Chromium, Firefox and WebKit: items written every 700 ms arrived every ~700 ms), so no JavaScript
   reader is needed. The client asks for `ResponseHeadersRead` only for streams.
-- **Size.** An app without a streaming query gains about 1,400 bytes raw (300–450 Brotli) for the
-  branch in the shared send path; the generator emits the stream proxy and the frame reader only when a
-  contract has a stream.
+- **Size.** An app without a streaming query doesn't grow at all: its `.wasm` is byte-identical to
+  one built before streaming. Everything stream-specific (the send method, the frame readers, the
+  proxy) is referenced only from generated stream code, and no shared type gained a field: a stream
+  operation is marked by a sentinel `Invalidates` array rather than a flag, since a new field or
+  constructor argument on a shared type changes every app's code. The codec creates the frame reader
+  of its format, so a JSON app doesn't link MessagePack frame parsing. One streaming query adds about
+  68 KB raw / 13.4 KB Brotli (SsrBench `--variant functions-stream`), mostly the async iterator
+  machinery and the header-first send path.
 
 Rejected: a JSON array streamed with `DeserializeAsyncEnumerable` (no way to tell an error or a cut
 from the end), Server-Sent Events (text only, and its reconnect would replay items), resuming a

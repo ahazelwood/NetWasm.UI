@@ -347,7 +347,7 @@ public sealed class ServerStreamTests
     }
 
     private static readonly ServerOperation<IAsyncEnumerable<string>> Words =
-        new("t.words", "/api/fn/t.words", ServerMethod.Get, idempotent: true, transfer: false, "t.words@1", [], resultNullable: false, invalidates: null, stream: true);
+        new("t.words", "/api/fn/t.words", ServerMethod.Get, idempotent: true, transfer: false, "t.words@1", [], resultNullable: false, invalidates: null, retries: -1, stream: true);
 
     private static IAsyncEnumerable<string> Stream(ServerClient client, bool messagePack) =>
         client.StreamAsync(Words, messagePack ? new StringPack() : ServerCodec.Json<string>(ApiJson.Default), "api/fn/t.words", None);
@@ -445,9 +445,9 @@ public sealed class ServerStreamTests
     {
         public async Task SendAsync(ServerRequestContext context, ServerClientDelegate next)
         {
-            started.Add(context.StreamStarted);
+            started.Add(context.HasResult);
             await next(context);
-            started.Add(context.StreamStarted);
+            started.Add(context.HasResult);
         }
     }
 

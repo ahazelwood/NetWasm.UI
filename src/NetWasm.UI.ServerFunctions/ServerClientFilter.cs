@@ -91,12 +91,6 @@ public sealed class ServerRequestContext
     /// <summary>Whether <see cref="Result"/> is set.</summary>
     public bool HasResult { get; private set; }
 
-    /// <summary>
-    /// Whether the server has sent the first item of a <see cref="ServerOperation.IsStream">streaming query</see>. From then
-    /// on the items go to the caller as they arrive, so the call is never sent again: <see cref="ServerRetryFilter"/> retries
-    /// a stream only before this is set. Always <c>false</c> for other operations.
-    /// </summary>
-    public bool StreamStarted { get; internal set; }
 
     /// <summary>State shared by the filters of this call.</summary>
     public IDictionary<string, object?> Items => items ??= new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -135,8 +129,6 @@ public sealed class ServerRequestContext
 
     internal bool ResultNullable { get; }
 
-    // The reader of a streaming query: the terminal starts it on each try and sets it as the Result.
-    internal ServerStreamReader? Stream { get; init; }
 
     internal TResult ResultAs<TResult>() => !HasResult
         ? throw new InvalidOperationException($"A client filter of '{Operation.Id}' returned without calling next or setting Result.")
@@ -148,7 +140,8 @@ public sealed class ServerRequestContext
 /// <see cref="ServerOperation.Idempotent"/> command that fails with <see cref="ServerFunctionError.Unavailable"/>
 /// (network error, timeout, 502, 503, 504) or <see cref="ServerFunctionError.InProgress"/> is retried up to
 /// <see cref="MaxRetries"/> times, with exponential backoff and jitter. Other errors, cancellation and non-idempotent
-/// commands are never retried, nor is a streaming query once its first item has arrived (<see cref="ServerRequestContext.StreamStarted"/>).
+/// commands are never retried. A <see cref="ServerOperation.IsStream">streaming query</see> is retried only until its
+/// first item arrives: the call then returns through the filters, and the items after it are read outside them.
 /// </summary>
 /// <remarks>
 /// Retry <c>n</c> (1-based) waits a random time between half and all of <c>min(MaxDelay, BaseDelay × 2^(n-1))</c>:
@@ -196,7 +189,7 @@ public sealed class ServerRetryFilter : IServerClientFilter
                 await next(context).ConfigureAwait(false);
                 return;
             }
-            catch (ServerFunctionException e) when (!context.StreamStarted && ShouldRetry(context.Operation, e, context.Attempt, out var delay))
+            catch (ServerFunctionException e) when (ShouldRetry(context.Operation, e, context.Attempt, out var delay))
             {
                 await (Delay?.Invoke(delay, context.CancellationToken) ?? Task.Delay(delay, context.CancellationToken)).ConfigureAwait(false);
                 context.Attempt++;

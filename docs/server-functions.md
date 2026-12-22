@@ -1116,8 +1116,12 @@ backoff and `Retries` setting), **but only before its first item arrives**: an u
 connection lost after that throws `Unavailable` and it is up to the app to call again (for example
 from the last item it has).
 
-[Client filters](#client-filters) see this as `ServerRequestContext.StreamStarted`: `false` until the
-first item has arrived, `true` after. `context.Operation.IsStream` tells a filter that `Result` is the
+That follows from where the filters sit. [Client filters](#client-filters) run around the call until
+the first item has arrived: `await next(context)` returns then, with `context.HasResult` set to
+`true` (also for an empty stream, once its end has arrived), and the items after it are read by your
+loop, outside the filters. So no filter can send the call again once items have reached you. A
+filter that wants to know whether a stream has started checks `context.Operation.IsStream &&
+context.HasResult` after `next` returns. `context.Operation.IsStream` tells a filter that `Result` is the
 live item stream (an `IAsyncEnumerable<T>` that can be read once and owns the HTTP response) rather
 than a value: a filter must not cache, buffer or replay it.
 
@@ -1313,11 +1317,18 @@ Brotli) is the retry filter: its backoff, jitter and `Retry-After` handling and 
 idempotent command, so the key code is not. Calls that succeed on the first try cost one context
 object each.
 
-Streaming added about 1,400 bytes raw (312–436 Brotli) to this app, which has no streaming query:
-1,392 / 436 with JSON, 1,390 / 312 with MessagePack and 1,401 / 379 with `NwUi.Data` queries. That is
-the stream branch in the shared send path (reading headers first and handing the response to the
-stream). The frame reader, the `IAsyncEnumerable` proxy and the server's frame writer are only linked
-when a contract has a streaming query.
+Streaming adds nothing to this app, which has no streaming query: its client `.wasm` is
+byte-for-byte the same as before streaming existed, with JSON, MessagePack and `NwUi.Data` queries.
+A stream has its own send method, frame reader and proxy, and only generated stream code references
+them, so the trimmer drops all of it when no contract streams.
+
+An app that does stream pays for that code once. `--variant functions-stream` adds one streaming
+query (`IAsyncEnumerable<WeatherForecast>`, read with `await foreach` on the page) to the JSON
+variant: 2,017,531 / 461,771 bytes, which is **+67,967 raw / +13,375 Brotli**. Most of that is the
+stream's send path and iterator (`StreamAsync`, the header-first request, handing the response to the
+reader), the frame reader (NDJSON here; a MessagePack app links the MessagePack frame reader
+instead) and `IAsyncEnumerable` itself (async iterator state machines, `ConfigureAwait` and
+`WithCancellation` wrappers). Further streaming queries add only their proxy method and item codec.
 
 Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
 with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.

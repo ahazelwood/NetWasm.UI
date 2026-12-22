@@ -16,7 +16,8 @@ public abstract class ServerOperation
 
     private static readonly string[] NoInvalidations = [];
 
-    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries, bool stream)
+
+    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries)
     {
         Id = id ?? throw new ArgumentNullException(nameof(id));
         Route = route ?? throw new ArgumentNullException(nameof(route));
@@ -27,7 +28,6 @@ public abstract class ServerOperation
         Parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
         Invalidates = invalidates ?? NoInvalidations;
         Retries = retries < 0 ? null : retries;
-        IsStream = stream;
         foreach (var parameter in parameters)
         {
             HasBody |= parameter.InBody;
@@ -66,7 +66,7 @@ public abstract class ServerOperation
     /// each item as it is produced and the browser reads them as they arrive. The type argument of
     /// <see cref="ServerOperation{TResult}"/> is then <c>IAsyncEnumerable&lt;TItem&gt;</c>.
     /// </summary>
-    public bool IsStream { get; }
+    public bool IsStream => ReferenceEquals(Invalidates, StreamMarker.Invalidates);
 
     /// <summary>The HTTP header that carries the idempotency key of an <see cref="Idempotent"/> command.</summary>
     public const string IdempotencyKeyHeader = "NwUi-Idempotency-Key";
@@ -105,8 +105,12 @@ public abstract class ServerOperation
 public sealed class ServerOperation<TResult> : ServerOperation
 {
     /// <summary>Called by generated code.</summary>
-    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1, bool stream = false)
-        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries, stream) => ResultNullable = resultNullable;
+    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1)
+        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries) => ResultNullable = resultNullable;
+
+    /// <summary>Called by generated code for a <see cref="ServerOperation.IsStream">streaming query</see> when <paramref name="stream"/> is <c>true</c>.</summary>
+    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries, bool stream)
+        : base(id, route, method, idempotent, transfer, signature, parameters, stream ? StreamMarker.Invalidates : invalidates, retries) => ResultNullable = resultNullable;
 
     /// <inheritdoc/>
     public override Type ResultType => typeof(TResult);
@@ -321,4 +325,12 @@ public sealed class ServerParameter
 
         return true;
     }
+}
+
+// The Invalidates of a streaming query (queries invalidate nothing), so ServerOperation.IsStream needs no field: operations
+// that don't stream are as small as before. A type of its own, so an app without streams has neither it nor its static
+// constructor; a new array, not [], which is the Invalidates of other operations.
+internal static class StreamMarker
+{
+    internal static readonly string[] Invalidates = new string[0];
 }

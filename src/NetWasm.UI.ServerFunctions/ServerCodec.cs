@@ -127,6 +127,10 @@ public abstract class ServerCodec
     // Deserialize, boxed.
     internal abstract object? DeserializeObject(ReadOnlySpan<byte> data);
 
+    // The frame reader of a streaming query in this format. Only stream code calls it, so an app without streams has no
+    // frame reader, and an app with streams has the one of its format only.
+    internal abstract ServerFrameReader CreateFrames(ServerOperation operation);
+
     /// <summary>A JSON codec that serializes with <paramref name="context"/>, which must declare <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The value type.</typeparam>
     /// <param name="context">The source-generated JSON context.</param>
@@ -169,6 +173,8 @@ public abstract class JsonCodecBase<T> : ServerCodec<T>
     public sealed override ServerFormat Format => ServerFormat.Json;
 
     internal sealed override string? ReadMessage(ReadOnlySpan<byte> body, out string? error) => ServerMedia.ReadJsonMessage(body, out error);
+
+    internal sealed override ServerFrameReader CreateFrames(ServerOperation operation) => new JsonFrameReader(operation);
 }
 
 /// <summary>
@@ -255,6 +261,8 @@ public abstract class MessagePackServerCodec<T> : ServerCodec<T>
     }
 
     internal sealed override string? ReadMessage(ReadOnlySpan<byte> body, out string? error) => ServerMedia.ReadMessagePackMessage(body, out error);
+
+    internal sealed override ServerFrameReader CreateFrames(ServerOperation operation) => new MessagePackFrameReader(operation);
 }
 
 /// <summary>The JSON codec of <see cref="ServerVoid"/>, for operations without a result. Used by generated proxies.</summary>

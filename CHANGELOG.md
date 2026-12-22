@@ -147,15 +147,18 @@ See [Compatibility and versioning](docs/compatibility.md).
     as `ServerFunctionException`. Errors before the first item get a normal status.
   - ASP.NET Core and `ServerFunctionHost` (wasi:http) flush as items are produced; SSR enumerates the
     implementation directly, through the same authorization and filters.
-  - Retried only before the first item (`ServerRequestContext.StreamStarted`); breaking out of the loop
+  - Retried only before the first item (client filters see `Operation.IsStream` and `HasResult` set
+    once it has arrived; the items after it are read outside the filters); breaking out of the loop
     or cancelling ends the request. NetWasm's browser `HttpClient` streams `fetch` bodies, so no
     JavaScript is added.
-  - `ServerOperation.IsStream`, `ServerClient.StreamAsync<TItem>`,
+  - `ServerOperation.IsStream`, `ServerClient.StreamAsync<TItem>`, a `ServerOperation<TResult>`
+    constructor overload with `bool stream`,
     `ServerServiceRegistration.AddStreamOperation`/`GuardStream` (used by generated code).
   - `NWUI211`: a command returns `IAsyncEnumerable<T>`, or a streaming query has `Transfer = true`.
     `NWUI209` now also reports `[Invalidates]` naming a streaming query.
-  - Cost: an app without streaming queries grows by about 1,400 bytes raw (312–436 Brotli); the stream
-    reader and writer are only linked when a contract streams.
+  - Cost: none for an app without streaming queries (its client `.wasm` is byte-identical). One
+    streaming query adds 67,967 bytes raw / 13,375 Brotli to the Weather client (SsrBench
+    `--variant functions-stream`); only the frame reader of the app's format is linked.
 
 ### Changed
 
