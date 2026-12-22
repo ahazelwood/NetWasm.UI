@@ -130,6 +130,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
   when a piece fails its integrity check after a new deployment, and samples/LazyRouting reloads the page then.
+- Keyed lists keep focus when they move a row. A reorder that moved the row holding the focused
+  element (a tab, a button, an input) blurred it to `<body>`, so a keyboard user lost their place.
+  Rows already on the page now move with `Element.moveBefore` where the browser has it, which keeps
+  focus, CSS animations and iframes. Elsewhere, or when `moveBefore` refuses the move, the row that
+  holds focus stays in the page and the rows between it and its new place move around it, so no
+  blur or focus event fires and the caret, the selection and an IME composition are kept.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +268 B (+928 B raw), `Counter.wasm` unchanged.
 - Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
   such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
   It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
