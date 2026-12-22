@@ -69,6 +69,61 @@ function focusEdge(n, last) {
   }
   n.focus?.();
 }
+// Puts child before ref. A node that is already in the page (a keyed row moving) goes through moveBefore where the
+// browser has it: insertBefore detaches the node first, which blurs a focused element inside it, and a keyboard user
+// who reorders a list loses their place. moveBefore keeps focus, the caret and an IME composition, and also keeps
+// running CSS animations and iframes. It refuses some moves (the node and its new parent must share a root).
+function placeBefore(parent, child, ref) {
+  if (child.isConnected && parent.moveBefore) {
+    try { parent.moveBefore(child, ref); return; } catch { /* not movable: handled below as without moveBefore */ }
+  }
+  const active = child.isConnected ? child.ownerDocument.activeElement : null;
+  if (!active || active === child.ownerDocument.body || !child.contains(active)) {
+    parent.insertBefore(child, ref);
+  } else if (child.parentNode === parent) {
+    shiftAround(parent, child, ref);
+  } else {
+    reinsertFocused(parent, child, ref);
+  }
+}
+// Moves child before ref, both in parent, without detaching child: the siblings between them go to its other side,
+// which gives the same order. The focused element in child is never taken out of the page, so no blur, focus,
+// focusout or focusin fires, a screen reader hears no focus change, and the caret and an IME composition are kept.
+// It costs one move per sibling in between instead of one; only the row that holds focus takes this path, and a keyed
+// list moves each row at most once per update, so an update stays linear in the number of rows.
+function shiftAround(parent, child, ref) {
+  if (ref === child) return;
+  if (ref === null || child.compareDocumentPosition(ref) & 4 /* DOCUMENT_POSITION_FOLLOWING */) {
+    // Moving down: the siblings from child up to ref go before child, in their order.
+    for (let n = child.nextSibling; n !== ref;) { const next = n.nextSibling; parent.insertBefore(n, child); n = next; }
+  } else {
+    // Moving up: the siblings from ref up to child go after child; walking back keeps their order.
+    for (let n = child.previousSibling; ;) {
+      const prev = n.previousSibling;
+      parent.insertBefore(n, child.nextSibling);
+      if (n === ref) break;
+      n = prev;
+    }
+  }
+}
+// Moves child, which holds focus, to another parent: it has to leave the page, so focus is put back on the same
+// element afterwards, with preventScroll so the page does not jump to it. The selection of a text field is set again
+// only if the move lost it: WebKit scrolls a focused field into view on setSelectionRange, preventScroll or not.
+function reinsertFocused(parent, child, ref) {
+  let active = child.ownerDocument.activeElement;
+  while (active.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  let selection = null;
+  try {
+    if (active.selectionStart != null) selection = [active.selectionStart, active.selectionEnd, active.selectionDirection];
+  } catch { /* an input type without a text selection */ }
+  parent.insertBefore(child, ref);
+  if (active.getRootNode().activeElement === active) return;
+  active.focus({ preventScroll: true });
+  if (selection && (active.selectionStart !== selection[0] || active.selectionEnd !== selection[1] ||
+    active.selectionDirection !== selection[2])) {
+    try { active.setSelectionRange(...selection); } catch { /* the value changed type meanwhile */ }
+  }
+}
 // Marks n closed and detaches it once the (finite) animations and transitions that starts have finished. C# has
 // already let go of n, so it is inert meanwhile. Nothing to wait for: it goes at once.
 function removeAnimated(n) {
@@ -844,7 +899,7 @@ export function createDomHost(options = {}) {
         case OP.InsertBefore: {
           const ref = node(r.i32());
           const child = node(r.i32());
-          ref.parentNode.insertBefore(child, ref);
+          placeBefore(ref.parentNode, child, ref);
           binding?.touch(child);
           break;
         }

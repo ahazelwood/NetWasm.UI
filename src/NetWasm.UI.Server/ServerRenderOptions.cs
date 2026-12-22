@@ -34,13 +34,20 @@ public sealed class ServerRenderOptions
 /// <summary>The result of a server render.</summary>
 public sealed class ServerRenderResult
 {
-    internal ServerRenderResult(string html, string? state, bool timedOut, bool rendered = true)
+    internal ServerRenderResult(string html, string? state, bool timedOut, bool rendered = true, string? title = null)
     {
         Html = html;
         State = state;
         TimedOut = timedOut;
         Rendered = rendered;
+        Title = title;
     }
+
+    /// <summary>
+    /// The title the render set (a route's title or a <c>PageTitle</c>); null or empty keeps the page's own. The page
+    /// writers put it in <c>&lt;title&gt;</c>, as prerendering does.
+    /// </summary>
+    internal string? Title { get; }
 
     /// <summary>
     /// False when the render did not get its turn within <see cref="ServerRenderOptions.QueueTimeout"/>: there is no
