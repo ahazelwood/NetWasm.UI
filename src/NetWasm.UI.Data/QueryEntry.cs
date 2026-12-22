@@ -14,6 +14,12 @@ internal abstract class QueryEntryBase
     internal abstract void Invalidate();
 
     internal abstract QueryKey Key { get; }
+
+    // For QueryCacheState only. Cancels a running load, keeping the previous value; true when one was running.
+    internal abstract bool StopLoad();
+
+    // For QueryCacheState only: drops a kept entry whose CacheTime ended, unless a reader came back or it was cleared.
+    internal abstract void Drop();
 }
 
 // One shared query: its load, its result and the readers that read it.
@@ -31,6 +37,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
     private CancellationTokenSource? cts;
     private Task<T>? started;
     private Query<T>? readers;
+    private QueryEntryCache? cache;
     private int count;
     private int generation;
     private bool seeded;
@@ -77,7 +84,19 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
         readers = reader;
         count++;
-        if (loading)
+        var policy = reader.Request.Cache;
+        if (policy is not null)
+        {
+            // A QueryCache exists, so its constructor has set Create.
+            cache ??= QueryEntryCache.Create!(count > 1, State == ResourceState.Ready);
+        }
+
+        if (cache is not null && cache.Join(policy))
+        {
+            // Back to a kept, stale entry: the kept value stays visible while one shared load runs.
+            Start();
+        }
+        else if (loading)
         {
             reader.Tracker.Begin();
         }
@@ -98,6 +117,11 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         reader.Tracker.End();
         if (--count == 0)
         {
+            if (cache is not null && cache.Keep(this))
+            {
+                return;
+            }
+
             client.Remove(partition, key);
             Release();
         }
@@ -113,10 +137,19 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
     internal override void Invalidate()
     {
-        if (!released)
+        if (released)
         {
-            Start();
+            return;
         }
+
+        if (count == 0)
+        {
+            // Kept without readers: the next reader loads it again.
+            cache!.Stale = true;
+            return;
+        }
+
+        Start();
     }
 
     internal override void Reset(bool rejoin)
@@ -258,6 +291,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
             State = ResourceState.Errored;
         }
 
+        cache?.Settled(State == ResourceState.Ready);
         Scheduler.Batch(settle);
     }
 
@@ -303,6 +337,35 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         var source = cts;
         cts = null;
         source?.Cancel();
+    }
+
+    internal override bool StopLoad()
+    {
+        if (!loading)
+        {
+            return false;
+        }
+
+        generation++;
+        loading = false;
+        var source = cts;
+        cts = null;
+        source?.Cancel();
+        if (State == ResourceState.Refreshing)
+        {
+            State = ResourceState.Ready;
+        }
+
+        return true;
+    }
+
+    internal override void Drop()
+    {
+        if (!released && count == 0)
+        {
+            client.Remove(partition, key);
+            Release();
+        }
     }
 
     private void Unlink(Query<T> reader)

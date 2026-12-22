@@ -249,6 +249,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         var options = server ? "ServerServiceOptions" : "ServerClientOptions";
         var use = new List<IMethodSymbol>();
         var known = argument?.Expression is LambdaExpressionSyntax;
+
+        // For NWUI212: a Public query needs AllowAnonymous(); opaque when a helper or a non-lambda could set access.
+        var anonymous = false;
+        var restricted = false;
+        var opaque = !known;
         if (argument?.Expression is LambdaExpressionSyntax lambda)
         {
             var parameters = lambda switch
@@ -273,9 +278,19 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                     if (inner.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(id => parameters.Contains(id.Identifier.ValueText)))
                     {
                         known = false;
+                        opaque = true;
                     }
 
                     continue;
+                }
+
+                if (m.Name == "AllowAnonymous")
+                {
+                    anonymous |= Unconditional(inner, lambda);
+                }
+                else if (m.Name is "RequireAuthorization" or "Authorize")
+                {
+                    restricted = true;
                 }
 
                 if (m.Name is "UseJson" or "UseMessagePack")
@@ -287,6 +302,15 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         }
 
         var help = $"The options of {call.Method} must be a lambda that calls one of UseJson(), UseJson(context) and UseMessagePack() unconditionally: o => o.UseMessagePack().";
+        if (server && (restricted || (!opaque && !anonymous))
+            && call.Contract!.Operations.FirstOrDefault(static op => op.HttpCache == 2) is { } shared)
+        {
+            call.ProblemDescriptor = Descriptors.InvalidCaching;
+            call.Problem = $"'{call.Contract.Display}.{shared.Method}' sets HttpCache = HttpCacheMode.Public, but {call.Method} does not allow anonymous callers: a shared cache (a CDN or proxy) would serve one user's response to others. "
+                + "Use HttpCacheMode.Private for data that depends on the user, or call o.AllowAnonymous() if the data is the same for everyone.";
+            return;
+        }
+
         if (use.Count > 1)
         {
             call.ProblemDescriptor = Descriptors.InvalidOptions;
@@ -617,6 +641,14 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append(indent).Append("    private static __NwuiTransferSlot<").Append(type).Append(">? ").Append(transfer).Append(";\n");
         }
 
+        var cache = "__" + op.Method + "Cache";
+        if (op.StaleTime > 0 || op.CacheTime > 0)
+        {
+            // new TimeSpan(ticks), not FromSeconds: one constructor call, no double math.
+            b.Append(indent).Append("    private static readonly ").Append(Data).Append("QueryCache ").Append(cache).Append(" = new() { StaleTime = new global::System.TimeSpan(")
+                .Append(op.StaleTime * 10_000_000L).Append("L), CacheTime = new global::System.TimeSpan(").Append(op.CacheTime * 10_000_000L).Append("L) };\n");
+        }
+
         b.Append('\n');
         b.Append(indent).Append("    /// <summary>The <c>").Append(op.Id).Append("</c> query request, to compose with <c>Query.Create</c>.</summary>\n");
         b.Append(indent).Append("    public static ").Append(request).Append(' ').Append(name).Append("Request(this ").Append(contract.Type)
@@ -645,6 +677,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
         if (op.Transfer)
         {
             b.Append(indent).Append("            Transfer = __NwuiTransfer(").Append(api).Append(", ").Append(operation).Append(", ref ").Append(transfer).Append("),\n");
+        }
+
+        if (op.StaleTime > 0 || op.CacheTime > 0)
+        {
+            b.Append(indent).Append("            Cache = ").Append(cache).Append(",\n");
         }
 
         b.Append(indent).Append("        };\n\n");
@@ -1135,6 +1172,11 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 {
                     b.Append(codecs.Codec(op.ResultType, result, messagePack: false)).Append(", ")
                         .Append(codecs.Codec(op.ResultType, result, messagePack: true)).Append(", ");
+                }
+
+                if (op.HttpCache != 0)
+                {
+                    b.Append(Sf).Append("HttpCacheMode.").Append(op.HttpCache == 2 ? "Public" : "Private").Append(", ").Append(op.MaxAge).Append(", ");
                 }
 
                 b.Append("static (guard, request) =>\n            {\n");

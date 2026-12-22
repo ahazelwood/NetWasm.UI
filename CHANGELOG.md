@@ -237,9 +237,41 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Cost: none for an app without streaming queries (its client `.wasm` is byte-identical). One
     streaming query adds 67,967 bytes raw / 13,375 Brotli to the Weather client (SsrBench
     `--variant functions-stream`); only the frame reader of the app's format is linked.
+- Caching for queries, opt-in on `[Query]` (part of the Server Functions and `NwUi.Data` previews).
+  See "Caching" in docs/data.md and docs/server-functions.md.
+  - Client cache in `NwUi.Data`: `[Query(StaleTime = 30, CacheTime = 300)]` (seconds), or
+    `new QueryRequest<T>(key, fetch) { Cache = new QueryCache { StaleTime = …, CacheTime = … } }`.
+    `CacheTime` keeps an entry for that long after its last reader leaves; a reader that comes back
+    within `StaleTime` of the last load gets the value without a request, and later sees it while one
+    shared load runs (stale-while-revalidate). Readers of a key share the shortest `StaleTime` and the
+    longest `CacheTime`. Override one read with `Api.ListRequest(…) with { Cache = null }`.
+    Invalidation marks kept entries stale (they load on the next read) and still loads active ones;
+    `QueryClient.Clear()` drops kept entries too. Server renders ignore the cache.
+  - HTTP caching: `[Query(HttpCache = HttpCacheMode.Private, MaxAge = 60)]` (or `Public`) sends
+    `Cache-Control: private|public, max-age=N` and a strong `ETag` (a hash of the encoded body), and
+    answers a matching `If-None-Match` with `304 Not Modified` on ASP.NET Core and `ServerFunctionHost`.
+    Every Server Functions response sends `Vary: Accept`. Streams, commands and errors always send
+    `no-store`. The browser's `fetch` revalidates with its own HTTP cache, so the client has none.
+  - `NWUI212`: a negative time, `MaxAge` without `HttpCache`, a caching option on a stream, or
+    `HttpCacheMode.Public` on a contract whose options don't call `AllowAnonymous()` or that requires
+    authorization. Registration also throws for `Public` on a contract that is not anonymous.
+  - New API: `QueryCache`, `QueryRequest<T>.Cache`, `QueryAttribute.StaleTime`/`CacheTime`/`HttpCache`/
+    `MaxAge`, `HttpCacheMode`, and an `AddOperation` overload with `cache` and `maxAge` (generated code).
+  - Cost: apps that set no caching option and don't use `NwUi.Data` are byte-identical. An app with
+    `NwUi.Data` queries but no cache grows by 424 bytes raw / 127 Brotli (SsrBench `--variant queries`):
+    null checks in the shared entry and the `Cache` slot on `QueryRequest<T>`. The cache itself (policy,
+    clock and timers) is linked only into apps that create a `QueryCache`: the first query with
+    `StaleTime`/`CacheTime` adds 4,724 bytes raw / 927 Brotli (`--variant queries-cache`). Entries
+    without a cache allocate nothing more and schedule no timers.
 
 ### Changed
 
+- **Breaking (Server Functions, preview):** every query without `HttpCache` answers with
+  `Cache-Control: no-store`. Before, queries of anonymous contracts sent no `Cache-Control`, so
+  browsers and proxies could cache them by their own rules. To let them keep a result, opt in:
+  before `[Query] Task<Price[]> PricesAsync(…)` (no header); after
+  `[Query(HttpCache = HttpCacheMode.Public, MaxAge = 60)] Task<Price[]> PricesAsync(…)`
+  (`public, max-age=60` and an `ETag`). Responses also carry `Vary: Accept`.
 - **Breaking (Server Functions, preview):** queries and `PUT`/`DELETE` (and `Idempotent = true`)
   commands are retried. Before: an `Unavailable` failure reached the caller at once. After: it reaches
   the caller only after two retries. Keep the old behavior with `AddServerClient<T>(o => o.UseRetries(null))`

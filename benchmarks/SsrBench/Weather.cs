@@ -83,9 +83,9 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "fullstack"))
+        if (variant is not ("manual" or "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache" or "fullstack"))
         {
-            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries or fullstack.");
+            throw new ArgumentException("--variant is manual, functions, functions-msgpack, functions-stream, queries, queries-cache or fullstack.");
         }
 
         var checks = options["checks"] is not null;
@@ -100,6 +100,7 @@ internal static partial class Weather
             "functions-msgpack" => "WeatherRefFunctionsMessagePack",
             "functions-stream" => "WeatherRefFunctionsStream",
             "queries" => "WeatherRefQueries",
+            "queries-cache" => "WeatherRefQueriesCache",
             "fullstack" => checks ? "WeatherRefFullstackChecks" : "WeatherRefFullstack",
             _ => "WeatherRef",
         });
@@ -129,6 +130,7 @@ internal static partial class Weather
                     "functions" => "Server Functions overlay; ",
                     "functions-stream" => "Server Functions overlay with a streaming query; ",
                     "queries" => "Server Functions and queries overlay; ",
+                    "queries-cache" => "Server Functions and queries overlay with StaleTime and CacheTime; ",
                     "fullstack" when checks => $"check hook (WeatherStore waits {DelayVariable}); ",
                     _ => "",
                 } +
@@ -246,7 +248,7 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
-        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries")
+        if (variant is "functions" or "functions-msgpack" or "functions-stream" or "queries" or "queries-cache")
         {
             await UseServerFunctions(app);
         }
@@ -261,9 +263,16 @@ internal static partial class Weather
             await UseMessagePack(app);
         }
 
-        if (variant == "queries")
+        if (variant is "queries" or "queries-cache")
         {
             await UseQueries(app);
+        }
+
+        if (variant == "queries-cache")
+        {
+            // The client cache: kept 5 minutes after the page leaves, fresh for 30 seconds.
+            await EditAsync(app, "WeatherRef.Shared/WeatherApi.cs",
+                [("Path = \"/api/weatherforecast\", Transfer = true)]", "Path = \"/api/weatherforecast\", Transfer = true, StaleTime = 30, CacheTime = 300)]")]);
         }
 
         if (checks)

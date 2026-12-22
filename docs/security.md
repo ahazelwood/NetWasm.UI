@@ -68,8 +68,8 @@ What the package does:
   `[MinLength]` and `[MaxLength]` attributes on arguments and object properties.
 - **No internals leak.** Exception messages and stack traces are never sent, except the message of a
   `ServerFunctionException` the implementation throws on purpose.
-- **No caching of private or changing data.** Commands and contracts that require authorization
-  answer with `Cache-Control: no-store`.
+- **No caching unless you ask.** Commands, streams, errors and every query without
+  `[Query(HttpCache = …)]` answer with `Cache-Control: no-store`.
 - **Retried commands run once.** Only queries and idempotent commands (`PUT`, `DELETE`,
   `Idempotent = true`) are retried. Each call of an idempotent command carries an
   `NwUi-Idempotency-Key`; the server checks it after authorization, keeps it per user (the
@@ -96,6 +96,24 @@ What you must do:
   again. Anonymous callers share one scope: a key is random, but don't rely on it as a secret.
 - **Keep side effects out of queries.** A `[Query]` is a `GET`: browsers, proxies and the client may
   call it again or ahead of time, and it has no CSRF check. Anything that changes data is a command.
+
+### Caching
+
+A query can opt in to [HTTP caching](server-functions.md#http-caching) and to the
+[client cache](data.md#caching). Both keep a result after the user saw it, so choose with care:
+
+- **`HttpCacheMode.Public` is for data that is the same for everyone.** A CDN, a company proxy or
+  a shared browser may keep a public response and give it to another user. It is a build error
+  (`NWUI212`) on a contract that does not call `AllowAnonymous()` or that requires authorization, and
+  registration throws when the generator could not check it. That is not enough on its own: a public
+  query must also not read the user, cookies or headers to shape its result. Use
+  `HttpCacheMode.Private` when in doubt; only the user's browser keeps a private response.
+- **`MaxAge` delays changes.** Within it the browser answers from its cache without asking the server,
+  even after a command invalidated the query, and even after the user lost access. Keep it short, or
+  use `Private` without `MaxAge`: the browser then asks each time and gets a cheap `304`.
+- **The client cache outlives the page that read it.** Call `QueryClient.Clear()` after sign-in,
+  sign-out and tenant switches, so a kept result of another identity is never shown. Server renders
+  never use the client cache.
 
 ## Content Security Policy
 

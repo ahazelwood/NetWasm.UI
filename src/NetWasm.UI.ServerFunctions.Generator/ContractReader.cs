@@ -135,6 +135,14 @@ internal sealed class OperationModel
     // -1: the client's default.
     public int Retries = -1;
     public bool Transfer;
+
+    // Seconds; 0 when not set.
+    public int StaleTime;
+    public int CacheTime;
+
+    // HttpCacheMode: 0 None, 1 Private, 2 Public.
+    public int HttpCache;
+    public int MaxAge;
     public ReturnKind Return;
     public string ResultType = "";
     public ITypeSymbol? ResultSymbol;
@@ -398,6 +406,7 @@ internal static class ContractReader
         var http = query is not null ? "Get" : "Post";
         bool? idempotent = null;
         var retries = -1;
+        int staleTime = 0, cacheTime = 0, httpCache = 0, maxAge = 0;
         var invalidates = new List<string>();
         var ok = true;
         foreach (var named in attribute is null ? System.Collections.Immutable.ImmutableArray<KeyValuePair<string, TypedConstant>>.Empty : attribute.NamedArguments)
@@ -424,6 +433,18 @@ internal static class ContractReader
                     break;
                 case "Retries" when named.Value.Value is int r:
                     retries = r;
+                    break;
+                case "StaleTime" when named.Value.Value is int s:
+                    staleTime = s;
+                    break;
+                case "CacheTime" when named.Value.Value is int c:
+                    cacheTime = c;
+                    break;
+                case "HttpCache" when named.Value.Value is int h:
+                    httpCache = h;
+                    break;
+                case "MaxAge" when named.Value.Value is int a:
+                    maxAge = a;
                     break;
                 case "Invalidates" when !named.Value.IsNull:
                     foreach (var value in named.Value.Values)
@@ -524,6 +545,30 @@ internal static class ContractReader
             ok = false;
         }
 
+        if (staleTime < 0 || cacheTime < 0 || maxAge < 0)
+        {
+            fail(Descriptors.InvalidCaching, at, $"'{where}' sets a negative StaleTime, CacheTime or MaxAge: use seconds, 0 or more.");
+            ok = false;
+        }
+
+        if (httpCache < 0 || httpCache > 2)
+        {
+            fail(Descriptors.InvalidCaching, at, $"'{where}' sets HttpCache = {httpCache}: use HttpCacheMode.None, Private or Public.");
+            ok = false;
+        }
+
+        if (maxAge > 0 && httpCache == 0)
+        {
+            fail(Descriptors.InvalidCaching, at, $"'{where}' sets MaxAge without HttpCache, so nothing is cached: set HttpCache = HttpCacheMode.Private (or Public for data that is the same for everyone).");
+            ok = false;
+        }
+
+        if (returns == ReturnKind.AsyncEnumerable && (staleTime | cacheTime | httpCache | maxAge) != 0)
+        {
+            fail(Descriptors.InvalidCaching, at, $"The query '{where}' streams (IAsyncEnumerable<T>), so it can't set StaleTime, CacheTime, HttpCache or MaxAge: a stream is read once, live. Return Task<T> with a list to cache it.");
+            ok = false;
+        }
+
         var op = new OperationModel
         {
             Method = method.Name,
@@ -532,6 +577,10 @@ internal static class ContractReader
             Idempotent = isIdempotent,
             Retries = retries,
             Transfer = transfer,
+            StaleTime = staleTime,
+            CacheTime = cacheTime,
+            HttpCache = httpCache,
+            MaxAge = maxAge,
             Return = returns ?? ReturnKind.TaskOf,
             Token = Escape(parameters[parameters.Length - 1].Name),
             Location = at,
@@ -1291,4 +1340,7 @@ internal static class Descriptors
 
     public static readonly DiagnosticDescriptor InvalidStream = new(
         "NWUI211", "Invalid streaming server function", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidCaching = new(
+        "NWUI212", "Invalid server function caching", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

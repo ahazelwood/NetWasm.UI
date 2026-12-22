@@ -25,3 +25,11 @@ NetWasm.UI.Data.QueryRequest<T>.QueryRequest(NetWasm.UI.Data.QueryKey key, Syste
 *REMOVED*NetWasm.UI.Data.QueryRequest<T>.QueryRequest(NetWasm.UI.Data.QueryKey key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, object? source = null, NetWasm.UI.Data.QueryTransfer<T>? transfer = null) -> void
 NetWasm.UI.Data.QueryRequest<T>.Source.init -> void
 NetWasm.UI.Data.QueryRequest<T>.Transfer.init -> void
+NetWasm.UI.Data.QueryCache
+NetWasm.UI.Data.QueryCache.CacheTime.get -> System.TimeSpan
+NetWasm.UI.Data.QueryCache.CacheTime.init -> void
+NetWasm.UI.Data.QueryCache.QueryCache() -> void
+NetWasm.UI.Data.QueryCache.StaleTime.get -> System.TimeSpan
+NetWasm.UI.Data.QueryCache.StaleTime.init -> void
+NetWasm.UI.Data.QueryRequest<T>.Cache.get -> NetWasm.UI.Data.QueryCache?
+NetWasm.UI.Data.QueryRequest<T>.Cache.init -> void

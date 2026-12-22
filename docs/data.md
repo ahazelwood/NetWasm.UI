@@ -5,9 +5,10 @@ hands the result to the browser, so hydration does not fetch it again. It is opt
 app that does not reference it pays nothing, and `Resource<T>` keeps working as before for
 local work. The design is in [designs/0005](../designs/0005-queries-and-hydration.md).
 
-It is a preview. It covers shared reads, [commands](#commands) (writes as component state) and
-[invalidation](#invalidation) (load active reads again after a write). There is no cache of
-inactive results yet, no background revalidation and no prefetch.
+It is a preview. It covers shared reads, [commands](#commands) (writes as component state),
+[invalidation](#invalidation) (load reads again after a write) and an opt-in
+[cache](#caching) that keeps results after the page that read them is gone. There is no
+prefetch and no background refetch on a timer or on window focus.
 
 ## Register the client
 
@@ -111,7 +112,8 @@ generated `SearchQuery`).
   that a newer load or `Clear()` has superseded is ignored.
 - **Lifetime:** each reader leaves the entry when its component is removed. Removing a
   reader does not cancel the others' work. When the last reader leaves, its load is cancelled
-  and the entry is dropped. A later reader loads again.
+  and the entry is dropped. A later reader loads again. With a [cache](#caching), a loaded entry
+  is kept for its CacheTime instead.
 - **Reactive arguments:** with `Query.Create(() => request)`, the reader switches entries
   only when the key or source changes. Returning `default` reads nothing.
 - **Identity changes:** call `QueryClient.Clear()` after sign-in, sign-out or a tenant
@@ -182,13 +184,119 @@ Get the client with `Inject<QueryClient>()`. For each matched entry:
    flash back to its loading state.
 3. When the new value arrives, every component that reads it renders again.
 
-It covers every source: readers with different `Source`s are all invalidated. A key nobody
-reads is ignored; there is no cache of inactive results, so the next reader loads anyway.
+It covers every source: readers with different `Source`s are all invalidated. An entry that
+nobody reads but the [cache](#caching) keeps is marked stale instead: it loads again when a
+reader comes back, and shows the kept value meanwhile. A key with no entry is ignored.
 
 With Server Functions you rarely call it yourself: a command's `[Invalidates]` list does it
 when the command succeeds, before the call returns, whether the command runs through a
 `…Command()` helper or a direct interface call. See
 [Server Functions: Invalidation](server-functions.md#invalidation).
+
+## Caching
+
+By default an entry lives only while a component reads it. Navigate from a list to a detail
+page and back, and the list loads again, showing its loading state first. A cache keeps the
+result for a while after the last reader leaves, so coming back shows it at once.
+
+Use it for data that many pages show and that changes rarely: a product catalog, the
+signed-in user's profile, a list of countries. Leave it off for data that must always be
+current, such as a stock count before checkout, or a value the user is editing elsewhere.
+The default (no cache) is the cheapest: an app that never sets a cache pays nothing for it.
+
+With Server Functions, set it on the operation:
+
+```csharp
+public interface ICatalogApi : IServerContract
+{
+    [Query(StaleTime = 30, CacheTime = 300)]   // seconds
+    Task<Product[]> ListAsync(string category, CancellationToken cancellationToken);
+}
+```
+
+Every `ListQuery(...)` and `ListRequest(...)` then carries a `QueryCache`. Without Server
+Functions, set `Cache` on the request. Create the `QueryCache` once, in a static field:
+
+```csharp
+private static readonly QueryCache Catalog = new() { StaleTime = TimeSpan.FromSeconds(30), CacheTime = TimeSpan.FromMinutes(5) };
+
+new QueryRequest<Product[]>(ListKey.With(category), ct => api.ListAsync(category, ct)) { Source = api, Cache = Catalog }
+```
+
+To change it for one read, copy the request: `Api.ListRequest("tea") with { Cache = null }`
+reads without a cache, and `with { Cache = new() { CacheTime = TimeSpan.FromMinutes(1) } }`
+uses other times. Pass the request to `Query.Create`.
+
+### CacheTime: how long an unread result is kept
+
+`CacheTime` starts when the last reader leaves. For `CacheTime = 300`:
+
+1. The list page reads `ListQuery("tea")`. The entry loads.
+2. The user opens a product. The list page is removed, so the entry has no reader. It is kept,
+   and a timer of 300 seconds starts. A load still running is cancelled; an entry that has no
+   value yet (its first load did not finish or failed) is dropped at once.
+3. The user goes back after 20 seconds. The list page joins the kept entry, the timer is
+   ignored, and the list shows at once.
+4. The user leaves again: the 300 seconds start over.
+5. Nobody comes back within 300 seconds: the entry and its value are dropped. The next reader
+   loads again, as without a cache.
+
+An entry has at most one timer. When it fires early (the entry was read again meanwhile), it
+waits for the time that is left.
+
+### StaleTime: when a kept result is loaded again
+
+`StaleTime` says how long a result is fresh after its load finished. It decides what
+happens when a reader comes back to a kept entry. For `StaleTime = 30`:
+
+- **Fresh** (less than 30 seconds since the load): the reader gets the kept value and no
+  request is made.
+- **Stale** (30 seconds or more): the reader still gets the kept value at once, and one load
+  starts in the background (*stale-while-revalidate*). `Latest` shows the kept value,
+  `Loading` is `true`, and components render again when the new value arrives. Other readers
+  that join meanwhile share that load.
+
+With `StaleTime = 0` (the default) a kept value is always stale: coming back shows it and loads
+again. That is a good start for most data: the page shows at once and is current a moment
+later. Raise `StaleTime` to save the request when a slightly old value is fine.
+
+A reader that joins an entry another component is reading never starts a load, fresh or not:
+it is the same value that component shows. A cache does not refetch on a timer while the
+data is read; call `Refetch()` or [invalidate](#invalidation) for that.
+
+### Several readers with different times
+
+Readers of one key share one entry, so they share its times. The entry uses the shortest
+`StaleTime` and the longest `CacheTime` of the readers that joined it while it lives: one
+reader that needs current data makes the entry stale sooner, and one that wants it kept keeps
+it longer. A reader without a cache counts as `StaleTime = 0` and `CacheTime = 0`. The times
+are reset when the entry is dropped.
+
+### Invalidation and Clear
+
+[Invalidation](#invalidation) works on kept entries too. An entry that has readers loads again
+at once, as before. A kept entry that nobody reads is marked stale and does not load: the next
+reader to come back sees the kept value while it loads, whatever its `StaleTime`. So after a
+command that changes the catalog, every page that shows it is current when the user reaches it,
+without loading pages the user never opens again.
+
+`QueryClient.Clear()` drops every entry, kept ones included. Call it after sign-in, sign-out
+or a tenant switch, so a kept result of the previous user is never shown.
+
+### Server renders and memory
+
+A server render ignores the cache: each render has its own client, which is dropped with the
+render, so there is nothing to keep. The browser's cache starts empty after hydration, with
+the transferred values as its first entries.
+
+There is no size limit: a kept entry holds its value until its `CacheTime` ends. Keep
+`CacheTime` to minutes for keys with many argument values (a search term, a page number), or
+leave the cache off for those reads. An entry with a cache allocates one small bookkeeping
+object, and one timer while it is kept. Entries without a cache allocate nothing more.
+
+For caching by the browser's HTTP cache and by proxies, which keeps the *response* rather than
+the result, see [Server Functions: HTTP caching](server-functions.md#http-caching). The two
+work together: when a client-cache entry loads again, a `304 Not Modified` saves sending the body.
 
 ## Server rendering and hydration
 

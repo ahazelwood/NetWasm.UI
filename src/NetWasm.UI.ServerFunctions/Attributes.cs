@@ -96,6 +96,52 @@ public sealed class QueryAttribute : Attribute
     /// (<see cref="ServerRetryFilter.MaxRetries"/>, 2 unless the registration changes it).
     /// </summary>
     public int Retries { get; set; } = -1;
+
+    /// <summary>
+    /// How long, in seconds, a result the browser already has stays fresh: a component that reads it again within this
+    /// time gets it without a request. After it, the old result is shown while one request loads it again. <c>0</c> (the
+    /// default) makes a kept result stale at once. It only matters together with <see cref="CacheTime"/>; a single read can
+    /// override both through <c>QueryRequest.Cache</c>.
+    /// </summary>
+    public int StaleTime { get; set; }
+
+    /// <summary>
+    /// How long, in seconds, the browser keeps a result after the last component that reads it is gone, so a component that
+    /// comes back shows it at once. <c>0</c> (the default) keeps nothing: every new reader loads it again.
+    /// Cleared by <c>QueryClient.Clear()</c> (sign-in and sign-out) and marked stale by invalidation.
+    /// </summary>
+    public int CacheTime { get; set; }
+
+    /// <summary>
+    /// Lets HTTP caches keep the response: it is sent with <c>Cache-Control: private|public, max-age=</c><see cref="MaxAge"/>
+    /// and an <c>ETag</c>, and a request that sends the <c>ETag</c> back in <c>If-None-Match</c> gets <c>304 Not Modified</c>
+    /// without a body. <see cref="HttpCacheMode.None"/> (the default) sends <c>Cache-Control: no-store</c>.
+    /// <see cref="HttpCacheMode.Public"/> needs a contract that allows anonymous callers (<c>NWUI212</c>).
+    /// </summary>
+    public HttpCacheMode HttpCache { get; set; }
+
+    /// <summary>The <c>max-age</c>, in seconds, sent with <see cref="HttpCache"/>. <c>0</c> means the cache asks the server (and gets a <c>304</c>) every time.</summary>
+    public int MaxAge { get; set; }
+}
+
+/// <summary>Who may keep a query's response in an HTTP cache (<see cref="QueryAttribute.HttpCache"/>).</summary>
+public enum HttpCacheMode
+{
+    /// <summary>No HTTP cache: the response is sent with <c>Cache-Control: no-store</c>.</summary>
+    None,
+
+    /// <summary>
+    /// Only the user's browser (<c>Cache-Control: private</c>): proxies and CDNs do not keep it. Use it for data that depends
+    /// on the user.
+    /// </summary>
+    Private,
+
+    /// <summary>
+    /// The browser and shared caches such as CDNs and proxies (<c>Cache-Control: public</c>), so one response can be served
+    /// to many users. Only for data that is the same for everyone and needs no sign-in: the contract must allow anonymous
+    /// callers.
+    /// </summary>
+    Public,
 }
 
 /// <summary>

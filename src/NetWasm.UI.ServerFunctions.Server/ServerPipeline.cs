@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Globalization;
 using System.Security.Claims;
@@ -215,6 +216,10 @@ internal sealed class ServerEndpoint<TResult>(
 
     public ServerCodec<TResult>? MessagePack { get; } = messagePack;
 
+    // "private, max-age=60" for a query with [Query(HttpCache = …)]: sent with an ETag, and If-None-Match gets 304.
+    // Null sends no-store.
+    public string? CacheControl { get; init; }
+
     public override async Task HandleAsync(IServerExchange exchange)
     {
         var response = exchange;
@@ -222,11 +227,12 @@ internal sealed class ServerEndpoint<TResult>(
         ServerIdempotencyKey scope = default;
         var registration = Registration;
         var operation = Operation;
+        var cacheControl = CacheControl;
         var accept = exchange.Origin.GetRequestHeader("Accept");
         var messagePack = Json is null ? ServerHttp.AcceptsMessagePack(accept) : MessagePack is not null && ServerHttp.AcceptsMessagePack(accept);
         exchange.SetHeader(ServerOperation.SignatureHeader, operation.Signature);
         exchange.SetHeader("Vary", "Accept");
-        if (!registration.AllowsAnonymous || !operation.IsQuery)
+        if (cacheControl is null)
         {
             exchange.SetHeader("Cache-Control", "no-store");
         }
@@ -314,6 +320,11 @@ internal sealed class ServerEndpoint<TResult>(
             {
                 exchange.Start(204, null);
             }
+            else if (cacheControl is not null)
+            {
+                await WriteCachedAsync(exchange, result, messagePack, cacheControl).ConfigureAwait(false);
+                return;
+            }
             else if (messagePack)
             {
                 exchange.Start(200, ServerHttp.MessagePackType);
@@ -329,6 +340,11 @@ internal sealed class ServerEndpoint<TResult>(
         }
         catch (ServerFunctionException e) when (!exchange.HasStarted)
         {
+            if (cacheControl is not null)
+            {
+                exchange.SetHeader("Cache-Control", "no-store");
+            }
+
             if (e.RetryAfter is { } retryAfter && e.Error is ServerFunctionError.Unavailable or ServerFunctionError.InProgress)
             {
                 exchange.SetHeader("Retry-After", ((long)Math.Ceiling(Math.Max(0, retryAfter.TotalSeconds))).ToString(CultureInfo.InvariantCulture));
@@ -342,6 +358,11 @@ internal sealed class ServerEndpoint<TResult>(
         catch (Exception e) when (!exchange.HasStarted)
         {
             registration.Registry.Host.LogFailure(exchange.Origin, operation, e);
+            if (cacheControl is not null)
+            {
+                exchange.SetHeader("Cache-Control", "no-store");
+            }
+
             await ServerHttp.WriteErrorAsync(exchange, ServerFunctionError.Failed, ServerHttp.FailedMessage, messagePack).ConfigureAwait(false);
         }
         finally
@@ -350,6 +371,145 @@ internal sealed class ServerEndpoint<TResult>(
             {
                 await recorded.EndAsync(store, scope, response, registration.Registry.Host, operation).ConfigureAwait(false);
             }
+        }
+    }
+
+    // Encodes the result once to tag it: a request that already has this body (If-None-Match) gets 304 without it.
+    private async Task WriteCachedAsync(IServerExchange exchange, TResult result, bool messagePack, string cacheControl)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        if (messagePack)
+        {
+            MessagePack!.Serialize(buffer, result);
+        }
+        else
+        {
+            Json!.Serialize(buffer, result);
+        }
+
+        var tag = ServerHttpCache.ETag(buffer.WrittenSpan);
+        exchange.SetHeader("Cache-Control", cacheControl);
+        exchange.SetHeader("ETag", tag);
+        if (ServerHttpCache.Matches(exchange.Origin.GetRequestHeader("If-None-Match"), tag))
+        {
+            exchange.Start(304, null);
+        }
+        else
+        {
+            exchange.Start(200, messagePack ? ServerHttp.MessagePackType : ServerHttp.JsonType);
+            exchange.Body.Write(buffer.WrittenSpan);
+        }
+
+        await exchange.CompleteAsync().ConfigureAwait(false);
+    }
+}
+
+/// <summary>HTTP caching of queries: Cache-Control values, strong ETags and If-None-Match.</summary>
+internal static class ServerHttpCache
+{
+    // The Cache-Control of a query, or null for no-store.
+    public static string? CacheControl(HttpCacheMode mode, int maxAge) => mode switch
+    {
+        HttpCacheMode.Private => "private, max-age=" + maxAge.ToString(CultureInfo.InvariantCulture),
+        HttpCacheMode.Public => "public, max-age=" + maxAge.ToString(CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
+    // A strong ETag: 128 bits of a fast hash of the encoded body, in quotes. Not cryptographic (the body comes from the
+    // server, and SHA-256 is not available to every host); it only has to tell two bodies of one URL apart.
+    public static string ETag(ReadOnlySpan<byte> body)
+    {
+        ulong a = 0x9E3779B97F4A7C15UL ^ (ulong)body.Length, b = 0xC2B2AE3D27D4EB4FUL + (ulong)body.Length;
+        var i = 0;
+        for (; i + 8 <= body.Length; i += 8)
+        {
+            var word = BinaryPrimitives.ReadUInt64LittleEndian(body.Slice(i));
+            a = Rotate((a ^ word) * 0x87C37B91114253D5UL, 31);
+            b = Rotate((b + word) * 0x4CF5AD432745937FUL, 29) ^ a;
+        }
+
+        ulong tail = 0;
+        for (var shift = 0; i < body.Length; i++, shift += 8)
+        {
+            tail |= (ulong)body[i] << shift;
+        }
+
+        a = Final(a ^ (tail * 0x87C37B91114253D5UL));
+        b = Final(b + (tail * 0x4CF5AD432745937FUL) + a);
+        Span<char> text = stackalloc char[34];
+        text[0] = '"';
+        Hex(a, text.Slice(1));
+        Hex(b, text.Slice(17));
+        text[33] = '"';
+        return new string(text);
+    }
+
+    // If-None-Match: '*' or a comma-separated list of entity tags, compared weakly (a W/ prefix still matches).
+    public static bool Matches(string? header, string tag)
+    {
+        if (string.IsNullOrEmpty(header))
+        {
+            return false;
+        }
+
+        var rest = header.AsSpan();
+        var opaque = tag.AsSpan();
+        while (rest.Length > 0)
+        {
+            while (rest.Length > 0 && (rest[0] == ' ' || rest[0] == '\t' || rest[0] == ','))
+            {
+                rest = rest.Slice(1);
+            }
+
+            if (rest.Length == 0)
+            {
+                break;
+            }
+
+            if (rest[0] == '*')
+            {
+                return true;
+            }
+
+            if (rest.Length > 2 && rest[0] == 'W' && rest[1] == '/')
+            {
+                rest = rest.Slice(2);
+            }
+
+            var end = rest.Length > 0 && rest[0] == '"' ? rest.Slice(1).IndexOf('"') + 2 : rest.IndexOf(',');
+            if (end <= 0)
+            {
+                end = rest.Length;
+            }
+
+            if (rest.Slice(0, end).SequenceEqual(opaque))
+            {
+                return true;
+            }
+
+            rest = rest.Slice(end);
+        }
+
+        return false;
+    }
+
+    private static ulong Rotate(ulong value, int bits) => (value << bits) | (value >> (64 - bits));
+
+    private static ulong Final(ulong h)
+    {
+        h ^= h >> 33;
+        h *= 0xFF51AFD7ED558CCDUL;
+        h ^= h >> 33;
+        h *= 0xC4CEB9FE1A85EC53UL;
+        return h ^ (h >> 33);
+    }
+
+    private static void Hex(ulong value, Span<char> into)
+    {
+        for (var i = 15; i >= 0; i--)
+        {
+            into[i] = "0123456789abcdef"[(int)(value & 0xF)];
+            value >>= 4;
         }
     }
 }

@@ -209,3 +209,15 @@ virtual NetWasm.UI.ServerFunctions.ServerClientDelegate.Invoke(NetWasm.UI.Server
 static NetWasm.UI.ServerFunctions.ServerClient.NewIdempotencyKey() -> string!
 NetWasm.UI.ServerFunctions.ServerOperation.IsStream.get -> bool
 NetWasm.UI.ServerFunctions.ServerClient.StreamAsync<TItem>(NetWasm.UI.ServerFunctions.ServerOperation<System.Collections.Generic.IAsyncEnumerable<TItem>!>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TItem>! codec, string! path, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.HttpCacheMode.None = 0 -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.HttpCacheMode.Private = 1 -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.HttpCacheMode.Public = 2 -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.QueryAttribute.CacheTime.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.CacheTime.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.HttpCache.get -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.QueryAttribute.HttpCache.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.MaxAge.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.MaxAge.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.StaleTime.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.StaleTime.set -> void

@@ -113,9 +113,42 @@ public sealed class ServerServiceRegistration
     /// <exception cref="InvalidOperationException">There is no JSON codec, or the JSON context does not declare the result type.</exception>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public ServerServiceRegistration AddOperation<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult>? json, ServerCodec<TResult>? messagePack, Func<object, ServerRequest, Task<TResult>> invoke)
+        => AddOperation(operation, json, messagePack, HttpCacheMode.None, 0, invoke);
+
+    /// <summary>
+    /// Records <paramref name="operation"/>, a query that HTTP caches may keep (<see cref="QueryAttribute.HttpCache"/>): its
+    /// responses carry <c>Cache-Control</c> and an <c>ETag</c>, and a request whose <c>If-None-Match</c> holds that ETag gets
+    /// <c>304 Not Modified</c>. Called by the code the generator writes.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <param name="json">The generated JSON codec, or <c>null</c> when a JSON context replaces it.</param>
+    /// <param name="messagePack">The generated MessagePack codec, or <c>null</c> when the result is not supported by generated codecs.</param>
+    /// <param name="httpCache">Who may keep the response.</param>
+    /// <param name="maxAge">The <c>max-age</c>, in seconds.</param>
+    /// <param name="invoke">Reads the arguments from the request and calls the guard (the first argument) without authorizing again.</param>
+    /// <exception cref="InvalidOperationException">
+    /// There is no JSON codec; <paramref name="httpCache"/> is set on a command; or it is <see cref="HttpCacheMode.Public"/>
+    /// and the contract does not allow anonymous callers.
+    /// </exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ServerServiceRegistration AddOperation<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult>? json, ServerCodec<TResult>? messagePack, HttpCacheMode httpCache, int maxAge, Func<object, ServerRequest, Task<TResult>> invoke)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(invoke);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxAge);
+        if (httpCache != HttpCacheMode.None && (!operation.IsQuery || operation.IsStream || typeof(TResult) == typeof(ServerVoid)))
+        {
+            throw new InvalidOperationException($"'{operation.Id}' in {Contract.Name} can't set HttpCache: only a query that returns Task<T> can be cached.");
+        }
+
+        if (httpCache == HttpCacheMode.Public && !AllowsAnonymous)
+        {
+            // NWUI212 reports this at build time when the options are a lambda the generator can read.
+            throw new InvalidOperationException(
+                $"NWUI212: '{operation.Id}' in {Contract.Name} sets HttpCache = HttpCacheMode.Public, but the contract requires signed-in callers: a shared cache would serve one user's response to others. Use HttpCacheMode.Private, or options.AllowAnonymous() if the data is the same for everyone.");
+        }
+
+        var cacheControl = ServerHttpCache.CacheControl(httpCache, maxAge);
         if (typeof(TResult) == typeof(ServerVoid))
         {
             // Answered with 204 and no body: no codecs.
@@ -135,7 +168,7 @@ public sealed class ServerServiceRegistration
             throw new InvalidOperationException($"The result of '{operation.Id}' in {Contract.Name} is not supported by generated MessagePack codecs.");
         }
 
-        endpoints[operation] = new ServerEndpoint<TResult>(this, operation, json, messagePack, invoke);
+        endpoints[operation] = new ServerEndpoint<TResult>(this, operation, json, messagePack, invoke) { CacheControl = cacheControl };
         return this;
     }
 
