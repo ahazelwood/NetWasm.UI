@@ -100,8 +100,8 @@ never retried, cached or sent with a page, and the server applies the
 [request checks](#security-csrf-and-request-limits). The kind of an operation never comes from its name.
 
 - `[Query]` makes a method a read (`GET`). Only queries can be shared by components, carry their
-  result in a server-rendered page (`Transfer = true`) or be [invalidated](#invalidation). Its
-  `Retries` sets how often it is [retried](#retries-and-idempotency).
+  result in a server-rendered page (`Transfer = true`), be [invalidated](#invalidation) or be
+  [cached](#caching). Its `Retries` sets how often it is [retried](#retries-and-idempotency).
 - `[Command]` changes a command's options: `Method`, `Path`, `Idempotent`, `Retries` and `Invalidates`.
 
 ### IDs and routes
@@ -322,6 +322,7 @@ codecs.
 | `NWUI209` | `[Invalidates]` names a method that does not exist, is not a `[Query]` or is a [streaming query](#streaming), a type that is not a contract, no query at all, or is on a query | Name queries with `nameof`; put `[Invalidates]` only on commands |
 | `NWUI210` | `Retries` is below `-1`, or above `0` on a command that is not idempotent (a `POST` or `PATCH` without `Idempotent = true`) | Use `0` to turn retries off and a positive count only on queries and idempotent commands; make the command idempotent (`Method = ServerMethod.Put` or `Idempotent = true`) only if running it twice is safe |
 | `NWUI211` | A method returns `IAsyncEnumerable<T>` but is not a `[Query]`, or is a streaming query with `Transfer = true` | Stream only from queries, and leave out `Transfer`: a stream is read in the browser, not sent with the page. See [Streaming](#streaming) |
+| `NWUI212` | A caching option is invalid: `StaleTime`, `CacheTime` or `MaxAge` is negative, `HttpCache` is not an `HttpCacheMode`, `MaxAge` is set without `HttpCache`, a [stream](#streaming) sets a caching option, or `HttpCache = HttpCacheMode.Public` is on a contract whose `AddServerService` or `ServerFunctionHost.Add` options don't call `AllowAnonymous()`, or call `RequireAuthorization` or `Authorize` | Use zero or positive seconds; use `Private` for data that may be private to the caller. See [Caching](#caching) |
 
 `NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
 context.
@@ -1164,6 +1165,123 @@ These are build errors (`NWUI211`), or the rules of `[Invalidates]` (`NWUI209`):
 - `[Invalidates]` can't name a stream: it has no shared result to load again.
 - The method must take a `CancellationToken` (`NWUI202` otherwise), as every operation does.
 
+## Caching
+
+Two caches can keep a query's result, and they are set on the same `[Query]`:
+
+- **The client cache** (`StaleTime`, `CacheTime`) keeps the *result* in the browser's memory, in
+  `NwUi.Data`, after the last component that read it is gone. Coming back to a page shows it at once.
+- **HTTP caching** (`HttpCache`, `MaxAge`) lets the browser's HTTP cache, and with `Public` a CDN or
+  proxy, keep the *response*, and lets the server answer `304 Not Modified` when it has not changed.
+
+Both are off by default: every result is loaded again when needed, and every response says
+`Cache-Control: no-store`. An app that sets none of these options is the same size as before.
+
+```csharp
+public interface ICatalogApi : IServerContract
+{
+    // Kept in the browser for 5 minutes after the last reader; no request within 30 seconds.
+    [Query(StaleTime = 30, CacheTime = 300)]
+    Task<Product[]> ListAsync(string category, CancellationToken cancellationToken);
+
+    // Same for everyone: browsers and CDNs may keep it for a minute.
+    [Query(HttpCache = HttpCacheMode.Public, MaxAge = 60)]
+    Task<Price[]> PricesAsync(CancellationToken cancellationToken);
+
+    // Per user: only the user's browser may keep it, and it asks the server each time (cheap 304s).
+    [Query(HttpCache = HttpCacheMode.Private, StaleTime = 10, CacheTime = 120)]
+    Task<Order[]> MyOrdersAsync(CancellationToken cancellationToken);
+}
+```
+
+| Option | Unit | Default | Meaning |
+|---|---|---|---|
+| `StaleTime` | seconds | `0` | How long a loaded result is fresh: a reader that comes back within it gets the kept result without a request |
+| `CacheTime` | seconds | `0` | How long a result is kept in the browser after its last reader left. `0` drops it at once |
+| `HttpCache` | `HttpCacheMode` | `None` | `Private` or `Public`: send `Cache-Control` and an `ETag` instead of `no-store` |
+| `MaxAge` | seconds | `0` | The `max-age` of the response. Needs `HttpCache` |
+
+All are build errors (`NWUI212`) when negative, and on a [stream](#streaming).
+
+### The client cache
+
+`StaleTime` and `CacheTime` go into every `XQuery(...)` and `XRequest(...)` of the operation, as a
+`QueryCache` the generator creates once. How the timers, stale-while-revalidate, invalidation and
+`QueryClient.Clear()` work is described in [Shared queries: Caching](data.md#caching). In short:
+
+1. The last component that reads `ListQuery("tea")` is removed: the result is kept for 300 seconds.
+2. A component reads it again within 30 seconds of its load: it shows the result, with no request.
+3. Later than that: it shows the result at once and loads it again in the background.
+4. After 300 seconds without a reader, it is dropped.
+
+Override it for one read by copying the request:
+
+```csharp
+// Always load this one: no cache.
+orders = Query.Create(Api.MyOrdersRequest() with { Cache = null });
+```
+
+Server renders ignore the client cache. Call `QueryClient.Clear()` (get it with `Inject<QueryClient>()`)
+when the user signs in or out, so no kept result of another user is shown.
+
+### HTTP caching
+
+With `HttpCache`, a successful query response carries:
+
+- `Cache-Control: private, max-age=N` or `public, max-age=N`. Without `MaxAge` it is `max-age=0`: a
+  cache may keep the response but must ask the server before using it.
+- `ETag: "…"`, a strong tag: a 128-bit hash of the encoded body. The same result gives the same tag;
+  JSON and MessagePack responses have different tags.
+- `Vary: Accept`, as every Server Functions response does: the format depends on the `Accept` header,
+  so a cache must not give a MessagePack response to a JSON client.
+
+A request with a matching `If-None-Match` (the tag, `W/` and the tag, one of a list, or `*`) gets
+`304 Not Modified` with the same `ETag` and `Cache-Control` and no body. Both hosts do this, ASP.NET
+Core and `ServerFunctionHost`. The query still runs: the tag is a hash of its result. A `304` saves
+encoding work on the client, the transfer and the download, not the database call.
+
+Errors, [streams](#streaming) and commands always send `no-store`, with or without these options.
+
+**Private or Public.** Use `Private` for anything that may depend on who asks: the user's orders, a
+price with the user's discount, a list filtered by permissions. Only the user's browser keeps it.
+Use `Public` only for data that is the same for every caller, such as a public price list or a
+product catalog: a CDN or a proxy may then keep it and give it to other users. So `Public` is allowed
+only on a contract that anyone may call: its options must call `AllowAnonymous()`, and must not call
+`RequireAuthorization` or `Authorize`. The build reports `NWUI212` otherwise, and when the options are
+a helper the generator can't read, `AddServerService` and `ServerFunctionHost.Add` throw at startup.
+Even on an anonymous contract, a `Public` query must not read cookies, the user or the request to
+shape its result. See [Security](security.md#caching).
+
+**What the browser does.** The browser's `HttpClient` calls `fetch`, and `fetch` uses the browser's
+HTTP cache. Within `max-age` the browser answers from its cache without a request. After it, the
+browser sends `If-None-Match` itself; when the server answers `304`, the browser gives the client a
+`200` with the body it kept. So the generated client never sees a `304`, and you don't need to do
+anything: there is no HTTP cache in the Wasm. (Code that sends its own `If-None-Match` gets the
+`304` as is.) On the server, a [server render](#transferring-data-with-the-page) calls the
+implementation in the process, so no HTTP caching applies.
+
+**Combining them.** The client cache decides *when* to load again; HTTP caching makes that load cheap.
+With `Private` and no `MaxAge`, every load asks the server, and an unchanged result costs a `304`
+with no body. Set `MaxAge` only when a result that old is fine for every reader: invalidation reloads
+through `fetch`, and the browser may answer that from its HTTP cache within `MaxAge`, so a command's
+`[Invalidates]` can show the old result again until `MaxAge` ends.
+
+### Before this release
+
+Queries of anonymous contracts sent no `Cache-Control` header, so a browser could apply its own
+heuristics. Now every query without `HttpCache` sends `Cache-Control: no-store`. To let browsers keep
+such a result, opt in:
+
+```csharp
+// Before: no Cache-Control on GET /api/fn/catalog-api.prices.
+[Query]
+Task<Price[]> PricesAsync(CancellationToken cancellationToken);
+
+// Now: no-store, unless you ask for caching.
+[Query(HttpCache = HttpCacheMode.Public, MaxAge = 60)]
+Task<Price[]> PricesAsync(CancellationToken cancellationToken);
+```
+
 ## Transferring data with the page
 
 Calls are not cached or transferred implicitly. `Transfer = true` on a `[Query]` allows a successful
@@ -1195,8 +1313,8 @@ before it reads the body or authorizes the caller:
 - **Size limit.** A body larger than `MaxRequestBodySize` (1 MiB by default) is refused with 413
   `InvalidArgument`. Set it per contract:
   `AddServerService<INotesApi, NotesApi>(o => o.AllowAnonymous().MaxRequestBodySize = 64 * 1024)`.
-- **No caching.** Command responses carry `Cache-Control: no-store`, as do the responses of contracts
-  that require authorization.
+- **No caching by default.** Command, stream and error responses carry `Cache-Control: no-store`, as
+  does every query that does not opt in to [HTTP caching](#http-caching).
 
 Queries are `GET`s without side effects, so they need none of this, but their results can still be
 read only by callers the contract authorizes. Calls from a server render run in the process and are
@@ -1330,6 +1448,13 @@ reader), the frame reader (NDJSON here; a MessagePack app links the MessagePack 
 instead) and `IAsyncEnumerable` itself (async iterator state machines, `ConfigureAwait` and
 `WithCancellation` wrappers). Further streaming queries add only their proxy method and item codec.
 
+HTTP caching is server code only (headers, ETag and `304`), so it adds nothing to the client. The
+[client cache](data.md#caching) lives in `NwUi.Data`: an app with `NwUi.Data` queries carries its code
+in the shared entry whether or not it sets a cache, 4,370 bytes raw / 606 Brotli (`--variant queries`:
+1,616,332 / 379,926). Setting `StaleTime`/`CacheTime` on a query adds 610 raw / 69 Brotli more
+(`--variant queries-cache`), the generated `QueryCache` field. Apps without `NwUi.Data`, like the
+variants above, are byte-identical.
+
 Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
 with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.
 
@@ -1355,7 +1480,9 @@ validation and the filters add nothing to the client.
 - The default idempotency store is in memory, so commands are deduped per server instance only. Use a
   shared [`IServerIdempotencyStore`](#the-idempotency-store) for several instances.
 - `Retry-After` is read in seconds; the HTTP-date form is ignored (the computed backoff is used).
-- No caching: a query's result lives as long as a component reads it (see [Shared queries](data.md)).
+- The client cache has no size limit: keep `CacheTime` short for keys with many values. HTTP caching
+  has no `Last-Modified`, `s-maxage` or `stale-while-revalidate`, and the ETag is computed after the
+  query ran: a `304` saves sending the body, not running the query.
 - `DELETE` commands have no body: their arguments are path segments or query-string values.
 - Objects in the query string (queries and `DELETE`) are flattened one level, with scalar properties
   only. Send nested objects and collections in a command's body.

@@ -5,9 +5,9 @@ using NetWasm.UI.Reactive;
 namespace NetWasm.UI.Data;
 
 /// <summary>
-/// Holds the active query entries: readers of the same key from the same source share one entry, its load and its
-/// result. An entry lives while it has readers; the last one leaving cancels its load and drops it (there is no cache
-/// of inactive results).
+/// Holds the query entries: readers of the same key from the same source share one entry, its load and its result. An
+/// entry lives while it has readers; the last one leaving cancels its load and drops it, unless the request's
+/// <see cref="QueryCache"/> keeps it for its <see cref="QueryCache.CacheTime"/>.
 /// </summary>
 /// <remarks>
 /// <para>In the browser, one per app: <c>builder.AddQueries()</c>. A server render gets its own client automatically;
@@ -31,7 +31,10 @@ public sealed class QueryClient : IDisposable
     /// </summary>
     public Action<string>? OnDiagnostic { get; set; }
 
-    /// <summary>Drops every entry: running loads are cancelled and each active reader loads its query once again.</summary>
+    /// <summary>
+    /// Drops every entry, including the ones a <see cref="QueryCache"/> keeps without readers: running loads are cancelled
+    /// and each active reader loads its query once again. Call it when the user signs in or out.
+    /// </summary>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     public void Clear()
     {
@@ -52,7 +55,8 @@ public sealed class QueryClient : IDisposable
     /// <summary>
     /// Loads <paramref name="key"/> again for its active readers, from every source; a running load is cancelled and
     /// restarted (it may have started before the data changed). Readers keep showing the current value while it loads.
-    /// A key nobody reads is ignored: there is no cache of inactive results.
+    /// An entry a <see cref="QueryCache"/> keeps without readers is marked stale: its next reader sees the kept value and
+    /// loads it again. A key nobody reads and nothing keeps is ignored.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     public void Invalidate(QueryKey key)
@@ -67,7 +71,7 @@ public sealed class QueryClient : IDisposable
     /// <summary>
     /// Loads every active key of <paramref name="operation"/> again (all its arguments), like
     /// <see cref="Invalidate(QueryKey)"/>. Server Functions commands call it for the queries in their <c>[Invalidates]</c>;
-    /// an operation nobody reads is ignored.
+    /// kept entries are marked stale and an operation nobody reads is ignored.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     public void Invalidate(string operation)
@@ -79,7 +83,7 @@ public sealed class QueryClient : IDisposable
         }
     }
 
-    /// <summary>Loads every active key that <paramref name="match"/> returns true for again, like <see cref="Invalidate(QueryKey)"/>.</summary>
+    /// <summary>Loads every active key that <paramref name="match"/> returns true for again and marks kept ones stale, like <see cref="Invalidate(QueryKey)"/>.</summary>
     /// <exception cref="ObjectDisposedException">The client is disposed.</exception>
     public void Invalidate(Func<QueryKey, bool> match)
     {

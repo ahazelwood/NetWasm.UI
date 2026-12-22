@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+    <InternalsVisibleTo Include="NetWasm.UI.Data.Tests" />
   </ItemGroup>
 </Project>

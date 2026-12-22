@@ -56,7 +56,8 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
         Assert.Equal("application/json", response.Content.Headers.ContentType!.MediaType);
         Assert.Equal(WeatherApiOperations.GetForecastAsync.Signature, response.Headers.GetValues(ServerOperation.SignatureHeader).Single());
         Assert.StartsWith("[{\"date\":\"2026-01-01\",\"temperatureC\":21,\"summary\":\"Mild\"}", await response.Content.ReadAsStringAsync());
-        Assert.False(response.Headers.CacheControl?.NoStore ?? false);
+        // Without [Query(HttpCache = …)] no cache keeps the response, signed in or not.
+        Assert.True(response.Headers.CacheControl!.NoStore);
     }
 
     [Fact]

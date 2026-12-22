@@ -342,6 +342,13 @@ public sealed class ServerFunctionGeneratorTests
     [InlineData("[Command] System.Collections.Generic.IAsyncEnumerable<Item> TailAsync(CancellationToken ct);", "NWUI211")]
     [InlineData("[Query(Transfer = true)] System.Collections.Generic.IAsyncEnumerable<Item> TailAsync(CancellationToken ct);", "NWUI211")]
     [InlineData("[Query] System.Collections.Generic.IAsyncEnumerable<Item> TailAsync(int id);", "NWUI202")]
+    [InlineData("[Query(StaleTime = -1)] Task<Item> GetAsync(CancellationToken ct);", "NWUI212")]
+    [InlineData("[Query(CacheTime = -5)] Task<Item> GetAsync(CancellationToken ct);", "NWUI212")]
+    [InlineData("[Query(MaxAge = 60)] Task<Item> GetAsync(CancellationToken ct);", "NWUI212")]
+    [InlineData("[Query(HttpCache = HttpCacheMode.Private, MaxAge = -1)] Task<Item> GetAsync(CancellationToken ct);", "NWUI212")]
+    [InlineData("[Query(HttpCache = (HttpCacheMode)7)] Task<Item> GetAsync(CancellationToken ct);", "NWUI212")]
+    [InlineData("[Query(CacheTime = 60)] System.Collections.Generic.IAsyncEnumerable<Item> TailAsync(CancellationToken ct);", "NWUI212")]
+    [InlineData("[Query(HttpCache = HttpCacheMode.Public)] System.Collections.Generic.IAsyncEnumerable<Item> TailAsync(CancellationToken ct);", "NWUI212")]
     [InlineData("[Query] System.Collections.Generic.IAsyncEnumerable<Item> TailAsync(CancellationToken ct); [Invalidates(nameof(TailAsync))] Task SaveAsync(CancellationToken ct);", "NWUI209")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(ref int id, CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync<T>(CancellationToken ct);", "NWUI202")]
@@ -440,6 +447,67 @@ public sealed class ServerFunctionGeneratorTests
         Assert.All(diagnostics, static d => Assert.Equal("NWUI206", d.Id));
         Assert.Contains("already registered", diagnostics[0].GetMessage());
         Assert.Contains("/API/Items/{id}", diagnostics[1].GetMessage());
+    }
+
+    [Fact]
+    public void Client_cache_times_are_emitted_only_for_queries_that_set_them()
+    {
+        var (generated, diagnostics) = Run("""
+            public interface ICachedApi : IServerContract
+            {
+                [Query(StaleTime = 30, CacheTime = 300)] Task<Item> GetAsync(int id, CancellationToken ct);
+                [Query] Task<Item> PlainAsync(CancellationToken ct);
+            }
+            """, data: true);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("QueryCache __GetAsyncCache = new() { StaleTime = new global::System.TimeSpan(300000000L), CacheTime = new global::System.TimeSpan(3000000000L) };", generated);
+        Assert.Contains("Cache = __GetAsyncCache,", generated);
+        Assert.DoesNotContain("__PlainAsyncCache", generated);
+    }
+
+    [Theory]
+    [InlineData("o => o.RequireAuthorization()", true)]
+    [InlineData("o => o.AllowAnonymous().RequireAuthorization(\"staff\")", true)]
+    [InlineData("o => o.UseMessagePack()", true)]
+    [InlineData("o => o.AllowAnonymous()", false)]
+    [InlineData("o => o.AllowAnonymous().UseMessagePack()", false)]
+    [InlineData("Options.Configure", false)]
+    public void Public_HTTP_caching_on_a_contract_for_signed_in_callers_is_reported(string options, bool reported)
+    {
+        var (generated, diagnostics) = Run($$"""
+            public interface ICachedApi : IServerContract
+            {
+                [Query(HttpCache = HttpCacheMode.Public, MaxAge = 60)] Task<Item> GetAsync(int id, CancellationToken ct);
+            }
+
+            public sealed class CachedApi : ICachedApi
+            {
+                public Task<Item> GetAsync(int id, CancellationToken ct) => Task.FromResult(new Item(id, ""));
+            }
+
+            public static class Options
+            {
+                public static void Configure(ServerServiceOptions o) => o.AllowAnonymous();
+            }
+
+            public static class Setup
+            {
+                public static void Server(IServiceCollection services) => services.AddServerService<ICachedApi, CachedApi>({{options}});
+            }
+            """);
+
+        if (reported)
+        {
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal("NWUI212", diagnostic.Id);
+            Assert.Contains("ICachedApi.GetAsync", diagnostic.GetMessage());
+        }
+        else
+        {
+            Assert.Empty(diagnostics);
+            Assert.Contains("global::NetWasm.UI.ServerFunctions.HttpCacheMode.Public, 60, ", generated);
+        }
     }
 
     [Fact]

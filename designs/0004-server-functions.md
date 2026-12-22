@@ -229,6 +229,60 @@ from the end), Server-Sent Events (text only, and its reconnect would replay ite
 stream after a dropped connection (needs a cursor the app would have to define), and a `NwUi.Data` stream
 helper (later).
 
+### Caching
+
+The fifth preview adds two opt-in caches on `[Query]`: a client cache in `NwUi.Data` (`StaleTime`,
+`CacheTime`) and HTTP caching (`HttpCache`, `MaxAge`). Both are off by default.
+
+- **Client cache: keep entries after the last reader.** Without a cache an entry is dropped when its
+  last reader leaves. With `CacheTime` it is *parked*: kept with its value, and one timer is
+  scheduled. A reader that joins before it fires takes the entry back; the timer then sees a reader
+  (or a later expiry, after the reader left again) and reschedules for the rest. An entry with no value
+  (first load cancelled or failed) is not parked, and a load running when the last reader leaves is
+  cancelled, its entry kept with the previous value, marked stale.
+- **StaleTime decides a rejoin.** A reader that joins a parked entry within `StaleTime` of its last
+  successful load gets the value with no request; later, it gets the value at once and one shared load
+  starts (stale-while-revalidate, the existing `Refreshing` state). Joining an *active* entry never
+  loads, whatever its age: background refetch while a value is read is out of scope (no polling,
+  no window-focus refetch).
+- **Shared policy.** Readers of a key share an entry, so its policy accumulates over the entry's life:
+  the shortest `StaleTime` and the longest `CacheTime` of every reader that joined. Readers without a
+  cache count as 0/0. Recomputing it on leave would need a list of policies per entry; the
+  accumulated value is cheap and errs on the side of fresher data kept longer. It resets with the entry.
+- **Invalidation.** Active entries load again, as before. A parked entry is only marked stale, so the
+  next reader shows the kept value while it reloads; nothing loads for a page the user never returns
+  to. Layer-8 push invalidation calls the same `QueryClient.Invalidate`. `QueryClient.Clear()` drops
+  parked entries with the rest.
+- **Server renders** never park: a render's `QueryClient` lives for one request.
+- **Zero cost when unused.** The policy is a `QueryCache` object on `QueryRequest.Cache`, created once
+  per operation as a static field by the generator only when the operation sets a time. Its state
+  lives in a separate `QueryCacheState`, allocated only for entries that have a cache; entries without
+  one allocate nothing more and schedule no timers. Time comes from an internal clock seam
+  (`Environment.TickCount64` and `Task.Delay`) that tests replace with a fake clock. The per-read
+  override is `request with { Cache = … }`, not a parameter on every generated helper.
+- **HTTP: ETag over the encoded body.** A query with `HttpCache` sends
+  `Cache-Control: private|public, max-age=N` and a strong ETag, a 128-bit non-cryptographic hash of
+  the encoded body (so JSON and MessagePack differ). `If-None-Match` (`*`, `W/`, lists) gets `304` with
+  no body on both hosts. The query still runs: a version the implementation supplies (a row version)
+  could skip it, but needs an API on the implementation and is left for later. Errors, commands and
+  streams always send `no-store`; a stream's result is a live, read-once enumerable, so client filters
+  that cache results must skip `Operation.IsStream`.
+- **`no-store` by default, `Vary: Accept` always.** Every query without `HttpCache` now sends
+  `no-store`; before, anonymous queries sent nothing and browsers could cache them heuristically. The
+  format follows `Accept`, so every response varies on it.
+- **Public needs an anonymous contract.** A shared cache may give a `Public` response to anyone, so it
+  is a build error (`NWUI212`) when the contract's options lambda does not call `AllowAnonymous()` or
+  calls `RequireAuthorization`/`Authorize`, and registration throws when the options are opaque to the
+  generator (a method group or a helper).
+- **No HTTP cache in Wasm.** The browser's `HttpClient` goes through `fetch` with the default cache
+  mode (NetWasm.Hosting's `wasi-http-fetch.mjs` passes no `cache` option), so the browser's HTTP cache
+  serves fresh responses and revalidates stale ones itself, turning a `304` into a `200` with the kept
+  body. A second cache in the Wasm would duplicate it and cost size.
+
+Rejected: a size-bounded (LRU) client cache (needs a list per client; later if apps need it),
+`Last-Modified` (no reliable time for an arbitrary result), weak ETags (the body is hashed, so the tag
+is exact), and `s-maxage`/`stale-while-revalidate` directives (later, with CDN guidance).
+
 ## Migration and acceptance
 
 Move one implementation to Server, declare its contract and JSON context, register both

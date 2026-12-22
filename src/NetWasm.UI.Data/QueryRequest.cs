@@ -31,6 +31,7 @@ public readonly struct QueryRequest<T>
         Fetch = fetch ?? throw new ArgumentNullException(nameof(fetch));
         Source = null;
         Transfer = null;
+        Cache = null;
     }
 
     /// <summary>What is read.</summary>
@@ -47,6 +48,14 @@ public readonly struct QueryRequest<T>
 
     /// <summary>How a server render hands the result to the hydrating browser; <c>null</c> (the default) to load it again there.</summary>
     public QueryTransfer<T>? Transfer { get; init; }
+
+    /// <summary>
+    /// How long the value is served without a request and kept once nobody reads it; <c>null</c> (the default) for no
+    /// cache: the entry lives while it has readers. Readers sharing an entry use the shortest
+    /// <see cref="QueryCache.StaleTime"/> and the longest <see cref="QueryCache.CacheTime"/> among them. Override a
+    /// generated request's setting with <c>with</c>: <c>api.ListRequest(filter) with { Cache = null }</c>.
+    /// </summary>
+    public QueryCache? Cache { get; init; }
 }
 
 /// <summary>
