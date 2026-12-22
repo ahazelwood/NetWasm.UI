@@ -112,6 +112,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
+  search engines and link previews saw the same title on every page. The title is the one set after the page's data
+  loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
+  `ServerRenderer.InjectIntoPage` and `MapNetWasmUI` write the same bytes. A page without a title, or a shell without
+  `<title>`, is unchanged.
 - Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
   its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
   path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s

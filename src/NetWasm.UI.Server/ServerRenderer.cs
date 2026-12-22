@@ -166,7 +166,8 @@ public static class ServerRenderer
         {
             Timers.Schedule = static (_, _) => { };
             Renderer.Initialize(host);
-            Router.Install(new MemoryHistory(string.IsNullOrEmpty(options.Path) ? "/" : options.Path), options.BasePath);
+            var history = new MemoryHistory(string.IsNullOrEmpty(options.Path) ? "/" : options.Path);
+            Router.Install(history, options.BasePath);
             ServerRendering.Active = true;
             TransferState.BeginRecording();
             var idle = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -207,7 +208,8 @@ public static class ServerRenderer
 
             var html = host.Html();
             var state = TransferState.EndRecording();
-            return new ServerRenderResult(html, state, timedOut);
+            // Read after the loads: a PageTitle from loaded data sets it last, as in the browser.
+            return new ServerRenderResult(html, state, timedOut, title: history.Title);
         }
         finally
         {
@@ -320,7 +322,9 @@ public static class ServerRenderer
     /// <see cref="ServerRenderResult.Html"/> as its content and the <see cref="HydrateAttribute"/>, and the transfer
     /// state goes into a <c>&lt;script type="application/json" id="nwui-state"&gt;</c> before <c>&lt;/body&gt;</c>, after
     /// an inline script that hydrates the page (with a Content-Security-Policy, allow it by its hash or
-    /// <c>'unsafe-inline'</c>). A result that was not <see cref="ServerRenderResult.Rendered"/> leaves the page as it is.
+    /// <c>'unsafe-inline'</c>). A title the render set (a route's title or a <c>PageTitle</c>) replaces the page's
+    /// <c>&lt;title&gt;</c>, as prerendering does. A result that was not <see cref="ServerRenderResult.Rendered"/> leaves
+    /// the page as it is.
     /// </summary>
     /// <param name="page">The page's HTML (index.html).</param>
     /// <param name="result">The render.</param>
@@ -348,6 +352,8 @@ public static class ServerRenderer
             return page;
         }
 
+        // The title goes in first, so the mount is found in the page as it is written.
+        page = WithTitle(page, result.Title);
         var mount = FindMount(page, selector.Substring(1));
         var sb = new StringBuilder(page.Length + result.Html.Length + (result.State?.Length ?? 0) + HydrateScriptTag.Length + 96);
         sb.Append(page, 0, mount.AttributeAt).Append(' ').Append(HydrateAttribute)
@@ -362,6 +368,79 @@ public static class ServerRenderer
 
         sb.Append(page, scriptsAt, page.Length - scriptsAt);
         return sb.ToString();
+    }
+
+    /// <summary>The start of the element that keeps the page's own title next to a render's (see <see cref="WithTitle"/>).</summary>
+    internal const string TitleMetaStart = "<meta name=\"nwui-title\" content=\"";
+
+    internal const string TitleMetaEnd = "\">";
+
+    /// <summary>
+    /// The page's <c>&lt;title&gt;</c> element as prerender.mjs finds it: the first <c>&lt;title&gt;</c> and the
+    /// <c>&lt;/title&gt;</c> after it, case ignored. <c>Start</c> is -1 when the page has none.
+    /// </summary>
+    internal static (int Start, int OwnStart, int OwnEnd, int End) FindTitle(string page)
+    {
+        const string open = "<title>";
+        const string close = "</title>";
+        var start = page.IndexOf(open, StringComparison.OrdinalIgnoreCase);
+        if (start < 0)
+        {
+            return (-1, -1, -1, -1);
+        }
+
+        var ownStart = start + open.Length;
+        var ownEnd = page.IndexOf(close, ownStart, StringComparison.OrdinalIgnoreCase);
+        return ownEnd < 0 ? (-1, -1, -1, -1) : (start, ownStart, ownEnd, ownEnd + close.Length);
+    }
+
+    /// <summary>
+    /// The page with <paramref name="title"/> in its <c>&lt;title&gt;</c>, and the page's own title after it in
+    /// <c>&lt;meta name="nwui-title"&gt;</c>, which the browser app restores when no title applies: the output of
+    /// prerender.mjs. A null or empty title, or a page without a <c>&lt;title&gt;</c>, leaves the page as it is.
+    /// </summary>
+    internal static string WithTitle(string page, string? title)
+    {
+        if (string.IsNullOrEmpty(title))
+        {
+            return page;
+        }
+
+        var (start, ownStart, ownEnd, end) = FindTitle(page);
+        if (start < 0)
+        {
+            return page;
+        }
+
+        var sb = new StringBuilder(page.Length + title.Length + TitleMetaStart.Length + 16);
+        sb.Append(page, 0, start);
+        AppendTitle(sb, title, page.AsSpan(ownStart, ownEnd - ownStart));
+        sb.Append(page, end, page.Length - end);
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Writes <c>&lt;title&gt;</c> with <paramref name="title"/> as text, then the meta with <paramref name="own"/>, the
+    /// page's title as written (already HTML, so only its quotes are escaped for the attribute, as prerender.mjs does).
+    /// </summary>
+    internal static void AppendTitle(StringBuilder sb, string title, ReadOnlySpan<char> own)
+    {
+        sb.Append("<title>");
+        HtmlText.EscapeText(sb, title);
+        sb.Append("</title>").Append(TitleMetaStart);
+        foreach (var c in own)
+        {
+            if (c == '"')
+            {
+                sb.Append("&quot;");
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        sb.Append(TitleMetaEnd);
     }
 
     /// <summary>The inline script <see cref="InjectIntoPage"/> puts before <c>&lt;/body&gt;</c>.</summary>

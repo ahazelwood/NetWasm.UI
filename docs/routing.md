@@ -245,8 +245,8 @@ Route("/users/{id}", p => new UserPage(p.Get("id")).Render(), title: "User", met
   shown route has a title (the not-found page, say), the document's own `<title>` comes back, as
   when the page is opened directly.
   With several `Routes` side by side, the deepest title wins, and at the same depth the `Routes`
-  built first (put the main area before the sidebar). Prerendered pages get the title in their
-  `<title>`. The text is set as is, never parsed as HTML.
+  built first (put the main area before the sidebar). Prerendered and server-rendered pages get
+  the title in their `<title>`. The text is set as is, never parsed as HTML.
 - **`PageTitle`:** a title set from inside a page, for one from the route's parameters (`"User 42"`)
   or from loaded data, or one that changes while the page is shown. It renders nothing, and goes with its page. It wins over the title of
   its page's route and of the layouts around it, but a child page's title (a route title or another
