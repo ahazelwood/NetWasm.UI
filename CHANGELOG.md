@@ -466,7 +466,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
-- Docs: six XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
+- Docs: seven XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
   mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
   `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
