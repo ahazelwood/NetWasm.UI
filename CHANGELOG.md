@@ -112,8 +112,49 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `dotnet new netwasm-ui-hosted --fullstack --server netwasm` (with or without `--ssr`) creates the
   fullstack app with a wasi:http server: `WeatherStore` reads `weather.json` from an embedded resource
   and a `ServerFunctionHost` serves `IWeatherApi`. It was rejected before.
+- Server Functions: retries and idempotency. See "Retries and idempotency" and "Client filters" in
+  docs/server-functions.md.
+  - Client filters: `IServerClientFilter.SendAsync(ServerRequestContext, next)` runs around each call
+    in the browser and sees the operation, the idempotency key, headers (`SetHeader`), the try
+    (`Attempt`) and the result or exception; it can answer without the server by setting `Result`.
+    Add them per contract with `AddServerClient<T>(o => o.AddFilter(filter))`. A contract without
+    filters sends directly.
+  - `ServerRetryFilter`, on by default: queries and idempotent commands are retried on `Unavailable`
+    (network error, timeout, 502–504) and `InProgress`, twice, with exponential backoff and jitter
+    (100–200 ms, then 200–400 ms). `Retry-After` in seconds replaces the backoff, up to
+    `MaxRetryAfter` (10 s). Never on 4xx, `Conflict`, `ContractMismatch`, `Failed` or cancellation, and
+    never for other commands. `UseRetries(filter)` changes it per contract, `UseRetries(null)` turns it
+    off, and `[Query(Retries = n)]`/`[Command(Retries = n)]` per operation.
+  - Idempotency keys: each call of an idempotent command sends a random `NwUi-Idempotency-Key`,
+    reused across its retries. Both hosts run the command once per key (per user and operation),
+    replay the stored response to repeats (`NwUi-Idempotent-Replay: true`), answer 409 `InProgress`
+    with `Retry-After: 1` while the first still runs, and refuse a key reused with other arguments
+    (400). `IServerIdempotencyStore` with `MemoryServerIdempotencyStore` as the default (10 minutes,
+    10,000 keys, single instance); replace it through DI on ASP.NET Core or
+    `ServerFunctionHost.IdempotencyStore` on wasi.
+  - `ServerFunctionError.InProgress`, `ServerFunctionException.RetryAfter`, `ServerOperation.Retries`
+    and `ServerOperation.IdempotencyKeyHeader`.
+  - `NWUI210`: `Retries` below `-1`, or above `0` on a command that is not idempotent.
+  - Cost: the Weather client grows by about 17,100 bytes raw (4,216 Brotli with JSON, 5,062 with
+    MessagePack, 5,153 with `NwUi.Data` queries).
 
 ### Changed
+
+- **Breaking (Server Functions, preview):** queries and `PUT`/`DELETE` (and `Idempotent = true`)
+  commands are retried. Before: an `Unavailable` failure reached the caller at once. After: it reaches
+  the caller only after two retries. Keep the old behavior with `AddServerClient<T>(o => o.UseRetries(null))`
+  or `Retries = 0`. `new ServerClient(http, baseUri)` retries too; pass `[]` as filters to send
+  directly. A command marked `Put`/`Delete` that is not safe to run twice should be a `Post`.
+- **Breaking (Server Functions, preview):** `ServerClient.OnCommandSucceeded(Action<ServerOperation>)`
+  is replaced by client filters; `NwUi.Data`'s invalidation is a generated filter. Before:
+  `client.OnCommandSucceeded(op => …)`. After: a filter that runs `await next(context);` and then its
+  code when `!context.Operation.IsQuery`. `ServerClient.Register(services, create, initialize)` is
+  replaced by `Register(services, create)` and `Register(services, create, options, filter)`, and the
+  `ServerOperation<TResult>` constructor takes a trailing `retries`; both are used by generated code,
+  so rebuild projects that use the generator.
+- Server Functions: the options lambda of `AddServerClient` may call `AddFilter(…)` and
+  `UseRetries(…)` with any argument that doesn't use the options (`NWUI208` allowed only format calls
+  before).
 
 - **Breaking (Server Functions, preview):** a contract inherits `IServerContract` instead of having
   `[ServerContract(typeof(ApiJson))]`, and its results need no JSON context. Replace

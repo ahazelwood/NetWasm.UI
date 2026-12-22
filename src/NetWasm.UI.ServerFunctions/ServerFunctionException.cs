@@ -34,6 +34,12 @@ public enum ServerFunctionError
     /// field that no longer matches (409). Thrown with <see cref="ServerConflictException"/>; never retried.
     /// </summary>
     Conflict,
+
+    /// <summary>
+    /// An earlier request with the same idempotency key is still running on the server (409, with <c>Retry-After</c>).
+    /// The browser retries it like <see cref="Unavailable"/>, and then gets the first request's response.
+    /// </summary>
+    InProgress,
 }
 
 /// <summary>
@@ -66,6 +72,13 @@ public class ServerFunctionException : Exception
 
     /// <summary>The HTTP status the browser received, if any.</summary>
     public int? StatusCode { get; }
+
+    /// <summary>
+    /// How long to wait before trying again: the <c>Retry-After</c> header (in seconds) the browser received with
+    /// <see cref="ServerFunctionError.Unavailable"/> or <see cref="ServerFunctionError.InProgress"/>. An implementation
+    /// that throws <see cref="ServerFunctionError.Unavailable"/> can set it to send the header.
+    /// </summary>
+    public TimeSpan? RetryAfter { get; init; }
 }
 
 /// <summary>

@@ -128,6 +128,9 @@ internal sealed class OperationModel
     // The HTTP method: Get, Post, Put, Patch or Delete (ServerMethod member names).
     public string Http = "Get";
     public bool Idempotent;
+
+    // -1: the client's default.
+    public int Retries = -1;
     public bool Transfer;
     public ReturnKind Return;
     public string ResultType = "";
@@ -385,6 +388,7 @@ internal static class ContractReader
         var transfer = false;
         var http = query is not null ? "Get" : "Post";
         bool? idempotent = null;
+        var retries = -1;
         var invalidates = new List<string>();
         var ok = true;
         foreach (var named in attribute is null ? System.Collections.Immutable.ImmutableArray<KeyValuePair<string, TypedConstant>>.Empty : attribute.NamedArguments)
@@ -408,6 +412,9 @@ internal static class ContractReader
                     break;
                 case "Idempotent" when named.Value.Value is bool i:
                     idempotent = i;
+                    break;
+                case "Retries" when named.Value.Value is int r:
+                    retries = r;
                     break;
                 case "Invalidates" when !named.Value.IsNull:
                     foreach (var value in named.Value.Values)
@@ -481,12 +488,25 @@ internal static class ContractReader
             return null;
         }
 
+        var isIdempotent = idempotent ?? http is "Get" or "Put" or "Delete";
+        if (retries < -1)
+        {
+            fail(Descriptors.InvalidRetries, at, $"'{where}' sets Retries = {retries}: use 0 or more (0 turns retries off), or leave it out for the client's default.");
+            ok = false;
+        }
+        else if (retries > 0 && !isIdempotent)
+        {
+            fail(Descriptors.InvalidRetries, at, $"'{where}' sets Retries but is not idempotent, so it is never retried: a second run could repeat its effect. Set Idempotent = true if running it twice is safe, or remove Retries.");
+            ok = false;
+        }
+
         var op = new OperationModel
         {
             Method = method.Name,
             Id = id,
             Http = http,
-            Idempotent = idempotent ?? http is "Get" or "Put" or "Delete",
+            Idempotent = isIdempotent,
+            Retries = retries,
             Transfer = transfer,
             Return = returns ?? ReturnKind.TaskOf,
             Token = Escape(parameters[parameters.Length - 1].Name),
@@ -1232,4 +1252,7 @@ internal static class Descriptors
 
     public static readonly DiagnosticDescriptor InvalidInvalidation = new(
         "NWUI209", "Invalid server function invalidation", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidRetries = new(
+        "NWUI210", "Invalid server function retries", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

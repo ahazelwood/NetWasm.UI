@@ -185,6 +185,9 @@ internal interface IServerHost
     ValueTask<bool> AuthorizeAsync(ServerCallContext call, string? policy);
 
     void LogFailure(ServerCallOrigin origin, ServerOperation operation, Exception exception);
+
+    // The store that dedupes idempotent commands, or null for none.
+    IServerIdempotencyStore? GetIdempotencyStore(ServerCallOrigin origin);
 }
 
 /// <summary>An operation's HTTP endpoint: what the host adapter maps or matches.</summary>
@@ -211,6 +214,9 @@ internal sealed class ServerEndpoint<TResult>(
 
     public override async Task HandleAsync(IServerExchange exchange)
     {
+        var response = exchange;
+        IServerIdempotencyStore? store = null;
+        ServerIdempotencyKey scope = default;
         var registration = Registration;
         var operation = Operation;
         var accept = exchange.Origin.GetRequestHeader("Accept");
@@ -261,6 +267,44 @@ internal sealed class ServerEndpoint<TResult>(
 
             var call = new ServerCallContext(exchange.Origin, operation, exchange.Aborted, isHttp: true);
             await registration.AuthorizeAsync(call).ConfigureAwait(false);
+            if (!operation.IsQuery && operation.Idempotent
+                && exchange.Origin.GetRequestHeader(ServerOperation.IdempotencyKeyHeader) is { Length: > 0 } key
+                && registration.Registry.Host.GetIdempotencyStore(exchange.Origin) is { } idempotency)
+            {
+                // After authorization, so an unauthorized caller learns nothing about keys; scoped by user and operation.
+                if (!ServerIdempotency.IsValidKey(key))
+                {
+                    throw new ServerFunctionException(ServerFunctionError.InvalidArgument, $"The {ServerOperation.IdempotencyKeyHeader} header of '{operation.Id}' must be 1 to 128 printable ASCII characters.");
+                }
+
+                var claimed = new ServerIdempotencyKey(ServerIdempotency.UserOf(call.User), operation.Id, key);
+                var fingerprint = ServerIdempotency.Fingerprint(exchange, operation, body.Span);
+                var entry = await idempotency.TryBeginAsync(claimed, fingerprint, exchange.Aborted).ConfigureAwait(false);
+                if (entry is not null)
+                {
+                    if (entry.Fingerprint != fingerprint)
+                    {
+                        throw new ServerFunctionException(ServerFunctionError.InvalidArgument, $"The idempotency key of '{operation.Id}' was already used for a request with other arguments.");
+                    }
+
+                    if (entry.Response is not { } stored)
+                    {
+                        throw new ServerFunctionException(ServerFunctionError.InProgress, $"'{operation.Id}' is still running for this idempotency key.") { RetryAfter = TimeSpan.FromSeconds(1) };
+                    }
+
+                    exchange.SetHeader(ServerIdempotency.ReplayHeader, "true");
+                    exchange.Start(stored.StatusCode, stored.ContentType);
+                    exchange.Body.Write(stored.Body.Span);
+                    await exchange.CompleteAsync().ConfigureAwait(false);
+                    return;
+                }
+
+                // The response is recorded, stored, and only then sent: a repeat that arrives meanwhile gets InProgress.
+                store = idempotency;
+                scope = claimed;
+                exchange = new RecordingExchange(exchange, fingerprint);
+            }
+
             var guard = registration.CreateGuard(registration, exchange.Origin);
             var result = await invoke(guard, new ServerRequest(call, exchange, registration, body, messagePackBody)).ConfigureAwait(false);
             if (Json is null)
@@ -282,6 +326,11 @@ internal sealed class ServerEndpoint<TResult>(
         }
         catch (ServerFunctionException e) when (!exchange.HasStarted)
         {
+            if (e.RetryAfter is { } retryAfter && e.Error is ServerFunctionError.Unavailable or ServerFunctionError.InProgress)
+            {
+                exchange.SetHeader("Retry-After", ((long)Math.Ceiling(Math.Max(0, retryAfter.TotalSeconds))).ToString(CultureInfo.InvariantCulture));
+            }
+
             await ServerHttp.WriteErrorAsync(exchange, e.Error, e.Message, messagePack, e.StatusCode).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (exchange.Aborted.IsCancellationRequested)
@@ -292,6 +341,163 @@ internal sealed class ServerEndpoint<TResult>(
             registration.Registry.Host.LogFailure(exchange.Origin, operation, e);
             await ServerHttp.WriteErrorAsync(exchange, ServerFunctionError.Failed, ServerHttp.FailedMessage, messagePack).ConfigureAwait(false);
         }
+        finally
+        {
+            if (store is not null && exchange is RecordingExchange recorded)
+            {
+                await recorded.EndAsync(store, scope, response, registration.Registry.Host, operation).ConfigureAwait(false);
+            }
+        }
+    }
+}
+
+// Buffers the response of a claimed idempotent command, so it can be stored before it is sent.
+internal sealed class RecordingExchange(IServerExchange inner, long fingerprint) : IServerExchange
+{
+    private readonly ArrayBufferWriter<byte> body = new();
+    private int status;
+    private string? contentType;
+    private bool completed;
+
+    public ServerCallOrigin Origin => inner.Origin;
+
+    public CancellationToken Aborted => inner.Aborted;
+
+    public bool HasStarted => false;
+
+    public IBufferWriter<byte> Body => body;
+
+    public long Fingerprint => fingerprint;
+
+    public string? GetPathValue(string name) => inner.GetPathValue(name);
+
+    public string? GetQueryValue(string name, out bool repeated) => inner.GetQueryValue(name, out repeated);
+
+    public ValueTask<ReadOnlyMemory<byte>?> ReadBodyAsync(long limit) => inner.ReadBodyAsync(limit);
+
+    public void SetHeader(string name, string value) => inner.SetHeader(name, value);
+
+    public void Start(int status, string? contentType)
+    {
+        this.status = status;
+        this.contentType = contentType;
+        body.Clear();
+    }
+
+    public ValueTask CompleteAsync()
+    {
+        completed = true;
+        return default;
+    }
+
+    // Stores a response below 500 or releases the key (a server error or an aborted request may run again), then sends it.
+    public async ValueTask EndAsync(IServerIdempotencyStore store, ServerIdempotencyKey key, IServerExchange response, IServerHost host, ServerOperation operation)
+    {
+        var keep = completed && status < 500;
+        try
+        {
+            if (keep)
+            {
+                await store.CompleteAsync(key, new ServerStoredResponse(status, contentType, body.WrittenMemory.ToArray()), CancellationToken.None).ConfigureAwait(false);
+            }
+            else
+            {
+                await store.ReleaseAsync(key, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e)
+        {
+            host.LogFailure(inner.Origin, operation, e);
+        }
+
+        if (completed)
+        {
+            response.Start(status, contentType);
+            response.Body.Write(body.WrittenSpan);
+            await response.CompleteAsync().ConfigureAwait(false);
+        }
+    }
+}
+
+internal static class ServerIdempotency
+{
+    public const string ReplayHeader = "NwUi-Idempotent-Replay";
+
+    public static bool IsValidKey(string key)
+    {
+        if (key.Length > 128)
+        {
+            return false;
+        }
+
+        foreach (var c in key)
+        {
+            if (c is < '!' or > '~')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The name identifier claim, else the name of an authenticated user, else empty: anonymous callers share a scope, and
+    // only the key (random, 128 bits from the browser) tells them apart.
+    public static string UserOf(ClaimsPrincipal user)
+    {
+        if (user.FindFirst(ClaimTypes.NameIdentifier)?.Value is { Length: > 0 } id)
+        {
+            return id;
+        }
+
+        return user.Identity is { IsAuthenticated: true, Name: { } name } ? name : "";
+    }
+
+    // FNV-1a over the path and query arguments and the body: a repeat with other arguments is a client bug, not a retry.
+    public static long Fingerprint(IServerExchange exchange, ServerOperation operation, ReadOnlySpan<byte> body)
+    {
+        var hash = 14695981039346656037UL;
+        var parameters = operation.Parameters;
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            var parameter = parameters[i];
+            if (parameter.InBody)
+            {
+                continue;
+            }
+
+            var value = parameter.InPath ? exchange.GetPathValue(parameter.Name) : exchange.GetQueryValue(parameter.Name, out _);
+            hash = Mix(hash, (uint)i);
+            if (value is null)
+            {
+                hash = Mix(hash, 0xFFFF_FFFF);
+                continue;
+            }
+
+            foreach (var c in value)
+            {
+                hash = Mix(hash, c);
+            }
+        }
+
+        hash = Mix(hash, 0xFFFF_FFFE);
+        foreach (var b in body)
+        {
+            hash = (hash ^ b) * 1099511628211UL;
+        }
+
+        return (long)hash;
+    }
+
+    private static ulong Mix(ulong hash, uint value)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            hash = (hash ^ (byte)value) * 1099511628211UL;
+            value >>= 8;
+        }
+
+        return hash;
     }
 }
 
@@ -313,6 +519,7 @@ internal static class ServerHttp
         ServerFunctionError.NotFound => 404,
         ServerFunctionError.ContractMismatch => 409,
         ServerFunctionError.Conflict => 409,
+        ServerFunctionError.InProgress => 409,
         ServerFunctionError.Unavailable => 503,
         _ => 500,
     };

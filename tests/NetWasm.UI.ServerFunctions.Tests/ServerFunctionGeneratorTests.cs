@@ -206,6 +206,43 @@ public sealed class ServerFunctionGeneratorTests
         Assert.Equal("NWUI208", Assert.Single(diagnostics).Id);
     }
 
+    [Theory]
+    [InlineData("o => o.AddFilter(Make())")]
+    [InlineData("o => o.UseMessagePack().UseRetries(new ServerRetryFilter { MaxRetries = 4 }).AddFilter(Make())")]
+    [InlineData("o => o.UseRetries(null)")]
+    public void Filters_made_by_helpers_that_never_see_the_options_are_allowed(string options)
+    {
+        var (generated, diagnostics) = Run(ValidContract + $$"""
+            public static class Setup
+            {
+                public static void Client(NetWasmAppServices services) => services.AddServerClient<IItemsApi>({{options}});
+                private static IServerClientFilter Make() => new ServerRetryFilter();
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("ServerClient.Register", generated);
+    }
+
+    [Fact]
+    public void Retries_and_idempotency_are_part_of_the_operation()
+    {
+        var (generated, diagnostics) = Run("""
+            public interface IRetryApi : IServerContract
+            {
+                [Query(Retries = 0)] Task<Item> GetAsync(CancellationToken ct);
+                [Query(Retries = 5)] Task<Item> OtherAsync(CancellationToken ct);
+                [Command(Method = ServerMethod.Put, Retries = 1)] Task SaveAsync(int id, CancellationToken ct);
+                [Command(Idempotent = true, Retries = 0)] Task SendAsync(int id, CancellationToken ct);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains(", 0);", generated);
+        Assert.Contains(", 5);", generated);
+        Assert.Contains(", 1);", generated);
+    }
+
     [Fact]
     public void Server_options_the_generator_cannot_read_still_get_both_formats_codecs()
     {
@@ -272,6 +309,9 @@ public sealed class ServerFunctionGeneratorTests
     [InlineData("[Invalidates(\"Nope\")] Task SaveAsync(CancellationToken ct);", "NWUI209")]
     [InlineData("Task<Item> GetAsync(CancellationToken ct); [Invalidates(nameof(GetAsync))] Task SaveAsync(CancellationToken ct);", "NWUI209")]
     [InlineData("[Invalidates(typeof(Item))] Task SaveAsync(CancellationToken ct);", "NWUI209")]
+    [InlineData("[Query(Retries = -2)] Task<Item> GetAsync(CancellationToken ct);", "NWUI210")]
+    [InlineData("[Command(Retries = 1)] Task SaveAsync(CancellationToken ct);", "NWUI210")]
+    [InlineData("[Command(Method = ServerMethod.Patch, Retries = 3)] Task SaveAsync(CancellationToken ct);", "NWUI210")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(ref int id, CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync<T>(CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync([EmailAddress] string to, CancellationToken ct);", "NWUI202")]

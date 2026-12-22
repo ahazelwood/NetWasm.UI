@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace NetWasm.UI.ServerFunctions;
@@ -37,6 +38,7 @@ public static class ServerServices
         var registry = Registry(services);
         var registration = registry.Register(contract, configure, operations, createGuard, addService: null);
         services.AddHttpContextAccessor();
+        services.TryAddSingleton<IServerIdempotencyStore>(static _ => new MemoryServerIdempotencyStore());
         if (!registration.AllowsAnonymous && !registration.HasAuthorizeCallback)
         {
             services.AddAuthorizationCore();
@@ -158,6 +160,8 @@ internal sealed partial class AspNetCoreHost : IServerHost
     public static readonly AspNetCoreHost Instance = new();
 
     public string RegisterMethod => "AddServerService";
+
+    public IServerIdempotencyStore? GetIdempotencyStore(ServerCallOrigin origin) => origin.Services?.GetService<IServerIdempotencyStore>();
 
     public void Validate(Type contract, ServerServiceOptions options)
     {

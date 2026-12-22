@@ -89,6 +89,13 @@ public sealed class QueryAttribute : Attribute
     /// It permits transferring the data; it does not grant access to it.
     /// </summary>
     public bool Transfer { get; set; }
+
+    /// <summary>
+    /// How many times the browser sends the query again after it fails with <see cref="ServerFunctionError.Unavailable"/>
+    /// (network error, timeout, 502, 503 or 504): <c>0</c> turns retries off. Leave it out for the client's default
+    /// (<see cref="ServerRetryFilter.MaxRetries"/>, 2 unless the registration changes it).
+    /// </summary>
+    public int Retries { get; set; } = -1;
 }
 
 /// <summary>
@@ -101,7 +108,7 @@ public sealed class QueryAttribute : Attribute
 /// <c>ValueTask&lt;T&gt;</c> and takes a final <see cref="System.Threading.CancellationToken"/>. Arguments named in the
 /// route are path segments; the others are the request body (a JSON object keyed by parameter name, or a MessagePack array
 /// in parameter order). A <see cref="ServerMethod.Delete"/> has no body, so its arguments are path segments or scalars in
-/// the query string. Commands are never retried, cached or transferred unless <see cref="Idempotent"/> allows a retry.
+/// the query string. Commands are never cached or transferred, and are retried only when <see cref="Idempotent"/>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class CommandAttribute : Attribute
@@ -127,8 +134,17 @@ public sealed class CommandAttribute : Attribute
     /// <summary>
     /// Whether running the command twice has the same effect as running it once, so a failed call may be sent again.
     /// Defaults to <c>true</c> for <see cref="ServerMethod.Put"/> and <see cref="ServerMethod.Delete"/> and <c>false</c> otherwise.
+    /// An idempotent command is retried like a query and sent with an idempotency key, so the server runs it once and
+    /// answers a repeat with the stored response.
     /// </summary>
     public bool Idempotent { get; set; }
+
+    /// <summary>
+    /// How many times the browser sends the command again after it fails with <see cref="ServerFunctionError.Unavailable"/>:
+    /// <c>0</c> turns retries off. Leave it out for the client's default (<see cref="ServerRetryFilter.MaxRetries"/>). Only
+    /// an <see cref="Idempotent"/> command is retried; setting this on another command is a build error (<c>NWUI210</c>).
+    /// </summary>
+    public int Retries { get; set; } = -1;
 
     /// <summary>
     /// Queries of the same contract to refetch after the command succeeds: <c>Invalidates = [nameof(ListAsync)]</c>. Same as

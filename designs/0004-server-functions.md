@@ -101,8 +101,8 @@ mismatch must fail explicitly rather than interpret unrelated data as a valid re
 
 HTTP/JSON keeps the current public Weather endpoint usable and gives us a reference for
 size and latency. Compare any future `fetch` bridge or binary format with equivalent
-payloads, cancellation and error handling before switching. Retries and automatic service
-discovery are outside this preview; writes are described below.
+payloads, cancellation and error handling before switching. Automatic service discovery is
+outside this preview; writes and retries are described below.
 
 ## Writes, complex arguments and invalidation
 
@@ -111,8 +111,8 @@ must be told to reload it. The second preview adds writes to the same contract:
 
 - **The attribute is optional.** A method without one is a command, `POST`, with safe defaults: no
   retries, no caching, no transfer, the CSRF checks. `[Query]` opts into a side-effect-free `GET`
-  that can be shared, transferred and later retried and cached; `[Command]` only sets options
-  (`Method`, `Path`, `Idempotent`, `Invalidates`). The kind is never inferred from a method name,
+  that can be shared, transferred, retried and later cached; `[Command]` only sets options
+  (`Method`, `Path`, `Idempotent`, `Retries`, `Invalidates`). The kind is never inferred from a method name,
   and IDs default to `{contract}.{method}` in kebab-case, so like MagicOnion a plain interface works.
   The operation's signature hash includes its method and argument shape, so versioned IDs are no
   longer needed to detect a client and server that disagree.
@@ -135,6 +135,42 @@ must be told to reload it. The second preview adds writes to the same contract:
 Rejected: a wrapper DTO per command (more types, no benefit over generated writers), inferring
 queries from `Get…` names (a rename would change the HTTP method), and runtime invalidation by type
 (it would pull other contracts' code into the client).
+
+## Retries, idempotency and client filters
+
+A dropped connection or a restarting server should not surface as an error when sending the call
+again is safe. The third preview retries those calls:
+
+- **Client filters at the operation level.** `IServerClientFilter.SendAsync(ServerRequestContext,
+  next)`, like MagicOnion's `IClientFilter`, sees the operation (ID, kind, idempotency, retries), the
+  idempotency key, headers and the result or exception, which an HTTP `DelegatingHandler` can't. Retries
+  are one filter (`ServerRetryFilter`, on by default), so apps can replace it and add auth headers,
+  logging or mocks next to it. Filters are per contract registration
+  (`AddServerClient<T>(o => o.AddFilter(…))`): the generator still reads the format from the lambda at
+  build time, and the filters run when the app starts. A contract without filters sends directly; with
+  filters, a call allocates one context. `NwUi.Data`'s invalidation is a generated filter outside them,
+  replacing the earlier `OnCommandSucceeded` hook.
+- **What is retried.** Queries and idempotent commands (`PUT`, `DELETE`, `Idempotent = true`), on
+  `Unavailable` (network error, timeout, 502–504, 5xx without the contract header) and `InProgress`,
+  twice by default with exponential backoff and jitter (100–200 ms, then 200–400 ms). `Retry-After` in
+  seconds replaces the backoff; one above 10 s ends the retries. Never on 4xx, `Conflict`,
+  `ContractMismatch`, `Failed` or cancellation; never for other commands, which the build enforces
+  (`NWUI210`).
+- **Idempotency keys make a retried command run once.** The client sends a random
+  `NwUi-Idempotency-Key` per call and reuses it across retries. After authorization the server claims
+  the key, scoped by user and operation, in an `IServerIdempotencyStore`, runs the command, stores the
+  response (status below 500) and only then sends it. A repeat gets the stored response
+  (`NwUi-Idempotent-Replay: true`); a repeat while the first still runs gets 409 `InProgress` with
+  `Retry-After: 1`, told apart from `Conflict` by its error body; a repeat with other arguments (a
+  hash of route values, query and body) is 400. A 5xx or an exception releases the key. Without the
+  replay, a `PUT` whose response was lost would see its own write as a conflict.
+- **The default store is in memory**, per process on ASP.NET Core and per instance under
+  `wasmtime serve`, with a 10-minute lifetime and 10,000 keys. Multi-instance deployments plug in a
+  shared store through DI or `ServerFunctionHost.IdempotencyStore`.
+
+Rejected: retrying every command (a `POST` that reached the server would run twice), an
+`HttpClient` handler for retries (it can't tell a query from a command or see the key's lifetime),
+and app-wide filters (they would make each registration's behavior depend on unrelated code).
 
 ## Migration and acceptance
 

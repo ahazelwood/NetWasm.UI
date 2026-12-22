@@ -47,6 +47,16 @@ public sealed class ServerFunctionHost
     public Action<ServerOperation, Exception>? OnFailure { get; set; }
 
     /// <summary>
+    /// Dedupes idempotent commands the client retries, by their <see cref="ServerOperation.IdempotencyKeyHeader"/>:
+    /// a <see cref="MemoryServerIdempotencyStore"/> by default. <c>null</c> runs every repeat again.
+    /// </summary>
+    /// <remarks>
+    /// The default store lives in this instance's memory. Under <c>wasmtime serve</c>, which may run each request in a
+    /// separate instance, a repeat can land where the key is unknown; set a store shared by the instances to dedupe there.
+    /// </remarks>
+    public IServerIdempotencyStore? IdempotencyStore { get; set; } = new MemoryServerIdempotencyStore();
+
+    /// <summary>
     /// Registers <typeparamref name="TImplementation"/>, created with its parameterless constructor for each call, as the
     /// server side of <typeparamref name="TService"/>, a <see cref="IServerContract"/> interface.
     /// </summary>
@@ -238,6 +248,8 @@ public sealed class ServerFunctionHost
     private sealed class HostSupport(ServerFunctionHost host) : IServerHost
     {
         public string RegisterMethod => "ServerFunctionHost.Add";
+
+        public IServerIdempotencyStore? GetIdempotencyStore(ServerCallOrigin origin) => host.IdempotencyStore;
 
         public void Validate(Type contract, ServerServiceOptions options)
         {

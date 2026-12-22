@@ -16,7 +16,7 @@ public abstract class ServerOperation
 
     private static readonly string[] NoInvalidations = [];
 
-    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates)
+    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries)
     {
         Id = id ?? throw new ArgumentNullException(nameof(id));
         Route = route ?? throw new ArgumentNullException(nameof(route));
@@ -26,6 +26,7 @@ public abstract class ServerOperation
         Signature = signature ?? throw new ArgumentNullException(nameof(signature));
         Parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
         Invalidates = invalidates ?? NoInvalidations;
+        Retries = retries < 0 ? null : retries;
         foreach (var parameter in parameters)
         {
             HasBody |= parameter.InBody;
@@ -47,8 +48,20 @@ public abstract class ServerOperation
     /// <summary>
     /// Whether a failed call may be sent again with the same effect: always for a query, for a command when
     /// <see cref="CommandAttribute.Idempotent"/> says so (by default <see cref="ServerMethod.Put"/> and <see cref="ServerMethod.Delete"/>).
+    /// The browser retries only these operations, and sends an idempotent command with an
+    /// <see cref="IdempotencyKeyHeader"/> so the server runs it once.
     /// </summary>
     public bool Idempotent { get; }
+
+    /// <summary>
+    /// How many times the browser sends a failed call again (<see cref="QueryAttribute.Retries"/>,
+    /// <see cref="CommandAttribute.Retries"/>), or <c>null</c> for the <see cref="ServerRetryFilter.MaxRetries"/> of the
+    /// client. Only <see cref="Idempotent"/> operations are retried.
+    /// </summary>
+    public int? Retries { get; }
+
+    /// <summary>The HTTP header that carries the idempotency key of an <see cref="Idempotent"/> command.</summary>
+    public const string IdempotencyKeyHeader = "NwUi-Idempotency-Key";
 
     /// <summary>Whether a successful result may be sent with a server-rendered page (<see cref="QueryAttribute.Transfer"/>).</summary>
     public bool Transfer { get; }
@@ -84,8 +97,8 @@ public abstract class ServerOperation
 public sealed class ServerOperation<TResult> : ServerOperation
 {
     /// <summary>Called by generated code.</summary>
-    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates)
-        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates) => ResultNullable = resultNullable;
+    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1)
+        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries) => ResultNullable = resultNullable;
 
     /// <inheritdoc/>
     public override Type ResultType => typeof(TResult);

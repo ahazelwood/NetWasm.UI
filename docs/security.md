@@ -57,6 +57,12 @@ What the package does:
   `ServerFunctionException` the implementation throws on purpose.
 - **No caching of private or changing data.** Commands and contracts that require authorization
   answer with `Cache-Control: no-store`.
+- **Retried commands run once.** Only queries and idempotent commands (`PUT`, `DELETE`,
+  `Idempotent = true`) are retried. Each call of an idempotent command carries an
+  `NwUi-Idempotency-Key`; the server checks it after authorization, keeps it per user (the
+  `NameIdentifier` claim, else the authenticated name) and operation, and refuses a key reused with
+  other arguments (400) or that is not 1 to 128 printable ASCII characters (400). See
+  [Retries and idempotency](server-functions.md#retries-and-idempotency).
 
 What you must do:
 
@@ -68,6 +74,13 @@ What you must do:
 - **Detect lost updates.** When two users can edit the same record, send a version with the edit and
   throw `ServerConflictException` (409 `Conflict`) when it no longer matches. See
   [Optimistic concurrency](server-functions.md#optimistic-concurrency-409-conflict).
+- **Mark a command idempotent only if running it twice is safe.** `PUT` and `DELETE` are idempotent by
+  default and retried. Use `POST` for anything that appends, charges or sends.
+- **Plan the idempotency store.** The default keeps keys and stored responses in memory, for 10
+  minutes, per server instance. Stored responses hold the caller's result, so a distributed store you
+  plug in (`IServerIdempotencyStore`) must be as private as the data itself and expire entries. With
+  several instances and the memory store, a retry that reaches another instance runs the command
+  again. Anonymous callers share one scope: a key is random, but don't rely on it as a secret.
 - **Keep side effects out of queries.** A `[Query]` is a `GET`: browsers, proxies and the client may
   call it again or ahead of time, and it has no CSRF check. Anything that changes data is a command.
 
