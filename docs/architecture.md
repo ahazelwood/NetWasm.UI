@@ -146,8 +146,8 @@ event and disposed with the row, so a timer, channel subscription or document li
 starts goes with the row rather than with the list.
 
 The keyed list keeps a row while its key is in the list and has the same item. When a new list
-has a different item for that key (another object, or for a value type a value that is not
-equal), the whole row shows the new item. A row without `setup` takes it in place: `bind` runs
+has a different item for that key (another object, or for a value type or a string a value
+that is not equal), the whole row shows the new item. A row without `setup` takes it in place: `bind` runs
 for the new item and later events get it. A row with `setup` is disposed and rendered again
 for the new item where it was (`KeyedList.Replace`), because what `setup` created was built
 for the old one. Every other keyed list (`Each`, a `@foreach` that is not rows) keeps the item

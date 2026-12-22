@@ -23,8 +23,9 @@ public enum EventModifiers : byte
 /// is no input data), optionally followed by <c>u8 inputFlags, u32 count, str values[count]</c> (omitted when
 /// inputFlags is 0), optionally followed by <c>u32 fileCount, file[fileCount]</c> (only when inputFlags has hasFiles),
 /// where flags = modifiers (bits 0–3) | checked (16) | repeat (32) | inside (64) | relatedInside (128),
-/// inputFlags = composing (1) | hasValues (2) | hasFiles (4) | filesCut (8), file = <c>i32 id, f64 size, f64 lastModified (ms since
-/// 1970, UTC; NaN when unknown), str name, str type, str relativePath</c>, and str = u32 length + UTF-8 bytes.
+/// inputFlags = composing (1) | hasValues (2) | hasFiles (4) | filesCut (8) | hasScroll (16), file = <c>i32 id, f64 size, f64 lastModified (ms since
+/// 1970, UTC; NaN when unknown), str name, str type, str relativePath</c>, and str = u32 length + UTF-8 bytes. With hasScroll,
+/// the payload ends with <c>f64 scrollTop, scrollLeft, scrollHeight, scrollWidth, clientHeight, clientWidth</c>.
 /// </summary>
 public readonly struct DomEvent
 {
@@ -37,6 +38,8 @@ public readonly struct DomEvent
     private const byte ValuesFlag = 2;
     private const byte FilesFlag = 4;
     private const byte FilesCutFlag = 8;
+    private const byte ScrollFlag = 16;
+    private const int ScrollLength = 6 * 8;
 
     public DomEvent(
         string type,
@@ -136,7 +139,7 @@ public readonly struct DomEvent
     public bool IsComposing
     {
         get => Input is { } data && data.Read().Composing;
-        init => Input = new InputData { Composing = value, Values = Input?.Read().Values, Files = Input?.Files, Given = Input?.Given };
+        init => Input = new InputData { Composing = value, Values = Input?.Read().Values, Files = Input?.Files, Given = Input?.Given, Scroll = Input?.Scroll };
     }
 
     /// <summary>
@@ -146,7 +149,7 @@ public readonly struct DomEvent
     public IReadOnlyList<string> Values
     {
         get => Input?.Read().Values ?? Array.Empty<string>();
-        init => Input = new InputData { Composing = Input is { } data && data.Read().Composing, Values = value, Files = Input?.Files, Given = Input?.Given };
+        init => Input = new InputData { Composing = Input is { } data && data.Read().Composing, Values = value, Files = Input?.Files, Given = Input?.Given, Scroll = Input?.Scroll };
     }
 
     // IsComposing and Values: null for most events, as the browser sends them only for an IME composition and a
@@ -187,11 +190,16 @@ public readonly struct DomEvent
         // Live-member values an event built in code was given (see GivenData); null for a browser event.
         public GivenData? Given;
 
+        // The scroll position, for a listener that asked for it (ListenerFlags.ScrollPosition): the payload, whose last
+        // six doubles hold it (from Decode, read by DomEvent.Scroll), or a boxed ScrollPosition (an event built in code).
+        // A reference instead of six doubles, so the input data of every other event stays small.
+        public object? Scroll;
+
         // This input data with another NewState or other files, for an event copied with `with`. It copies the payload
         // rather than reading it: Decode reaches this through NewState, so reading here would bring binding.mjs into
         // every app.
         public InputData Copy(string? newState, EventFiles? files) =>
-            new() { Payload = Payload, At = At, Composing = Composing, Values = Values, NewState = newState, Files = files, Given = Given };
+            new() { Payload = Payload, At = At, Composing = Composing, Values = Values, NewState = newState, Files = files, Given = Given, Scroll = Scroll };
 
         // u8 inputFlags, u32 count, str values[count]. Reads once; an event copied with its InputData reads the same.
         public InputData Read()
@@ -425,6 +433,45 @@ public readonly struct DomEvent
         return maxLength >= 0 && given.Length > maxLength ? given.Substring(0, maxLength) : given;
     }
 
+    /// <summary>
+    /// The scroll position of the element the listener is on, or of the page for a document or window listener. Only
+    /// a listener added with <see cref="Dom.ListenerFlags.ScrollPosition"/> gets it; null for every other.
+    /// </summary>
+    public ScrollPosition? Scroll
+    {
+        get
+        {
+            // Reading it tells the host once, so the browser host's module that sends it is bundled into the apps that
+            // read it only (see IScrollHost).
+            Dom.Renderer.UseScrollPosition();
+            return StoredScroll;
+        }
+
+        init
+        {
+            var data = Input is { } d ? d.Copy(d.NewState, d.Files) : new InputData();
+            data.Scroll = value;
+            Input = data;
+        }
+    }
+
+    // What Scroll returns, without telling the host: Encode reads it, and an app that encodes events needn't bundle the module.
+    private ScrollPosition? StoredScroll => Input?.Scroll switch
+    {
+        byte[] payload => ReadScroll(payload),
+        ScrollPosition position => position,
+        _ => null,
+    };
+
+    // The scroll position from the end of a payload Decode checked (it has hasScroll and room for it).
+    private static ScrollPosition ReadScroll(byte[] payload)
+    {
+        var at = payload.Length - ScrollLength;
+        return new ScrollPosition(
+            ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at),
+            ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at));
+    }
+
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>
     public bool IsTarget(Element element) => TargetId != 0 && TargetId == element.Id;
 
@@ -482,6 +529,13 @@ public readonly struct DomEvent
                 {
                     (input ??= new InputData { NewState = newState }).Files = new EventFiles(payload, pos) { Cut = (inputFlags & FilesCutFlag) != 0 };
                 }
+
+                // The scroll position closes the payload. Only the payload is kept here: it is read by Scroll, so an app
+                // that never reads Scroll carries none of the reading.
+                if ((inputFlags & ScrollFlag) != 0 && payload.Length - ScrollLength >= pos)
+                {
+                    (input ??= new InputData { NewState = newState }).Scroll = payload;
+                }
             }
         }
 
@@ -516,8 +570,9 @@ public readonly struct DomEvent
         var stateBytes = Encoding.UTF8.GetBytes(NewState);
         var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
         var values = Input?.Read().Values;
+        var scroll = StoredScroll;
         var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0)
-            | (fileList is not null ? FilesFlag : 0) | (FilesCut ? FilesCutFlag : 0));
+            | (fileList is not null ? FilesFlag : 0) | (FilesCut ? FilesCutFlag : 0) | (scroll is not null ? ScrollFlag : 0));
         var valueList = new byte[values?.Count ?? 0][];
         var valuesLength = 0;
         for (var i = 0; i < valueList.Length; i++)
@@ -547,7 +602,8 @@ public readonly struct DomEvent
         var bytes = new byte[1 + 4 * 3 + 4 + keyBytes.Length + 4 + valueBytes.Length
             + (extended ? 4 * 3 + stateBytes.Length + (pointer ? 4 + pointerBytes.Length : 0) : 0)
             + (inputFlags != 0 ? 1 + 4 + valuesLength : 0)
-            + (fileList is not null ? 4 + filesLength : 0)];
+            + (fileList is not null ? 4 + filesLength : 0)
+            + (scroll is not null ? ScrollLength : 0)];
         var pos = 0;
         bytes[pos++] = (byte)((byte)Modifiers | (Checked ? CheckedFlag : 0) | (Repeat ? RepeatFlag : 0)
             | (Inside ? InsideFlag : 0) | (RelatedInside ? RelatedInsideFlag : 0));
@@ -597,6 +653,16 @@ public readonly struct DomEvent
                         WriteBytes(bytes, ref pos, fileTypes[i]);
                         WriteBytes(bytes, ref pos, filePaths[i]);
                     }
+                }
+
+                if (scroll is { } at)
+                {
+                    WriteDouble(bytes, ref pos, at.Top);
+                    WriteDouble(bytes, ref pos, at.Left);
+                    WriteDouble(bytes, ref pos, at.ScrollHeight);
+                    WriteDouble(bytes, ref pos, at.ScrollWidth);
+                    WriteDouble(bytes, ref pos, at.ClientHeight);
+                    WriteDouble(bytes, ref pos, at.ClientWidth);
                 }
             }
         }

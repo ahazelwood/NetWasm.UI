@@ -57,6 +57,10 @@ const FLAG_PASSIVE = 16;
 const FLAG_PREVENT_DEFAULT_FILES = 32;
 // preventDefault only for the keys in the listener's key list, which the op carries after the flags (keyList).
 const FLAG_PREVENT_DEFAULT_KEYS = 64;
+// The listener asks for the scroll position (ListenerFlags.ScrollPosition); every other listener's payload goes without it.
+const FLAG_SCROLL_POSITION = 128;
+// The input flag that marks the scroll position at the end of the payload (DomEvent.ScrollFlag).
+const INPUT_SCROLL = 16;
 const TABBABLE = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]';
 const isTabbable = (el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
   (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0);
@@ -212,6 +216,9 @@ function isPlainClick(e) {
 // itself in here when the page loads it; without it, events report no files and the page carries no file code.
 const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
+// The scroll position a listener asks for (scroll.mjs, the "nwui.scroll" module), in apps that read it.
+const scrollSupport = () => globalThis[Symbol.for("nwui.scroll")];
+
 
 const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
 // A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
@@ -269,8 +276,9 @@ function containsNode(scope, n) {
 // u8 flags, i32 button, i32 clientX, i32 clientY, str key, str value, then, only when one is set,
 // i32 targetId, i32 relatedTargetId, str newState, then, only when set or when input data follows, str pointerType, then
 // input data (u8 inputFlags, u32 count, values, then the files, as files.mjs reports them). `idKey` reads a node's renderer id; `scope` is the node the listener is
-// on (for relatedTarget containment); `within` is the element of a document/window listener.
-function payloadFor(e, idKey, scope, within) {
+// on (for relatedTarget containment); `within` is the element of a document/window listener. With
+// FLAG_SCROLL_POSITION in `listenerFlags`, the payload ends with the scroll position of `scope`, or of the page when there is none.
+function payloadFor(e, idKey, scope, within, listenerFlags) {
   const t = e.target;
   let key = "", value = "", flags = 0, button = 0, x = 0, y = 0;
   const targetId = (idKey && t?.[idKey]) | 0;
@@ -306,6 +314,9 @@ function payloadFor(e, idKey, scope, within) {
   const files = fileSupport()?.report(e);
   if (files) inputFlags |= files.flags;
 
+  const scroll = (listenerFlags & FLAG_SCROLL_POSITION) ? scrollSupport()?.(scope) : null;
+  if (scroll) inputFlags |= INPUT_SCROLL;
+
   const extended = targetId !== 0 || relatedId !== 0 || newState !== "" || pointerType !== "" || inputFlags !== 0;
   if (!extended && flags === 0 && button === 0 && x === 0 && y === 0 && key === "" && value === "") return EMPTY;
 
@@ -316,6 +327,7 @@ function payloadFor(e, idKey, scope, within) {
     const fields = [{ u8: inputFlags }, values ? values.length : 0];
     if (values) fields.push(...values);
     if (files) fields.push(...files.fields);
+    if (scroll) fields.push(...scroll);
     tail = encodeRecord(fields);
   }
 
@@ -506,10 +518,10 @@ export function createDomHost(options = {}) {
 
   // Sends an event from a listener on the element itself or on document/window (the listeners a drop reaches: drop
   // isn't delegated). A drop that holds a folder is sent once file support has read the folder's files.
-  function sendEvent(handlerId, e, scope, within) {
+  function sendEvent(handlerId, e, scope, within, flags) {
     const walk = e.type === "drop" ? fileSupport()?.walk(e, scope) : null;
-    if (walk) walk.then(() => send(handlerId, payloadFor(e, idKey, scope, within), null));
-    else send(handlerId, payloadFor(e, idKey, scope, within), e);
+    if (walk) walk.then(() => send(handlerId, payloadFor(e, idKey, scope, within, flags), null));
+    else send(handlerId, payloadFor(e, idKey, scope, within, flags), e);
   }
 
   function sendRow(first, slot, payload, e) {
@@ -532,8 +544,9 @@ export function createDomHost(options = {}) {
         if (perNode) payload = null;
         for (const [handlerId, flags, keys] of list.slice()) {
           applyFlags(e, flags, keys);
-          payload ??= payloadFor(e, idKey, n, null);
-          send(handlerId, payload, e);
+          // A listener that asks for the scroll position gets a payload of its own; the others share one.
+          if (flags & FLAG_SCROLL_POSITION) send(handlerId, payloadFor(e, idKey, n, null, flags), e);
+          else send(handlerId, payload ??= payloadFor(e, idKey, n, null, 0), e);
         }
         if (e.cancelBubble) return;
       }
@@ -544,8 +557,8 @@ export function createDomHost(options = {}) {
         for (let i = 0; i < rows.length; i++) {
           const [slot, flags, hole, keys] = rows[i];
           applyFlags(e, flags, keys);
-          payload ??= payloadFor(e, idKey, n, null);
-          sendRow(n[idKey] - hole, slot, payload, e);
+          if (flags & FLAG_SCROLL_POSITION) sendRow(n[idKey] - hole, slot, payloadFor(e, idKey, n, null, flags), e);
+          else sendRow(n[idKey] - hole, slot, payload ??= payloadFor(e, idKey, n, null, 0), e);
         }
         if (e.cancelBubble) return;
       }
@@ -727,7 +740,7 @@ export function createDomHost(options = {}) {
       if (e === skip || e.timeStamp < addedAt) return;
       applyFlags(e, flags, keys);
       settleEvent(e);
-      sendEvent(handlerId, e, null, g.within);
+      sendEvent(handlerId, e, null, g.within, flags);
     };
     target.addEventListener(event, fn, listenOptions(flags));
     // `within` is read per event: hydration moves it to the server-rendered node.
@@ -961,7 +974,7 @@ export function createDomHost(options = {}) {
             applyFlags(e, flags, keys);
             settleEvent(e);
             // currentTarget, not n: hydration may move the listener to the server-rendered node.
-            sendEvent(handlerId, e, e.currentTarget, null);
+            sendEvent(handlerId, e, e.currentTarget, null, flags);
           };
           const options = listenOptions(flags);
           n.addEventListener(event, fn, options);

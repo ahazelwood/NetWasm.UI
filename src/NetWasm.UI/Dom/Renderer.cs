@@ -367,6 +367,23 @@ public static class Renderer
         }
     }
 
+    // Process-wide: set once the app first reads a scroll position. A browser process has one host to tell, and hosts
+    // without IScrollHost (the server, the test host) have nothing to load.
+    private static bool scrollPositionUsed;
+
+    /// <summary>
+    /// Tells the host, once, that the app reads scroll positions (see <see cref="IScrollHost"/>), so that the browser
+    /// host's module that sends them is bundled into the apps that read them, and only those.
+    /// </summary>
+    internal static void UseScrollPosition()
+    {
+        if (!scrollPositionUsed)
+        {
+            scrollPositionUsed = true;
+            (host as IScrollHost)?.UseScrollPosition();
+        }
+    }
+
     /// <summary>
     /// Moves focus and announces the page after a navigation (see <see cref="IAnnouncerHost"/>), after flushing the
     /// pending ops so the new page is in the document. Only the router's <see cref="Routing.PageAnnouncer"/> calls it,

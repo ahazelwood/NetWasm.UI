@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -56,6 +56,13 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     [JSImport("announcePage", AnnounceModule)]
     private static extern void AnnouncePageJs(bool focus, string focusTarget, bool announce);
+
+    // The scroll position with events (scroll.mjs). Only DomEvent.Scroll reaches this call, so the build bundles the
+    // module into apps that read the scroll position only (see IScrollHost).
+    private const string ScrollModule = "nwui.scroll";
+
+    [JSImport("useScrollPosition", ScrollModule)]
+    private static extern void UseScrollPositionJs();
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
@@ -128,6 +135,8 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     void IFileHost.ReleaseFile(int fileId) => ReleaseFileJs(fileId);
 
     void IAnnouncerHost.AnnouncePage(bool focus, string focusTarget, bool announce) => AnnouncePageJs(focus, focusTarget, announce);
+
+    void IScrollHost.UseScrollPosition() => UseScrollPositionJs();
 
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()

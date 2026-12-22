@@ -96,5 +96,6 @@ new generic instantiations, and `Uri.EscapeDataString`. See
 - No hot reload: the dev server rebuilds (~3 s) and reloads the page. `int`/`bool`/`string`
   signals, form fields, focus and scroll are restored; lists and objects are not. See
   [Getting started](getting-started.md#developing).
-- `.nwui` editor support is syntax highlighting only (VS Code). Control flow is only
+- `.nwui` editor support is syntax highlighting (VS Code) plus C# IntelliSense through
+  [SharpLsp](templates.md#intellisense-with-sharplsp). Control flow is only
   `@if`/`@switch`/`@foreach`.

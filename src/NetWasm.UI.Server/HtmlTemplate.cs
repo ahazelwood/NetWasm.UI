@@ -161,7 +161,7 @@ internal sealed class HtmlTemplate
 
             var selfClosing = i > 0 && html[i - 1] == '/';
             i++;
-            var isRoot = stack.Count == 1 && top.Children is null;
+            var isRoot = stack.Count == 1 && top.FirstChild is null;
             parent.Insert(el, null);
             if (marked && !isRoot)
             {
@@ -190,13 +190,12 @@ internal sealed class HtmlTemplate
             stack.Add(el);
         }
 
-        if (top.Children is not { Count: 1 } children || children[0].Kind != HtmlNodeKind.Element)
+        if (top.FirstChild is not { Kind: HtmlNodeKind.Element } root || !ReferenceEquals(root, top.LastChild))
         {
             throw new InvalidOperationException("NetWasm.UI: a template needs exactly one root element: " + html);
         }
 
-        var root = children[0];
-        root.Parent = null;
+        root.Detach();
         holes.Insert(0, root);
         return new HtmlTemplate(root, holes);
     }
@@ -205,7 +204,7 @@ internal sealed class HtmlTemplate
     public HtmlNode[] Clone()
     {
         var map = new Dictionary<HtmlNode, HtmlNode>(holes.Count * 2);
-        root.DeepClone(null, map);
+        root.DeepClone(map);
         var result = new HtmlNode[holes.Count];
         for (var h = 0; h < holes.Count; h++)
         {

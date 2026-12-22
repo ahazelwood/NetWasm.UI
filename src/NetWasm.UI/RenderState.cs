@@ -232,6 +232,9 @@ internal sealed class RenderState
         scheduler.FlushRequested = false;
         scheduler.DrainingAfterFlush = false;
         scheduler.Settling = false;
+        scheduler.Drain = 0;
+        scheduler.Running = null;
+        scheduler.Wakes = null;
 
         var renderer = Renderer;
         renderer.Host = null;
