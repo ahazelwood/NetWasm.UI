@@ -246,7 +246,11 @@ public sealed class TestRenderer : IDisposable
         {
             foreach (var handlerId in observers)
             {
-                Renderer.Dispatch(handlerId, Array.Empty<byte>());
+                // As the browser host sends it: the rect comes with the event.
+                Renderer.Dispatch(handlerId, new DomEvent("resize")
+                {
+                    Scroll = new ScrollPosition(top: rect.Y, left: rect.X, scrollHeight: 0, scrollWidth: 0, clientHeight: rect.Height, clientWidth: rect.Width),
+                });
             }
         });
     }

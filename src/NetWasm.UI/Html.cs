@@ -475,7 +475,9 @@ public static class Html
 
     /// <summary>
     /// Calls <paramref name="handler"/> with the element's new <see cref="Element.GetRect"/> whenever its size changes
-    /// (a <c>ResizeObserver</c>), including once after it is first laid out. Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
+    /// (a <c>ResizeObserver</c>), including once after it is first laid out. The rect is measured once per observation,
+    /// before any handler runs: with several handlers on one element, all get the same one, whatever an earlier handler
+    /// changed since (call <see cref="Element.GetRect"/> for the size at that moment). Owned like <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>.
     /// </summary>
     public static IDisposable OnResize(Element element, Action<Rect> handler) => GlobalListener.Resize(element, handler);
 

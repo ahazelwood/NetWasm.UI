@@ -463,6 +463,14 @@ public readonly struct DomEvent
         _ => null,
     };
 
+    /// <summary>
+    /// The rect a resize observation carries, null when the host sent none. It travels where a scroll position does, in
+    /// the fields that mean the same: left and top, and the client size for the element's own. An observation is then an
+    /// event like any other, and dispatching events has no case for it.
+    /// </summary>
+    internal Dom.Rect? ObservedRect =>
+        StoredScroll is { } at ? new Dom.Rect(at.Left, at.Top, at.ClientWidth, at.ClientHeight) : null;
+
     // The scroll position from the end of a payload Decode checked (it has hasScroll and room for it).
     private static ScrollPosition ReadScroll(byte[] payload)
     {

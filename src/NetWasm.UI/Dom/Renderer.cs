@@ -374,6 +374,8 @@ public static class Renderer
 
     // Process-wide, as scrollPositionUsed: set before the app's first scroll op.
     private static bool scrollToUsed;
+    // Process-wide, as scrollPositionUsed: set once the app first observes a size.
+    private static bool resizeRectsUsed;
 
     /// <summary>
     /// Tells the host, once, that the app reads scroll positions (see <see cref="IScrollHost"/>), so that the browser
@@ -385,6 +387,19 @@ public static class Renderer
         {
             scrollPositionUsed = true;
             (host as IScrollHost)?.UseScrollPosition();
+        }
+    }
+
+    /// <summary>
+    /// Tells the host, once, that the app observes sizes (see <see cref="IResizeHost"/>), so that the browser host's
+    /// module that sends the rect with each observation is bundled into the apps that observe them, and only those.
+    /// </summary>
+    internal static void UseResizeRects()
+    {
+        if (!resizeRectsUsed)
+        {
+            resizeRectsUsed = true;
+            (host as IResizeHost)?.UseResizeRects();
         }
     }
 

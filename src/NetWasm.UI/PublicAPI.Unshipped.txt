@@ -98,3 +98,4 @@ NetWasm.UI.Element.ScrollBy(double x, double y) -> void
 NetWasm.UI.Element.ScrollTo(double left, double top) -> void
 static NetWasm.UI.Html.ScrollWindowBy(double x, double y) -> void
 static NetWasm.UI.Html.ScrollWindowTo(double left, double top) -> void
+static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void

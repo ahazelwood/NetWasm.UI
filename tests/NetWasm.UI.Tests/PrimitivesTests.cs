@@ -463,6 +463,116 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void OnResize_takes_the_rect_from_the_event_without_reading_it()
+    {
+        var rects = new List<Rect>();
+        App.Mount(new Lambda(() =>
+        {
+            var box = Div();
+            OnResize(box, rects.Add);
+            return box;
+        }), "#app");
+
+        var (handlerId, nodeId) = Assert.Single(Dom.ResizeObservers);
+
+        // The host would answer a read with this one: the handler must get the one the event carries.
+        Dom.Rects[nodeId] = new Rect(0, 0, 1, 1);
+        var sent = new Rect(5, -12.5, 320, 87.25);
+        Renderer.Dispatch(handlerId, ResizePayload(sent));
+
+        Assert.Equal(new[] { sent }, rects);
+    }
+
+    // What resize.mjs sends: 90 bytes, all zero but the flag that a scroll position follows and four of its six doubles.
+    private static byte[] ResizePayload(Rect rect)
+    {
+        var bytes = new byte[90];
+        bytes[37] = 16;
+        BitConverter.TryWriteBytes(bytes.AsSpan(42), rect.Y);
+        BitConverter.TryWriteBytes(bytes.AsSpan(50), rect.X);
+        BitConverter.TryWriteBytes(bytes.AsSpan(74), rect.Height);
+        BitConverter.TryWriteBytes(bytes.AsSpan(82), rect.Width);
+        return bytes;
+    }
+
+    [Fact]
+    public void The_resize_payload_is_the_event_record_resize_mjs_writes()
+    {
+        using var stream = typeof(PrimitivesTests).Assembly.GetManifestResourceStream("resize.mjs")!;
+        var js = new StreamReader(stream).ReadToEnd();
+        foreach (var line in new[]
+        {
+            "new Uint8Array(90)", "payload[37] = 16;", "setFloat64(42, r.y, true)", "setFloat64(50, r.x, true)",
+            "setFloat64(74, r.height, true)", "setFloat64(82, r.width, true)",
+        })
+        {
+            Assert.Contains(line, js);
+        }
+
+        // The same bytes DomEvent writes for a resize event with those fields.
+        var rect = new Rect(5, -12.5, 320, 87.25);
+        var e = new DomEvent("resize")
+        {
+            Scroll = new ScrollPosition(top: rect.Y, left: rect.X, scrollHeight: 0, scrollWidth: 0, clientHeight: rect.Height, clientWidth: rect.Width),
+        };
+        Assert.Equal(e.Encode(), ResizePayload(rect));
+        Assert.Equal(rect, DomEvent.Decode("resize", ResizePayload(rect)).ObservedRect);
+        Assert.Null(DomEvent.Decode("resize", []).ObservedRect);
+    }
+
+    [Fact]
+    public void OnResize_reads_the_rect_when_a_host_dispatches_an_event_without_one()
+    {
+        var rects = new List<Rect>();
+        App.Mount(new Lambda(() =>
+        {
+            var box = Div();
+            OnResize(box, rects.Add);
+            return box;
+        }), "#app");
+
+        var (handlerId, nodeId) = Assert.Single(Dom.ResizeObservers);
+
+        // A host that hands over a decoded event (a fake one, or one that doesn't send rects) carries no rect: the
+        // handler gets the one a read returns.
+        var read = new Rect(1, 2, 30, 40);
+        Dom.Rects[nodeId] = read;
+        Renderer.Dispatch(handlerId, new DomEvent("resize"));
+
+        Assert.Equal(new[] { read }, rects);
+    }
+
+    [Fact]
+    public void A_throwing_OnResize_handler_is_reported_and_the_next_observation_still_arrives()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var rects = new List<Rect>();
+        App.Mount(new Lambda(() =>
+        {
+            var box = Div();
+            OnResize(box, r =>
+            {
+                rects.Add(r);
+                if (rects.Count == 1)
+                {
+                    throw new InvalidOperationException("boom");
+                }
+            });
+            return box;
+        }), "#app");
+
+        var (handlerId, _) = Assert.Single(Dom.ResizeObservers);
+        var first = new Rect(0, 0, 10, 10);
+        var second = new Rect(0, 0, 20, 20);
+        Renderer.Dispatch(handlerId, ResizePayload(first));
+        Renderer.Dispatch(handlerId, ResizePayload(second));
+
+        Assert.Equal("boom", Assert.Single(errors).Message);
+        Assert.Equal(new[] { first, second }, rects);
+    }
+
+    [Fact]
     public void Portal_renders_into_its_target_and_is_removed_with_its_owner()
     {
         var show = new Signal<bool>(true);

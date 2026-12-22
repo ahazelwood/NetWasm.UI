@@ -224,6 +224,8 @@ const scrollSupport = () => globalThis[Symbol.for("nwui.scroll")];
 // in apps that scroll in code.
 const scrollToSupport = () => globalThis[Symbol.for("nwui.scrollto")];
 
+// The rect of a resize observation (resize.mjs, the "nwui.resize" module), in apps that observe sizes.
+const resizeSupport = () => globalThis[Symbol.for("nwui.resize")];
 
 const MODIFIER_BITS = { Ctrl: 1, Alt: 2, Shift: 4, Meta: 8 };
 // A one-character key in lower case, on both sides of the match: e.key is "k" for Ctrl+K and "K" with Shift or Caps
@@ -486,6 +488,9 @@ export function createDomHost(options = {}) {
   let resizeObserver = null;
   /** @type {Map<number, Element>} */
   const resized = new Map();
+  // The same observations by element, so a callback and a removal touch only that element's handlers, not all of them.
+  /** @type {Map<Element, Set<number>>} */
+  const resizedByNode = new Map();
   // The event whose handler is running: a document/window listener added meanwhile must not see that same event.
   let dispatching = null;
   // True until the first mount when the page has server-rendered or prerendered HTML: their hydrate.js is loaded.
@@ -756,13 +761,20 @@ export function createDomHost(options = {}) {
   function observeResize(n, handlerId) {
     resizeObserver ??= new ResizeObserver(entries => {
       for (const entry of entries) {
-        for (const [handlerId, node] of resized) {
-          if (node === entry.target) send(handlerId, EMPTY);
-        }
+        const ids = resizedByNode.get(entry.target);
+        if (!ids) continue;
+        // With resize.mjs loaded, the rect travels with the event, so the handler doesn't call back for it.
+        const payload = resizeSupport()?.(entry.target) ?? EMPTY;
+        for (const handlerId of ids) send(handlerId, payload);
       }
     });
     resized.set(handlerId, n);
-    resizeObserver.observe(n);
+    const ids = resizedByNode.get(n);
+    if (ids) ids.add(handlerId);
+    else {
+      resizedByNode.set(n, new Set([handlerId]));
+      resizeObserver.observe(n);
+    }
   }
 
   function removeGlobal(handlerId) {
@@ -775,9 +787,13 @@ export function createDomHost(options = {}) {
     const n = resized.get(handlerId);
     if (n) {
       resized.delete(handlerId);
-      let observed = false;
-      for (const other of resized.values()) observed ||= other === n;
-      if (!observed) resizeObserver?.unobserve(n);
+      // Always there: both maps change together, here and in hydrate.js.
+      const ids = resizedByNode.get(n);
+      ids.delete(handlerId);
+      if (!ids.size) {
+        resizedByNode.delete(n);
+        resizeObserver.unobserve(n);
+      }
     }
   }
 
@@ -1013,7 +1029,7 @@ export function createDomHost(options = {}) {
             hydrating = false;
             if (hydrate) {
               mounted.add(hydrate(n, target,
-                { nodes, key, idKey, rowKey, propKey, listeners, nodeListeners, globals, resized, resizeObserver }));
+                { nodes, key, idKey, rowKey, propKey, listeners, nodeListeners, globals, resized, resizedByNode, resizeObserver }));
               break;
             }
             target.removeAttribute("data-nwui-hydrate");
@@ -1242,6 +1258,7 @@ export function createDomHost(options = {}) {
       resizeObserver?.disconnect();
       resizeObserver = null;
       resized.clear();
+      resizedByNode.clear();
       for (const n of mounted) n.parentNode?.removeChild(n);
       mounted.clear();
       nodes.length = 0;

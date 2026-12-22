@@ -185,7 +185,50 @@ public static class Scheduler
     }
 
     /// <summary>Queues <paramref name="action"/> to run (in its own batch) after the next flush has reached the host.</summary>
-    internal static void AfterFlush(Action action) => afterFlush.Enqueue(action);
+    internal static void QueueAfterFlush(Action action) => afterFlush.Enqueue(action);
+
+    /// <summary>
+    /// Runs <paramref name="action"/>, in its own batch, once the update now under way has reached the host: for work
+    /// that should happen once per update however many events asked for it (a component that reads its children's sizes
+    /// as they report them, then lays them out once). Actions run first in, first out; one queued by an action runs
+    /// after the actions already queued.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It runs in the scope it was asked for in, as a timer callback does: <c>Use</c> and <c>Inject</c> look from there,
+    /// and an exception goes to that scope's error boundary, then to <c>App.OnError</c>. When that scope has gone by
+    /// then, it still runs, in the nearest one around it.
+    /// </para>
+    /// <para>
+    /// It runs after every effect of the update and every <see cref="Flushed"/> handler. Outside an update, the call is
+    /// a <see cref="Flush"/>: effects still waiting run first, <paramref name="action"/> has run when it returns, and an
+    /// error that neither a boundary nor <c>App.OnError</c> took is thrown from it.
+    /// </para>
+    /// <para>
+    /// During a server render it does nothing, as <c>OnMount</c>: there is no document to work on.
+    /// </para>
+    /// </remarks>
+    public static void AfterFlush(Action action)
+    {
+        if (action is null)
+        {
+            throw new ArgumentNullException(nameof(action));
+        }
+
+        if (ServerRendering.Active)
+        {
+            return;
+        }
+
+        // As a timer picks its scope. The effect's own one matters: an effect runs with no current owner, and a re-run
+        // with no handler owner either.
+        var owner = Tracker.CurrentOwner ?? (Tracker.Current as Effect)?.Owner ?? Tracker.HandlerOwner;
+        QueueAfterFlush(() => Lifecycle.Invoke(action, owner?.Live));
+        if (!Updating)
+        {
+            Flush();
+        }
+    }
 
     /// <summary>
     /// Settles the computations queued with <see cref="EnqueueFirst"/>. Called only once the write that queued them

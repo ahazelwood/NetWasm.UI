@@ -34,6 +34,7 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Package references to NwUi and NwUi.Browser import these from buildTransitive; project references do not. -->

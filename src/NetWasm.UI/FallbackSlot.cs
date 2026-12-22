@@ -230,7 +230,7 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         if (!roundQueued)
         {
             roundQueued = true;
-            Scheduler.AfterFlush(checkRound);
+            Scheduler.QueueAfterFlush(checkRound);
         }
     }
 
