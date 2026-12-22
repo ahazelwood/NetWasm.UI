@@ -630,6 +630,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   It was the first one built, so when a keyed `@foreach` kept some rows and built others, Enter picked an option further
   down the list. Rows filtered in the app no longer have to be keyed by the query; rows keyed that way work as before.
   Keep keying results from a server by the result they came with: when they only change order, the highlight doesn't follow.
+- Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
+  that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
+  effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
+  other cleanups and kept running. A scope and an effect now dispose everything, still last created first, and then throw
+  the first error. An effect that runs again also runs all its cleanups and then itself before it throws; it used to skip
+  that run. A template row whose event handler added something that throws as the row goes stops too, and an effect that
+  one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
+  cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
+  reported.
 
 ## [0.22.0] - 2026-12-18
 

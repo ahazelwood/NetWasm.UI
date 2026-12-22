@@ -164,10 +164,12 @@ public sealed class TemplateRow : Effect
             }
 
             Renderer.ReleaseBlock(first, bindings.Template.HoleCount);
-            handlerScope?.Dispose();
-        }
+            var error = handlerScope is null ? null : Scope.TryDispose(handlerScope, null);
 
-        base.Dispose();
+            // Also when that threw: a row left running would write to node ids that other content now uses.
+            base.Dispose();
+            error?.Throw();
+        }
     }
 }
 

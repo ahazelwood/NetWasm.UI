@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -91,22 +92,35 @@ public class Effect : Computation
 
     internal void AddCleanup(Action cleanup) => (cleanups ??= new List<Action>()).Add(cleanup);
 
-    private void RunCleanups()
+    // Runs every cleanup and returns the first error that escaped one (when its error handler, such as App.OnError,
+    // rethrows). The caller throws it once it is done: thrown here, it would skip the other cleanups, which are no
+    // longer in the list, and what the caller does after them.
+    private ExceptionDispatchInfo? RunCleanups()
     {
         var list = cleanups;
         if (list is null)
         {
-            return;
+            return null;
         }
 
+        ExceptionDispatchInfo? error = null;
         cleanups = null;
         for (var i = list.Count - 1; i >= 0; i--)
         {
             // Untracked, and with no event handler's scope: the effect may be disposed from another component's
             // handler, and its cleanups must not look context or services up there. Errors go to the effect's own
             // boundary, as errors from its runs do (one being disposed with the effect passes them further out).
-            Lifecycle.Invoke(list[i], null, owner);
+            try
+            {
+                Lifecycle.Invoke(list[i], null, owner);
+            }
+            catch (Exception ex)
+            {
+                error ??= ExceptionDispatchInfo.Capture(ex);
+            }
         }
+
+        return error;
     }
 
     public override void Dispose()
@@ -116,8 +130,9 @@ public class Effect : Computation
             return;
         }
 
-        RunCleanups();
+        var error = RunCleanups();
         base.Dispose();
+        error?.Throw();
     }
 
     internal void Run()
@@ -139,7 +154,14 @@ public class Effect : Computation
         }
 
         State = Clean;
-        RunCleanups();
+        var cleanupError = RunCleanups();
+        if (IsDisposed)
+        {
+            // One of them disposed this effect.
+            cleanupError?.Throw();
+            return;
+        }
+
         ClearSources();
         var previous = Tracker.Current;
         var previousOwner = Tracker.CurrentOwner;
@@ -168,6 +190,9 @@ public class Effect : Computation
         {
             Tracker.Current = previous;
             Tracker.CurrentOwner = previousOwner;
+            // Only now: the cleanups undid the last run, so without this one the effect would do nothing until its next
+            // change. In the finally, so it also wins over an error of this run, which came later.
+            cleanupError?.Throw();
         }
     }
 

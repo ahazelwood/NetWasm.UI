@@ -368,11 +368,13 @@ public static class Scheduler
                                 // 100,000-run guard above still ends the drain.
                                 if (OnCycle(effect, recorded))
                                 {
-                                    effect.Dispose();
+                                    var error = Scope.TryDispose(effect, null);
 
                                     // To the stopped effect's own boundary, as an error from its run would go; with
-                                    // none, Flush rethrows it once this update has reached the host.
+                                    // none, Flush rethrows it once this update has reached the host. Also when a
+                                    // cleanup of the effect threw: the cycle is what has to be fixed.
                                     ErrorHandling.Report(new InvalidOperationException(CycleMessage), effect.Owner);
+                                    error?.Throw();
                                     continue;
                                 }
 
