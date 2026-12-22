@@ -138,6 +138,24 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Cost: the Weather client grows by 9,811 bytes raw / 2,112 Brotli with JSON (1,492 Brotli with
     MessagePack, 1,377 with `NwUi.Data` queries). The retry filter (about 1,600 Brotli) is only linked
     when a contract has something to retry, and the idempotency key only with an idempotent command.
+- Server Functions: streaming queries. A `[Query]` can return `IAsyncEnumerable<T>`, and the browser
+  reads it with `await foreach` while the server is still producing items. See "Streaming" in
+  docs/server-functions.md.
+  - Items are framed: NDJSON (`application/x-ndjson`) with JSON, a value sequence with MessagePack.
+    The stream ends with an end frame, so a cut connection is `InvalidResponse` rather than a short
+    list; a failure after the first item arrives as an error frame and is thrown from `await foreach`
+    as `ServerFunctionException`. Errors before the first item get a normal status.
+  - ASP.NET Core and `ServerFunctionHost` (wasi:http) flush as items are produced; SSR enumerates the
+    implementation directly, through the same authorization and filters.
+  - Retried only before the first item (`ServerRequestContext.StreamStarted`); breaking out of the loop
+    or cancelling ends the request. NetWasm's browser `HttpClient` streams `fetch` bodies, so no
+    JavaScript is added.
+  - `ServerOperation.IsStream`, `ServerClient.StreamAsync<TItem>`,
+    `ServerServiceRegistration.AddStreamOperation`/`GuardStream` (used by generated code).
+  - `NWUI211`: a command returns `IAsyncEnumerable<T>`, or a streaming query has `Transfer = true`.
+    `NWUI209` now also reports `[Invalidates]` naming a streaming query.
+  - Cost: an app without streaming queries grows by about 1,400 bytes raw (312–436 Brotli); the stream
+    reader and writer are only linked when a contract streams.
 
 ### Changed
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -350,6 +351,46 @@ public sealed class ServerClient : IDisposable
     }
 
     /// <summary>
+    /// Calls <paramref name="operation"/>, a streaming query, at <paramref name="path"/> and reads its items with
+    /// <paramref name="codec"/> as they arrive. The call runs through the client's <see cref="Filters"/>, which see
+    /// <see cref="ServerRequestContext.StreamStarted"/> once the first item has arrived; a retry filter tries again only
+    /// before that. Stopping the enumeration (or canceling <paramref name="cancellationToken"/>) aborts the request.
+    /// Called by generated proxies.
+    /// </summary>
+    /// <exception cref="ServerFunctionException">The call failed, before or during the stream; <see cref="ServerFunctionException.Error"/> says why.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public async IAsyncEnumerable<TItem> StreamAsync<TItem>(
+        ServerOperation<IAsyncEnumerable<TItem>> operation,
+        ServerCodec<TItem> codec,
+        string path,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        if (operation is null)
+        {
+            throw new ArgumentNullException(nameof(operation));
+        }
+
+        if (codec is null)
+        {
+            throw new ArgumentNullException(nameof(codec));
+        }
+
+        if (path is null)
+        {
+            throw new ArgumentNullException(nameof(path));
+        }
+
+        using var reader = new ServerStreamReader<TItem>(operation, codec);
+        var context = new ServerRequestContext(operation, codec, path, null, null, operation.ResultNullable, null, cancellationToken) { Stream = reader };
+        await (pipeline is null ? SendToServerAsync(context) : pipeline(context)).ConfigureAwait(false);
+        await foreach (var item in context.ResultAs<IAsyncEnumerable<TItem>>().WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            yield return item;
+        }
+    }
+
+    /// <summary>
     /// A new idempotency key: 32 lower-case hex digits of a random GUID. Generated proxies of idempotent commands call it
     /// once per call and pass it to <see cref="SendAsync"/>.
     /// </summary>
@@ -432,9 +473,10 @@ public sealed class ServerClient : IDisposable
         var operation = context.Operation;
         var codec = context.Codec;
         var cancellationToken = context.CancellationToken;
+        var stream = context.Stream;
         cancellationToken.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + context.Path);
-        request.Headers.TryAddWithoutValidation("Accept", codec.MediaType);
+        request.Headers.TryAddWithoutValidation("Accept", stream?.MediaType ?? codec.MediaType);
         request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
         if (context.IdempotencyKey is { } key)
         {
@@ -461,7 +503,11 @@ public sealed class ServerClient : IDisposable
         HttpResponseMessage response;
         try
         {
-            response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            // A stream is read as it arrives; anything else is read whole.
+            response = await http.SendAsync(
+                request,
+                stream is null ? HttpCompletionOption.ResponseContentRead : HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -472,7 +518,8 @@ public sealed class ServerClient : IDisposable
             throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
         }
 
-        using (response)
+        var kept = false;
+        try
         {
             var status = (int)response.StatusCode;
             var signature = Header(response, ServerOperation.SignatureHeader);
@@ -493,6 +540,14 @@ public sealed class ServerClient : IDisposable
             if (!string.Equals(signature, operation.Signature, StringComparison.Ordinal))
             {
                 throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has a different version of '{operation.Id}'. Reload the page.", status);
+            }
+
+            if (stream is not null && status is >= 200 and <= 299)
+            {
+                // The reader owns the response from here, and disposes it when the stream ends or fails.
+                kept = true;
+                await stream.StartAsync(context, response).ConfigureAwait(false);
+                return;
             }
 
             var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
@@ -530,6 +585,13 @@ public sealed class ServerClient : IDisposable
             }
 
             context.Result = result;
+        }
+        finally
+        {
+            if (!kept)
+            {
+                response.Dispose();
+            }
         }
     }
 
@@ -633,7 +695,7 @@ public sealed class ServerClient : IDisposable
 
     // application/json or application/*+json; application/vnd.msgpack or application/x-msgpack. ASCII case-insensitive
     // (ToLowerInvariant pulls the Unicode tables into Wasm).
-    private static bool IsFormat(string? mediaType, ServerFormat format)
+    internal static bool IsFormat(string? mediaType, ServerFormat format)
     {
         if (mediaType is null)
         {
@@ -649,7 +711,7 @@ public sealed class ServerClient : IDisposable
             || (mediaType.Length > 17 && StartsWithAscii(mediaType, "application/") && EndsWithAscii(mediaType, "+json"));
     }
 
-    private static bool EqualsAscii(string value, string lower) => value.Length == lower.Length && StartsWithAscii(value, lower);
+    internal static bool EqualsAscii(string value, string lower) => value.Length == lower.Length && StartsWithAscii(value, lower);
 
     private static bool StartsWithAscii(string value, string lower)
     {

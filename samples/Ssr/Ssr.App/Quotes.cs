@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NetWasm.UI.ServerFunctions;
@@ -28,6 +29,13 @@ public interface IQuoteApi : IServerContract
     /// </summary>
     [Invalidates(nameof(GetQuotesAsync), nameof(SearchAsync))]
     Task AddAsync(NewQuote quote, CancellationToken ct);
+
+    /// <summary>
+    /// The quotes one at a time, as the server finds them: a streaming query, <c>GET /api/fn/quotes.stream.v1</c>. The
+    /// browser shows each quote as it arrives (<c>await foreach</c>) instead of waiting for the whole list.
+    /// </summary>
+    [Query("quotes.stream.v1")]
+    IAsyncEnumerable<string> StreamQuotesAsync(CancellationToken ct);
 }
 
 /// <summary>A quote to add; the guard checks the attributes on the server before <see cref="QuoteStore.AddAsync"/> runs.</summary>
@@ -50,6 +58,18 @@ public sealed class QuoteStore : IQuoteApi
 
     public Task<string[]> SearchAsync(string term, CancellationToken ct) =>
         Task.FromResult(Array.FindAll(Current(), q => q.IndexOf(term, StringComparison.Ordinal) >= 0));
+
+    // A slow source, so the stream is visible: one quote every DelayMs. Leaving the loop on the client cancels ct here.
+    public const int DelayMs = 400;
+
+    public async IAsyncEnumerable<string> StreamQuotesAsync([EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var quote in Current())
+        {
+            await Task.Delay(DelayMs, ct);
+            yield return quote;
+        }
+    }
 
     public Task AddAsync(NewQuote quote, CancellationToken ct)
     {

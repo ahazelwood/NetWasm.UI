@@ -322,6 +322,9 @@ public ref struct MessagePackReader
         depth = 0;
     }
 
+    // The number of bytes read so far.
+    internal readonly int Consumed => position;
+
     /// <summary>Reads nil and returns <c>true</c> if the next value is nil; otherwise reads nothing and returns <c>false</c>.</summary>
     public bool TryReadNil()
     {

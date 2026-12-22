@@ -176,6 +176,51 @@ Rejected: retrying every command (a `POST` that reached the server would run twi
 `HttpClient` handler for retries (it can't tell a query from a command or see the key's lifetime),
 and app-wide filters (they would make each registration's behavior depend on unrelated code).
 
+## Streaming queries
+
+A long list or a slow producer (search results, a log, an AI answer) should show its first items
+before the last one exists. The fourth preview lets a `[Query]` return `IAsyncEnumerable<T>`:
+
+- **Framed items, not a JSON array.** JSON streams as NDJSON (`application/x-ndjson`), one
+  `{"item":…}` per line; MessagePack as a sequence of arrays (`[0,item]`). Both end with an explicit
+  end frame (`{"end":true}`, `[2]`), and a failure after the first item is an error frame
+  (`{"error":"Code","message":"…"}`, `[1,code,message]`): once the status line is sent, the status
+  can't change, and without the end frame a cut connection looks like a short, successful list. The
+  client turns a missing end frame into `InvalidResponse`, and an error frame into the same
+  `ServerFunctionException` a normal call throws.
+- **Headers wait for the first item.** The server starts the iterator and moves to the first item
+  before it answers, so validation, authorization and errors thrown before the first item still get
+  a normal status and error body, and the client's error mapping is unchanged.
+- **Flush per item, batch when items are ready.** The writer flushes when the next item isn't
+  synchronously available or 16 KB are pending, so a slow producer streams item by item and a fast one
+  doesn't send a packet per item. Responses carry `Cache-Control: no-store` and
+  `X-Accel-Buffering: no` for proxies.
+- **Retries only before the first item.** The terminal sets `ServerRequestContext.StreamStarted`
+  when it hands the stream to the caller, and `ServerRetryFilter` doesn't retry after that: the caller
+  has already seen items, and a replay would repeat them. A mid-stream network error is
+  `Unavailable` to the caller. Streams are queries, so they carry no idempotency key.
+- **Cancellation ends the request.** Breaking out of `await foreach`, or cancelling its token,
+  disposes the response, which ends the fetch. The server's iterator gets `RequestAborted`.
+- **What a stream can't do.** A command can't stream, a stream can't be transferred with the page
+  (`Transfer`), and `[Invalidates]` can't name one (`NWUI211`, `NWUI209`): a `PUT` that streams can't
+  be retried, a transferred stream would have to be buffered in the page, and there is no cached
+  result to invalidate.
+- **Hosts.** ASP.NET Core writes through `HttpResponse.Body` with response buffering off. wasi:http
+  can't use the buffering `HostExchange`, so a streaming operation writes through an exchange that
+  hands the body to `wasmtime serve` as it grows (at most 64 KB in memory) and keeps running after
+  `Handle` returns. SSR calls the implementation directly and enumerates it through the same guard.
+- **Browser.** NetWasm's `HttpClient` reads `fetch`'s `ReadableStream` as it arrives (checked in
+  Chromium, Firefox and WebKit: items written every 700 ms arrived every ~700 ms), so no JavaScript
+  reader is needed. The client asks for `ResponseHeadersRead` only for streams.
+- **Size.** An app without a streaming query gains about 1,400 bytes raw (300–450 Brotli) for the
+  branch in the shared send path; the generator emits the stream proxy and the frame reader only when a
+  contract has a stream.
+
+Rejected: a JSON array streamed with `DeserializeAsyncEnumerable` (no way to tell an error or a cut
+from the end), Server-Sent Events (text only, and its reconnect would replay items), resuming a
+stream after a dropped connection (needs a cursor the app would have to define), and a `NwUi.Data` stream
+helper (later).
+
 ## Migration and acceptance
 
 Move one implementation to Server, declare its contract and JSON context, register both

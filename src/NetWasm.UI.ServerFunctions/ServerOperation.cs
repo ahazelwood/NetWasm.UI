@@ -16,7 +16,7 @@ public abstract class ServerOperation
 
     private static readonly string[] NoInvalidations = [];
 
-    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries)
+    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries, bool stream)
     {
         Id = id ?? throw new ArgumentNullException(nameof(id));
         Route = route ?? throw new ArgumentNullException(nameof(route));
@@ -27,6 +27,7 @@ public abstract class ServerOperation
         Parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
         Invalidates = invalidates ?? NoInvalidations;
         Retries = retries < 0 ? null : retries;
+        IsStream = stream;
         foreach (var parameter in parameters)
         {
             HasBody |= parameter.InBody;
@@ -59,6 +60,13 @@ public abstract class ServerOperation
     /// client. Only <see cref="Idempotent"/> operations are retried.
     /// </summary>
     public int? Retries { get; }
+
+    /// <summary>
+    /// Whether this is a streaming query: the contract method returns <see cref="IAsyncEnumerable{T}"/>, the server sends
+    /// each item as it is produced and the browser reads them as they arrive. The type argument of
+    /// <see cref="ServerOperation{TResult}"/> is then <c>IAsyncEnumerable&lt;TItem&gt;</c>.
+    /// </summary>
+    public bool IsStream { get; }
 
     /// <summary>The HTTP header that carries the idempotency key of an <see cref="Idempotent"/> command.</summary>
     public const string IdempotencyKeyHeader = "NwUi-Idempotency-Key";
@@ -97,13 +105,13 @@ public abstract class ServerOperation
 public sealed class ServerOperation<TResult> : ServerOperation
 {
     /// <summary>Called by generated code.</summary>
-    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1)
-        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries) => ResultNullable = resultNullable;
+    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1, bool stream = false)
+        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries, stream) => ResultNullable = resultNullable;
 
     /// <inheritdoc/>
     public override Type ResultType => typeof(TResult);
 
-    /// <summary>Whether the contract declares the result nullable; otherwise a <c>null</c> response is invalid.</summary>
+    /// <summary>Whether the contract declares the result (the item of a stream) nullable; otherwise a <c>null</c> response is invalid.</summary>
     public bool ResultNullable { get; }
 }
 

@@ -17,7 +17,8 @@ A contract has two kinds of operations:
 Both are served by ASP.NET Core or by a NetWasm wasi:http component. Queries and idempotent commands
 are [retried](#retries-and-idempotency) when the server can't be reached, and the server runs an
 idempotent command once however often it is sent. Calls go through [client filters](#client-filters)
-for headers, logging or mocks. It is a preview: streaming is not part of it yet (see
+for headers, logging or mocks. A query can also [stream](#streaming) its results: it returns
+`IAsyncEnumerable<T>`, and the browser reads each item as the server sends it. It is a preview (see
 [Limitations](#limitations-preview)). The design is in [designs/0004](../designs/0004-server-functions.md).
 
 ## Packages
@@ -318,8 +319,9 @@ codecs.
 | `NWUI206` | `AddServerClient<T>()`, `AddServerService<T, TImpl>()` or `ServerFunctionHost.Add<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route | Register each contract once; give each operation one owner |
 | `NWUI207` | An argument or result type, or a type inside it, is not a [supported type](#result-types) | Use a supported type, or for results a [JSON context](#bring-your-own-json-context) |
 | `NWUI208` | The options of `AddServerClient`, `AddServerService` or `ServerFunctionHost.Add` are not a lambda at the call, choose a format conditionally or more than once, or pass `o` to a method | Write `o => o.UseMessagePack()` at the call; filters may be created by helpers that don't take `o` |
-| `NWUI209` | `[Invalidates]` names a method that does not exist or is not a `[Query]`, a type that is not a contract, no query at all, or is on a query | Name queries with `nameof`; put `[Invalidates]` only on commands |
+| `NWUI209` | `[Invalidates]` names a method that does not exist, is not a `[Query]` or is a [streaming query](#streaming), a type that is not a contract, no query at all, or is on a query | Name queries with `nameof`; put `[Invalidates]` only on commands |
 | `NWUI210` | `Retries` is below `-1`, or above `0` on a command that is not idempotent (a `POST` or `PATCH` without `Idempotent = true`) | Use `0` to turn retries off and a positive count only on queries and idempotent commands; make the command idempotent (`Method = ServerMethod.Put` or `Idempotent = true`) only if running it twice is safe |
+| `NWUI211` | A method returns `IAsyncEnumerable<T>` but is not a `[Query]`, or is a streaming query with `Transfer = true` | Stream only from queries, and leave out `Transfer`: a stream is read in the browser, not sent with the page. See [Streaming](#streaming) |
 
 `NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
 context.
@@ -970,6 +972,194 @@ This works without any push channel: a conflict is found when the user saves. Co
 into `text` when the note loads (for example in an `Effect` on `note.Latest`) if the form should start
 with it.
 
+## Streaming
+
+A `[Query]` that returns `IAsyncEnumerable<T>` is a **streaming query**. The server sends each item as
+soon as it is produced, and the browser hands it to your `await foreach` as soon as it arrives,
+instead of waiting for the whole list. Use one when:
+
+- the first results are useful before the last ones exist: search results, a long report computed row
+  by row, log lines, the progress of a job;
+- the full result is too big to build in memory at once on the server, or to wait for;
+- each item takes noticeable time (a call to another service, a slow database page).
+
+Keep a normal `Task<T[]>` query when the result is small and fast: it can be shared, transferred with
+the page and refetched by `NwUi.Data`, which a stream can't (see [What a stream can't do](#what-a-stream-cant-do)).
+
+### Declare it
+
+The method returns `IAsyncEnumerable<T>` (no `Task`) and takes a `CancellationToken` like every
+operation. Arguments follow the rules of any query: scalars, enums and flat objects in the query
+string. The item type is any [supported result type](#result-types), and gets a codec like any result.
+From [samples/Ssr/Ssr.App/Quotes.cs](../samples/Ssr/Ssr.App/Quotes.cs):
+
+```csharp
+public interface IQuoteApi : IServerContract
+{
+    // GET /api/fn/quotes.stream.v1: the quotes one at a time.
+    [Query("quotes.stream.v1")]
+    IAsyncEnumerable<string> StreamQuotesAsync(CancellationToken ct);
+}
+```
+
+### Implement it on the server
+
+Write an async iterator. Mark the token `[EnumeratorCancellation]`, and pass it to everything you
+await, so the work stops when the browser stops reading:
+
+```csharp
+public sealed class QuoteStore : IQuoteApi
+{
+    public async IAsyncEnumerable<string> StreamQuotesAsync([EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var quote in Current())
+        {
+            await Task.Delay(400, ct);   // stands for real work: a query, a call to another service
+            yield return quote;
+        }
+    }
+}
+```
+
+Register it like any contract (`AddServerService<IQuoteApi, QuoteStore>()` or
+`ServerFunctionHost.Add<IQuoteApi, QuoteStore>()`): nothing else changes. The guard authorizes and
+validates the arguments before the iterator starts, and [server filters](#server-filters) run.
+
+### Read it in the browser
+
+`await foreach` over the contract method. Each item arrives as the server sends it. From
+[samples/Ssr/Ssr.App/Pages/QuotesPage.nwui](../samples/Ssr/Ssr.App/Pages/QuotesPage.nwui):
+
+```razor
+@inject IQuoteApi Api
+
+<button id="stream" @onclick="() => _ = StreamAsync()" disabled="@streaming.Value">Stream the quotes</button>
+<p>@status.Value</p>
+<ul>
+    @foreach (var q in streamed.Value) {
+        <li>@q</li>
+    }
+</ul>
+
+@code {
+    private readonly Signal<string[]> streamed = new(new string[0]);
+    private readonly Signal<bool> streaming = new(false);
+    private readonly Signal<string> status = new("");
+
+    private async Task StreamAsync()
+    {
+        streamed.Value = new string[0];
+        streaming.Value = true;
+        status.Value = "Streaming…";
+        try
+        {
+            await foreach (var quote in Api.StreamQuotesAsync(default))
+            {
+                streamed.Value = [.. streamed.Value, quote];   // the list grows as quotes arrive
+            }
+
+            status.Value = "Done";
+        }
+        catch (ServerFunctionException e)
+        {
+            status.Value = "Failed: " + e.Message;
+        }
+        finally
+        {
+            streaming.Value = false;
+        }
+    }
+}
+```
+
+To stop early, `break` out of the loop, or pass a token and cancel it (for example when the component
+is disposed): `await foreach (var q in Api.StreamQuotesAsync(token))`. `NwUi.Data` has no stream helper
+yet; keep the items in a signal as above.
+
+### What happens, step by step
+
+1. The browser sends `GET` with `Accept: application/x-ndjson` (JSON) or `Accept: application/vnd.msgpack`
+   (MessagePack) and the contract signature, and reads the response as it arrives
+   (`HttpCompletionOption.ResponseHeadersRead`). A stream has no idempotency key: it is a query.
+2. The server checks the signature, authorizes, validates the arguments, runs the server filters and
+   waits for the **first item**. Any error up to there is a normal [error response](#errors) with its
+   status code (`400`, `403`, `404`, `503`, …), exactly as for any other call.
+3. With the first item, the response starts (`200`, `Cache-Control: no-store`,
+   `X-Accel-Buffering: no`). From then on the body is a sequence of frames:
+
+   | Frame | JSON (`application/x-ndjson`, one object per line) | MessagePack (a sequence of arrays) |
+   |---|---|---|
+   | An item | `{"item":…}` | `[0, …]` |
+   | An error | `{"error":"Failed","message":"…"}` | `[1, "Failed", "…"]` |
+   | The end | `{"end":true}` | `[2]` |
+
+   The server sends what it has written whenever the iterator has to wait for the next item, and at
+   least every 16 KB, so items that are ready at once share a network write and a slow item is never
+   held back.
+4. An exception in the iterator after the first item becomes an error frame: a
+   `ServerFunctionException` keeps its error and message, anything else is `Failed` with a fixed
+   message (and goes to the server's log, as for other calls). The browser's `await foreach` throws
+   `ServerFunctionException` with that error, after the items before it.
+5. The end frame ends the loop. A response that stops without it (a crashed server, a proxy that cut
+   it off) throws `InvalidResponse` ("ended early") instead of looking like a shorter list. A broken
+   connection throws `Unavailable`.
+6. Leaving the loop (`break`, an exception in your loop body, or the token) disposes the response,
+   which ends the HTTP request. The server's `ct` is canceled when its host notices that the client
+   went away (see the host notes below), and the iterator stops at its next `await`.
+
+### Retries
+
+A stream is retried like any query (by the [retry filter](#retries-and-idempotency), with the same
+backoff and `Retries` setting), **but only before its first item arrives**: an unreachable server,
+`502`/`503`/`504`, or a connection that broke before any item. Once an item has reached your
+`await foreach`, the call is never sent again, because the items you already have would come twice. A
+connection lost after that throws `Unavailable` and it is up to the app to call again (for example
+from the last item it has).
+
+[Client filters](#client-filters) see this as `ServerRequestContext.StreamStarted`: `false` until the
+first item has arrived, `true` after. `context.Operation.IsStream` tells a filter that `Result` is the
+live item stream (an `IAsyncEnumerable<T>` that can be read once and owns the HTTP response) rather
+than a value: a filter must not cache, buffer or replay it.
+
+### On the server
+
+- **Server filters** run once per call, before the first item: `await next()` returns when the
+  implementation has returned its `IAsyncEnumerable`, not when the last item is sent. A filter that
+  times calls measures the start of the stream.
+- **During server rendering**, a component that calls the stream gets the implementation's items in
+  the process, through the guard (authorization runs on the first `MoveNextAsync`), with no HTTP and
+  no frames. A stream is never [transferred with the page](#transferring-data-with-the-page): call it
+  from the browser after hydration, as the sample's button does.
+- **ASP.NET Core** writes each batch with `Response.BodyWriter.FlushAsync` and turns off response
+  buffering for the call (`IHttpResponseBodyFeature.DisableBuffering`), which also stops the response
+  compression middleware from holding items back. `ct` is `HttpContext.RequestAborted`.
+- **NetWasm wasi:http** (`ServerFunctionHost`) answers a stream with a response whose body is written
+  while `Handle` has already returned: `TryHandleAsync` returns as soon as the first item is ready,
+  and the rest follows through `wasmtime serve`. Keep `using var _ = request;` in `Handle` as for any
+  call: the arguments are read before the response starts. If `wasmtime` drops the response body
+  (the client went away), `ct` is canceled; otherwise the iterator finishes and its remaining items
+  are discarded. The response holds at most 64 KB that the client has not read yet; the iterator
+  waits beyond that.
+- **Proxies.** `X-Accel-Buffering: no` tells nginx not to buffer the response. Other proxies or CDNs
+  in front of the app may buffer responses until they end, which turns a stream into one late
+  response (still correct, just not incremental): turn buffering off for `/api/fn/` there.
+
+### In the browser
+
+NetWasm's `HttpClient` reads `fetch` response bodies as they arrive, so items reach `await foreach`
+as the server sends them, with no JavaScript of your own. This was checked in Chromium, Firefox and
+WebKit (Safari): with the server writing a line every 700 ms, Chromium handed the app chunks at
+about 45, 741, 1,451 and 2,155 ms. A NetWasm.UI browser test checks it end to end on both hosts.
+
+### What a stream can't do
+
+These are build errors (`NWUI211`), or the rules of `[Invalidates]` (`NWUI209`):
+
+- A **command** can't stream: only a `[Query]` may return `IAsyncEnumerable<T>`.
+- A stream can't set `Transfer = true`: there is no single result to send with the page.
+- `[Invalidates]` can't name a stream: it has no shared result to load again.
+- The method must take a `CancellationToken` (`NWUI202` otherwise), as every operation does.
+
 ## Transferring data with the page
 
 Calls are not cached or transferred implicitly. `Transfer = true` on a `[Query]` allows a successful
@@ -1123,6 +1313,12 @@ Brotli) is the retry filter: its backoff, jitter and `Retry-After` handling and 
 idempotent command, so the key code is not. Calls that succeed on the first try cost one context
 object each.
 
+Streaming added about 1,400 bytes raw (312–436 Brotli) to this app, which has no streaming query:
+1,392 / 436 with JSON, 1,390 / 312 with MessagePack and 1,401 / 379 with `NwUi.Data` queries. That is
+the stream branch in the shared send path (reading headers first and handing the response to the
+stream). The frame reader, the `IAsyncEnumerable` proxy and the server's frame writer are only linked
+when a contract has a streaming query.
+
 Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
 with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.
 
@@ -1143,7 +1339,8 @@ validation and the filters add nothing to the client.
 
 ## Limitations (preview)
 
-- No streaming yet.
+- A [stream](#streaming) is retried only before its first item, and a lost connection after that is
+  not resumed: call again. Commands can't stream, and `NwUi.Data` has no stream helper yet.
 - The default idempotency store is in memory, so commands are deduped per server instance only. Use a
   shared [`IServerIdempotencyStore`](#the-idempotency-store) for several instances.
 - `Retry-After` is read in seconds; the HTTP-date form is ignored (the computed backoff is used).

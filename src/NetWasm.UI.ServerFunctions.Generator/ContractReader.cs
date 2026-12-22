@@ -31,6 +31,9 @@ internal enum ReturnKind
     TaskOf,
     ValueTask,
     ValueTaskOf,
+
+    // IAsyncEnumerable<T>: a streaming query; ResultType is the item type.
+    AsyncEnumerable,
 }
 
 internal enum NestShape
@@ -143,6 +146,9 @@ internal sealed class OperationModel
     public Location? Location;
 
     public bool IsQuery => Http == "Get";
+
+    // A query that returns IAsyncEnumerable<T>, sent as framed items.
+    public bool Stream => Return == ReturnKind.AsyncEnumerable;
 
     // A command without a result: 204 No Content, ServerVoid on the wire.
     public bool Void => Return is ReturnKind.Task or ReturnKind.ValueTask;
@@ -295,9 +301,9 @@ internal static class ContractReader
     /// The operations of a contract by method name, with their IDs and whether they are queries: enough to resolve
     /// <c>[Invalidates]</c> without reading (and checking) the whole contract.
     /// </summary>
-    public static Dictionary<string, (string Id, bool IsQuery)> OperationIds(INamedTypeSymbol type)
+    public static Dictionary<string, (string Id, bool IsQuery, bool IsStream)> OperationIds(INamedTypeSymbol type)
     {
-        var result = new Dictionary<string, (string, bool)>();
+        var result = new Dictionary<string, (string, bool, bool)>();
         foreach (var member in type.GetMembers())
         {
             if (member is not IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: false } method || result.ContainsKey(method.Name))
@@ -308,11 +314,14 @@ internal static class ContractReader
             var query = Attribute(method, QueryAttribute);
             var attribute = query ?? Attribute(method, CommandAttribute);
             var id = attribute is { ConstructorArguments.Length: 1 } ? attribute.ConstructorArguments[0].Value as string : null;
-            result.Add(method.Name, (id ?? DefaultId(type, method), query is not null));
+            result.Add(method.Name, (id ?? DefaultId(type, method), query is not null, IsAsyncEnumerable(method.ReturnType)));
         }
 
         return result;
     }
+
+    private static bool IsAsyncEnumerable(ITypeSymbol type) =>
+        type is INamedTypeSymbol { MetadataName: "IAsyncEnumerable`1" } named && named.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic";
 
     // The contract's name without the interface prefix: IOrdersApi -> OrdersApi.
     private static string ContractName(INamedTypeSymbol type) =>
@@ -472,11 +481,26 @@ internal static class ContractReader
                     break;
             }
         }
+        else if (IsAsyncEnumerable(method.ReturnType))
+        {
+            returns = ReturnKind.AsyncEnumerable;
+            result = ((INamedTypeSymbol)method.ReturnType).TypeArguments[0];
+            if (query is null)
+            {
+                fail(Descriptors.InvalidStream, at, $"The command '{where}' returns IAsyncEnumerable<T>, but only a [Query] can stream. Return Task<T> with a list, or make it a [Query] if it only reads.");
+                ok = false;
+            }
+            else if (transfer)
+            {
+                fail(Descriptors.InvalidStream, at, $"The query '{where}' streams (IAsyncEnumerable<T>), so it can't set Transfer: a rendered page can't carry a stream. Remove Transfer, or return Task<T> with a list.");
+                ok = false;
+            }
+        }
 
         if (returns is null || (query is not null && result is null))
         {
             fail(Descriptors.UnsupportedSignature, at, query is not null
-                ? $"The query '{where}' must return Task<T> or ValueTask<T>."
+                ? $"The query '{where}' must return Task<T>, ValueTask<T> or IAsyncEnumerable<T>."
                 : $"The command '{where}' must return Task, Task<T>, ValueTask or ValueTask<T>.");
             ok = false;
         }
@@ -660,7 +684,7 @@ internal static class ContractReader
             // Every query of the other contract.
             foreach (var operation in OperationIds(target).Values)
             {
-                if (operation.IsQuery && !ids.Contains(operation.Id))
+                if (operation.IsQuery && !operation.IsStream && !ids.Contains(operation.Id))
                 {
                     ids.Add(operation.Id);
                 }
@@ -689,6 +713,11 @@ internal static class ContractReader
                 fail(Descriptors.InvalidInvalidation, at, $"'{where}' invalidates '{display}.{name}', which is not a [Query]; only query results are kept and refetched.");
                 ok = false;
             }
+                            else if (operation.IsStream)
+                            {
+                                fail(Descriptors.InvalidInvalidation, at, $"'{where}' invalidates '{display}.{name}', which streams (IAsyncEnumerable<T>); a stream is read once and never kept, so there is nothing to refetch.");
+                                ok = false;
+                            }
             else if (!ids.Contains(operation.Id))
             {
                 ids.Add(operation.Id);
@@ -1124,6 +1153,10 @@ internal static class ContractReader
     {
         var s = new StringBuilder();
         s.Append(op.Http).Append(' ').Append(op.Id).Append('|').Append(op.Route).Append('|');
+        if (op.Stream)
+        {
+            s.Append("stream|");
+        }
         foreach (var p in op.Params)
         {
             s.Append(p.Name).Append(':').Append(p.Kind).Append(p.Nullable ? "?" : "").Append(p.InBody ? "@" : "");
@@ -1255,4 +1288,7 @@ internal static class Descriptors
 
     public static readonly DiagnosticDescriptor InvalidRetries = new(
         "NWUI210", "Invalid server function retries", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidStream = new(
+        "NWUI211", "Invalid streaming server function", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

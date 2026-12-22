@@ -213,6 +213,11 @@ How requests share an instance:
 - Later requests reuse the instance. Each render resets NetWasm.UI's global runtime state (renderer,
   scheduler, router, transfer state) and gets new `RenderLocal` values, including the query cache.
   A load that ignored its `CancellationToken` and finishes after its render ended is dropped.
+- A [streaming query](server-functions.md#streaming) keeps its instance busy until the last item is
+  sent: `Handle` returns with the first item, and the rest of the body is written after it, through
+  `wasmtime serve`, as the iterator produces items. Keep `using var _ = request;` anyway: the
+  arguments are read before the response starts. A long stream holds one instance for its whole
+  length, so count open streams against wasmtime's instance limit.
 - `ServerRenderer.RenderAsync` still runs one render at a time per instance, for a handler that
   starts several renders itself.
 - Your own static fields keep their values between requests on an instance. Keep per-request state

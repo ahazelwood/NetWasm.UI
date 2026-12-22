@@ -139,6 +139,80 @@ public sealed class ServerServiceRegistration
         return this;
     }
 
+    /// <summary>
+    /// Records <paramref name="operation"/>, a streaming query: the codecs of its items and how its HTTP endpoint calls the
+    /// guard. The endpoint writes each item as a frame and sends it as it comes. Called by the code the generator writes for
+    /// <c>AddServerService</c> and <see cref="ServerFunctionHost"/>; with <see cref="ServerServiceOptions.UseJson(JsonSerializerContext)"/>
+    /// the context replaces <paramref name="json"/>.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <param name="json">The generated JSON codec of an item, or <c>null</c> when a JSON context replaces it.</param>
+    /// <param name="messagePack">The generated MessagePack codec of an item, or <c>null</c> when the item is not supported by generated codecs.</param>
+    /// <param name="invoke">Reads the arguments from the request and calls the guard (the first argument) without authorizing again.</param>
+    /// <exception cref="InvalidOperationException">There is no JSON codec, or the JSON context does not declare the item type.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ServerServiceRegistration AddStreamOperation<TItem>(
+        ServerOperation<IAsyncEnumerable<TItem>> operation,
+        ServerCodec<TItem>? json,
+        ServerCodec<TItem>? messagePack,
+        Func<object, ServerRequest, Task<IAsyncEnumerable<TItem>>> invoke)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(invoke);
+        json = jsonContext is null ? json : ServerCodec.Json<TItem>(jsonContext);
+        if (json is null)
+        {
+            throw new InvalidOperationException(
+                $"{Contract.Name} needs a JSON context for '{operation.Id}': its item type is not supported by generated codecs. Call options.UseJson(context).");
+        }
+
+        if (Format == ServerFormat.MessagePack && messagePack is null)
+        {
+            throw new InvalidOperationException($"The items of '{operation.Id}' in {Contract.Name} are not supported by generated MessagePack codecs.");
+        }
+
+        endpoints[operation] = new ServerStreamEndpoint<TItem>(this, operation, json, messagePack, invoke);
+        return this;
+    }
+
+    /// <summary>
+    /// The items of <paramref name="source"/>, a streaming query's result, read with <paramref name="call"/>'s cancellation
+    /// token; an exception other than a <see cref="ServerFunctionException"/> or the caller's cancellation is logged and
+    /// replaced by <see cref="ServerFunctionError.Failed"/>, as for other operations. Used by the generated guard.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public async IAsyncEnumerable<TItem> GuardStream<TItem>(ServerCallContext call, IAsyncEnumerable<TItem> source)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(source);
+        var cancellationToken = call.CancellationToken;
+        var items = source.GetAsyncEnumerator(cancellationToken);
+        try
+        {
+            while (true)
+            {
+                // yield cannot be inside a try with a catch, so only the move is guarded.
+                try
+                {
+                    if (!await items.MoveNextAsync().ConfigureAwait(false))
+                    {
+                        break;
+                    }
+                }
+                catch (Exception e) when (Hides(e, cancellationToken))
+                {
+                    throw Fail(call, e);
+                }
+
+                yield return items.Current;
+            }
+        }
+        finally
+        {
+            await items.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>The codec of <paramref name="operation"/>'s transfer state, in <see cref="Format"/>. Used by the generated guard.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public ServerCodec<TResult>? TransferCodec<TResult>(ServerOperation<TResult> operation)
@@ -149,8 +223,8 @@ public sealed class ServerServiceRegistration
             return null;
         }
 
-        var endpoint = (ServerEndpoint<TResult>)found;
-        return Format == ServerFormat.MessagePack ? endpoint.MessagePack : endpoint.Json;
+        // A streaming query has no transfer state: its endpoint is not a ServerEndpoint<TResult>.
+        return found is not ServerEndpoint<TResult> endpoint ? null : Format == ServerFormat.MessagePack ? endpoint.MessagePack : endpoint.Json;
     }
 
     /// <summary>Starts an in-process call of <paramref name="operation"/>. Used by the generated guard.</summary>

@@ -18,6 +18,14 @@
             <p class="error">@add.Error!.Message</p>
         }
     </form>
+    <h2>Streamed</h2>
+    <button id="stream" @onclick="() => _ = StreamAsync()" disabled="@streaming.Value">Stream the quotes</button>
+    <p id="stream-status">@status.Value</p>
+    <ul id="streamed">
+        @foreach (var q in streamed.Value) {
+            <li>@q</li>
+        }
+    </ul>
 </section>
 
 @using NetWasm.UI.Data
@@ -38,6 +46,35 @@
     // A command: POST /api/fn/quote-api.add. Its [Invalidates] makes the list above load again when it succeeds.
     private Command<NewQuote, ServerVoid> add = null!;
     private readonly Signal<string> text = new("");
+
+    // A streaming query: each quote arrives on its own, and the list grows as they come.
+    private readonly Signal<string[]> streamed = new(new string[0]);
+    private readonly Signal<bool> streaming = new(false);
+    private readonly Signal<string> status = new("");
+
+    private async Task StreamAsync()
+    {
+        streamed.Value = new string[0];
+        streaming.Value = true;
+        status.Value = "Streaming…";
+        try
+        {
+            await foreach (var quote in Api.StreamQuotesAsync(default))
+            {
+                streamed.Value = [.. streamed.Value, quote];
+            }
+
+            status.Value = "Done";
+        }
+        catch (ServerFunctionException e)
+        {
+            status.Value = "Failed: " + e.Message;
+        }
+        finally
+        {
+            streaming.Value = false;
+        }
+    }
 
     private async Task AddAsync()
     {
