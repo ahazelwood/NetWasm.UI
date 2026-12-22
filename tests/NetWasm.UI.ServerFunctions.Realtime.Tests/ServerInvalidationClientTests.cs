@@ -226,8 +226,12 @@ public sealed class ServerInvalidationClientTests
         await Task.CompletedTask;
     }
 
-    // Starts the server, alice's event stream, and a browser app reading the order list and holding order 1.
-    private static async Task RunAsync(Func<Live, View, Task> use)
+    // Starts the server, alice's event stream, and a browser app reading the order list and holding order 1. Everything
+    // runs on one thread, as in the browser: the reactive runtime is single-threaded, and the app's HTTP calls complete
+    // on pool threads, so without it two queries loading at once would enter it together.
+    private static Task RunAsync(Func<Live, View, Task> use) => BrowserThread.RunAsync(() => RunOnBrowserThreadAsync(use));
+
+    private static async Task RunOnBrowserThreadAsync(Func<Live, View, Task> use)
     {
         await using var server = await TestApp.StartAsync();
         using var stream = await server.ConnectAsync("alice", "t1");
@@ -321,5 +325,69 @@ public sealed class ServerInvalidationClientTests
         public void Dispose()
         {
         }
+    }
+
+    // A dedicated thread that runs every continuation posted to it, one at a time, like the browser's event loop.
+    private sealed class BrowserThread : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> queue = new();
+
+        private BrowserThread()
+        {
+            var thread = new Thread(() =>
+            {
+                SetSynchronizationContext(this);
+                foreach (var (callback, state) in queue.GetConsumingEnumerable())
+                {
+                    callback(state);
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "browser",
+            };
+            thread.Start();
+        }
+
+        public static async Task RunAsync(Func<Task> body)
+        {
+            var thread = new BrowserThread();
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            thread.Post(async _ =>
+            {
+                try
+                {
+                    await body();
+                    done.SetResult();
+                }
+                catch (Exception e)
+                {
+                    done.SetException(e);
+                }
+            }, null);
+            try
+            {
+                await done.Task;
+            }
+            finally
+            {
+                // Continuations of calls still running when the app stopped are dropped.
+                thread.queue.CompleteAdding();
+            }
+        }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            try
+            {
+                queue.TryAdd((d, state));
+            }
+            catch (InvalidOperationException)
+            {
+                // The test ended.
+            }
+        }
+
+        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
     }
 }
