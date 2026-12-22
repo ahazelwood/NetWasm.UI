@@ -112,6 +112,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
+  rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
+  the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
+  and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
+  links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
+  search engines and link previews saw the same title on every page. The title is the one set after the page's data
+  loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
+  `ServerRenderer.InjectIntoPage` and `MapNetWasmUI` write the same bytes. A page without a title, or a shell without
+  `<title>`, is unchanged.
 - Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
   its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
   path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
@@ -121,6 +131,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
   the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
   early. The lookup stays linear however many scripts and comments the page holds.
+- Server rendering: the mount lookup reads `<!-->` and `<!--->` as empty comments, as the parser does, instead of
+  comments that run to the next `-->`, and a `<` in a quoted attribute value inside the mount (`title="<script>"`)
+  starts no script, comment or end tag. A quoted `>` in a script's or style's own start tag doesn't start its
+  text either. It stays linear.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
