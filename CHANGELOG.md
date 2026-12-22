@@ -466,6 +466,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Docs: six XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
+  mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
+  `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
   rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
