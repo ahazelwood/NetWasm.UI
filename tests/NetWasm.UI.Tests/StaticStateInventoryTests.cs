@@ -58,6 +58,7 @@ public class StaticStateInventoryTests
         ["Reactive.DevState.saved"] = "browser only (dev reload)",
         ["Reactive.DevState.savedCount"] = "browser only (dev reload)",
         ["Reactive.DevState.savedCursor"] = "browser only (dev reload)",
+        ["DomEvent.ThrowWhenStale"] = "browser only (dev reload): set once by DevReload.Install in Debug builds",
         ["NetWasmApplication.running"] = "browser only: one NetWasmApplication per Wasm instance; server renders take services from ServerRenderOptions",
 
         // Test infrastructure (NwUi.Testing).
