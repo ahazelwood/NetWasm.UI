@@ -1,0 +1,24 @@
+@* Rows of an @foreach whose handlers act on the live event (DomEvent.PreventDefault and friends). *@
+<ul>
+    @foreach (Entry entry in Entries) {
+        <li @key="entry.Id">
+            <a class="drop" @ondragover="(DomEvent e) => OnDragOver(entry, e)">@entry.Name</a>
+        </li>
+    }
+</ul>
+
+@code {
+    public sealed record Entry(int Id, string Name);
+
+    public Signal<IReadOnlyList<Entry>> Entries { get; } = new(new Entry[0]);
+    public List<string> Seen { get; } = new();
+    public DomEvent Kept { get; private set; }
+
+    // A row accepts a drop only for its own data type: reads the live types, then cancels.
+    private void OnDragOver(Entry entry, DomEvent e)
+    {
+        Kept = e;
+        var accept = e.DataTransferTypes.Contains("application/x-row");
+        Seen.Add(entry.Name + ":" + (accept && e.PreventDefault()));
+    }
+}
