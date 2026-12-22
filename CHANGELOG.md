@@ -109,6 +109,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
   first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
   fields of that state (#109).
+- Keyed lists: a `string` item is compared by value, as a value type is. A keyed `@foreach` row,
+  a template row or an `Each` row whose key gets an equal string that is another object (a
+  constant put back, a string built again, string keys fetched again) is kept, with its focus,
+  typed text and component state; it used to be disposed and built again. Other classes, records
+  included, are still compared by reference even when they override `Equals`: an `Equals` by Id,
+  or a record with a mutable member, would call a newer object with changed data equal and keep
+  showing the old one. See "Rows of an `@foreach`" in docs/templates.md. Counter (Oz):
+  `Counter.wasm` +113 B raw, for the string check in the keyed list's item comparison (+29 B
+  Brotli against main at the time of writing; the Brotli delta moves with main); the JavaScript
+  doesn't change.
 
 ### Fixed
 
