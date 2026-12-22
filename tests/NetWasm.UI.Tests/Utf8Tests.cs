@@ -279,6 +279,26 @@ public class Utf8Tests
         AssertDecodesLikeReference(encoded);
     }
 
+    [Theory]
+    [InlineData(0x61, 256)]
+    [InlineData(0x61, 257)]
+    [InlineData(0xFF, 256)]   // not a lead byte: one U+FFFD each
+    [InlineData(0xFF, 257)]
+    [InlineData(0x80, 256)]   // a lone continuation byte: one U+FFFD each
+    [InlineData(0x80, 257)]
+    public void One_char_for_every_byte_fills_the_buffer_exactly(byte value, int count)
+    {
+        // The most chars a run of bytes can give is one per byte, so these fill the stack buffer (256) to its last
+        // char, or the array just past it, without going over.
+        var bytes = new byte[count];
+        Array.Fill(bytes, value);
+
+        var s = Utf8.GetString(bytes, 0, count);
+
+        Assert.Equal(count, s.Length);
+        Assert.Equal(Reference.GetString(bytes), s);
+    }
+
     [Fact]
     public void Random_bytes_read_like_Encoding_UTF8()
     {
