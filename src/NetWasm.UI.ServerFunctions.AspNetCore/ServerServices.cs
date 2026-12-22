@@ -107,9 +107,38 @@ internal sealed class HttpExchange(HttpContext context) : ServerCallOrigin, ISer
         return values.Count == 1 ? values[0] : null;
     }
 
+    public async ValueTask<ReadOnlyMemory<byte>?> ReadBodyAsync(long limit)
+    {
+        var request = context.Request;
+        if (request.ContentLength > limit)
+        {
+            return null;
+        }
+
+        var reader = request.BodyReader;
+        while (true)
+        {
+            var result = await reader.ReadAsync(context.RequestAborted).ConfigureAwait(false);
+            if (result.Buffer.Length > limit)
+            {
+                reader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+                return null;
+            }
+
+            if (result.IsCompleted)
+            {
+                var body = result.Buffer.ToArray();
+                reader.AdvanceTo(result.Buffer.End);
+                return body;
+            }
+
+            reader.AdvanceTo(result.Buffer.Start, result.Buffer.End);
+        }
+    }
+
     public void SetHeader(string name, string value) => context.Response.Headers[name] = value;
 
-    public void Start(int status, string contentType)
+    public void Start(int status, string? contentType)
     {
         context.Response.StatusCode = status;
         context.Response.ContentType = contentType;

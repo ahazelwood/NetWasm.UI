@@ -142,7 +142,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   or any host that speaks `HttpRequestMessage`:
   `new ServerFunctionHost().Add<IQuoteApi, QuoteStore>(o => o.AllowAnonymous())`, then
   `await host.TryHandleAsync(request)` in `Handle` (null for paths that are not routes; 405 with
-  `Allow: GET` for other methods), and `host.AddTo(services, request)` for a server render that calls
+  an `Allow` header listing the route's methods for other methods), and `host.AddTo(services, request)` for a server render that calls
   the same guarded service in the process. `Add` is rewritten at compile time like `AddServerService`.
   Without ASP.NET Core, callers are anonymous unless the app passes a `ClaimsPrincipal`;
   `RequireAuthorization("policy")` throws there. See "NetWasm wasi:http" in docs/server-functions.md.
@@ -154,6 +154,39 @@ See [Compatibility and versioning](docs/compatibility.md).
   contract with `services.AddServerFunctionFilter(filter)` (ASP.NET Core) or `host.AddFilter(filter)`.
   Global filters run outside per-contract ones. A filter can answer a call itself by setting
   `context.Result` without calling `next`. See "Server filters" in docs/server-functions.md.
+- Server Functions: writes and complex arguments. See "Commands", "Arguments", "Invalidation" and
+  "Optimistic concurrency (409 Conflict)" in docs/server-functions.md.
+  - Commands: a contract method without an attribute is a `POST` command; `[Command]` sets
+    `Method = ServerMethod.Put`/`Patch`/`Delete`, `Path`, `Idempotent` (on by default for `PUT` and
+    `DELETE`) and `Invalidates`. Commands return `Task`/`ValueTask` (204) or a result. Their non-path
+    arguments are the body, an object keyed by parameter name in JSON or a positional array in
+    MessagePack; `DELETE` has no body. Contracts can return `ValueTask` and `ValueTask<T>`.
+  - IDs are optional: `[Query]` and commands default to `{contract}.{method}` in kebab case
+    (`INotesApi.ListAsync` is `notes-api.list`), and no longer need a version suffix. The signature
+    includes the method, so `GET` and `DELETE` can share a path.
+  - Arguments: plain classes and records as command bodies; in queries, `Guid`, enums, `DateTime`,
+    `DateOnly`, `TimeOnly`, `TimeSpan`, `decimal` and objects flattened one level into the query string;
+    `Guid` path segments. `[Range]`, `[Required]`, `[StringLength]`, `[MinLength]` and `[MaxLength]` on
+    arguments and object properties are checked before the call on both paths; other validation
+    attributes are a build error.
+  - CSRF protection on both hosts: commands need the `NwUi-Contract` header (400) and a JSON or
+    MessagePack body (415), and bodies are limited by `MaxRequestBodySize` (1 MiB by default, 413).
+    Commands answer with `Cache-Control: no-store`.
+  - `[Invalidates(nameof(ListAsync))]`, `[Invalidates(typeof(IOtherApi), nameof(IOtherApi.M))]`,
+    `[Invalidates(typeof(IOtherApi))]` and `[Command(Invalidates = [...])]`: after a command succeeds,
+    the client refetches the active shared queries of those operations, also of other contracts. Targets
+    are checked at build time (`NWUI209`) and reach the client as operation IDs.
+  - `ServerFunctionError.Conflict` (409) and `ServerConflictException`, for edits whose data changed in
+    the meantime. The browser throws a `ServerConflictException` too.
+  - `ServerOperation` describes each operation at run time: `Method`, `IsQuery`, `Idempotent`,
+    `Invalidates`, `HasBody`.
+- NwUi.Data: commands and invalidation. See "Commands" and "Invalidation" in docs/data.md.
+  - `Command<TResult>` and `Command<TArgs, TResult>` (`Pending`, `Error`, `Result`, `RunAsync`,
+    `Reset`), and generated `Api.XxxCommand()` helpers for commands.
+  - `QueryClient.Invalidate(QueryKey)`, `Invalidate(string operation)` and `Invalidate(Func<QueryKey, bool>)`
+    refetch the matching active queries, with or without Server Functions.
+  - `QueryKey.With` for `Guid`, `decimal`, `DateTime` and `TimeSpan` (enums as `(long)value`), and
+    `QueryKey.Operation`.
 - `dotnet new netwasm-ui-hosted --fullstack --server netwasm` (with or without `--ssr`) creates the
   fullstack app with a wasi:http server: `WeatherStore` reads `weather.json` from an embedded resource
   and a `ServerFunctionHost` serves `IWeatherApi`. It was rejected before.
@@ -182,6 +215,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   - `AuthorizeAsync(services, operation)` and `Fail(services, operation, exception)` take the call's
     `ServerCallContext` instead of an `IServiceProvider` and the operation.
   - `ServerServices.Register(..., map)` takes `createGuard` (a guard factory) instead of a mapping callback.
+- **Breaking (NwUi.Data, preview):** `QueryRequest<T>` takes only the key and the fetch; the source and
+  the transfer are `init` properties, so a reader can change one with `with`. Before:
+  `new QueryRequest<Quote[]>(key, fetch, source, transfer)`. After:
+  `new QueryRequest<Quote[]>(key, fetch) { Source = source, Transfer = transfer }`. Generated helpers
+  are unchanged for callers.
+- **Breaking (NwUi.Data, preview):** `QueryKey.Create(operation)` keeps the operation apart from the
+  arguments (`QueryKey.Operation`), so invalidation can find every key of an operation. Keys and their
+  transfer encoding are unchanged; code that parsed `ToString()` to find the operation reads
+  `Operation` instead.
+- **Breaking (Server Functions, preview):** a contract method without `[Query]` or `[Command]` is a
+  `POST` command instead of the build error `NWUI201`. Contracts that compiled before are unchanged.
+  `[Query]` no longer requires an ID: `[Query("weather.forecast.v1")]` keeps its URL, and `[Query]`
+  uses the default ID. Generated proxies call `ServerClient.SendAsync(operation, codec, path,
+  argumentsCodec, arguments, ct)` with a codec for every operation; rebuild projects that use the
+  generator.
+- samples/Ssr: the quotes page adds a quote with a command, `IQuoteApi.AddAsync`, which invalidates
+  the list.
 - samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
   on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
   instead of text.

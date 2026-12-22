@@ -1,85 +1,207 @@
 # Server Functions (preview)
 
-`NwUi.ServerFunctions` turns a shared C# interface into typed reads: server-rendered components call
+`NwUi.ServerFunctions` turns a shared C# interface into typed calls. Server-rendered components call
 the implementation directly, and the browser calls the same interface over HTTP. A source generator
 writes the HTTP proxy, the endpoints, the guard that authorizes and validates every call, and the
-codecs that read and write the results in JSON or MessagePack. Results are plain classes and records:
-no `JsonSerializerContext`, no `[MessagePackObject]` or `[Key]`, no reflection, and no hand-written
-`HttpClient` code, endpoint or serializer plumbing to keep in sync.
+codecs that read and write arguments and results in JSON or MessagePack. Arguments and results are
+plain classes and records: no `JsonSerializerContext`, no `[MessagePackObject]` or `[Key]`, no
+reflection, and no hand-written `HttpClient` code, endpoint or serializer plumbing to keep in sync.
 
-It is a preview: reads only (HTTP `GET`), with `int`, `long`, `bool` and `string` arguments, served
-by ASP.NET Core or by a NetWasm wasi:http component. Writes, retries and automatic service discovery
-are not part of it. The design is in
+A contract has two kinds of operations:
+
+- **Queries** (`[Query]`, HTTP `GET`) read data. Components can share them, a server-rendered page can
+  carry their results, and commands can make them load again.
+- **Commands** (every other method, HTTP `POST` by default) change data. They take request bodies and
+  plain objects as arguments, and are never cached or sent with a page.
+
+Both are served by ASP.NET Core or by a NetWasm wasi:http component. It is a preview: streaming and
+retries are not part of it yet (see [Limitations](#limitations-preview)). The design is in
 [designs/0004](../designs/0004-server-functions.md).
 
 ## Packages
 
 | Project | Package | What it gets |
 |---|---|---|
-| Shared (`net10.0`) | `NwUi.ServerFunctions` | `IServerContract`, `[Query]` and the generated `…Operations` metadata |
+| Shared (`net10.0`) | `NwUi.ServerFunctions` | `IServerContract`, `[Query]`, `[Command]`, `[Invalidates]` and the generated `…Operations` metadata |
 | Client (`net10.0-netwasm`) | `NwUi.ServerFunctions` | `AddServerClient<T>()` and its generated proxy |
 | Server (ASP.NET Core) | `NwUi.ServerFunctions.AspNetCore` | `AddServerService<T, TImpl>()`, `MapServerFunctions()` and the generated guard and endpoints |
 | Server (NetWasm wasi:http, `net10.0-netwasm`) | `NwUi.ServerFunctions.Server` | `ServerFunctionHost` and the generated guard |
 
 `NwUi.ServerFunctions.Server` is the part of the server that does not depend on a host: the guards,
-[server filters](#server-filters) and the JSON/MessagePack negotiation. `NwUi.ServerFunctions.AspNetCore`
-builds on it, so an ASP.NET Core app references only `NwUi.ServerFunctions.AspNetCore`.
+[server filters](#server-filters), the request checks and the JSON/MessagePack negotiation.
+`NwUi.ServerFunctions.AspNetCore` builds on it, so an ASP.NET Core app references only
+`NwUi.ServerFunctions.AspNetCore`.
 
 Reference `NwUi.ServerFunctions` directly in the client, not only through the shared project: a
 package's source generator does not flow through a project reference. The server packages bring it
 to the server. Nothing from the server packages or ASP.NET Core reaches the browser.
 
+To use [commands and shared queries in components](#use-it-in-components), also reference `NwUi.Data`
+in the shared project.
+
 ## Declare the contract
 
-In the shared project, declare an interface that inherits `IServerContract`. Its results are plain
-types; nothing says how they are serialized:
+In the shared project, declare an interface that inherits `IServerContract`. Nothing in it says how
+the data is serialized. From the
+[Server Functions tests](../tests/NetWasm.UI.ServerFunctions.Tests/Contracts.cs):
 
 ```csharp
 using NetWasm.UI.ServerFunctions;
 
-public interface IWeatherApi : IServerContract
+public interface INotesApi : IServerContract
 {
-    [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
-    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);
+    [Query]                                                    // GET /api/fn/notes-api.list?text=…&take=10
+    Task<Note[]> ListAsync(NoteFilter filter, CancellationToken cancellationToken);
 
-    [Query("weather.day.v1", Path = "/api/weather/{day}")]
-    Task<WeatherForecast?> GetDayAsync([Range(0, 13)] int day, CancellationToken ct);
+    [Query(Path = "/api/notes/{id}")]                          // GET /api/notes/1
+    ValueTask<Note?> GetAsync(int id, CancellationToken cancellationToken);
 
-    [Query("weather.search.v1")]
-    Task<WeatherForecast[]> SearchAsync([Required, StringLength(40)] string summary, CancellationToken ct);
+    [Invalidates(nameof(ListAsync))]                           // POST /api/fn/notes-api.create, note is the body
+    Task<Note> CreateAsync(EditNote note, CancellationToken cancellationToken);
+
+    [Command(Method = ServerMethod.Put, Path = "/api/notes/{id}", Invalidates = [nameof(ListAsync), nameof(GetAsync)])]
+    Task<Note> UpdateAsync(int id, EditNote note, CancellationToken cancellationToken);
+
+    [Command(Method = ServerMethod.Delete, Path = "/api/notes/{id}")]
+    [Invalidates(nameof(ListAsync), nameof(GetAsync))]
+    [Invalidates(typeof(IWeatherApi))]                         // every query of another contract
+    ValueTask DeleteAsync(int id, CancellationToken cancellationToken);
+
+    Task ClearAsync(CancellationToken cancellationToken);      // POST /api/fn/notes-api.clear, answers 204
 }
 
-public sealed class WeatherForecast
+public sealed class NoteFilter
 {
-    public DateOnly Date { get; set; }
-    public int TemperatureC { get; set; }
-    public string? Summary { get; set; }
+    public string? Text { get; set; }
+    public int Take { get; set; } = 10;
+    public NoteKind? Kind { get; set; }
+    public DateTime? Since { get; set; }
 }
+
+public sealed record EditNote([Required, StringLength(20, MinimumLength = 1)] string Text, NoteKind Kind, int Version, NoteTag[]? Tags = null);
+public sealed record Note(int Id, string Text, NoteKind Kind, int Version);
 ```
 
 Every method:
 
-- returns `Task<T>`, where `T` is a [supported result type](#result-types),
+- returns `Task<T>` or `ValueTask<T>`, where `T` is a [supported type](#result-types). A command may also
+  return `Task` or `ValueTask`, which the server answers with `204 No Content`. `ValueTask` saves an
+  allocation when a server render calls an implementation that finishes synchronously.
 - ends with a `CancellationToken`,
-- takes, before it, only `int`, `long`, `bool` (each optionally nullable) and `string` arguments,
-- has a `[Query]` with a unique, versioned ID: lower-case letters and digits separated by `.`, `-` or
-  `_`, ending in a version (`weather.forecast.v1`). Change the version when the arguments or the
-  result change incompatibly.
+- takes, before it, the [arguments](#arguments) of the operation.
 
-`Path` is the route, relative to the app's base path. A `{name}` segment takes the argument of that
-name (`int`, `long` or `bool`); the other arguments go in the query string. Without `Path`, the route
-is `/api/fn/{id}`. Arguments can be validated with `[Range]` (on numbers), and `[Required]`,
-`[StringLength]`, `[MinLength]` and `[MaxLength]` (on strings); other validation attributes are a build
-error, so a rule is never silently skipped. Use `string?` for an optional string.
+### Queries and commands
 
-The contract only inherits `IServerContract`: the format is chosen where the contract is registered,
-in each app's `Program.cs` ([JSON or MessagePack](#json-or-messagepack)), so the same shared project
-serves both.
+Attributes are optional. A method without one is a command: a `POST` with the safest defaults. It is
+never retried, cached or sent with a page, and the server applies the
+[request checks](#security-csrf-and-request-limits). The kind of an operation never comes from its name.
+
+- `[Query]` makes a method a read (`GET`). Only queries can be shared by components, carry their
+  result in a server-rendered page (`Transfer = true`) or be [invalidated](#invalidation).
+- `[Command]` changes a command's options: `Method`, `Path`, `Idempotent` and `Invalidates`.
+
+### IDs and routes
+
+Each operation has an ID that is unique in the app. By default it is `{contract}.{method}` in kebab
+case, without the interface's `I` prefix and the method's `Async` suffix: `INotesApi.ListAsync` is
+`notes-api.list`, and `IQuoteApi.AddAsync` is `quote-api.add`. Give an explicit ID
+(`[Query("weather.forecast")]`, `[Command("orders.create")]`) to keep the URL stable when you rename
+the contract or the method. An ID is lower-case ASCII letters and digits separated by `.`, `-` or `_`.
+
+IDs no longer need a version (`.v1`). Each operation also has a signature, a hash of its method, route,
+arguments and result. The client and the server compare it on every call, so a page that is still
+open after a deployment gets `ContractMismatch` instead of misreading data. IDs that end in a version
+keep working.
+
+`Path` is the route, relative to the app's base path. Without it, the route is `/api/fn/{id}`. A
+`{name}` segment takes the argument of that name, which must be an `int`, `long`, `bool` or `Guid`.
+Two operations can share a path when their methods differ, such as `GET` and `DELETE /api/notes/{id}`.
+
+## Arguments
+
+| Where | Types |
+|---|---|
+| Path segment (`{id}`) | `int`, `long`, `bool`, `Guid` |
+| Query string | Scalars: `int`, `long`, `bool`, `string`, `Guid`, enums, `DateTime`, `DateOnly`, `TimeOnly`, `TimeSpan`, `decimal`, each optionally nullable. Also a plain object whose properties are scalars (flattened, see below) |
+| Request body (commands, except `DELETE`) | Any [supported type](#result-types): scalars, records, classes, collections |
+
+**Queries** and `DELETE` commands have no body. Their arguments go in the route or the query string.
+An object argument is flattened, one property per query-string key named like its JSON property:
+`ListAsync(new NoteFilter { Text = "milk", Kind = NoteKind.Todo })` calls
+`/api/fn/notes-api.list?text=milk&take=10&kind=1`. A null value is left out. A property that is an
+object or a collection is a build error (`NWUI202`): make the operation a command to send it in the
+body. Dates and times use invariant ISO formats (`DateTime` as round-trip `O`), enums are numbers
+and `decimal` uses `.` as its decimal separator, so URLs don't depend on culture.
+
+**Commands** send every argument that is not a path segment in the request body, without a wrapper
+type:
+
+- In JSON, the body is an object keyed by parameter name, in camelCase:
+  `PUT /api/notes/1` with `{"note":{"text":"Oat milk","kind":1,"version":1}}`.
+- In MessagePack, it is an array of the arguments in parameter order.
+
+The generated codecs write and read the body in both formats, so a command's arguments are as
+flexible as its result.
+
+## Validation
+
+Validation attributes are checked by the generated guard on the server, for HTTP calls and for calls
+from a server render, before the implementation runs. They work on arguments and on the properties
+(and record constructor parameters) of argument objects, at any depth:
+
+| Attribute | On |
+|---|---|
+| `[Range(min, max)]` (integer bounds) | `int` and `long` |
+| `[Required]` | Strings (not null or empty), objects and nullable values (not null) |
+| `[StringLength(max, MinimumLength = min)]` | Strings |
+| `[MinLength]`, `[MaxLength]` | Strings and collections |
+
+```csharp
+public sealed record NewQuote([Required, StringLength(120, MinimumLength = 3)] string Text);
+```
+
+A failed rule is `InvalidArgument` (400), and its message names the argument or the property
+(`NewQuote.Text`). Any other validation attribute, such as `[RegularExpression]` or `[EmailAddress]`,
+is a build error (`NWUI202`), so a rule is never silently skipped. Check those in the implementation,
+and throw `ServerFunctionException(ServerFunctionError.InvalidArgument, "…")`. Use `string?` for an
+optional string.
+
+## Commands
+
+A command changes data. From [samples/Ssr](../samples/Ssr/Ssr.App/Quotes.cs):
+
+```csharp
+public interface IQuoteApi : IServerContract
+{
+    [Query("quotes.list.v1", Path = "/api/quotes", Transfer = true)]
+    Task<string[]> GetQuotesAsync(CancellationToken ct);
+
+    [Query("quotes.search.v1", Path = "/api/quotes/search", Transfer = true)]
+    Task<string[]> SearchAsync([Required, StringLength(40)] string term, CancellationToken ct);
+
+    // No attribute: a command, POST /api/fn/quote-api.add with the quote as the body.
+    [Invalidates(nameof(GetQuotesAsync), nameof(SearchAsync))]
+    Task AddAsync(NewQuote quote, CancellationToken ct);
+}
+```
+
+`[Command]` sets:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `Method` | `ServerMethod.Post` | `Post`, `Put` or `Patch` send a body. `Delete` has none, so its arguments must be path segments or query-string values |
+| `Idempotent` | `true` for `Put` and `Delete`, otherwise `false` | Running the command twice has the same effect as once. It is exposed as `ServerOperation.Idempotent`; a later release uses it to allow retries |
+| `Path` | `/api/fn/{id}` | The route, as for queries |
+| `Invalidates` | none | Queries of the same contract to refetch after success, like `[Invalidates]` |
+
+The method is part of the operation's signature. A command returns its result with status 200, or
+`204 No Content` for `Task` and `ValueTask`. The browser sees it as `ServerVoid` in the
+[command helpers](#use-it-in-components).
 
 ## Result types
 
-The generator writes a JSON and a MessagePack codec for each result type when the contract is
-registered. They follow System.Text.Json's defaults, so the JSON is what
+The generator writes a JSON and a MessagePack codec for each argument and result type of the
+operations it registers. They follow System.Text.Json's defaults, so the JSON is what
 `JsonSerializer.Serialize(value, JsonSerializerDefaults.Web)` would write, and existing clients that
 read it keep working:
 
@@ -107,11 +229,12 @@ Your types are read like System.Text.Json reads them:
 Not supported, as a build error (`NWUI207`) that names the property: `char`, multi-dimensional
 arrays, dictionaries without `string` keys, other framework types, interfaces, abstract classes and
 polymorphic types (`[JsonPolymorphic]`, `[JsonDerivedType]`), `[JsonConverter]` and
-`[JsonExtensionData]`. For those, register a [JSON context](#bring-your-own-json-context).
+`[JsonExtensionData]`. For results of those types, register a
+[JSON context](#bring-your-own-json-context). Command arguments always use the generated codecs.
 
 Reading is strict and bounded: unknown JSON properties are skipped, a wrong token, a number out of
-range or a missing non-nullable result is an `InvalidResponse`, and nesting deeper than 64 levels is
-refused.
+range or a missing non-nullable value is an error (`InvalidResponse` in the browser, `InvalidArgument`
+on the server), and nesting deeper than 64 levels is refused.
 
 ## JSON or MessagePack
 
@@ -123,8 +246,9 @@ builder.Services.AddServerClient<IWeatherApi>(o => o.UseMessagePack());   // Mes
 ```
 
 The server answers each request in the format it asks for (`Accept: application/vnd.msgpack` for
-MessagePack, JSON otherwise), from the same endpoint. So a JSON client, `curl` and a MessagePack
-client can all call it, and switching the client does not need a server change.
+MessagePack, JSON otherwise), from the same endpoint, and reads a command's body in the format of
+its `Content-Type`. So a JSON client, `curl` and a MessagePack client can all call it, and switching
+the client does not need a server change.
 
 On the server, the format only decides how a server-rendered page carries its results
 ([transfer state](#transferring-data-with-the-page)). Use the browser's format:
@@ -149,8 +273,7 @@ Two MessagePack details:
 
 - Properties are matched by position. Reordering, inserting or removing a property changes the
   operation's signature: a page still open from before the deployment gets `ContractMismatch`, and its
-  transfer state is fetched again rather than misread. Add properties at the end, or change the
-  operation's version.
+  transfer state is fetched again rather than misread. Add properties at the end.
 - A `DateTime` is a MessagePack timestamp, which is always UTC: a `Local` value is converted to UTC
   and an `Unspecified` one is taken as UTC when written, and both are read back with
   `DateTimeKind.Utc`. Use `DateTimeOffset` to keep an offset, or `DateOnly` for a day.
@@ -161,8 +284,8 @@ any condition. Anything else is a build error (`NWUI208`).
 
 ### Bring your own JSON context
 
-To keep an existing `JsonSerializerContext`, or for types the generated codecs don't support, give it
-to both sides. It must declare (`[JsonSerializable]`) every result type of the contract:
+To keep an existing `JsonSerializerContext`, or for result types the generated codecs don't support,
+give it to both sides. It must declare (`[JsonSerializable]`) every result type of the contract:
 
 ```csharp
 // Client
@@ -175,19 +298,21 @@ builder.Services.AddServerService<IWeatherApi, WeatherStore>(
 
 The result types are then not checked by the generator, and the client's Wasm has System.Text.Json's
 metadata for the context's types instead of generated codecs. A context keeps every type it declares,
-so give it only the types the contract returns.
+so give it only the types the contract returns. Command bodies are still written by the generated
+codecs.
 
 ## Build errors
 
-| Diagnostic | Cause |
-|---|---|
-| `NWUI201` | The contract is not a top-level, non-generic, public or internal interface that inherits only `IServerContract`, or has a member that is not a `[Query]` method |
-| `NWUI202` | A method's signature is not supported: return type, argument types, the `CancellationToken`, a validation attribute |
-| `NWUI203` | An operation ID is invalid or used twice |
-| `NWUI204` | A route is invalid, uses an unknown or unsupported argument, or is used twice |
-| `NWUI206` | `AddServerClient<T>()`, `AddServerService<T, TImpl>()` or `ServerFunctionHost.Add<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route |
-| `NWUI207` | A result type, or a type inside it, is not a [supported result type](#result-types) |
-| `NWUI208` | The options of `AddServerClient`, `AddServerService` or `ServerFunctionHost.Add` are not a lambda at the call, or choose a format conditionally or more than once |
+| Diagnostic | Cause | Fix |
+|---|---|---|
+| `NWUI201` | The contract is not a top-level, non-generic, public or internal interface that inherits only `IServerContract`, has a member that is not a method, has overloads, or a method has both `[Query]` and `[Command]` | Keep only operation methods, with distinct names, and one kind each |
+| `NWUI202` | A method's signature is not supported: its return type, an argument type, the `CancellationToken`, a validation attribute, an object or collection where only scalars go (query string, `DELETE`, path), or a query-string key used twice | Use the types in [Arguments](#arguments), or make the operation a `POST` command to send the value in the body |
+| `NWUI203` | An operation ID is invalid or used twice | Use lower-case `a`–`z`, `0`–`9` separated by `.`, `-`, `_`, or drop the ID to get the default |
+| `NWUI204` | A route is invalid, uses an unknown or unsupported argument, or is used twice for the same method | Name an argument of the method in `{…}`, of a path type |
+| `NWUI206` | `AddServerClient<T>()`, `AddServerService<T, TImpl>()` or `ServerFunctionHost.Add<T, TImpl>()` names an invalid contract or implementation, registers a contract twice, or clashes with another contract's ID or route | Register each contract once; give each operation one owner |
+| `NWUI207` | An argument or result type, or a type inside it, is not a [supported type](#result-types) | Use a supported type, or for results a [JSON context](#bring-your-own-json-context) |
+| `NWUI208` | The options of `AddServerClient`, `AddServerService` or `ServerFunctionHost.Add` are not a lambda at the call, or choose a format conditionally or more than once | Write `o => o.UseMessagePack()` at the call |
+| `NWUI209` | `[Invalidates]` names a method that does not exist or is not a `[Query]`, a type that is not a contract, no query at all, or is on a query | Name queries with `nameof`; put `[Invalidates]` only on commands |
 
 `NWUI205` (a result type missing from the contract's JSON context) no longer exists: contracts have no
 context.
@@ -199,7 +324,8 @@ call, checks who may call it, validates the arguments, runs the [server filters]
 and hides unexpected exceptions from the caller. ASP.NET Core apps register it with
 `AddServerService` and map it with `MapServerFunctions()`. A NetWasm wasi:http component, which has
 no ASP.NET Core, uses a [`ServerFunctionHost`](#netwasm-wasihttp). Both answer the same URLs with the
-same responses, so the browser's client does not change with the host.
+same responses and apply the same [request checks](#security-csrf-and-request-limits), so the
+browser's client does not change with the host.
 
 ### ASP.NET Core
 
@@ -224,11 +350,13 @@ of it. Choose who may call the contract, exactly once:
 - `options.RequireAuthorization()`: the default authorization policy (by default, a signed-in user).
 - `options.RequireAuthorization("policy")`: a named policy.
 - `options.Authorize(call => …)`: a callback that sees the call's user, operation and request
-  headers (see [Authorization without ASP.NET Core](#authorization-without-aspnet-core)).
+  headers (see [Authorization without ASP.NET Core](#authorization-without-aspnet-core)). Use
+  `call.Operation.IsQuery` to allow reads to more callers than writes.
 
-`MapServerFunctions()` maps one `GET` endpoint per operation of each contract registered with
-`AddServerService`, and nothing else: an interface in a referenced assembly is never exposed on its
-own. Map the API fallback after it, so an unknown API path is a 404 and not the app's page.
+`MapServerFunctions()` maps one endpoint per operation of each contract registered with
+`AddServerService`, with the operation's method, and nothing else: an interface in a referenced
+assembly is never exposed on its own. Map the API fallback after it, so an unknown API path is a 404
+and not the app's page.
 
 Server-rendered components get the guard (`IWeatherApi` from `RequestServices`), not `WeatherStore`.
 Their calls are then authorized and validated like HTTP calls, with the request's user, and run in
@@ -289,10 +417,11 @@ How it behaves:
 - Register every contract and global filter before the first request. Registering later, or a
   contract, ID or route twice, throws `InvalidOperationException`.
 - `TryHandleAsync(request)` answers the routes of the registered operations: the result with status
-  200, in JSON or MessagePack as the request's `Accept` header asks, or an [error](#errors) with its
-  status and a `{"error":"…","message":"…"}` body. Another method than `GET` gets `405` with
-  `Allow: GET`. Any other path returns `null`, so the app serves its pages and files. Routes are
-  matched against the request's absolute path; the host has no base path.
+  200 (or 204), in JSON or MessagePack as the request's `Accept` header asks, or an [error](#errors)
+  with its status and a `{"error":"…","message":"…"}` body. A route called with a method none of its
+  operations has gets `405` with an `Allow` header that lists the route's methods (`GET, PUT, DELETE`).
+  Any other path returns `null`, so the app serves its pages and files. Routes are matched against
+  the request's absolute path; the host has no base path.
 - The caller owns the request and must dispose it (`using var _ = request;`), as above. A wasi:http
   task whose request is never disposed does not finish, and `wasmtime serve` stops answering after
   about 250 requests.
@@ -358,10 +487,10 @@ Register a filter:
 
 What a filter sees and can do, through `ServerCallContext`:
 
-- `Operation` (its `Id`, `Route`, `Parameters` and `ResultType`), `User`, `IsHttp`, `CancellationToken`,
-  `GetRequestHeader(name)` (in a server render, the page request's headers when the host knows
-  them), `Services` (the request's services on ASP.NET Core, `null` on `ServerFunctionHost`) and
-  `Items`, a dictionary the filters of one call share.
+- `Operation` (its `Id`, `Route`, `Method`, `IsQuery`, `Idempotent`, `Invalidates`, `Parameters` and
+  `ResultType`), `User`, `IsHttp`, `CancellationToken`, `GetRequestHeader(name)` (in a server render,
+  the page request's headers when the host knows them), `Services` (the request's services on
+  ASP.NET Core, `null` on `ServerFunctionHost`) and `Items`, a dictionary the filters of one call share.
 - `await next(context)` runs the next filter and, at the end, the implementation. Afterwards
   `context.Result` holds the result, which the filter may replace with another value of the result
   type.
@@ -395,29 +524,282 @@ operation): those never reach the implementation, so log them from the host if y
 
 ```csharp
 var builder = NetWasmApp.CreateBuilder();
-builder.Services.AddServerClient<IWeatherApi>();
+builder.Services.AddServerClient<INotesApi>();
 ```
 
-Components `@inject IWeatherApi Api` and call `await Api.GetForecastAsync(ct)` the same way on both
-sides. Requests go under the app builder's `BaseUri` (the page's base URI in the browser), with an
-`HttpClient` registered in the app's services if there is one (its `BaseAddress`, when set, replaces
-the base URI), or else one the app creates and disposes when it stops. Cancelling the token cancels
-the request.
+Components `@inject INotesApi Api` and call `await Api.ListAsync(filter, ct)` or
+`await Api.CreateAsync(note, ct)` the same way on both sides. Requests go under the app builder's
+`BaseUri` (the page's base URI in the browser), with an `HttpClient` registered in the app's services
+if there is one (its `BaseAddress`, when set, replaces the base URI), or else one the app creates and
+disposes when it stops. Cancelling the token cancels the request.
+
+## Use it in components
+
+When the shared project also references `NwUi.Data`, the generator adds helpers to each contract, in a
+static `…Queries` class next to it (`INotesApi` → `NotesApiQueries`). The `Async` suffix is dropped
+from their names:
+
+| Helper | For | Returns |
+|---|---|---|
+| `Api.ListQuery(filter)` | Each `[Query]` | A shared `Query<T>`, read while building a component. See [Shared queries](data.md) |
+| `Api.ListRequest(filter)` | Each `[Query]` | The `QueryRequest<T>`, to compose with `Query.Create(() => …)` |
+| `Api.CreateCommand()` | Each command | A `Command<TArgs, TResult>` that tracks `Pending`, `Error` and `Result` |
+
+A command helper takes the command's arguments as one value: the argument itself
+(`Command<EditNote, Note>`), a tuple for several (`Command<(int id, EditNote note), Note>`), or none
+(`Command<ServerVoid>`). A command that returns `Task` has the result `ServerVoid`.
+
+From [samples/Ssr/Ssr.App/Pages/QuotesPage.nwui](../samples/Ssr/Ssr.App/Pages/QuotesPage.nwui):
+
+```razor
+<form id="add-quote" @onsubmit="() => _ = AddAsync()">
+    <input id="quote-text" @bind="text" />
+    <button disabled="@add.Pending">Add</button>
+    @if (add.Error != null) {
+        <p class="error">@add.Error!.Message</p>
+    }
+</form>
+
+@using NetWasm.UI.Data
+@using NetWasm.UI.ServerFunctions
+@inject IQuoteApi Api
+
+@code {
+    private Query<string[]> quotes = null!;
+    private Command<NewQuote, ServerVoid> add = null!;
+    private readonly Signal<string> text = new("");
+
+    partial void OnInit()
+    {
+        quotes = Api.GetQuotesQuery();
+        add = Api.AddCommand();
+    }
+
+    private async Task AddAsync()
+    {
+        if (await add.RunAsync(new NewQuote(text.Value)))
+        {
+            text.Value = "";
+        }
+    }
+}
+```
+
+`RunAsync` returns `true` when the command succeeded. It does not throw: a failed call's
+`ServerFunctionException` (or a cancellation) is in `Error`, for the form to show. See
+[Commands](data.md#commands) for the details.
+
+## Invalidation
+
+A command usually makes some query results stale. Say which ones on the command, and the browser
+loads them again after the command succeeds:
+
+```csharp
+// Queries of the same contract, by method name:
+[Invalidates(nameof(ListAsync), nameof(GetAsync))]
+[Command(Method = ServerMethod.Put, Invalidates = [nameof(ListAsync), nameof(GetAsync)])]   // the same
+
+// A query of another contract:
+[Invalidates(typeof(IStockApi), nameof(IStockApi.LevelAsync))]
+
+// Every query of another contract:
+[Invalidates(typeof(IWeatherApi))]
+```
+
+`[Invalidates]` is repeatable, and all forms can be combined. The generator resolves the names at
+build time into operation IDs (`notes-api.list`, `weather.forecast`), which are all the browser
+gets: the client does not reference the other contract's proxy or codecs. A name that is not a method
+of the contract, or a method that is not a `[Query]`, is a build error (`NWUI209`).
+
+What happens in the browser:
+
+1. The command's call succeeds (status 200 or 204). A failed or cancelled call invalidates nothing.
+2. Before the caller's `await` returns, each invalidated operation is invalidated in the app's
+   `QueryClient`, with **every** argument: `ListAsync(new NoteFilter())` and
+   `ListAsync(new NoteFilter { Kind = NoteKind.Todo })` both load again.
+3. Each active shared query of those operations (one that a component on screen reads) loads again.
+   Its readers keep showing the current value meanwhile, and a load already running is cancelled and
+   started again, so the result can't predate the command.
+4. When the new result arrives, the components that read it render again.
+
+It works for calls through the interface (`await Api.CreateAsync(…)`) and through the command helpers
+alike. It needs `NwUi.Data` in the shared project and `AddQueries()` in the browser; without them,
+`[Invalidates]` changes nothing. Invalidating a contract the browser never registered, or a query
+that nobody reads, does nothing. A server render never invalidates: each render reads fresh data.
+
+For anything else, invalidate in code with the `QueryClient` (see [Invalidation](data.md#invalidation)):
+
+```csharp
+queries.Invalidate(NotesApiQueries.ListRequest(api, filter).Key);   // one key
+queries.Invalidate(NotesApiOperations.ListAsync.Id);                // every key of an operation
+```
+
+### Recipe: refresh queries of other contracts
+
+An order changes the stock levels and the dashboard's totals, which other contracts read:
+
+```csharp
+public interface IOrdersApi : IServerContract
+{
+    [Invalidates(nameof(ListAsync))]
+    [Invalidates(typeof(IStockApi), nameof(IStockApi.LevelAsync))]
+    [Invalidates(typeof(IDashboardApi))]
+    Task<OrderDto> CreateAsync(CreateOrder order, CancellationToken ct);
+
+    [Query]
+    Task<OrderDto[]> ListAsync(OrderFilter filter, CancellationToken ct);
+}
+```
+
+The shared project that declares `IOrdersApi` must see `IStockApi` and `IDashboardApi`, since
+`typeof` and `nameof` name them. If they live in a project that can't be referenced, invalidate by ID
+in code instead: `queries.Invalidate("stock-api.level")`.
+
+## Optimistic concurrency (409 Conflict)
+
+Two users who edit the same record must not overwrite each other's changes silently. Send the version
+the client read with the change, and let the implementation refuse it when the stored version has
+moved on, with `ServerConflictException`. The browser gets `ServerFunctionError.Conflict` (409),
+which is never retried. From the
+[test implementation](../tests/NetWasm.UI.ServerFunctions.Tests/Contracts.cs):
+
+```csharp
+public Task<Note> UpdateAsync(int id, EditNote note, CancellationToken cancellationToken)
+{
+    lock (notes)
+    {
+        if (!notes.TryGetValue(id, out var current))
+        {
+            throw new ServerFunctionException(ServerFunctionError.NotFound, "No such note.");
+        }
+
+        if (current.Version != note.Version)
+        {
+            throw new ServerConflictException("Someone else changed this note. Reload it to see their changes.");
+        }
+
+        var updated = current with { Text = note.Text, Kind = note.Kind, Version = current.Version + 1 };
+        notes[id] = updated;
+        return Task.FromResult(updated);
+    }
+}
+```
+
+With a database, use its row version (a `rowversion` column or an `xmin` concurrency token) as the
+version field, and turn its concurrency exception into `ServerConflictException`. The message is
+sent to the client, so keep it free of data the user may not see.
+
+### Recipe: an edit form with a conflict banner
+
+The form edits a copy of the note and sends the version it was loaded with. On a conflict it shows a
+banner with the other user's change one click away; `UpdateAsync` invalidates `GetAsync`, so after a
+successful save the form's query already holds the new version:
+
+```razor
+<section>
+    @if (note.Latest != null) {
+        <form @onsubmit="() => _ = SaveAsync()">
+            <input @bind="text" />
+            <button disabled="@save.Pending">Save</button>
+        </form>
+    }
+    @if (save.Error is ServerConflictException) {
+        <p class="conflict">
+            @save.Error!.Message
+            <button @onclick="Reload">Reload</button>
+        </p>
+    } else if (save.Error != null) {
+        <p class="error">@save.Error!.Message</p>
+    }
+</section>
+
+@using NetWasm.UI.Data
+@using NetWasm.UI.ServerFunctions
+@inject INotesApi Api
+
+@prop int Id;
+
+@code {
+    private Query<Note?> note = null!;
+    private Command<(int id, EditNote note), Note> save = null!;
+    private readonly Signal<string> text = new("");
+
+    partial void OnInit()
+    {
+        note = Query.Create(() => Api.GetRequest(Id.Value));
+        save = Api.UpdateCommand();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (note.Latest is not { } current)
+        {
+            return;
+        }
+
+        await save.RunAsync((current.Id, new EditNote(text.Value, current.Kind, current.Version)));
+    }
+
+    // Load the other user's version; the next save sends its version.
+    private void Reload()
+    {
+        save.Reset();
+        note.Refetch();
+    }
+}
+```
+
+This works without any push channel: a conflict is found when the user saves. Copy the loaded text
+into `text` when the note loads (for example in an `Effect` on `note.Latest`) if the form should start
+with it.
 
 ## Transferring data with the page
 
-Calls are not cached or transferred implicitly. `Transfer = true` allows a successful result to be
-sent with a server-rendered page; it does not grant access.
+Calls are not cached or transferred implicitly. `Transfer = true` on a `[Query]` allows a successful
+result to be sent with a server-rendered page; it does not grant access. Commands are never
+transferred.
 
-When the contract project also references `NwUi.Data`, the generator adds query helpers:
-`forecasts = Api.GetForecastQuery();` shares the read between components and transfers it under
-the operation's ID, signature and format (`json:weather.forecast.v1@…`), with the codec of the
-format the server registered. JSON is sent as is; MessagePack as base64. The browser reads it only
-when its own format and contract match, and fetches otherwise. See [Shared queries](data.md).
+With `NwUi.Data`, `forecasts = Api.GetForecastQuery();` shares the read between components and
+transfers it under the operation's ID, signature and format (`json:weather.forecast@…`), with the
+codec of the format the server registered. JSON is sent as is; MessagePack as base64. The browser
+reads it only when its own format and contract match, and fetches otherwise. See
+[Shared queries](data.md).
 
 Without `NwUi.Data`, a keyed resource can transfer a result with a serializer of its own
 (`Resource.Create(key, Api.GetForecastAsync, serialize, deserialize)`), as the hosted `--ssr` template
 does with its `ApiJson`.
+
+## Security: CSRF and request limits
+
+Browsers send cookies with cross-site requests, so a command that a cookie authorizes must not be
+callable by a form on another site (cross-site request forgery). Both hosts check every command
+before it reads the body or authorizes the caller:
+
+- **`NwUi-Contract` header required.** A command without it is refused with 400 `InvalidArgument`.
+  The generated client always sends it. A browser can't add a custom header to a cross-site request
+  without a CORS preflight, which your server refuses unless you allow that origin.
+- **JSON or MessagePack only.** A body must be `application/json` or `application/vnd.msgpack`.
+  Anything else, including the `application/x-www-form-urlencoded`, `multipart/form-data` and
+  `text/plain` bodies a plain HTML form can send, is refused with 415 `InvalidArgument`.
+- **Size limit.** A body larger than `MaxRequestBodySize` (1 MiB by default) is refused with 413
+  `InvalidArgument`. Set it per contract:
+  `AddServerService<INotesApi, NotesApi>(o => o.AllowAnonymous().MaxRequestBodySize = 64 * 1024)`.
+- **No caching.** Command responses carry `Cache-Control: no-store`, as do the responses of contracts
+  that require authorization.
+
+Queries are `GET`s without side effects, so they need none of this, but their results can still be
+read only by callers the contract authorizes. Calls from a server render run in the process and are
+not HTTP requests, so the checks don't apply to them; authorization and validation do.
+
+Still your job:
+
+- Authorize every contract (`RequireAuthorization` or `Authorize`), and check in the implementation
+  that the caller may change the record it names: an ID in a URL is user input.
+- Allow cross-origin calls (CORS) only from origins you trust, without `AllowAnyOrigin` for
+  cookie-authenticated APIs.
+- Handle [conflicts](#optimistic-concurrency-409-conflict) on edits that can race.
+
+See also [Security](security.md).
 
 ## Errors
 
@@ -426,27 +808,46 @@ browser:
 
 | `Error` | HTTP status | When |
 |---|---:|---|
-| `InvalidArgument` | 400 | An argument is missing, malformed or fails its validation attribute |
+| `InvalidArgument` | 400, 413, 415 | An argument is missing, malformed or fails its validation attribute; a command without the `NwUi-Contract` header (400), with a body that is too large (413) or with another content type (415) |
 | `Unauthenticated` | 401 | The contract requires authorization and nobody is signed in |
 | `Forbidden` | 403 | The signed-in user does not satisfy the policy or the `Authorize` callback |
 | `NotFound` | 404 | The implementation threw `new ServerFunctionException(ServerFunctionError.NotFound, "…")` |
+| `Conflict` | 409 | The implementation threw `ServerConflictException`: the data changed since the client read it. The browser throws a `ServerConflictException` too. Never retried |
 | `ContractMismatch` | 409 | The client and the server have different versions of the operation, or the server does not have it |
 | `Failed` | 500 | The implementation threw anything else. The exception is logged; the caller sees a fixed message |
 | `Unavailable` | 503 | The server could not be reached, timed out or answered 502–504 |
 | `InvalidResponse` | – | The response is not a server function result: not in the requested format, malformed, too deeply nested, or empty for a non-nullable result |
 
-On `ServerFunctionHost`, a server function route called with another method than `GET` answers
-`405 Method Not Allowed` with `Allow: GET`. On ASP.NET Core, endpoint routing answers it (405, or the
-`MapFallback` endpoint if the app has one).
+The error's kind travels in the response body (`{"error":"Conflict","message":"…"}`), so the two 409s
+are told apart.
+
+On `ServerFunctionHost`, a route called with a method none of its operations has answers
+`405 Method Not Allowed` with an `Allow` header. On ASP.NET Core, endpoint routing answers it (405,
+or the `MapFallback` endpoint if the app has one).
 
 Cancellation stays an `OperationCanceledException`. The implementation's exception messages and
-stack traces are never sent to the browser or into the page. Each response has an `NwUi-Contract`
-header with the operation's signature, and the proxy sends its own: after a deployment changes an
-operation, a page that is still open gets `ContractMismatch` ("Reload the page") instead of reading
-unrelated data. Clients without the header, such as `curl` or an existing `HttpClient`, are served
-as before.
+stack traces are never sent to the browser or into the page, except the message of a
+`ServerFunctionException` it throws on purpose. Each response has an `NwUi-Contract` header with the
+operation's signature, and the proxy sends its own: after a deployment changes an operation, a page
+that is still open gets `ContractMismatch` ("Reload the page") instead of reading unrelated data.
+Queries called without the header, by `curl` or an existing `HttpClient`, are served as before;
+commands always need it.
 
-## Migrating a hand-written API
+## Migrating
+
+### From the previous preview
+
+- **A method without an attribute is a command (`POST`).** It used to be a build error (`NWUI201`), so
+  existing contracts that compile are unchanged: every method there has `[Query]`.
+- **Versioned IDs are optional.** `[Query("weather.forecast.v1")]` keeps its URL. New operations can
+  drop the ID (`[Query]`) or the version (`[Query("weather.forecast")]`). Changing an existing ID
+  changes its URL and its transfer key, so keep it while old pages may still be open.
+- **More argument types.** Queries take `Guid`, enums, dates, times, `decimal` and objects flattened
+  into the query string; path segments take `Guid`.
+- `NwUi.Data`'s `QueryRequest<T>` and `QueryKey` changed; see the [changelog](../CHANGELOG.md) and
+  [Shared queries](data.md).
+
+### From a hand-written API
 
 `dotnet new netwasm-ui-hosted --fullstack [--ssr]` [creates an app](ssr.md#start-from-the-template) that
 already uses Server Functions and a shared query for its weather page.
@@ -466,8 +867,10 @@ keeping the URL and the JSON for pages that are already open:
 4. In the client, replace the `HttpWeatherApi` registration with `builder.Services.AddServerClient<IWeatherApi>()`
    and delete `HttpWeatherApi`.
 
-Other hand-written endpoints can stay next to the generated ones; give each route one owner. The
-benchmark below applies exactly these steps to the generated template.
+Hand-written `POST` endpoints become commands the same way: keep their URL with `Path` and their method
+with `Method`. Their body changes to the [command body](#arguments) (an object keyed by parameter
+name), so update other callers. Other hand-written endpoints can stay next to the generated ones; give
+each route one owner. The benchmark below applies exactly these steps to the generated template.
 
 ## Cost
 
@@ -475,18 +878,20 @@ Measured with `SsrBench weather --variant functions` and `--variant functions-ms
 above, applied to the template's `--ssr` Weather app) against the hand-written version
 (`--variant manual`), from the same packages: the same page, URL, response and transferred state.
 
-| Client | .wasm raw | .wasm Brotli | .wasm + .mjs + .js Brotli |
+| Client, per load | Hand-written | Server Functions (JSON) | Server Functions (MessagePack) |
 |---|---:|---:|---:|
-| Hand-written `HttpWeatherApi` | 1,904,042 | 437,360 | 510,719 |
-| Server Functions, JSON | 1,936,745 | 445,141 | 518,497 |
-| Server Functions, MessagePack | 1,931,359 | 443,507 | 516,849 |
-| Difference, JSON | +32,703 | +7,781 | +7,778 |
-| Difference, MessagePack | +27,317 | +6,147 | +6,130 |
+| .wasm raw / Brotli 11 | 1,904,042 / 437,360 | 1,939,753 / 446,296 | 1,934,364 / 444,246 |
+| Difference | | +35,711 / +8,936 | +30,322 / +6,886 |
+| .wasm + .mjs + .js raw / Brotli 11 | 2,226,785 / 510,717 | 2,262,496 / 519,645 | 2,257,107 / 517,601 |
+
+Commands, object arguments and invalidation added about 3,000 bytes raw (1,155 Brotli with JSON, 739
+with MessagePack) to this app, which uses none of them: the shared send path now writes bodies.
 
 The difference is the shared transport (status and error mapping, the contract check, the error
-reader) and the generated codecs. It does not grow much per operation: each one adds its proxy
-method, and each result type adds its reader once. The first interaction, hydration and requests are
-unchanged: the page makes no API request until Refresh.
+reader, the command path) and the generated codecs. It does not grow much per operation: each one adds
+its proxy method, and each argument or result type adds its codec once. Commands and their body
+writers are only in the Wasm of apps whose contracts have commands. The first interaction, hydration
+and requests are unchanged: the page makes no API request until Refresh.
 
 The generated codecs carry no System.Text.Json metadata, and the client only keeps the codec for the
 format it asks for, so `UseMessagePack()` leaves the JSON reader out. With `UseJson(MyJsonContext.Default)`
@@ -494,15 +899,21 @@ the context's metadata is back: System.Text.Json's generated context keeps the m
 it declares, even ones the client never reads. Declare only the types a contract returns in that
 context.
 
-The server packages never reach the browser, so `ServerFunctionHost` and the filters add nothing to the
-client.
+The server packages never reach the browser, so `ServerFunctionHost`, the request checks, the
+validation and the filters add nothing to the client.
 
 ## Limitations (preview)
 
-- Reads only: no `POST`, request bodies, complex arguments, streaming or retries.
+- No streaming and no retries yet. `Idempotent` is recorded on each operation for retries to come.
+- No caching: a query's result lives as long as a component reads it (see [Shared queries](data.md)).
+- `DELETE` commands have no body: their arguments are path segments or query-string values.
+- Objects in the query string (queries and `DELETE`) are flattened one level, with scalar properties
+  only. Send nested objects and collections in a command's body.
+- Path segments are `int`, `long`, `bool` or `Guid`.
+- Validation supports `[Range]`, `[Required]`, `[StringLength]`, `[MinLength]` and `[MaxLength]`.
 - Results in MessagePack are positional: see [JSON or MessagePack](#json-or-messagepack).
 - `ServerFunctionHost` has no ASP.NET Core authorization policies, no base path and no dependency
   injection: authorize with `Authorize(…)` and a principal the app provides, and create
   implementations with their constructor or a factory.
 - One registration (`AddServerService` or `ServerFunctionHost.Add`) per contract, and one owner per
-  operation ID and route in the app.
+  operation ID and route (per method) in the app.

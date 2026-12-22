@@ -105,8 +105,8 @@ public abstract class ServerCodec<T>
 
     private protected abstract T Read(ReadOnlySpan<byte> data);
 
-    // The "message" of an error body in this format, if it has one; each format reads its own so unused ones trim away.
-    internal abstract string? ReadMessage(ReadOnlySpan<byte> body);
+    // The "message" and "error" of an error body in this format, if it has them; each format reads its own so unused ones trim away.
+    internal abstract string? ReadMessage(ReadOnlySpan<byte> body, out string? error);
 }
 
 /// <summary>Creates <see cref="ServerCodec{T}"/>s.</summary>
@@ -153,7 +153,7 @@ public abstract class JsonCodecBase<T> : ServerCodec<T>
     /// <inheritdoc/>
     public sealed override ServerFormat Format => ServerFormat.Json;
 
-    internal sealed override string? ReadMessage(ReadOnlySpan<byte> body) => ServerMedia.ReadJsonMessage(body);
+    internal sealed override string? ReadMessage(ReadOnlySpan<byte> body, out string? error) => ServerMedia.ReadJsonMessage(body, out error);
 }
 
 /// <summary>
@@ -239,7 +239,48 @@ public abstract class MessagePackServerCodec<T> : ServerCodec<T>
         return value;
     }
 
-    internal sealed override string? ReadMessage(ReadOnlySpan<byte> body) => ServerMedia.ReadMessagePackMessage(body);
+    internal sealed override string? ReadMessage(ReadOnlySpan<byte> body, out string? error) => ServerMedia.ReadMessagePackMessage(body, out error);
+}
+
+/// <summary>The JSON codec of <see cref="ServerVoid"/>, for operations without a result. Used by generated proxies.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class JsonVoidCodec : JsonCodecBase<ServerVoid>
+{
+    private JsonVoidCodec()
+    {
+    }
+
+    /// <summary>The instance.</summary>
+    public static JsonVoidCodec Instance { get; } = new();
+
+    /// <inheritdoc/>
+    public override void Serialize(IBufferWriter<byte> output, ServerVoid value)
+    {
+    }
+
+    private protected override ServerVoid Read(ReadOnlySpan<byte> data) => default;
+}
+
+/// <summary>The MessagePack codec of <see cref="ServerVoid"/>, for operations without a result. Used by generated proxies.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class MessagePackVoidCodec : MessagePackServerCodec<ServerVoid>
+{
+    private MessagePackVoidCodec()
+    {
+    }
+
+    /// <summary>The instance.</summary>
+    public static MessagePackVoidCodec Instance { get; } = new();
+
+    /// <inheritdoc/>
+    protected override void Write(ref MessagePackWriter writer, ServerVoid value) => writer.WriteNil();
+
+    /// <inheritdoc/>
+    protected override ServerVoid Read(ref MessagePackReader reader)
+    {
+        reader.Skip();
+        return default;
+    }
 }
 
 /// <summary>
@@ -260,8 +301,10 @@ internal static class ServerMedia
     public const string Json = "application/json";
     public const string MessagePack = "application/vnd.msgpack";
 
-    public static string? ReadJsonMessage(ReadOnlySpan<byte> body)
+    public static string? ReadJsonMessage(ReadOnlySpan<byte> body, out string? error)
     {
+        error = null;
+        string? message = null;
         try
         {
             var reader = new Utf8JsonReader(body);
@@ -273,46 +316,61 @@ internal static class ServerMedia
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
                 var isMessage = reader.ValueTextEquals("message"u8);
+                var isError = !isMessage && reader.ValueTextEquals("error"u8);
                 if (!reader.Read())
                 {
-                    return null;
+                    break;
                 }
 
-                if (isMessage && reader.TokenType == JsonTokenType.String)
+                if (reader.TokenType == JsonTokenType.String && isMessage)
                 {
-                    return reader.GetString();
+                    message = reader.GetString();
                 }
-
-                reader.Skip();
+                else if (reader.TokenType == JsonTokenType.String && isError)
+                {
+                    error = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
             }
         }
         catch (JsonException)
         {
         }
 
-        return null;
+        return message;
     }
 
-    public static string? ReadMessagePackMessage(ReadOnlySpan<byte> body)
+    public static string? ReadMessagePackMessage(ReadOnlySpan<byte> body, out string? error)
     {
+        error = null;
+        string? message = null;
         try
         {
             var reader = new MessagePackReader(body);
             var count = reader.ReadMapHeader();
             for (var i = 0; i < count; i++)
             {
-                if (reader.ReadString() == "message")
+                switch (reader.ReadString())
                 {
-                    return reader.ReadString();
+                    case "message":
+                        message = reader.ReadString();
+                        break;
+                    case "error":
+                        error = reader.ReadString();
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
                 }
-
-                reader.Skip();
             }
         }
         catch (FormatException)
         {
         }
 
-        return null;
+        return message;
     }
 }

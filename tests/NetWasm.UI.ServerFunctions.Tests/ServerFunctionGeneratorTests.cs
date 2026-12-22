@@ -254,7 +254,8 @@ public sealed class ServerFunctionGeneratorTests
 
     [Theory]
     [InlineData("[Query(\"Items.Get\")] Task<Item> GetAsync(CancellationToken ct);", "NWUI203")]
-    [InlineData("[Query(\"items.get\")] Task<Item> GetAsync(CancellationToken ct);", "NWUI203")]
+    [InlineData("[Query(\"items..get\")] Task<Item> GetAsync(CancellationToken ct);", "NWUI203")]
+    [InlineData("[Query] Task<Item> GetAsync(CancellationToken ct); [Command(\"bad-api.get\")] Task SaveAsync(CancellationToken ct);", "NWUI203")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(CancellationToken ct); [Query(\"items.get.v1\")] Task<Item> OtherAsync(CancellationToken ct);", "NWUI203")]
     [InlineData("[Query(\"items.get.v1\", Path = \"api/items\")] Task<Item> GetAsync(CancellationToken ct);", "NWUI204")]
     [InlineData("[Query(\"items.get.v1\", Path = \"/api/items/{id}\")] Task<Item> GetAsync(CancellationToken ct);", "NWUI204")]
@@ -262,18 +263,25 @@ public sealed class ServerFunctionGeneratorTests
     [InlineData("[Query(\"items.get.v1\", Path = \"/api/items?x=1\")] Task<Item> GetAsync(CancellationToken ct);", "NWUI204")]
     [InlineData("[Query(\"items.get.v1\")] Item Get(CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(int id);", "NWUI202")]
-    [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(Item filter, CancellationToken ct);", "NWUI202")]
-    [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(System.DateTime at, CancellationToken ct);", "NWUI202")]
+    [InlineData("[Query] Task<Item> GetAsync(int[] ids, CancellationToken ct);", "NWUI202")]
+    [InlineData("[Query] Task<Item> GetAsync(Outer filter, CancellationToken ct);", "NWUI202")]
+    [InlineData("[Command(Method = ServerMethod.Delete)] Task DeleteAsync(int[] ids, CancellationToken ct);", "NWUI202")]
+    [InlineData("[Query] Task GetAsync(CancellationToken ct);", "NWUI202")]
+    [InlineData("Task SaveAsync([Url] string to, CancellationToken ct);", "NWUI202")]
+    [InlineData("[Query(Path = \"/api/items\")] Task<Item> GetAsync(CancellationToken ct); [Query(Path = \"/api/items\")] Task<Item> OtherAsync(CancellationToken ct);", "NWUI204")]
+    [InlineData("[Invalidates(\"Nope\")] Task SaveAsync(CancellationToken ct);", "NWUI209")]
+    [InlineData("Task<Item> GetAsync(CancellationToken ct); [Invalidates(nameof(GetAsync))] Task SaveAsync(CancellationToken ct);", "NWUI209")]
+    [InlineData("[Invalidates(typeof(Item))] Task SaveAsync(CancellationToken ct);", "NWUI209")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(ref int id, CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync<T>(CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync([EmailAddress] string to, CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync([StringLength(5)] int id, CancellationToken ct);", "NWUI202")]
-    [InlineData("Task<Item> GetAsync(CancellationToken ct);", "NWUI201")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(CancellationToken ct); string Name { get; }", "NWUI201")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(CancellationToken ct); [Query(\"items.get.v2\")] Task<Item> GetAsync(int id, CancellationToken ct);", "NWUI201")]
     public void An_invalid_operation_is_reported_on_the_contract(string members, string id)
     {
         var (_, diagnostics) = Run($$"""
+            public sealed record Outer(Item Inner);
             public interface IBadApi : IServerContract
             {
                 {{members}}

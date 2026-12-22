@@ -28,7 +28,7 @@ public static partial class Program
         App.Mount(host, "#main", new Services().Add(new QueryClient()));
         var scope = host.Scope;
         var term = "read";
-        var request = new QueryRequest<string>(Search.With(term), Fetch, null, Text);
+        var request = new QueryRequest<string>(Search.With(term), Fetch) { Transfer = Text };
         var held = scope.Run(() => Query.Create(request));
         _ = held.Value;
 
@@ -36,7 +36,7 @@ public static partial class Program
         PerOperation("read", () => _ = held.Value);
         PerOperation("subscribe + dispose", () => scope.Run(() => Query.Create(request)).Dispose());
         PerOperation("key + request + subscribe + dispose", () => scope.Run(
-            () => Query.Create(new QueryRequest<string>(Search.With(term), Fetch, null, Text))).Dispose());
+            () => Query.Create(new QueryRequest<string>(Search.With(term), Fetch) { Transfer = Text })).Dispose());
         PerOperation("resource (for comparison) + dispose", () => scope.Run(() => Resource.Create(Fetch)).Dispose());
         return 0;
     }

@@ -50,6 +50,40 @@
 - **Secrets.** Everything in the `.wasm` file, including strings and constants, can be read by
   anyone who downloads it. Keep API keys on the server.
 
+## Server Functions
+
+[Server Functions](server-functions.md) are HTTP endpoints like any other. The package does part of
+the work; the rest is yours.
+
+What the package does:
+
+- **Commands are protected against cross-site request forgery.** A command (`POST`, `PUT`, `PATCH`
+  or `DELETE`) needs the `NwUi-Contract` header (400 without it), and a body must be JSON or
+  MessagePack (415 otherwise). A form or a script on another site can't send that without a CORS
+  preflight, which the server refuses unless you allow that origin. Both hosts, ASP.NET Core and
+  `ServerFunctionHost`, check the same rules.
+- **Bodies are limited** to `MaxRequestBodySize` (1 MiB by default; 413 above it).
+- **Arguments are validated** before authorization and the implementation run, on HTTP and
+  in-process calls alike: types, path segments and the `[Range]`, `[Required]`, `[StringLength]`,
+  `[MinLength]` and `[MaxLength]` attributes on arguments and object properties.
+- **No internals leak.** Exception messages and stack traces are never sent, except the message of a
+  `ServerFunctionException` the implementation throws on purpose.
+- **No caching of private or changing data.** Commands and contracts that require authorization
+  answer with `Cache-Control: no-store`.
+
+What you must do:
+
+- **Authorize every contract** with `RequireAuthorization(...)` or `Authorize(...)`, or say
+  `AllowAnonymous()` on purpose. In the implementation, check that the caller may read or change the
+  record it names: an ID in a URL or a body is user input.
+- **Allow cross-origin calls only from origins you trust.** Never combine `AllowAnyOrigin` (or a
+  reflected origin) with cookie authentication.
+- **Detect lost updates.** When two users can edit the same record, send a version with the edit and
+  throw `ServerConflictException` (409 `Conflict`) when it no longer matches. See
+  [Optimistic concurrency](server-functions.md#optimistic-concurrency-409-conflict).
+- **Keep side effects out of queries.** A `[Query]` is a `GET`: browsers, proxies and the client may
+  call it again or ahead of time, and it has no CSRF check. Anything that changes data is a command.
+
 ## Content Security Policy
 
 This is a strict policy that works. It is the one `SecurityTests` runs against `samples/Counter`

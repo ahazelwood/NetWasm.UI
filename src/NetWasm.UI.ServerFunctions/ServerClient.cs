@@ -120,6 +120,7 @@ public sealed class ServerClient : IDisposable
 {
     private readonly HttpClient http;
     private readonly bool ownsHttp;
+    private Action<ServerOperation>? commandSucceeded;
 
     /// <summary>Creates a client that sends requests with <paramref name="http"/>, which the caller owns, under <paramref name="baseUri"/>.</summary>
     /// <param name="http">The HTTP client.</param>
@@ -144,7 +145,16 @@ public sealed class ServerClient : IDisposable
     /// <see cref="ServerClient"/>. Called by the code the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create)
+    public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create) =>
+        Register(services, create, null);
+
+    /// <summary>
+    /// Registers the generated proxy of <typeparamref name="T"/>, created by <paramref name="create"/> with the app's
+    /// <see cref="ServerClient"/>, which <paramref name="initialize"/> sets up in the app scope when it is first used (the
+    /// generator passes one that refetches invalidated queries when the app uses NwUi.Data).
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create, Action<ServerClient>? initialize)
     {
         if (services is null)
         {
@@ -158,17 +168,57 @@ public sealed class ServerClient : IDisposable
 
         // Every contract registers the same lazy client; the last registration wins and only it is ever created.
         var baseUri = services.BaseUri;
-        services.AddSingleton(() => FromApp(baseUri));
+        services.AddSingleton(() =>
+        {
+            var client = FromApp(baseUri);
+            initialize?.Invoke(client);
+            return client;
+        });
         return services.AddSingleton(() => create(Html.Inject<ServerClient>()));
     }
 
     /// <summary>
-    /// Calls <paramref name="operation"/> at <paramref name="path"/> (its route with the arguments filled in, relative to
-    /// <see cref="BaseUri"/>) and reads the result with <paramref name="codec"/>. Called by generated proxies.
+    /// Adds <paramref name="handler"/>, called after each command this client sends succeeds (not after queries), before
+    /// the caller sees the result. The generated NwUi.Data bridge uses it to refetch the queries in
+    /// <see cref="ServerOperation.Invalidates"/>.
+    /// </summary>
+    /// <param name="handler">The handler; it must not throw.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void OnCommandSucceeded(Action<ServerOperation> handler) =>
+        commandSucceeded += handler ?? throw new ArgumentNullException(nameof(handler));
+
+    /// <summary>
+    /// Calls <paramref name="operation"/>, a query, at <paramref name="path"/> (its route with the arguments filled in,
+    /// relative to <see cref="BaseUri"/>) and reads the result with <paramref name="codec"/>. Called by generated proxies.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed; <see cref="ServerFunctionException.Error"/> says why.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public async Task<TResult> GetAsync<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult> codec, string path, CancellationToken cancellationToken)
+    public Task<TResult> GetAsync<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult> codec, string path, CancellationToken cancellationToken)
+    {
+        if (codec is null)
+        {
+            throw new ArgumentNullException(nameof(codec));
+        }
+
+        return SendAsync<ServerVoid, TResult>(operation, codec, path, null, default, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <paramref name="operation"/> at <paramref name="path"/> with its <see cref="ServerOperation.Method"/>, sending
+    /// <paramref name="arguments"/> as the body with <paramref name="argumentsCodec"/> (when the operation has one) and
+    /// reading the result with <paramref name="codec"/>, which also sets the format of the request and its errors (for
+    /// <see cref="ServerVoid"/>, answered with 204, <see cref="JsonVoidCodec"/> or <see cref="MessagePackVoidCodec"/>).
+    /// Called by generated proxies.
+    /// </summary>
+    /// <exception cref="ServerFunctionException">The call failed; <see cref="ServerFunctionException.Error"/> says why.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public async Task<TResult> SendAsync<TArguments, TResult>(
+        ServerOperation<TResult> operation,
+        ServerCodec<TResult> codec,
+        string path,
+        ServerCodec<TArguments>? argumentsCodec,
+        TArguments arguments,
+        CancellationToken cancellationToken)
     {
         if (operation is null)
         {
@@ -181,9 +231,15 @@ public sealed class ServerClient : IDisposable
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        using var request = new HttpRequestMessage(HttpMethod.Get, BaseUri + path);
+        using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + path);
         request.Headers.TryAddWithoutValidation("Accept", codec.MediaType);
         request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
+        if (argumentsCodec is not null)
+        {
+            var content = new ByteArrayContent(argumentsCodec.Serialize(arguments));
+            content.Headers.TryAddWithoutValidation("Content-Type", argumentsCodec.MediaType);
+            request.Content = content;
+        }
 
         HttpResponseMessage response;
         try
@@ -199,6 +255,7 @@ public sealed class ServerClient : IDisposable
             throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
         }
 
+        TResult? result;
         using (response)
         {
             var status = (int)response.StatusCode;
@@ -233,31 +290,44 @@ public sealed class ServerClient : IDisposable
             var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             if (status is < 200 or > 299)
             {
-                throw Failure(operation, status, codec.ReadMessage(body));
+                // Only the client's own format is read, so the other format's reader trims away.
+                var message = codec.ReadMessage(body, out var error);
+                throw Failure(operation, status, message, error);
             }
 
-            if (!IsFormat(response.Content.Headers.ContentType?.MediaType, codec.Format))
+            if (typeof(TResult) == typeof(ServerVoid))
             {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not {codec.Format}.", status);
+                result = default;
             }
+            else
+            {
+                if (!IsFormat(response.Content.Headers.ContentType?.MediaType, codec.Format))
+                {
+                    throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not {codec.Format}.", status);
+                }
 
-            TResult? result;
-            try
-            {
-                result = codec.Deserialize(body);
-            }
-            catch (FormatException)
-            {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.", status);
-            }
+                try
+                {
+                    result = codec.Deserialize(body);
+                }
+                catch (FormatException)
+                {
+                    throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.", status);
+                }
 
-            if (result is null && !operation.ResultNullable)
-            {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is empty.", status);
+                if (result is null && !operation.ResultNullable)
+                {
+                    throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is empty.", status);
+                }
             }
-
-            return result!;
         }
+
+        if (!operation.IsQuery)
+        {
+            commandSucceeded?.Invoke(operation);
+        }
+
+        return result!;
     }
 
     /// <summary>Disposes the <see cref="HttpClient"/> if this client created it.</summary>
@@ -280,21 +350,34 @@ public sealed class ServerClient : IDisposable
         return new ServerClient(new HttpClient(), baseUri, owns: true);
     }
 
-    private static ServerFunctionException Failure(ServerOperation operation, int status, string? message)
+    private static ServerFunctionException Failure(ServerOperation operation, int status, string? message, string? error)
     {
-        var error = status switch
+        var kind = status switch
         {
-            400 => ServerFunctionError.InvalidArgument,
+            400 or 413 or 415 => ServerFunctionError.InvalidArgument,
             401 => ServerFunctionError.Unauthenticated,
             403 => ServerFunctionError.Forbidden,
             404 => ServerFunctionError.NotFound,
+            409 when error == nameof(ServerFunctionError.Conflict) => ServerFunctionError.Conflict,
             409 => ServerFunctionError.ContractMismatch,
             502 or 503 or 504 => ServerFunctionError.Unavailable,
             >= 500 => ServerFunctionError.Failed,
             _ => ServerFunctionError.InvalidResponse,
         };
-        return new ServerFunctionException(error, message ?? $"'{operation.Id}' failed ({status.ToString(CultureInfo.InvariantCulture)}).", status);
+        message ??= $"'{operation.Id}' failed ({status.ToString(CultureInfo.InvariantCulture)}).";
+        return kind == ServerFunctionError.Conflict
+            ? new ServerConflictException(message, status)
+            : new ServerFunctionException(kind, message, status);
     }
+
+    private static HttpMethod Method(ServerMethod method) => method switch
+    {
+        ServerMethod.Get => HttpMethod.Get,
+        ServerMethod.Put => HttpMethod.Put,
+        ServerMethod.Patch => HttpMethod.Patch,
+        ServerMethod.Delete => HttpMethod.Delete,
+        _ => HttpMethod.Post,
+    };
 
     // application/json or application/*+json; application/vnd.msgpack or application/x-msgpack. ASCII case-insensitive
     // (ToLowerInvariant pulls the Unicode tables into Wasm).

@@ -37,6 +37,7 @@ public sealed class ServerServiceRegistration
         Format = options.Format;
         jsonContext = options.JsonContext;
         contractFilters = options.Filters?.ToArray() ?? [];
+        MaxRequestBodySize = options.MaxRequestBodySize;
         Operations = operations;
         CreateGuard = createGuard;
         AddService = addService;
@@ -56,6 +57,9 @@ public sealed class ServerServiceRegistration
 
     /// <summary>The format of transfer state (<see cref="ServerServiceOptions.UseMessagePack"/>); responses use the format each request asks for.</summary>
     public ServerFormat Format { get; }
+
+    /// <summary>The largest request body a command accepts (<see cref="ServerServiceOptions.MaxRequestBodySize"/>).</summary>
+    public long MaxRequestBodySize { get; }
 
     /// <summary>Whether calls run through server filters (<see cref="IServerFunctionFilter"/>). Used by the generated guard.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -112,6 +116,13 @@ public sealed class ServerServiceRegistration
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(invoke);
+        if (typeof(TResult) == typeof(ServerVoid))
+        {
+            // Answered with 204 and no body: no codecs.
+            endpoints[operation] = new ServerEndpoint<TResult>(this, operation, null, null, invoke);
+            return this;
+        }
+
         json = jsonContext is null ? json : ServerCodec.Json<TResult>(jsonContext);
         if (json is null)
         {

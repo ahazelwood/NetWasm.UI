@@ -523,7 +523,7 @@ internal sealed class CodecWriter
     }
 
     // A value and, where a missing one must be told apart, whether it was read: p0/h0 for member 0.
-    private static void AppendLocals(StringBuilder b, DtoType t)
+    internal static void AppendLocals(StringBuilder b, DtoType t)
     {
         for (var i = 0; i < t.Members.Count; i++)
         {
@@ -533,7 +533,7 @@ internal sealed class CodecWriter
                 continue;
             }
 
-            b.Append("            ").Append(m.Type.Type).Append(" p").Append(i).Append(" = default;\n");
+            b.Append("            ").Append(m.Type.Type).Append(" p").Append(i).Append(" = default!;\n");
             if (Tracked(m))
             {
                 b.Append("            var h").Append(i).Append(" = false;\n");
@@ -541,7 +541,7 @@ internal sealed class CodecWriter
         }
     }
 
-    private static bool Tracked(DtoMember m) => m.Read == MemberRead.Setter || (m.Read == MemberRead.Constructor && m.Missing != "default");
+    internal static bool Tracked(DtoMember m) => m.Read == MemberRead.Setter || (m.Read == MemberRead.Constructor && m.Missing != "default");
 
     private static void AppendCase(StringBuilder b, int label, int member, DtoMember m, string read)
     {
@@ -555,7 +555,7 @@ internal sealed class CodecWriter
         b.Append("                        break;\n");
     }
 
-    private static void AppendConstruct(StringBuilder b, DtoType t)
+    internal static void AppendConstruct(StringBuilder b, DtoType t)
     {
         b.Append("            var o = new ").Append(t.Type).Append('(');
         for (var i = 0; i < t.Constructor.Count; i++)

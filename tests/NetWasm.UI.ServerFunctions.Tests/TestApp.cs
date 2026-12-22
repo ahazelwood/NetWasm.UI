@@ -30,7 +30,7 @@ internal sealed class TestApp : IAsyncDisposable
 
     public Calls Calls => App.Services.GetRequiredService<Calls>();
 
-    public static async Task<TestApp> StartAsync(string? pathBase = null, bool messagePack = false, Action<IServiceCollection>? configure = null, Action<ServerServiceOptions>? profile = null)
+    public static async Task<TestApp> StartAsync(string? pathBase = null, bool messagePack = false, Action<IServiceCollection>? configure = null, Action<ServerServiceOptions>? profile = null, Action<ServerServiceOptions>? notes = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -50,6 +50,8 @@ internal sealed class TestApp : IAsyncDisposable
         }
         builder.Services.AddServerService<IOrdersApi, OrdersApi>(options => options.RequireAuthorization("staff"));
         builder.Services.AddServerService<IProfileApi, ProfileApi>(profile ?? (static options => options.RequireAuthorization()));
+        builder.Services.AddSingleton<NotesApi>();
+        builder.Services.AddServerService<INotesApi, NotesApi>(notes ?? (static options => options.AllowAnonymous()));
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();

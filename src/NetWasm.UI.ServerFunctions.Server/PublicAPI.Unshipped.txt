@@ -27,20 +27,29 @@ NetWasm.UI.ServerFunctions.ServerFunctionHost.Register(System.Type! contract, Sy
 NetWasm.UI.ServerFunctions.ServerFunctionHost.ServerFunctionHost() -> void
 NetWasm.UI.ServerFunctions.ServerFunctionHost.TryHandleAsync(System.Net.Http.HttpRequestMessage! request, System.Security.Claims.ClaimsPrincipal? user = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage?>!
 NetWasm.UI.ServerFunctions.ServerRequest
-NetWasm.UI.ServerFunctions.ServerRequest.Boolean(int index) -> bool
+NetWasm.UI.ServerFunctions.ServerRequest.Body<T>(NetWasm.UI.ServerFunctions.ServerCodec<T>! json, NetWasm.UI.ServerFunctions.ServerCodec<T>! messagePack) -> T
+NetWasm.UI.ServerFunctions.ServerRequest.Boolean(string? raw, string! name) -> bool?
 NetWasm.UI.ServerFunctions.ServerRequest.Call.get -> NetWasm.UI.ServerFunctions.ServerCallContext!
-NetWasm.UI.ServerFunctions.ServerRequest.Int32(int index) -> int
-NetWasm.UI.ServerFunctions.ServerRequest.Int64(int index) -> long
-NetWasm.UI.ServerFunctions.ServerRequest.NullableBoolean(int index) -> bool?
-NetWasm.UI.ServerFunctions.ServerRequest.NullableInt32(int index) -> int?
-NetWasm.UI.ServerFunctions.ServerRequest.NullableInt64(int index) -> long?
+NetWasm.UI.ServerFunctions.ServerRequest.DateOnly(string? raw, string! name) -> System.DateOnly?
+NetWasm.UI.ServerFunctions.ServerRequest.DateTime(string? raw, string! name) -> System.DateTime?
+NetWasm.UI.ServerFunctions.ServerRequest.Decimal(string? raw, string! name) -> decimal?
+NetWasm.UI.ServerFunctions.ServerRequest.Enum(string? raw, string! name) -> long?
+NetWasm.UI.ServerFunctions.ServerRequest.Guid(string? raw, string! name) -> System.Guid?
+NetWasm.UI.ServerFunctions.ServerRequest.Int32(string? raw, string! name) -> int?
+NetWasm.UI.ServerFunctions.ServerRequest.Int64(string? raw, string! name) -> long?
 NetWasm.UI.ServerFunctions.ServerRequest.Operation.get -> NetWasm.UI.ServerFunctions.ServerOperation!
+NetWasm.UI.ServerFunctions.ServerRequest.Raw(int index) -> string?
+NetWasm.UI.ServerFunctions.ServerRequest.Raw(string! key) -> string?
 NetWasm.UI.ServerFunctions.ServerRequest.Registration.get -> NetWasm.UI.ServerFunctions.ServerServiceRegistration!
-NetWasm.UI.ServerFunctions.ServerRequest.String(int index) -> string?
+NetWasm.UI.ServerFunctions.ServerRequest.Required(string! name) -> NetWasm.UI.ServerFunctions.ServerFunctionException!
+NetWasm.UI.ServerFunctions.ServerRequest.TimeOnly(string? raw, string! name) -> System.TimeOnly?
+NetWasm.UI.ServerFunctions.ServerRequest.TimeSpan(string? raw, string! name) -> System.TimeSpan?
 NetWasm.UI.ServerFunctions.ServerServiceOptions
 NetWasm.UI.ServerFunctions.ServerServiceOptions.AddFilter(NetWasm.UI.ServerFunctions.IServerFunctionFilter! filter) -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
 NetWasm.UI.ServerFunctions.ServerServiceOptions.AllowAnonymous() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
 NetWasm.UI.ServerFunctions.ServerServiceOptions.Authorize(System.Func<NetWasm.UI.ServerFunctions.ServerCallContext!, bool>! authorize) -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
+NetWasm.UI.ServerFunctions.ServerServiceOptions.MaxRequestBodySize.get -> long
+NetWasm.UI.ServerFunctions.ServerServiceOptions.MaxRequestBodySize.set -> void
 NetWasm.UI.ServerFunctions.ServerServiceOptions.RequireAuthorization() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
 NetWasm.UI.ServerFunctions.ServerServiceOptions.RequireAuthorization(string! policy) -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
 NetWasm.UI.ServerFunctions.ServerServiceOptions.UseJson() -> NetWasm.UI.ServerFunctions.ServerServiceOptions!
@@ -57,6 +66,7 @@ NetWasm.UI.ServerFunctions.ServerServiceRegistration.FilterAsync<TResult>(NetWas
 NetWasm.UI.ServerFunctions.ServerServiceRegistration.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
 NetWasm.UI.ServerFunctions.ServerServiceRegistration.HasFilters.get -> bool
 NetWasm.UI.ServerFunctions.ServerServiceRegistration.Hides(System.Exception! exception, System.Threading.CancellationToken cancellationToken) -> bool
+NetWasm.UI.ServerFunctions.ServerServiceRegistration.MaxRequestBodySize.get -> long
 NetWasm.UI.ServerFunctions.ServerServiceRegistration.Operations.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.ServerOperation!>!
 NetWasm.UI.ServerFunctions.ServerServiceRegistration.Policy.get -> string?
 NetWasm.UI.ServerFunctions.ServerServiceRegistration.TransferCodec<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation) -> NetWasm.UI.ServerFunctions.ServerCodec<TResult>?

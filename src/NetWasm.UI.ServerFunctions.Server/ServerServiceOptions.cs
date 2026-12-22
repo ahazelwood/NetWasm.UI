@@ -31,6 +31,19 @@ public sealed class ServerServiceOptions
     internal List<IServerFunctionFilter>? Filters { get; private set; }
 
     /// <summary>
+    /// The largest request body a command of the contract accepts, in bytes; a larger one is refused with 413
+    /// (<see cref="ServerFunctionError.InvalidArgument"/>). 1 MB by default.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
+    public long MaxRequestBodySize
+    {
+        get => maxRequestBodySize;
+        set => maxRequestBodySize = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), "The request body limit must be positive.");
+    }
+
+    private long maxRequestBodySize = 1024 * 1024;
+
+    /// <summary>
     /// Server-rendered pages carry results (transfer state) in JSON, written by generated codecs. This is the default; the
     /// endpoints answer each request in the format it asks for (JSON or MessagePack) either way.
     /// </summary>

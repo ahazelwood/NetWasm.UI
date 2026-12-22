@@ -80,7 +80,8 @@ internal sealed class ServerFunctionRegistry(IServerHost host)
         var added = new List<(string Id, string Route)>();
         foreach (var operation in registration.Operations)
         {
-            var route = Normalize(operation.Route);
+            // One route may serve several methods (GET and DELETE /api/orders/{id}); a method and route pair is unique.
+            var route = ServerHttp.MethodName(operation.Method) + " " + Normalize(operation.Route);
             if (ids.TryGetValue(operation.Id, out var other) || added.Exists(a => a.Id == operation.Id))
             {
                 throw new InvalidOperationException($"The operation ID '{operation.Id}' of {name} is also used by {other ?? name}.");
@@ -88,7 +89,7 @@ internal sealed class ServerFunctionRegistry(IServerHost host)
 
             if (routes.TryGetValue(route, out other) || added.Exists(a => a.Route == route))
             {
-                throw new InvalidOperationException($"The route '{operation.Route}' of {name} is also used by {other ?? name}.");
+                throw new InvalidOperationException($"The route {ServerHttp.MethodName(operation.Method)} '{operation.Route}' of {name} is also used by {other ?? name}.");
             }
 
             added.Add((operation.Id, route));
