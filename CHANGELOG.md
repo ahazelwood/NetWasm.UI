@@ -345,7 +345,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   bundled only into apps that scroll in code. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
   `ScrollLeft` record the position, and `TestRenderer.Scroll` and `TestRenderer.ScrollWindow`
   scroll as a user would and fire `scroll`, with `DomEvent.Scroll` filled in for the listeners that
-  ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. All take left
+  ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. An element's
+  scroll doesn't bubble but is captured, as in a browser: capture listeners on the window, the
+  document and the element's ancestors run first, so a test that scrolls a container repositions an
+  `AnchoredPanel`. All take left
   before top, and so does the `ScrollPosition` constructor, now `(left, top, scrollWidth,
   scrollHeight, clientWidth, clientHeight)`.
   Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +31 B (+148 B raw).

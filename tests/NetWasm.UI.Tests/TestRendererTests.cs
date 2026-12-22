@@ -371,6 +371,58 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void An_elements_scroll_runs_capture_listeners_from_the_window_down_then_its_own_and_does_not_bubble()
+    {
+        // As in a browser: an element's scroll doesn't bubble, but capture listeners on the window, the document and
+        // its ancestors see it first (AnchoredPanel follows scrolling anywhere on the page this way).
+        var seen = new List<string>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => seen.Add("window capture"), ListenerFlags.Capture | ListenerFlags.Passive);
+            OnWindow("scroll", _ => seen.Add("window"), ListenerFlags.Passive);
+            OnDocument("scroll", _ => seen.Add("document capture"), ListenerFlags.Capture);
+            OnDocument("scroll", _ => seen.Add("document"));
+            return Div(
+                On("scroll", _ => seen.Add("outer capture"), ListenerFlags.Capture),
+                On("scroll", _ => seen.Add("outer")),
+                Div(
+                    On("scroll", _ => seen.Add("inner capture"), ListenerFlags.Capture),
+                    Div(Id("box"),
+                        On("scroll", _ => seen.Add("box"), ListenerFlags.Passive),
+                        On("scroll", _ => seen.Add("box capture"), ListenerFlags.Capture))));
+        }));
+
+        r.Scroll(r.Find("#box"), 0, 250);
+
+        Assert.Equal(["window capture", "document capture", "outer capture", "inner capture", "box capture", "box"], seen);
+    }
+
+    [Theory]
+    [InlineData("window", "window")]
+    [InlineData("document", "window,document")]
+    [InlineData("outer", "window,document,outer")]
+    [InlineData("box", "window,document,outer,box")]
+    public void A_capture_listener_that_stops_propagation_ends_an_elements_scroll_there(string stopsAt, string expected)
+    {
+        var seen = new List<string>();
+        ListenerFlags Flags(string at) => ListenerFlags.Capture | (at == stopsAt ? ListenerFlags.StopPropagation : 0);
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => seen.Add("window"), Flags("window"));
+            OnDocument("scroll", _ => seen.Add("document"), Flags("document"));
+            return Div(
+                On("scroll", _ => seen.Add("outer"), Flags("outer")),
+                Div(Id("box"),
+                    On("scroll", _ => seen.Add("box"), Flags("box")),
+                    On("scroll", _ => seen.Add("box own"))));
+        }));
+
+        r.Scroll(r.Find("#box"), 0, 10);
+
+        Assert.Equal(expected, string.Join(",", seen));
+    }
+
+    [Fact]
     public void A_listener_without_the_ScrollPosition_flag_gets_no_position_as_in_a_browser()
     {
         var seen = new List<(string From, bool HasPosition)>();

@@ -257,7 +257,9 @@ public sealed class TestRenderer : IDisposable
 
     /// <summary>
     /// Scrolls <paramref name="element"/> to <paramref name="left"/>, <paramref name="top"/> as the user would and fires
-    /// <c>scroll</c> at its own listeners (it doesn't bubble). In one added with <see cref="ListenerFlags.ScrollPosition"/>,
+    /// <c>scroll</c> as a browser does: an element's scroll doesn't bubble, but it is captured, so capture listeners
+    /// run first, from the window and the document down through the element's ancestors, then the element's own
+    /// listeners, stopping where a listener has <c>:stopPropagation</c>. In one added with <see cref="ListenerFlags.ScrollPosition"/>,
     /// <see cref="DomEvent.Scroll"/> has the new position, with the client size from <see cref="SetRect"/>, and the scroll
     /// height given (there is no layout to take it from: 0 when not given); in any other it is null, as in a browser.
     /// </summary>
@@ -275,7 +277,36 @@ public sealed class TestRenderer : IDisposable
             TargetId = node.Id,
             Scroll = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height),
         };
-        Scheduler.Batch(() => Deliver(node, e, capture: false));
+        Scheduler.Batch(() =>
+        {
+            // A component that follows scrolling anywhere on the page (AnchoredPanel, with a capture listener on the
+            // window) must see this scroll in its tests as it does in a browser.
+            if (DeliverGlobalCapture(GlobalTarget.Window, e, node) || DeliverGlobalCapture(GlobalTarget.Document, e, node))
+            {
+                return;
+            }
+
+            var path = new List<FakeDomHost.FakeNode>();
+            for (var n = node.Parent; n is not null && n != dom.Document; n = n.Parent)
+            {
+                path.Add(n);
+            }
+
+            for (var i = path.Count - 1; i >= 0; i--)
+            {
+                if (Deliver(path[i], e, capture: true))
+                {
+                    return;
+                }
+            }
+
+            // At the element itself, its capture listeners and then the others, as the browser's target phase runs
+            // them in the order they were added and capture ones come first here.
+            if (!Deliver(node, e, capture: true))
+            {
+                Deliver(node, e, capture: false);
+            }
+        });
     }
 
     /// <summary>Unmounts the component and releases the renderer for the next test.</summary>
@@ -348,6 +379,24 @@ public sealed class TestRenderer : IDisposable
                 Renderer.Dispatch(handlerId, ForListener(e, flags) with { Inside = inside });
             }
         }
+    }
+
+    // The capture listeners of the window or document for an event that doesn't bubble (an element's scroll); true when
+    // one stops propagation.
+    private bool DeliverGlobalCapture(GlobalTarget globalTarget, DomEvent e, FakeDomHost.FakeNode target)
+    {
+        var stop = false;
+        foreach (var (handlerId, (listenerTarget, eventName, flags, withinId)) in dom.GlobalListeners.ToArray())
+        {
+            if (listenerTarget == globalTarget && eventName == e.Type && (flags & (byte)ListenerFlags.Capture) != 0)
+            {
+                var inside = withinId != 0 && IsWithin(target, withinId);
+                Renderer.Dispatch(handlerId, ForListener(e, flags) with { Inside = inside });
+                stop |= (flags & (byte)ListenerFlags.StopPropagation) != 0;
+            }
+        }
+
+        return stop;
     }
 
     // The event as the browser sends it to a listener with these flags: the scroll position only to one that asks for it,
