@@ -110,10 +110,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `Element.ScrollTo(left, top)` and `Element.ScrollBy(x, y)`, and `Html.ScrollWindowTo` and
   `Html.ScrollWindowBy` for the page, take numbers and scroll at once whatever the CSS
   `scroll-behavior` says; `ScrollBy` is relative, so it keeps a scroll the user made in the
-  meantime. On the server they do nothing. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
+  meantime. On the server they do nothing. The page side is `scrollto.mjs`, a browser module
+  bundled only into apps that scroll in code. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
   `ScrollLeft` record the position, and `TestRenderer.Scroll` and `TestRenderer.ScrollWindow`
   scroll as a user would and fire `scroll` with `DomEvent.Scroll` filled in.
-  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +86 B (+276 B raw).
+  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +14 B (+148 B raw).
 
 ### Changed
 
