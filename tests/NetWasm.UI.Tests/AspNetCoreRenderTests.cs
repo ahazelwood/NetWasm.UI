@@ -686,6 +686,60 @@ public class AspNetCoreRenderTests
         Assert.Equal("/asked", Assert.Single(log.Paths));
     }
 
+    [Fact]
+    public async Task Without_a_logger_factory_a_cleanup_error_is_counted_and_dropped_and_the_page_is_served()
+    {
+        var builder = Builder();
+        builder.Services.AddNetWasmUI();
+        await using var app = builder.Build();
+        // Request services without logging, as for an error that reached no handler: the cleanup error is counted, then
+        // goes nowhere, and must not fail the render's end or fall back to stderr.
+        app.Use(async (context, next) =>
+        {
+            context.RequestServices = new ServiceCollection().BuildServiceProvider();
+            await next(context);
+        });
+        app.MapNetWasmUI(() => new Lambda(() =>
+        {
+            OnCleanup(() => throw new InvalidOperationException("cleanup"));
+            return P("page");
+        }), ClientFolder.Value);
+
+        var factory = app.Services.GetRequiredService<IMeterFactory>();
+        var counts = new ConcurrentQueue<string>();
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == "NetWasm.UI.AspNetCore" && instrument.Meter.Scope == factory
+                    && instrument.Name is "nwui.ssr.renders" or "nwui.ssr.cleanup.errors")
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, _, _, _) => counts.Enqueue(instrument.Name));
+        listener.Start();
+        await app.StartAsync();
+        var client = app.GetTestClient();
+        var saved = Console.Error;
+        var stderr = new StringWriter();
+        Console.SetError(stderr);
+        try
+        {
+            Assert.Contains("<p>page</p>", await client.GetStringAsync("/").WaitAsync(Guard));
+            // The render's outcome is counted after the cleanup error is logged, so once it is in, the log step has run.
+            await Eventually(() => counts.Count == 2);
+        }
+        finally
+        {
+            Console.SetError(saved);
+        }
+
+        Assert.Equal(["nwui.ssr.cleanup.errors", "nwui.ssr.renders"], counts.Order(StringComparer.Ordinal));
+        Assert.Empty(stderr.ToString());
+    }
+
     // TestServer surfaces an exception the app does not handle to the client, or answers 500.
     private static async Task AssertFails<TException>(Task<HttpResponseMessage> send, string message)
         where TException : Exception
