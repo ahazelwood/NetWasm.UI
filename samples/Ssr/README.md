@@ -9,8 +9,14 @@ servers render it:
 | `Ssr.AspNetCore` | ASP.NET Core with `MapNetWasmUI(() => new AppRoot(), ...)` from NwUi.AspNetCore. |
 | `Ssr.Wasi` | A NetWasm wasi:http component (`NetWasmWorld=service`) that calls `ServerRenderer` and serves the client's files, embedded in the component. |
 
-Both serve `/api/quotes`, which the client calls when you navigate to the quotes page in the
-browser. A server-rendered quotes page carries the quotes in the page, so it makes no request.
+The quotes come from a [Server Functions](../../docs/server-functions.md) contract, `IQuoteApi`
+in `Ssr.App/Quotes.cs`. Both servers implement it with `QuoteStore`: ASP.NET Core with
+`AddServerService` and `MapServerFunctions()`, the wasi:http component with a `ServerFunctionHost`
+(`Ssr.Wasi/ServiceExports.cs`, plus a small server filter in `SlowCallLog.cs`). Both serve
+`GET /api/quotes` and `GET /api/quotes/search?term=…` in JSON or MessagePack, as the request's
+`Accept` header asks. The browser app calls them through the generated client when you navigate
+to the quotes page. A server-rendered page calls the guarded service in the process and carries
+the quotes in the page, so the browser makes no request.
 
 ## Run
 

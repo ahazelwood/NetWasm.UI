@@ -47,6 +47,7 @@
     <Project Path="src/NetWasm.UI.ServerFunctions/NetWasm.UI.ServerFunctions.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.AspNetCore/NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.Generator/NetWasm.UI.ServerFunctions.Generator.csproj" />
+    <Project Path="src/NetWasm.UI.ServerFunctions.Server/NetWasm.UI.ServerFunctions.Server.csproj" />
     <Project Path="src/NetWasm.UI.Testing/NetWasm.UI.Testing.csproj" />
     <Project Path="src/NetWasm.UI.Workers/NetWasm.UI.Workers.csproj" />
     <Project Path="src/NetWasm.UI.Workers.Generator/NetWasm.UI.Workers.Generator.csproj" />

@@ -230,6 +230,36 @@ public abstract class SsrTests : PageTest
         await Expect(Page.Locator("#second")).ToHaveTextAsync(SharedMatch);
         Assert.Equal(1, await Page.EvaluateAsync<int>("() => window.__apiCalls"));
     }
+
+    [Fact]
+    public async Task Server_functions_negotiate_the_format_and_guard_their_arguments()
+    {
+        using var http = new HttpClient();
+
+        using (var json = await http.GetAsync(App.BaseUrl + "/api/quotes/search?term=read"))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.OK, json.StatusCode);
+            Assert.Equal("application/json", json.Content.Headers.ContentType?.MediaType);
+            Assert.StartsWith("[\"", await json.Content.ReadAsStringAsync());
+        }
+
+        using (var request = new HttpRequestMessage(HttpMethod.Get, App.BaseUrl + "/api/quotes"))
+        {
+            request.Headers.Accept.ParseAdd("application/vnd.msgpack");
+            using var msgpack = await http.SendAsync(request);
+            Assert.Equal(System.Net.HttpStatusCode.OK, msgpack.StatusCode);
+            Assert.Equal("application/vnd.msgpack", msgpack.Content.Headers.ContentType?.MediaType);
+            var body = await msgpack.Content.ReadAsByteArrayAsync();
+            Assert.NotEmpty(body);
+            Assert.True((body[0] & 0xF0) == 0x90 || body[0] == 0xDC, "a MessagePack array");
+        }
+
+        using (var tooLong = await http.GetAsync(App.BaseUrl + "/api/quotes/search?term=" + new string('x', 41)))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, tooLong.StatusCode);
+            Assert.Contains("\"InvalidArgument\"", await tooLong.Content.ReadAsStringAsync());
+        }
+    }
 }
 
 /// <summary>Server rendering in ASP.NET Core (<c>MapNetWasmUI(root)</c>).</summary>
@@ -251,5 +281,14 @@ public sealed class WasiSsrTests(WasiSsrServerFixture app) : SsrTests(app)
             using var response = await http.GetAsync(App.BaseUrl + "/api/quotes");
             Assert.True(response.IsSuccessStatusCode, $"request {i}: {(int)response.StatusCode}");
         }
+    }
+
+    [Fact]
+    public async Task Server_function_routes_answer_other_methods_with_405()
+    {
+        using var http = new HttpClient();
+        using var post = await http.PostAsync(App.BaseUrl + "/api/quotes", new StringContent(""));
+        Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, post.StatusCode);
+        Assert.Contains("GET", post.Content.Headers.Allow);
     }
 }

@@ -33,7 +33,11 @@ public static class ServerFunctionsEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup("");
         foreach (var registration in registry.Registrations)
         {
-            registration.Map(group);
+            foreach (var endpoint in registration.Endpoints)
+            {
+                group.MapGet(endpoint.Operation.Route, HttpExchange.Handler(endpoint))
+                    .WithDisplayName("Server function " + endpoint.Operation.Id);
+            }
         }
 
         return group;

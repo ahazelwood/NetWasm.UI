@@ -26,7 +26,7 @@ internal static partial class Weather
     [
         "src/NetWasm.UI", "src/NetWasm.UI.Browser", "src/NetWasm.UI.Server", "src/NetWasm.UI.AspNetCore",
         "src/NetWasm.UI.Testing", "src/NetWasm.UI.Workers", "src/NetWasm.UI.ServerFunctions",
-        "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "tools/DevServer", "templates/NetWasm.UI.Templates",
+        "src/NetWasm.UI.ServerFunctions.Server", "src/NetWasm.UI.ServerFunctions.AspNetCore", "src/NetWasm.UI.Data", "tools/DevServer", "templates/NetWasm.UI.Templates",
     ];
 
     // Runs before the page's scripts: records hydration (app.mjs sets data-ready after app.start) and clicks Refresh

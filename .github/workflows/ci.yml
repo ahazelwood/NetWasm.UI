@@ -117,7 +117,7 @@ jobs:
 
       - name: Pack
         run: |
-          for p in src/NetWasm.UI src/NetWasm.UI.Browser src/NetWasm.UI.Server src/NetWasm.UI.AspNetCore src/NetWasm.UI.Testing src/NetWasm.UI.Workers src/NetWasm.UI.Data src/NetWasm.UI.ServerFunctions src/NetWasm.UI.ServerFunctions.AspNetCore tools/DevServer templates/NetWasm.UI.Templates; do
+          for p in src/NetWasm.UI src/NetWasm.UI.Browser src/NetWasm.UI.Server src/NetWasm.UI.AspNetCore src/NetWasm.UI.Testing src/NetWasm.UI.Workers src/NetWasm.UI.Data src/NetWasm.UI.ServerFunctions src/NetWasm.UI.ServerFunctions.Server src/NetWasm.UI.ServerFunctions.AspNetCore tools/DevServer templates/NetWasm.UI.Templates; do
             dotnet pack "$p" -c Release -o "$RUNNER_TEMP/feed"
           done
           ls -l "$RUNNER_TEMP/feed"
@@ -181,7 +181,7 @@ jobs:
               && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm)
           done
 
-      - name: Fullstack template smoke test (--fullstack, --fullstack --ssr, rejected with --server netwasm)
+      - name: Fullstack template smoke test (--fullstack, --fullstack --ssr, on ASP.NET Core and --server netwasm)
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
         run: |
@@ -201,13 +201,15 @@ jobs:
           test -z "$(grep -l 'AddNetWasmUI' Contoso.Weather/Contoso.Weather.Server/Program.cs)"
           test -f Contoso.WeatherSsr/Contoso.WeatherSsr.Shared/Pages/WeatherPage.nwui && test ! -d Contoso.WeatherSsr/Contoso.WeatherSsr.Client/Pages
           grep -q 'app.MapNetWasmUI<AppRoot>();' Contoso.WeatherSsr/Contoso.WeatherSsr.Server/Program.cs
-          # Server Functions run on ASP.NET Core only: --server netwasm --fullstack fails and creates no project.
-          if dotnet new netwasm-ui-hosted -o Rejected --server netwasm --fullstack --skipRestore > rejected.log 2>&1; then
-            cat rejected.log; echo "--server netwasm --fullstack was accepted"; exit 1
-          fi
-          cat rejected.log
-          grep -q -- '--fullstack needs the ASP.NET Core server' rejected.log
-          test -z "$(find Rejected -name '*.csproj' 2>/dev/null)"
+          # The same apps on a NetWasm wasi:http server: ServerFunctionHost serves IWeatherApi, weather.json is embedded.
+          for args in "Contoso.WasiWeather --fullstack" "Contoso.WasiWeatherSsr --fullstack --ssr"; do
+            set -- $args
+            dotnet new netwasm-ui-hosted -o $1 --server netwasm ${@:2} --skipRestore
+            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
+              && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm \
+              && grep -q 'ServerFunctionHost' $1.Server/ServiceExports.cs && test -f $1.Server/WeatherStore.cs)
+          done
+          grep -q 'Functions.AddTo(new Services(), request)' Contoso.WasiWeatherSsr/Contoso.WasiWeatherSsr.Server/ServiceExports.cs
 
       - name: Install Chromium (fullstack hydration checks)
         run: |

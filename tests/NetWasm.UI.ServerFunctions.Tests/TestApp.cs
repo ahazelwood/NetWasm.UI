@@ -30,7 +30,7 @@ internal sealed class TestApp : IAsyncDisposable
 
     public Calls Calls => App.Services.GetRequiredService<Calls>();
 
-    public static async Task<TestApp> StartAsync(string? pathBase = null, bool messagePack = false)
+    public static async Task<TestApp> StartAsync(string? pathBase = null, bool messagePack = false, Action<IServiceCollection>? configure = null, Action<ServerServiceOptions>? profile = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -49,7 +49,8 @@ internal sealed class TestApp : IAsyncDisposable
             builder.Services.AddServerService<IWeatherApi, WeatherApi>(options => options.AllowAnonymous());
         }
         builder.Services.AddServerService<IOrdersApi, OrdersApi>(options => options.RequireAuthorization("staff"));
-        builder.Services.AddServerService<IProfileApi, ProfileApi>(options => options.RequireAuthorization());
+        builder.Services.AddServerService<IProfileApi, ProfileApi>(profile ?? (static options => options.RequireAuthorization()));
+        configure?.Invoke(builder.Services);
 
         var app = builder.Build();
         if (pathBase is not null)
