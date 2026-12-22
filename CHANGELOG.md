@@ -146,6 +146,17 @@ See [Compatibility and versioning](docs/compatibility.md).
   holds focus stays in the page and the rows between it and its new place move around it, so no
   blur or focus event fires and the caret, the selection and an IME composition are kept.
   Counter (Oz, Brotli): `netwasm.page.mjs` +268 B (+928 B raw), `Counter.wasm` unchanged.
+- A reactive cycle is stopped per effect: once an effect runs more than 1,000 times in one update and
+  the effects that queued it lead back to it, it is disposed, and an `InvalidOperationException`
+  ("Reactive update cycle detected: ...") goes to its `ErrorBoundary` or `App.OnError`, like an exception
+  from its run (with neither, the update rethrows it once the DOM is up to date). Effects that only follow
+  the cycle, such as a keyed list, keep running. The guard used to count every effect's runs together up to 100,000, so a
+  cycle next to a 10,000-row keyed list froze the page for about 6 s; the exception escaped the event
+  handler's boundary, the DOM ops of that update were not sent, and the effect stayed subscribed, so the
+  next write froze the page again (in Wasm, a second uncaught throw ended the program). Now that cycle
+  stops after about 1,000 list walks. An effect that needs more than 1,000 runs to settle in one update
+  is now taken for a cycle. The Counter sample's .wasm at Oz grows by 915 B raw (117 B
+  Brotli).
 - Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
   such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
   It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the
