@@ -215,13 +215,13 @@ internal static class ReactiveMember
         {
             foreach (var a in list.Attributes)
             {
-                var found = a.Name switch
+                // An attribute name is one of these three kinds: Name.X, alias::X or X.
+                var found = (a.Name switch
                 {
-                    QualifiedNameSyntax q => q.Right.Identifier.ValueText,
-                    AliasQualifiedNameSyntax q => q.Name.Identifier.ValueText,
-                    SimpleNameSyntax s => s.Identifier.ValueText,
-                    _ => string.Empty,
-                };
+                    QualifiedNameSyntax q => q.Right,
+                    AliasQualifiedNameSyntax q => q.Name,
+                    _ => (SimpleNameSyntax)a.Name,
+                }).Identifier.ValueText;
                 if (found == name || found == name + "Attribute")
                 {
                     return a;

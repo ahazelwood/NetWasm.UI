@@ -348,6 +348,7 @@ public sealed class ComputedTests : RendererTest
     [InlineData("    [Computed] public int X => 1;")]
     [InlineData("    [Computed] public partial int X { get; }\n    private int ComputeX() => 1;")]
     [InlineData("    [NetWasm.UI.Reactive.ComputedAttribute] public int X => 1;")]
+    [InlineData("    [global::Computed] public int X => 1;")]
     public void Computed_in_a_template_code_block_is_an_error_naming_the_property(string member)
     {
         var t = TemplateCompiler.Compile("C:\\p\\Bad.nwui", "<p></p>\n@code {\n" + member + "\n}\n", "App", "C:\\p");

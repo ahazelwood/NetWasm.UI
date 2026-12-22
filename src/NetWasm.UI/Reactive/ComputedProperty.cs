@@ -39,6 +39,14 @@ public static class ComputedProperty
             }
         }
 
+        computed = cache = Create(holder, compute, owner);
+        return computed.Value;
+    }
+
+    // Its own method because the lambda captures holder and compute: the compiler allocates a closure for captured
+    // parameters on entry to the method that declares them, so in Get it would cost every read, cache hit or not.
+    private static Computed<T> Create<T>(object holder, Func<object, T> compute, Scope? owner)
+    {
         // Created outside whatever is reading it (often a binding's effect, which would dispose it when it re-runs and
         // leave the property with a dead cache): owned by the component, or in another class by nothing, so it lives as
         // long as the object holding the field.
@@ -46,13 +54,11 @@ public static class ComputedProperty
         Tracker.CurrentOwner = owner;
         try
         {
-            computed = cache = new Computed<T>(() => compute(holder));
+            return new Computed<T>(() => compute(holder));
         }
         finally
         {
             Tracker.CurrentOwner = previous;
         }
-
-        return computed.Value;
     }
 }
