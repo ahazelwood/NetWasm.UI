@@ -344,6 +344,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   (it costs nothing in apps that don't call it). `NwUi.ServerFunctions` depends on `NetWasm.Browser`.
   The hosted template's `WeatherApi`, `samples/Hosted` and `samples/Fetch` use `IFetchClient` too.
   See [Transport](docs/server-functions.md#transport-fetch-in-the-browser).
+
+- `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
+  changes have reached the host, and many requests in one update can share one run; outside an
+  update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
+  error boundaries work in it, and a server render skips it, as `OnMount`. See "Lifecycle" in
+  docs/reactivity.md. Counter (Oz, Brotli): unchanged.
+
 ### Changed
 
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
@@ -463,6 +470,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   `Counter.wasm` +113 B raw, for the string check in the keyed list's item comparison (+29 B
   Brotli against main at the time of writing; the Brotli delta moves with main); the JavaScript
   doesn't change.
+
+- `Html.OnResize` handlers get the element's new rect with each observation (#262): `dom.mjs` sends its
+  `getBoundingClientRect()`, so a handler no longer makes a synchronous `GetRect` call for each one
+  (a host that sends no rect is still asked). `dom.mjs` also keeps observations per element, so an
+  observation or a removal touches only that element's handlers, and an element with several
+  handlers is observed once. The rect is read by `resize.mjs`, a browser module bundled only into
+  apps that observe sizes, and travels in the event record every event has, so dispatching events is
+  unchanged. Hydration moves an element's observations to the server's or the prerendered node.
+  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +46 B (+188 B raw).
 
 ### Fixed
 

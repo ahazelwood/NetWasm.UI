@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost, IResizeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -63,6 +63,13 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     [JSImport("useScrollPosition", ScrollModule)]
     private static extern void UseScrollPositionJs();
+
+    // The rect with resize observations (resize.mjs). Only Html.OnResize reaches this call, so the build bundles the
+    // module into apps that observe sizes only (see IResizeHost).
+    private const string ResizeModule = "nwui.resize";
+
+    [JSImport("useResizeRects", ResizeModule)]
+    private static extern void UseResizeRectsJs();
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
@@ -137,6 +144,8 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     void IAnnouncerHost.AnnouncePage(bool focus, string focusTarget, bool announce) => AnnouncePageJs(focus, focusTarget, announce);
 
     void IScrollHost.UseScrollPosition() => UseScrollPositionJs();
+
+    void IResizeHost.UseResizeRects() => UseResizeRectsJs();
 
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()

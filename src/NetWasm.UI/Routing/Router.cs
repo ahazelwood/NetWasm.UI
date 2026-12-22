@@ -169,7 +169,7 @@ public sealed class Router
         if (Scheduler.Updating)
         {
             router.titleQueued = true;
-            Scheduler.AfterFlush(router.ApplyTitle);
+            Scheduler.QueueAfterFlush(router.ApplyTitle);
         }
         else
         {

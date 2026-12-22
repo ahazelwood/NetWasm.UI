@@ -80,6 +80,28 @@ public abstract class SsrTests : PageTest
     }
 
     [Fact]
+    public async Task Sizes_observed_while_building_are_reported_after_hydration()
+    {
+        await OpenSsrAsync("/size");
+        var box = Page.Locator("#size-box");
+        await Expect(Page.Locator("#width")).ToHaveTextAsync("200");
+        await Expect(Page.Locator("#second-width")).ToHaveTextAsync("200");
+
+        // Both handlers observe the server's box, which hydration kept.
+        await box.EvaluateAsync("e => { e.style.width = '300px'; }");
+        await Expect(Page.Locator("#width")).ToHaveTextAsync("300");
+        await Expect(Page.Locator("#second-width")).ToHaveTextAsync("300");
+
+        // One of them going leaves the other observing.
+        await Page.ClickAsync("#stop-second");
+        await Expect(Page.Locator("#stop-second")).ToHaveCountAsync(0);
+        await box.EvaluateAsync("e => { e.style.width = '400px'; }");
+        await Expect(Page.Locator("#width")).ToHaveTextAsync("400");
+        await Expect(Page.Locator("#second-width")).ToHaveTextAsync("300");
+        Assert.DoesNotContain(warnings, w => w.Contains("did not match", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Hydrated_bound_controls_keep_the_server_values_and_stay_bound()
     {
         // Without JavaScript: the server's HTML carries the bound values.

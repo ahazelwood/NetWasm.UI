@@ -60,9 +60,18 @@ internal sealed class GlobalListener : IDisposable
         var result = new GlobalListener();
         var owner = result.LifetimeOwner(out var outlives);
         UI.Listener? listener = null;
-        listener = new UI.Listener("resize", outlives
-            ? () => { Track(listener!); handler(element.GetRect()); }
-            : () => handler(element.GetRect()));
+
+        // The host sends the rect with the event; a host that sends none is asked for it.
+        Renderer.UseResizeRects();
+        listener = new UI.Listener("resize", e =>
+        {
+            if (outlives)
+            {
+                Track(listener!);
+            }
+
+            handler(e.ObservedRect ?? element.GetRect());
+        });
         listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
         result.handlerId = Renderer.ObserveResize(element.Id, listener);
         result.Own(owner);
