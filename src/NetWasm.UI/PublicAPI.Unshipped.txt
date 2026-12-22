@@ -111,3 +111,4 @@ NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.TryPeek(TKey key, out TValue 
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].get -> TValue
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].set -> void
+static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void
