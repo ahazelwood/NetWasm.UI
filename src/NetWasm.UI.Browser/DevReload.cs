@@ -29,6 +29,9 @@ public static class DevReload
 
         installed = true;
 
+        // Debug builds only (this method's caller), so live-event members used too late throw.
+        DomEvent.ThrowWhenStale = true;
+
         // "" without the dev server's reload client; otherwise "1" and the state saved before the reload.
         var state = DevStateJs();
         if (state.Length > 0)
