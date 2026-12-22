@@ -248,6 +248,37 @@ public class TemplateRowTests : RendererTest
     }
 
     [Fact]
+    public void A_string_item_is_compared_by_value()
+    {
+        var setups = new List<string>();
+        var names = new Signal<IReadOnlyList<string>>(["ann", "bo"]);
+        var template = new Template("<li><!--$--><a $></a></li>");
+        // The key is the first letter, so a key can get an equal string or another one.
+        App.Mount(new Host(() => Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<string>>)names, name => name[0], template, 1,
+            (row, name) =>
+            {
+                setups.Add(name);
+                row.Instance.With(2, Attr("href", "/" + name));
+            },
+            (row, name) => row.Text(0, 1, name)))), "#app");
+        var before = Dom.QueryAll("li");
+        setups.Clear();
+        Dom.Log.Clear();
+
+        // Equal strings that are other objects: the rows, and what their setup made, stay.
+        names.Value = [new string("ann".AsSpan()), string.Concat("b", "o")];
+        Assert.Empty(setups);
+        Assert.Equal(before, Dom.QueryAll("li"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "CloneTemplate" or "SetText");
+
+        // Another string for a key that stays: that row is built again for it.
+        names.Value = ["amy", "bo"];
+        Assert.Equal(["amy"], setups);
+        Assert.Equal("<ul><li>amy<a href=\"/amy\"></a></li><li>bo<a href=\"/bo\"></a></li><!----></ul>", Dom.Html);
+        Assert.Same(before[1], Dom.QueryAll("li")[1]);
+    }
+
+    [Fact]
     public void A_removed_row_releases_its_nodes_and_takes_no_more_events()
     {
         items.Value = [new Item(1, "one"), new Item(2, "two")];

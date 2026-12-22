@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using NetWasm.UI;
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
 
@@ -159,14 +160,15 @@ public sealed class AccordionTrigger : Component
                     accordion.Toggle(value);
                 }
             }),
-            OnKeyDown(e =>
+            // Only the keys that move between triggers are prevented, so they don't also scroll the page.
+            On("keydown", e =>
             {
                 var to = RovingFocus.Move(e.Key, accordion.IndexOf(value), accordion.Count, accordion.Vertical, accordion.Rtl, accordion.IsDisabled);
                 if (to >= 0)
                 {
                     accordion.ElementAt(to).Focus();
                 }
-            }),
+            }, ListenerFlags.PreventDefaultKeys, RovingFocus.Keys(accordion.Vertical)),
             ChildContent is null ? Spread() : ChildContent);
 
         accordion.Register(value, button, item.Disabled);

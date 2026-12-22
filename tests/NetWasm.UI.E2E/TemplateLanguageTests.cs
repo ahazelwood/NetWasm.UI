@@ -69,4 +69,27 @@ public sealed class TemplateLanguageTests : PageTest
         await Page.ClickAsync("#tpl-theme");
         await Expect(Page.Locator("#tpl-theme-out")).ToHaveTextAsync("teal");
     }
+
+    [Fact]
+    public async Task A_keyed_row_that_gets_an_equal_string_keeps_its_focused_input()
+    {
+        await OpenAsync();
+        var input = Page.Locator("#tpl-names input[aria-label='bo']");
+        await input.FocusAsync();
+        await input.PressSequentiallyAsync("hi");
+        // Marks the element, so a rebuilt row (a new input) would show.
+        await input.EvaluateAsync("e => e.dataset.kept = 'yes'");
+
+        // A synthetic click runs the handler without moving the focus to the button, as a refetch would.
+        await Page.Locator("#tpl-refill").DispatchEventAsync("click");
+        await Expect(Page.Locator("#tpl-refills")).ToHaveTextAsync("1");
+
+        // The list has the new strings now; the row, and so the input, is the same element.
+        await Expect(input).ToHaveAttributeAsync("data-kept", "yes");
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(input).ToHaveValueAsync("hi");
+
+        await input.PressSequentiallyAsync("!");
+        await Expect(input).ToHaveValueAsync("hi!");
+    }
 }

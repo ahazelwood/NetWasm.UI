@@ -262,6 +262,53 @@ public class LazyTests : RendererTest
         Assert.Throws<ArgumentNullException>(() => LazyPage("x", null!));
         Assert.Throws<ArgumentNullException>(() => LazyPage("x", _ => P("x")).Fallback(null!));
         Assert.Throws<ArgumentNullException>(() => PreloadLazyOn(null!));
+        Assert.Throws<ArgumentNullException>(() => { _ = PreloadLazy(null!); });
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-report")]
+    [InlineData("Report")]
+    [InlineData("../report")]
+    [InlineData("report.lazy")]
+    [InlineData("report/x")]
+    [InlineData("r\u00e9port")]
+    [InlineData("report ")]
+    [InlineData("a1234567890123456789012345678901234567890123456789012345678901234")]   // 65
+    public void A_name_no_build_could_split_throws(string piece)
+    {
+        pieces.Install();
+        Assert.Throws<ArgumentException>(() => Lazy(piece, () => P("x")));
+        Assert.Throws<ArgumentException>(() => LazyPage(piece, _ => P("x")));
+        Assert.Throws<ArgumentException>(() => { _ = PreloadLazy(piece); });
+        Assert.Throws<ArgumentException>(() => PreloadLazyOn(piece));
+        Assert.Empty(pieces.Requested);                                // the loader never sees it
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("0")]
+    [InlineData("report-2")]
+    [InlineData("a-")]
+    [InlineData("a123456789012345678901234567890123456789012345678901234567890123")]    // 64
+    public void A_name_the_build_can_split_is_accepted(string piece)
+    {
+        Lazy(piece, () => P("x"));
+        LazyPage(piece, _ => P("x"));
+        PreloadLazyOn(piece);
+        Assert.True(PreloadLazy(piece).IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task PreloadLazy_of_a_name_the_build_has_no_piece_for_fails_the_load()
+    {
+        // As the host does: it loads only the pieces its verified manifest lists, and rejects any other name.
+        LazyLoading.Loader = piece => Task.FromException(new InvalidOperationException("the deployment has no lazily loaded piece '" + piece + "'"));
+
+        var load = PreloadLazy("missing");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => load);
+        Assert.Contains("'missing'", error.Message);
     }
 
     [Fact]
@@ -383,15 +430,46 @@ public class LazyTests : RendererTest
     public void PreloadLazyOn_preloads_on_pointerenter_and_focusin_and_ignores_a_failure()
     {
         pieces.Install();
-        App.Mount(new Lambda(() => Nav(Link("/report", PreloadLazyOn("report"), "Report"))), "#app");
+        App.Mount(new Lambda(() => Nav(
+            Link("/report", PreloadLazyOn("report"), "Report"),
+            Link("/settings", PreloadLazyOn("settings"), "Settings"))), "#app");
         Assert.Empty(pieces.Requested);
 
         Fire(Dom.Query("a")!, "pointerenter");
         Assert.Equal(["report"], pieces.Requested);
         pieces.Fail("report", "offline");                              // nothing to report: opening the page tries again
 
-        Fire(Dom.Query("a")!, "focusin");
+        Fire(Dom.QueryAll("a")[1], "focusin");
+        Assert.Equal(["report", "settings"], pieces.Requested);
+    }
+
+    [Fact]
+    public void PreloadLazyOn_tries_once_per_element_and_opening_the_page_still_loads_and_reports()
+    {
+        pieces.Install();
+        var router = Router.Install(new MemoryHistory("/"));
+        App.Mount(new Lambda(() => Div(
+            Nav(Link("/report", PreloadLazyOn("report"), "Report")),
+            ErrorBoundary(
+                () => Main(Routes(
+                    Route("/", () => H1("home")),
+                    Route("/report", LazyPage("report", _ => H1("report"))))),
+                e => El("b", "Failed: " + e.Message)))), "#app");
+
+        Fire(Dom.Query("a")!, "pointerenter");
+        pieces.Fail("report", "offline");
+        for (var i = 0; i < 5; i++)
+        {
+            Fire(Dom.Query("a")!, "pointerenter");
+            Fire(Dom.Query("a")!, "focusin");
+        }
+
+        Assert.Equal(["report"], pieces.Requested);                     // a failing piece isn't fetched on every hover
+
+        router.Navigate("/report");
         Assert.Equal(["report", "report"], pieces.Requested);
+        pieces.Fail("report", "still offline");
+        Assert.Contains("<b>Failed: still offline</b>", Dom.Html);
     }
 
     [Fact]

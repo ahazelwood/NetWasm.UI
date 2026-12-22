@@ -16,14 +16,27 @@
 - **Treat `Template(html)` like code.** If you call the low-level `Template` API from C#, the
   HTML is trusted. Never build it from user data.
 - **Check URLs from users.** `href` and `src` are set as attributes, so a user-supplied
-  `javascript:` URL is still a script when clicked. Allow only `http:`, `https:` or relative
-  URLs:
+  `javascript:` URL is still a script when clicked. Allow only `http:`, `https:` or paths on
+  your own site. A path must not start with two slashes: `//evil.example/x` is a link to another
+  site (protocol-relative). Browsers also read `\` as `/` in such URLs and drop tabs and line breaks
+  anywhere in them, so `/\evil.example` and `/<tab>/evil.example` are the same link:
 
   ```csharp
-  static string SafeUrl(string url) =>
-      url.StartsWith("https://", StringComparison.Ordinal) ||
-      url.StartsWith("http://", StringComparison.Ordinal) ||
-      url.StartsWith("/", StringComparison.Ordinal) ? url : "#";
+  static string SafeUrl(string url)
+  {
+      if (url.IndexOfAny(['\t', '\n', '\r']) >= 0)
+      {
+          return "#";
+      }
+
+      if (url.StartsWith("https://", StringComparison.Ordinal) || url.StartsWith("http://", StringComparison.Ordinal))
+      {
+          return url;
+      }
+
+      // A path on this site: one slash, not followed by another slash or a backslash.
+      return url.Length > 0 && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\')) ? url : "#";
+  }
   ```
 
 - **Raw HTML.** There is no `innerHTML` binding. The community package
