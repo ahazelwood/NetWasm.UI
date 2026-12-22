@@ -91,7 +91,11 @@ internal static class TemplateCompiler
     /// </param>
     /// <param name="templateBlocks"><c>NetWasmUITemplateBlocks</c>: the top-level block tags packages own (see <see cref="TemplateParser.Parse(string, string)"/>).</param>
     /// <param name="elementAttributes"><c>NwUiElementAttributes</c> metadata of the file: attributes for every element (see <see cref="ElementAttribute.ParseList"/>).</param>
-    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null)
+    /// <param name="textSlots">
+    /// <c>Class.Prop</c> entries separated by <c>|</c>: the slot properties marked <c>[SlotText]</c>, of this project's
+    /// components and of referenced libraries' (see <see cref="LibraryTextSlotsOf"/> and <see cref="ClassTextSlotsOf"/>).
+    /// </param>
+    public static CompiledTemplate Compile(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps = null, string? injectedConstructors = null, string? genericComponents = null, string? componentEvents = null, BindSettings? binding = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null)
     {
         var className = SafeIdentifier(FileStem(path));
         var relativeDir = RelativeDirectory(path, projectDir);
@@ -129,8 +133,12 @@ internal static class TemplateCompiler
                 System.StringComparer.Ordinal);
             props.UnionWith(PropertiesOf(file, className));
 
+            var slots = string.IsNullOrEmpty(textSlots)
+                ? null
+                : new HashSet<string>(textSlots!.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries), System.StringComparer.Ordinal);
+
             var warnings = new List<TemplateException>();
-            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding, props, attributes);
+            var source = TemplateEmitter.Emit(file, text, path, ns, className, reactive, ParseConstructors(injectedConstructors), generics, events, warnings, binding, props, attributes, slots);
             List<TemplateDiagnostic>? found = null;
             if (warnings.Count > 0)
             {
@@ -341,9 +349,9 @@ internal static class TemplateCompiler
     /// text.
     /// </para>
     /// </remarks>
-    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null)
+    public static CompiledTemplate CompileWithTypes(string path, string text, string? rootNamespace, string? projectDir, string? reactiveProps, string? injectedConstructors, string? genericComponents, string? componentEvents, Compilation compilation, System.Threading.CancellationToken ct, bool modelBinding = true, TemplateComponents? components = null, string? componentProps = null, string? templateBlocks = null, string? elementAttributes = null, string? textSlots = null)
     {
-        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttributes);
+        var probe = Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, true, null), componentProps, templateBlocks, elementAttributes, textSlots);
         if (probe.Source is null)
         {
             // A template error: report it as the final pass would.
@@ -386,7 +394,7 @@ internal static class TemplateCompiler
             }
         }
 
-        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps, templateBlocks, elementAttributes);
+        return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps, templateBlocks, elementAttributes, textSlots);
     }
 
     /// <summary>
@@ -818,6 +826,102 @@ internal static class TemplateCompiler
         }
     }
 
+    /// <summary>Tracking names of the generator's steps that find the <c>[SlotText]</c> properties.</summary>
+    public const string TextSlotsStep = "TextSlots", LibraryTextSlotsStep = "LibraryTextSlots";
+
+    /// <summary>The attribute that marks a slot property whose <c>Slot.Text</c> its component reads.</summary>
+    public const string SlotTextAttribute = "NetWasm.UI.SlotTextAttribute";
+
+    private static bool IsTextSlot(IPropertySymbol property)
+    {
+        foreach (var a in property.GetAttributes())
+        {
+            if (a.AttributeClass?.ToDisplayString() == SlotTextAttribute)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Per referenced assembly, its [SlotText] properties, kept like LibraryProperties.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssemblySymbol, string> LibraryTextSlots = new();
+
+    /// <summary>
+    /// <c>Class.Prop</c> entries, separated by <c>|</c>, for the <c>[SlotText]</c> properties of the public components
+    /// of the referenced assemblies that use NetWasm.UI (a <c>SelectItem</c>'s <c>ChildContent</c>). The generator calls
+    /// it only when the compilation's references change (see <see cref="LibraryReferences"/>).
+    /// </summary>
+    public static string LibraryTextSlotsOf(Compilation compilation, System.Threading.CancellationToken ct)
+    {
+        var all = new SortedSet<string>(System.StringComparer.Ordinal);
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (assembly.Name == "NetWasm.UI" || assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "NetWasm.UI")))
+            {
+                var entries = LibraryTextSlots.GetValue(assembly, static a =>
+                {
+                    var found = new List<string>();
+                    AddTextSlots(a.GlobalNamespace, found);
+                    return string.Join("|", found);
+                });
+                all.UnionWith(entries.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+
+        return string.Join("|", all);
+    }
+
+    // The public components a template can use, as in AddComponents; a marked property a component inherits counts
+    // for the component itself, since the tag names the component.
+    private static void AddTextSlots(INamespaceSymbol ns, List<string> found)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            if (type.DeclaredAccessibility == Accessibility.Public && type.TypeKind == TypeKind.Class && !type.IsAbstract)
+            {
+                AddTextSlots(type, found);
+            }
+        }
+
+        foreach (var inner in ns.GetNamespaceMembers())
+        {
+            AddTextSlots(inner, found);
+        }
+    }
+
+    private static void AddTextSlots(INamedTypeSymbol type, List<string> found)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            foreach (var member in t.GetMembers())
+            {
+                if (member is IPropertySymbol { IsStatic: false } property && IsTextSlot(property))
+                {
+                    found.Add(type.Name + "." + property.Name);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>Class.Prop</c> entries, separated by <c>|</c>, for the <c>[SlotText]</c> properties of one class of this
+    /// project, its own and inherited ones; empty for a class a tag can't create (abstract, nested).
+    /// </summary>
+    public static string ClassTextSlotsOf(INamedTypeSymbol? type)
+    {
+        if (type is null || type.IsAbstract || type.ContainingType is not null || type.TypeKind != TypeKind.Class)
+        {
+            return string.Empty;
+        }
+
+        var found = new List<string>();
+        AddTextSlots(type, found);
+        return string.Join("|", found);
+    }
+
     /// <summary><c>Class.Prop</c> for every <c>@prop</c> and every <c>Prop&lt;T&gt;</c> property in <c>@code</c> of a template.</summary>
     public static IEnumerable<string> PropsOf(string path, string text, string? templateBlocks = null)
     {
@@ -1114,24 +1218,47 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             return string.Join("|", all);
         }).WithTrackingName(TemplateCompiler.ComponentPropsStep);
 
+        // Slot properties marked [SlotText], whose component reads Slot.Text: content that is only text goes to them as
+        // Slot(string). This project's classes one at a time, as for inherited events, and referenced libraries' read
+        // again only when the references change. Without any, every template compiles as before.
+        var csharpTextSlots = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => TemplateCompiler.ClassTextSlotsOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
+            .Where(static p => p.Length > 0)
+            .Collect();
+        var libraryTextSlots = context.CompilationProvider
+            .Select(static (c, _) => new LibraryReferences(c))
+            .Select(static (r, ct) => r.TextSlots(ct))
+            .WithTrackingName(TemplateCompiler.LibraryTextSlotsStep);
+        var textSlots = csharpTextSlots.Combine(libraryTextSlots).Select(static (p, _) =>
+        {
+            var all = new SortedSet<string>(System.StringComparer.Ordinal);
+            foreach (var entries in p.Left.Append(p.Right))
+            {
+                all.UnionWith(entries.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries));
+            }
+
+            return string.Join("|", all);
+        }).WithTrackingName(TemplateCompiler.TextSlotsStep);
+
         var inputs = sources
             .Combine(options)
             .Combine(reactiveProps)
             .Combine(constructors)
             .Combine(generics)
             .Combine(events)
-            .Combine(properties)
+            .Combine(properties.Combine(textSlots))
             .Select(static (pair, _) => new TemplateInput(
                 pair.Left.Left.Left.Left.Left.Left.Path, pair.Left.Left.Left.Left.Left.Left.Text, pair.Left.Left.Left.Left.Left.Right.Namespace, pair.Left.Left.Left.Left.Left.Right.ProjectDir,
-                pair.Left.Left.Left.Left.Left.Right.ModelBinding, pair.Left.Left.Left.Left.Right, pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right,
-                pair.Left.Left.Left.Left.Left.Left.Blocks, pair.Left.Left.Left.Left.Left.Left.Attribute));
+                pair.Left.Left.Left.Left.Left.Right.ModelBinding, pair.Left.Left.Left.Left.Right, pair.Left.Left.Left.Right, pair.Left.Left.Right, pair.Left.Right, pair.Right.Left,
+                pair.Left.Left.Left.Left.Left.Left.Blocks, pair.Left.Left.Left.Left.Left.Left.Attribute, pair.Right.Right));
 
         // Most templates compile from their text alone, and stay cached while C# code changes.
         var templates = inputs
             .Where(static t => !t.NeedsTypes)
             .Select(static (t, _) => TemplateCompiler.Compile(
                 t.Path, t.Text, t.Namespace, t.ProjectDir, t.ReactiveProps, t.Constructors, t.Generics, t.Events,
-                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttributes));
+                t.ModelBinding ? new BindSettings(true, false, null) : null, t.Props, t.Blocks, t.ElementAttributes, t.TextSlots));
 
         // With model binding, a template with @bind also needs the compilation to find the bound expressions' types, and
         // a template giving a component property a literal value that may be a number, bool or enum needs it to find the
@@ -1153,7 +1280,7 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (pair, ct) => TemplateCompiler.CompileWithTypes(
                 pair.Left.Left.Path, pair.Left.Left.Text, pair.Left.Left.Namespace, pair.Left.Left.ProjectDir, pair.Left.Left.ReactiveProps,
                 pair.Left.Left.Constructors, pair.Left.Left.Generics, pair.Left.Left.Events, pair.Left.Right, ct, pair.Left.Left.ModelBinding, pair.Right,
-                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes));
+                pair.Left.Left.Props, pair.Left.Left.Blocks, pair.Left.Left.ElementAttributes, pair.Left.Left.TextSlots));
 
         context.RegisterSourceOutput(templates, Output);
         context.RegisterSourceOutput(typedTemplates, Output);
@@ -1199,6 +1326,10 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
     public string Properties(System.Threading.CancellationToken ct) =>
         compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryPropertiesOf(c, ct) : string.Empty;
 
+    /// <summary>See <see cref="TemplateCompiler.LibraryTextSlotsOf"/>; empty for <see cref="None"/>.</summary>
+    public string TextSlots(System.Threading.CancellationToken ct) =>
+        compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryTextSlotsOf(c, ct) : string.Empty;
+
     public bool Equals(LibraryReferences? other)
     {
         if (other is null || (compilation is null) != (other.compilation is null) || references.Length != other.references.Length)
@@ -1225,7 +1356,7 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
 /// <summary>Everything one template compiles from, compared by value so the incremental pipeline can cache it.</summary>
 internal sealed class TemplateInput : System.IEquatable<TemplateInput>
 {
-    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null, string? elementAttributes = null)
+    public TemplateInput(string path, string text, string? ns, string? projectDir, bool modelBinding, string reactiveProps, string constructors, string generics, string events, string props, string? blocks = null, string? elementAttributes = null, string? textSlots = null)
     {
         Path = path;
         Text = text;
@@ -1239,6 +1370,7 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
         Props = props;
         Blocks = blocks;
         ElementAttributes = elementAttributes;
+        TextSlots = textSlots ?? string.Empty;
     }
 
     public string Path { get; }
@@ -1258,6 +1390,9 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     /// <summary>The file's <c>NwUiElementAttributes</c> metadata, trimmed; null when unset or blank.</summary>
     public string? ElementAttributes { get; }
 
+    /// <summary><c>Class.Prop</c> for the slot properties marked <c>[SlotText]</c>, separated by <c>|</c>.</summary>
+    public string TextSlots { get; }
+
     /// <summary>
     /// Whether types from the compilation are needed, only with model binding on: for a template that may bind (a cheap
     /// text check; one that only mentions @bind in a comment costs a little more to compile, nothing else), or that gives
@@ -1272,7 +1407,7 @@ internal sealed class TemplateInput : System.IEquatable<TemplateInput>
     public bool Equals(TemplateInput? other) =>
         other is not null && Path == other.Path && Text == other.Text && Namespace == other.Namespace && ProjectDir == other.ProjectDir
         && ModelBinding == other.ModelBinding && ReactiveProps == other.ReactiveProps && Constructors == other.Constructors && Generics == other.Generics && Events == other.Events && Props == other.Props
-        && Blocks == other.Blocks && ElementAttributes == other.ElementAttributes;
+        && Blocks == other.Blocks && ElementAttributes == other.ElementAttributes && TextSlots == other.TextSlots;
 
     public override bool Equals(object? obj) => Equals(obj as TemplateInput);
 

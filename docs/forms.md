@@ -116,8 +116,8 @@ input goes on to the trigger.
     <Select Name="size" Required="@true" @bind-Value="Size">
         <SelectTrigger aria-label="Size"><SelectValue Placeholder="Pick a size" /></SelectTrigger>
         <SelectContent>
-            <SelectItem Value="S" TextValue="Small">Small</SelectItem>
-            <SelectItem Value="M" TextValue="Medium">Medium</SelectItem>
+            <SelectItem Value="S">Small</SelectItem>
+            <SelectItem Value="M">Medium</SelectItem>
         </SelectContent>
     </Select>
     <button type="submit">Order</button>
