@@ -135,7 +135,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. All take left
   before top, and so does the `ScrollPosition` constructor, now `(left, top, scrollWidth,
   scrollHeight, clientWidth, clientHeight)`.
-  Counter (Oz, Brotli): `Counter.wasm` +91 B (same size raw), `netwasm.page.mjs` +14 B (+148 B raw).
+  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +31 B (+148 B raw).
 
 ### Changed
 
