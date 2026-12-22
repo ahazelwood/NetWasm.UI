@@ -12,13 +12,14 @@ namespace Primitives;
 
 public partial class TemplateDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><!--@--><output id=\"tpl-rated\"><!--$--></output><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><!--@--><output id=\"tpl-rated\"><!--$--></output><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output><button $ id=\"tpl-refill\" type=\"button\">Refill the names</button> <output id=\"tpl-refills\"><!--$--></output><ul $ id=\"tpl-names\"></ul></div>");
     private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>zero</span>");
     private static readonly global::NetWasm.UI.Template __nwT2 = new("<span>one or two (<!--$-->)</span>");
     private static readonly global::NetWasm.UI.Template __nwT3 = new("<span>other</span>");
     private static readonly global::NetWasm.UI.Template __nwT4 = new("<b>Given header</b>");
     private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>Later header</b>");
     private static readonly global::NetWasm.UI.Template __nwT6 = new("<b class=\"tpl-exit\">Leaving header</b>");
+    private static readonly global::NetWasm.UI.Template __nwT7 = new("<li><!--$--> <input $ class=\"tpl-note\"></li>");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
@@ -126,10 +127,38 @@ new TplRating {
 #line 28 "/_/samples/Primitives/TemplateDemo.nwui"
                                 Theme
 #line hidden
-).Root;
+).With(16, global::NetWasm.UI.Html.On("click", 
+#line 31 "/_/samples/Primitives/TemplateDemo.nwui"
+                                                    Refill
+#line hidden
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(17, () => 
+#line 31 "/_/samples/Primitives/TemplateDemo.nwui"
+                                                                                                                Refills
+#line hidden
+).With(18, global::NetWasm.UI.TemplateRuntime.Rows(() => 
+#line 33 "/_/samples/Primitives/TemplateDemo.nwui"
+                                 Names
+#line hidden
+, (string name) => 
+#line 34 "/_/samples/Primitives/TemplateDemo.nwui"
+                      name
+#line hidden
+, __nwT7, 2, (global::NetWasm.UI.TemplateRow __nwRow, string name) => __nwRow.Instance.With(2, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
+#line 34 "/_/samples/Primitives/TemplateDemo.nwui"
+                                                                                    NoteFor(name)
+#line hidden
+))), (global::NetWasm.UI.TemplateRow __nwRow, string name) => { __nwRow.Text(0, 1, 
+#line 34 "/_/samples/Primitives/TemplateDemo.nwui"
+                             name
+#line hidden
+); __nwRow.Attr(1, 2, "aria-label", global::NetWasm.UI.TemplateRuntime.AttrStr(
+#line 34 "/_/samples/Primitives/TemplateDemo.nwui"
+                                                                       name
+#line hidden
+));  })).Root;
     }
 
-#line 31 "/_/samples/Primitives/TemplateDemo.nwui"
+#line 39 "/_/samples/Primitives/TemplateDemo.nwui"
        
     private static readonly Context<string> Accent = new("Accent");
 
@@ -139,8 +168,30 @@ new TplRating {
     public Signal<bool> LaterHeader { get; } = new(false);
     public Signal<bool> ExitHeader { get; } = new(true);
     public Signal<int> Rated { get; } = new(0);
+    public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "ann", "bo", "cid" });
+    public Signal<int> Refills { get; } = new(0);
+    private readonly Dictionary<string, Signal<string>> notes = new();
 
     partial void OnInit() => Provide(Accent, "teal");
+
+    // Puts back the same names as new string objects, as a list fetched or built again has them: equal values, but
+    // not the same references, which is the case a keyed row has to treat as the same item. The literals alone would
+    // be the same interned objects, and the demo would show nothing.
+    private void Refill()
+    {
+        var names = new string[Names.Value.Count];
+        for (var i = 0; i < names.Length; i++)
+        {
+            // A copy with the same characters: a new instance, never the interned one.
+            names[i] = new string(Names.Value[i].ToCharArray());
+        }
+
+        Names.Value = names;
+        Refills.Value++;
+    }
+
+    private Signal<string> NoteFor(string name) =>
+        notes.TryGetValue(name, out var note) ? note : notes[name] = new Signal<string>("");
 
     private Component Even() => new TplPane { Label = "even" };
 

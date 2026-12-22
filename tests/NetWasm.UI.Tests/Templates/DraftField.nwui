@@ -1,0 +1,7 @@
+@* A component with state of its own: an input bound to its own text (shown in the <b>), and a count it keeps. *@
+<span class="draft"><input @bind="Text" /><b>@Text.Value</b><button @onclick="() => Clicks++">@Clicks</button></span>
+
+@code {
+    public Signal<string> Text { get; } = new("");
+    [Reactive(0)] public partial int Clicks { get; set; }
+}

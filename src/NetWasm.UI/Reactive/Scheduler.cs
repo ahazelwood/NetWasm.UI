@@ -25,6 +25,9 @@ public static class Scheduler
         internal bool FlushRequested;
         internal bool DrainingAfterFlush;
         internal bool Settling;
+        internal int Drain;
+        internal Effect? Running;
+        internal Dictionary<object, object?>? Wakes;
     }
 
     private static Queue<Effect> queue => RenderState.Current.Scheduler.Queue;
@@ -74,6 +77,24 @@ public static class Scheduler
         get => RenderState.Current.Scheduler.Settling;
         set => RenderState.Current.Scheduler.Settling = value;
     }
+
+    private static int drain
+    {
+        get => RenderState.Current.Scheduler.Drain;
+        set => RenderState.Current.Scheduler.Drain = value;
+    }
+
+    private static Effect? running
+    {
+        get => RenderState.Current.Scheduler.Running;
+        set => RenderState.Current.Scheduler.Running = value;
+    }
+
+    private static Dictionary<object, object?>? wakes
+    {
+        get => RenderState.Current.Scheduler.Wakes;
+        set => RenderState.Current.Scheduler.Wakes = value;
+    }
 #else
     private static readonly Queue<Effect> queue = new();
     private static readonly Queue<Action> afterFlush = new();
@@ -96,7 +117,34 @@ public static class Scheduler
     private static Computation?[] first = new Computation?[4];
 
     private static bool settling;
+
+    // Numbers each run of FlushCore's drain loop, so an effect can count its own runs in one drain (see Effect.CountRun).
+    private static int drain;
+
+    // The effect the drain loop ran last: the one that queued any effect queued meanwhile.
+    private static Effect? running;
+
+    // While a drain suspects a cycle: for each effect queued since, the effect that queued it (null for none). Null
+    // otherwise, so an update without a cycle records nothing. Typed as Scope's context map is, so the Wasm module
+    // gets no new generic instantiation for it.
+    private static Dictionary<object, object?>? wakes;
 #endif
+
+    // How often one effect may run in one drain before it is taken for a cycle. An effect that reaches a fixed point
+    // runs a few times; one that writes what it reads (or what another effect it feeds reads) never does. The
+    // 100,000-run guard below counts runs of every effect together, so it has to allow one run of each of a page's
+    // many effects; this one counts per effect and stops a cycle 50 to 100 times sooner, which matters when each run
+    // is costly (a keyed list walking 10,000 rows took 5.5 s to reach the old guard).
+    private const int MaxRunsPerEffect = 1_000;
+
+    // Runs after the limit before the scheduler decides whether the effect is on the cycle: every effect of a cycle
+    // runs once per turn of it, so a few turns record who queues whom all the way round.
+    private const int RecordRuns = 8;
+
+    // Developer-facing, like the framework's other exception messages: not localized.
+    private const string CycleMessage =
+        "Reactive update cycle detected: an effect ran more than 1,000 times in one update and was stopped. " +
+        "Read a signal it also writes with Peek().";
 
     /// <summary>Raised after queued effects ran. The DOM renderer uses this to push its op batch.</summary>
     public static event Action? Flushed
@@ -110,7 +158,15 @@ public static class Scheduler
     /// <summary>True in a batch or while a flush runs: work started now is part of that update.</summary>
     internal static bool Updating => depth > 0 || flushing;
 
-    internal static void Enqueue(Effect effect) => queue.Enqueue(effect);
+    internal static void Enqueue(Effect effect)
+    {
+        if (wakes is { } recording)
+        {
+            recording[effect] = running;
+        }
+
+        queue.Enqueue(effect);
+    }
 
     internal static void EnqueueFirst(Computation computation)
     {
@@ -231,6 +287,7 @@ public static class Scheduler
             // Effects may enqueue further effects; drain until stable. A Flushed handler may re-enter
             // (see Flush), in which case effects and output are drained again.
             var guard = 0;
+            var thisDrain = ++drain;
             do
             {
                 flushRequested = false;
@@ -248,9 +305,45 @@ public static class Scheduler
                     }
                     else
                     {
-                        queue.Dequeue().Run();
+                        var effect = queue.Dequeue();
+                        var runs = effect.CountRun(thisDrain);
+                        if (runs > MaxRunsPerEffect)
+                        {
+                            var recorded = wakes;
+                            if (recorded is null)
+                            {
+                                // Looks like a cycle: record who queues whom for a few turns of it, then decide.
+                                wakes = new Dictionary<object, object?>();
+                            }
+                            else if (runs > MaxRunsPerEffect + RecordRuns)
+                            {
+                                // Stop the effect if it is on the cycle, or the next write to anything it reads
+                                // starts the cycle again (and in Wasm, a second uncaught throw ends the program). An
+                                // effect that only follows the cycle, such as a keyed list or one that copies a value
+                                // into another signal, keeps running and its count starts again, so the page still
+                                // updates afterwards. Stopping one effect of a cycle ends it; if none is found, the
+                                // 100,000-run guard above still ends the drain.
+                                if (OnCycle(effect, recorded))
+                                {
+                                    effect.Dispose();
+
+                                    // To the stopped effect's own boundary, as an error from its run would go; with
+                                    // none, Flush rethrows it once this update has reached the host.
+                                    ErrorHandling.Report(new InvalidOperationException(CycleMessage), effect.Owner);
+                                    continue;
+                                }
+
+                                effect.ResetRuns();
+                            }
+                        }
+
+                        running = effect;
+                        effect.Run();
                     }
                 }
+
+                running = null;
+                wakes = null;
 
                 foreach (var handler in flushed.ToArray())
                 {
@@ -268,6 +361,8 @@ public static class Scheduler
         {
             flushing = false;
             flushRequested = false;
+            running = null;
+            wakes = null;
             Tracker.HandlerOwner = handlerOwner;
         }
 
@@ -323,6 +418,28 @@ public static class Scheduler
         }
     }
 
+    /// <summary>
+    /// Whether the effects that queued <paramref name="effect"/>, followed back one by one, lead to it again: it is then
+    /// on the cycle. A follower's chain leads into the cycle and never back. The walk is bounded by the effects
+    /// recorded, since the chain may end in a cycle the effect is not on, and it runs at most once per 1,000 runs of
+    /// an effect, so it costs at most a step per run.
+    /// </summary>
+    private static bool OnCycle(Effect effect, Dictionary<object, object?> queuedBy)
+    {
+        queuedBy.TryGetValue(effect, out var waker);
+        for (var steps = queuedBy.Count; waker is not null && steps > 0; steps--)
+        {
+            if (ReferenceEquals(waker, effect))
+            {
+                return true;
+            }
+
+            queuedBy.TryGetValue(waker, out waker);
+        }
+
+        return false;
+    }
+
     /// <summary>Clears all state. Intended for tests.</summary>
     internal static void Reset()
     {
@@ -337,6 +454,8 @@ public static class Scheduler
         flushing = false;
         flushRequested = false;
         drainingAfterFlush = false;
+        running = null;
+        wakes = null;
         flushed.Clear();
         ErrorHandling.Reset();
     }
