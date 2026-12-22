@@ -215,7 +215,7 @@ From a clone of this repository:
 
 ```powershell
 dotnet run --project tools/DevServer -- samples/Counter   # counter, todos, routing, forms, components
-dotnet run --project tools/DevServer -- samples/Fetch     # HttpClient + System.Text.Json with Suspense
+dotnet run --project tools/DevServer -- samples/Fetch     # fetch (NetWasm.Browser) + System.Text.Json with Suspense
 dotnet run --project tools/DevServer -- samples/Widgets   # several apps on one page
 dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped in a component
 dotnet run --project tools/DevServer -- samples/Primitives # every primitive, generic item select, table and model binding
@@ -260,7 +260,7 @@ Built something with NetWasm.UI? Open a pull request that adds it here.
 - [Building a headless library](docs/headless-libraries.md): conventions, compound components, patterns, accessibility
 - [Reactivity](docs/reactivity.md): signals, batching, context, events, lifecycle
 - [Services and DI](docs/services.md): `Services`, `Inject<T>()`, `@inject`
-- [Async data and Suspense](docs/async.md): `Resource<T>`, `Suspense`, `HttpClient`
+- [Async data and Suspense](docs/async.md): `Resource<T>`, `Suspense`, `fetch`
 - [Realtime events](docs/realtime.md): events from the server and other browsers, audiences, groups, multi-tenant (preview)
 - [Push invalidation](docs/data.md#push-invalidation-from-the-server): refresh other users' queries when a command changes data; hold edit forms (preview)
 - [Forms and validation](docs/forms.md)
@@ -315,7 +315,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
 | `samples/LazyRouting`        | Lazy routes and views with NetWasm code splitting: `LazyPage`, `<Lazy>`, preloading on hover, retry after a failed load. |
-| `samples/Fetch`              | `HttpClient` + `System.Text.Json` with `Resource` and `Suspense`.    |
+| `samples/Fetch`              | `fetch` (NetWasm.Browser) + `System.Text.Json` with `Resource` and `Suspense`. |
 | `samples/Realtime`           | Realtime chat with `NwUi.Realtime`: an ASP.NET Core server, a browser app and shared event types. |
 | `samples/LiveOrders`         | Push invalidation: an order list that shows other users' saves, and an edit form that holds its value and shows a notice. |
 | `samples/Widgets`            | Several independent apps (Wasm instances) on one page.              |

@@ -327,8 +327,8 @@ internal static partial class Weather
         await Edit("WeatherRef.Client/WeatherRef.Client.csproj", (Package("NwUi.Browser"), Package("NwUi.Browser") + Package("NwUi.ServerFunctions")));
         await Edit("WeatherRef.Client/Program.cs",
             ("using NetWasm.UI.Browser;", "using NetWasm.UI.Browser;\nusing NetWasm.UI.ServerFunctions;"),
-            ("builder.Services.Add<IWeatherApi>(new HttpWeatherApi(new HttpClient { BaseAddress = new Uri(origin + \"/\") }));",
-                "builder.Services.AddServerClient<IWeatherApi>();"));
+            ("        // The browser's fetch (NetWasm.Browser) rather than HttpClient, which would add about 200 KB to the download.\n        builder.Services.Add<IWeatherApi>(new HttpWeatherApi(Fetch.Default, origin + \"/\"));",
+                "        builder.Services.AddServerClient<IWeatherApi>();"));
         File.Delete(Path.Combine(app, "WeatherRef.Client", "WeatherApi.cs"));
 
         Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);

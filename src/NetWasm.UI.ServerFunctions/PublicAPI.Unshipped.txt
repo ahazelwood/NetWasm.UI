@@ -221,3 +221,6 @@ NetWasm.UI.ServerFunctions.QueryAttribute.MaxAge.get -> int
 NetWasm.UI.ServerFunctions.QueryAttribute.MaxAge.set -> void
 NetWasm.UI.ServerFunctions.QueryAttribute.StaleTime.get -> int
 NetWasm.UI.ServerFunctions.QueryAttribute.StaleTime.set -> void
+NetWasm.UI.ServerFunctions.ServerClient.ServerClient(NetWasm.Browser.IFetchClient! fetch, string! baseUri) -> void
+NetWasm.UI.ServerFunctions.ServerClient.ServerClient(NetWasm.Browser.IFetchClient! fetch, string! baseUri, System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.IServerClientFilter!>! filters) -> void
+static NetWasm.UI.ServerFunctions.ServerClientExtensions.UseServerHttpClient(this NetWasm.UI.NetWasmAppServices! services, System.Net.Http.HttpClient! http) -> NetWasm.UI.NetWasmAppServices!

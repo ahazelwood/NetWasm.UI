@@ -91,8 +91,8 @@ Endpoint-only authorization would leave direct calls unprotected. Require an exp
 anonymous registration or named policy. Use the current request's identity and cancellation
 token. Never use the presence of a query key as evidence of authorization.
 
-The proxy uses `HttpClient` and source-generated JSON first, with the client and base
-address the [app builder](0003-application-builder.md#startup-and-shutdown) resolves. Resolve
+The proxy sends with the browser's `fetch` (NetWasm.Browser's `IFetchClient`; `HttpClient` on .NET,
+see [Transport](#transport)) and source-generated codecs, with the base address the [app builder](0003-application-builder.md#startup-and-shutdown) resolves. Resolve
 paths under the app's base path, encode arguments unambiguously and propagate cancellation. Preserve the distinction
 between invalid input, unauthenticated or forbidden access, missing results, cancellation,
 invalid responses and server failures. Do not include internal exceptions in HTML or state.
@@ -212,9 +212,8 @@ before the last one exists. The fourth preview lets a `[Query]` return `IAsyncEn
   can't use the buffering `HostExchange`, so a streaming operation writes through an exchange that
   hands the body to `wasmtime serve` as it grows (at most 64 KB in memory) and keeps running after
   `Handle` returns. SSR calls the implementation directly and enumerates it through the same guard.
-- **Browser.** NetWasm's `HttpClient` reads `fetch`'s `ReadableStream` as it arrives (checked in
-  Chromium, Firefox and WebKit: items written every 700 ms arrived every ~700 ms), so no JavaScript
-  reader is needed. The client asks for `ResponseHeadersRead` only for streams.
+- **Browser.** The client reads `fetch`'s `ReadableStream` as it arrives (checked in Chromium, Firefox
+  and WebKit: items written every 700 ms arrived every ~700 ms), so no JavaScript reader is needed.
 - **Size.** An app without a streaming query doesn't grow at all: its `.wasm` is byte-identical to
   one built before streaming. Everything stream-specific (the send method, the frame readers, the
   proxy) is referenced only from generated stream code, and no shared type gained a field: a stream
@@ -278,14 +277,41 @@ The fifth preview adds two opt-in caches on `[Query]`: a client cache in `NwUi.D
   is a build error (`NWUI212`) when the contract's options lambda does not call `AllowAnonymous()` or
   calls `RequireAuthorization`/`Authorize`, and registration throws when the options are opaque to the
   generator (a method group or a helper).
-- **No HTTP cache in Wasm.** The browser's `HttpClient` goes through `fetch` with the default cache
-  mode (NetWasm.Hosting's `wasi-http-fetch.mjs` passes no `cache` option), so the browser's HTTP cache
+- **No HTTP cache in Wasm.** The client calls `fetch` with the default cache mode (`FetchCache.Default`),
+  so the browser's HTTP cache
   serves fresh responses and revalidates stale ones itself, turning a `304` into a `200` with the kept
   body. A second cache in the Wasm would duplicate it and cost size.
 
 Rejected: a size-bounded (LRU) client cache (needs a list per client; later if apps need it),
 `Last-Modified` (no reliable time for an arbitrary result), weak ETags (the body is hashed, so the tag
 is exact), and `s-maxage`/`stale-while-revalidate` directives (later, with CDN guidance).
+
+## Transport
+
+The browser client calls `fetch` through NetWasm.Browser's `IFetchClient` (`Fetch.Default`), not
+`HttpClient`. Both end in the same `fetch` call, but `HttpClient` brings its handler pipeline, header
+parsing and content types into the Wasm: in SsrBench Weather `functions` that was about 890 KB raw
+and 194 KB Brotli, 40% of the download. Nothing else in NetWasm.UI, NwUi.Data or the template roots
+`HttpClient`, so an app that doesn't use it itself loses all of it.
+
+- **One seam.** `ServerClient` holds an `IFetchClient` and builds a `FetchRequest` (method, URL,
+  headers, byte body, token). On .NET, where there is no `fetch`, an internal adapter sends the same
+  request with an `HttpClient` (`ResponseHeadersRead`, so streams stay incremental). The adapter is
+  non-generic, so NetWasm AOT compiles one copy whatever the contracts.
+- **Choosing.** Per app, on first use: `UseServerHttpClient(http)`, then a registered `IFetchClient`,
+  then `Fetch.Default` in the browser (`#if NETWASM`) or, on .NET, a registered or owned `HttpClient`.
+  `UseServerHttpClient` registers a small internal transport object that only it creates, so an app that
+  never calls it trims `HttpClient` and the adapter away.
+- **Defaults kept.** `credentials: same-origin` (cookies and the realtime connection id reach the
+  app's own origin), the default cache mode (the browser still revalidates `[Query(HttpCache = …)]`
+  results with `If-None-Match`), and cancellation aborts the request. Response headers (`ETag`,
+  `Retry-After`, `NwUi-Contract`, `NwUi-Idempotent-Replay`) are read from `FetchHeaders`.
+- **Given up.** `HttpClient.Timeout` (100 s) and message handlers in the browser. Client filters
+  replace handlers for headers, logging and retries; a deadline is a token with `CancelAfter`.
+
+Rejected: keeping `HttpClient` as the default with fetch opt-in (every app would pay unless it knew to
+opt out), and a JavaScript transport of our own (NetWasm.Browser already wraps `fetch`, streams
+included).
 
 ## Migration and acceptance
 

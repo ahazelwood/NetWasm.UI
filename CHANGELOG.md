@@ -327,7 +327,40 @@ See [Compatibility and versioning](docs/compatibility.md).
     6,654 over `queries`; holding one reader adds 1,954 / 609 (SsrBench `--variant push`,
     `push-hold`). No breaking changes.
 
+- Server Functions: the browser sends calls with NetWasm.Browser's `IFetchClient` (`Fetch.Default`),
+  the browser's `fetch`, instead of `HttpClient`, so an app whose own code doesn't use `HttpClient`
+  no longer has it in the Wasm. SsrBench Weather `functions`: 1,945,267 → 1,055,393 bytes raw
+  (448,052 → 254,398 Brotli); every Weather variant loses about 199 KB Brotli, 37–44 % of its download
+  ([benchmarks](docs/benchmarks.md#fetch-transport)). New: `new ServerClient(IFetchClient fetch, string baseUri[, filters])`,
+  an `IFetchClient` registered in the app services is used by `AddServerClient`, and
+  `services.UseServerHttpClient(http)` sends through an `HttpClient` you choose, with its handlers
+  (it costs nothing in apps that don't call it). `NwUi.ServerFunctions` depends on `NetWasm.Browser`.
+  The hosted template's `WeatherApi`, `samples/Hosted` and `samples/Fetch` use `IFetchClient` too.
+  See [Transport](docs/server-functions.md#transport-fetch-in-the-browser).
 ### Changed
+
+- **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
+  longer uses an `HttpClient` registered in the app services. Before:
+  `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
+  server client. After: move the handler's work to a client filter
+  (`AddServerClient<T>(o => o.AddFilter(new AuthFilter()))`, which sets the header with
+  `context.SetHeader`), or keep the handler with `builder.Services.UseServerHttpClient(http);`, which
+  brings `HttpClient` back into the Wasm. On .NET (server rendering, tests) a registered `HttpClient`
+  is still used.
+- **Breaking (Server Functions, preview):** browser calls have no 100-second `HttpClient.Timeout`;
+  `fetch` waits until the browser or network gives up. Before: a call that hung failed as
+  `Unavailable` after 100 s. After: pass a token with a deadline
+  (`new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token`) where one matters.
+- **Breaking (Server Functions, preview):** an `IFetchClient` registered in the app services is now
+  used by `AddServerClient`, before the browser's own `fetch`. Apps that registered one for their own
+  code send their server calls through it too.
+- On .NET, the `HttpClient` transport reads responses as soon as the headers arrive
+  (`ResponseHeadersRead`) for every call, not only streams. Results are unchanged.
+- **Breaking (template, preview):** the hosted template's `WeatherApi` and `HttpWeatherApi` take
+  `(IFetchClient fetch, string baseUri)` instead of an `HttpClient`, and `NwUiApp.Client` references
+  `NetWasm.Browser`. Before: `new WeatherApi(new HttpClient { BaseAddress = new Uri(origin + "/") })`.
+  After: `new WeatherApi(Fetch.Default, origin + "/")`. Existing apps are unaffected; to shrink one,
+  make the same change and stop using `HttpClient`.
 
 - `EventChannel<T>` is a thin typed facade over a new non-generic base class `EventChannel`,
   which holds the handlers and the publish loop. Subscribing to a further `EventChannel<T>`

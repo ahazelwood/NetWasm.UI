@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+    <!-- The browser's fetch (IFetchClient), the transport of ServerClient; HttpClient stays out of the Wasm. -->
+    <PackageReference Include="NetWasm.Browser" Version="0.17.0" />
     <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Tests" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime" />
   </ItemGroup>

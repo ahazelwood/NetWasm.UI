@@ -1,8 +1,7 @@
-using System;
-using System.Net.Http;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading;
 using System.Threading.Tasks;
+using NetWasm.Browser;
 using NetWasm.UI;
 using NetWasm.UI.Browser;
 
@@ -14,9 +13,8 @@ public static partial class Program
     [JSExport("start")]
     public static void Start(string origin)
     {
-        var services = new Services()
-            .Add(new HttpClient { BaseAddress = new Uri(origin + "/") })
-            .AddLazy<WeatherApi>();
+        // The browser's fetch (NetWasm.Browser) rather than HttpClient, which would add about 200 KB to the download.
+        var services = new Services().Add(new WeatherApi(Fetch.Default, origin + "/"));
         BrowserApp.Start(new AppRoot(), services, "#app");
     }
 
@@ -28,15 +26,13 @@ public static partial class Program
     [JSExport("prerender")]
     public static void Prerender()
     {
-        var services = new Services()
-            .Add(new HttpClient(new PendingHandler()) { BaseAddress = new Uri("http://localhost/") })
-            .AddLazy<WeatherApi>();
+        var services = new Services().Add(new WeatherApi(new PendingFetch(), "http://localhost/"));
         BrowserApp.Start(new AppRoot(), services, "#app");
     }
 
-    private sealed class PendingHandler : HttpMessageHandler
+    private sealed class PendingFetch : IFetchClient
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            new TaskCompletionSource<HttpResponseMessage>().Task;
+        public Task<FetchResponse> SendAsync(FetchRequest request, CancellationToken cancellationToken) =>
+            new TaskCompletionSource<FetchResponse>().Task;
     }
 }

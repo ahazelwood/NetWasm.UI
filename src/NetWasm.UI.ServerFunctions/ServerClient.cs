@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using NetWasm.Browser;
 
 namespace NetWasm.UI.ServerFunctions;
 
@@ -20,13 +21,39 @@ public static class ServerClientExtensions
     /// proxy and the codecs of its results; there is no reflection.
     /// </summary>
     /// <remarks>
-    /// Requests go to the operation's route under <see cref="NetWasmAppServices.BaseUri"/> with an
+    /// Requests go to the operation's route under <see cref="NetWasmAppServices.BaseUri"/>. In the browser they are sent
+    /// with the browser's fetch (NetWasm.Browser's <c>Fetch.Default</c>), so the app has no <see cref="HttpClient"/>; on .NET with an
     /// <see cref="HttpClient"/> registered in the app services, if any (its <see cref="HttpClient.BaseAddress"/>, when set,
-    /// replaces the base URI), or else one client the app creates on first use and disposes when it stops.
+    /// replaces the base URI), or else one the app creates on first use and disposes when it stops. An
+    /// <see cref="IFetchClient"/> registered in the app services, or an <see cref="HttpClient"/> passed to
+    /// <see cref="UseServerHttpClient"/>, replaces either.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The call was not rewritten (the generator is not running for this project).</exception>
     public static NetWasmAppServices AddServerClient<T>(this NetWasmAppServices services)
         where T : class, IServerContract => throw NotRewritten();
+
+    /// <summary>
+    /// Sends the app's server function calls with <paramref name="http"/> instead of the browser's fetch, for apps that
+    /// need its message handlers. Its <see cref="HttpClient.BaseAddress"/>, when set, replaces
+    /// <see cref="NetWasmAppServices.BaseUri"/>. This puts <see cref="HttpClient"/> in the Wasm, which fetch keeps out
+    /// (around 200 KB); a filter (<see cref="ServerClientOptions.AddFilter"/>) can add headers or retry without it.
+    /// </summary>
+    /// <param name="services">The app services.</param>
+    /// <param name="http">The HTTP client; the caller owns it.</param>
+    public static NetWasmAppServices UseServerHttpClient(this NetWasmAppServices services, HttpClient http)
+    {
+        if (services is null)
+        {
+            throw new ArgumentNullException(nameof(services));
+        }
+
+        if (http is null)
+        {
+            throw new ArgumentNullException(nameof(http));
+        }
+
+        return services.Add(new ServerTransport(new HttpClientFetch(http), http.BaseAddress?.AbsoluteUri));
+    }
 
     /// <summary>
     /// Registers <typeparamref name="T"/>, an <see cref="IServerContract"/> interface, as an app singleton that calls the
@@ -187,17 +214,42 @@ public sealed class ServerClientOptions
 
 /// <summary>
 /// Sends server function calls over HTTP and maps the responses: the transport of the generated proxies. The app has one
-/// <see cref="HttpClient"/>; each contract registered with <see cref="ServerClientExtensions.AddServerClient{T}"/> gets a
-/// client with its own filters around it.
+/// <see cref="IFetchClient"/> (the browser's fetch in the browser, an <see cref="HttpClient"/> on .NET); each contract
+/// registered with <see cref="ServerClientExtensions.AddServerClient{T}"/> gets a client with its own filters around it.
 /// </summary>
 public sealed class ServerClient : IDisposable
 {
-    private readonly HttpClient http;
-    private readonly bool ownsHttp;
+    private static readonly IServerClientFilter[] NoFilters = { };
+
+    private readonly IFetchClient fetch;
+    private readonly IDisposable? owned;
     private readonly IServerClientFilter[] filters;
 
     // The filters as one delegate, or null when there are none.
     private readonly ServerClientDelegate? pipeline;
+
+    /// <summary>
+    /// Creates a client that sends requests with <paramref name="fetch"/> (in the browser, NetWasm.Browser's
+    /// <c>Fetch.Default</c>) under <paramref name="baseUri"/>, with the default retries (<see cref="ServerRetryFilter.Default"/>).
+    /// </summary>
+    /// <param name="fetch">The fetch client.</param>
+    /// <param name="baseUri">The URL the routes are relative to; a trailing slash is added when missing.</param>
+    public ServerClient(IFetchClient fetch, string baseUri)
+        : this(fetch, baseUri, new IServerClientFilter[] { ServerRetryFilter.Default })
+    {
+    }
+
+    /// <summary>
+    /// Creates a client that sends requests with <paramref name="fetch"/> under <paramref name="baseUri"/>, through
+    /// <paramref name="filters"/> (in order; none for no retries).
+    /// </summary>
+    /// <param name="fetch">The fetch client.</param>
+    /// <param name="baseUri">The URL the routes are relative to; a trailing slash is added when missing.</param>
+    /// <param name="filters">The filters every call runs through.</param>
+    public ServerClient(IFetchClient fetch, string baseUri, IReadOnlyList<IServerClientFilter> filters)
+        : this(fetch ?? throw new ArgumentNullException(nameof(fetch)), Slash(baseUri ?? throw new ArgumentNullException(nameof(baseUri))), null, Copy(filters))
+    {
+    }
 
     /// <summary>
     /// Creates a client that sends requests with <paramref name="http"/>, which the caller owns, under <paramref name="baseUri"/>,
@@ -218,14 +270,14 @@ public sealed class ServerClient : IDisposable
     /// <param name="baseUri">The absolute URL the routes are relative to; a trailing slash is added when missing.</param>
     /// <param name="filters">The filters every call runs through.</param>
     public ServerClient(HttpClient http, string baseUri, IReadOnlyList<IServerClientFilter> filters)
-        : this(http ?? throw new ArgumentNullException(nameof(http)), Slash(baseUri ?? throw new ArgumentNullException(nameof(baseUri))), owns: false, Copy(filters))
+        : this(new HttpClientFetch(http ?? throw new ArgumentNullException(nameof(http))), Slash(baseUri ?? throw new ArgumentNullException(nameof(baseUri))), null, Copy(filters))
     {
     }
 
-    private ServerClient(HttpClient http, string baseUri, bool owns, IServerClientFilter[] filters)
+    private ServerClient(IFetchClient fetch, string baseUri, IDisposable? owned, IServerClientFilter[] filters)
     {
-        this.http = http;
-        ownsHttp = owns;
+        this.fetch = fetch;
+        this.owned = owned;
         BaseUri = baseUri;
         this.filters = filters;
         if (filters.Length == 0)
@@ -424,16 +476,10 @@ public sealed class ServerClient : IDisposable
         static char Hex(int n) => (char)(n < 10 ? '0' + n : 'a' + n - 10);
     }
 
-    /// <summary>Disposes the <see cref="HttpClient"/> if this client created it.</summary>
-    public void Dispose()
-    {
-        if (ownsHttp)
-        {
-            http.Dispose();
-        }
-    }
+    /// <summary>Disposes the HTTP client if this client created it.</summary>
+    public void Dispose() => owned?.Dispose();
 
-    // A client with the same HTTP client and other filters: `filters`, inside `outer` when there is one.
+    // A client with the same transport and other filters: `filters`, inside `outer` when there is one.
     internal ServerClient With(IServerClientFilter[] filters, IServerClientFilter? outer)
     {
         if (outer is not null)
@@ -444,7 +490,7 @@ public sealed class ServerClient : IDisposable
             filters = all;
         }
 
-        return Same(filters, this.filters) ? this : new ServerClient(http, BaseUri, owns: false, filters);
+        return Same(filters, this.filters) ? this : new ServerClient(fetch, BaseUri, null, filters);
     }
 
     private static bool Same(IServerClientFilter[] a, IServerClientFilter[] b)
@@ -479,111 +525,64 @@ public sealed class ServerClient : IDisposable
         return context.ResultAs<TResult>();
     }
 
-    // One try: the request is built again each time, since a sent HttpRequestMessage cannot be reused.
+    // One try: the request is built again each time, since a sent request cannot be reused.
     private async Task SendToServerAsync(ServerRequestContext context)
     {
         var operation = context.Operation;
         var codec = context.Codec;
         var cancellationToken = context.CancellationToken;
         cancellationToken.ThrowIfCancellationRequested();
-        using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + context.Path);
-        request.Headers.TryAddWithoutValidation("Accept", codec.MediaType);
-        request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
-        if (context.IdempotencyKey is { } key)
-        {
-            request.Headers.TryAddWithoutValidation(ServerOperation.IdempotencyKeyHeader, key);
-        }
-
-        if (context.Headers is { } headers)
-        {
-            for (var i = 0; i < headers.Count; i++)
-            {
-                var header = headers[i];
-                request.Headers.Remove(header.Key);
-                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
-            }
-        }
-
-        if (context.Body is { } bytes)
-        {
-            var content = new ByteArrayContent(bytes);
-            content.Headers.TryAddWithoutValidation("Content-Type", context.BodyType);
-            request.Content = content;
-        }
-
-        HttpResponseMessage response;
+        using var response = await FetchAsync(context, codec.MediaType).ConfigureAwait(false);
+        var status = (int)response.StatusCode;
+        Check(operation, status, response);
+        byte[] body;
         try
         {
-            response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            body = await response.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new ServerFunctionException(ServerFunctionError.Unavailable, $"'{operation.Id}' timed out.");
         }
-        catch (HttpRequestException)
+        catch (FetchException)
         {
             throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
         }
 
-        using (response)
+        if (status is < 200 or > 299)
         {
-            var status = (int)response.StatusCode;
-            var signature = Header(response, ServerOperation.SignatureHeader);
-            if (signature is null)
-            {
-                // Not answered by a server function endpoint: a proxy, the auth middleware or another route.
-                throw status switch
-                {
-                    404 => new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has no operation '{operation.Id}'.", status),
-                    401 => new ServerFunctionException(ServerFunctionError.Unauthenticated, "Sign in to continue.", status),
-                    403 => new ServerFunctionException(ServerFunctionError.Forbidden, "Access denied.", status),
-                    502 or 503 or 504 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status) { RetryAfter = RetryAfter(response) },
-                    >= 500 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status),
-                    _ => new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not a server function result ({status}).", status),
-                };
-            }
-
-            if (!string.Equals(signature, operation.Signature, StringComparison.Ordinal))
-            {
-                throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has a different version of '{operation.Id}'. Reload the page.", status);
-            }
-
-            var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-            if (status is < 200 or > 299)
-            {
-                // Only the client's own format is read, so the other format's reader trims away.
-                var message = codec.ReadMessage(body, out var error);
-                throw Failure(operation, status, message, error, response);
-            }
-
-            if (codec.IsVoid)
-            {
-                context.Result = null;
-                return;
-            }
-
-            if (!IsFormat(response.Content.Headers.ContentType?.MediaType, codec.Format))
-            {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not {codec.Format}.", status);
-            }
-
-            object? result;
-            try
-            {
-                result = codec.DeserializeObject(body);
-            }
-            catch (FormatException)
-            {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.", status);
-            }
-
-            if (result is null && !context.ResultNullable)
-            {
-                throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is empty.", status);
-            }
-
-            context.Result = result;
+            // Only the client's own format is read, so the other format's reader trims away.
+            var message = codec.ReadMessage(body, out var error);
+            throw Failure(operation, status, message, error, response);
         }
+
+        if (codec.IsVoid)
+        {
+            context.Result = null;
+            return;
+        }
+
+        if (!IsFormat(MediaType(response), codec.Format))
+        {
+            throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not {codec.Format}.", status);
+        }
+
+        object? result;
+        try
+        {
+            result = codec.DeserializeObject(body);
+        }
+        catch (FormatException)
+        {
+            throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is malformed.", status);
+        }
+
+        if (result is null && !context.ResultNullable)
+        {
+            throw new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is empty.", status);
+        }
+
+        context.Result = result;
     }
 
     // One try of a streaming query. The same request as SendToServerAsync, but the response is read as it arrives and handed
@@ -594,67 +593,24 @@ public sealed class ServerClient : IDisposable
         var operation = context.Operation;
         var cancellationToken = context.CancellationToken;
         cancellationToken.ThrowIfCancellationRequested();
-        using var request = new HttpRequestMessage(Method(operation.Method), BaseUri + context.Path);
-        request.Headers.TryAddWithoutValidation("Accept", stream.MediaType);
-        request.Headers.TryAddWithoutValidation(ServerOperation.SignatureHeader, operation.Signature);
-        if (context.Headers is { } headers)
-        {
-            for (var i = 0; i < headers.Count; i++)
-            {
-                var header = headers[i];
-                request.Headers.Remove(header.Key);
-                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
-            }
-        }
-
-        if (context.Body is { } bytes)
-        {
-            var content = new ByteArrayContent(bytes);
-            content.Headers.TryAddWithoutValidation("Content-Type", context.BodyType);
-            request.Content = content;
-        }
-
-        HttpResponseMessage response;
+        var response = await FetchAsync(context, stream.MediaType).ConfigureAwait(false);
         try
         {
-            response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new ServerFunctionException(ServerFunctionError.Unavailable, $"'{operation.Id}' timed out.");
-        }
-        catch (HttpRequestException)
-        {
-            throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
-        }
-
-        var status = (int)response.StatusCode;
-        try
-        {
-            var signature = Header(response, ServerOperation.SignatureHeader);
-            if (signature is null)
-            {
-                // Not answered by a server function endpoint: a proxy, the auth middleware or another route.
-                throw status switch
-                {
-                    404 => new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has no operation '{operation.Id}'.", status),
-                    401 => new ServerFunctionException(ServerFunctionError.Unauthenticated, "Sign in to continue.", status),
-                    403 => new ServerFunctionException(ServerFunctionError.Forbidden, "Access denied.", status),
-                    502 or 503 or 504 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status) { RetryAfter = RetryAfter(response) },
-                    >= 500 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status),
-                    _ => new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not a server function result ({status}).", status),
-                };
-            }
-
-            if (!string.Equals(signature, operation.Signature, StringComparison.Ordinal))
-            {
-                throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has a different version of '{operation.Id}'. Reload the page.", status);
-            }
-
+            var status = (int)response.StatusCode;
+            Check(operation, status, response);
             if (status is < 200 or > 299)
             {
                 // A failure before the first item is a normal error response.
-                var body = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                byte[] body;
+                try
+                {
+                    body = await response.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (FetchException)
+                {
+                    throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
+                }
+
                 var message = context.Codec.ReadMessage(body, out var error);
                 throw Failure(operation, status, message, error, response);
             }
@@ -669,15 +625,95 @@ public sealed class ServerClient : IDisposable
         await stream.StartAsync(context, response).ConfigureAwait(false);
     }
 
-    // Runs in the app scope, on first use: a registered HttpClient is borrowed, otherwise the app owns a new one.
-    private static ServerClient FromApp(string baseUri)
+    // Sends the request of one try and returns the response once its headers have arrived; the body is read after.
+    private async Task<FetchResponse> FetchAsync(ServerRequestContext context, string accept)
     {
-        if (Html.TryInject<HttpClient>(out var http) && http is not null)
+        var operation = context.Operation;
+        var cancellationToken = context.CancellationToken;
+        var request = new FetchRequest(Method(operation.Method), BaseUri + context.Path);
+        var headers = request.Headers;
+        headers.Set("Accept", accept);
+        headers.Set(ServerOperation.SignatureHeader, operation.Signature);
+        if (context.IdempotencyKey is { } key)
         {
-            return new ServerClient(http, Slash(http.BaseAddress?.AbsoluteUri ?? baseUri), owns: false, new IServerClientFilter[] { });
+            headers.Set(ServerOperation.IdempotencyKeyHeader, key);
         }
 
-        return new ServerClient(new HttpClient(), Slash(baseUri), owns: true, new IServerClientFilter[] { });
+        if (context.Headers is { } extra)
+        {
+            for (var i = 0; i < extra.Count; i++)
+            {
+                headers.Set(extra[i].Key, extra[i].Value);
+            }
+        }
+
+        if (context.Body is { } bytes)
+        {
+            request.Content = FetchContent.Bytes(bytes, context.BodyType ?? "application/octet-stream");
+        }
+
+        try
+        {
+            return await fetch.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ServerFunctionException(ServerFunctionError.Unavailable, $"'{operation.Id}' timed out.");
+        }
+        catch (FetchException)
+        {
+            throw new ServerFunctionException(ServerFunctionError.Unavailable, $"The server could not be reached for '{operation.Id}'.");
+        }
+    }
+
+    // Throws unless a server function endpoint of the same version answered: not a proxy, the auth middleware or another route.
+    private static void Check(ServerOperation operation, int status, FetchResponse response)
+    {
+        var signature = Header(response, ServerOperation.SignatureHeader);
+        if (signature is null)
+        {
+            throw status switch
+            {
+                404 => new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has no operation '{operation.Id}'.", status),
+                401 => new ServerFunctionException(ServerFunctionError.Unauthenticated, "Sign in to continue.", status),
+                403 => new ServerFunctionException(ServerFunctionError.Forbidden, "Access denied.", status),
+                502 or 503 or 504 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status) { RetryAfter = RetryAfter(response) },
+                >= 500 => new ServerFunctionException(ServerFunctionError.Unavailable, $"The server is unavailable ({status}).", status),
+                _ => new ServerFunctionException(ServerFunctionError.InvalidResponse, $"The response to '{operation.Id}' is not a server function result ({status}).", status),
+            };
+        }
+
+        if (!string.Equals(signature, operation.Signature, StringComparison.Ordinal))
+        {
+            throw new ServerFunctionException(ServerFunctionError.ContractMismatch, $"The server has a different version of '{operation.Id}'. Reload the page.", status);
+        }
+    }
+
+    // Runs in the app scope, on first use: the transport of UseServerHttpClient or a registered IFetchClient, otherwise the
+    // browser's fetch (on .NET, a registered HttpClient or one the app owns).
+    private static ServerClient FromApp(string baseUri)
+    {
+        if (Html.TryInject<ServerTransport>(out var transport) && transport is not null)
+        {
+            return new ServerClient(transport.Fetch, Slash(transport.BaseUri ?? baseUri), null, NoFilters);
+        }
+
+        if (Html.TryInject<IFetchClient>(out var fetch) && fetch is not null)
+        {
+            return new ServerClient(fetch, Slash(baseUri), null, NoFilters);
+        }
+
+#if NETWASM
+        return new ServerClient(Fetch.Default, Slash(baseUri), null, NoFilters);
+#else
+        if (Html.TryInject<HttpClient>(out var http) && http is not null)
+        {
+            return new ServerClient(new HttpClientFetch(http), Slash(http.BaseAddress?.AbsoluteUri ?? baseUri), null, NoFilters);
+        }
+
+        var owned = new HttpClient();
+        return new ServerClient(new HttpClientFetch(owned), Slash(baseUri), owned, NoFilters);
+#endif
     }
 
     private static string Slash(string baseUri) =>
@@ -699,21 +735,23 @@ public sealed class ServerClient : IDisposable
         return copy;
     }
 
-    private static string? Header(HttpResponseMessage response, string name)
+    private static string? Header(FetchResponse response, string name) =>
+        response.Headers.TryGetValue(name, out var value) ? value : null;
+
+    // The media type of the response's Content-Type, without parameters (";charset=utf-8").
+    internal static string? MediaType(FetchResponse response)
     {
-        if (response.Headers.TryGetValues(name, out var values))
+        if (Header(response, "Content-Type") is not { } value)
         {
-            foreach (var value in values)
-            {
-                return value;
-            }
+            return null;
         }
 
-        return null;
+        var end = value.IndexOf(';');
+        return (end < 0 ? value : value.Substring(0, end)).Trim(' ', '\t');
     }
 
     // Retry-After in seconds; the HTTP-date form is ignored (parsing dates would add to the Wasm).
-    private static TimeSpan? RetryAfter(HttpResponseMessage response)
+    private static TimeSpan? RetryAfter(FetchResponse response)
     {
         if (Header(response, "Retry-After") is not { Length: > 0 and <= 9 } value)
         {
@@ -734,7 +772,7 @@ public sealed class ServerClient : IDisposable
         return new TimeSpan(seconds * TimeSpan.TicksPerSecond);
     }
 
-    private static ServerFunctionException Failure(ServerOperation operation, int status, string? message, string? error, HttpResponseMessage response)
+    private static ServerFunctionException Failure(ServerOperation operation, int status, string? message, string? error, FetchResponse response)
     {
         var kind = status switch
         {
@@ -758,13 +796,13 @@ public sealed class ServerClient : IDisposable
         };
     }
 
-    private static HttpMethod Method(ServerMethod method) => method switch
+    private static string Method(ServerMethod method) => method switch
     {
-        ServerMethod.Get => HttpMethod.Get,
-        ServerMethod.Put => HttpMethod.Put,
-        ServerMethod.Patch => HttpMethod.Patch,
-        ServerMethod.Delete => HttpMethod.Delete,
-        _ => HttpMethod.Post,
+        ServerMethod.Get => "GET",
+        ServerMethod.Put => "PUT",
+        ServerMethod.Patch => "PATCH",
+        ServerMethod.Delete => "DELETE",
+        _ => "POST",
     };
 
     // application/json or application/*+json; application/vnd.msgpack or application/x-msgpack. ASCII case-insensitive
