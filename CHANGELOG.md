@@ -107,6 +107,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   side is `scroll.mjs`, a browser module bundled only into apps that read `Scroll`.
   Counter (Oz, Brotli): `Counter.wasm` +84 B (+99 B raw), `netwasm.page.mjs` +89 B (+177 B raw).
 
+- Docs: C# IntelliSense in `.nwui` files with [SharpLsp](https://github.com/Nimblesite/SharpLsp)
+  0.40.2 or later (`"sharplsp.templates.extensions": [".nwui"]`): hover, completion, go to
+  definition, references, rename and errors while you type, in VS Code and other LSP editors. See
+  [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp).
+
 ### Changed
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,

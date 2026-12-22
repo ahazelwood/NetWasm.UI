@@ -75,6 +75,7 @@ namespaces are `NetWasm.UI`.
 | [`NwUi.Data`](https://www.nuget.org/packages/NwUi.Data) (preview) | Shared queries: one load per key for all the components that read it, transferred from a server render to hydration. With Server Functions, generated `…Query()` helpers. See [Shared queries](docs/data.md). | `dotnet add package NwUi.Data` in the shared project (or the app). |
 | [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, accordion, tabs, popover, tooltip, menu, dialog and alert dialog, select, combobox, multi-select combobox, command menu, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
 | VS Code: *NetWasm.UI templates (.nwui)* | Syntax highlighting for `.nwui`. | See below. |
+| [SharpLsp](https://github.com/Nimblesite/SharpLsp) (third party) | C# IntelliSense in `.nwui`: hover, completion, go to definition, references, rename, live errors. VS Code and other LSP editors. | Set `sharplsp.templates.extensions` to `[".nwui"]`. See [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp). |
 
 ### VS Code extension
 
@@ -309,7 +310,8 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
   [server-rendered](docs/ssr.md) pages are hydrated, but handlers only work once the Wasm has loaded.
 - No hash routing; the server must fall back to `index.html` for app routes.
 - No hot reload; live reload takes ~3 s and keeps simple signal values and form state.
-- `.nwui` has syntax highlighting but no IntelliSense. Control flow is only
+- `.nwui` C# IntelliSense needs [SharpLsp](docs/templates.md#intellisense-with-sharplsp); there is
+  no first-party language server. Control flow is only
   `@if`/`@switch`/`@foreach`. A generic component tag infers its type arguments from attributes
   C# can infer from; give them (`TItem="Fruit"`) when none does, for `@ref`, or on a `.nwui`
   component whose property types a template can't name (such as `Model<T>`) or whose type
