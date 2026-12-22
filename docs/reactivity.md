@@ -124,6 +124,27 @@ In a template `@foreach` whose row asks about its own `@key` (`isSelected.Is(row
 rows with the old and the new key. This needs the selector's default comparer, since the list finds
 rows by their keys' own `Equals`.
 
+## SignalDictionary
+
+`SignalDictionary<TKey, TValue>` is a dictionary that tracks per key: `settings["theme"]` re-runs
+only when `"theme"` is set or removed. `Count`, `Keys` and enumerating track every change. String
+keys compare ordinally unless you pass a comparer. A key's tracking is dropped when nothing reads
+it. When a value is an object you changed in place, `Touch(key)` re-runs that key's readers, as
+`Signal.Touch()` does for a signal.
+
+A `@foreach` takes a list, so loop over the keys and read each value in the row: a value change
+updates that row, and adding or removing a key updates the list. A removed key's row is dropped
+before its binding would read the missing key. If a key can be changed and removed in the same
+update, read it with `TryGetValue` in the row, since its binding is then already queued.
+The rows follow the dictionary's order, which .NET doesn't define once a key has been removed;
+for a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
+
+```razor
+@foreach (var key in Settings.Keys.ToList()) {
+    <li @key="key">@key: @Settings[key]</li>
+}
+```
+
 ## Batching
 
 Event handlers already run in a batch. Elsewhere (timers, JS callbacks), group writes so that

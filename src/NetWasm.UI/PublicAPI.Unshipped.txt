@@ -93,3 +93,21 @@ override NetWasm.UI.ScrollPosition.Equals(object? obj) -> bool
 override NetWasm.UI.ScrollPosition.GetHashCode() -> int
 static NetWasm.UI.ScrollPosition.operator !=(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
 static NetWasm.UI.ScrollPosition.operator ==(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Add(TKey key, TValue value) -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Touch(TKey key) -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Clear() -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.ContainsKey(TKey key) -> bool
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Count.get -> int
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.GetEnumerator() -> System.Collections.Generic.Dictionary<TKey, TValue>.Enumerator
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Keys.get -> System.Collections.Generic.IEnumerable<TKey>!
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Remove(TKey key) -> bool
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.ReplaceAll(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! entries) -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.SignalDictionary() -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.SignalDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>? items, System.Collections.Generic.IEqualityComparer<TKey>? comparer, System.Collections.Generic.IEqualityComparer<TValue>? valueComparer) -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.SignalDictionary(System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.TryGetValue(TKey key, out TValue value) -> bool
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.TryPeek(TKey key, out TValue value) -> bool
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].get -> TValue
+NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].set -> void

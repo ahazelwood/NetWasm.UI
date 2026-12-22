@@ -8,6 +8,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
+  `settings["theme"]` re-runs only when that key is set or removed; `Count`, `Keys` and enumerating
+  track every change, and `Touch(key)` re-runs a key's readers after an in-place edit. Writes in
+  one batch re-run each reader once. A `@foreach` over its keys updates only the rows whose key
+  was added, removed or changed. See "SignalDictionary" in docs/reactivity.md. Apps that don't
+  use it don't change: it's a new class, so trimming drops it.
 - The live event (#227): a handler can act on the event it handles while the browser is still
   dispatching it. `DomEvent.PreventDefault()` cancels the default action from the handler, for
   decisions that depend on what the event holds (accept a drop only of your own type, take a
