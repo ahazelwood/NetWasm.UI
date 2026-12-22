@@ -209,4 +209,51 @@ public class KeyedSlotsTests : RendererTest
         App.Unmount();
         Assert.Equal(t.Built, t.Cleaned);
     }
+    // A row whose render throws: the change stops part way, after the rows that left were already cleaned up.
+    private static Node RowOrThrow(Item x, Tracking t) =>
+        x.Id < 0 ? throw new InvalidOperationException("row " + x.Id) : Row(x, t);
+
+    [Fact]
+    public void A_row_that_throws_while_others_leave_lets_the_error_boundary_show_its_fallback()
+    {
+        var t = new Tracking();
+        var a = new Item(1, 0);
+        var items = new Signal<IReadOnlyList<Item>>(new[] { a });
+        App.Mount(new Host(() => Div(ErrorBoundary(
+            () => Ul(Each(items, x => x.Id, x => RowOrThrow(x, t))),
+            e => P("Error: " + e.Message)))), "#app");
+        Assert.Equal("<div><ul><li>1:0</li><!----></ul><!----></div>", Dom.Html);
+
+        // Row 1 leaves (its slot is released), then the new row's render throws. The boundary disposes the list,
+        // which must skip the released slot and let the boundary build its fallback.
+        items.Value = new[] { new Item(-1, 0) };
+
+        Assert.Equal("<div><p>Error: row -1</p><!----></div>", Dom.Html);
+        Assert.Equal(1, t.Built);
+        Assert.Equal(1, t.Cleaned);
+    }
+
+    [Fact]
+    public void After_a_change_that_failed_part_way_the_next_change_renders_and_releases_each_slot_once()
+    {
+        var t = new Tracking();
+        var a = new Item(1, 0);
+        var items = new Signal<IReadOnlyList<Item>>(new[] { a });
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, x => RowOrThrow(x, t)))), "#app");
+
+        // Row 1 leaves and its slot is released, then the new row's render throws; nothing catches it here.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { new Item(-1, 0) });
+        Assert.Equal(1, t.Cleaned);
+
+        // The next change still lists row 1, which is gone: its slot must not be released a second time, or two of
+        // the new rows below would share it.
+        var b = new Item(2, 0);
+        var c = new Item(3, 0);
+        items.Value = new[] { b };
+        items.Value = new[] { b, c };
+        Assert.Equal("2:0,3:0", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
 }

@@ -221,7 +221,9 @@ internal sealed class KeyedList : IDisposable
         IsDisposed = true;
         for (var i = count - 1; i >= 0; i--)
         {
-            slots[at[i]].Owned.Dispose();
+            // Empty when a change failed part way (a row's render threw) after it had released the slot: that row is
+            // already cleaned up. An ErrorBoundary disposes the list then, and must get on to its fallback.
+            slots[at[i]].Owned?.Dispose();
         }
 
         ClearSlots();
@@ -513,9 +515,10 @@ internal sealed class KeyedList : IDisposable
                 for (var i = start; i < oldEnd; i++)
                 {
                     var k = order[i];
-                    if (!survives || !fresh!.ContainsKey(k))
+                    // A key that is already gone (a change that failed part way removed it) keeps its slot released
+                    // once: releasing it again would give one slot to two later rows.
+                    if ((!survives || !fresh!.ContainsKey(k)) && entries.Remove(k))
                     {
-                        entries.Remove(k);
                         var entry = Release(at[i]);
                         if (!bulk)
                         {
