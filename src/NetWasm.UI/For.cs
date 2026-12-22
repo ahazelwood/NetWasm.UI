@@ -158,7 +158,9 @@ internal sealed class KeyedList : IDisposable
     private int[] at = Array.Empty<int>();
     // What the middle of a diff needs, kept from one reconcile to the next and emptied after each.
     private Dictionary<object, int>? oldIndex;
-    private HashSet<object>? newKeys;
+    // The new middle's keys, to find duplicates and survivors. A Dictionary rather than a HashSet<object>: the module
+    // already has Dictionary<object, int> (oldIndex, entries), and each generic instantiation is code of its own.
+    private Dictionary<object, int>? newKeys;
     private List<int>? tails;
     private int[] sequence = Array.Empty<int>();
     private int[] predecessor = Array.Empty<int>();
@@ -452,17 +454,17 @@ internal sealed class KeyedList : IDisposable
 
         var size = newEnd - start;
         Dictionary<object, int>? index = null;
-        HashSet<object>? fresh = null;
+        Dictionary<object, int>? fresh = null;
         try
         {
             // Validate before touching anything: no key twice among the new ones.
             var old = oldEnd - start;
-            fresh = size > 1 || old > 0 ? newKeys ??= new HashSet<object>() : null;
+            fresh = size > 1 || old > 0 ? newKeys ??= new Dictionary<object, int>() : null;
             if (fresh is not null)
             {
                 for (var i = start; i < newEnd; i++)
                 {
-                    if (!fresh.Add(newOrder[i]))
+                    if (!fresh.TryAdd(newOrder[i], 0))
                     {
                         throw DuplicateKey(newOrder[i]);
                     }
@@ -474,7 +476,7 @@ internal sealed class KeyedList : IDisposable
             var survives = false;
             for (var i = start; !survives && i < oldEnd; i++)
             {
-                survives = fresh!.Contains(order[i]);
+                survives = fresh!.ContainsKey(order[i]);
             }
 
             if (survives)
@@ -511,7 +513,7 @@ internal sealed class KeyedList : IDisposable
                 for (var i = start; i < oldEnd; i++)
                 {
                     var k = order[i];
-                    if (!survives || !fresh!.Contains(k))
+                    if (!survives || !fresh!.ContainsKey(k))
                     {
                         entries.Remove(k);
                         var entry = Release(at[i]);

@@ -346,6 +346,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `KeyedList` finds duplicate keys with the `Dictionary<object, int>` it already uses instead of a
+  `HashSet<object>`, so the module no longer carries a set used only there. No behavior or API change.
 - Keyed lists (`For`, `Each`) keep each row's entry in a slot array with a free list, mapped from its key by the
   `Dictionary<object, int>` the diff already uses, instead of a `Dictionary<object, Entry>` and a `List<Entry>`
   kept for them alone. A moved row moves an int, and an item rendered again reuses its slot. No behavior or API
