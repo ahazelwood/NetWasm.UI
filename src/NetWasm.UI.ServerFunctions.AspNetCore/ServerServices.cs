@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +18,10 @@ using Microsoft.Extensions.Primitives;
 
 namespace NetWasm.UI.ServerFunctions;
 
-/// <summary>Who may call a server contract registered with <c>AddServerService</c>. Choose exactly one.</summary>
+/// <summary>
+/// Who may call a server contract registered with <c>AddServerService</c> (choose exactly one) and, optionally, the format
+/// of its transfer state.
+/// </summary>
 public sealed class ServerServiceOptions
 {
     internal ServerServiceOptions()
@@ -29,6 +33,33 @@ public sealed class ServerServiceOptions
     internal bool Anonymous { get; private set; }
 
     internal string? Policy { get; private set; }
+
+    internal bool FormatSet { get; private set; }
+
+    internal ServerFormat Format { get; private set; }
+
+    internal JsonSerializerContext? JsonContext { get; private set; }
+
+    /// <summary>
+    /// Server-rendered pages carry results (transfer state) in JSON, written by generated codecs. This is the default; the
+    /// endpoints answer each request in the format it asks for (JSON or MessagePack) either way.
+    /// </summary>
+    public ServerServiceOptions UseJson() => SetFormat(ServerFormat.Json, null);
+
+    /// <summary>
+    /// JSON responses and transfer state are written with <paramref name="context"/>, which must declare
+    /// (<c>[JsonSerializable]</c>) every result type, instead of generated codecs. Use it with
+    /// <c>AddServerClient&lt;T&gt;(o =&gt; o.UseJson(context))</c> in the browser.
+    /// </summary>
+    /// <param name="context">The source-generated JSON context.</param>
+    public ServerServiceOptions UseJson(JsonSerializerContext context) =>
+        SetFormat(ServerFormat.Json, context ?? throw new ArgumentNullException(nameof(context)));
+
+    /// <summary>
+    /// Server-rendered pages carry results (transfer state) in MessagePack, base64-encoded: use it with
+    /// <c>AddServerClient&lt;T&gt;(o =&gt; o.UseMessagePack())</c>, or the browser refetches what the page carries.
+    /// </summary>
+    public ServerServiceOptions UseMessagePack() => SetFormat(ServerFormat.MessagePack, null);
 
     /// <summary>Anyone may call the contract, signed in or not.</summary>
     public ServerServiceOptions AllowAnonymous() => Set(anonymous: true, policy: null);
@@ -45,6 +76,19 @@ public sealed class ServerServiceOptions
         }
 
         return Set(anonymous: false, policy);
+    }
+
+    private ServerServiceOptions SetFormat(ServerFormat format, JsonSerializerContext? context)
+    {
+        if (FormatSet)
+        {
+            throw new InvalidOperationException("The format of the server contract is already set: call one of UseJson() and UseMessagePack().");
+        }
+
+        FormatSet = true;
+        Format = format;
+        JsonContext = context;
+        return this;
     }
 
     private ServerServiceOptions Set(bool anonymous, string? policy)
@@ -112,17 +156,21 @@ public static class ServerServices
 public sealed class ServerServiceRegistration
 {
     private readonly Action<IEndpointRouteBuilder, ServerServiceRegistration> map;
+    private readonly JsonSerializerContext? jsonContext;
+    private readonly Dictionary<ServerOperation, object> codecs = [];
 
     internal ServerServiceRegistration(Type contract, ServerServiceOptions options, ServerOperation[] operations, Action<IEndpointRouteBuilder, ServerServiceRegistration> map)
     {
         Contract = contract;
         AllowsAnonymous = options.Anonymous;
         Policy = options.Policy;
+        Format = options.Format;
+        jsonContext = options.JsonContext;
         Operations = operations;
         this.map = map;
     }
 
-    /// <summary>The <see cref="ServerContractAttribute">[ServerContract]</see> interface.</summary>
+    /// <summary>The <see cref="IServerContract"/> interface.</summary>
     public Type Contract { get; }
 
     /// <summary>The contract's operations.</summary>
@@ -133,6 +181,49 @@ public sealed class ServerServiceRegistration
 
     /// <summary>The authorization policy callers must satisfy, or <c>null</c> for the default policy (or <see cref="AllowsAnonymous"/>).</summary>
     public string? Policy { get; }
+
+    /// <summary>The format of transfer state (<see cref="ServerServiceOptions.UseMessagePack"/>); responses use the format each request asks for.</summary>
+    public ServerFormat Format { get; }
+
+    /// <summary>
+    /// Records the codecs of <paramref name="operation"/>'s result. Called by the code the generator writes for
+    /// <c>AddServerService</c>; with <see cref="ServerServiceOptions.UseJson(JsonSerializerContext)"/> the context replaces
+    /// <paramref name="json"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There is no JSON codec, or the JSON context does not declare the result type.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ServerServiceRegistration AddCodecs<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult>? json, ServerCodec<TResult>? messagePack)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        json = jsonContext is null ? json : ServerCodec.Json<TResult>(jsonContext);
+        if (json is null)
+        {
+            throw new InvalidOperationException(
+                $"{Contract.Name} needs a JSON context for '{operation.Id}': its result is not supported by generated codecs. Call options.UseJson(context).");
+        }
+
+        if (Format == ServerFormat.MessagePack && messagePack is null)
+        {
+            throw new InvalidOperationException($"The result of '{operation.Id}' in {Contract.Name} is not supported by generated MessagePack codecs.");
+        }
+
+        codecs[operation] = new Codecs<TResult>(json, messagePack);
+        return this;
+    }
+
+    /// <summary>The codec of <paramref name="operation"/>'s transfer state, in <see cref="Format"/>. Used by the generated guard.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ServerCodec<TResult>? TransferCodec<TResult>(ServerOperation<TResult> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        if (!codecs.TryGetValue(operation, out var found))
+        {
+            return null;
+        }
+
+        var pair = (Codecs<TResult>)found;
+        return Format == ServerFormat.MessagePack ? pair.MessagePack : pair.Json;
+    }
 
     /// <summary>
     /// Checks that the current request's user may call <paramref name="operation"/>. Called by the generated guard before
@@ -171,7 +262,13 @@ public sealed class ServerServiceRegistration
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(invoke);
-        return endpoints.MapGet(operation.Route, (RequestDelegate)(context => HandleAsync(context, operation, invoke)))
+        if (!codecs.TryGetValue(operation, out var found))
+        {
+            throw new InvalidOperationException($"'{operation.Id}' has no codecs: rebuild the app so the source generator registers them.");
+        }
+
+        var pair = (Codecs<TResult>)found;
+        return endpoints.MapGet(operation.Route, (RequestDelegate)(context => HandleAsync(context, operation, pair, invoke)))
             .WithDisplayName("Server function " + operation.Id);
     }
 
@@ -202,10 +299,12 @@ public sealed class ServerServiceRegistration
         }
     }
 
-    private async Task HandleAsync<TResult>(HttpContext context, ServerOperation<TResult> operation, Func<HttpContext, ServerRequest, Task<TResult>> invoke)
+    private async Task HandleAsync<TResult>(HttpContext context, ServerOperation<TResult> operation, Codecs<TResult> pair, Func<HttpContext, ServerRequest, Task<TResult>> invoke)
     {
         var response = context.Response;
+        var messagePack = pair.MessagePack is not null && AcceptsMessagePack(context.Request.Headers.Accept);
         response.Headers[ServerOperation.SignatureHeader] = operation.Signature;
+        response.Headers.Vary = "Accept";
         if (!AllowsAnonymous)
         {
             response.Headers.CacheControl = "no-store";
@@ -227,12 +326,22 @@ public sealed class ServerServiceRegistration
 
             var result = await invoke(context, new ServerRequest(context, operation, this)).ConfigureAwait(false);
             response.StatusCode = StatusCodes.Status200OK;
-            response.ContentType = "application/json; charset=utf-8";
-            await JsonSerializer.SerializeAsync(response.Body, result, operation.Result, context.RequestAborted).ConfigureAwait(false);
+            if (messagePack)
+            {
+                response.ContentType = MessagePackType;
+                pair.MessagePack!.Serialize(response.BodyWriter, result);
+            }
+            else
+            {
+                response.ContentType = JsonType;
+                pair.Json.Serialize(response.BodyWriter, result);
+            }
+
+            await response.BodyWriter.FlushAsync(context.RequestAborted).ConfigureAwait(false);
         }
         catch (ServerFunctionException e) when (!response.HasStarted)
         {
-            await WriteErrorAsync(context, e.Error, e.Message).ConfigureAwait(false);
+            await WriteErrorAsync(context, e.Error, e.Message, messagePack).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -240,11 +349,29 @@ public sealed class ServerServiceRegistration
         catch (Exception e) when (!response.HasStarted)
         {
             Log.Failed(context.RequestServices, operation, e);
-            await WriteErrorAsync(context, ServerFunctionError.Failed, FailedMessage).ConfigureAwait(false);
+            await WriteErrorAsync(context, ServerFunctionError.Failed, FailedMessage, messagePack).ConfigureAwait(false);
         }
     }
 
-    private static async Task WriteErrorAsync(HttpContext context, ServerFunctionError error, string message)
+    private const string JsonType = "application/json; charset=utf-8";
+    private const string MessagePackType = "application/vnd.msgpack";
+
+    // MessagePack only when the client names it; anything else (*/*, application/json, nothing) gets JSON.
+    private static bool AcceptsMessagePack(StringValues accept)
+    {
+        foreach (var value in accept)
+        {
+            if (value is not null
+                && (value.Contains("application/vnd.msgpack", StringComparison.OrdinalIgnoreCase) || value.Contains("application/x-msgpack", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static async Task WriteErrorAsync(HttpContext context, ServerFunctionError error, string message, bool messagePack)
     {
         var response = context.Response;
         response.StatusCode = error switch
@@ -267,13 +394,38 @@ public sealed class ServerServiceRegistration
             _ => message,
         };
 
-        response.ContentType = "application/json; charset=utf-8";
+        if (messagePack)
+        {
+            response.ContentType = MessagePackType;
+            WriteMessagePackError(response.BodyWriter, error, message);
+            await response.BodyWriter.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
+        response.ContentType = JsonType;
         await using var writer = new Utf8JsonWriter(response.Body);
         writer.WriteStartObject();
         writer.WriteString("error"u8, error.ToString());
         writer.WriteString("message"u8, message);
         writer.WriteEndObject();
         await writer.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static void WriteMessagePackError(System.Buffers.IBufferWriter<byte> output, ServerFunctionError error, string message)
+    {
+        var writer = new MessagePackWriter(output);
+        writer.WriteMapHeader(2);
+        writer.Write("error");
+        writer.Write(error.ToString());
+        writer.Write("message");
+        writer.Write(message);
+    }
+
+    private sealed class Codecs<TResult>(ServerCodec<TResult> json, ServerCodec<TResult>? messagePack)
+    {
+        public ServerCodec<TResult> Json { get; } = json;
+
+        public ServerCodec<TResult>? MessagePack { get; } = messagePack;
     }
 }
 

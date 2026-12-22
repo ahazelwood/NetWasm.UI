@@ -37,7 +37,7 @@ habits do not apply.
   the client's `index.html` for every page (`MapNetWasmUI()`). The DTOs and the API contract live
   in `NwUiApp.Shared`. To render on the server and hydrate, create the app with `--fullstack --ssr`.
 <!--#endif -->
-- The API is a `[ServerContract]` interface (`IWeatherApi`) with a source-generated JSON context.
+- The API is an interface that inherits `IServerContract` (`IWeatherApi`); its DTOs are plain classes or records, serialized by generated code (no JSON context).
   The server implements it (`WeatherStore` in `NwUiApp.Server`), registers it with
   `AddServerService<IWeatherApi, WeatherStore>(...)` and maps it with `MapServerFunctions()`; the
   client registers the generated proxy with `AddServerClient<IWeatherApi>()`. Do not hand-write

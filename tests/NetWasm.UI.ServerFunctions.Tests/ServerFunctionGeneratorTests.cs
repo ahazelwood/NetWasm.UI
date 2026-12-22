@@ -30,8 +30,7 @@ public sealed class ServerFunctionGeneratorTests
         """;
 
     private const string ValidContract = """
-        [ServerContract(typeof(ItemJson))]
-        public interface IItemsApi
+        public interface IItemsApi : IServerContract
         {
             [Query("items.list.v1", Transfer = true)]
             Task<Item[]> ListAsync([Required, StringLength(20)] string filter, [Range(1, 100)] int take, bool? archived, CancellationToken ct);
@@ -76,7 +75,8 @@ public sealed class ServerFunctionGeneratorTests
         Assert.True(ops.Transfer);
         Assert.Empty(ops.Parameters);
         Assert.StartsWith("weather.forecast.v1@", ops.Signature);
-        Assert.Equal(WeatherApi.Forecast, ops.Deserialize(ops.Serialize(WeatherApi.Forecast)));
+        var codec = ((IServerCodecSource)ClientApp.Resolve<IWeatherApi>(static s => s.AddServerClient<IWeatherApi>(), "http://localhost/")).GetCodec(ops)!;
+        Assert.Equal(WeatherApi.Forecast, codec.FromTransfer(codec.ToTransfer(WeatherApi.Forecast)));
 
         var search = OrdersApiOperations.SearchAsync;
         Assert.False(search.Transfer);
@@ -94,42 +94,132 @@ public sealed class ServerFunctionGeneratorTests
     }
 
     [Fact]
-    public void Operations_use_the_JSON_contexts_typed_property_for_each_result_type()
+    public void Generated_codecs_cover_collections_dictionaries_nullable_values_and_generic_records_in_both_formats()
     {
         var (generated, diagnostics) = Run("""
             public sealed record Row(int Id);
             public sealed record Page<T>(T[] Rows);
             public static class Outer<T> { public sealed record Inner(T Value); }
-            [JsonSerializable(typeof(System.Collections.Generic.List<Row>))]
-            [JsonSerializable(typeof(System.Collections.Generic.Dictionary<string, Row>))]
-            [JsonSerializable(typeof(int?))]
-            [JsonSerializable(typeof(Row[,]))]
-            [JsonSerializable(typeof(Row[][]))]
-            [JsonSerializable(typeof(Page<Row>))]
-            [JsonSerializable(typeof(Outer<long>.Inner))]
-            [JsonSerializable(typeof(Row), TypeInfoPropertyName = "SingleRow")]
-            internal sealed partial class RowJson : JsonSerializerContext;
-            [ServerContract(typeof(RowJson))]
-            public interface IRowsApi
+            public interface IRowsApi : IServerContract
             {
                 [Query("rows.list.v1")] Task<System.Collections.Generic.List<Row>> ListAsync(CancellationToken ct);
                 [Query("rows.map.v1")] Task<System.Collections.Generic.Dictionary<string, Row>> MapAsync(CancellationToken ct);
                 [Query("rows.count.v1")] Task<int?> CountAsync(CancellationToken ct);
-                [Query("rows.grid.v1")] Task<Row[,]> GridAsync(CancellationToken ct);
                 [Query("rows.jagged.v1")] Task<Row[][]> JaggedAsync(CancellationToken ct);
                 [Query("rows.page.v1")] Task<Page<Row>> PageAsync(CancellationToken ct);
                 [Query("rows.inner.v1")] Task<Outer<long>.Inner> InnerAsync(CancellationToken ct);
                 [Query("rows.get.v1")] Task<Row?> GetAsync(int id, CancellationToken ct);
             }
+            public sealed class RowsApi : IRowsApi
+            {
+                public Task<System.Collections.Generic.List<Row>> ListAsync(CancellationToken ct) => null!;
+                public Task<System.Collections.Generic.Dictionary<string, Row>> MapAsync(CancellationToken ct) => null!;
+                public Task<int?> CountAsync(CancellationToken ct) => null!;
+                public Task<Row[][]> JaggedAsync(CancellationToken ct) => null!;
+                public Task<Page<Row>> PageAsync(CancellationToken ct) => null!;
+                public Task<Outer<long>.Inner> InnerAsync(CancellationToken ct) => null!;
+                public Task<Row?> GetAsync(int id, CancellationToken ct) => null!;
+            }
+            public static class Setup
+            {
+                public static void Json(NetWasmAppServices services) => services.AddServerClient<IRowsApi>();
+                public static void MessagePack(NetWasmAppServices services) => services.AddServerClient<IRowsApi>(o => o.UseMessagePack());
+                public static void Server(IServiceCollection services) => services.AddServerService<IRowsApi, RowsApi>(o => o.AllowAnonymous());
+            }
             """);
 
         Assert.Empty(diagnostics);
-        foreach (var property in new[] { "ListRow", "DictionaryStringRow", "NullableInt32", "RowArray2D", "RowArrayArray", "PageRow", "InnerInt64", "SingleRow" })
-        {
-            Assert.Contains("RowJson.Default." + property + ",", generated);
-        }
+        Assert.Contains("__NwuiJsonCodec", generated);
+        Assert.Contains("__NwuiMessagePackCodec", generated);
+        Assert.Contains("ServerFormat.MessagePack", generated);
+        Assert.DoesNotContain("JsonSerializerContext", generated);
+    }
 
-        Assert.DoesNotContain("GetTypeInfo", generated);
+    [Fact]
+    public void A_JSON_context_replaces_the_generated_codecs()
+    {
+        var (generated, diagnostics) = Run(ValidContract + """
+            public static class Setup
+            {
+                public static void Client(NetWasmAppServices services) => services.AddServerClient<IItemsApi>(o => o.UseJson(ItemJson.Default));
+                public static void Server(IServiceCollection services) =>
+                    services.AddServerService<IItemsApi, ItemsApi>(o => o.AllowAnonymous().UseJson(ItemJson.Default));
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("ServerCodec.Json<", generated);
+        Assert.Contains("ListAsync, null, null);", generated);
+        Assert.DoesNotContain("__NwuiJsonCodec", generated);
+    }
+
+    [Theory]
+    [InlineData("System.Collections.Generic.HashSet<Item>")]
+    [InlineData("System.Collections.Generic.Dictionary<int, Item>")]
+    [InlineData("Item[,]")]
+    [InlineData("object")]
+    [InlineData("Holder")]
+    public void A_result_the_codecs_cannot_write_is_reported_at_the_registration_unless_a_JSON_context_writes_it(string result)
+    {
+        var contract = $$"""
+            public sealed class Holder { public System.IDisposable? Value { get; set; } }
+            public interface IOddApi : IServerContract
+            {
+                [Query("odd.get.v1")] Task<{{result}}> GetAsync(CancellationToken ct);
+            }
+            """;
+
+        var (_, diagnostics) = Run(contract + """
+            public static class Setup
+            {
+                public static void Client(NetWasmAppServices services) => services.AddServerClient<IOddApi>();
+            }
+            """);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("NWUI207", diagnostic.Id);
+        Assert.Contains("UseJson(MyJsonContext.Default)", diagnostic.GetMessage());
+
+        (_, diagnostics) = Run(contract + """
+            public static class Setup
+            {
+                public static void Client(NetWasmAppServices services) => services.AddServerClient<IOddApi>(o => o.UseJson(ItemJson.Default));
+            }
+            """);
+        Assert.Empty(diagnostics);
+    }
+
+    [Theory]
+    [InlineData("o => o.UseJson().UseMessagePack()")]
+    [InlineData("o => { if (System.Environment.ProcessorCount > 1) o.UseMessagePack(); }")]
+    [InlineData("o => Configure(o)")]
+    [InlineData("Configure")]
+    public void The_client_format_must_be_written_in_the_options_lambda(string options)
+    {
+        var (_, diagnostics) = Run(ValidContract + $$"""
+            public static class Setup
+            {
+                public static void Client(NetWasmAppServices services) => services.AddServerClient<IItemsApi>({{options}});
+                private static void Configure(ServerClientOptions o) => o.UseMessagePack();
+            }
+            """);
+
+        Assert.Equal("NWUI208", Assert.Single(diagnostics).Id);
+    }
+
+    [Fact]
+    public void Server_options_the_generator_cannot_read_still_get_both_formats_codecs()
+    {
+        var (generated, diagnostics) = Run(ValidContract + """
+            public static class Setup
+            {
+                public static void Server(IServiceCollection services) => services.AddServerService<IItemsApi, ItemsApi>(Configure);
+                private static void Configure(ServerServiceOptions o) => o.AllowAnonymous().UseMessagePack();
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Contains("__NwuiMessagePackCodec", generated);
+        Assert.Contains("__NwuiJsonCodec", generated);
     }
 
     [Fact]
@@ -146,8 +236,7 @@ public sealed class ServerFunctionGeneratorTests
         const string contract = """
             public sealed record Row(int Id, string Name);
             [JsonSerializable(typeof(Row))] internal sealed partial class RowJson : JsonSerializerContext;
-            [ServerContract(typeof(RowJson))]
-            public interface IRowsApi
+            public interface IRowsApi : IServerContract
             {
                 [Query("items.get.v1")]
                 Task<Row> GetAsync(int id, CancellationToken ct);
@@ -179,15 +268,13 @@ public sealed class ServerFunctionGeneratorTests
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync<T>(CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync([EmailAddress] string to, CancellationToken ct);", "NWUI202")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync([StringLength(5)] int id, CancellationToken ct);", "NWUI202")]
-    [InlineData("[Query(\"items.get.v1\")] Task<System.Collections.Generic.List<Item>> GetAsync(CancellationToken ct);", "NWUI205")]
     [InlineData("Task<Item> GetAsync(CancellationToken ct);", "NWUI201")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(CancellationToken ct); string Name { get; }", "NWUI201")]
     [InlineData("[Query(\"items.get.v1\")] Task<Item> GetAsync(CancellationToken ct); [Query(\"items.get.v2\")] Task<Item> GetAsync(int id, CancellationToken ct);", "NWUI201")]
     public void An_invalid_operation_is_reported_on_the_contract(string members, string id)
     {
         var (_, diagnostics) = Run($$"""
-            [ServerContract(typeof(ItemJson))]
-            public interface IBadApi
+            public interface IBadApi : IServerContract
             {
                 {{members}}
             }
@@ -199,10 +286,10 @@ public sealed class ServerFunctionGeneratorTests
     }
 
     [Theory]
-    [InlineData("[ServerContract(typeof(string))] public interface IBadApi { }", "NWUI205")]
-    [InlineData("public interface IBase { } [ServerContract(typeof(ItemJson))] public interface IBadApi : IBase { }", "NWUI201")]
-    [InlineData("public static class Outer { [ServerContract(typeof(ItemJson))] public interface IBadApi { } }", "NWUI201")]
-    [InlineData("[ServerContract(typeof(ItemJson))] public interface IBadApi<T> { }", "NWUI201")]
+    [InlineData("public interface IBase : IServerContract { } public interface IBadApi : IBase { }", "NWUI201")]
+    [InlineData("public interface IBase { } public interface IBadApi : IBase, IServerContract { }", "NWUI201")]
+    [InlineData("public static class Outer { public interface IBadApi : IServerContract { } }", "NWUI201")]
+    [InlineData("public interface IBadApi<T> : IServerContract { }", "NWUI201")]
     public void An_invalid_contract_declaration_is_reported(string source, string id)
     {
         var (_, diagnostics) = Run(source);
@@ -214,8 +301,7 @@ public sealed class ServerFunctionGeneratorTests
     public void A_nullable_result_uses_the_metadata_of_its_type()
     {
         var (_, diagnostics) = Run("""
-            [ServerContract(typeof(ItemJson))]
-            public interface IOkApi
+            public interface IOkApi : IServerContract
             {
                 [Query("items.get.v1")] Task<Item?> GetAsync(CancellationToken ct);
                 [Query("items.name.v1")] Task<string?> NameAsync(CancellationToken ct);
@@ -227,7 +313,6 @@ public sealed class ServerFunctionGeneratorTests
 
     [Theory]
     [InlineData("services.AddServerClient<ItemsApi>()")]
-    [InlineData("services.AddServerClient<System.IDisposable>()")]
     public void Registering_a_type_that_is_not_a_contract_is_an_error(string call)
     {
         var (_, diagnostics) = Run(ValidContract + $$"""
@@ -250,8 +335,7 @@ public sealed class ServerFunctionGeneratorTests
                 public Task<Item?> GetAsync(long id, string? fields, CancellationToken ct) => Task.FromResult<Item?>(null);
             }
 
-            [ServerContract(typeof(ItemJson))]
-            public interface IClashApi
+            public interface IClashApi : IServerContract
             {
                 [Query("items.clash.v1", Path = "/API/Items/{id}")] Task<Item> GetAsync(int id, CancellationToken ct);
             }
@@ -295,7 +379,7 @@ public sealed class ServerFunctionGeneratorTests
         Assert.Empty(diagnostics);
         Assert.Contains("public static class ItemsApiQueries", generated);
         Assert.Contains("__ListAsyncKey.With(filter).With(take).With(archived)", generated);
-        Assert.Contains("ItemsApiOperations.ListAsync.Signature", generated);
+        Assert.Contains("__NwuiTransfer(api, ", generated);
         Assert.DoesNotContain("__GetAsyncTransfer", generated);
     }
 
@@ -330,7 +414,7 @@ public sealed class ServerFunctionGeneratorTests
         var generated = string.Join("\n", output.SyntaxTrees.Skip(1)
             .Where(static t => t.FilePath.Contains("ServerFunctionGenerator", StringComparison.Ordinal))
             .Select(static t => t.ToString()));
-        return (generated, [.. generatorDiagnostics.Where(static d => d.Id.StartsWith("NWUI", StringComparison.Ordinal)), .. errors]);
+        return (generated, [.. generatorDiagnostics.Where(static d => d.Id.StartsWith("NWUI", StringComparison.Ordinal) || d.Id is "CS8784" or "CS8785"), .. errors]);
     }
 
     private static readonly Lazy<ISourceGenerator> JsonGenerator = new(static () =>

@@ -83,9 +83,9 @@ internal static partial class Weather
         var loads = (int)options.Number("loads", 5);
         var feed = Path.GetFullPath(options["feed"] ?? Path.Combine(work, "feed"));
         var variant = options.String("variant", "manual");
-        if (variant is not ("manual" or "functions" or "queries" or "fullstack"))
+        if (variant is not ("manual" or "functions" or "functions-msgpack" or "queries" or "fullstack"))
         {
-            throw new ArgumentException("--variant is manual, functions, queries or fullstack.");
+            throw new ArgumentException("--variant is manual, functions, functions-msgpack, queries or fullstack.");
         }
 
         var checks = options["checks"] is not null;
@@ -97,6 +97,7 @@ internal static partial class Weather
         var app = Path.Combine(work, variant switch
         {
             "functions" => "WeatherRefFunctions",
+            "functions-msgpack" => "WeatherRefFunctionsMessagePack",
             "queries" => "WeatherRefQueries",
             "fullstack" => checks ? "WeatherRefFullstackChecks" : "WeatherRefFullstack",
             _ => "WeatherRef",
@@ -243,9 +244,14 @@ internal static partial class Weather
               </packageSourceMapping>
             </configuration>
             """);
-        if (variant is "functions" or "queries")
+        if (variant is "functions" or "functions-msgpack" or "queries")
         {
             await UseServerFunctions(app);
+        }
+
+        if (variant == "functions-msgpack")
+        {
+            await UseMessagePack(app);
         }
 
         if (variant == "queries")
@@ -262,7 +268,7 @@ internal static partial class Weather
     }
 
     /// <summary>
-    /// The migration in docs/server-functions.md, applied to the generated app: IWeatherApi becomes a [ServerContract],
+    /// The migration in docs/server-functions.md, applied to the generated app: IWeatherApi becomes an IServerContract,
     /// the server registers WeatherStore behind its guard and maps the generated endpoint (same URL and JSON), the SSR
     /// render injects the guarded service, and the client registers the generated proxy instead of HttpWeatherApi.
     /// Every edit must match the template, so a template change fails here instead of measuring something else.
@@ -275,7 +281,7 @@ internal static partial class Weather
         await Edit("WeatherRef.Shared/WeatherRef.Shared.csproj", (Package("NwUi"), Package("NwUi") + Package("NwUi.ServerFunctions")));
         await Edit("WeatherRef.Shared/WeatherApi.cs",
             ("using System.Threading.Tasks;", "using System.Threading.Tasks;\nusing NetWasm.UI.ServerFunctions;"),
-            ("public interface IWeatherApi\n{\n", "[ServerContract(typeof(ApiJson))]\npublic interface IWeatherApi\n{\n    [Query(\"weather.forecast.v1\", Path = \"/api/weatherforecast\", Transfer = true)]\n"));
+            ("public interface IWeatherApi\n{\n", "public interface IWeatherApi : IServerContract\n{\n    [Query(\"weather.forecast.v1\", Path = \"/api/weatherforecast\", Transfer = true)]\n"));
 
         await Edit("WeatherRef.Server/WeatherRef.Server.csproj",
             (Package("NwUi.AspNetCore"), Package("NwUi.AspNetCore") + Package("NwUi.ServerFunctions.AspNetCore")));
@@ -296,6 +302,17 @@ internal static partial class Weather
         Task Edit(string file, params (string Old, string New)[] edits) => EditAsync(app, file, edits);
     }
 
+    /// <summary>
+    /// <see cref="UseServerFunctions"/> with MessagePack: the client asks for it, and the server render writes the page's
+    /// transfer state in it. Same endpoint and DTOs; only the bytes on the wire and the codecs in the Wasm change.
+    /// </summary>
+    private static async Task UseMessagePack(string app)
+    {
+        await EditAsync(app, "WeatherRef.Server/Program.cs",
+            [("options => options.AllowAnonymous());", "options => options.AllowAnonymous().UseMessagePack());")]);
+        await EditAsync(app, "WeatherRef.Client/Program.cs",
+            [("builder.Services.AddServerClient<IWeatherApi>();", "builder.Services.AddServerClient<IWeatherApi>(o => o.UseMessagePack());")]);
+    }
     /// <summary>
     /// NwUi.Data on top of <see cref="UseServerFunctions"/> (docs/data.md): the page reads the generated
     /// <c>GetForecastQuery()</c> instead of a keyed resource, and the browser app adds queries. The server render gets its

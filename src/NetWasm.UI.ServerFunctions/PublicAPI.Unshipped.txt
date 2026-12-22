@@ -1,1 +1,109 @@
 #nullable enable
+abstract NetWasm.UI.ServerFunctions.JsonServerCodec<T>.Read(ref System.Text.Json.Utf8JsonReader reader) -> T
+abstract NetWasm.UI.ServerFunctions.JsonServerCodec<T>.Write(System.Text.Json.Utf8JsonWriter! writer, T value) -> void
+abstract NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Read(ref NetWasm.UI.ServerFunctions.MessagePackReader reader) -> T
+abstract NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Write(ref NetWasm.UI.ServerFunctions.MessagePackWriter writer, T value) -> void
+abstract NetWasm.UI.ServerFunctions.ServerCodec<T>.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+abstract NetWasm.UI.ServerFunctions.ServerCodec<T>.Serialize(System.Buffers.IBufferWriter<byte>! output, T value) -> void
+const NetWasm.UI.ServerFunctions.MessagePackReader.MaxDepth = 64 -> int
+NetWasm.UI.ServerFunctions.IServerCodecSource
+NetWasm.UI.ServerFunctions.IServerCodecSource.GetCodec<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation) -> NetWasm.UI.ServerFunctions.ServerCodec<TResult>?
+NetWasm.UI.ServerFunctions.IServerContract
+NetWasm.UI.ServerFunctions.JsonCodecBase<T>
+NetWasm.UI.ServerFunctions.JsonServerCodec<T>
+NetWasm.UI.ServerFunctions.JsonServerCodec<T>.JsonServerCodec() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader
+NetWasm.UI.ServerFunctions.MessagePackReader.EnsureEnd() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.Enter() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.Leave() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.MessagePackReader() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.MessagePackReader(System.ReadOnlySpan<byte> data) -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadArrayHeader() -> int
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadBinary() -> byte[]?
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadBoolean() -> bool
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadDateTime() -> System.DateTime
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadDouble() -> double
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadInt32() -> int
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadInt64() -> long
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadMapHeader() -> int
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadSingle() -> float
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadString() -> string?
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadUInt64() -> ulong
+NetWasm.UI.ServerFunctions.MessagePackReader.Skip() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.TryReadNil() -> bool
+NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>
+NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.MessagePackServerCodec() -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter
+NetWasm.UI.ServerFunctions.MessagePackWriter.MessagePackWriter() -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.MessagePackWriter(System.Buffers.IBufferWriter<byte>! output) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(bool value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(double value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(float value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(long value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(string? value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(System.DateTime value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(ulong value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteArrayHeader(int count) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteBinary(byte[]? value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteMapHeader(int count) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteNil() -> void
+NetWasm.UI.ServerFunctions.ServerClient.GetAsync<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TResult>! codec, string! path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult>!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerClient.GetAsync<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, string! path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult>!
+NetWasm.UI.ServerFunctions.ServerClientOptions
+NetWasm.UI.ServerFunctions.ServerClientOptions.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerClientOptions.JsonContext.get -> System.Text.Json.Serialization.JsonSerializerContext?
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseJson() -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseJson(System.Text.Json.Serialization.JsonSerializerContext! context) -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseMessagePack() -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerCodec
+NetWasm.UI.ServerFunctions.ServerCodec<T>
+NetWasm.UI.ServerFunctions.ServerCodec<T>.Deserialize(System.ReadOnlySpan<byte> data) -> T
+NetWasm.UI.ServerFunctions.ServerCodec<T>.FromTransfer(string! text) -> T
+NetWasm.UI.ServerFunctions.ServerCodec<T>.Serialize(T value) -> byte[]!
+NetWasm.UI.ServerFunctions.ServerCodec<T>.ToTransfer(T value) -> string!
+NetWasm.UI.ServerFunctions.ServerCodec<T>.TransferVersion(NetWasm.UI.ServerFunctions.ServerOperation! operation) -> string!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerContractAttribute
+*REMOVED*NetWasm.UI.ServerFunctions.ServerContractAttribute.JsonContext.get -> System.Type!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerContractAttribute.ServerContractAttribute(System.Type! jsonContext) -> void
+NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerFormat.Json = 0 -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerFormat.MessagePack = 1 -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerJson
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Deserialize(string! json) -> TResult
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Result.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Serialize(TResult value) -> string!
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable) -> void
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>! result, bool resultNullable) -> void
+override sealed NetWasm.UI.ServerFunctions.JsonCodecBase<T>.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+override sealed NetWasm.UI.ServerFunctions.JsonServerCodec<T>.Serialize(System.Buffers.IBufferWriter<byte>! output, T value) -> void
+override sealed NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+override sealed NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Serialize(System.Buffers.IBufferWriter<byte>! output, T value) -> void
+static NetWasm.UI.ServerFunctions.MessagePackReader.Invalid(string! problem) -> System.FormatException!
+static NetWasm.UI.ServerFunctions.ServerClientExtensions.AddServerClient<T>(this NetWasm.UI.NetWasmAppServices! services, System.Action<NetWasm.UI.ServerFunctions.ServerClientOptions!>! configure) -> NetWasm.UI.NetWasmAppServices!
+static NetWasm.UI.ServerFunctions.ServerClientOptions.Create(System.Action<NetWasm.UI.ServerFunctions.ServerClientOptions!>? configure, NetWasm.UI.ServerFunctions.ServerFormat format, bool jsonContext) -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+static NetWasm.UI.ServerFunctions.ServerCodec.Json<T>(System.Text.Json.Serialization.JsonSerializerContext! context) -> NetWasm.UI.ServerFunctions.ServerCodec<T>!
+static NetWasm.UI.ServerFunctions.ServerJson.Expect(ref System.Text.Json.Utf8JsonReader reader, System.Text.Json.JsonTokenType type) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.Invalid(string! problem) -> System.FormatException!
+static NetWasm.UI.ServerFunctions.ServerJson.IsNull(ref System.Text.Json.Utf8JsonReader reader) -> bool
+static NetWasm.UI.ServerFunctions.ServerJson.Match(ref System.Text.Json.Utf8JsonReader reader, byte[]![]! names, ref int next) -> int
+static NetWasm.UI.ServerFunctions.ServerJson.Next(ref System.Text.Json.Utf8JsonReader reader) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.ReadBoolean(ref System.Text.Json.Utf8JsonReader reader) -> bool
+static NetWasm.UI.ServerFunctions.ServerJson.ReadBytes(ref System.Text.Json.Utf8JsonReader reader) -> byte[]?
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDateOnly(ref System.Text.Json.Utf8JsonReader reader) -> System.DateOnly
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDateTime(ref System.Text.Json.Utf8JsonReader reader) -> System.DateTime
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDateTimeOffset(ref System.Text.Json.Utf8JsonReader reader) -> System.DateTimeOffset
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDecimal(ref System.Text.Json.Utf8JsonReader reader) -> decimal
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDouble(ref System.Text.Json.Utf8JsonReader reader) -> double
+static NetWasm.UI.ServerFunctions.ServerJson.ReadGuid(ref System.Text.Json.Utf8JsonReader reader) -> System.Guid
+static NetWasm.UI.ServerFunctions.ServerJson.ReadInt32(ref System.Text.Json.Utf8JsonReader reader) -> int
+static NetWasm.UI.ServerFunctions.ServerJson.ReadInt64(ref System.Text.Json.Utf8JsonReader reader, long minimum, long maximum) -> long
+static NetWasm.UI.ServerFunctions.ServerJson.ReadInt64(ref System.Text.Json.Utf8JsonReader reader) -> long
+static NetWasm.UI.ServerFunctions.ServerJson.ReadSingle(ref System.Text.Json.Utf8JsonReader reader) -> float
+static NetWasm.UI.ServerFunctions.ServerJson.ReadString(ref System.Text.Json.Utf8JsonReader reader) -> string?
+static NetWasm.UI.ServerFunctions.ServerJson.ReadTimeOnly(ref System.Text.Json.Utf8JsonReader reader) -> System.TimeOnly
+static NetWasm.UI.ServerFunctions.ServerJson.ReadTimeSpan(ref System.Text.Json.Utf8JsonReader reader) -> System.TimeSpan
+static NetWasm.UI.ServerFunctions.ServerJson.ReadUInt64(ref System.Text.Json.Utf8JsonReader reader, ulong maximum) -> ulong
+static NetWasm.UI.ServerFunctions.ServerJson.ReadUInt64(ref System.Text.Json.Utf8JsonReader reader) -> ulong
+static NetWasm.UI.ServerFunctions.ServerJson.Write(System.Text.Json.Utf8JsonWriter! writer, System.DateOnly value) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.Write(System.Text.Json.Utf8JsonWriter! writer, System.TimeOnly value) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.Write(System.Text.Json.Utf8JsonWriter! writer, System.TimeSpan value) -> void

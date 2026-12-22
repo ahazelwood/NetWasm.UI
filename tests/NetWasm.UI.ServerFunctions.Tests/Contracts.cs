@@ -18,15 +18,13 @@ internal sealed record Order(int Id, string Customer, long Total, bool? Paid, st
 [JsonSerializable(typeof(string))]
 internal sealed partial class ApiJson : JsonSerializerContext;
 
-[ServerContract(typeof(ApiJson))]
-internal interface IWeatherApi
+internal interface IWeatherApi : IServerContract
 {
     [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
     Task<WeatherForecast[]> GetForecastAsync(CancellationToken cancellationToken);
 }
 
-[ServerContract(typeof(ApiJson))]
-internal interface IOrdersApi
+internal interface IOrdersApi : IServerContract
 {
     [Query("orders.get.v1", Path = "/api/orders/{id}")]
     Task<Order?> GetAsync(int id, CancellationToken cancellationToken);
@@ -44,8 +42,7 @@ internal interface IOrdersApi
     Task<Order[]> FailAsync(string mode, CancellationToken cancellationToken);
 }
 
-[ServerContract(typeof(ApiJson))]
-internal interface IProfileApi
+internal interface IProfileApi : IServerContract
 {
     [Query("profile.name.v1")]
     Task<string> GetNameAsync(CancellationToken cancellationToken);

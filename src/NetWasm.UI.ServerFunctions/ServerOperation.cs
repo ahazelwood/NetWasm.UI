@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 namespace NetWasm.UI.ServerFunctions;
 
 /// <summary>
-/// One operation of a <see cref="ServerContractAttribute">Server Functions contract</see>: its identity, route,
+/// One operation of a <see cref="IServerContract">Server Functions contract</see>: its identity, route,
 /// arguments and transfer policy. The source generator creates one per contract method, in the contract's
 /// <c>…Operations</c> class; the HTTP proxy, the server endpoint and query helpers all read it.
 /// </summary>
@@ -51,31 +49,18 @@ public abstract class ServerOperation
 }
 
 /// <summary>A <see cref="ServerOperation"/> that returns <typeparamref name="TResult"/>.</summary>
-/// <typeparam name="TResult">The result type, declared in the contract's JSON context.</typeparam>
+/// <typeparam name="TResult">The result type.</typeparam>
 public sealed class ServerOperation<TResult> : ServerOperation
 {
     /// <summary>Called by generated code.</summary>
-    public ServerOperation(string id, string route, bool transfer, string signature, ServerParameter[] parameters, JsonTypeInfo<TResult> result, bool resultNullable)
-        : base(id, route, transfer, signature, parameters)
-    {
-        Result = result ?? throw new ArgumentNullException(nameof(result));
-        ResultNullable = resultNullable;
-    }
+    public ServerOperation(string id, string route, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable)
+        : base(id, route, transfer, signature, parameters) => ResultNullable = resultNullable;
 
     /// <inheritdoc/>
     public override Type ResultType => typeof(TResult);
 
     /// <summary>Whether the contract declares the result nullable; otherwise a <c>null</c> response is invalid.</summary>
     public bool ResultNullable { get; }
-
-    /// <summary>The result's source-generated JSON metadata, from the contract's JSON context: the codec of HTTP responses and transfer state.</summary>
-    public JsonTypeInfo<TResult> Result { get; }
-
-    /// <summary>Serializes a result to JSON with <see cref="Result"/>, for example for <c>Resource.Create</c>'s transfer state.</summary>
-    public string Serialize(TResult value) => JsonSerializer.Serialize(value, Result);
-
-    /// <summary>Reads a result serialized with <see cref="Serialize"/>.</summary>
-    public TResult Deserialize(string json) => JsonSerializer.Deserialize(json, Result)!;
 }
 
 /// <summary>The type of a <see cref="ServerParameter"/>.</summary>

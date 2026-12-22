@@ -125,8 +125,28 @@ See [Compatibility and versioning](docs/compatibility.md).
   definition, references, rename and errors while you type, in VS Code and other LSP editors. See
   [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp).
 
+- Server Functions: results in JSON or MessagePack, from plain classes and records. The generator writes
+  the codecs for each contract's result types, following System.Text.Json's defaults (camelCase,
+  constructors, `init`/`required`, `[JsonPropertyName]`, `[JsonIgnore]`, `[JsonPropertyOrder]`), so the
+  JSON is unchanged for existing clients. `AddServerClient<T>(o => o.UseMessagePack())` makes the
+  browser ask for MessagePack; the server answers each request in the format it asks for, from the same
+  endpoint, and `AddServerService<T, TImpl>(o => o.….UseMessagePack())` writes a server-rendered page's
+  results in it. `UseJson(MyJsonContext.Default)` on both sides keeps a System.Text.Json context for
+  types the codecs don't support. New build errors: `NWUI207` (unsupported result type) and `NWUI208`
+  (options not a lambda at the call, or a conditional format). See "Result types" and "JSON or
+  MessagePack" in docs/server-functions.md.
+
 ### Changed
 
+- **Breaking (Server Functions, preview):** a contract inherits `IServerContract` instead of having
+  `[ServerContract(typeof(ApiJson))]`, and its results need no JSON context. Replace
+  `[ServerContract(typeof(ApiJson))] public interface IWeatherApi` with
+  `public interface IWeatherApi : IServerContract`, and delete the context if nothing else uses it (or
+  keep it with `UseJson(ApiJson.Default)` on the client and the server). `ServerOperation<T>` no longer
+  has `Result`, `Serialize` or `Deserialize`: transfer with the `NwUi.Data` query helpers, or a resource
+  serializer of your own. A result type the generated codecs don't support (`char`, polymorphic types,
+  converters) is now `NWUI207`; `NWUI205` is retired. Transfer state is versioned by format too
+  (`json:` or `mp:`), so pages rendered before the upgrade are fetched once in the browser.
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
   and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is

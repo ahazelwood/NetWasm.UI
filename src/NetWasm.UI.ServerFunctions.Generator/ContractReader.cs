@@ -59,7 +59,6 @@ internal sealed class OperationModel
     public string NormalizedRoute = "";
     public bool Transfer;
     public string ResultType = "";
-    public string ResultInfo = "";
     public bool ResultNullable;
     public string Signature = "";
     public string Token = "";
@@ -67,22 +66,7 @@ internal sealed class OperationModel
     public Location? Location;
 }
 
-/// <summary>A <c>[JsonSerializable]</c> type of a contract's JSON context.</summary>
-internal sealed class Serializable
-{
-    public Serializable(ITypeSymbol type, string property)
-    {
-        Type = type;
-        Property = property;
-    }
-
-    public ITypeSymbol Type { get; }
-
-    /// <summary>The JSON context's generated <c>JsonTypeInfo&lt;T&gt;</c> property.</summary>
-    public string Property { get; }
-}
-
-/// <summary>A <c>[ServerContract]</c> interface, read from source or metadata.</summary>
+/// <summary>An <c>IServerContract</c> interface, read from source or metadata.</summary>
 internal sealed class ContractModel
 {
     public string Type = "";
@@ -91,7 +75,6 @@ internal sealed class ContractModel
     public string OperationsName = "";
     public string OperationsType = "";
     public string Accessibility = "public";
-    public string JsonContext = "";
     public bool InSource;
     public List<OperationModel> Operations = new();
     public List<Problem> Problems = new();
@@ -105,7 +88,7 @@ internal sealed class ContractModel
 
 internal static class ContractReader
 {
-    public const string ContractAttribute = "NetWasm.UI.ServerFunctions.ServerContractAttribute";
+    public const string ContractInterface = "NetWasm.UI.ServerFunctions.IServerContract";
     private const string QueryAttribute = "NetWasm.UI.ServerFunctions.QueryAttribute";
     private const string DataAnnotations = "System.ComponentModel.DataAnnotations.";
 
@@ -115,7 +98,7 @@ internal static class ContractReader
     private static readonly Regex IdPattern = new("^[a-z0-9]+([._-][a-z0-9]+)*\\.v[0-9]+$", RegexOptions.CultureInvariant);
 
     public static bool IsContract(ITypeSymbol type) =>
-        type.TypeKind == TypeKind.Interface && type.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == ContractAttribute);
+        type.TypeKind == TypeKind.Interface && type.AllInterfaces.Any(static i => i.ToDisplayString() == ContractInterface);
 
     public static ContractModel Read(INamedTypeSymbol type, CancellationToken ct)
     {
@@ -137,7 +120,7 @@ internal static class ContractReader
 
         if (type.TypeKind != TypeKind.Interface)
         {
-            Fail(Descriptors.InvalidContract, location, $"[ServerContract] applies to interfaces; '{display}' is not one.");
+            Fail(Descriptors.InvalidContract, location, $"A server contract is an interface; '{display}' is not one.");
             return model;
         }
 
@@ -146,9 +129,9 @@ internal static class ContractReader
             Fail(Descriptors.InvalidContract, location, $"The server contract '{display}' must be a top-level, non-generic interface.");
         }
 
-        if (!type.Interfaces.IsEmpty)
+        if (type.Interfaces.Length != 1 || type.Interfaces[0].ToDisplayString() != ContractInterface)
         {
-            Fail(Descriptors.InvalidContract, location, $"The server contract '{display}' must not inherit other interfaces; declare every operation in it.");
+            Fail(Descriptors.InvalidContract, location, $"The server contract '{display}' must inherit IServerContract directly and nothing else; declare every operation in it.");
         }
 
         switch (type.DeclaredAccessibility)
@@ -162,40 +145,6 @@ internal static class ContractReader
             default:
                 Fail(Descriptors.InvalidContract, location, $"The server contract '{display}' must be public or internal.");
                 break;
-        }
-
-        // The JSON context: every result must be declared with [JsonSerializable] on it.
-        var serializable = new List<Serializable>();
-        var attribute = type.GetAttributes().FirstOrDefault(static a => a.AttributeClass?.ToDisplayString() == ContractAttribute);
-        if (attribute is { ConstructorArguments.Length: 1 } && attribute.ConstructorArguments[0].Value is INamedTypeSymbol json)
-        {
-            if (!DerivesFrom(json, "System.Text.Json.Serialization.JsonSerializerContext"))
-            {
-                Fail(Descriptors.MissingJson, location, $"The JSON context of '{display}', '{json.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}', must be a System.Text.Json JsonSerializerContext.");
-            }
-
-            model.JsonContext = json.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            foreach (var a in json.GetAttributes())
-            {
-                if (a.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonSerializableAttribute"
-                    && a.ConstructorArguments.Length > 0 && a.ConstructorArguments[0].Value is ITypeSymbol t)
-                {
-                    string? property = null;
-                    foreach (var named in a.NamedArguments)
-                    {
-                        if (named.Key == "TypeInfoPropertyName" && named.Value.Value is string { Length: > 0 } s)
-                        {
-                            property = s;
-                        }
-                    }
-
-                    serializable.Add(new Serializable(t, property ?? TypeInfoPropertyName(t)));
-                }
-            }
-        }
-        else
-        {
-            Fail(Descriptors.MissingJson, location, $"Name the JSON context of '{display}': [ServerContract(typeof(MyJsonContext))].");
         }
 
         var methods = new HashSet<string>();
@@ -235,7 +184,7 @@ internal static class ContractReader
                 continue;
             }
 
-            var op = ReadOperation(model, method, query, serializable, at, Fail);
+            var op = ReadOperation(model, method, query, at, Fail);
             if (op is null)
             {
                 continue;
@@ -259,7 +208,7 @@ internal static class ContractReader
         return model;
     }
 
-    private static OperationModel? ReadOperation(ContractModel model, IMethodSymbol method, AttributeData query, List<Serializable> serializable, Location? at, System.Action<DiagnosticDescriptor, Location?, string> fail)
+    private static OperationModel? ReadOperation(ContractModel model, IMethodSymbol method, AttributeData query, Location? at, System.Action<DiagnosticDescriptor, Location?, string> fail)
     {
         var where = model.Display + "." + method.Name;
         var id = query.ConstructorArguments.Length == 1 ? query.ConstructorArguments[0].Value as string : null;
@@ -342,16 +291,6 @@ internal static class ContractReader
             op.ResultType = result.ToDisplayString(TypeFormat);
             op.ResultNullable = result.NullableAnnotation == NullableAnnotation.Annotated
                 || result is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
-            var declared = serializable.FirstOrDefault(s => SymbolEqualityComparer.Default.Equals(s.Type, result));
-            if (declared is not null)
-            {
-                op.ResultInfo = model.JsonContext + ".Default." + declared.Property;
-            }
-            else
-            {
-                fail(Descriptors.MissingJson, at, $"The JSON context of '{model.Display}' does not declare the result of '{method.Name}': add [JsonSerializable(typeof({result.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat)}))].");
-                ok = false;
-            }
         }
 
         var route = path ?? "/api/fn/" + id;
@@ -371,35 +310,6 @@ internal static class ContractReader
         op.NormalizedRoute = normalized;
         op.Signature = id + "@" + Hash(id, route, op.Params, result);
         return op;
-    }
-
-    // The name of the JsonTypeInfo<T> property System.Text.Json's source generator gives a [JsonSerializable] type
-    // without TypeInfoPropertyName: List<Order> is ListOrder, int? NullableInt32, int[,] Int32Array2D.
-    private static string TypeInfoPropertyName(ITypeSymbol type)
-    {
-        if (type is IArrayTypeSymbol array)
-        {
-            return TypeInfoPropertyName(array.ElementType) + (array.Rank == 1 ? "Array" : "Array" + array.Rank + "D");
-        }
-
-        if (type is not INamedTypeSymbol { IsGenericType: true } named)
-        {
-            return type.Name;
-        }
-
-        var arguments = new List<ITypeSymbol>();
-        for (var t = named; t is not null; t = t.ContainingType)
-        {
-            arguments.InsertRange(0, t.TypeArguments);
-        }
-
-        var b = new StringBuilder(named.Name);
-        foreach (var argument in arguments)
-        {
-            b.Append(TypeInfoPropertyName(argument));
-        }
-
-        return b.ToString();
     }
 
     private static ParamModel? ReadParameter(IParameterSymbol p, string where, System.Action<DiagnosticDescriptor, Location?, string> fail)
@@ -590,7 +500,7 @@ internal static class ContractReader
         }
 
         s.Append('|');
-        Shape(s, result, 0, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+        Shape(s, result, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
         var hash = 2166136261u;
         foreach (var by in Encoding.UTF8.GetBytes(s.ToString()))
         {
@@ -600,7 +510,7 @@ internal static class ContractReader
         return hash.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static void Shape(StringBuilder s, ITypeSymbol type, int depth, HashSet<ITypeSymbol> visiting)
+    private static void Shape(StringBuilder s, ITypeSymbol type, HashSet<ITypeSymbol> visiting)
     {
         if (type.NullableAnnotation == NullableAnnotation.Annotated)
         {
@@ -609,7 +519,7 @@ internal static class ContractReader
 
         if (type is IArrayTypeSymbol array)
         {
-            Shape(s, array.ElementType, depth, visiting);
+            Shape(s, array.ElementType, visiting);
             s.Append("[]");
             return;
         }
@@ -626,7 +536,7 @@ internal static class ContractReader
             s.Append('<');
             foreach (var arg in named.TypeArguments)
             {
-                Shape(s, arg, depth, visiting);
+                Shape(s, arg, visiting);
                 s.Append(',');
             }
 
@@ -635,21 +545,17 @@ internal static class ContractReader
 
         var ns = named.ContainingNamespace?.ToDisplayString() ?? "";
         if (named.SpecialType != SpecialType.None || named.TypeKind == TypeKind.Enum || ns == "System" || ns.StartsWith("System.", System.StringComparison.Ordinal)
-            || depth >= 4 || !visiting.Add(named))
+            || !visiting.Add(named))
         {
             return;
         }
 
+        // The members codecs write, in order: MessagePack objects are positional, JSON ones named.
         s.Append('{');
-        foreach (var property in named.GetMembers().OfType<IPropertySymbol>())
+        foreach (var (property, json) in DtoMembers.Properties(named))
         {
-            if (property.IsStatic || property.IsIndexer || property.DeclaredAccessibility != Accessibility.Public || property.GetMethod is null)
-            {
-                continue;
-            }
-
-            s.Append(property.Name).Append(':');
-            Shape(s, property.Type, depth + 1, visiting);
+            s.Append(json).Append(':');
+            Shape(s, property.Type, visiting);
             s.Append(';');
         }
 
@@ -690,9 +596,13 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor InvalidRoute = new(
         "NWUI204", "Invalid server function route", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor MissingJson = new(
-        "NWUI205", "Missing JSON metadata", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor InvalidRegistration = new(
         "NWUI206", "Invalid server function registration", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    // NWUI205 (missing JSON metadata) was retired with [ServerContract(typeof(JsonContext))]; the ID stays unused.
+    public static readonly DiagnosticDescriptor UnsupportedType = new(
+        "NWUI207", "Unsupported server function result type", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidOptions = new(
+        "NWUI208", "Invalid server function options", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 }
