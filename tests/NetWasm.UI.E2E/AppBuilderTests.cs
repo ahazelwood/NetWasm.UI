@@ -4,7 +4,8 @@ namespace NetWasm.UI.E2E;
 
 /// <summary>
 /// samples/AppBuilder: one <c>NetWasmApp</c> with two roots (#app, prerendered and hydrated, and #badge, mounted
-/// fresh) sharing a <c>CartStore</c> singleton across roots and pages, then stopped and started again.
+/// fresh) sharing a <c>CartStore</c> singleton across roots and pages, then stopped and started again. Its routing
+/// comes from <c>AddRouting(RouterOptions)</c> with focus and announcements on and no <c>FocusTarget</c>.
 /// </summary>
 public sealed class AppBuilderTests : PageTest
 {
@@ -76,5 +77,48 @@ public sealed class AppBuilderTests : PageTest
         await Expect(Page.Locator("#page")).ToHaveTextAsync("Products");
         await Page.ClickAsync("#add");
         await Expect(Page.Locator("#badge-count")).ToHaveTextAsync("Cart: 1");
+    }
+
+    [Fact]
+    public async Task Routing_options_from_the_builder_focus_main_by_default_and_announce_the_title()
+    {
+        await OpenAsync("/");
+        Assert.Equal("BODY", await Page.EvaluateAsync<string>("() => document.activeElement.tagName"));   // not on the first page
+
+        await Page.ClickAsync("#nav-cart");
+
+        await Expect(Page.Locator("#cart-count")).ToHaveTextAsync("0 items");
+        await Expect(Page.Locator("main")).ToBeFocusedAsync();                  // main, not the h1 inside it
+        await Expect(Page.Locator("main")).ToHaveAttributeAsync("tabindex", "-1");
+        await Expect(Page.Locator("[data-nwui-announcer]")).ToHaveTextAsync("Cart");
+
+        await Page.GoBackAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Products");
+        await Expect(Page.Locator("[data-nwui-announcer]")).ToHaveTextAsync("Products");
+    }
+
+    [Fact]
+    public async Task Routing_options_from_the_builder_stop_with_the_app_and_come_back_once_with_a_new_start()
+    {
+        await OpenAsync("/");
+        await Page.ClickAsync("#nav-cart");
+        await Expect(Page.Locator("[data-nwui-announcer]")).ToHaveTextAsync("Cart");
+
+        Assert.Equal(1, await Page.EvaluateAsync<int>("() => nwuiApp.stop()"));
+        await Page.EvaluateAsync("() => document.activeElement.blur()");                // focus back on body
+
+        // The stopped app's router no longer acts: a history move neither moves focus nor announces.
+        await Page.EvaluateAsync("() => { history.pushState(null, '', '/'); history.back(); }");
+        await Page.WaitForTimeoutAsync(300);                                       // longer than the region's 100 ms pause
+        Assert.Equal("BODY", await Page.EvaluateAsync<string>("() => document.activeElement.tagName"));
+        await Expect(Page.Locator("[data-nwui-announcer]")).ToHaveTextAsync("Cart");
+
+        // Started again, the new router gets the options once: one region, and each navigation is read once.
+        await Page.EvaluateAsync("() => nwuiApp.start()");
+        await Page.ClickAsync("#nav-home");
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Products");
+        await Expect(Page.Locator("main")).ToBeFocusedAsync();
+        await Expect(Page.Locator("[data-nwui-announcer]")).ToHaveCountAsync(1);
+        await Expect(Page.Locator("[data-nwui-announcer]")).ToHaveTextAsync("Products");
     }
 }
