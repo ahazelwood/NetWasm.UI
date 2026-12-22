@@ -109,7 +109,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   together, which before needed the `NetWasmApp` builder. It shares the code of the two overloads it combines;
   `routerOptions` and `services` are checked for null before anything starts. Counter (Oz): the same raw size and
   code; only two callback export names differ, as they carry method numbers of `NetWasm.UI.Browser` that the new
-  methods move (Brotli: `Counter.wasm` +56 B, `Counter.mjs` -2 B). JavaScript unchanged.
+  methods move (`Counter.wasm` +56 B Brotli). JavaScript unchanged.
 
 - A hook for packages to contribute to prerendered pages: while a route renders,
   `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
