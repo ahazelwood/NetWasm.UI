@@ -97,9 +97,26 @@ See [Compatibility and versioning](docs/compatibility.md).
   items), so a package can put content into nodes the app created. The core keeps the page well-formed
   and does not sanitize. See [Contributions from packages](docs/architecture.md#contributions-from-packages).
 
+- Scroll position with events, on request (#263): a listener with `ListenerFlags.ScrollPosition` gets
+  `DomEvent.Scroll`, a `ScrollPosition` with `Top`, `Left`, `ScrollHeight`, `ScrollWidth`,
+  `ClientHeight`, `ClientWidth`, `Bottom` (`Top + ClientHeight`) and `Remaining` (what is left to
+  scroll, 0 at the end), of the element it is on, or of the page for a document or window listener,
+  so a scroll handler doesn't read them back from the DOM. It works with delegated, direct,
+  template-row, document and window listeners, and with key lists. Listeners without the flag send
+  nothing more, and the position is read from the event only when `Scroll` is asked for. The page
+  side is `scroll.mjs`, a browser module bundled only into apps that read `Scroll`.
+  Counter (Oz, Brotli): `Counter.wasm` +84 B (+99 B raw), `netwasm.page.mjs` +89 B (+177 B raw).
+
+- Docs: C# IntelliSense in `.nwui` files with [SharpLsp](https://github.com/Nimblesite/SharpLsp)
+  0.40.2 or later (`"sharplsp.templates.extensions": [".nwui"]`): hover, completion, go to
+  definition, references, rename and errors while you type, in VS Code and other LSP editors. See
+  [IntelliSense with SharpLsp](docs/templates.md#intellisense-with-sharplsp).
+
 - `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
   changes have reached the host, and many requests in one update can share one run; outside an
-  update it runs at once. Counter (Oz, Brotli): unchanged.
+  update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
+  error boundaries work in it, and a server render skips it, as `OnMount`. See "Lifecycle" in
+  docs/reactivity.md. Counter (Oz, Brotli): unchanged.
 
 ### Changed
 
@@ -113,9 +130,29 @@ See [Compatibility and versioning](docs/compatibility.md).
   for back and forward, it also adds `nwuiPos` to an entry that has none when it first sees it (the
   first entry, a plain `<a href="#section">` link's, or one an app pushed itself), keeping any other
   fields of that state (#109).
+- Keyed lists: a `string` item is compared by value, as a value type is. A keyed `@foreach` row,
+  a template row or an `Each` row whose key gets an equal string that is another object (a
+  constant put back, a string built again, string keys fetched again) is kept, with its focus,
+  typed text and component state; it used to be disposed and built again. Other classes, records
+  included, are still compared by reference even when they override `Equals`: an `Equals` by Id,
+  or a record with a mutable member, would call a newer object with changed data equal and keep
+  showing the old one. See "Rows of an `@foreach`" in docs/templates.md. Counter (Oz):
+  `Counter.wasm` +113 B raw, for the string check in the keyed list's item comparison (+29 B
+  Brotli against main at the time of writing; the Brotli delta moves with main); the JavaScript
+  doesn't change.
 
 ### Fixed
 
+- Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
+  rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
+  the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
+  and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
+  links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
+  search engines and link previews saw the same title on every page. The title is the one set after the page's data
+  loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
+  `ServerRenderer.InjectIntoPage` and `MapNetWasmUI` write the same bytes. A page without a title, or a shell without
+  `<title>`, is unchanged.
 - Server rendering: an error that reaches no `ErrorBoundary` or `App.OnError` (an async `@bind:after` that fails after
   its handler returned, say) goes to the app's `ILogger` under `MapNetWasmUI`, with its stack trace and the requested
   path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
@@ -125,6 +162,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
   the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
   early. The lookup stays linear however many scripts and comments the page holds.
+- Server rendering: the mount lookup reads `<!-->` and `<!--->` as empty comments, as the parser does, instead of
+  comments that run to the next `-->`, and a `<` in a quoted attribute value inside the mount (`title="<script>"`)
+  starts no script, comment or end tag. A quoted `>` in a script's or style's own start tag doesn't start its
+  text either. It stays linear.
 - Lazy routes and views: `PreloadLazyOn` tries once per element, so a piece that keeps failing isn't fetched again on
   every hover; opening the page still loads it and reports the error. `Lazy`, `LazyPage`, `PreloadLazy` and
   `PreloadLazyOn` throw `ArgumentException` for a piece name no build could split. docs/code-splitting.md says what to do
@@ -136,6 +177,17 @@ See [Compatibility and versioning](docs/compatibility.md).
   holds focus stays in the page and the rows between it and its new place move around it, so no
   blur or focus event fires and the caret, the selection and an IME composition are kept.
   Counter (Oz, Brotli): `netwasm.page.mjs` +268 B (+928 B raw), `Counter.wasm` unchanged.
+- A reactive cycle is stopped per effect: once an effect runs more than 1,000 times in one update and
+  the effects that queued it lead back to it, it is disposed, and an `InvalidOperationException`
+  ("Reactive update cycle detected: ...") goes to its `ErrorBoundary` or `App.OnError`, like an exception
+  from its run (with neither, the update rethrows it once the DOM is up to date). Effects that only follow
+  the cycle, such as a keyed list, keep running. The guard used to count every effect's runs together up to 100,000, so a
+  cycle next to a 10,000-row keyed list froze the page for about 6 s; the exception escaped the event
+  handler's boundary, the DOM ops of that update were not sent, and the effect stayed subscribed, so the
+  next write froze the page again (in Wasm, a second uncaught throw ended the program). Now that cycle
+  stops after about 1,000 list walks. An effect that needs more than 1,000 runs to settle in one update
+  is now taken for a cycle. The Counter sample's .wasm at Oz grows by 915 B raw (117 B
+  Brotli).
 - Templates: a numeric character reference to a UTF-16 surrogate (`&#xD800;` to `&#xDFFF;`,
   such as one half of `&#xD83D;&#xDE00;`) is now a template error, NWUI001, at the reference.
   It crashed the source generator. Write the character's own code point (`&#x1F600;`) or the

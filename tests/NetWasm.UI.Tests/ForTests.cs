@@ -506,4 +506,126 @@ public class ForTests : RendererTest
         Assert.Equal("a,b", Items(Dom.Html));
         Assert.DoesNotContain(Dom.Log, l => l.Op is "CreateElement" or "Remove");
     }
+
+    // A row that counts its builds and keeps state of its own, which a rebuild would start over.
+    private static Node CountingRow(string label, List<string> built)
+    {
+        built.Add(label);
+        var clicks = new Signal<int>(0);
+        return Li(Text(() => label + ":" + clicks.Value), On("click", () => clicks.Value++));
+    }
+
+    [Fact]
+    public void A_keyed_string_item_is_kept_when_an_equal_string_comes()
+    {
+        var built = new List<string>();
+        var items = new Signal<IReadOnlyList<string>>(new[] { "ann", "bo" });
+        App.Mount(new Lambda(() => Ul(Each(items, s => s, s => CountingRow(s, built)))), "#app");
+        Fire(Dom.QueryAll("li")[1], "click");
+        var before = Dom.QueryAll("li");
+        built.Clear();
+        Dom.Log.Clear();
+
+        // Equal strings that are other objects, as a list built again or fetched again has.
+        items.Value = new[] { new string("ann".AsSpan()), string.Concat("b", "o") };
+
+        Assert.Empty(built);
+        Assert.Equal(before, Dom.QueryAll("li"));
+        Assert.Equal("ann:0,bo:1", Items(Dom.Html));
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "CreateElement" or "Remove");
+    }
+
+    [Fact]
+    public void A_key_whose_string_item_changes_is_rendered_again()
+    {
+        var built = new List<string>();
+        var items = new Signal<IReadOnlyList<string>>(new[] { "ann", "bo" });
+        // Keyed by the first letter, so "amy" keeps "ann"'s key with another value.
+        App.Mount(new Lambda(() => Ul(Each(items, s => s[0], s => CountingRow(s, built)))), "#app");
+        var before = Dom.QueryAll("li");
+        built.Clear();
+
+        // "bo" stays the very same object, so only the key whose string changed is built again.
+        items.Value = new[] { "amy", items.Value[1] };
+
+        Assert.Equal(["amy"], built);
+        Assert.Equal("amy:0,bo:0", Items(Dom.Html));
+        Assert.NotSame(before[0], Dom.QueryAll("li")[0]);
+        Assert.Same(before[1], Dom.QueryAll("li")[1]);
+    }
+
+    [Fact]
+    public void Strings_in_a_list_of_objects_are_compared_by_value()
+    {
+        var built = new List<string>();
+        var items = new Signal<IReadOnlyList<object>>(new object[] { "ann", 1 });
+        App.Mount(new Lambda(() => Ul(Each(items, o => o.ToString()!, o => CountingRow(o.ToString()!, built)))), "#app");
+        built.Clear();
+
+        items.Value = new object[] { new string("ann".AsSpan()), 1 };
+
+        // The string is kept; the boxed int is another object, and an object list compares those by reference.
+        Assert.Equal(["1"], built);
+    }
+
+    [Fact]
+    public void Null_items_are_kept_and_a_null_that_becomes_a_string_is_rendered_again()
+    {
+        var built = new List<string>();
+        var names = new Signal<IReadOnlyList<string?>>(new string?[] { null, "bo" });
+        // A null item and the string "-" share a key, so the second update gives that key another item.
+        App.Mount(new Lambda(() => Ul(Each(names, s => s ?? "-", s => CountingRow(s ?? "-", built)))), "#app");
+        built.Clear();
+
+        names.Value = new string?[] { null, new string("bo".AsSpan()) };
+        Assert.Empty(built);
+        Assert.Equal("-:0,bo:0", Items(Dom.Html));
+
+        names.Value = new string?[] { "-", "bo" };
+        Assert.Equal(["-"], built);
+
+        built.Clear();
+        names.Value = new string?[] { null, "bo" };
+        Assert.Equal(["-"], built);
+    }
+
+    // Two objects with the same Id are equal, as many entity classes have it.
+    private sealed class Entity(int id, string name) : IEquatable<Entity>
+    {
+        public int Id { get; } = id;
+        public string Name { get; } = name;
+
+        public bool Equals(Entity? other) => other is not null && other.Id == Id;
+        public override bool Equals(object? obj) => Equals(obj as Entity);
+        public override int GetHashCode() => Id;
+    }
+
+    private sealed record Row(int Id, string Name);
+
+    [Fact]
+    public void A_class_that_is_equal_by_id_is_still_rendered_again_for_a_new_object()
+    {
+        var items = new Signal<IReadOnlyList<Entity>>(new[] { new Entity(1, "Ann") });
+        App.Mount(new Lambda(() => Ul(Each(items, e => e.Id, e => Li(e.Name)))), "#app");
+        Dom.Log.Clear();
+
+        // A refetch with a changed field: Equals says it is the same entity, but the row has to show the new name.
+        items.Value = new[] { new Entity(1, "Anna") };
+
+        Assert.Equal("Anna", Items(Dom.Html));
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "CreateElement"));
+    }
+
+    [Fact]
+    public void A_record_is_still_rendered_again_for_a_new_instance()
+    {
+        var items = new Signal<IReadOnlyList<Row>>(new[] { new Row(1, "Ann") });
+        App.Mount(new Lambda(() => Ul(Each(items, r => r.Id, r => Li(r.Name)))), "#app");
+        Dom.Log.Clear();
+
+        items.Value = new[] { new Row(1, "Ann") };
+
+        Assert.Equal("Ann", Items(Dom.Html));
+        Assert.Equal(1, Dom.Log.Count(l => l.Op == "CreateElement"));
+    }
 }

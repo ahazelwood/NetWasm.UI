@@ -36,6 +36,7 @@ public class StaticStateInventoryTests
         ["Routing.RouteOutlet.TitleChanged"] = "process-wide: always Router.UpdateTitle, which reads the render's Router.Current",
         ["Routing.Router.SameLinkNavigated"] = "process-wide: always Router.ReloadIfSameLink, which takes the render's router",
         ["Routing.Router.ReloadCommitted"] = "process-wide: always Router.Rebuild on the router it is given",
+        ["Dom.Renderer.scrollPositionUsed"] = "process-wide: set once the app reads a scroll position, to tell the browser host (a browser process's only host); other hosts have nothing to load",
         ["Template.nextId"] = "process-wide: template identity, taken with Interlocked.Increment",
         ["RenderState.Standalone"] = "process-wide: the state outside server renders (browser, tests, console)",
         ["RenderState.current"] = "per thread: the render bound by SerialContext",

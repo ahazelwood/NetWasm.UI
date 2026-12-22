@@ -60,4 +60,23 @@ static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
 static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
 static NetWasm.UI.Routing.Router.Install(NetWasm.UI.Routing.IHistory! history, NetWasm.UI.Routing.RouterOptions! options, string? basePath = null) -> NetWasm.UI.Routing.Router!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Dom.ListenerFlags.ScrollPosition = 128 -> NetWasm.UI.Dom.ListenerFlags
+NetWasm.UI.DomEvent.Scroll.get -> NetWasm.UI.ScrollPosition?
+NetWasm.UI.DomEvent.Scroll.init -> void
+NetWasm.UI.ScrollPosition
+NetWasm.UI.ScrollPosition.Bottom.get -> double
+NetWasm.UI.ScrollPosition.Remaining.get -> double
+NetWasm.UI.ScrollPosition.ClientHeight.get -> double
+NetWasm.UI.ScrollPosition.ClientWidth.get -> double
+NetWasm.UI.ScrollPosition.Equals(NetWasm.UI.ScrollPosition other) -> bool
+NetWasm.UI.ScrollPosition.Left.get -> double
+NetWasm.UI.ScrollPosition.ScrollHeight.get -> double
+NetWasm.UI.ScrollPosition.ScrollPosition() -> void
+NetWasm.UI.ScrollPosition.ScrollPosition(double top, double left, double scrollHeight, double scrollWidth, double clientHeight, double clientWidth) -> void
+NetWasm.UI.ScrollPosition.ScrollWidth.get -> double
+NetWasm.UI.ScrollPosition.Top.get -> double
+override NetWasm.UI.ScrollPosition.Equals(object? obj) -> bool
+override NetWasm.UI.ScrollPosition.GetHashCode() -> int
+static NetWasm.UI.ScrollPosition.operator !=(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
+static NetWasm.UI.ScrollPosition.operator ==(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
 static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void
