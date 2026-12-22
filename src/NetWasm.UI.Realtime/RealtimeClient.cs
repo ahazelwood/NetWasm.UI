@@ -13,7 +13,7 @@ namespace NetWasm.UI.Realtime;
 /// publish from the app (<see cref="PublishAsync{T}"/>), or to reconnect after a sign-in or a tenant switch.
 /// </summary>
 /// <remarks>
-/// The connection opens when the first event channel (or this client) is injected, and is shared by every channel and
+/// The connection opens when the first handler subscribes to an event channel (or this client is injected), and is shared by every channel and
 /// root of the app; the app closes it when it stops. After a drop the transport reconnects by itself, and the app's
 /// <c>EventChannel&lt;RealtimeReconnected&gt;</c> publishes once it is back.
 /// </remarks>
@@ -65,10 +65,10 @@ public sealed class RealtimeClient : IRealtimeReceiver, IDisposable
 
         foreach (var type in types)
         {
-            if (type is RealtimeEventType<T>)
+            // An app that never publishes has no writers in its Wasm.
+            if (type.Channel is EventChannel<T> && type.Codec is { } codec)
             {
-                var payload = type.Encode(value, format)!;
-                return transport.PublishAsync(url, new RealtimePublication(type.Id, type.Signature, format, payload, to, ConnectionId), cancellationToken);
+                return transport.PublishAsync(url, new RealtimePublication(type.Id, type.Signature, format, codec.Encode(value), to, ConnectionId), cancellationToken);
             }
         }
 
@@ -129,10 +129,18 @@ public sealed class RealtimeClient : IRealtimeReceiver, IDisposable
             client.Start();
             return client;
         });
-        services.AddSingleton(() => Html.Inject<RealtimeClient>().reconnected ??= new EventChannel<RealtimeReconnected>());
+        // The channels are registered as instances (the event types' by generated code); the first handler that
+        // subscribes to one opens the connection.
+        Action start = client.Start;
+        var reconnected = client.reconnected = new EventChannel<RealtimeReconnected>();
+        reconnected.FirstSubscribed = start;
+        services.Add(reconnected);
         foreach (var type in types)
         {
-            type.Register(services);
+            if (type.Channel is { } channel)
+            {
+                channel.FirstSubscribed = start;
+            }
         }
 
         return services;

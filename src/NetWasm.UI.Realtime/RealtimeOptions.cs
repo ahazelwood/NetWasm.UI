@@ -11,7 +11,7 @@ public static class RealtimeAppServicesExtensions
     /// Registers the app's realtime connection (<see cref="RealtimeClient"/>), in JSON, and an
     /// <see cref="Reactive.EventChannel{T}"/> for every <see cref="IRealtimeEvent"/> type the app sees and for
     /// <see cref="RealtimeReconnected"/>. Components subscribe to them like to local events; the connection opens when
-    /// the first one is injected.
+    /// the first handler subscribes (or <see cref="RealtimeClient"/> is injected).
     /// </summary>
     /// <exception cref="InvalidOperationException">The call was not rewritten (the generator is not running for this project).</exception>
     public static NetWasmAppServices AddRealtime(this NetWasmAppServices services) => throw NotRewritten();

@@ -211,14 +211,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   - Diagnostics `NWUI213` (options not literal calls), `NWUI214` (duplicate `Receive<T>`), `NWUI215`
     (duplicate event ID), `NWUI216` (abstract or generic event type, invalid ID); unsupported members
     are `NWUI207`.
-  - Cost: apps that don't reference the package are byte-identical. One subscribed event type adds
-    19,402 bytes raw / 4,118 Brotli of `.wasm` and 825 bytes of JavaScript to the Weather client
-    (SsrBench `--variant realtime`); each further subscribed type about 14 KB raw.
+  - Cost: apps that don't reference the package get no realtime code. One subscribed event type
+    adds 14,096 bytes raw / 3,178 Brotli of `.wasm` and 825 bytes of JavaScript to the Weather
+    client (SsrBench `--variant realtime`). Each further subscribed type adds 2,793 bytes raw
+    (the record included), and a type that is only registered about 1.4 KB; `Receive<T>()`
+    drops the ones an app doesn't use.
 
 ### Changed
 
-- `EventChannel<T>` shares the non-generic part of its subscriptions between event types, so each
-  further `EventChannel<T>` an app subscribes to costs about 2 KB less `.wasm`. No API change.
+- `EventChannel<T>` is a thin typed facade over a new non-generic base class `EventChannel`,
+  which holds the handlers and the publish loop. Subscribing to a further `EventChannel<T>`
+  (with a lambda) costs 1,060 bytes raw instead of 5,121.
+  - `HasSubscribers` moved to the base class. Source code that uses it compiles unchanged, but
+    assemblies built against an earlier version must be rebuilt.
+  - `Publish` of a value-type event boxes it once.
+- `Services` (`Inject`, `Add`, `AddLazy`) stores entries as objects keyed by the service's
+  `Type`, so each injected service type costs about 1.3 KB less `.wasm`. No API change.
+  SsrBench Weather: `functions` −4,297 bytes raw, `queries` −6,148.
 
 - **Breaking (Server Functions, preview):** every query without `HttpCache` answers with
   `Cache-Control: no-store`. Before, queries of anonymous contracts sent no `Cache-Control`, so

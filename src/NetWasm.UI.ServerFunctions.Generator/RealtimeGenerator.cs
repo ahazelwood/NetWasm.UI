@@ -392,12 +392,25 @@ public sealed class RealtimeGenerator : IIncrementalGenerator
             var types = new StringBuilder();
             foreach (var e in call.Events)
             {
-                // The browser app carries the codec of its format only; the server answers both.
-                var json = server || call.Format == "Json" ? codecs.Codec(e.Type, e.Dto, messagePack: false) : "null";
-                var messagePack = server || call.Format == "MessagePack" ? codecs.Codec(e.Type, e.Dto, messagePack: true) : "null";
-                types.Append("                ").Append(Rt).Append("RealtimeEventType.Create<").Append(e.Type).Append(">(")
-                    .Append(ServerFunctionGenerator.Literal(e.Id)).Append(", ").Append(ServerFunctionGenerator.Literal(e.Signature)).Append(", ")
-                    .Append(json).Append(", ").Append(messagePack).Append("),\n");
+                // The server answers both formats. The browser app carries the codec of its format only, and registers the
+                // type's EventChannel<T> as it goes.
+                types.Append("                ").Append(Rt).Append(server ? "RealtimeEventType.Create<" : "RealtimeEventType.Client<").Append(e.Type).Append(">(");
+                if (!server)
+                {
+                    types.Append("services, ");
+                }
+
+                types.Append(ServerFunctionGenerator.Literal(e.Id)).Append(", ").Append(ServerFunctionGenerator.Literal(e.Signature)).Append(", ");
+                if (server)
+                {
+                    types.Append(codecs.Codec(e.Type, e.Dto, messagePack: false)).Append(", ").Append(codecs.Codec(e.Type, e.Dto, messagePack: true));
+                }
+                else
+                {
+                    types.Append(codecs.EventCodec(e.Type, e.Dto, messagePack: call.Format == "MessagePack"));
+                }
+
+                types.Append("),\n");
             }
 
             var array = call.Events.Count == 0

@@ -10,7 +10,7 @@ public sealed class RealtimeClientTests
     private const string Order = "NetWasm.UI.Realtime.Tests.OrderUpdated";
 
     [Fact]
-    public async Task The_connection_opens_when_a_channel_is_injected_and_delivers_to_subscribers_until_their_scope_ends()
+    public async Task The_connection_opens_when_the_app_subscribes_and_delivers_to_subscribers_until_their_scope_ends()
     {
         var transport = new FakeTransport();
         var visible = new Signal<bool>(true);
@@ -106,7 +106,7 @@ public sealed class RealtimeClientTests
             await Assert.ThrowsAsync<ArgumentException>(() => client.PublishAsync(new OrderUpdated(1, "x")));
 
             var type = client.Types[0];
-            transport.Receiver!.OnMessage(RealtimeEventType.Envelope(type.Id, type.Signature, Convert.ToBase64String(type.Encode(new ChatMessage("r", "packed"), ServerFormat.MessagePack)!)));
+            transport.Receiver!.OnMessage(RealtimeEventType.Envelope(type.Id, type.Signature, Convert.ToBase64String(type.Codec!.Encode(new ChatMessage("r", "packed")))));
             Assert.Equal([new ChatMessage("r", "packed")], seen);
         });
     }

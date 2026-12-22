@@ -36,3 +36,6 @@ static NetWasm.UI.Html.PreloadLazyOn(string! piece) -> NetWasm.UI.Fragment!
 static NetWasm.UI.Lazy.TemplateScope<T>(System.Func<int, T>! build) -> T
 static NetWasm.UI.LazyPage.implicit operator System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!(NetWasm.UI.LazyPage! page) -> System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>!
 NetWasm.UI.Routing.Route.ReloadOnSameLink() -> NetWasm.UI.Routing.Route!
+*REMOVED*NetWasm.UI.Reactive.EventChannel<T>.HasSubscribers.get -> bool
+NetWasm.UI.Reactive.EventChannel
+NetWasm.UI.Reactive.EventChannel.HasSubscribers.get -> bool

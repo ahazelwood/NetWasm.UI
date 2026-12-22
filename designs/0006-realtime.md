@@ -64,9 +64,20 @@ package), distributed groups, and push invalidation of queries (layer 8,
 
 ## Cost
 
-Apps that don't reference the package don't change (SsrBench `functions` and `queries`: ±0 bytes).
-One event type with a subscriber: +19,402 / +4,118 Brotli of `.wasm` and 825 bytes of
-JavaScript; each further subscribed type about 14 KB raw. See
+Apps that don't reference the package get no realtime code. One event type with a subscriber:
++14,096 / +3,178 Brotli of `.wasm` and 825 bytes of JavaScript. Each further subscribed type
+costs +2,793 raw, and a registered type without a subscriber about 1.4 KB (the type included).
+
+NetWasm compiles generic code once per type argument, also for reference types, so the per-type
+code is kept to thin typed facades:
+
+- `EventChannel<T>` over a non-generic `EventChannel`;
+- non-generic event codecs (`JsonEventCodec`/`MessagePackEventCodec`), so a type adds its
+  reader, and its writer only if the app publishes;
+- one `RealtimeEventType` instance per type, with non-generic dispatch;
+- `Services` keyed by `Type` with object entries.
+
+The first version cost 14,404 per subscribed type. See
 [Benchmarks](../docs/benchmarks.md#realtime-events).
 
 ## Acceptance tests

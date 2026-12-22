@@ -17,7 +17,7 @@ namespace NetWasm.UI;
 /// <remarks>
 /// <para>A service is registered under exactly <c>T</c>: <c>Add(new HttpApi())</c> registers <c>HttpApi</c>, not
 /// <c>IApi</c>, so give the type argument when consumers inject an interface.</para>
-/// <para>There is no reflection: the key is a per-type static object, and lookups walk the scope tree like
+/// <para>There is no reflection: the key is the type's <see cref="Type"/> object, and lookups walk the scope tree like
 /// <see cref="Context{T}"/>. The nearest provider wins, so a subtree can override an app-wide service.</para>
 /// <para>Lifetimes follow the scope that provides the set. <see cref="AddLazy{T}(Func{T})"/> creates one instance per
 /// providing scope (app-wide when passed to <c>Start</c>, per subtree when provided in a component) and disposes
@@ -38,7 +38,7 @@ public sealed class Services
             throw new ArgumentNullException(nameof(instance));
         }
 
-        Append(new InstanceRegistration<T>(instance));
+        Append(new InstanceRegistration(typeof(T), instance));
         return this;
     }
 
@@ -54,7 +54,7 @@ public sealed class Services
             throw new ArgumentNullException(nameof(factory));
         }
 
-        Append(new LazyRegistration<T>(factory));
+        Append(new LazyRegistration(typeof(T), () => factory()));
         return this;
     }
 
@@ -133,18 +133,16 @@ public sealed class Services
 
     internal static bool TryResolve<T>(out T value)
     {
-        // Per level, a registration of T wins over a provider; the nearest level wins overall.
         for (var s = Scope.ForLookup; s is not null; s = s.Parent)
         {
-            if (s.TryGetLocalContext(Key<T>.Value, out var entry))
+            var found = Lookup(s, typeof(T), out var o);
+            if (found == 1)
             {
-                value = ((Entry<T>)entry!).Get();
+                value = (T)o!;
                 return true;
             }
 
-            if (s.TryGetLocalContext(ProviderKey, out var provider)
-                && ((Entry<IServiceProvider>)provider!).Get() is { } sp
-                && s.Run(() => Tracker.Untracked(() => sp.GetService(typeof(T)))) is T service)
+            if (found == 2 && o is T service)
             {
                 value = service;
                 return true;
@@ -155,10 +153,23 @@ public sealed class Services
         return false;
     }
 
-    /// <summary>One identity object per service type; generic statics need no reflection.</summary>
-    private static class Key<T>
+    // 1: a registration at this level; 2: a provider's answer (of any type, the caller checks it); 0: nothing.
+    private static int Lookup(Scope s, Type type, out object? value)
     {
-        public static readonly object Value = new();
+        if (s.TryGetLocalContext(type, out var entry))
+        {
+            value = ((Entry)entry!).Get();
+            return 1;
+        }
+
+        if (s.TryGetLocalContext(ProviderKey, out var provider) && ((Entry)provider!).Get() is IServiceProvider sp)
+        {
+            value = s.Run(() => Tracker.Untracked(() => sp.GetService(type)));
+            return 2;
+        }
+
+        value = null;
+        return 0;
     }
 
     private static readonly object ProviderKey = new();
@@ -178,11 +189,11 @@ public sealed class Services
         {
             if (factory is null)
             {
-                scope.SetContext(ProviderKey, new Entry<IServiceProvider>(provider!));
+                scope.SetContext(ProviderKey, new Entry(provider!));
                 return;
             }
 
-            var entry = new Entry<IServiceProvider>(factory, scope);
+            var entry = new Entry(factory, scope);
             scope.SetContext(ProviderKey, entry);
             scope.Register(entry);
         }
@@ -195,51 +206,60 @@ public sealed class Services
         public abstract void Apply(Scope scope);
     }
 
-    private sealed class InstanceRegistration<T> : Registration
+    private sealed class InstanceRegistration : Registration
     {
-        private readonly T instance;
+        private readonly Type key;
+        private readonly object instance;
 
-        public InstanceRegistration(T instance) => this.instance = instance;
+        public InstanceRegistration(Type key, object instance)
+        {
+            this.key = key;
+            this.instance = instance;
+        }
 
-        public override void Apply(Scope scope) => scope.SetContext(Key<T>.Value, new Entry<T>(instance));
+        public override void Apply(Scope scope) => scope.SetContext(key, new Entry(instance));
     }
 
-    private sealed class LazyRegistration<T> : Registration
+    private sealed class LazyRegistration : Registration
     {
-        private readonly Func<T> factory;
+        private readonly Type key;
+        private readonly Func<object?> factory;
 
-        public LazyRegistration(Func<T> factory) => this.factory = factory;
+        public LazyRegistration(Type key, Func<object?> factory)
+        {
+            this.key = key;
+            this.factory = factory;
+        }
 
         public override void Apply(Scope scope)
         {
-            var entry = new Entry<T>(factory, scope);
-            scope.SetContext(Key<T>.Value, entry);
+            var entry = new Entry(factory, scope);
+            scope.SetContext(key, entry);
             // Registered before anything built in the scope, so it is disposed after its consumers.
             scope.Register(entry);
         }
     }
 
-    private sealed class Entry<T> : IDisposable
+    private sealed class Entry : IDisposable
     {
         private readonly Scope? owner;
-        private Func<T>? factory;
-        private T value;
+        private Func<object?>? factory;
+        private object? value;
         private bool creating;
         private bool disposed;
 
-        public Entry(T value)
+        public Entry(object value)
         {
             this.value = value;
         }
 
-        public Entry(Func<T> factory, Scope owner)
+        public Entry(Func<object?> factory, Scope owner)
         {
             this.factory = factory;
             this.owner = owner;
-            value = default!;
         }
 
-        public T Get()
+        public object? Get()
         {
             if (disposed)
             {
@@ -294,7 +314,7 @@ public sealed class Services
             }
 
             factory = null;
-            value = default!;
+            value = null;
         }
     }
 }

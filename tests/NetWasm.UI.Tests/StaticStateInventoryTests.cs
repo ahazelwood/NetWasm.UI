@@ -26,7 +26,6 @@ public class StaticStateInventoryTests
         ["Routing.RouteOutlet.PageKey"] = "immutable: context key",
         ["Routing.RouteParams.Empty"] = "immutable: empty value",
         ["Routing.RouteQuery.Empty"] = "immutable: empty value",
-        ["Services+Key`1.Value"] = "immutable: service key per type",
         ["Services.ProviderKey"] = "immutable: service key",
         ["TemplateRow.IsNumber"] = "immutable: marker object",
         ["TemplateRow.IsRemoved"] = "immutable: marker object",

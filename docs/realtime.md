@@ -310,9 +310,10 @@ different groups.
 ### Connecting
 
 1. `AddRealtime()` registers the channels. Nothing connects at startup.
-2. The first time anything injects an event channel (`EventChannel<OrderUpdated>`,
-   `EventChannel<RealtimeReconnected>`) or the `RealtimeClient`, the app opens **one** connection:
-   `GET /_nwui/live` with `EventSource`. Pages without realtime components don't connect.
+2. The first time a handler subscribes to an event channel (`EventChannel<OrderUpdated>`,
+   `EventChannel<RealtimeReconnected>`), or anything injects the `RealtimeClient`, the app opens
+   **one** connection: `GET /_nwui/live` with `EventSource`. Injecting a channel alone doesn't
+   connect, and pages without realtime subscriptions don't connect.
 3. The server checks authorization and the partition, then answers with a hello that carries the
    connection's ID (`RealtimeClient.ConnectionId`).
 4. Every channel and every mounted root of the app shares this connection. The app closes it when
@@ -594,5 +595,19 @@ To see the traffic, open the browser's network tab: the `_nwui/live` request is 
 ## Size
 
 An app that doesn't reference `NwUi.Realtime` doesn't change. An app that does gets the client,
-the transport and a small JavaScript module, plus the codecs of each event type. See
-[Benchmarks](benchmarks.md#realtime-events) for the measured cost.
+the transport and a small JavaScript module: about 14 KB raw and 3 KB Brotli of `.wasm` with one
+event type, plus 825 bytes of JavaScript.
+
+Each further event type costs about 2.8 KB raw when a component subscribes to it, and about
+1.4 KB when the app only registers it. Most of an event type is shared code; per type, the app
+gets:
+
+- the type itself (a record is about 600 bytes);
+- the reader of its format, and its writer only if the app publishes from the browser;
+- a small sealed codec class, its `EventChannel<T>` and a registration;
+- where a component subscribes: `Inject<EventChannel<T>>()` and your handler.
+
+The generator can't tell which types a browser app subscribes to (components can live in other
+assemblies), so it registers every marked type the client project sees. To drop the ones an app
+never uses, list the ones it does with `Receive<T>()`. See
+[Benchmarks](benchmarks.md#realtime-events) for the measurements.
