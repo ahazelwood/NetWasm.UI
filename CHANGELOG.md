@@ -337,6 +337,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   (it costs nothing in apps that don't call it). `NwUi.ServerFunctions` depends on `NetWasm.Browser`.
   The hosted template's `WeatherApi`, `samples/Hosted` and `samples/Fetch` use `IFetchClient` too.
   See [Transport](docs/server-functions.md#transport-fetch-in-the-browser).
+
+- `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
+  changes have reached the host, and many requests in one update can share one run; outside an
+  update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
+  error boundaries work in it, and a server render skips it, as `OnMount`. See "Lifecycle" in
+  docs/reactivity.md. Counter (Oz, Brotli): unchanged.
+
 ### Changed
 
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no

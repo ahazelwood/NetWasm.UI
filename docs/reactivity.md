@@ -269,6 +269,14 @@ protected override Node Build()
 - `OnMount` runs once, in its own batch, after the host applied the DOM ops. It is skipped if
   its scope was disposed first.
 - `OnCleanup` runs when the owning scope is disposed (or, inside an `Effect`, before each re-run).
+- `Scheduler.AfterFlush(action)` runs `action` once the update now under way has reached the DOM, for
+  work done once however many events of that update asked for it: set a flag, queue one run, and
+  clear the flag in it. Each action runs in its own batch, after every effect of the update and every
+  `Scheduler.Flushed` handler, and in the scope it was asked for in: `Use` and `Inject` look from
+  there, and an exception goes to the nearest [error boundary](error-handling.md). Unlike `OnMount`,
+  it still runs if that scope has gone by then, in the nearest one left. Called outside an update, it
+  flushes: effects still waiting run first, and an error nothing else took is thrown from the call.
+  A server render skips it, as it does `OnMount`.
 
 ### Timers
 
