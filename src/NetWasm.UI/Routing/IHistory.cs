@@ -111,7 +111,7 @@ public sealed class MemoryHistory : IHistory, IBrowserHistory
         }
     }
 
-    /// <summary>The last title the router set (null: the document's own), for tests.</summary>
+    /// <summary>The last title the router set (null: the document's own); a server render writes it into the page.</summary>
     internal string? Title { get; private set; }
 
     /// <summary>How many times the router set the title, for tests.</summary>
