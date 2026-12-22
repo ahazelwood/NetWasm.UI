@@ -8,6 +8,8 @@ public sealed class ServerClientTests
 {
     private static readonly ServerOperation<WeatherForecast[]> Forecast = WeatherApiOperations.GetForecastAsync;
     private static readonly ServerOperation<Order?> GetOrder = OrdersApiOperations.GetAsync;
+    private static readonly ServerCodec<WeatherForecast[]> ForecastCodec = ServerCodec.Json<WeatherForecast[]>(ApiJson.Default);
+    private static readonly ServerCodec<Order?> OrderCodec = ServerCodec.Json<Order?>(ApiJson.Default);
 
     [Fact]
     public async Task Requests_carry_the_contract_signature_and_go_under_the_base_URI()
@@ -19,7 +21,7 @@ public sealed class ServerClientTests
             return Json("[]");
         }, "https://example.test/app");
 
-        Assert.Empty(await client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        Assert.Empty(await client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(HttpMethod.Get, sent!.Method);
         Assert.Equal("https://example.test/app/api/weatherforecast", sent.RequestUri!.AbsoluteUri);
         Assert.Equal(Forecast.Signature, sent.Headers.GetValues(ServerOperation.SignatureHeader).Single());
@@ -35,7 +37,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Response(HttpStatusCode.OK, body, contentType));
 
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(ServerFunctionError.InvalidResponse, e.Error);
     }
 
@@ -44,7 +46,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Json("null", GetOrder.Signature));
 
-        Assert.Null(await client.GetAsync(GetOrder, "api/orders/0", CancellationToken.None));
+        Assert.Null(await client.GetAsync(GetOrder, OrderCodec, "api/orders/0", CancellationToken.None));
     }
 
     [Theory]
@@ -54,7 +56,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Response(HttpStatusCode.OK, "[]", contentType));
 
-        Assert.Empty(await client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        Assert.Empty(await client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
     }
 
     [Theory]
@@ -69,7 +71,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Response(status, "<html>Sign in</html>", "text/html", signature: null));
 
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(error, e.Error);
         Assert.Equal((int)status, e.StatusCode);
     }
@@ -79,7 +81,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Json("[]", "weather.forecast.v1@deadbeef"));
 
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(ServerFunctionError.ContractMismatch, e.Error);
     }
 
@@ -96,7 +98,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Response((HttpStatusCode)status, "{\"error\":\"x\",\"extra\":[1,{\"a\":2}],\"message\":\"Nope.\"}", "application/json"));
 
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(error, e.Error);
         Assert.Equal("Nope.", e.Message);
         Assert.Equal(status, e.StatusCode);
@@ -107,7 +109,7 @@ public sealed class ServerClientTests
     {
         using var client = Client(_ => Response(HttpStatusCode.InternalServerError, "oops", "text/plain"));
 
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal("'weather.forecast.v1' failed (500).", e.Message);
     }
 
@@ -115,11 +117,11 @@ public sealed class ServerClientTests
     public async Task Network_failures_and_timeouts_are_unavailable_and_caller_cancellation_is_cancellation()
     {
         using var unreachable = Client(_ => throw new HttpRequestException("No route to host"));
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => unreachable.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => unreachable.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(ServerFunctionError.Unavailable, e.Error);
 
         using var timeout = Client(_ => throw new TaskCanceledException("Timed out"));
-        e = await Assert.ThrowsAsync<ServerFunctionException>(() => timeout.GetAsync(Forecast, "api/weatherforecast", CancellationToken.None));
+        e = await Assert.ThrowsAsync<ServerFunctionException>(() => timeout.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", CancellationToken.None));
         Assert.Equal(ServerFunctionError.Unavailable, e.Error);
 
         using var cts = new CancellationTokenSource();
@@ -128,7 +130,7 @@ public sealed class ServerClientTests
             cts.Cancel();
             throw new TaskCanceledException();
         });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.GetAsync(Forecast, "api/weatherforecast", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", cts.Token));
     }
 
     [Fact]

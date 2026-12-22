@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>NetWasm.UI.ServerFunctions.Realtime</RootNamespace>
+    <PackageId>NwUi.ServerFunctions.Realtime.AspNetCore</PackageId>
+    <Description>ASP.NET Core side of NetWasm.UI server-pushed query invalidation: AddServerInvalidation makes every successful command push its [Invalidates] to the other browser apps in the caller's partition over the NwUi.Realtime connection, and IServerInvalidator pushes invalidations from background jobs and webhooks.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;realtime;query;invalidation;sse</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- PrivateAssets="none": the generator and its props reach the server project through these packages. -->
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions.Realtime\NetWasm.UI.ServerFunctions.Realtime.csproj" PrivateAssets="none" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\NetWasm.UI.Realtime.AspNetCore\NetWasm.UI.Realtime.AspNetCore.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions.AspNetCore\NetWasm.UI.ServerFunctions.AspNetCore.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>

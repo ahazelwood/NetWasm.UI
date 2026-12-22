@@ -9,6 +9,17 @@ internal abstract class QueryEntryBase
 {
     // Releases the entry (cancelling its load) and detaches its readers; with rejoin, they join the client again.
     internal abstract void Reset(bool rejoin);
+
+    // Loads again for the active readers, cancelling a load that may have started before the data changed.
+    internal abstract void Invalidate();
+
+    internal abstract QueryKey Key { get; }
+
+    // For QueryCacheState only. Cancels a running load, keeping the previous value; true when one was running.
+    internal abstract bool StopLoad();
+
+    // For QueryCacheState only: drops a kept entry whose CacheTime ended, unless a reader came back or it was cleared.
+    internal abstract void Drop();
 }
 
 // One shared query: its load, its result and the readers that read it.
@@ -26,6 +37,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
     private CancellationTokenSource? cts;
     private Task<T>? started;
     private Query<T>? readers;
+    private QueryEntryCache? cache;
     private int count;
     private int generation;
     private bool seeded;
@@ -57,6 +69,8 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
     internal ResourceState State { get; private set; }
 
+    internal override QueryKey Key => queryKey;
+
     internal bool Matches(QueryKey other, object? source) => ReferenceEquals(partition.Source, source) && other.ToString() == key;
 
     internal void Attach(Query<T> reader)
@@ -70,7 +84,19 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
         readers = reader;
         count++;
-        if (loading)
+        var policy = reader.Request.Cache;
+        if (policy is not null)
+        {
+            // A QueryCache exists, so its constructor has set Create.
+            cache ??= QueryEntryCache.Create!(count > 1, State == ResourceState.Ready);
+        }
+
+        if (cache is not null && cache.Join(policy))
+        {
+            // Back to a kept, stale entry: the kept value stays visible while one shared load runs.
+            Start();
+        }
+        else if (loading)
         {
             reader.Tracker.Begin();
         }
@@ -91,6 +117,11 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         reader.Tracker.End();
         if (--count == 0)
         {
+            if (cache is not null && cache.Keep(this))
+            {
+                return;
+            }
+
             client.Remove(partition, key);
             Release();
         }
@@ -102,6 +133,23 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         {
             Start();
         }
+    }
+
+    internal override void Invalidate()
+    {
+        if (released)
+        {
+            return;
+        }
+
+        if (count == 0)
+        {
+            // Kept without readers: the next reader loads it again.
+            cache!.Stale = true;
+            return;
+        }
+
+        Start();
     }
 
     internal override void Reset(bool rejoin)
@@ -153,6 +201,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
     private void Start()
     {
         var id = ++generation;
+        var wasLoading = loading;
         cts?.Cancel();
         cts = new CancellationTokenSource();
         Scheduler.Untracked(run);
@@ -166,7 +215,11 @@ internal sealed class QueryEntry<T> : QueryEntryBase
 
         loading = true;
         State = State == ResourceState.Ready || State == ResourceState.Refreshing ? ResourceState.Refreshing : ResourceState.Pending;
-        Scheduler.Batch(begin);
+        if (!wasLoading)
+        {
+            // A restarted load keeps the readers' pending count from the load it replaces.
+            Scheduler.Batch(begin);
+        }
 
         // Keeps a server render (and its request) waiting until the task has ended, even when the readers are gone.
         LoadTracker? load = null;
@@ -238,6 +291,7 @@ internal sealed class QueryEntry<T> : QueryEntryBase
             State = ResourceState.Errored;
         }
 
+        cache?.Settled(State == ResourceState.Ready);
         Scheduler.Batch(settle);
     }
 
@@ -283,6 +337,35 @@ internal sealed class QueryEntry<T> : QueryEntryBase
         var source = cts;
         cts = null;
         source?.Cancel();
+    }
+
+    internal override bool StopLoad()
+    {
+        if (!loading)
+        {
+            return false;
+        }
+
+        generation++;
+        loading = false;
+        var source = cts;
+        cts = null;
+        source?.Cancel();
+        if (State == ResourceState.Refreshing)
+        {
+            State = ResourceState.Ready;
+        }
+
+        return true;
+    }
+
+    internal override void Drop()
+    {
+        if (!released && count == 0)
+        {
+            client.Remove(partition, key);
+            Release();
+        }
     }
 
     private void Unlink(Query<T> reader)

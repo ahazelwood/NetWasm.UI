@@ -11,7 +11,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
     <ProjectReference Include="..\..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" />
     <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+    <!-- The generated IQuoteApi client (AddServerClient in Program.cs). -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />

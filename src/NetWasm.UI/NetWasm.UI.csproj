@@ -25,6 +25,7 @@
     <InternalsVisibleTo Include="NetWasm.UI.Testing" />
     <!-- Server rendering (render state, transfer state, global resets). Released with the same version. -->
     <InternalsVisibleTo Include="NetWasm.UI.Server" />
+    <InternalsVisibleTo Include="NetWasm.UI.Realtime" />
   </ItemGroup>
 
   <!-- The .nwui source generator ships in this package (analyzers/dotnet/cs) together with

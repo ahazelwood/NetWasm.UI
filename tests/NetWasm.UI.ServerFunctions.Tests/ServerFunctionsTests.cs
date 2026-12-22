@@ -56,7 +56,8 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
         Assert.Equal("application/json", response.Content.Headers.ContentType!.MediaType);
         Assert.Equal(WeatherApiOperations.GetForecastAsync.Signature, response.Headers.GetValues(ServerOperation.SignatureHeader).Single());
         Assert.StartsWith("[{\"date\":\"2026-01-01\",\"temperatureC\":21,\"summary\":\"Mild\"}", await response.Content.ReadAsStringAsync());
-        Assert.False(response.Headers.CacheControl?.NoStore ?? false);
+        // Without [Query(HttpCache = …)] no cache keeps the response, signed in or not.
+        Assert.True(response.Headers.CacheControl!.NoStore);
     }
 
     [Fact]
@@ -219,6 +220,30 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_MessagePack_client_gets_results_and_errors_in_MessagePack_from_the_same_endpoint()
+    {
+        var client = Client<IOrdersApi>(server.Http("ada", "staff"), static s => s.AddServerClient<IOrdersApi>(o => o.UseMessagePack()));
+
+        Assert.Equal(new Order(7, "Ada", 700, true, null), await client.GetAsync(7, CancellationToken.None));
+        Assert.Null(await client.GetAsync(0, CancellationToken.None));
+        var orders = await client.SearchAsync("Bo", 2, 5, null, "n", CancellationToken.None);
+        Assert.Equal([new Order(1, "Bo", 5, null, "n"), new Order(2, "Bo", 5, null, "n")], orders);
+
+        var notFound = await Assert.ThrowsAsync<ServerFunctionException>(() => client.FailAsync("notfound", CancellationToken.None));
+        Assert.Equal(ServerFunctionError.NotFound, notFound.Error);
+        Assert.Equal("No such order.", notFound.Message);
+        var invalid = await Assert.ThrowsAsync<ServerFunctionException>(() => client.SearchAsync("x", 10, null, null, null, CancellationToken.None));
+        Assert.Equal(ServerFunctionError.InvalidArgument, invalid.Error);
+
+        using var http = server.Http("ada", "staff");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/orders/7");
+        request.Headers.Accept.ParseAdd("application/vnd.msgpack");
+        var response = await http.SendAsync(request);
+        Assert.Equal("application/vnd.msgpack", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal([0x95, 0x07, 0xA3, (byte)'A', (byte)'d', (byte)'a'], (await response.Content.ReadAsByteArrayAsync())[..6]);
+    }
+
+    [Fact]
     public async Task Canceling_the_client_call_cancels_the_server_call()
     {
         var client = OrdersClient(server.Http("ada", "staff"));
@@ -251,7 +276,7 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
         using var http = server.Http();
         http.BaseAddress = new Uri("http://localhost/");
         using var client = new ServerClient(http, "http://localhost/");
-        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(WeatherApiOperations.GetForecastAsync, "api/fn/weather.forecast.v2", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ServerFunctionException>(() => client.GetAsync(WeatherApiOperations.GetForecastAsync, ServerCodec.Json<WeatherForecast[]>(ApiJson.Default), "api/fn/weather.forecast.v2", CancellationToken.None));
 
         Assert.Equal(ServerFunctionError.ContractMismatch, e.Error);
         Assert.Equal(404, e.StatusCode);
@@ -293,10 +318,16 @@ public sealed class ServerFunctionsTests : IAsyncLifetime
         var routes = server.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .Where(static e => e.DisplayName?.StartsWith("Server function ", StringComparison.Ordinal) == true)
-            .Select(static e => e.RoutePattern.RawText)
+            .Select(static e => e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single() + " " + e.RoutePattern.RawText)
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(["/api/fn/orders.fail.v1", "/api/fn/orders.search.v1", "/api/fn/profile.name.v1", "/api/orders/{id}", "/api/weatherforecast"], routes);
+        Assert.Equal(
+            [
+                "DELETE /api/notes/{id}", "GET /api/fn/notes-api.list", "GET /api/fn/orders.fail.v1", "GET /api/fn/orders.search.v1",
+                "GET /api/fn/profile.name.v1", "GET /api/notes/{id}", "GET /api/orders/{id}", "GET /api/weatherforecast",
+                "PATCH /api/fn/notes-api.rename", "POST /api/fn/notes-api.clear", "POST /api/fn/notes-api.create", "PUT /api/notes/{id}",
+            ],
+            routes);
         Assert.Throws<InvalidOperationException>(() => server.App.MapServerFunctions());
     }
 }

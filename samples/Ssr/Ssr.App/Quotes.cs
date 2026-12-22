@@ -1,23 +1,48 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using NetWasm.UI.ServerFunctions;
 
 namespace Ssr.App;
 
 /// <summary>
-/// Where the quotes page gets its data. The servers read it directly (<see cref="QuoteStore"/>); the browser asks the
-/// server's <c>/api/quotes</c> — but only on client-side navigation: after a server render, the data comes with the page.
+/// Where the quotes pages get their data: a Server Functions contract. The servers register <see cref="QuoteStore"/>
+/// behind a guard (Ssr.AspNetCore with <c>AddServerService</c>, Ssr.Wasi with <c>ServerFunctionHost</c>) and serve
+/// the operations over HTTP; the browser gets a generated client. A server render calls the guard in the process and
+/// sends the queries' results with the page (<c>Transfer</c>), so hydrating calls nothing.
 /// </summary>
-public interface IQuoteSource
+public interface IQuoteApi : IServerContract
 {
+    [Query("quotes.list.v1", Path = "/api/quotes", Transfer = true)]
     Task<string[]> GetQuotesAsync(CancellationToken ct);
 
     /// <summary>The quotes that contain <paramref name="term"/>.</summary>
-    Task<string[]> SearchAsync(string term, CancellationToken ct);
+    [Query("quotes.search.v1", Path = "/api/quotes/search", Transfer = true)]
+    Task<string[]> SearchAsync([Required, StringLength(40)] string term, CancellationToken ct);
+
+    /// <summary>
+    /// Adds a quote. No attribute: a command, <c>POST /api/fn/quote-api.add</c> with <paramref name="quote"/> as the body.
+    /// When it succeeds, the browser loads the queries it invalidates again, on every page that reads them.
+    /// </summary>
+    [Invalidates(nameof(GetQuotesAsync), nameof(SearchAsync))]
+    Task AddAsync(NewQuote quote, CancellationToken ct);
+
+    /// <summary>
+    /// The quotes one at a time, as the server finds them: a streaming query, <c>GET /api/fn/quotes.stream.v1</c>. The
+    /// browser shows each quote as it arrives (<c>await foreach</c>) instead of waiting for the whole list.
+    /// </summary>
+    [Query("quotes.stream.v1")]
+    IAsyncEnumerable<string> StreamQuotesAsync(CancellationToken ct);
 }
 
+/// <summary>A quote to add; the guard checks the attributes on the server before <see cref="QuoteStore.AddAsync"/> runs.</summary>
+public sealed record NewQuote([Required, StringLength(120, MinimumLength = 3)] string Text);
+
 /// <summary>The data, in the server.</summary>
-public sealed class QuoteStore : IQuoteSource
+public sealed class QuoteStore : IQuoteApi
 {
     public static readonly string[] All =
     {
@@ -26,15 +51,46 @@ public sealed class QuoteStore : IQuoteSource
         "Programs must be written for people to read. — Harold Abelson",
     };
 
-    public Task<string[]> GetQuotesAsync(CancellationToken ct) => Task.FromResult(All);
+    // Added quotes live in the server process (the wasi host creates a QuoteStore per call), at most ten of them.
+    private static readonly List<string> Added = new();
 
-    public Task<string[]> SearchAsync(string term, CancellationToken ct) => Task.FromResult(Search(term));
+    public Task<string[]> GetQuotesAsync(CancellationToken ct) => Task.FromResult(Current());
 
-    public static string[] Search(string term) => Array.FindAll(All, q => q.IndexOf(term, StringComparison.Ordinal) >= 0);
+    public Task<string[]> SearchAsync(string term, CancellationToken ct) =>
+        Task.FromResult(Array.FindAll(Current(), q => q.IndexOf(term, StringComparison.Ordinal) >= 0));
 
-    /// <summary>The text format of <c>/api/quotes</c> and of the page's transfer state: one quote per line.</summary>
-    public static string Serialize(string[] quotes) => string.Join("\n", quotes);
+    // A slow source, so the stream is visible: one quote every DelayMs. Leaving the loop on the client cancels ct here.
+    public const int DelayMs = 400;
 
-    public static string[] Deserialize(string text) =>
-        text.Length == 0 ? Array.Empty<string>() : text.Split('\n');
+    public async IAsyncEnumerable<string> StreamQuotesAsync([EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var quote in Current())
+        {
+            await Task.Delay(DelayMs, ct);
+            yield return quote;
+        }
+    }
+
+    public Task AddAsync(NewQuote quote, CancellationToken ct)
+    {
+        lock (Added)
+        {
+            if (Added.Count == 10)
+            {
+                Added.RemoveAt(0);
+            }
+
+            Added.Add(quote.Text);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static string[] Current()
+    {
+        lock (Added)
+        {
+            return Added.Count == 0 ? All : [.. All, .. Added];
+        }
+    }
 }

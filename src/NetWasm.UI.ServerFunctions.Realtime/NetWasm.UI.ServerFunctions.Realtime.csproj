@@ -1,0 +1,17 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0 for contract projects shared with ASP.NET Core servers; net10.0-netwasm for browser apps. -->
+    <TargetFrameworks>net10.0-netwasm;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.ServerFunctions.Realtime</RootNamespace>
+    <PackageId>NwUi.ServerFunctions.Realtime</PackageId>
+    <Description>Server-pushed query invalidation for NetWasm.UI Server Functions: when a command changes data, every other browser app in the same partition refetches the shared queries (NwUi.Data) it invalidates, over the NwUi.Realtime connection. Edit forms can hold their value and show that it changed instead. The ASP.NET Core side is NwUi.ServerFunctions.Realtime.AspNetCore.</Description>
+    <PackageTags>$(PackageTags);realtime;query;invalidation;sse</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" />
+    <ProjectReference Include="..\NetWasm.UI.Data\NetWasm.UI.Data.csproj" />
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Realtime.AspNetCore" />
+    <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Realtime.Tests" />
+  </ItemGroup>
+</Project>

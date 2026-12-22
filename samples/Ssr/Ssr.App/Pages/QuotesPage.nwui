@@ -11,14 +11,77 @@
             }
         </ul>
     }
+    <form id="add-quote" @onsubmit="() => _ = AddAsync()">
+        <input id="quote-text" @bind="text" />
+        <button disabled="@add.Pending">Add</button>
+        @if (add.Error != null) {
+            <p class="error">@add.Error!.Message</p>
+        }
+    </form>
+    <h2>Streamed</h2>
+    <button id="stream" @onclick="() => _ = StreamAsync()" disabled="@streaming.Value">Stream the quotes</button>
+    <p id="stream-status">@status.Value</p>
+    <ul id="streamed">
+        @foreach (var q in streamed.Value) {
+            <li>@q</li>
+        }
+    </ul>
 </section>
 
-@inject IQuoteSource Source
+@using NetWasm.UI.Data
+@using NetWasm.UI.ServerFunctions
+@inject IQuoteApi Api
 
 @code {
-    private Resource<string[]> quotes = null!;
+    private Query<string[]> quotes = null!;
 
-    // Keyed: the server writes the loaded quotes into the page, and the browser starts with them instead of fetching.
-    partial void OnInit() =>
-        quotes = Resource.Create("quotes", Source.GetQuotesAsync, QuoteStore.Serialize, QuoteStore.Deserialize);
+    // Generated from the contract. A server render sends the result with the page, and the browser starts with it
+    // instead of fetching; on client-side navigation the browser calls GET /api/quotes.
+    partial void OnInit()
+    {
+        quotes = Api.GetQuotesQuery();
+        add = Api.AddCommand();
+    }
+
+    // A command: POST /api/fn/quote-api.add. Its [Invalidates] makes the list above load again when it succeeds.
+    private Command<NewQuote, ServerVoid> add = null!;
+    private readonly Signal<string> text = new("");
+
+    // A streaming query: each quote arrives on its own, and the list grows as they come.
+    private readonly Signal<string[]> streamed = new(new string[0]);
+    private readonly Signal<bool> streaming = new(false);
+    private readonly Signal<string> status = new("");
+
+    private async Task StreamAsync()
+    {
+        streamed.Value = new string[0];
+        streaming.Value = true;
+        status.Value = "Streaming…";
+        try
+        {
+            await foreach (var quote in Api.StreamQuotesAsync(default))
+            {
+                streamed.Value = [.. streamed.Value, quote];
+            }
+
+            status.Value = "Done";
+        }
+        catch (ServerFunctionException e)
+        {
+            status.Value = "Failed: " + e.Message;
+        }
+        finally
+        {
+            streaming.Value = false;
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (await add.RunAsync(new NewQuote(text.Value)))
+        {
+            text.Value = "";
+        }
+    }
 }
+

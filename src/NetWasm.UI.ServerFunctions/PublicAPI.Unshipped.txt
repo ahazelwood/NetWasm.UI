@@ -1,1 +1,226 @@
 #nullable enable
+abstract NetWasm.UI.ServerFunctions.JsonServerCodec<T>.Read(ref System.Text.Json.Utf8JsonReader reader) -> T
+abstract NetWasm.UI.ServerFunctions.JsonServerCodec<T>.Write(System.Text.Json.Utf8JsonWriter! writer, T value) -> void
+abstract NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Read(ref NetWasm.UI.ServerFunctions.MessagePackReader reader) -> T
+abstract NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Write(ref NetWasm.UI.ServerFunctions.MessagePackWriter writer, T value) -> void
+abstract NetWasm.UI.ServerFunctions.ServerCodec.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+abstract NetWasm.UI.ServerFunctions.ServerCodec<T>.Serialize(System.Buffers.IBufferWriter<byte>! output, T value) -> void
+const NetWasm.UI.ServerFunctions.MessagePackReader.MaxDepth = 64 -> int
+NetWasm.UI.ServerFunctions.CommandAttribute
+NetWasm.UI.ServerFunctions.CommandAttribute.CommandAttribute() -> void
+NetWasm.UI.ServerFunctions.CommandAttribute.CommandAttribute(string! id) -> void
+NetWasm.UI.ServerFunctions.CommandAttribute.Id.get -> string?
+NetWasm.UI.ServerFunctions.CommandAttribute.Idempotent.get -> bool
+NetWasm.UI.ServerFunctions.CommandAttribute.Idempotent.set -> void
+NetWasm.UI.ServerFunctions.CommandAttribute.Invalidates.get -> string![]?
+NetWasm.UI.ServerFunctions.CommandAttribute.Invalidates.set -> void
+NetWasm.UI.ServerFunctions.CommandAttribute.Method.get -> NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.CommandAttribute.Method.set -> void
+NetWasm.UI.ServerFunctions.CommandAttribute.Path.get -> string?
+NetWasm.UI.ServerFunctions.CommandAttribute.Path.set -> void
+NetWasm.UI.ServerFunctions.InvalidatesAttribute
+NetWasm.UI.ServerFunctions.InvalidatesAttribute.Contract.get -> System.Type?
+NetWasm.UI.ServerFunctions.InvalidatesAttribute.InvalidatesAttribute(params string![]! queries) -> void
+NetWasm.UI.ServerFunctions.InvalidatesAttribute.InvalidatesAttribute(System.Type! contract, params string![]! queries) -> void
+NetWasm.UI.ServerFunctions.InvalidatesAttribute.Queries.get -> string![]!
+NetWasm.UI.ServerFunctions.IServerCodecSource
+NetWasm.UI.ServerFunctions.IServerCodecSource.GetCodec<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation) -> NetWasm.UI.ServerFunctions.ServerCodec<TResult>?
+NetWasm.UI.ServerFunctions.IServerContract
+NetWasm.UI.ServerFunctions.JsonCodecBase<T>
+NetWasm.UI.ServerFunctions.JsonServerCodec<T>
+NetWasm.UI.ServerFunctions.JsonServerCodec<T>.JsonServerCodec() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader
+NetWasm.UI.ServerFunctions.MessagePackReader.EnsureEnd() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.Enter() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.Leave() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.MessagePackReader() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.MessagePackReader(System.ReadOnlySpan<byte> data) -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadArrayHeader() -> int
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadBinary() -> byte[]?
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadBoolean() -> bool
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadDateTime() -> System.DateTime
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadDouble() -> double
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadInt32() -> int
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadInt64() -> long
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadMapHeader() -> int
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadSingle() -> float
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadString() -> string?
+NetWasm.UI.ServerFunctions.MessagePackReader.ReadUInt64() -> ulong
+NetWasm.UI.ServerFunctions.MessagePackReader.Skip() -> void
+NetWasm.UI.ServerFunctions.MessagePackReader.TryReadNil() -> bool
+NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>
+NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.MessagePackServerCodec() -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter
+NetWasm.UI.ServerFunctions.MessagePackWriter.MessagePackWriter() -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.MessagePackWriter(System.Buffers.IBufferWriter<byte>! output) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(bool value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(double value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(float value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(long value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(string? value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(System.DateTime value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.Write(ulong value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteArrayHeader(int count) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteBinary(byte[]? value) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteMapHeader(int count) -> void
+NetWasm.UI.ServerFunctions.MessagePackWriter.WriteNil() -> void
+*REMOVED*NetWasm.UI.ServerFunctions.QueryAttribute.Id.get -> string!
+NetWasm.UI.ServerFunctions.QueryAttribute.Id.get -> string?
+NetWasm.UI.ServerFunctions.QueryAttribute.QueryAttribute() -> void
+NetWasm.UI.ServerFunctions.ServerClient.GetAsync<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TResult>! codec, string! path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult>!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerClient.GetAsync<TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, string! path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult>!
+NetWasm.UI.ServerFunctions.ServerClient.SendAsync<TArguments, TResult>(NetWasm.UI.ServerFunctions.ServerOperation<TResult>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TResult>! codec, string! path, NetWasm.UI.ServerFunctions.ServerCodec<TArguments>? argumentsCodec, TArguments arguments, string? idempotencyKey, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult>!
+NetWasm.UI.ServerFunctions.ServerClientOptions
+NetWasm.UI.ServerFunctions.ServerClientOptions.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerClientOptions.JsonContext.get -> System.Text.Json.Serialization.JsonSerializerContext?
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseJson() -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseJson(System.Text.Json.Serialization.JsonSerializerContext! context) -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseMessagePack() -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerCodec
+NetWasm.UI.ServerFunctions.ServerCodec<T>
+NetWasm.UI.ServerFunctions.ServerCodec<T>.Deserialize(System.ReadOnlySpan<byte> data) -> T
+NetWasm.UI.ServerFunctions.ServerCodec<T>.FromTransfer(string! text) -> T
+NetWasm.UI.ServerFunctions.ServerCodec<T>.Serialize(T value) -> byte[]!
+NetWasm.UI.ServerFunctions.ServerCodec<T>.ToTransfer(T value) -> string!
+NetWasm.UI.ServerFunctions.ServerCodec<T>.TransferVersion(NetWasm.UI.ServerFunctions.ServerOperation! operation) -> string!
+NetWasm.UI.ServerFunctions.ServerConflictException
+NetWasm.UI.ServerFunctions.ServerConflictException.ServerConflictException(string! message) -> void
+NetWasm.UI.ServerFunctions.ServerConflictException.ServerConflictException(string! message, int statusCode) -> void
+*REMOVED*NetWasm.UI.ServerFunctions.ServerContractAttribute
+*REMOVED*NetWasm.UI.ServerFunctions.ServerContractAttribute.JsonContext.get -> System.Type!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerContractAttribute.ServerContractAttribute(System.Type! jsonContext) -> void
+NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerFormat.Json = 0 -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerFormat.MessagePack = 1 -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.ServerFunctions.ServerFunctionError.Conflict = 8 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerJson
+NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.ServerMethod.Delete = 4 -> NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.ServerMethod.Get = 0 -> NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.ServerMethod.Patch = 3 -> NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.ServerMethod.Post = 1 -> NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.ServerMethod.Put = 2 -> NetWasm.UI.ServerFunctions.ServerMethod
+NetWasm.UI.ServerFunctions.ServerOperation.HasBody.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation.Idempotent.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation.Invalidates.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NetWasm.UI.ServerFunctions.ServerOperation.IsQuery.get -> bool
+NetWasm.UI.ServerFunctions.ServerOperation.Method.get -> NetWasm.UI.ServerFunctions.ServerMethod
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Deserialize(string! json) -> TResult
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Result.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.Serialize(TResult value) -> string!
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>! result, bool resultNullable) -> void
+NetWasm.UI.ServerFunctions.ServerParameter.InBody.get -> bool
+*REMOVED*NetWasm.UI.ServerFunctions.ServerParameter.ServerParameter(string! name, NetWasm.UI.ServerFunctions.ServerParameterType type, bool nullable, bool inPath, long? minimum = null, long? maximum = null, int minLength = 0, int maxLength = -1, bool required = false) -> void
+NetWasm.UI.ServerFunctions.ServerParameter.ServerParameter(string! name, NetWasm.UI.ServerFunctions.ServerParameterType type, bool nullable, bool inPath, long? minimum = null, long? maximum = null, int minLength = 0, int maxLength = -1, bool required = false, bool inBody = false) -> void
+NetWasm.UI.ServerFunctions.ServerParameter.Validate(object? value) -> void
+NetWasm.UI.ServerFunctions.ServerParameterType.DateOnly = 7 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.DateTime = 6 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Decimal = 10 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Enum = 5 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Guid = 4 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.Object = 11 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.TimeOnly = 8 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerParameterType.TimeSpan = 9 -> NetWasm.UI.ServerFunctions.ServerParameterType
+NetWasm.UI.ServerFunctions.ServerVoid
+NetWasm.UI.ServerFunctions.ServerVoid.ServerVoid() -> void
+override sealed NetWasm.UI.ServerFunctions.JsonCodecBase<T>.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+override sealed NetWasm.UI.ServerFunctions.JsonServerCodec<T>.Serialize(System.Buffers.IBufferWriter<byte>! output, T value) -> void
+override sealed NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+override sealed NetWasm.UI.ServerFunctions.MessagePackServerCodec<T>.Serialize(System.Buffers.IBufferWriter<byte>! output, T value) -> void
+static NetWasm.UI.ServerFunctions.MessagePackReader.Invalid(string! problem) -> System.FormatException!
+static NetWasm.UI.ServerFunctions.ServerClientExtensions.AddServerClient<T>(this NetWasm.UI.NetWasmAppServices! services, System.Action<NetWasm.UI.ServerFunctions.ServerClientOptions!>! configure) -> NetWasm.UI.NetWasmAppServices!
+static NetWasm.UI.ServerFunctions.ServerClientOptions.Create(System.Action<NetWasm.UI.ServerFunctions.ServerClientOptions!>? configure, NetWasm.UI.ServerFunctions.ServerFormat format, bool jsonContext, NetWasm.UI.ServerFunctions.ServerRetryFilter? retries) -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+static NetWasm.UI.ServerFunctions.ServerCodec.Json<T>(System.Text.Json.Serialization.JsonSerializerContext! context) -> NetWasm.UI.ServerFunctions.ServerCodec<T>!
+static NetWasm.UI.ServerFunctions.ServerJson.Expect(ref System.Text.Json.Utf8JsonReader reader, System.Text.Json.JsonTokenType type) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.Invalid(string! problem) -> System.FormatException!
+static NetWasm.UI.ServerFunctions.ServerJson.IsNull(ref System.Text.Json.Utf8JsonReader reader) -> bool
+static NetWasm.UI.ServerFunctions.ServerJson.Match(ref System.Text.Json.Utf8JsonReader reader, byte[]![]! names, ref int next) -> int
+static NetWasm.UI.ServerFunctions.ServerJson.Next(ref System.Text.Json.Utf8JsonReader reader) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.ReadBoolean(ref System.Text.Json.Utf8JsonReader reader) -> bool
+static NetWasm.UI.ServerFunctions.ServerJson.ReadBytes(ref System.Text.Json.Utf8JsonReader reader) -> byte[]?
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDateOnly(ref System.Text.Json.Utf8JsonReader reader) -> System.DateOnly
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDateTime(ref System.Text.Json.Utf8JsonReader reader) -> System.DateTime
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDateTimeOffset(ref System.Text.Json.Utf8JsonReader reader) -> System.DateTimeOffset
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDecimal(ref System.Text.Json.Utf8JsonReader reader) -> decimal
+static NetWasm.UI.ServerFunctions.ServerJson.ReadDouble(ref System.Text.Json.Utf8JsonReader reader) -> double
+static NetWasm.UI.ServerFunctions.ServerJson.ReadGuid(ref System.Text.Json.Utf8JsonReader reader) -> System.Guid
+static NetWasm.UI.ServerFunctions.ServerJson.ReadInt32(ref System.Text.Json.Utf8JsonReader reader) -> int
+static NetWasm.UI.ServerFunctions.ServerJson.ReadInt64(ref System.Text.Json.Utf8JsonReader reader) -> long
+static NetWasm.UI.ServerFunctions.ServerJson.ReadInt64(ref System.Text.Json.Utf8JsonReader reader, long minimum, long maximum) -> long
+static NetWasm.UI.ServerFunctions.ServerJson.ReadSingle(ref System.Text.Json.Utf8JsonReader reader) -> float
+static NetWasm.UI.ServerFunctions.ServerJson.ReadString(ref System.Text.Json.Utf8JsonReader reader) -> string?
+static NetWasm.UI.ServerFunctions.ServerJson.ReadTimeOnly(ref System.Text.Json.Utf8JsonReader reader) -> System.TimeOnly
+static NetWasm.UI.ServerFunctions.ServerJson.ReadTimeSpan(ref System.Text.Json.Utf8JsonReader reader) -> System.TimeSpan
+static NetWasm.UI.ServerFunctions.ServerJson.ReadUInt64(ref System.Text.Json.Utf8JsonReader reader) -> ulong
+static NetWasm.UI.ServerFunctions.ServerJson.ReadUInt64(ref System.Text.Json.Utf8JsonReader reader, ulong maximum) -> ulong
+static NetWasm.UI.ServerFunctions.ServerJson.Write(System.Text.Json.Utf8JsonWriter! writer, System.DateOnly value) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.Write(System.Text.Json.Utf8JsonWriter! writer, System.TimeOnly value) -> void
+static NetWasm.UI.ServerFunctions.ServerJson.Write(System.Text.Json.Utf8JsonWriter! writer, System.TimeSpan value) -> void
+NetWasm.UI.ServerFunctions.JsonVoidCodec
+NetWasm.UI.ServerFunctions.MessagePackVoidCodec
+override NetWasm.UI.ServerFunctions.JsonVoidCodec.Serialize(System.Buffers.IBufferWriter<byte>! output, NetWasm.UI.ServerFunctions.ServerVoid value) -> void
+static NetWasm.UI.ServerFunctions.JsonVoidCodec.Instance.get -> NetWasm.UI.ServerFunctions.JsonVoidCodec!
+static NetWasm.UI.ServerFunctions.MessagePackVoidCodec.Instance.get -> NetWasm.UI.ServerFunctions.MessagePackVoidCodec!
+NetWasm.UI.ServerFunctions.CommandAttribute.Retries.get -> int
+NetWasm.UI.ServerFunctions.CommandAttribute.Retries.set -> void
+NetWasm.UI.ServerFunctions.IServerClientFilter
+NetWasm.UI.ServerFunctions.IServerClientFilter.SendAsync(NetWasm.UI.ServerFunctions.ServerRequestContext! context, NetWasm.UI.ServerFunctions.ServerClientDelegate! next) -> System.Threading.Tasks.Task!
+NetWasm.UI.ServerFunctions.QueryAttribute.Retries.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.Retries.set -> void
+NetWasm.UI.ServerFunctions.ServerClient.Filters.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.IServerClientFilter!>!
+NetWasm.UI.ServerFunctions.ServerClient.ServerClient(System.Net.Http.HttpClient! http, string! baseUri, System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.IServerClientFilter!>! filters) -> void
+NetWasm.UI.ServerFunctions.ServerClientDelegate
+NetWasm.UI.ServerFunctions.ServerClientOptions.AddFilter(NetWasm.UI.ServerFunctions.IServerClientFilter! filter) -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerClientOptions.Filters.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.IServerClientFilter!>!
+NetWasm.UI.ServerFunctions.ServerClientOptions.UseRetries(NetWasm.UI.ServerFunctions.ServerRetryFilter? retries) -> NetWasm.UI.ServerFunctions.ServerClientOptions!
+NetWasm.UI.ServerFunctions.ServerFunctionError.InProgress = 9 -> NetWasm.UI.ServerFunctions.ServerFunctionError
+NetWasm.UI.ServerFunctions.ServerFunctionException.RetryAfter.get -> System.TimeSpan?
+NetWasm.UI.ServerFunctions.ServerFunctionException.RetryAfter.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation.Retries.get -> int?
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries = -1) -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries, bool stream) -> void
+NetWasm.UI.ServerFunctions.ServerRequestContext
+NetWasm.UI.ServerFunctions.ServerRequestContext.Attempt.get -> int
+NetWasm.UI.ServerFunctions.ServerRequestContext.Attempt.set -> void
+NetWasm.UI.ServerFunctions.ServerRequestContext.CancellationToken.get -> System.Threading.CancellationToken
+NetWasm.UI.ServerFunctions.ServerRequestContext.HasResult.get -> bool
+NetWasm.UI.ServerFunctions.ServerRequestContext.IdempotencyKey.get -> string?
+NetWasm.UI.ServerFunctions.ServerRequestContext.Items.get -> System.Collections.Generic.IDictionary<string!, object?>!
+NetWasm.UI.ServerFunctions.ServerRequestContext.Operation.get -> NetWasm.UI.ServerFunctions.ServerOperation!
+NetWasm.UI.ServerFunctions.ServerRequestContext.Path.get -> string!
+NetWasm.UI.ServerFunctions.ServerRequestContext.SetHeader(string! name, string! value) -> void
+NetWasm.UI.ServerFunctions.ServerRetryFilter
+NetWasm.UI.ServerFunctions.ServerRetryFilter.BaseDelay.get -> System.TimeSpan
+NetWasm.UI.ServerFunctions.ServerRetryFilter.BaseDelay.init -> void
+NetWasm.UI.ServerFunctions.ServerRetryFilter.MaxDelay.get -> System.TimeSpan
+NetWasm.UI.ServerFunctions.ServerRetryFilter.MaxDelay.init -> void
+NetWasm.UI.ServerFunctions.ServerRetryFilter.MaxRetries.get -> int
+NetWasm.UI.ServerFunctions.ServerRetryFilter.MaxRetries.init -> void
+NetWasm.UI.ServerFunctions.ServerRetryFilter.MaxRetryAfter.get -> System.TimeSpan
+NetWasm.UI.ServerFunctions.ServerRetryFilter.MaxRetryAfter.init -> void
+NetWasm.UI.ServerFunctions.ServerRetryFilter.SendAsync(NetWasm.UI.ServerFunctions.ServerRequestContext! context, NetWasm.UI.ServerFunctions.ServerClientDelegate! next) -> System.Threading.Tasks.Task!
+NetWasm.UI.ServerFunctions.ServerRetryFilter.ServerRetryFilter() -> void
+NetWasm.UI.ServerFunctions.ServerRequestContext.Result.get -> object?
+NetWasm.UI.ServerFunctions.ServerRequestContext.Result.set -> void
+const NetWasm.UI.ServerFunctions.ServerOperation.IdempotencyKeyHeader = "NwUi-Idempotency-Key" -> string!
+static NetWasm.UI.ServerFunctions.ServerClient.Register<T>(NetWasm.UI.NetWasmAppServices! services, System.Func<NetWasm.UI.ServerFunctions.ServerClient!, T>! create, System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.IServerClientFilter!>! filters, System.Func<NetWasm.UI.ServerFunctions.IServerClientFilter?>? filter) -> NetWasm.UI.NetWasmAppServices!
+static NetWasm.UI.ServerFunctions.ServerRetryFilter.Default.get -> NetWasm.UI.ServerFunctions.ServerRetryFilter!
+virtual NetWasm.UI.ServerFunctions.ServerClientDelegate.Invoke(NetWasm.UI.ServerFunctions.ServerRequestContext! context) -> System.Threading.Tasks.Task!
+static NetWasm.UI.ServerFunctions.ServerClient.NewIdempotencyKey() -> string!
+NetWasm.UI.ServerFunctions.ServerOperation.IsStream.get -> bool
+NetWasm.UI.ServerFunctions.ServerClient.StreamAsync<TItem>(NetWasm.UI.ServerFunctions.ServerOperation<System.Collections.Generic.IAsyncEnumerable<TItem>!>! operation, NetWasm.UI.ServerFunctions.ServerCodec<TItem>! codec, string! path, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.HttpCacheMode.None = 0 -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.HttpCacheMode.Private = 1 -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.HttpCacheMode.Public = 2 -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.QueryAttribute.CacheTime.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.CacheTime.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.HttpCache.get -> NetWasm.UI.ServerFunctions.HttpCacheMode
+NetWasm.UI.ServerFunctions.QueryAttribute.HttpCache.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.MaxAge.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.MaxAge.set -> void
+NetWasm.UI.ServerFunctions.QueryAttribute.StaleTime.get -> int
+NetWasm.UI.ServerFunctions.QueryAttribute.StaleTime.set -> void
+NetWasm.UI.ServerFunctions.ServerClient.ServerClient(NetWasm.Browser.IFetchClient! fetch, string! baseUri) -> void
+NetWasm.UI.ServerFunctions.ServerClient.ServerClient(NetWasm.Browser.IFetchClient! fetch, string! baseUri, System.Collections.Generic.IReadOnlyList<NetWasm.UI.ServerFunctions.IServerClientFilter!>! filters) -> void
+static NetWasm.UI.ServerFunctions.ServerClientExtensions.UseServerHttpClient(this NetWasm.UI.NetWasmAppServices! services, System.Net.Http.HttpClient! http) -> NetWasm.UI.NetWasmAppServices!

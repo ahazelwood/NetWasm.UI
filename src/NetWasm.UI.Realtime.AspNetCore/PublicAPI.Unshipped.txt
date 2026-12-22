@@ -1,0 +1,87 @@
+abstract NetWasm.UI.Realtime.RealtimeConnection.TrySend(string! envelope) -> bool
+const NetWasm.UI.Realtime.RealtimeHub.ConnectionHeader = "NwUi-Realtime-Connection" -> string!
+Microsoft.AspNetCore.Builder.RealtimeEndpointRouteBuilderExtensions
+Microsoft.Extensions.DependencyInjection.RealtimeServiceCollectionExtensions
+NetWasm.UI.Realtime.InMemoryRealtimeBus
+NetWasm.UI.Realtime.InMemoryRealtimeBus.InMemoryRealtimeBus() -> void
+NetWasm.UI.Realtime.InMemoryRealtimeBus.PublishAsync(NetWasm.UI.Realtime.RealtimeMessage! message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.Realtime.InMemoryRealtimeBus.Subscribe(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler) -> System.IDisposable!
+NetWasm.UI.Realtime.IRealtimeBus
+NetWasm.UI.Realtime.IRealtimeBus.PublishAsync(NetWasm.UI.Realtime.RealtimeMessage! message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.Realtime.IRealtimeBus.Subscribe(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler) -> System.IDisposable!
+NetWasm.UI.Realtime.IRealtimeContext
+NetWasm.UI.Realtime.IRealtimeContext.ConnectionId.get -> string?
+NetWasm.UI.Realtime.IRealtimeContext.Partition.get -> string?
+NetWasm.UI.Realtime.IRealtimeGroups
+NetWasm.UI.Realtime.IRealtimeGroups.Add(string! connectionId, string! group) -> bool
+NetWasm.UI.Realtime.IRealtimeGroups.AddUser(string! userId, string! group, string? partition = null) -> void
+NetWasm.UI.Realtime.IRealtimeGroups.Contains(string! connectionId, string! group) -> bool
+NetWasm.UI.Realtime.IRealtimeGroups.Remove(string! connectionId, string! group) -> bool
+NetWasm.UI.Realtime.IRealtimeGroups.RemoveUser(string! userId, string! group, string? partition = null) -> void
+NetWasm.UI.Realtime.IRealtimePublisher
+NetWasm.UI.Realtime.IRealtimePublisher.InPartition(string! partition) -> NetWasm.UI.Realtime.IRealtimePublisher!
+NetWasm.UI.Realtime.IRealtimePublisher.PublishAsync<T>(T value, NetWasm.UI.Realtime.Audience to = default(NetWasm.UI.Realtime.Audience), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.Realtime.IRealtimeServerTransport
+NetWasm.UI.Realtime.IRealtimeServerTransport.Map(Microsoft.AspNetCore.Routing.RouteGroupBuilder! group, NetWasm.UI.Realtime.RealtimeHub! hub) -> void
+NetWasm.UI.Realtime.RealtimeConnection
+NetWasm.UI.Realtime.RealtimeConnection.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+NetWasm.UI.Realtime.RealtimeConnection.Id.get -> string!
+NetWasm.UI.Realtime.RealtimeConnection.Partition.get -> string?
+NetWasm.UI.Realtime.RealtimeConnection.RealtimeConnection(string! id, System.Security.Claims.ClaimsPrincipal! user, string? userId, string? partition, NetWasm.UI.ServerFunctions.ServerFormat format) -> void
+NetWasm.UI.Realtime.RealtimeConnection.User.get -> System.Security.Claims.ClaimsPrincipal!
+NetWasm.UI.Realtime.RealtimeConnection.UserId.get -> string?
+NetWasm.UI.Realtime.RealtimeHub
+NetWasm.UI.Realtime.RealtimeHub.Add(string! connectionId, string! group) -> bool
+NetWasm.UI.Realtime.RealtimeHub.AddUser(string! userId, string! group, string? partition = null) -> void
+NetWasm.UI.Realtime.RealtimeHub.AttachAsync(Microsoft.AspNetCore.Http.HttpContext! context, NetWasm.UI.Realtime.RealtimeConnection! connection) -> System.Threading.Tasks.Task<System.IDisposable!>!
+NetWasm.UI.Realtime.RealtimeHub.Bus.get -> NetWasm.UI.Realtime.IRealtimeBus!
+NetWasm.UI.Realtime.RealtimeHub.ConnectionCount.get -> int
+NetWasm.UI.Realtime.RealtimeHub.Contains(string! connectionId, string! group) -> bool
+NetWasm.UI.Realtime.RealtimeHub.Dispose() -> void
+NetWasm.UI.Realtime.RealtimeHub.IsPartitioned.get -> bool
+NetWasm.UI.Realtime.RealtimeHub.Options.get -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeHub.PublishFromClientAsync(Microsoft.AspNetCore.Http.HttpContext! context, System.Func<int, System.Threading.Tasks.Task<byte[]?>!>! body, int limit) -> System.Threading.Tasks.Task<int>!
+NetWasm.UI.Realtime.RealtimeHub.Remove(string! connectionId, string! group) -> bool
+NetWasm.UI.Realtime.RealtimeHub.RemoveUser(string! userId, string! group, string? partition = null) -> void
+NetWasm.UI.Realtime.RealtimeHub.TryGetPartition(Microsoft.AspNetCore.Http.HttpContext! context, out string? partition) -> bool
+NetWasm.UI.Realtime.RealtimeHub.UserIdOf(Microsoft.AspNetCore.Http.HttpContext! context) -> string?
+NetWasm.UI.Realtime.RealtimeMessage
+NetWasm.UI.Realtime.RealtimeMessage.Audience.get -> NetWasm.UI.Realtime.Audience
+NetWasm.UI.Realtime.RealtimeMessage.EventId.get -> string!
+NetWasm.UI.Realtime.RealtimeMessage.ExcludeConnection.get -> string?
+NetWasm.UI.Realtime.RealtimeMessage.Partition.get -> string?
+NetWasm.UI.Realtime.RealtimeMessage.Payload.get -> byte[]!
+NetWasm.UI.Realtime.RealtimeMessage.RealtimeMessage(string! eventId, string! signature, string? partition, NetWasm.UI.Realtime.Audience audience, string? excludeConnection, byte[]! payload) -> void
+NetWasm.UI.Realtime.RealtimeMessage.Signature.get -> string!
+NetWasm.UI.Realtime.RealtimePublishContext
+NetWasm.UI.Realtime.RealtimePublishContext.Audience.get -> NetWasm.UI.Realtime.Audience
+NetWasm.UI.Realtime.RealtimePublishContext.ConnectionId.get -> string?
+NetWasm.UI.Realtime.RealtimePublishContext.HttpContext.get -> Microsoft.AspNetCore.Http.HttpContext!
+NetWasm.UI.Realtime.RealtimePublishContext.IsInGroup(string! group) -> bool
+NetWasm.UI.Realtime.RealtimePublishContext.Partition.get -> string?
+NetWasm.UI.Realtime.RealtimePublishContext.User.get -> System.Security.Claims.ClaimsPrincipal!
+NetWasm.UI.Realtime.RealtimeServerOptions
+NetWasm.UI.Realtime.RealtimeServerOptions.AllowAnonymous() -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.AllowClientPublish<T>(NetWasm.UI.Realtime.AudienceKinds audiences, System.Func<NetWasm.UI.Realtime.RealtimePublishContext!, T, bool>! policy) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.ConnectionBufferSize.get -> int
+NetWasm.UI.Realtime.RealtimeServerOptions.ConnectionBufferSize.set -> void
+NetWasm.UI.Realtime.RealtimeServerOptions.HeartbeatInterval.get -> System.TimeSpan
+NetWasm.UI.Realtime.RealtimeServerOptions.HeartbeatInterval.set -> void
+NetWasm.UI.Realtime.RealtimeServerOptions.IncludeSelf.get -> bool
+NetWasm.UI.Realtime.RealtimeServerOptions.IncludeSelf.set -> void
+NetWasm.UI.Realtime.RealtimeServerOptions.LimitPublish(System.Func<Microsoft.AspNetCore.Http.HttpContext!, bool>! allow) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.MaxPublishBodySize.get -> int
+NetWasm.UI.Realtime.RealtimeServerOptions.MaxPublishBodySize.set -> void
+NetWasm.UI.Realtime.RealtimeServerOptions.OnConnected(System.Func<Microsoft.AspNetCore.Http.HttpContext!, NetWasm.UI.Realtime.RealtimeConnection!, System.Threading.Tasks.Task!>! connected) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.PartitionBy(System.Func<Microsoft.AspNetCore.Http.HttpContext!, string?>! partition) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.Path.get -> string!
+NetWasm.UI.Realtime.RealtimeServerOptions.Path.set -> void
+NetWasm.UI.Realtime.RealtimeServerOptions.RequireAuthorization(params string![]! policies) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.UseBus(NetWasm.UI.Realtime.IRealtimeBus! bus) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.UserIdFrom(System.Func<System.Security.Claims.ClaimsPrincipal!, string?>! userId) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.UseSse() -> NetWasm.UI.Realtime.RealtimeServerOptions!
+NetWasm.UI.Realtime.RealtimeServerOptions.UseTransport(NetWasm.UI.Realtime.IRealtimeServerTransport! transport) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+static Microsoft.AspNetCore.Builder.RealtimeEndpointRouteBuilderExtensions.MapRealtime(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+static Microsoft.Extensions.DependencyInjection.RealtimeServiceCollectionExtensions.AddRealtime(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<NetWasm.UI.Realtime.RealtimeServerOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Microsoft.Extensions.DependencyInjection.RealtimeServiceCollectionExtensions.Register(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<NetWasm.UI.Realtime.RealtimeServerOptions!>! configure, NetWasm.UI.Realtime.RealtimeEventType![]! types) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static NetWasm.UI.Realtime.RealtimeHub.NewConnectionId() -> string!

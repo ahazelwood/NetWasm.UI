@@ -9,10 +9,12 @@
     <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
     <NetWasmTypeNames>false</NetWasmTypeNames>
     <RootNamespace>Fetch</RootNamespace>
-    <!-- HttpClient and System.Text.Json make the default Oz wasm-opt pass very slow; keep Debug builds fast. -->
+    <!-- System.Text.Json makes the default Oz wasm-opt pass very slow; keep Debug builds fast. -->
     <NetWasmOptimization Condition="'$(NetWasmOptimization)' == '' and '$(Configuration)' == 'Debug'">O1</NetWasmOptimization>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The browser's fetch (IFetchClient): much smaller in the Wasm than HttpClient. -->
+    <PackageReference Include="NetWasm.Browser" Version="0.17.0" />
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"

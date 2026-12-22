@@ -10,7 +10,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\NetWasm.UI.AspNetCore\NetWasm.UI.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.AspNetCore\NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
     <ProjectReference Include="..\Ssr.App\Ssr.App.csproj" />
+    <!-- The guard and endpoints of IQuoteApi (AddServerService and MapServerFunctions in Program.cs). -->
+    <ProjectReference Include="..\..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <!-- A package reference to NwUi.AspNetCore imports this file; a project reference does not. -->
   <Import Project="..\..\..\src\NetWasm.UI.AspNetCore\build\NwUi.AspNetCore.targets" />

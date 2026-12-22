@@ -24,6 +24,7 @@ The same package runs in two kinds of server:
 dotnet new netwasm-ui-hosted -o MyApp --fullstack --ssr        # ASP.NET Core, Server Functions and shared queries
 dotnet new netwasm-ui-hosted -o MyApp --ssr                    # ASP.NET Core server (.NET 11)
 dotnet new netwasm-ui-hosted -o MyApp --ssr --server netwasm   # NetWasm wasi:http server
+dotnet new netwasm-ui-hosted -o MyApp --fullstack --ssr --server netwasm   # wasi:http, Server Functions and shared queries
 ```
 
 `--fullstack --ssr` is the shortest way to a server-rendered data page: the weather page reads a
@@ -36,7 +37,10 @@ makes no API request; Refresh and client-side visits call the endpoint. Run the 
 `--PathBase /weather-app` to serve it under a path. `--fullstack` without `--ssr` creates the same
 contract, store and query in a client-rendered app: the pages stay in `MyApp.Client`, the server
 serves `index.html` for every page (`MapNetWasmUI()`), and the browser loads the forecast from the
-API. `--fullstack --server netwasm` is rejected: Server Functions need ASP.NET Core.
+API. With `--server netwasm`, the wasi:http server registers `WeatherStore` in a `ServerFunctionHost`
+(`NwUi.ServerFunctions.Server`), which answers `/api/weatherforecast` and gives the server render the
+same guarded `IWeatherApi`; `WeatherStore` reads `weather.json` from an embedded resource. See
+[Server Functions on NetWasm wasi:http](server-functions.md#netwasm-wasihttp).
 
 `--ssr` moves the pages and `AppRoot` into `MyApp.Shared` (`net10.0`, with `NwUi`), which both the
 server and the client reference. The weather page loads its data through `IWeatherApi`: the server
@@ -60,7 +64,7 @@ behind an interface:
 
 ```
 App/      netstandard2.1 (or net10.0-netwasm;net10.0): components, pages, IQuoteSource
-Client/   net10.0-netwasm: App.Mount(...) with an HttpClient-based IQuoteSource
+Client/   net10.0-netwasm: App.Mount(...) with a fetch-based IQuoteSource
 Server/   ASP.NET Core or a wasi:http component: renders App with a direct IQuoteSource
 ```
 
@@ -170,7 +174,10 @@ string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount eleme
 
 In a wasi:http component (`OutputType=Component`, `NetWasmWorld=service`), this is the whole page
 handler. See [`samples/Ssr/Ssr.Wasi`](../samples/Ssr/Ssr.Wasi/ServiceExports.cs), which also
-serves the client's files.
+serves the client's files and its [Server Functions](server-functions.md#netwasm-wasihttp): a
+`ServerFunctionHost` answers `/api/quotes` before the page handler runs, and
+`Functions.AddTo(new Services(), request)` gives the render the same guarded `IQuoteApi`, called in
+the process. Its results reach the page as transfer state, as on ASP.NET Core.
 
 A wasi:http component has no file system to serve from, so `NwUi.Server` can embed the client in
 it. Set `NetWasmUIClientProject` in the server project:
@@ -211,6 +218,11 @@ How requests share an instance:
 - Later requests reuse the instance. Each render resets NetWasm.UI's global runtime state (renderer,
   scheduler, router, transfer state) and gets new `RenderLocal` values, including the query cache.
   A load that ignored its `CancellationToken` and finishes after its render ended is dropped.
+- A [streaming query](server-functions.md#streaming) keeps its instance busy until the last item is
+  sent: `Handle` returns with the first item, and the rest of the body is written after it, through
+  `wasmtime serve`, as the iterator produces items. Keep `using var _ = request;` anyway: the
+  arguments are read before the response starts. A long stream holds one instance for its whole
+  length, so count open streams against wasmtime's instance limit.
 - `ServerRenderer.RenderAsync` still runs one render at a time per instance, for a handler that
   starts several renders itself.
 - Your own static fields keep their values between requests on an instance. Keep per-request state

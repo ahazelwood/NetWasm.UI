@@ -10,7 +10,7 @@ namespace Microsoft.AspNetCore.Builder;
 public static class ServerFunctionsEndpointRouteBuilderExtensions
 {
     /// <summary>
-    /// Maps a GET endpoint for every operation of every contract registered with
+    /// Maps an endpoint for every operation (GET for queries; POST, PUT, PATCH or DELETE for commands) of every contract registered with
     /// <see cref="ServerServiceCollectionExtensions.AddServerService{TService, TImplementation}"/>, and nothing else.
     /// </summary>
     /// <returns>The group of endpoints, to add conventions such as rate limiting or CORS.</returns>
@@ -33,7 +33,11 @@ public static class ServerFunctionsEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup("");
         foreach (var registration in registry.Registrations)
         {
-            registration.Map(group);
+            foreach (var endpoint in registration.Endpoints)
+            {
+                group.MapMethods(endpoint.Operation.Route, [ServerHttp.MethodName(endpoint.Operation.Method)], HttpExchange.Handler(endpoint))
+                    .WithDisplayName("Server function " + endpoint.Operation.Id);
+            }
         }
 
         return group;

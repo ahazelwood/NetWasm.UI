@@ -53,7 +53,8 @@ consumer tests can be reviewed together. Do not add a mandatory fullstack packag
 | `NwUi.Browser` | Client startup and optional routing |
 | `NwUi.Server` and `NwUi.AspNetCore` | Isolated rendering and ASP.NET Core admission policy, respectively |
 | `NwUi.ServerFunctions` | Optional contract attributes, generator and client registration |
-| `NwUi.ServerFunctions.AspNetCore` | Server registration, local dispatch and HTTP mapping |
+| `NwUi.ServerFunctions.Server` | Host-agnostic server registration, guards, filters and local dispatch; `ServerFunctionHost` for wasi:http |
+| `NwUi.ServerFunctions.AspNetCore` | ASP.NET Core registration and HTTP mapping on top of it |
 | `NwUi.Data` | Optional shared queries, with browser registration only in the client |
 
 The Shared project must not bring in a browser host or ASP.NET Core. It references
@@ -101,8 +102,9 @@ drawing conclusions. Keep wall-clock comparisons off shared CI runners.
 
 `--fullstack --ssr` is the app above. `--fullstack` alone keeps the contract, store and query in a
 client-rendered app: the pages stay in Client and the server serves `index.html` without
-rendering or hydration. Reject
-`--fullstack --server netwasm` clearly rather than silently changing hosts. Keep hosted apps
+rendering or hydration. `--fullstack --server netwasm` keeps the NetWasm wasi:http server and serves
+the contract with `ServerFunctionHost` (it was first rejected, rather than silently changing hosts,
+until the server side stopped depending on ASP.NET Core). Keep hosted apps
 without either flag, manual `--ssr` and both WASI variants. Publish-time prerendering still
 uses its existing opt-in hydration setting. A standalone client must not need an HTTP client,
 JSON, the data package or ASP.NET Core.

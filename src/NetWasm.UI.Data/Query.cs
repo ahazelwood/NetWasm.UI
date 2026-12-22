@@ -9,7 +9,7 @@ namespace NetWasm.UI.Data;
 /// <code>
 /// // Program.cs (browser): builder.AddQueries();
 /// var forecast = Query.Create(() => new QueryRequest&lt;Forecast[]&gt;(
-///     QueryKey.Create("weather.forecast.v1").With(city.Value), ct => api.GetForecastAsync(city.Value, ct), api));
+///     QueryKey.Create("weather.forecast").With(city.Value), ct => api.GetForecastAsync(city.Value, ct)) { Source = api });
 /// </code>
 /// With NwUi.ServerFunctions the contract generates helpers: <c>api.GetForecastQuery(city)</c> and, to follow signals,
 /// <c>Query.Create(() =&gt; api.GetForecastRequest(city.Value))</c>.
