@@ -188,10 +188,12 @@ public abstract class JsonServerCodec<T> : JsonCodecBase<T>
     private static readonly JsonWriterOptions WriterOptions = new() { SkipValidation = true };
     private static readonly JsonReaderOptions ReaderOptions = new() { MaxDepth = MessagePackReader.MaxDepth };
 
+#pragma warning disable RS0022 // Generated codecs derive from this class; its base stays closed to other code.
     /// <summary>Called by generated code.</summary>
     protected JsonServerCodec()
     {
     }
+#pragma warning restore RS0022
 
     /// <inheritdoc/>
     public sealed override void Serialize(IBufferWriter<byte> output, T value)
@@ -228,10 +230,12 @@ public abstract class JsonServerCodec<T> : JsonCodecBase<T>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public abstract class MessagePackServerCodec<T> : ServerCodec<T>
 {
+#pragma warning disable RS0022 // Generated codecs derive from this class; its base stays closed to other code.
     /// <summary>Called by generated code.</summary>
     protected MessagePackServerCodec()
     {
     }
+#pragma warning restore RS0022
 
     /// <inheritdoc/>
     public sealed override ServerFormat Format => ServerFormat.MessagePack;

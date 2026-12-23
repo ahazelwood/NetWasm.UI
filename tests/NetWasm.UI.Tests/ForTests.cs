@@ -94,7 +94,7 @@ public class ForTests : RendererTest
 
         Assert.Equal("4,1,2,3", Items(Dom.Html));
         Assert.Equal(1, Dom.Log.Count(l => l.Op == "InsertBefore"));
-        Assert.Empty(Dom.Log.Where(l => l.Op == "CreateElement"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "CreateElement");
     }
 
     [Fact]

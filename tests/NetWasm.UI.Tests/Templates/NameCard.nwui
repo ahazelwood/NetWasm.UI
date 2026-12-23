@@ -1,5 +1,5 @@
 @* Creates its resource in OnInit, which runs inside the enclosing Suspense. *@
-<p class="name">Hello @name.Value</p>
+<p class="name">Hello @(name.Value!)</p>
 
 @code {
     private Resource<string> name = null!;

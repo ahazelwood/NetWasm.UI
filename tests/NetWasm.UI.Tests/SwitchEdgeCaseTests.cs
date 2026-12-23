@@ -199,7 +199,7 @@ public class SwitchEdgeCaseTests
 
         Assert.Null(result.Diagnostic?.Message);
         Assert.Contains("case 2:", result.Source);
-        Assert.DoesNotContain("break", result.Source.Substring(result.Source.IndexOf("Chain(", System.StringComparison.Ordinal)).Replace("break;", string.Empty));
+        Assert.DoesNotContain("break", result.Source!.Substring(result.Source.IndexOf("Chain(", System.StringComparison.Ordinal)).Replace("break;", string.Empty));
         Assert.Empty(Errors(Page(template)));
     }
 

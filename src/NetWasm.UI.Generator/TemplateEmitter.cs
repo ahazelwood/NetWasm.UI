@@ -3437,7 +3437,8 @@ internal sealed class TemplateEmitter
             piece = a;
         }
 
-        if (piece is null || !piece.HasValue || piece.Segments.Count != 1 || piece.Segments[0].IsCode || !IsPieceName(piece.Segments[0].Text))
+        // <Lazy> without piece never gets here: it is a component of that name.
+        if (!piece!.HasValue || piece.Segments.Count != 1 || piece.Segments[0].IsCode || !IsPieceName(piece.Segments[0].Text))
         {
             throw Structure("<Lazy piece=\"…\"> must be a constant of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit.", piece.Start, piece.Name.Length);
         }
