@@ -61,6 +61,9 @@ internal sealed class Listbox
     // Bumped when an option registers or leaves, so what was derived before all options were built is derived again.
     private readonly Signal<int> registrations = new(0);
 
+    // Numbers the sorts SortAfterUpdate asked for: of several in one update, only the last one runs.
+    private int sortRequests;
+
     /// <param name="focusOptions">Moving to an option focuses it (Select). Off, the caller keeps the focus
     /// (Combobox).</param>
     public Listbox(bool focusOptions = true)
@@ -121,6 +124,24 @@ internal sealed class Listbox
         {
             registrations.Value = registrations.Peek() + 1;
         }
+    }
+
+    /// <summary>
+    /// For an effect of a list that highlights its first option: <see cref="SortByDom"/> once the update has reached the
+    /// page, and again each time options come or go. A keyed list keeps the rows that still match and builds the others
+    /// after them, so only the page knows which one is first. A list that only moves its rows is not noticed.
+    /// </summary>
+    public void SortAfterUpdate()
+    {
+        _ = registrations.Value;
+        var request = ++sortRequests;
+        Scheduler.AfterFlush(() =>
+        {
+            if (request == sortRequests)
+            {
+                SortByDom();
+            }
+        });
     }
 
     public void Unregister(ListboxItem item)

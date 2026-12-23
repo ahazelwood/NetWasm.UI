@@ -581,9 +581,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
-  or a combobox starts on the first enabled option shown. The option a combobox or Command
-  highlights while typing is still the first enabled one built, so keep keying filtered rows by
-  the query.
+  or a combobox starts on the first enabled option shown.
+- Primitives: the option a Combobox, MultiCombobox or Command highlights while typing is the first enabled one shown.
+  It was the first one built, so when a keyed `@foreach` kept some rows and built others, Enter picked an option further
+  down the list. Rows filtered in the app no longer have to be keyed by the query; rows keyed that way work as before.
+  Keep keying results from a server by the result they came with: when they only change order, the highlight doesn't follow.
 
 ## [0.22.0] - 2026-12-18
 

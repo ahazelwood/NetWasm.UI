@@ -114,10 +114,9 @@ public sealed class CommandList : Component
 /// <remarks>
 /// <para>The built-in filter matches <see cref="Value"/> and <see cref="Keywords"/>, not the text of the content: the
 /// primitive cannot read it (issue #83).</para>
-/// <para>The arrow keys move through the items in the order they are shown. The item highlighted while typing is the
-/// first enabled one built: with the built-in filter, which only hides items, that is the first one shown. When the
-/// caller filters with a keyed <c>@foreach</c>, key the rows by the search too (<c>@key="(search, item.Id)"</c>), so
-/// each new search builds them in order.</para>
+/// <para>The arrow keys move through the items in the order they are shown, and the item highlighted while typing is the
+/// first enabled one shown, also when the caller filters with a keyed <c>@foreach</c>. Key results that arrive after the
+/// search changed as <see cref="ComboboxItem"/> describes.</para>
 /// </remarks>
 public sealed class CommandItem : Component
 {
@@ -420,6 +419,17 @@ internal sealed class CommandState
         active = new Computed<ListboxItem?>(FindActive);
         activeId = new Computed<string>(() => active.Value?.Id ?? "");
         isActive = new Selector<string>(activeId);
+
+        _ = new Effect(() =>
+        {
+            // The caller's own filter can reorder the items without building any; the built-in one only hides them.
+            if (!Filtering)
+            {
+                _ = Search.Value;
+            }
+
+            Listbox.SortAfterUpdate();
+        });
     }
 
     public string InputId { get; }
