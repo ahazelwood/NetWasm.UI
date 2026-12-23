@@ -22,7 +22,7 @@ public partial class NameCard : global::NetWasm.UI.Component
         OnInit();
         return __nwT0.Clone().Text(1, () => 
 #line 2 "/_/tests/NetWasm.UI.Tests/Templates/NameCard.nwui"
-                       name.Value
+                        name.Value!
 #line hidden
 ).Root;
     }

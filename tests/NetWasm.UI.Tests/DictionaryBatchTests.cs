@@ -99,7 +99,7 @@ public sealed class DictionaryBatchTests : RendererTest
         view.Settings.Clear();
         Assert.Equal("", Items());
         Assert.Equal(2, bRuns);
-        Assert.Equal(0, view.Settings.Count);
+        Assert.Empty(view.Settings);
     }
 
     [Fact]
