@@ -117,8 +117,9 @@ public class KeyboardOrderTests
 
     // ---- Tabs ----
 
-    private static Tabs KeyedTabs(Signal<IReadOnlyList<string>> values, Signal<bool>? showX = null, Func<string, bool>? disabled = null) => new()
+    private static Tabs KeyedTabs(Signal<IReadOnlyList<string>> values, Signal<bool>? showX = null, Func<string, bool>? disabled = null, bool vertical = false) => new()
     {
+        Vertical = vertical,
         ChildContent = new Slot(() => new TabList
         {
             ChildContent = new Slot(() => new Content[]
@@ -207,6 +208,174 @@ public class KeyboardOrderTests
         using var r = TestRenderer.Render(KeyedTabs(values));
 
         Assert.Equal(["a", "b", "last", "first"], WalkTabs(r, "ArrowRight", 4));
+    }
+
+    // Every key that navigates, for each orientation, with each modifier that makes it the browser's.
+    public static TheoryData<bool, string, EventModifiers> ModifiedKeys()
+    {
+        var data = new TheoryData<bool, string, EventModifiers>();
+        foreach (var vertical in new[] { false, true })
+        {
+            foreach (var key in vertical ? new[] { "ArrowUp", "ArrowDown", "Home", "End" } : ["ArrowLeft", "ArrowRight", "Home", "End"])
+            {
+                foreach (var modifiers in new[] { EventModifiers.Ctrl, EventModifiers.Alt, EventModifiers.Meta, EventModifiers.Ctrl | EventModifiers.Shift })
+                {
+                    data.Add(vertical, key, modifiers);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ModifiedKeys))]
+    public void Tabs_leave_keys_with_ctrl_alt_or_meta_to_the_browser(bool vertical, string key, EventModifiers modifiers)
+    {
+        using var r = TestRenderer.Render(KeyedTabs(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+        r.Click(r.FindAll("[role=tab]")[1]);   // a tab in the middle, which each of the keys would leave
+        var tab = r.Find("[role=tab][aria-selected=true]");
+        r.Focus(tab);
+
+        r.KeyDown(tab, key, modifiers);
+
+        Assert.Equal("a", ValueOf(r.Find("[role=tab][aria-selected=true]")));
+        Assert.Equal("a", ValueOf(r.Focused!));
+    }
+
+    [Theory]
+    [InlineData(false, "ArrowRight")]
+    [InlineData(true, "ArrowDown")]
+    public void Tabs_keys_still_move_with_shift(bool vertical, string key)
+    {
+        using var r = TestRenderer.Render(KeyedTabs(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+
+        r.KeyDown(r.Find("[role=tab][aria-selected=true]"), key, EventModifiers.Shift);
+
+        Assert.Equal("a", ValueOf(r.Focused!));
+    }
+
+    // ---- Accordion ----
+
+    private static Accordion KeyedAccordion(Signal<IReadOnlyList<string>> values, Signal<bool>? showX = null, bool vertical = true, string? dir = null, Func<string, bool>? disabled = null)
+    {
+        AccordionItem Item(string value) => new()
+        {
+            Value = value,
+            Disabled = disabled?.Invoke(value) ?? false,
+            ChildContent = new Slot(() => new AccordionTrigger { ChildContent = new Slot(() => Text(value)) }),
+        };
+
+        return new()
+        {
+            Vertical = vertical,
+            Dir = dir,
+            ChildContent = new Slot(() => new Content[]
+            {
+                Item("first"),
+                Each(values, v => v, v => Item(v).Render()),
+                When(() => showX?.Value == true, () => Item("x").Render()),
+                Item("last"),
+            }),
+        };
+    }
+
+    private static string[] WalkAccordion(TestRenderer r, string key, int steps)
+    {
+        var visited = new List<string>();
+        var trigger = r.Focused ?? r.FindAll("button")[0];
+        for (var i = 0; i < steps; i++)
+        {
+            r.KeyDown(trigger, key);
+            trigger = r.Focused!;
+            visited.Add(trigger.Text);
+        }
+
+        return visited.ToArray();
+    }
+
+    [Fact]
+    public void Accordion_keys_follow_a_keyed_reorder()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["a", "b", "c"]);
+        using var r = TestRenderer.Render(KeyedAccordion(values));
+
+        values.Value = ["b", "a", "c"];
+
+        Assert.Equal(["first", "b", "a", "c", "last"], r.FindAll("button").Select(b => b.Text));
+        Assert.Equal(["b", "a", "c", "last", "first"], WalkAccordion(r, "ArrowDown", 5));
+        Assert.Equal(["last", "c", "a", "b", "first"], WalkAccordion(r, "ArrowUp", 5));
+    }
+
+    [Fact]
+    public void Accordion_keys_follow_a_keyed_reorder_right_to_left()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["א", "ב", "ג"]);
+        using var r = TestRenderer.Render(KeyedAccordion(values, vertical: false, dir: "rtl"));
+
+        values.Value = ["ב", "א", "ג"];
+
+        Assert.Equal(["ב", "א", "ג", "last", "first"], WalkAccordion(r, "ArrowLeft", 5));
+        Assert.Equal(["last", "ג", "א", "ב", "first"], WalkAccordion(r, "ArrowRight", 5));
+        r.KeyDown(r.Focused!, "ArrowLeft", EventModifiers.Alt);
+        Assert.Equal("first", r.Focused!.Text);
+    }
+
+    [Fact]
+    public void Accordion_keys_follow_items_added_and_removed()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["a", "b"]);
+        var showX = new Signal<bool>(false);
+        using var r = TestRenderer.Render(KeyedAccordion(values, showX));
+
+        showX.Value = true;               // x goes between the list and "last"
+        values.Value = ["z", "a", "b"];   // z goes first in the list, after "first"
+        Assert.Equal(["z", "a", "b", "x", "last", "first"], WalkAccordion(r, "ArrowDown", 6));
+
+        values.Value = ["b", "z"];        // the triggers are sorted by now: the right one leaves
+        Assert.Equal(["b", "z", "x", "last", "first"], WalkAccordion(r, "ArrowDown", 5));
+        Assert.Equal(["last"], WalkAccordion(r, "End", 1));
+    }
+
+    [Theory]
+    [InlineData(true, "ArrowDown", "ArrowUp")]
+    [InlineData(false, "ArrowRight", "ArrowLeft")]
+    public void Accordion_keys_skip_disabled_items_in_the_order_shown(bool vertical, string next, string previous)
+    {
+        var values = new Signal<IReadOnlyList<string>>(["a", "b", "c"]);
+        using var r = TestRenderer.Render(KeyedAccordion(values, vertical: vertical, disabled: v => v is "first" or "b"));
+        values.Value = ["c", "b", "a"];
+        r.Focus(r.FindAll("button")[1]);
+
+        Assert.Equal(["a", "last", "c"], WalkAccordion(r, next, 3));
+        Assert.Equal(["last", "a", "c"], WalkAccordion(r, previous, 3));
+        Assert.Equal(["last"], WalkAccordion(r, "End", 1));
+        Assert.Equal(["c"], WalkAccordion(r, "Home", 1));
+    }
+
+    [Theory]
+    [MemberData(nameof(ModifiedKeys))]
+    public void Accordion_leaves_keys_with_ctrl_alt_or_meta_to_the_browser(bool vertical, string key, EventModifiers modifiers)
+    {
+        using var r = TestRenderer.Render(KeyedAccordion(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+        var middle = r.FindAll("button")[1];
+        r.Focus(middle);
+
+        r.KeyDown(middle, key, modifiers);
+
+        Assert.Equal("a", r.Focused!.Text);
+    }
+
+    [Theory]
+    [InlineData(false, "ArrowRight")]
+    [InlineData(true, "ArrowDown")]
+    public void Accordion_keys_still_move_with_shift(bool vertical, string key)
+    {
+        using var r = TestRenderer.Render(KeyedAccordion(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+
+        r.KeyDown(r.FindAll("button")[0], key, EventModifiers.Shift);
+
+        Assert.Equal("a", r.Focused!.Text);
     }
 
     // ---- Menu ----

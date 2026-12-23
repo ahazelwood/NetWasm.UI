@@ -71,6 +71,40 @@ its dependencies actually changed. So in a diamond (`a → b, c → d`) `d` reco
 `Computed` nobody reads is not recomputed, and one whose value didn't change stops propagation.
 An effect behind such a `Computed` is queued and then skipped without running.
 
+### [Computed] properties
+
+`[Computed]` gives a property the same cache. Declare it `partial` with no body, and put the
+formula in a method named `Compute` plus the property's name; a generator writes the property:
+
+```csharp
+public sealed partial class Board : Component
+{
+    [Computed] public partial int DoneCount { get; }
+
+    private int ComputeDoneCount() => Cards.Count(c => c.Done);
+}
+```
+
+Every binding that reads `DoneCount` shares one computation per change. The type must be a
+`partial` class: in a struct or a record, a copy would share the original's cache, and an
+interface can't hold it (build error `NWUI024`, which also covers a property with a body or a
+setter, a static one and a missing `Compute` method). The generated part keeps the property's
+modifiers, so it can be `virtual`, `override`, `sealed` or `new`.
+
+In a component the cache belongs to the component and is disposed with it, so a `[Computed]` that
+reads an app store or a context value doesn't keep the component alive after it is removed. Read
+before the component is built or after it is removed, the formula is worked out on each read. In
+another class nothing disposes the cache: it stays subscribed to what the formula reads, so a
+longer-lived signal it reads (an app store) keeps the object alive as long as the signal lives. For
+that case, put the property on a component, or keep a `Computed<T>` that an owner disposes.
+
+A plain expression property (`public int DoneCount => …`) is already reactive, recomputed on each
+read; `[Computed]` is for a value that is costly or read in many places. A read that finds the
+cache allocates nothing.
+
+`[Computed]` works in C# files. In a `.nwui` file's `@code` block it isn't supported yet and is
+build error `NWUI024`: declare the property in the component's partial C# file.
+
 ## Effect
 
 ```csharp
@@ -123,6 +157,29 @@ In a template `@foreach` whose row asks about its own `@key` (`isSelected.Is(row
 `@key="row.Id"`), the selector keeps nothing per row: when the selection moves, the list re-runs the
 rows with the old and the new key. This needs the selector's default comparer, since the list finds
 rows by their keys' own `Equals`.
+
+## SignalDictionary
+
+`SignalDictionary<TKey, TValue>` is a dictionary that tracks per key: `settings["theme"]` re-runs
+only when `"theme"` is set or removed. `Count` and `Keys` re-run when a key is added or removed, not
+when a value changes; `Values` and enumerating re-run on every change. String
+keys compare ordinally unless you pass a comparer. A key's tracking is dropped when nothing reads
+it. When a value is an object you changed in place, `Touch(key)` re-runs that key's readers, as
+`Signal.Touch()` does for a signal.
+
+A `@foreach` takes a list, so loop over the keys and read each value in the row: a value change
+updates that row only (the loop reads `Keys`, which a value change leaves alone), and adding or
+removing a key updates the list. `ReplaceAll` does both in one update. A removed key's row is dropped
+before its binding would read the missing key. If a key can be changed and removed in the same
+update, read it with `TryGetValue` in the row, since its binding is then already queued.
+The rows follow the dictionary's order, which .NET doesn't define once a key has been removed;
+for a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
+
+```razor
+@foreach (var key in Settings.Keys.ToList()) {
+    <li @key="key">@key: @Settings[key]</li>
+}
+```
 
 ## Batching
 

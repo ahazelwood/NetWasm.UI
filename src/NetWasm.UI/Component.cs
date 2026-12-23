@@ -25,6 +25,12 @@ public abstract class Component : IContent, IDisposable
 
     protected abstract Node Build();
 
+    /// <summary>
+    /// The scope that owns the component's <see cref="ComputedAttribute"/> caches, so they go with it: null before it is
+    /// built and after it is removed.
+    /// </summary>
+    internal Scope? ComputedOwner => scope;
+
     /// <summary>Builds the component inside its own scope.</summary>
     public Node Render()
     {

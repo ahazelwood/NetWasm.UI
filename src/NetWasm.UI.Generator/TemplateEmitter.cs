@@ -340,8 +340,22 @@ internal sealed class TemplateEmitter
         var tree = CSharpSyntaxTree.ParseText(Prefix + block.Code + "\n}");
         foreach (var node in tree.GetRoot().DescendantNodes())
         {
-            if (node is not PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax { Identifier.ValueText: "__C" } } p
-                || ReactiveMember.Find(p) is not { } attribute)
+            if (node is not PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax { Identifier.ValueText: "__C" } } p)
+            {
+                continue;
+            }
+
+            // [Computed] in @code isn't implemented yet (ComputedGenerator reads C# files, and a generator doesn't see
+            // another's output): an expression body would compile and silently never cache, and the partial form would
+            // stop at a bare CS9248. Say so, and where it works.
+            if (ReactiveMember.Find(p, "Computed") is not null)
+            {
+                throw new TemplateException(
+                    "NWUI024", "[Computed] property '" + p.Identifier.ValueText + "' isn't supported in @code yet: declare it in the component's C# file (a partial class), with its formula in a Compute" + p.Identifier.ValueText + "() method.",
+                    block.Start + p.Identifier.SpanStart - Prefix.Length, p.Identifier.Span.Length);
+            }
+
+            if (ReactiveMember.Find(p) is not { } attribute)
             {
                 continue;
             }
@@ -3161,9 +3175,33 @@ internal sealed class TemplateEmitter
             return;
         }
 
+        // "@null" or "@default" is a fixed value, not something to re-read. As a getter, "() => null" fits both
+        // Prop(Func<T>) and Prop(Func<IReadOnlySignal<T>>) (CS0121), and a plain "null" fits both of Prop's implicit
+        // conversions. The named argument picks Prop(T value), so C# still checks the value against T: "@null" for a
+        // Prop<int> is a C# error at the attribute.
+        if (a.Segments.Count == 1 && a.Segments[0].IsCode && IsNullOrDefault(a.Segments[0].Text))
+        {
+            sb.Append("new(value: ");
+            EmitPropValue(a);
+            sb.Append(')');
+            return;
+        }
+
         sb.Append("new(() => ");
         EmitPropValue(a);
         sb.Append(')');
+    }
+
+    /// <summary><c>null</c> or <c>default</c>, with any spaces and outer parentheses around it.</summary>
+    private static bool IsNullOrDefault(string code)
+    {
+        var s = code.Trim();
+        while (s.Length >= 2 && s[0] == '(' && s[s.Length - 1] == ')')
+        {
+            s = s.Substring(1, s.Length - 2).Trim();
+        }
+
+        return s is "null" or "default";
     }
 
     /// <summary>A bool attribute: bare (true), <c>"true"</c>/<c>"false"</c>, or one C# expression.</summary>

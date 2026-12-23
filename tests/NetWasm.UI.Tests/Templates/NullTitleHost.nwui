@@ -1,0 +1,11 @@
+@* Passes @null, @default and a live value to NullTitle's Prop<T> props. *@
+<div>
+    <NullTitle Title="@null" Count="@null" />
+    <NullTitle Title="@default" Count="@(default)" />
+    <NullTitle Title="@Name.Value" Count="@Number.Value" />
+</div>
+
+@code {
+    public Signal<string?> Name { get; } = new("Ada");
+    public Signal<int?> Number { get; } = new(1);
+}
