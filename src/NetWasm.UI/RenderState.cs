@@ -102,6 +102,8 @@ internal sealed class RenderState
     internal readonly ServerRendering.State Server = new();
     internal readonly List<App.MountedRoot> Mounted = new();
     internal Exception? PendingError;
+    internal Exception? UndoError;
+    internal bool Undoing;
     internal Action<Exception>? GlobalErrorHandler;
 
     // Where ErrorHandling.Unobserved sends this render's errors, called with UnobservedErrorTarget: the host's logger
@@ -283,6 +285,8 @@ internal sealed class RenderState
 
         Mounted.Clear();
         PendingError = null;
+        UndoError = null;
+        Undoing = false;
         GlobalErrorHandler = null;
         UnobservedError = null;
         UnobservedErrorTarget = null;

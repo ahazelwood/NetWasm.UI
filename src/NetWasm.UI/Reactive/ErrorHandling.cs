@@ -18,6 +18,18 @@ internal static class ErrorHandling
         set => RenderState.Current.PendingError = value;
     }
 
+    private static Exception? undoError
+    {
+        get => RenderState.Current.UndoError;
+        set => RenderState.Current.UndoError = value;
+    }
+
+    internal static bool Undoing
+    {
+        get => RenderState.Current.Undoing;
+        set => RenderState.Current.Undoing = value;
+    }
+
     internal static Action<Exception>? Global
     {
         get => RenderState.Current.GlobalErrorHandler;
@@ -26,12 +38,22 @@ internal static class ErrorHandling
 #else
     private static Exception? pending;
 
+    // The first unhandled error of a cleanup that ran while Undoing: thrown only when no other error is.
+    private static Exception? undoError;
+
+    /// <summary>
+    /// True while what a failed render built is cleaned up. The render's error is still on its way here, and a boundary
+    /// or the caller gets only the first one, so a cleanup's error must not take its place: it goes to
+    /// <see cref="App.OnError"/>, or is thrown after the update when nothing else is.
+    /// </summary>
+    internal static bool Undoing;
+
     internal static Action<Exception>? Global;
 #endif
 
     internal static void Report(Exception error, Scope? owner)
     {
-        for (var s = owner; s is not null; s = s.Parent)
+        for (var s = Undoing ? null : owner; s is not null; s = s.Parent)
         {
             if (s.ErrorHandler is { } handler && !s.IsDisposed)
             {
@@ -46,16 +68,24 @@ internal static class ErrorHandling
             return;
         }
 
-        pending ??= error;
+        if (Undoing)
+        {
+            undoError ??= error;
+        }
+        else
+        {
+            pending ??= error;
+        }
     }
 
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
     internal static void ThrowPending()
     {
-        var error = pending;
+        var error = pending ?? undoError;
         if (error is not null)
         {
             pending = null;
+            undoError = null;
             throw error;
         }
     }
@@ -112,6 +142,8 @@ internal static class ErrorHandling
     internal static void Reset()
     {
         pending = null;
+        undoError = null;
+        Undoing = false;
         Global = null;
     }
 }
