@@ -228,7 +228,7 @@ internal sealed class RowBindings<T> : RowBindings
     internal void Refresh(KeyedList list, IReadOnlyList<T> items, Func<int, Node> render)
     {
         var count = items.Count;
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < count && !list.IsDisposed; i++)
         {
             var row = ((RowNode)list.NodeAt(i)).Row;
             var item = items[i];
