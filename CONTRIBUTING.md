@@ -163,7 +163,10 @@ rebuilt package with the same version.
 2. Bump `VersionPrefix` in `Directory.Build.props`, and the versions the templates in
    `templates/NetWasm.UI.Templates/templates` pin: `netwasm-ui/NwUiApp.csproj` and its
    `.config/dotnet-tools.json`, the client, server and shared projects of `netwasm-ui-hosted`, and
-   both projects of `netwasm-ui-lib`. `release.yml` stops when one of them doesn't match.
+   both projects of `netwasm-ui-lib`. `release.yml` stops when `nwui.devserver` or the main package
+   of a project doesn't match. It doesn't check the hosted template's other pins, so check those
+   yourself: `NwUi.ServerFunctions`, `NwUi.Data`, `NwUi.ServerFunctions.AspNetCore` and
+   `NwUi.ServerFunctions.Server`.
 3. Push a tag `v<version>` (for example `v0.1.0`). `.github/workflows/release.yml` builds, tests,
    publishes the packages to NuGet and the extension to the VS Code Marketplace, and creates a
    GitHub release.
