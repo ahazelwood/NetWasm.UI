@@ -285,6 +285,15 @@ public sealed class TestRenderer : IDisposable
             TargetId = node.Id,
             Scroll = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height),
         };
+        // The path is taken before any listener runs, as a browser fixes an event's path when it dispatches: a capture
+        // listener that removes the element (or an ancestor) and flushes doesn't change who hears the rest. Connected,
+        // checked above, so the parents lead to the document.
+        var path = new List<FakeDomHost.FakeNode>();
+        for (var n = node.Parent!; n != dom.Document; n = n.Parent!)
+        {
+            path.Add(n);
+        }
+
         Scheduler.Batch(() =>
         {
             // A component that follows scrolling anywhere on the page (AnchoredPanel, with a capture listener on the
@@ -292,13 +301,6 @@ public sealed class TestRenderer : IDisposable
             if (DeliverGlobalCapture(GlobalTarget.Window, e, node) || DeliverGlobalCapture(GlobalTarget.Document, e, node))
             {
                 return;
-            }
-
-            var path = new List<FakeDomHost.FakeNode>();
-            // Connected, checked above: the parents lead to the document.
-            for (var n = node.Parent!; n != dom.Document; n = n.Parent!)
-            {
-                path.Add(n);
             }
 
             for (var i = path.Count - 1; i >= 0; i--)

@@ -457,6 +457,42 @@ public class TestRendererTests
         Assert.Empty(seen);
     }
 
+    [Theory]
+    [InlineData("window")]
+    [InlineData("document")]
+    public void A_capture_listener_that_removes_the_scrolled_element_leaves_the_rest_of_the_path_to_hear_it(string remover)
+    {
+        // The path is fixed when the scroll is dispatched: removing the element in a capture listener (and flushing, so
+        // it is really gone) doesn't throw, and the ancestors still on the path still hear it. The element's own listeners
+        // went with it: removing an element disposes its listeners, in the app as here.
+        var visible = new Signal<bool>(true);
+        var seen = new List<string>();
+        void Remove(string from)
+        {
+            seen.Add(from);
+            if (from == remover)
+            {
+                visible.Value = false;
+                Scheduler.Flush();
+            }
+        }
+
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => Remove("window"), ListenerFlags.Capture | ListenerFlags.Passive);
+            OnDocument("scroll", _ => Remove("document"), ListenerFlags.Capture);
+            return Div(
+                On("scroll", _ => seen.Add("outer capture"), ListenerFlags.Capture),
+                When(() => visible.Value, () => Div(Id("box"), On("scroll", _ => seen.Add("box")))));
+        }));
+        var box = r.Find("#box");
+
+        r.Scroll(box, 0, 10);
+
+        Assert.Equal(["window", "document", "outer capture"], seen);
+        Assert.False(box.IsConnected);
+    }
+
     [Fact]
     public void A_listener_without_the_ScrollPosition_flag_gets_no_position_as_in_a_browser()
     {
