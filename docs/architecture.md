@@ -85,6 +85,15 @@ outside `#if NWUI_ISOLATED`, the .NET server build, where `BatchWriter` keeps it
 Other projects (the server host, `NetWasm.UI.Testing`) may still use `Encoding.UTF8`. So may an app's own code,
 which then pays for it in its own module.
 
+An app that ships `Encoding.UTF8` anyway can have `Utf8` use it (`NetWasmUIUseSystemUtf8=true`, see
+[Keeping the Wasm small](deployment.md#keeping-the-wasm-small)). `Utf8.SystemEncoding.cs` holds those calls and is
+the one file the test allows. Its `UseSystemUtf8` getter is a feature switch (`[FeatureSwitchDefinition]`): the
+NetWasm compiler replaces it with the project's value before it works out what is reachable, so a module has either
+`Encoding.UTF8` or `Utf8`'s own code, never both. Where the app doesn't set the switch, the library's embedded
+`ILLink/ILLink.Substitutions.xml` (`featuredefault="true"`) folds it to false. Without that file the getter would read
+`AppContext` at run time and both encoders would be compiled. `Utf8SystemEncodingTests` checks that the attribute,
+the substitution and the MSBuild item name the same switch.
+
 What `Utf8` costs in speed, against `Encoding.UTF8` in the same page (Wasm at Oz, headless Chromium, median time
 per call to read the bytes back as a string):
 
