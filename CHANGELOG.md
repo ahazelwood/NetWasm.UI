@@ -6,6 +6,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
+  `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
+  as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on
+  `Services` don't change. `samples/Workers` and `samples/Tsp` now use the builder. Apps that
+  don't use workers don't change: Counter's `.wasm` (Oz) is byte-identical.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added
