@@ -402,6 +402,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
   HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
   `open()`. See [Embedding](docs/embedding.md).
+- Docs: [Embedding](docs/embedding.md) and the `NWSDK108` entry in
+  [Troubleshooting](docs/troubleshooting.md) cover the `HostSupplied` declaration for `nwui.files`,
+  `nwui.announce`, `nwui.events` (`DomEvent.PreventDefault()` and the drag and clipboard members) and
+  `nwui.scroll` (`DomEvent.Scroll`), which an app that passes its own host must declare like `nwui.dom`. "SignalDictionary" in docs/reactivity.md says that `ReplaceAll`
+  keeps the dictionary's order rather than the entries', and to read a key under a check of another
+  key with `TryGetValue`. Follow-ups from the reviews of #284 and #287.
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
