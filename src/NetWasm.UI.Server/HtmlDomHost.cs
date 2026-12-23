@@ -246,6 +246,10 @@ internal sealed class HtmlDomHost : IDomHost
                 case Op.ObserveResize:
                     pos += 8;
                     break;
+                case Op.ScrollTo:
+                    // Nothing scrolls on the server: id, mode and two doubles.
+                    pos += 4 + 1 + 16;
+                    break;
                 case Op.DefineTemplate:
                 case Op.DefineSvgTemplate:
                 {

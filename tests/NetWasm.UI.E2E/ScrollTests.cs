@@ -2,7 +2,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
-/// <summary>Scroll positions with events in a real browser (the Scrolling section of samples/Primitives).</summary>
+/// <summary>Scrolling in a real browser (the Scrolling section of samples/Primitives): positions with events, and in code.</summary>
 [Collection(AppCollection.Name)]
 public sealed class ScrollTests : PageTest
 {
@@ -26,5 +26,21 @@ public sealed class ScrollTests : PageTest
 
         // 1000 px of content in a 100 px box scrolled to 250: 650 left.
         await Expect(Page.Locator("#scroll-position")).ToHaveTextAsync("250 650");
+    }
+
+    [Fact]
+    public async Task ScrollTo_and_ScrollBy_move_the_element_and_its_listener_sees_it()
+    {
+        await OpenPrimitivesAsync();
+        var box = Page.Locator("#scroll-box");
+
+        await Page.ClickAsync("#scroll-to");
+        await Expect(Page.Locator("#scroll-position")).ToHaveTextAsync("300 600");
+        Assert.Equal(300, await box.EvaluateAsync<double>("e => e.scrollTop"));
+
+        // Relative: from where it is.
+        await Page.ClickAsync("#scroll-by");
+        await Expect(Page.Locator("#scroll-position")).ToHaveTextAsync("200 700");
+        Assert.Equal(200, await box.EvaluateAsync<double>("e => e.scrollTop"));
     }
 }

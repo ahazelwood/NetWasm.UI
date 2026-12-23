@@ -44,6 +44,7 @@ const OP = {
   CreateSvgElement: 30,
   DefineSvgTemplate: 31,
   SetSelectedValues: 32,
+  ScrollTo: 33,
 };
 
 const FLAG_PREVENT_DEFAULT = 1;
@@ -218,6 +219,10 @@ const fileSupport = () => globalThis[Symbol.for("nwui.files")];
 
 // The scroll position a listener asks for (scroll.mjs, the "nwui.scroll" module), in apps that read it.
 const scrollSupport = () => globalThis[Symbol.for("nwui.scroll")];
+
+// Element.ScrollTo and ScrollBy, Html.ScrollWindowTo and ScrollWindowBy (scrollto.mjs, the "nwui.scrollto" module),
+// in apps that scroll in code.
+const scrollToSupport = () => globalThis[Symbol.for("nwui.scrollto")];
 
 // The rect of a resize observation (resize.mjs, the "nwui.resize" module), in apps that observe sizes.
 const resizeSupport = () => globalThis[Symbol.for("nwui.resize")];
@@ -1059,6 +1064,15 @@ export function createDomHost(options = {}) {
           const args = [];
           for (let i = 0; i < count; i++) args.push(r.str());
           callMethod(n, method, args);
+          break;
+        }
+        case OP.ScrollTo: {
+          // id 0 is the window. scrollto.mjs applies it; .NET loads that module before it sends this op, and a page
+          // without it skips the op's mode and two doubles.
+          const id = r.i32();
+          const apply = scrollToSupport();
+          if (apply) apply(id === 0 ? doc.defaultView : node(id), r);
+          else r.pos += 17;
           break;
         }
         case OP.AddGlobalListener: {

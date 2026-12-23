@@ -306,6 +306,222 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void ScrollWindow_fires_scroll_at_the_window_with_the_page_position()
+    {
+        var seen = new List<ScrollPosition?>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", e => seen.Add(e.Scroll), ListenerFlags.Passive | ListenerFlags.ScrollPosition);
+            return Button(Id("down"), OnClick(() => Html.ScrollWindowBy(0, 30)));
+        }));
+
+        r.ScrollWindow(0, 500, clientHeight: 700, scrollHeight: 4000);
+
+        Assert.Equal(new ScrollPosition(0, 500, 0, 4000, 0, 700), Assert.Single(seen));
+        r.Click(r.Find("#down"));
+        Assert.Equal(530, r.WindowScrollTop);
+    }
+
+    [Fact]
+    public void Scroll_fires_scroll_at_the_element_with_its_position()
+    {
+        var seen = new List<ScrollPosition?>();
+        var parentScrolls = 0;
+        Element? box = null;
+        using var r = TestRenderer.Render(new Lambda(() => Div(
+            On("scroll", () => parentScrolls++),
+            Button(Id("up"), OnClick(() => box!.ScrollBy(0, -50))),
+            box = Div(Id("box"), On("scroll", e => seen.Add(e.Scroll), ListenerFlags.Passive | ListenerFlags.ScrollPosition)))));
+        var el = r.Find("#box");
+        r.SetRect(el, new Rect(0, 0, 300, 400));
+
+        r.Scroll(el, 0, 250);
+
+        Assert.Equal(new ScrollPosition(0, 250, 0, 0, 300, 400), Assert.Single(seen));
+        Assert.Equal(0, parentScrolls);
+        Assert.Equal(250, el.ScrollTop);
+
+        // The app's own scroll moves it too, without an event (as a programmatic scroll fires one later in a browser).
+        r.Click(r.Find("#up"));
+        Assert.Equal(200, el.ScrollTop);
+        Assert.Equal(0, el.ScrollLeft);
+    }
+
+    [Fact]
+    public void Scrolling_takes_left_before_top_as_ScrollTo_does()
+    {
+        ScrollPosition? page = null, box = null;
+        Element? node = null;
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", e => page = e.Scroll, ListenerFlags.Passive | ListenerFlags.ScrollPosition);
+            return node = Div(Id("box"), On("scroll", e => box = e.Scroll, ListenerFlags.Passive | ListenerFlags.ScrollPosition));
+        }));
+        var el = r.Find("#box");
+
+        r.Scroll(el, 20, 300);
+        Assert.Equal((20, 300), (box!.Value.Left, box.Value.Top));
+        Assert.Equal((20, 300), (el.ScrollLeft, el.ScrollTop));
+        Scheduler.Batch(() => node!.ScrollTo(30, 400));
+        Assert.Equal((30, 400), (el.ScrollLeft, el.ScrollTop));
+
+        r.ScrollWindow(40, 500, clientHeight: 700);
+        Assert.Equal((40, 500), (page!.Value.Left, page.Value.Top));
+        Assert.Equal((40, 500), (r.WindowScrollLeft, r.WindowScrollTop));
+    }
+
+    [Fact]
+    public void An_elements_scroll_runs_capture_listeners_from_the_window_down_then_its_own_and_does_not_bubble()
+    {
+        // As in a browser: an element's scroll doesn't bubble, but capture listeners on the window, the document and
+        // its ancestors see it first (AnchoredPanel follows scrolling anywhere on the page this way).
+        var seen = new List<string>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => seen.Add("window capture"), ListenerFlags.Capture | ListenerFlags.Passive);
+            OnWindow("scroll", _ => seen.Add("window"), ListenerFlags.Passive);
+            OnDocument("scroll", _ => seen.Add("document capture"), ListenerFlags.Capture);
+            OnDocument("scroll", _ => seen.Add("document"));
+            return Div(
+                On("scroll", _ => seen.Add("outer capture"), ListenerFlags.Capture),
+                On("scroll", _ => seen.Add("outer")),
+                Div(
+                    On("scroll", _ => seen.Add("inner capture"), ListenerFlags.Capture),
+                    Div(Id("box"),
+                        On("scroll", _ => seen.Add("box"), ListenerFlags.Passive),
+                        On("scroll", _ => seen.Add("box capture"), ListenerFlags.Capture))));
+        }));
+
+        r.Scroll(r.Find("#box"), 0, 250);
+
+        Assert.Equal(["window capture", "document capture", "outer capture", "inner capture", "box capture", "box"], seen);
+    }
+
+    [Theory]
+    [InlineData("window", "window")]
+    [InlineData("document", "window,document")]
+    [InlineData("outer", "window,document,outer")]
+    [InlineData("box", "window,document,outer,box")]
+    public void A_capture_listener_that_stops_propagation_ends_an_elements_scroll_there(string stopsAt, string expected)
+    {
+        var seen = new List<string>();
+        ListenerFlags Flags(string at) => ListenerFlags.Capture | (at == stopsAt ? ListenerFlags.StopPropagation : 0);
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => seen.Add("window"), Flags("window"));
+            OnDocument("scroll", _ => seen.Add("document"), Flags("document"));
+            return Div(
+                On("scroll", _ => seen.Add("outer"), Flags("outer")),
+                Div(Id("box"),
+                    On("scroll", _ => seen.Add("box"), Flags("box")),
+                    On("scroll", _ => seen.Add("box own"))));
+        }));
+
+        r.Scroll(r.Find("#box"), 0, 10);
+
+        Assert.Equal(expected, string.Join(",", seen));
+    }
+
+    [Fact]
+    public void A_window_capture_listener_with_within_learns_whether_the_scrolled_element_is_inside()
+    {
+        var inside = new List<bool>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            var panel = Div(Id("panel"), Div(Id("in")));
+            OnWindow("scroll", e => inside.Add(e.Inside), ListenerFlags.Capture | ListenerFlags.Passive, within: panel);
+            return Div(panel, Div(Id("out")));
+        }));
+
+        r.Scroll(r.Find("#in"), 0, 10);
+        r.Scroll(r.Find("#out"), 0, 10);
+
+        Assert.Equal([true, false], inside);
+    }
+
+    [Fact]
+    public void Scrolling_a_removed_element_throws_and_no_listener_hears_of_it()
+    {
+        // A removed element can't scroll in a browser: not even the window's capture listeners may see it.
+        var visible = new Signal<bool>(true);
+        var seen = new List<string>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => seen.Add("window capture"), ListenerFlags.Capture | ListenerFlags.Passive);
+            return Div(When(() => visible.Value, () => Div(Id("box"), On("scroll", _ => seen.Add("box")))));
+        }));
+        var box = r.Find("#box");
+        visible.Value = false;
+
+        Assert.Throws<InvalidOperationException>(() => r.Scroll(box, 0, 10));
+        Assert.Empty(seen);
+    }
+
+    [Theory]
+    [InlineData("window")]
+    [InlineData("document")]
+    public void A_capture_listener_that_removes_the_scrolled_element_leaves_the_rest_of_the_path_to_hear_it(string remover)
+    {
+        // The path is fixed when the scroll is dispatched: removing the element in a capture listener (and flushing, so
+        // it is really gone) doesn't throw, and the ancestors still on the path still hear it. The element's own listeners
+        // went with it: removing an element disposes its listeners, in the app as here.
+        var visible = new Signal<bool>(true);
+        var seen = new List<string>();
+        void Remove(string from)
+        {
+            seen.Add(from);
+            if (from == remover)
+            {
+                visible.Value = false;
+                Scheduler.Flush();
+            }
+        }
+
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => Remove("window"), ListenerFlags.Capture | ListenerFlags.Passive);
+            OnDocument("scroll", _ => Remove("document"), ListenerFlags.Capture);
+            return Div(
+                On("scroll", _ => seen.Add("outer capture"), ListenerFlags.Capture),
+                When(() => visible.Value, () => Div(Id("box"), On("scroll", _ => seen.Add("box")))));
+        }));
+        var box = r.Find("#box");
+
+        r.Scroll(box, 0, 10);
+
+        Assert.Equal(["window", "document", "outer capture"], seen);
+        Assert.False(box.IsConnected);
+    }
+
+    [Fact]
+    public void A_listener_without_the_ScrollPosition_flag_gets_no_position_as_in_a_browser()
+    {
+        var seen = new List<(string From, bool HasPosition)>();
+        void See(string from, DomEvent e) => seen.Add((from, e.Scroll is not null));
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", e => See("window", e), ListenerFlags.Passive);
+            OnWindow("scroll", e => See("window asks", e), ListenerFlags.Passive | ListenerFlags.ScrollPosition);
+            OnDocument("scroll", e => See("document", e));
+            return Div(Id("box"),
+                On("scroll", e => See("box", e), ListenerFlags.Passive),
+                On("scroll", e => See("box asks", e), ListenerFlags.Passive | ListenerFlags.ScrollPosition));
+        }));
+
+        r.Scroll(r.Find("#box"), 0, 250);
+        Assert.Equal([("box", false), ("box asks", true)], seen);
+
+        seen.Clear();
+        r.ScrollWindow(0, 500, clientHeight: 700);
+        Assert.Equal([("window", false), ("window asks", true)], seen);
+
+        // An event a test makes itself is delivered the same way.
+        seen.Clear();
+        r.DispatchDocument(new DomEvent("scroll") { Scroll = new ScrollPosition(0, 10, 0, 0, 0, 0) });
+        Assert.Equal([("document", false)], seen);
+    }
+
+    [Fact]
     public void Removed_elements_disconnect_and_misses_throw()
     {
         var visible = new Signal<bool>(true);

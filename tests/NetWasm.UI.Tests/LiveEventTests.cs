@@ -421,7 +421,7 @@ public class LiveEventTests : RendererTest
         }, ListenerFlags.ScrollPosition))), "#app");
         var (handlerId, _) = Assert.Single(Dom.Query("div")!.Listeners);
 
-        Renderer.Dispatch(handlerId, new DomEvent("wheel") { Scroll = new ScrollPosition(40, 0, 900, 100, 300, 100) }.Encode());
+        Renderer.Dispatch(handlerId, new DomEvent("wheel") { Scroll = new ScrollPosition(0, 40, 100, 900, 100, 300) }.Encode());
 
         Assert.Equal(40, seen!.Value.Top);
         Assert.True(cancelled);
@@ -433,7 +433,7 @@ public class LiveEventTests : RendererTest
     public void Given_values_and_a_scroll_position_keep_each_other()
     {
         // Both live in the event's input data, so each init and each `with` copy must carry the other along.
-        var at = new ScrollPosition(10, 0, 500, 100, 200, 100);
+        var at = new ScrollPosition(0, 10, 100, 500, 100, 200);
         var scrollFirst = new DomEvent("paste") { Scroll = at, ClipboardText = "a", Values = ["v"] };
         var givenFirst = new DomEvent("paste") { ClipboardText = "a", Scroll = at, IsComposing = true };
 
