@@ -1,0 +1,11 @@
+@* Keyed rows over a SignalList whose rows have content applied once (setup): a row given a new item is rebuilt. *@
+@using NetWasm.UI.Reactive
+<ul>
+    @foreach (var row in Rows) {
+        <li @key="row.Id">@if (row.Title.Length > 0) {<b>@row.Title</b>}</li>
+    }
+</ul>
+
+@code {
+    public SignalList<SignalRowItem> Rows { get; } = new();
+}

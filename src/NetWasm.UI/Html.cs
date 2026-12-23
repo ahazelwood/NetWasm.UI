@@ -334,6 +334,19 @@ public static class Html
         where TKey : notnull =>
         new(() => items.Value, key, render);
 
+    /// <summary>
+    /// Over a <see cref="SignalList{T}"/>: its changes are applied to their rows one at a time (an insert builds one
+    /// row, a removal disposes one, a move moves one), instead of a diff of every key.
+    /// </summary>
+    public static For<T, TKey> Each<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        For<T, TKey>.Replaying(items, key, render, null, keyIsItem: false);
+
+    /// <inheritdoc cref="Each{T, TKey}(Func{SignalList{T}}, Func{T, TKey}, Func{T, Node})"/>
+    public static For<T, TKey> Each<T, TKey>(SignalList<T> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        For<T, TKey>.Replaying(() => items, key, render, null, keyIsItem: false);
+
     // ---- context & lifecycle ----
 
     /// <summary>Provides <paramref name="value"/> to everything built after this call in the current component and its descendants.</summary>

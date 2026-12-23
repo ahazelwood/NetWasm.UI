@@ -158,6 +158,32 @@ In a template `@foreach` whose row asks about its own `@key` (`isSelected.Is(row
 rows with the old and the new key. This needs the selector's default comparer, since the list finds
 rows by their keys' own `Equals`.
 
+## SignalList
+
+`SignalList<T>` is a list whose changes are reactive: reading it (`Count`, the indexer,
+enumerating) tracks it, and every change (`Add`, `Insert`, `RemoveAt`, `Move`, setting an index,
+`RemoveAll`, `Sort`, `ReplaceAll`, `Clear`) re-runs its readers. A keyed `@foreach` over it, or
+`Each(() => list, key, render)`, applies each change to its own row instead of comparing every key:
+an insert builds one row, a removal disposes one, and a move moves one, so adding a row to a list
+of 10,000 costs one row. `Sort`, `ReplaceAll` and `Clear`, and more changes in one update than the
+list has items, are diffed once instead, as a plain list would be.
+
+Items that you change in place are not seen unless they are reactive themselves. Say so with
+`Touch(index)`, as `Signal.Touch()` does for a signal: that row binds or renders again.
+
+```razor
+@foreach (var todo in Todos) {
+    <li @key="todo.Id">@todo.Title</li>
+}
+
+@code {
+    SignalList<Todo> Todos { get; } = new();
+    void Add(Todo todo) => Todos.Add(todo);
+}
+```
+
+A list over anything else is untouched: an app that never uses `SignalList` compiles none of this.
+
 ## SignalDictionary
 
 `SignalDictionary<TKey, TValue>` is a dictionary that tracks per key: `settings["theme"]` re-runs
