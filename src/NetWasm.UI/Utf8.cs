@@ -1,5 +1,6 @@
 using System;
 #if NET
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 #endif
@@ -150,42 +151,47 @@ internal static class Utf8
         var end = index + count;
 #if NET
         // ASCII runs are copied 16 bytes at a time, as Encoding.UTF8 does: a byte-by-byte loop is several times slower
-        // for a long input value. When a block holds a non-ASCII byte, the byte loop below takes that block and the
-        // next block is tried after it, so mostly-ASCII text (most European languages) comes back to the fast path
-        // after each accented letter and no block is loaded twice. (Resuming at the exact byte would need its index,
-        // which costs more code than the few ASCII bytes the byte loop takes instead.)
+        // for a long input value. Only an ASCII byte starts a block, so text with no ASCII (Japanese) never pays for the
+        // check. A block with a non-ASCII byte is still copied, but only its ASCII bytes before that byte count: the
+        // byte loop below decodes just the accented letter, and the next ASCII byte starts a block again, so
+        // mostly-ASCII text (most European languages) stays on the fast path.
         var wide = MemoryMarshal.Cast<char, ushort>(chars);
-        var retry = i;
+        var simd = Vector128.IsHardwareAccelerated;
 #endif
         while (i < end)
         {
+            int cp = bytes[i];
 #if NET
-            if (Vector128.IsHardwareAccelerated && i >= retry)
+            if (cp < 0x80 && simd && end - i >= 16)
             {
-                // chars has a slot per input byte and n never passes the bytes read, so 16 more always fit.
-                while (end - i >= 16)
+                // chars has a slot per input byte and n never passes the bytes read, so 16 more always fit, even
+                // when only some of them are kept.
+                do
                 {
                     var block = Vector128.Create(bytes, i);
-                    if (block.ExtractMostSignificantBits() != 0)
-                    {
-                        retry = i + 16;
-                        break;
-                    }
-
                     var (lower, upper) = Vector128.Widen(block);
                     lower.CopyTo(wide.Slice(n));
                     upper.CopyTo(wide.Slice(n + 8));
+                    var high = block.ExtractMostSignificantBits();
+                    if (high != 0)
+                    {
+                        // 0 only for a later block that starts with a non-ASCII byte: the loop then goes on at that
+                        // byte, which the byte loop decodes, so it always moves forward.
+                        var ascii = BitOperations.TrailingZeroCount(high);
+                        i += ascii;
+                        n += ascii;
+                        break;
+                    }
+
                     i += 16;
                     n += 16;
                 }
+                while (end - i >= 16);
 
-                if (i == end)
-                {
-                    break;
-                }
+                continue;
             }
 #endif
-            int cp = bytes[i++];
+            i++;
             if (cp >= 0x80)
             {
                 // The WHATWG decoder: the lead byte sets how many continuation bytes follow and the range the first of
