@@ -111,4 +111,8 @@ NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.TryPeek(TKey key, out TValue 
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].get -> TValue
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].set -> void
+NetWasm.UI.Reactive.ComputedAttribute
+NetWasm.UI.Reactive.ComputedAttribute.ComputedAttribute() -> void
+NetWasm.UI.Reactive.ComputedProperty
+static NetWasm.UI.Reactive.ComputedProperty.Get<T>(object! holder, ref NetWasm.UI.Reactive.Computed<T>? cache, System.Func<object!, T>! compute) -> T
 static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void

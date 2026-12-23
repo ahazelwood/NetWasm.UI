@@ -215,7 +215,7 @@ public sealed class ServerClientOptions
 /// <summary>
 /// Sends server function calls over HTTP and maps the responses: the transport of the generated proxies. The app has one
 /// <see cref="IFetchClient"/> (the browser's fetch in the browser, an <see cref="HttpClient"/> on .NET); each contract
-/// registered with <see cref="ServerClientExtensions.AddServerClient{T}"/> gets a client with its own filters around it.
+/// registered with <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices)"/> gets a client with its own filters around it.
 /// </summary>
 public sealed class ServerClient : IDisposable
 {
@@ -304,7 +304,7 @@ public sealed class ServerClient : IDisposable
 
     /// <summary>
     /// Registers the generated proxy of <typeparamref name="T"/>, created by <paramref name="create"/> with the app's
-    /// <see cref="ServerClient"/>. Called by the code the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}"/>.
+    /// <see cref="ServerClient"/>. Called by the code the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices)"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create) =>
@@ -315,7 +315,8 @@ public sealed class ServerClient : IDisposable
     /// runs <paramref name="filters"/> (the generator passes those of <see cref="ServerClientOptions.Filters"/>, or the
     /// default retries when the contract has something to retry), inside the one <paramref name="filter"/> returns in the
     /// app scope on first use (the generator passes one that refetches invalidated queries when the app uses NwUi.Data).
-    /// Called by the code the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}"/>.
+    /// Called by the code the generator writes for <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices)"/> and
+    /// <see cref="ServerClientExtensions.AddServerClient{T}(NetWasmAppServices, Action{ServerClientOptions})"/>.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static NetWasmAppServices Register<T>(NetWasmAppServices services, Func<ServerClient, T> create, IReadOnlyList<IServerClientFilter> filters, Func<IServerClientFilter?>? filter)
