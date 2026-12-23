@@ -167,4 +167,40 @@ public class EffectOrderTests : RendererTest
         s.Value = 2;
         Assert.Equal(180_000, runs);
     }
+
+    private sealed record Person(int Id, string Name);
+
+    // One text hole, as the compiler emits for <li>@text</li>.
+    private static readonly Template PersonRow = new("<li><!--$--></li>");
+
+    [Fact]
+    public void A_row_shows_its_new_item_when_the_computed_it_reads_did_not_change()
+    {
+        var people = new Signal<IReadOnlyList<Person>>([new(1, "a"), new(2, "b")]);
+        var count = new Computed<int>(() => people.Value.Count);
+        App.Mount(new Host(() => Ul(TemplateRuntime.Rows<Person, int>(() => people.Value, p => p.Id, PersonRow, 1, null,
+            (row, p) => row.Text(0, 1, p.Name + "/" + count.Value)))), "#app");
+
+        people.Value = [new(1, "A"), new(2, "B")];
+        Assert.Equal("<ul><li>A/2</li><li>B/2</li><!----></ul>", Dom.Query("ul", _ => true)!.ToHtml());
+        people.Value = [new(1, "c"), new(2, "d")];
+        Assert.Equal("<ul><li>c/2</li><li>d/2</li><!----></ul>", Dom.Query("ul", _ => true)!.ToHtml());
+    }
+
+    [Fact]
+    public void A_row_shows_its_new_item_when_an_unrelated_computed_settles_in_the_same_batch()
+    {
+        var people = new Signal<IReadOnlyList<Person>>([new(1, "a")]);
+        var n = new Signal<int>(1);
+        var positive = new Computed<bool>(() => n.Value > 0);
+        App.Mount(new Host(() => Ul(TemplateRuntime.Rows<Person, int>(() => people.Value, p => p.Id, PersonRow, 1, null,
+            (row, p) => row.Text(0, 1, p.Name + "/" + (positive.Value ? "yes" : "no"))))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            n.Value = 2;
+            people.Value = [new(1, "A")];
+        });
+        Assert.Equal("<ul><li>A/yes</li><!----></ul>", Dom.Query("ul", _ => true)!.ToHtml());
+    }
 }
