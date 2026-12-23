@@ -552,7 +552,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
   step, and kept its memory.
-  Counter (Oz, Brotli): `netwasm.page.mjs` +36 B (+133 B raw), `Counter.wasm` unchanged.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
 - Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
   `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
   a `Prop<int>` is a C# error at the attribute.
