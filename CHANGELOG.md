@@ -475,6 +475,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Primitives: Tabs and Accordion leave the arrow keys, Home and End to the browser while Ctrl, Alt or Meta is held.
+  Alt+ArrowLeft (Cmd+ArrowLeft on a Mac), which goes back in the history, also moved to another tab, or moved the
+  focus in an Accordion with `Vertical="false"`, and Ctrl+Home moved both while the page scrolled.
+- Primitives: the Accordion's keys follow the order its items are shown, also after a keyed `@foreach` moves them or an
+  `@if` adds one between others, as in Tabs and the other primitives (#91). They followed the order the items were built in.
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
   rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,

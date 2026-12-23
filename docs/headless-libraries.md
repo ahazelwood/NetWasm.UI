@@ -732,6 +732,7 @@ button = Button(
     OnClick(() => { if (!disabled.Value) state.Select(value); }),
     OnKeyDown(e =>
     {
+        if (e.Ctrl || e.Alt || e.Meta) { return; }     // Alt+ArrowLeft is the browser's Back
         var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical,
             state.Rtl, state.IsDisabled);
         if (to >= 0) { state.Select(state.ValueAt(to)); state.ElementAt(to).Focus(); }
@@ -802,7 +803,9 @@ arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
 for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
 ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
 the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
-not navigate or no enabled item is left, so the caller leaves the event alone. Tabs and the
+not navigate or no enabled item is left, so the caller leaves the event alone. It sees the key without
+its modifiers, so return first when Ctrl, Alt or Meta is held: Alt+ArrowLeft (Cmd+ArrowLeft on a Mac)
+goes back in the browser's history. Tabs and the
 accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the keys `Move`
 navigates with (the group's two arrow keys, Home and End), so those keys don't also scroll the page. With `from` = -1
 (nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
@@ -815,8 +818,9 @@ group and give it the keys `RovingFocus` does not handle:
 var typeahead = new Typeahead();
 OnKeyDown(e =>
 {
+    if (e.Ctrl || e.Alt || e.Meta) { return; }
     var to = RovingFocus.Move(e.Key, current, count, vertical: true, isDisabled: IsDisabled);
-    if (to < 0 && !e.Ctrl && !e.Alt && !e.Meta)
+    if (to < 0)
     {
         to = typeahead.Next(e.Key, current, count, i => items[i].Text, IsDisabled);
     }
@@ -873,8 +877,8 @@ disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Pri
 `Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets it close too.
 `Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
 trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
-(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
-skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
+(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus in the
+order the items are shown and skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
 ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
