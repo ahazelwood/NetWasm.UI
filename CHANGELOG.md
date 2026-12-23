@@ -477,8 +477,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   of its own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the
   Wasm module. The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8`
   and the browser give). No API change. Long event values (a `textarea`'s `input`) decode 16 ASCII bytes at a
-  time, as `Encoding.UTF8` does. The .NET server build still writes op strings with `Encoding.UTF8`, which is
-  faster there for long non-ASCII text and costs no download. An app that uses `Encoding.UTF8` itself now
+  time, as `Encoding.UTF8` does; reading a value is a few ns slower than with `Encoding.UTF8` for a short value
+  and about 4 µs for 10,000 bytes of Japanese (see Render protocol in docs/architecture.md). The .NET server
+  build still writes op strings with `Encoding.UTF8`, which is faster there for long non-ASCII text and costs no
+  download. An app that uses `Encoding.UTF8` itself now
   brings the base library's encoder on its own and grows slightly: +2,014 B raw and +732 B Brotli for the Fetch sample.
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
