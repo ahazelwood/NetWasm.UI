@@ -1,5 +1,5 @@
 @* MultiCombobox: picking an option toggles it and keeps the list open; the caller renders a chip per value and
-   filters the options by the query. The rows are keyed by the query, so every query builds them again in order. *@
+   filters the options by the query. *@
 @using System.Linq
 @using NetWasm.UI.Primitives
 <section id="multi-combobox-demo">
@@ -18,7 +18,7 @@
             </MultiComboboxChips>
             <MultiComboboxContent SideOffset="@(4.0)">
                 @foreach (var lang in Matching.Value) {
-                    <MultiComboboxItem @key="(Query.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</MultiComboboxItem>
+                    <MultiComboboxItem @key="lang.Value" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</MultiComboboxItem>
                 }
                 <MultiComboboxEmpty class="ui-combobox-empty">No language matches</MultiComboboxEmpty>
             </MultiComboboxContent>

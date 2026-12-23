@@ -144,6 +144,14 @@ internal sealed class BatchWriter
 
     public void Bool(bool value) => Byte(value ? (byte)1 : (byte)0);
 
+    /// <summary>A little-endian IEEE double, as DataView.getFloat64(…, true) reads it.</summary>
+    public void Double(double value)
+    {
+        var bits = BitConverter.DoubleToInt64Bits(value);
+        Int((int)bits);
+        Int((int)(bits >> 32));
+    }
+
     public void String(string? value)
     {
         // Null renders as empty; checked before writing so a throwing encoder can never leave half an op behind.

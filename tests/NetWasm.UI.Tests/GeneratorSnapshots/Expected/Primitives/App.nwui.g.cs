@@ -1685,7 +1685,7 @@ new ComboboxContent {
 #line hidden
 , lang => 
 #line 259 "/_/samples/Primitives/App.nwui"
-                                        (LanguageQuery.Value, lang.Value)
+                                        lang.Value
 #line hidden
 , lang => 
 #line (259,22)-(259,33) 5 "/_/samples/Primitives/App.nwui"
@@ -1693,35 +1693,35 @@ new ComboboxItem {
 #line hidden
 
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                           Value
+                                                    Value
 #line hidden
  = 
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                   lang.Value
+                                                            lang.Value
 #line hidden
 ,
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                               TextValue
+                                                                        TextValue
 #line hidden
  = 
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                                           lang.Text
+                                                                                    lang.Text
 #line hidden
 ,
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                                                      Disabled
+                                                                                               Disabled
 #line hidden
  = 
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                                                                 lang.Disabled
+                                                                                                          lang.Disabled
 #line hidden
 ,
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                                                                                ChildContent
+                                                                                                                         ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
 #line 259 "/_/samples/Primitives/App.nwui"
-                                                                                                                                                 lang.Text
+                                                                                                                          lang.Text
 #line hidden
 ) })) }.Render()), 
 #line (261,18)-(261,30) 5 "/_/samples/Primitives/App.nwui"

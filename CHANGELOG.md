@@ -361,6 +361,22 @@ See [Compatibility and versioning](docs/compatibility.md).
   The hosted template's `WeatherApi`, `samples/Hosted` and `samples/Fetch` use `IFetchClient` too.
   See [Transport](docs/server-functions.md#transport-fetch-in-the-browser).
 
+- `Element.ScrollTo(left, top)` and `Element.ScrollBy(x, y)`, and `Html.ScrollWindowTo` and
+  `Html.ScrollWindowBy` for the page (#264), take numbers and scroll at once whatever the CSS
+  `scroll-behavior` says; `ScrollBy` is relative, so it keeps a scroll the user made in the
+  meantime. On the server they do nothing. The page side is `scrollto.mjs`, a browser module
+  bundled only into apps that scroll in code. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
+  `ScrollLeft` record the position, and `TestRenderer.Scroll` and `TestRenderer.ScrollWindow`
+  scroll as a user would and fire `scroll`, with `DomEvent.Scroll` filled in for the listeners that
+  ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. An element's
+  scroll doesn't bubble but is captured, as in a browser: capture listeners on the window, the
+  document and the element's ancestors run first, so a test that scrolls a container repositions an
+  `AnchoredPanel`. Scrolling an element that is no longer in the document throws, as dispatching
+  an event at it does. All take left
+  before top, and so does the `ScrollPosition` constructor, now `(left, top, scrollWidth,
+  scrollHeight, clientWidth, clientHeight)`.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +45 B (+148 B raw); `Counter.wasm` has the same code
+  and size; two callback import names carry shifted method numbers (+44 B compressed).
 - `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
   changes have reached the host, and many requests in one update can share one run; outside an
   update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
@@ -369,12 +385,29 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `KeyedList` finds duplicate keys with the `Dictionary<object, int>` it already uses instead of a
+  `HashSet<object>`, so the module no longer carries a set used only there. No behavior or API change.
+- Keyed lists (`For`, `Each`) keep each row's entry in a slot array with a free list, mapped from its key by the
+  `Dictionary<object, int>` the diff already uses, instead of a `Dictionary<object, Entry>` and a `List<Entry>`
+  kept for them alone. A moved row moves an int, and an item rendered again reuses its slot. No API change.
+- A keyed list whose row throws while rendering, with no `ErrorBoundary` to catch it, now stays as the page
+  shows it. The exception still reaches the caller. Rows that left before the throw stay gone. Rows built for
+  the change but not yet on the page are cleaned up, and their keys are forgotten. A row rendered again for
+  a new item that throws leaves the list, and the next change renders that item afresh. Before, the list
+  could later remove a node that belonged to someone else (an id reused by a `Show` next to it), bring back
+  a row that had left, or throw `NullReferenceException` or `KeyNotFoundException` on the next change.
 - Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
   since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
   (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
   `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
   HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
   `open()`. See [Embedding](docs/embedding.md).
+- Docs: [Embedding](docs/embedding.md) and the `NWSDK108` entry in
+  [Troubleshooting](docs/troubleshooting.md) cover the `HostSupplied` declaration for `nwui.files`,
+  `nwui.announce`, `nwui.events` (`DomEvent.PreventDefault()` and the drag and clipboard members) and
+  `nwui.scroll` (`DomEvent.Scroll`), which an app that passes its own host must declare like `nwui.dom`. "SignalDictionary" in docs/reactivity.md says that `ReplaceAll`
+  keeps the dictionary's order rather than the entries', and to read a key under a check of another
+  key with `TryGetValue`. Follow-ups from the reviews of #284 and #287.
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
@@ -592,9 +625,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
-  or a combobox starts on the first enabled option shown. The option a combobox or Command
-  highlights while typing is still the first enabled one built, so keep keying filtered rows by
-  the query.
+  or a combobox starts on the first enabled option shown.
+- Primitives: the option a Combobox, MultiCombobox or Command highlights while typing is the first enabled one shown.
+  It was the first one built, so when a keyed `@foreach` kept some rows and built others, Enter picked an option further
+  down the list. Rows filtered in the app no longer have to be keyed by the query; rows keyed that way work as before.
+  Keep keying results from a server by the result they came with: when they only change order, the highlight doesn't follow.
 
 ## [0.22.0] - 2026-12-18
 

@@ -400,6 +400,69 @@ public class PrimitivesTests : RendererTest
     }
 
     [Fact]
+    public void ScrollTo_and_ScrollBy_send_typed_numbers_in_order()
+    {
+        Element? box = null;
+        App.Mount(new Lambda(() => box = Div()), "#app");
+        Dom.Log.Clear();
+
+        box!.ScrollTo(0, 120.5);
+        box.ScrollBy(0, -20.25);
+        Renderer.Flush();
+
+        Assert.Equal(new[] { ("ScrollTo", $"{box.Id} 0, 120.5"), ("ScrollBy", $"{box.Id} 0, -20.25") }, Dom.Log);
+        Assert.Equal(100.25, Dom[box.Id].ScrollTop);
+    }
+
+    [Fact]
+    public void The_host_is_told_once_that_the_app_scrolls_and_a_new_host_again()
+    {
+        // What makes the browser host load scrollto.mjs: before the first scroll, and never for an app without one.
+        App.Mount(new Lambda(() => Div()), "#app");
+        Assert.Equal(0, Dom.ScrollToUses);
+
+        Html.ScrollWindowTo(0, 900);
+        Html.ScrollWindowBy(0, 10);
+        Assert.Equal(1, Dom.ScrollToUses);
+
+        Renderer.Reset();
+        var next = new FakeDomHost();
+        Renderer.Initialize(next);
+        Html.ScrollWindowTo(0, 900);
+        Assert.Equal(1, next.ScrollToUses);
+    }
+
+    [Fact]
+    public void ScrollWindowTo_and_ScrollWindowBy_scroll_the_page_in_order()
+    {
+        App.Mount(new Lambda(() => Div()), "#app");
+        Dom.Log.Clear();
+
+        Html.ScrollWindowTo(0, 900);
+        Html.ScrollWindowBy(0, -100.5);
+        Renderer.Flush();
+
+        Assert.Equal(new[] { ("ScrollTo", "0 0, 900"), ("ScrollBy", "0 0, -100.5") }, Dom.Log);
+        Assert.Equal(799.5, Dom.WindowScrollTop);
+    }
+
+    [Fact]
+    public async Task The_server_renderer_skips_scrolling_and_renders_what_follows()
+    {
+        var result = await NetWasm.UI.Server.ServerRenderer.RenderAsync(() => new Lambda(() =>
+        {
+            var box = Div(Span(Text("a")));
+            box.ScrollTo(0, 50);
+            box.ScrollBy(1.5, -2);
+            Html.ScrollWindowTo(0, 10);
+            Html.ScrollWindowBy(0, 5);
+            return Div(box, Span(Text("after")));
+        }));
+
+        Assert.Equal("<div><div><span>a</span></div><span>after</span></div>", result.Html);
+    }
+
+    [Fact]
     public void OnResize_takes_the_rect_from_the_event_without_reading_it()
     {
         var rects = new List<Rect>();

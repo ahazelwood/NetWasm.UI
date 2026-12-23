@@ -474,9 +474,15 @@ public readonly struct DomEvent
     private static ScrollPosition ReadScroll(byte[] payload)
     {
         var at = payload.Length - ScrollLength;
-        return new ScrollPosition(
-            ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at),
-            ReadDouble(payload, ref at), ReadDouble(payload, ref at), ReadDouble(payload, ref at));
+
+        // In the order the host writes them: each vertical value before its horizontal one.
+        var top = ReadDouble(payload, ref at);
+        var left = ReadDouble(payload, ref at);
+        var scrollHeight = ReadDouble(payload, ref at);
+        var scrollWidth = ReadDouble(payload, ref at);
+        var clientHeight = ReadDouble(payload, ref at);
+        var clientWidth = ReadDouble(payload, ref at);
+        return new ScrollPosition(left, top, scrollWidth, scrollHeight, clientWidth, clientHeight);
     }
 
     /// <summary>True when the event's target is <paramref name="element"/> itself (not a descendant).</summary>

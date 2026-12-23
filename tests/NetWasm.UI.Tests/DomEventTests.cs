@@ -47,7 +47,7 @@ public class DomEventTests : RendererTest
     [Fact]
     public void Scroll_position_round_trips_and_is_null_unless_sent()
     {
-        var at = new ScrollPosition(1234.5, 3, 90000, 640, 480.25, 620);
+        var at = new ScrollPosition(3, 1234.5, 640, 90000, 620, 480.25);
         var e = new DomEvent("scroll") { Scroll = at, NewState = "open", Values = ["a", "b"] };
 
         var d = DomEvent.Decode("scroll", e.Encode());
@@ -55,7 +55,7 @@ public class DomEventTests : RendererTest
         Assert.Equal(at, d.Scroll);
         Assert.Equal(1714.75, d.Scroll!.Value.Bottom);
         Assert.Equal(90000 - 480.25 - 1234.5, d.Scroll!.Value.Remaining);
-        Assert.Equal(0, new ScrollPosition(400, 0, 900, 100, 500, 100).Remaining);
+        Assert.Equal(0, new ScrollPosition(0, 400, 100, 900, 100, 500).Remaining);
         Assert.Equal(new[] { "a", "b" }, d.Values);
         Assert.Equal("open", d.NewState);
         Assert.Null(DomEvent.Decode("scroll", new DomEvent("scroll").Encode()).Scroll);
@@ -69,7 +69,7 @@ public class DomEventTests : RendererTest
     [Fact]
     public void Scroll_set_after_other_input_data_keeps_it()
     {
-        var at = new ScrollPosition(10, 0, 500, 100, 200, 100);
+        var at = new ScrollPosition(0, 10, 100, 500, 100, 200);
         var e = new DomEvent("input") { Values = ["x"], NewState = "open", Scroll = at };
 
         Assert.Equal(at, e.Scroll);
@@ -117,7 +117,7 @@ public class DomEventTests : RendererTest
 
         var d = DomEvent.Decode("scroll", bytes.ToArray());
 
-        Assert.Equal(new ScrollPosition(10.5, 0, 5000, 300, 400, 280), d.Scroll);
+        Assert.Equal(new ScrollPosition(0, 10.5, 300, 5000, 280, 400), d.Scroll);
         Assert.Equal(bytes.ToArray(), d.Encode());
     }
 
@@ -140,7 +140,7 @@ public class DomEventTests : RendererTest
         var (handlerId, (_, flags)) = Assert.Single(div.Listeners);
         Assert.Equal((byte)(ListenerFlags.Passive | ListenerFlags.ScrollPosition), flags);
 
-        Renderer.Dispatch(handlerId, new DomEvent("scroll") { Scroll = new ScrollPosition(40, 0, 900, 100, 300, 100) }.Encode());
+        Renderer.Dispatch(handlerId, new DomEvent("scroll") { Scroll = new ScrollPosition(0, 40, 100, 900, 100, 300) }.Encode());
 
         Assert.Equal(40, seen!.Value.Top);
     }
