@@ -548,6 +548,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Bindings inside an `@if`, a list row, a `<Dynamic>` or a routed page no longer run before the `@if`, list or route
+  that is about to remove them. Setting a value to null could run `@user.Value!.Name` inside `@if (user.Value != null)`
+  first and throw a `NullReferenceException`, depending on the order the effects had last run in, or on the order of
+  the writes in a batch (#299). While such a branch or list waits to update, the effects inside it now wait for it;
+  other effects keep their order. Counter grows by about 0.9 KB (0.2–0.4 KB Brotli).
 - Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
   `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
   a `Prop<int>` is a C# error at the attribute.

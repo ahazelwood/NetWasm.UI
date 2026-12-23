@@ -16,6 +16,9 @@ public class Effect : Computation
     private bool scheduled;
     private bool started;
 
+    // Whether a scope's content is this effect's to dispose (see Scope.DrivenBy).
+    private bool drivesScope;
+
     // The per-effect cycle guard, packed in one int so it fits in the padding after the bools above and an effect (one
     // per bound attribute or text in a list row) allocates no more than before: the low 11 bits count runs in one
     // scheduler drain (the limit is 1,000), the rest hold the low bits of that drain's number. Two drains 2^21 apart
@@ -52,6 +55,15 @@ public class Effect : Computation
     private protected virtual void Execute() => action!();
 
     internal Scope? Owner => owner;
+
+    /// <summary>Queued, and not run since.</summary>
+    internal bool IsScheduled => scheduled;
+
+    /// <summary>As <see cref="IsScheduled"/>, but false once disposed: it never runs then, so nothing waits for it.</summary>
+    internal bool IsWaiting => scheduled && !IsDisposed;
+
+    /// <summary>Whether this effect has to wait for one that may dispose it (see <see cref="Scope.DrivenBy"/>).</summary>
+    internal bool MustWait => !IsDisposed && owner is { IsStale: true };
 
     /// <summary>
     /// Called with the owner of every effect that runs again (not on its first run). Null until something needs it:
@@ -122,7 +134,7 @@ public class Effect : Computation
 
     internal void Run()
     {
-        scheduled = false;
+        Unschedule();
         if (IsDisposed)
         {
             return;
@@ -222,6 +234,38 @@ public class Effect : Computation
         Schedule();
     }
 
+    /// <summary>Marks this effect as one that decides whether a scope's content stays (see <see cref="Scope.DrivenBy"/>).</summary>
+    internal void Drive()
+    {
+        if (drivesScope)
+        {
+            return;
+        }
+
+        drivesScope = true;
+
+        // Its first run may have written what it reads, and so queued it already.
+        if (scheduled)
+        {
+            Scheduler.WaitingDrivers++;
+        }
+    }
+
+    /// <summary>The effect runs now or never will: nothing waits for it. Its place in the queue, if any, stays.</summary>
+    internal void Unschedule()
+    {
+        if (!scheduled)
+        {
+            return;
+        }
+
+        scheduled = false;
+        if (drivesScope)
+        {
+            Scheduler.WaitingDrivers--;
+        }
+    }
+
     private void Schedule()
     {
         if (scheduled)
@@ -230,6 +274,11 @@ public class Effect : Computation
         }
 
         scheduled = true;
+        if (drivesScope)
+        {
+            Scheduler.WaitingDrivers++;
+        }
+
         Scheduler.Enqueue(this);
     }
 }
