@@ -254,9 +254,15 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             if (!EqualityComparer<TKey>.Default.Equals((TKey)keyed.KeyAt(index), k))
             {
                 // Another key at this index: the old row goes and a new one is built. A key already elsewhere is a
-                // duplicate, and the diff reports it before anything changes.
-                return !keyed.Contains(k) && keyed.RemoveAt(index) &&
-                    (keyed.IsDisposed || keyed.InsertAt(index, k, _ => List.render(t), Keeps ? _ => t : null));
+                // duplicate, and the diff reports it before anything changes. The index is in range (its key was just
+                // read), so the removal always fits.
+                if (keyed.Contains(k))
+                {
+                    return false;
+                }
+
+                keyed.RemoveAt(index);
+                return keyed.IsDisposed || keyed.InsertAt(index, k, _ => List.render(t), Keeps ? _ => t : null);
             }
 
             if (List.rows is { } rows)

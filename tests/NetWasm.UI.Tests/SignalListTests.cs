@@ -149,6 +149,16 @@ public class SignalListTests : RendererTest
     }
 
     [Fact]
+    public void As_a_collection_it_is_writable_and_enumerates_as_a_plain_list()
+    {
+        var list = new SignalList<int>([1, 2]);
+
+        Assert.False(((ICollection<int>)list).IsReadOnly);
+        Assert.Equal(new object[] { 1, 2 }, ((System.Collections.IEnumerable)list).Cast<object>());
+        Assert.Equal([1, 2], ((IEnumerable<int>)list).ToArray());
+    }
+
+    [Fact]
     public void A_change_outside_a_batch_is_still_in_the_log_when_its_readers_run()
     {
         // The log is emptied after the flush that runs the readers, not before: a change made outside any batch (a
