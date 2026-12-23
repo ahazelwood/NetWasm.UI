@@ -504,6 +504,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
+  `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
+  a `Prop<int>` is a C# error at the attribute.
+- Templates: the error for an unclosed `<Link>` no longer suggests `<link>`, the HTML element for stylesheets.
 - Docs: seven XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
   mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
   `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.

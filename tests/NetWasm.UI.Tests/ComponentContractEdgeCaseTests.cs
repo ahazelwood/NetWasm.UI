@@ -53,8 +53,7 @@ public class ComponentContractEdgeCaseTests
         Assert.Contains(member.Substring(member.LastIndexOf(' ') + 1), error.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    // A bare '@null' is ambiguous between Prop<T>'s two constructors (CS0121) for any @prop, required or not, so the
-    // null is typed here.
+    // A typed null stays a getter; PropNullTests covers a bare '@null'.
     [Theory]
     [InlineData("@prop required string? Title;")]
     [InlineData("@prop string? Title;")]
