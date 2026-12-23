@@ -53,11 +53,12 @@ npm test
 - **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in two parts that run side by side.
   `PART_1` in the workflow lists the test classes of part 1; part 2 runs every other class.
 - **`e2e-browsers`**: passes when every `e2e` job did. `main` requires it by name.
-- **`packages`**: packs the NuGet packages, then creates, builds and publishes an app from the
-  template against them.
+- **`pack`**, then **`packages-templates`**, **`packages-fullstack`** and **`packages-apps`** side by
+  side: pack the NuGet packages, then create, build and publish apps from the templates against them.
+- **`packages`**: passes when those four did. `main` requires it by name.
 
 A pull request that only changes Markdown files in `docs/` or `designs/`, or the changelog and other
-guides at the root, skips `e2e` and `packages`.
+guides at the root, skips `e2e` and the package jobs.
 
 `.github/workflows/pages.yml` publishes the website in `site/` to GitHub Pages on every push to
 `main` that touches `site/`, `src/`, `docs/`, `README.md` or `llms.txt`. It also publishes
