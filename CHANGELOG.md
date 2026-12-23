@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
 ### Added
 
 - `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of

@@ -1,7 +1,1 @@
 #nullable enable
-NetWasm.UI.Testing.TestElement.ScrollLeft.get -> double
-NetWasm.UI.Testing.TestElement.ScrollTop.get -> double
-NetWasm.UI.Testing.TestRenderer.Scroll(NetWasm.UI.Testing.TestElement! element, double left, double top, double scrollHeight = 0) -> void
-NetWasm.UI.Testing.TestRenderer.ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0) -> void
-NetWasm.UI.Testing.TestRenderer.WindowScrollLeft.get -> double
-NetWasm.UI.Testing.TestRenderer.WindowScrollTop.get -> double
