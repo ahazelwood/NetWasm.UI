@@ -1,3 +1,4 @@
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Tests.Templates;
 using static NetWasm.UI.Html;
