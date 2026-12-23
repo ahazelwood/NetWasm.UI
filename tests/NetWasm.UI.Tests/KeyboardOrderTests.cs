@@ -462,6 +462,124 @@ public class KeyboardOrderTests
         // The list does not loop: ArrowDown on the last item shown stays there.
         Assert.Equal(["three", "one", "two", "two", "two", "one"], visited);
     }
+
+    // ---- The option highlighted while typing (Combobox, MultiCombobox, Command with the caller's own filter) ----
+
+    private static Component Filterable(string kind, Signal<IReadOnlyList<string>> items, Func<string, bool>? disabled = null) => kind switch
+    {
+        "combobox" => new Combobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new ComboboxInput(),
+                new ComboboxContent
+                {
+                    ChildContent = new Slot(() => Each(items, v => v, v => new ComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                },
+            }),
+        },
+        "multi" => new MultiCombobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new MultiComboboxChips { ChildContent = new Slot(() => new MultiComboboxInput()) },
+                new MultiComboboxContent
+                {
+                    ChildContent = new Slot(() => Each(items, v => v, v => new MultiComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                },
+            }),
+        },
+        _ => new Command
+        {
+            ShouldFilter = false,
+            ChildContent = new Slot(() => new Content[]
+            {
+                new CommandInput(),
+                new CommandList
+                {
+                    ChildContent = new Slot(() => Each(items, v => v, v => new CommandItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                },
+            }),
+        },
+    };
+
+    // What a screen reader is pointed at, which has to be the option that looks highlighted.
+    private static string? ActiveOption(TestRenderer r)
+    {
+        var id = r.Find("input[role=combobox]").GetAttribute("aria-activedescendant");
+        var highlighted = r.FindAll("[role=option][data-highlighted]");
+        if (id is null)
+        {
+            Assert.Empty(highlighted);
+            return null;
+        }
+
+        Assert.Equal(id, Assert.Single(highlighted).GetAttribute("id"));
+        return highlighted[0].GetAttribute("data-value") ?? r.Find("#" + id).Text;
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void Typing_highlights_the_first_option_shown_when_kept_rows_were_built_first(string kind)
+    {
+        var items = new Signal<IReadOnlyList<string>>(["東京", "東北", "İstanbul"]);
+        using var r = TestRenderer.Render(Filterable(kind, items));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+
+        r.Input(input, "İ");
+        items.Value = ["İstanbul"];
+        Assert.Equal("İstanbul", ActiveOption(r));
+
+        r.Input(input, "");
+        items.Value = ["東京", "東北", "İstanbul"];   // the last row was kept, the others are built after it
+        Assert.Equal("東京", ActiveOption(r));
+
+        r.KeyDown(input, "ArrowDown");
+        Assert.Equal("東北", ActiveOption(r));
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void Typing_highlights_the_first_enabled_option_shown_after_the_query_reorders_the_rows(string kind)
+    {
+        var items = new Signal<IReadOnlyList<string>>(["one", "two", "three"]);
+        using var r = TestRenderer.Render(Filterable(kind, items, v => v == "three"));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        r.Input(input, "t");
+
+        Scheduler.Batch(() =>
+        {
+            items.Value = ["three", "two", "one"];   // a ranking: no option comes or goes
+            r.Input(input, "tw");
+        });
+
+        Assert.Equal("two", ActiveOption(r));
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void An_option_the_user_moved_to_stays_highlighted_when_more_options_arrive(string kind)
+    {
+        var items = new Signal<IReadOnlyList<string>>(["b", "c"]);
+        using var r = TestRenderer.Render(Filterable(kind, items));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        r.Input(input, "x");
+        r.KeyDown(input, "ArrowDown");
+        Assert.Equal("c", ActiveOption(r));
+
+        items.Value = ["a", "b", "c"];
+
+        Assert.Equal("c", ActiveOption(r));
+    }
 }
 
 /// <summary>How many host calls <see cref="Html.DocumentOrder"/> takes: one per item in order, n·log2(n) at most.</summary>

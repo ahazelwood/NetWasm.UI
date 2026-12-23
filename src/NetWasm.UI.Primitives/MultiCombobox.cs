@@ -337,8 +337,8 @@ public sealed class MultiComboboxContent : Component
 /// active descendant, and <c>data-disabled</c>. Picking it toggles its value.
 /// </summary>
 /// <remarks>
-/// The arrow keys move through the options in the order they are shown. Key the rows by the query too, as for
-/// <see cref="ComboboxItem"/>, so the option highlighted while typing is the first one shown.
+/// The arrow keys move through the options in the order they are shown, and the option highlighted while typing is the
+/// first enabled one shown.
 /// </remarks>
 public sealed class MultiComboboxItem : Component
 {
@@ -507,6 +507,16 @@ internal sealed class MultiComboboxState
         Required = required;
         this.onValuesChange = onValuesChange;
         this.onOpenChange = onOpenChange;
+
+        _ = new Effect(() =>
+        {
+            // Opening sorts the options itself; the query can reorder them without building any.
+            if (Open.Value)
+            {
+                _ = Query.Value;
+                Listbox.SortAfterUpdate();
+            }
+        });
     }
 
     public string InputId { get; }

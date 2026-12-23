@@ -123,6 +123,17 @@ internal sealed class Listbox
         }
     }
 
+    /// <summary>
+    /// For an effect of a list that highlights its first option: <see cref="SortByDom"/> once the update has reached the
+    /// page, and again each time options come or go. A keyed list keeps the rows that still match and builds the others
+    /// after them, so only the page knows which one is first.
+    /// </summary>
+    public void SortAfterUpdate()
+    {
+        _ = registrations.Value;
+        Scheduler.AfterFlush(SortByDom);
+    }
+
     public void Unregister(ListboxItem item)
     {
         items.Remove(item);
