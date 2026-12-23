@@ -1,0 +1,47 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <RootNamespace>Board</RootNamespace>
+    <!-- Model binding in templates: @bind on a property itself (@bind="edit.Title"), not only on a signal. -->
+    <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <!-- Edit models ([EditModel(typeof(CardDto))]): the NwUi.Reactive.Models package and its generator. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Reactive.Models\NetWasm.UI.Reactive.Models.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Reactive.Models.Generator\NetWasm.UI.Reactive.Models.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <!-- Compiles *.nwui templates into components at build time. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
+  </ItemGroup>
+  <!-- The page shows its own source with the project site's code viewer (fetched, highlighted, with a copy button):
+       the files are linked from site/, not copied, so both show code the same way. The viewer reaches the browser
+       through the site's ISiteHost, which Program sets to the site client's [JSImport] host. -->
+  <ItemGroup>
+    <Compile Include="..\..\site\Site.App\Code\*.cs;..\..\site\Site.App\SiteHost.cs;..\..\site\Site.Client\SiteJs.cs" Link="SiteCode\%(Filename)%(Extension)" />
+    <NetWasmJavaScriptModule Include="..\..\site\Site.Client\site.interop.mjs" Module="site.interop" />
+    <Content Include="BoardPage.nwui;BoardModels.cs" Link="source\%(Filename)%(Extension).txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\files.mjs" Module="nwui.files" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
+    <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="..\..\src\NetWasm.UI.Browser\build\NetWasm.UI.Preload.targets" />
+</Project>

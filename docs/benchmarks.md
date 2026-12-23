@@ -53,6 +53,7 @@ the snapshot above.
 | `react` | The official keyed `react-hooks` implementation (React 19, `memo` rows), built with Vite. |
 | `BlazorBench` | The same app in Blazor WebAssembly (.NET 10, row components with `ShouldRender`, `InvariantGlobalization`), published both as default (interpreter) and with `RunAOTCompilation`. It links `Labels.cs` and `PlainBench.cs` from NetWasmBench, so `sort`/`sieve` run the same C#. |
 | `Runner` | Publishes and builds all apps, serves them with Kestrel and drives Chromium (or Firefox) with Playwright. |
+| `ModelsBench`, `ModelsDriver` | The "models" cases (`Shared/ModelCases.cs`) in a browser: one edit in a keyed list of 1,000 or 10,000 rows, by a signal of a list (a new list per edit, as apps do without `SignalList`), a `SignalList<T>` of plain items, and a `SignalList<T>` of `[Reactive]` items. `ModelsDriver` times each case with Playwright, script alone and with layout, and checks the rows in the DOM. |
 | `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference and `--fullstack` template checks. See [Server rendering](#server-rendering). |
 
 ## Running
@@ -98,6 +99,16 @@ It runs the cases of the browser runner from the same starting state. Each line 
 median and the fastest time in microseconds, the time of the first run, and per run the bytes
 allocated, the collections and the bytes of render batch. Use it for changes to the reactive core,
 the renderer and the template compiler; changes to `dom.mjs` still need the browser.
+
+`models` runs the cases of `benchmarks/Shared/ModelCases.cs` against a 1,000- and a 10,000-row list
+(`models "" 25`, or a filter such as `models "insert middle"`). A line ends with `WRONG` when the
+list's length after the edit isn't what the edit should leave; the unit tests (`ModelCasesTests`)
+and `ModelsDriver` check the rows themselves. In a browser:
+
+```powershell
+dotnet publish benchmarks/ModelsBench -c Release -p:NetWasmOptimization=Oz
+dotnet run --project benchmarks/ModelsDriver -c Release -- benchmarks/ModelsBench/bin/Release/net10.0-netwasm/publish 15 chromium
+```
 
 `reactive` runs the DOM-free workloads of `ReactiveBench.cs` instead (batch bytes are 0, the
 checksum is appended). Two of them time the hottest paths on their own: `cached` reads an

@@ -40,6 +40,10 @@
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="Templates\**\*.nwui" />
+    <!-- The "models" benchmark's cases, run here against the fake DOM so the rows they render are checked
+         (ModelCasesTests); the benchmarks only time them. -->
+    <AdditionalFiles Include="..\..\benchmarks\Shared\ModelsApp.nwui" Link="Benchmarks\ModelsApp.nwui" />
+    <Compile Include="..\..\benchmarks\Shared\ModelItems.cs;..\..\benchmarks\Shared\ModelCases.cs" Link="Benchmarks\%(Filename)%(Extension)" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
 </Project>

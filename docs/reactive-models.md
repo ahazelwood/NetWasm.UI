@@ -81,6 +81,9 @@ Without model binding, bind the signal: `@bind="order.StatusSignal"`.
 Inside a loop over a generated list (`@foreach (var line in order.Lines)`), bind the signal too:
 `@bind="line.QtySignal"`. The row's type comes from the generated list, which the template's binding pass can't see.
 
+`samples/Board` has an editor on an edit model of a card, with Save (`ToDto()`), Revert and the list of changed
+members.
+
 ## Diagnostics
 
 | Id | When |

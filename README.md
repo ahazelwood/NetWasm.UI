@@ -222,6 +222,7 @@ dotnet run --project tools/DevServer -- samples/Fetch     # fetch (NetWasm.Brows
 dotnet run --project tools/DevServer -- samples/Widgets   # several apps on one page
 dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped in a component
 dotnet run --project tools/DevServer -- samples/Primitives # every primitive, generic item select, table and model binding
+dotnet run --project tools/DevServer -- samples/Board     # [Reactive] classes, SignalList, [Computed] and an edit model
 dotnet run --project tools/DevServer -- samples/Workers   # C# services in Web Workers: one worker and a pool
 dotnet run --project tools/DevServer -- samples/Tsp       # route optimizer in a pool of Web Workers
 pwsh site/build.ps1 -Serve                                # the project website, netui.dev
@@ -326,6 +327,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `samples/Widgets`            | Several independent apps (Wasm instances) on one page.              |
 | `samples/Interop`            | `[JSImport]`, `JSObject`, callbacks and Promises: a JS library in a component. |
 | `samples/Primitives`         | `NwUi.Primitives` components (dialog, popover, menu, select, combobox, command, accordion, …), a generic item select, a data table, model binding and the template language. |
+| `samples/Board`              | Reactive models: a board of lanes and cards as `[Reactive]` classes with `SignalList` properties, `[Computed]` counts, and an editor on an `[EditModel]` of the card, beside its own source. |
 | `samples/Primitives.Theme`   | A design system on top of `NwUi.Primitives`: wrapper components and a stylesheet asset. |
 | `samples/Ssr`                | Server rendering and hydration, with an ASP.NET Core server and a NetWasm wasi:http server (`wasmtime serve`). |
 | `samples/Workers`            | `NwUi.Workers`: C# services in Web Workers, one worker and a pool, with progress and cancellation. |

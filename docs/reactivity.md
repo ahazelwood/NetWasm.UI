@@ -137,6 +137,10 @@ public partial class Todo
 For a type you can't make `partial` (a DTO from a package, or a contracts project shared with the
 server), [edit models](reactive-models.md) generate a reactive, editable copy with change tracking.
 
+`samples/Board` puts these together: lanes and cards are `[Reactive]` classes in a template's
+`@code`, their cards a `SignalList<Card>`, the counts `[Computed]`, and the editor works on an edit
+model of the card. The site's examples page shows a smaller version (Reactive models).
+
 ## Derive a value with Computed
 
 ```csharp

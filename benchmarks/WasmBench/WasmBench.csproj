@@ -21,6 +21,9 @@
   <ItemGroup>
     <!-- The same app, data and labels as the browser benchmark. -->
     <AdditionalFiles Include="..\NetWasmBench\BenchApp.nwui" />
+    <!-- "models" mode: SignalList and [Reactive] items against a signal of a list. -->
+    <AdditionalFiles Include="..\Shared\ModelsApp.nwui" />
+    <Compile Include="..\Shared\ModelItems.cs;..\Shared\ModelCases.cs" />
     <Compile Include="..\NetWasmBench\Data.cs;..\NetWasmBench\Labels.cs" />
     <!-- The DOM-free workloads, for "reactive" mode. -->
     <Compile Include="..\NetWasmBench\ReactiveBench.cs;..\NetWasmBench\PlainBench.cs" />

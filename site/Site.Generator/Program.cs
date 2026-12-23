@@ -372,7 +372,9 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
         // The demos' sources, which the examples show (a SourceView fetches them when it was not in the page's state).
         var sources = Path.Combine(outDir, "source");
         Directory.CreateDirectory(sources);
-        foreach (var file in Directory.GetFiles(Path.Combine(root, "site", "Site.App", "Demos"), "*.nwui"))
+        // A demo's C# files (a model next to its template) are shown with it, so they are published too.
+        var demos = Path.Combine(root, "site", "Site.App", "Demos");
+        foreach (var file in Directory.GetFiles(demos, "*.nwui").Concat(Directory.GetFiles(demos, "*.cs")))
         {
             File.WriteAllText(Path.Combine(sources, Path.GetFileName(file) + ".txt"), File.ReadAllText(file).Replace("\r\n", "\n", StringComparison.Ordinal));
         }

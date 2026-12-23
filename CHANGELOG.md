@@ -20,6 +20,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- `samples/Board`: reactive models in one page. Lanes and cards are `[Reactive]` classes in
+  `@code`, with `SignalList` and `SignalDictionary` properties and `[Computed]` counts, and the
+  editor works on an `[EditModel]` of the card; the page shows its own source. The project site's
+  examples page has a smaller version (Reactive models), and E2E tests cover both the board and
+  the editor. A `models` benchmark (`benchmarks/Shared/ModelCases.cs`; WasmBench `models` mode,
+  `ModelsBench` with `ModelsDriver` in a browser) times one edit in a keyed list of 1,000 and
+  10,000 rows by a new list, a `SignalList<T>` and `[Reactive]` items; see
+  [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 - `@code` blocks of `.nwui` files take what C# files take: `[Reactive]` classes declared in the
   block at any depth (with `[NotReactive]`, `SignalList<T>` and `SignalDictionary<TKey, TValue>`
   properties and warning `NWUI021`), `[Reactive]` properties of any class in the block, a

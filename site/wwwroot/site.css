@@ -255,6 +255,17 @@ input[type=checkbox] { accent-color: var(--accent); width: 1.05rem; height: 1.05
 .text-field input { flex: 1; padding-right: 3.2rem; }
 .text-field small { position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .demo-splat .chip { display: inline-flex; align-items: center; }
+.demo-board { display: grid; gap: .75rem; }
+.board-lane { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-alt); }
+.board-lane h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: .55rem .9rem; border-bottom: 1px solid var(--border); font-size: .95rem; }
+.board-lane small { font: 600 .75rem var(--mono); color: var(--accent-2); }
+.board-lane ul { list-style: none; margin: 0; padding: .5rem; display: grid; gap: .4rem; min-height: 2.75rem; }
+.board-card { display: flex; align-items: center; gap: .5rem; padding: .4rem .5rem .4rem .7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.board-card span { flex: 1; }
+.board-card.done span { color: var(--muted); text-decoration: line-through; }
+.board-card .btn:disabled { opacity: .25; }
+.board-editor { display: grid; gap: .5rem; padding: .9rem; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
+.board-editor .note { margin: 0; }
 
 /* Footer */
 .site-footer { border-top: 1px solid var(--border); background: var(--bg-alt); padding: 2rem 0; color: var(--muted); font-size: .9rem; }
