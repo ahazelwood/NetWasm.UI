@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
@@ -1655,6 +1656,25 @@ public sealed class PrimitivesTests : PageTest
         await Expect(trigger).ToBeFocusedAsync();
     }
 
+    // Records, in window.toastExit, what happens to the given toast: when it turns closed (and whether it is inert then),
+    // how long the animations it then runs last, and when it leaves the list. Times are performance.now() values.
+    private const string RecordToastExit = """
+        toast => {
+            const list = toast.parentNode, exit = window.toastExit = {};
+            new MutationObserver(records => {
+                for (const r of records) {
+                    if (r.type === 'attributes' && r.target === toast && toast.getAttribute('data-state') === 'closed' && exit.closedAt === undefined) {
+                        exit.closedAt = performance.now();
+                        exit.inert = toast.inert;
+                        exit.duration = Math.max(0, ...toast.getAnimations({ subtree: true }).map(a => a.effect.getComputedTiming().endTime));
+                    } else if (r.type === 'childList' && [...r.removedNodes].includes(toast)) {
+                        exit.removedAt = performance.now();
+                    }
+                }
+            }).observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] });
+        }
+        """;
+
     [Fact]
     public async Task Animated_exit_keeps_the_node_until_its_animation_ends()
     {
@@ -1665,18 +1685,27 @@ public sealed class PrimitivesTests : PageTest
         await Expect(toasts).ToHaveCountAsync(2);
         await Expect(toasts.First).ToHaveAttributeAsync("data-state", "open");
 
-        // The dismissed toast stays as closed (inert) while it fades, then leaves; the other is untouched.
+        // The dismissed toast stays as closed (inert) while it fades, then leaves; the other is untouched. The fade
+        // lasts 0.3 s, so polling for the closed state can miss it on a slow machine: a MutationObserver installed
+        // before the click records what happens to the node instead, in order.
+        await toasts.First.EvaluateAsync(RecordToastExit);
         await toasts.First.Locator(".dismiss").ClickAsync();
-        var closed = Page.Locator("#toasts > li[data-state=closed]");
-        await Expect(closed).ToHaveCountAsync(1);
-        Assert.True(await closed.EvaluateAsync<bool>("e => e.inert"));
-        await Expect(closed).ToHaveCountAsync(0);
         await Expect(toasts).ToHaveCountAsync(1);
         await Expect(toasts.First).ToContainTextAsync("Toast 2");
+        // Read as JSON: Playwright maps results only onto types with a parameterless constructor.
+        var exit = JsonSerializer.Deserialize<ToastExit>(
+            await Page.EvaluateAsync<string>("() => JSON.stringify(window.toastExit)"),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.True(exit.ClosedAt is not null && exit.Inert == true, $"closed and inert before it left: {exit}");
+        Assert.True(exit.Duration >= 250, $"its exit animation ran (the theme's fade is 0.3 s): {exit}");
+        // It stayed in the list until its animation had run (a few ms of slack: closedAt is taken just after the change).
+        Assert.True(exit.RemovedAt - exit.ClosedAt >= exit.Duration - 20, $"removed only after its animation: {exit}");
 
         // Without a running animation (a style override turns it off) removal is immediate.
         await Page.AddStyleTagAsync(new() { Content = ".toast[data-state=closed] { animation: none !important; }" });
         await toasts.First.Locator(".dismiss").ClickAsync();
         await Expect(toasts).ToHaveCountAsync(0);
     }
+
+    private sealed record ToastExit(double? ClosedAt, bool? Inert, double Duration, double? RemovedAt);
 }

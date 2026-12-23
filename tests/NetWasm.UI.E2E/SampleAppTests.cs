@@ -178,6 +178,23 @@ public sealed class RoutingTests : PageTest
         Assert.Equal(App.BaseUrl + "/greet/%C3%85sa%20%26%20%C3%96", Page.Url);
     }
 
+    // Text from the input goes to .NET in the event payload, into the URL percent-encoded, back out of the URL as a
+    // route parameter, and to the page in the op batch: UTF-8 at every step, in every script and plane.
+    [Theory]
+    [InlineData("東京 한국어")]                   // 3-byte sequences
+    [InlineData("😀 👍🏽 🇸🇪")]                     // 4-byte sequences, skin tone and flag
+    [InlineData("👩‍👩‍👧‍👦")]                       // zero-width joiners
+    [InlineData("עברית العربية")]               // right to left
+    [InlineData("e\u0301 हिन्दी")]               // combining marks
+    public async Task Text_in_any_script_goes_through_an_event_the_URL_and_the_page(string name)
+    {
+        await OpenAsync("/greet/world");
+        await Page.FillAsync("#greet-name", name);
+        await Page.ClickAsync("#greet-go");
+        await Expect(Page.Locator("h2")).ToHaveTextAsync($"Hello, {name}!");
+        Assert.Equal(App.BaseUrl + "/greet/" + Uri.EscapeDataString(name), Page.Url);
+    }
+
     [Fact]
     public async Task Unknown_path_shows_not_found()
     {

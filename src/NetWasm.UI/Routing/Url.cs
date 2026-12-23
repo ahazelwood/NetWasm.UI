@@ -26,7 +26,7 @@ public static class Url
 
         var sb = new StringBuilder(value.Length + 16);
         sb.Append(value, 0, i);
-        foreach (var b in Encoding.UTF8.GetBytes(value.Substring(i)))
+        foreach (var b in Utf8.GetBytes(value.Substring(i)))
         {
             if (b < 0x80 && IsUnreserved((char)b))
             {
@@ -63,7 +63,7 @@ public static class Url
 
             if (n > 0)
             {
-                sb.Append(Encoding.UTF8.GetString(bytes, 0, n));
+                sb.Append(Utf8.GetString(bytes, 0, n));
             }
             else
             {

@@ -75,6 +75,34 @@ Opcode `u8`, integers little-endian `i32`, strings `u32` byte length + UTF‑8, 
 Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerender.mjs`,
 `FakeDomHost.cs` and `HtmlDomHost.cs` mirror it.
 
+Inside `src/NetWasm.UI`, UTF‑8 goes through the internal `Utf8` class: the op strings (`BatchWriter`), the
+[event payload](#event-payload) (`DomEvent`) and percent-encoding (`Routing.Url`). Use `Utf8` there, not
+`Encoding.UTF8`. In a NetWasm module, `Encoding.UTF8` brings the base library's whole encoder and decoder, about
+7 KB Brotli in every app. `Utf8` writes and reads the same bytes: a lone surrogate is written as U+FFFD, and each
+maximal invalid byte sequence reads as one U+FFFD, as `Encoding.UTF8` and the browser's `TextDecoder` do. The test
+`NetWasm_UI_uses_its_own_UTF_8_and_not_Encoding_UTF8` fails if `Encoding.UTF8` comes back into `src/NetWasm.UI`
+outside `#if NWUI_ISOLATED`, the .NET server build, where `BatchWriter` keeps it for speed.
+Other projects (the server host, `NetWasm.UI.Testing`) may still use `Encoding.UTF8`. So may an app's own code,
+which then pays for it in its own module.
+
+What `Utf8` costs in speed, against `Encoding.UTF8` in the same page (Wasm at Oz, headless Chromium, median time
+per call to read the bytes back as a string):
+
+| Text | `Encoding.UTF8` | `Utf8` | Difference |
+|---|---:|---:|---:|
+| ASCII, 100 bytes | 35 ns | 40 ns | +5 ns |
+| ASCII, 10,000 bytes | 1.7 µs | 2.2 µs | +0.4 µs |
+| Swedish, 100 bytes | 120 ns | 133 ns | +13 ns |
+| Swedish, 10,000 bytes | 9.1 µs | 8.7 µs | −0.4 µs |
+| Japanese, 100 bytes | 163 ns | 208 ns | +45 ns |
+| Japanese, 10,000 bytes | 11.4 µs | 15.7 µs | +4.3 µs |
+
+This read runs once per event value or URL, not per frame: a key press in a 10,000-byte Japanese text area costs
+about 4 µs more, against a 16,000 µs frame at 60 Hz, and a short value a few ns. Writing the page doesn't go through
+it for ASCII text. So the 7 KB `Utf8` saves is worth more than the time it costs. Reading 16 ASCII bytes at a time
+(`Vector128`, .NET builds only) is what keeps ASCII and mostly-ASCII text close to `Encoding.UTF8`; a byte that is
+not ASCII goes through the byte loop.
+
 | Op | Operands | Note |
 |----|----------|------|
 | CreateElement / CreateText / CreateAnchor | id, tag / text / – | anchors are comment nodes used as insertion markers |

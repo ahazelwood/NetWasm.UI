@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace NetWasm.UI;
 
@@ -579,10 +578,10 @@ public readonly struct DomEvent
     {
         // Encoding an event (tests do, to send it through the payload path) reads its files.
         var fileList = EventFileData is null ? null : Files;
-        var keyBytes = Encoding.UTF8.GetBytes(Key);
-        var valueBytes = Encoding.UTF8.GetBytes(Value);
-        var stateBytes = Encoding.UTF8.GetBytes(NewState);
-        var pointerBytes = Encoding.UTF8.GetBytes(PointerType);
+        var keyBytes = Utf8.GetBytes(Key);
+        var valueBytes = Utf8.GetBytes(Value);
+        var stateBytes = Utf8.GetBytes(NewState);
+        var pointerBytes = Utf8.GetBytes(PointerType);
         var values = Input?.Read().Values;
         var scroll = StoredScroll;
         var inputFlags = (byte)((IsComposing ? ComposingFlag : 0) | (values is not null ? ValuesFlag : 0)
@@ -591,7 +590,7 @@ public readonly struct DomEvent
         var valuesLength = 0;
         for (var i = 0; i < valueList.Length; i++)
         {
-            valueList[i] = Encoding.UTF8.GetBytes(values![i]);
+            valueList[i] = Utf8.GetBytes(values![i]);
             valuesLength += 4 + valueList[i].Length;
         }
 
@@ -602,9 +601,9 @@ public readonly struct DomEvent
         var filesLength = 0;
         for (var i = 0; i < fileNames.Length; i++)
         {
-            fileNames[i] = Encoding.UTF8.GetBytes(fileList![i].Name);
-            fileTypes[i] = Encoding.UTF8.GetBytes(fileList[i].ContentType ?? string.Empty);
-            filePaths[i] = Encoding.UTF8.GetBytes(fileList[i].RelativePath);
+            fileNames[i] = Utf8.GetBytes(fileList![i].Name);
+            fileTypes[i] = Utf8.GetBytes(fileList[i].ContentType ?? string.Empty);
+            filePaths[i] = Utf8.GetBytes(fileList[i].RelativePath);
             filesLength += 4 + 8 + 8 + 4 + fileNames[i].Length + 4 + fileTypes[i].Length + 4 + filePaths[i].Length;
         }
 
@@ -712,7 +711,7 @@ public readonly struct DomEvent
     private static string ReadString(byte[] b, ref int pos)
     {
         var len = ReadInt(b, ref pos);
-        var s = len == 0 ? string.Empty : Encoding.UTF8.GetString(b, pos, len);
+        var s = len == 0 ? string.Empty : Utf8.GetString(b, pos, len);
         pos += len;
         return s;
     }
