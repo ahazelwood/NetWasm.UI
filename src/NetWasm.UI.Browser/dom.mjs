@@ -854,6 +854,17 @@ export function createDomHost(options = {}) {
   // binding.mjs (bound selects), or undefined; looked up for each batch.
   let binding;
 
+  // Where removing many rows costs least differs by engine, in opposite ways. WebKit renumbers every list item after a
+  // removed <li>, whatever removes it (removeChild, a Range, textContent), so a long <li> list emptied from the front is
+  // quadratic there: 40 s for 10,000 rows, against 40 ms from the back. Firefox pays instead for every block before a
+  // removed one (10,000 <div> rows: 9 ms from the front, over 400 ms from the back). Engine behaviour cannot be detected
+  // without timing it, so WebKit is recognised by its navigator.vendor, which every WebKit browser reports (iOS ones
+  // included): there the nodes of a run, and of the single removals that follow it or each other (a keyed list's leaving
+  // rows, from first to last), are held and go last first, which leaves the same page. Elsewhere each goes as it comes, front to back.
+  const removeFromEnd = globalThis.navigator?.vendor === "Apple Computer, Inc.";
+  let held = [];
+  const remove = (n) => { removeFromEnd ? held.push(n) : n.parentNode?.removeChild(n); };
+
   function apply(bytes) {
     // A batch applied while another one is (it cannot happen today) gets a reader of its own.
     const r = reader.bytes === EMPTY ? reader.reset(bytes) : new Reader(bytes);
@@ -863,6 +874,8 @@ export function createDomHost(options = {}) {
     } finally {
       // Holds no view of the module's memory between batches.
       if (r === reader) reader.reset(EMPTY);
+      // A batch that threw keeps none of its removals for the next one.
+      held = [];
       binding?.flush();
     }
   }
@@ -870,6 +883,7 @@ export function createDomHost(options = {}) {
   function read(r) {
     while (!r.done) {
       const op = r.u8();
+      if (held.length !== 0 && op !== OP.Remove) removeHeld();
       switch (op) {
         case OP.CreateElement:
         case OP.CreateSvgElement: {
@@ -947,7 +961,7 @@ export function createDomHost(options = {}) {
         }
         case OP.Remove: {
           const n = node(r.i32());
-          n.parentNode?.removeChild(n);
+          remove(n);
           mounted.delete(n);
           break;
         }
@@ -958,19 +972,7 @@ export function createDomHost(options = {}) {
           break;
         }
         case OP.RemoveRange: {
-          const first = node(r.i32());
-          const end = node(r.i32());
-          const parent = first.parentNode;
-          if (!first.previousSibling && end.parentNode === parent && !end.nextSibling) {
-            // The range is everything but the end marker (a list that is its parent's only content).
-            parent.textContent = "";
-            parent.appendChild(end);
-          } else {
-            const range = doc.createRange();
-            range.setStartBefore(first);
-            range.setEndBefore(end);
-            range.deleteContents();
-          }
+          removeRange(node(r.i32()), node(r.i32()));
           break;
         }
         case OP.Release: {
@@ -1134,6 +1136,38 @@ export function createDomHost(options = {}) {
           throw new Error(`NetWasm.UI: unknown opcode ${op} at ${r.pos - 1}`);
       }
     }
+    if (held.length !== 0) removeHeld();
+  }
+
+  // Removes first and its next siblings up to, not including, end. When end is not a later sibling of first (other code
+  // detached first, or moved end before it or into another parent), nothing is removed: what lies between is not the
+  // list's.
+  function removeRange(first, end) {
+    const parent = first.parentNode;
+    if (!parent || end.parentNode !== parent) return;
+    if (!first.previousSibling && !end.nextSibling && !(removeFromEnd && first.localName === "li")) {
+      // The run is everything but the end marker (a list that is its parent's only content). Not for <li> in WebKit,
+      // which renumbers them one by one this way too.
+      parent.textContent = "";
+      parent.appendChild(end);
+      return;
+    }
+    // The nodes are fixed before the first one goes: removing one can run page code (a custom element's
+    // disconnectedCallback) that removes, moves or adds siblings, and only the run may leave.
+    const run = [];
+    for (let n = first; n !== end; n = n.nextSibling) {
+      if (n === null) return;
+      run.push(n);
+    }
+    run.forEach(remove);
+  }
+
+  // The held nodes go last first, so none has another leaving row after it. The list is taken first: a batch applied by
+  // page code that a removal runs then holds and does its own, and this one goes on.
+  function removeHeld() {
+    const nodes = held.reverse();
+    held = [];
+    for (const n of nodes) n.parentNode?.removeChild(n);
   }
 
   return Object.freeze({
