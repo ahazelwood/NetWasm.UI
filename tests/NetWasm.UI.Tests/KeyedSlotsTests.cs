@@ -256,4 +256,122 @@ public class KeyedSlotsTests : RendererTest
         App.Unmount();
         Assert.Equal(t.Built, t.Cleaned);
     }
+
+    // Keyed by the item itself; rows 9 and below 0 throw while rendering, after registering a cleanup, so a row that
+    // threw must be cleaned up too. Built and Cleaned then match after unmount when nothing was left behind.
+    private static Node IntRow(int x, Tracking t)
+    {
+        t.Built++;
+        OnCleanup(() => t.Cleaned++);
+        return x == 9 || x < 0 ? throw new InvalidOperationException("row " + x) : Li(x.ToString());
+    }
+
+    [Fact]
+    public void After_a_new_row_threw_the_list_still_renders_every_row_of_later_changes()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
+        App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
+
+        // 2 leaves, then 9 is new and throws: the list must hold 1 and 3, as the page does.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 1, 3, 9 });
+        Assert.Equal("1,3", Text(Dom.Html));
+
+        items.Value = new[] { 1, 2, 3, 4 };
+        Assert.Equal("1,2,3,4", Text(Dom.Html));
+        items.Value = new[] { 1, 3, 4 };
+        Assert.Equal("1,3,4", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void After_a_new_row_threw_a_change_with_no_survivors_renders()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
+        App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
+
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 1, 3, -1 });
+
+        // Nothing of the middle survives: the range removed must start at a row that is on the page.
+        items.Value = new[] { 1, 7 };
+        Assert.Equal("1,7", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void After_a_new_row_threw_a_row_built_before_it_can_be_listed_again()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
+        App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
+
+        // 8 is built, then -1 throws: 8 never reached the page, so it must be cleaned up and its key forgotten.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 1, 3, 8, -1 });
+        Assert.Equal("1,3", Text(Dom.Html));
+
+        items.Value = new[] { 1, 8 };
+        Assert.Equal("1,8", Text(Dom.Html));
+        items.Value = new[] { 1 };
+        Assert.Equal("1", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void A_row_rendered_again_for_a_new_item_that_throws_leaves_the_list_usable()
+    {
+        var t = new Tracking();
+        var a = new Item(1, 0);
+        var b = new Item(2, 0);
+        var items = new Signal<IReadOnlyList<Item>>(new[] { a, b });
+        // A negative version stands in for an item whose content can't be rendered.
+        Node Render(Item x) => x.Version < 0 ? throw new InvalidOperationException("item " + x) : Row(x, t);
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, Render))), "#app");
+
+        // Key 2 stays with a new item, so its row is rendered again in place, and that render throws: the old row
+        // is already gone, so the list must drop key 2 rather than keep a slot that holds nothing.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { a, new Item(2, -1) });
+        Assert.Equal("1:0", Text(Dom.Html));
+
+        var c = new Item(3, 0);
+        items.Value = new[] { a, b, c };
+        Assert.Equal("1:0,2:0,3:0", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Theory]
+    [InlineData(false)] // a new row's render unmounts the app, then throws
+    [InlineData(true)]  // a row rendered again in place for a new item does
+    public void A_render_that_unmounts_the_app_and_throws_keeps_its_own_error(bool inPlace)
+    {
+        var t = new Tracking();
+        var a = new Item(1, 0);
+        var items = new Signal<IReadOnlyList<Item>>(new[] { a });
+        // A negative version: unmount (which disposes the list), then throw.
+        Node Render(Item x)
+        {
+            if (x.Version < 0)
+            {
+                App.Unmount();
+                throw new InvalidOperationException("unmounted, then threw");
+            }
+
+            return Row(x, t);
+        }
+
+        App.Mount(new Host(() => Ul(Each(items, x => x.Id, Render))), "#app");
+
+        var next = inPlace ? new[] { new Item(1, -1) } : new[] { a, new Item(2, -1) };
+        var error = Assert.Throws<InvalidOperationException>(() => items.Value = next);
+        Assert.Equal("unmounted, then threw", error.Message);
+        Assert.Equal(t.Built, t.Cleaned);
+    }
 }

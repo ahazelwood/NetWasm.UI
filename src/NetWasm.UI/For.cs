@@ -331,9 +331,84 @@ internal sealed class KeyedList : IDisposable
         old.Node.Remove();
         old.Owned.Dispose();
 
-        var entry = Build(index, render, item);
+        // try/finally with a flag rather than catch and rethrow: the render's exception passes through untouched.
+        Entry entry = default;
+        var done = false;
+        try
+        {
+            entry = Build(index, render, item);
+            done = true;
+        }
+        finally
+        {
+            // A render that disposed the list (by unmounting the app, say) has already cleared it: nothing to drop.
+            if (!done && !IsDisposed)
+            {
+                DropKey(index, slot);
+            }
+        }
+
         slots[slot] = entry;
         Renderer.InsertBefore(index + 1 < count ? NodeAt(index + 1).Id : anchor.Id, entry.Node.Id);
+    }
+
+    // After a change that failed part way: keeps in the order only the keys that still have their slot, in the same
+    // order. O(n), no allocation.
+    // The rollbacks live in methods of their own: NetWasm compiles Reconcile and Replace more than once (a copy for
+    // lists with no item signal), and code written inline there is paid for in each copy.
+
+    /// <summary>
+    /// A new item's render threw part way through a change. The rows that left are already gone (from the page, the
+    /// slots and the keys); the new rows built before it are not on the page yet. Takes those back out, and keeps in
+    /// the order only the rows still on the page, so the next change diffs against what is really there.
+    /// </summary>
+    private void TakeBack(object[] newOrder, int start, int built)
+    {
+        try
+        {
+            for (var i = start; i < built; i++)
+            {
+                if (sequence[i - start] < 0 && entries.Remove(newOrder[i]))
+                {
+                    var entry = Release(middle[i - start]);
+                    entry.Node.Remove();
+                    entry.Owned.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            // Even when a cleanup above throws, the order must match the keys that are left.
+            DropGone();
+        }
+    }
+
+    /// <summary>
+    /// A row rendered again in place threw. Its old content is already removed and disposed: the key goes too, so the
+    /// list holds only rows on the page and the next change renders this item afresh.
+    /// </summary>
+    private void DropKey(int index, int slot)
+    {
+        entries.Remove(order[index]);
+        Release(slot);
+        DropGone();
+    }
+
+    private void DropGone()
+    {
+        var kept = 0;
+        for (var i = 0; i < count; i++)
+        {
+            if (entries.TryGetValue(order[i], out var slot) && slot == at[i])
+            {
+                order[kept] = order[i];
+                at[kept] = at[i];
+                kept++;
+            }
+        }
+
+        Array.Clear(order, kept, count - kept);
+        count = kept;
     }
 
     // Renders an item inside a scope of its own, which the list disposes when the item goes.
@@ -359,15 +434,23 @@ internal sealed class KeyedList : IDisposable
         var scope = Scope.ForRow(owner);
         var previousOwner = Tracker.CurrentOwner;
         Tracker.CurrentOwner = scope;
+        var done = false;
         try
         {
             var node = render(index);
             Show.Enter(node, AnimateExit);
-            return new Entry(node, scope, item?.Invoke(index));
+            var entry = new Entry(node, scope, item?.Invoke(index));
+            done = true;
+            return entry;
         }
         finally
         {
             Tracker.CurrentOwner = previousOwner;
+            if (!done)
+            {
+                // The row never joins the list, so nothing else would dispose what it set up before it threw.
+                scope.Dispose();
+            }
         }
     }
 
@@ -561,13 +644,29 @@ internal sealed class KeyedList : IDisposable
 
             // Build the new items first, in list order: what they register as they are built (the options of a
             // listbox, say) then comes in the order the items are shown.
-            for (var i = start; i < newEnd; i++)
+            var built = start;
+            var complete = false;
+            try
             {
-                if (sequence[i - start] < 0)
+                for (; built < newEnd; built++)
                 {
-                    var slot = Store(Build(i, render, item));
-                    entries[newOrder[i]] = slot;
-                    middle[i - start] = slot;
+                    if (sequence[built - start] < 0)
+                    {
+                        var slot = Store(Build(built, render, item));
+                        entries[newOrder[built]] = slot;
+                        middle[built - start] = slot;
+                    }
+                }
+
+                complete = true;
+            }
+            finally
+            {
+                // try/finally with a flag rather than catch, so the render's exception passes through untouched. (A
+                // render that disposed the list itself, by unmounting the app, say, leaves nothing to take back.)
+                if (!complete && !IsDisposed)
+                {
+                    TakeBack(newOrder, start, built);
                 }
             }
 
