@@ -7,20 +7,43 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  changes:
+    # Whether the pull request changes anything but documentation. If only that, the browser and package jobs are skipped.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the merge commit and its first parent, the base branch
+
+      - id: files
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [ -n "$files" ] && ! grep -qvE '^(docs|designs)/.*\.md$|^(CHANGELOG|CONTRIBUTING|ROADMAP|SECURITY)\.md$' <<< "$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    # The whole solution, the checks that need it, and the Counter size budget.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
@@ -29,14 +52,6 @@ jobs:
       - name: Build
         run: dotnet build NetWasm.UI.slnx
 
-      - name: Unit tests
-        run: |
-          dotnet test tests/NetWasm.UI.Tests --no-build
-          dotnet test tests/NetWasm.UI.Data.Tests --no-build
-          dotnet test tests/NetWasm.UI.ServerFunctions.Tests --no-build
-          dotnet test tests/NetWasm.UI.Realtime.Tests --no-build
-          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests --no-build
-
       - name: SSR gate and outcome checks (deterministic; timings stay off shared runners)
         run: dotnet run --project benchmarks/SsrBench --no-build -- verify
 
@@ -44,19 +59,10 @@ jobs:
         working-directory: tools/vscode-nwui
         run: npm ci && npm test && npm run package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vscode-nwui
           path: tools/vscode-nwui/nwui.vsix
-
-      - name: Install Chromium for Playwright
-        run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Install wasmtime (samples/Ssr's wasi:http server)
-        uses: bytecodealliance/actions/wasmtime/setup@v1
-
-      - name: E2E tests (publishes samples/Counter and drives it in Chromium)
-        run: dotnet test tests/NetWasm.UI.E2E --no-build
 
       - name: Production publish (Oz), size report and budget
         run: |
@@ -64,26 +70,73 @@ jobs:
           node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish \
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
 
-  e2e-browsers:
-    # The same E2E suite in the other engines (Chromium runs in the test job).
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Unit tests
+        run: |
+          dotnet test tests/NetWasm.UI.Tests
+          dotnet test tests/NetWasm.UI.Data.Tests
+          dotnet test tests/NetWasm.UI.ServerFunctions.Tests
+          dotnet test tests/NetWasm.UI.Realtime.Tests
+          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests
+
+  test:
+    # The check that main requires, by this name: the build and the unit tests passed.
+    needs: [build, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The build and the unit tests passed
+        env:
+          RESULTS: ${{ needs.build.result }} ${{ needs.unit.result }}
+        run: |
+          echo "build and unit tests: $RESULTS"
+          [ "$RESULTS" = "success success" ]
+
+  e2e:
+    # The E2E suite, in three parts per browser. A part publishes only the samples its tests use, which takes
+    # longer than running most of the tests.
+    name: e2e (${{ matrix.browser }}, part ${{ matrix.part }})
+    needs: changes
+    # Also when the changes job failed: only its clear "documentation only" skips the tests.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        browser: [chromium, firefox, webkit]
+        part: [1, 2, 3]
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
       E2E_BROWSER: ${{ matrix.browser }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
@@ -93,26 +146,66 @@ jobs:
         run: dotnet build tests/NetWasm.UI.E2E
 
       - name: Install ${{ matrix.browser }} for Playwright
-        run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps ${{ matrix.browser }}
+        run: bash .github/scripts/install-browser.sh tests/NetWasm.UI.E2E/bin/Debug/net10.0 ${{ matrix.browser }}
 
       - name: Install wasmtime (samples/Ssr's wasi:http server)
+        if: matrix.part == 2
         uses: bytecodealliance/actions/wasmtime/setup@v1
 
-      - name: E2E tests (${{ matrix.browser }})
-        run: dotnet test tests/NetWasm.UI.E2E --no-build
+      - name: E2E tests (${{ matrix.browser }}, part ${{ matrix.part }})
+        env:
+          PART: ${{ matrix.part }}
+          # Part 1: the classes on samples/Primitives. Part 2: the samples with their own server, and Tsp. Part 3 is every
+          # other class, so a new one always runs. Keep classes on the same sample together, and move them between the
+          # parts here if one gets much slower than the others.
+          PART_1: >-
+            ComponentContractTests CycleGuardTests EventNameTests FocusMoveTests LiveEventTests ModelBindingTests PortalTests
+            PreventKeysTests PrimitivesTests RadioBindTests ScrollTests SlotFallbackTests TemplateInferenceTests
+            TemplateLanguageTests TimerTests
+          PART_2: AspNetCoreSsrTests LiveOrdersTests RealtimeTests TspTests WasiRenderTests WasiSsrTests
+        run: |
+          case $PART in 1) classes=$PART_1 ;; 2) classes=$PART_2 ;; *) classes="$PART_1 $PART_2" ;; esac
+          filter=
+          for class in $classes; do
+            if [ "$PART" != 3 ]; then
+              filter+="${filter:+|}FullyQualifiedName~.$class."
+            else
+              filter+="${filter:+&}FullyQualifiedName!~.$class."
+            fi
+          done
+          dotnet test tests/NetWasm.UI.E2E --no-build --filter "$filter" --logger "console;verbosity=normal" # each test's time
 
-  packages:
-    # Packs every NuGet package and proves the quickstart: dotnet new netwasm-ui → publish,
-    # restoring NwUi* only from the freshly packed feed (own package cache, no stale 0.1.0).
+  e2e-browsers:
+    # The checks that main requires, by these names. Each needs every e2e job, Chromium's too.
+    needs: [changes, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - name: Every e2e job passed, or only documentation changed
+        env:
+          RESULT: ${{ needs.e2e.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "e2e: $RESULT, code changed: $CODE"
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$CODE" = false ]; }
+
+  pack:
+    # Packs every NuGet package. The package jobs below restore NwUi* only from this feed.
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
           dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
@@ -124,11 +217,39 @@ jobs:
           done
           ls -l "$RUNNER_TEMP/feed"
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: ${{ runner.temp }}/feed/*
+
+  packages-templates:
+    # Proves the quickstart: dotnet new netwasm-ui → publish, with its own package cache (no stale 0.1.0).
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/feed
+
+      - name: Install the templates
+        run: dotnet new install "$RUNNER_TEMP"/feed/NwUi.Templates.*.nupkg
+
       - name: Template smoke test (new → tool restore → publish)
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
         run: |
-          dotnet new install "$RUNNER_TEMP"/feed/NwUi.Templates.*.nupkg
           cd "$RUNNER_TEMP"
           dotnet new netwasm-ui -o SmokeApp --skipRestore
           cd SmokeApp
@@ -183,83 +304,6 @@ jobs:
               && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm)
           done
 
-      - name: Fullstack template smoke test (--fullstack, --fullstack --ssr, on ASP.NET Core and --server netwasm)
-        env:
-          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
-        run: |
-          cd "$RUNNER_TEMP"
-          # A dotted name: the generated projects, namespaces and the client's .wasm all take it.
-          # --fullstack renders in the browser (pages in Client, no AddNetWasmUI); --fullstack --ssr renders on the server
-          # and hydrates (pages in Shared, MapNetWasmUI<AppRoot>). Neither prerenders at publish.
-          for args in "Contoso.Weather --fullstack" "Contoso.WeatherSsr --fullstack --ssr"; do
-            set -- $args
-            dotnet new netwasm-ui-hosted -o $1 ${@:2} --skipRestore
-            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
-              && dotnet publish $1.Server -c Release -o out && test -f out/client/browser/$1.Client.wasm \
-              && test -f out/weather.json && test ! -f out/client/counter.html && grep -q 'IWeatherApi' $1.Shared/WeatherApi.cs)
-          done
-          test -f Contoso.Weather/Contoso.Weather.Client/Pages/WeatherPage.nwui && test ! -d Contoso.Weather/Contoso.Weather.Shared/Pages
-          grep -q 'app.MapNetWasmUI();' Contoso.Weather/Contoso.Weather.Server/Program.cs
-          test -z "$(grep -l 'AddNetWasmUI' Contoso.Weather/Contoso.Weather.Server/Program.cs)"
-          test -f Contoso.WeatherSsr/Contoso.WeatherSsr.Shared/Pages/WeatherPage.nwui && test ! -d Contoso.WeatherSsr/Contoso.WeatherSsr.Client/Pages
-          grep -q 'app.MapNetWasmUI<AppRoot>();' Contoso.WeatherSsr/Contoso.WeatherSsr.Server/Program.cs
-          # The same apps on a NetWasm wasi:http server: ServerFunctionHost serves IWeatherApi, weather.json is embedded.
-          for args in "Contoso.WasiWeather --fullstack" "Contoso.WasiWeatherSsr --fullstack --ssr"; do
-            set -- $args
-            dotnet new netwasm-ui-hosted -o $1 --server netwasm ${@:2} --skipRestore
-            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
-              && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm \
-              && grep -q 'ServerFunctionHost' $1.Server/ServiceExports.cs && test -f $1.Server/WeatherStore.cs)
-          done
-          grep -q 'Functions.AddTo(new Services(), request)' Contoso.WasiWeatherSsr/Contoso.WasiWeatherSsr.Server/ServiceExports.cs
-
-      - name: Install Chromium (fullstack hydration checks)
-        run: |
-          dotnet build benchmarks/SsrBench -c Release
-          pwsh benchmarks/SsrBench/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Fullstack hydration checks (the --fullstack Weather app in Chromium)
-        # Direct SSR, no-JS, hydration without replacing the server's DOM, request counts, client visit, history,
-        # a base path, 128 concurrent users, partial render and queue fallback (docs/benchmarks.md#fullstack-template).
-        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant fullstack --checks 1 --channel chromium --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-fullstack"
-
-      - name: Server Functions smoke test (the --ssr Weather app on the packed NwUi.ServerFunctions packages)
-        # Rewrites the generated app to IServerContract + AddServerService + MapServerFunctions + AddServerClient,
-        # publishes it, and fails if ASP.NET Core code reaches the client (docs/server-functions.md#cost).
-        run: dotnet run --project benchmarks/SsrBench -c Release -- weather --variant functions --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather"
-
-      - name: Server Functions MessagePack smoke test (the app above with UseMessagePack on the client and the server)
-        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant functions-msgpack --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-msgpack"
-
-      - name: Shared queries smoke test (the Server Functions Weather app reading a NwUi.Data query)
-        # Adds NwUi.Data, AddQueries() and Api.GetForecastQuery() to the app above and publishes it (docs/data.md).
-        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant queries --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-queries"
-
-      - name: Cart example on the packages (client singleton, server scoped, legacy startup)
-        # designs/0003-application-builder.md's cart/product builder, outside the repository so only packages build it.
-        env:
-          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
-        run: |
-          cp -r tests/PackageConsumers/CartApp "$RUNNER_TEMP/CartApp"
-          cp global.json "$RUNNER_TEMP/CartApp/"
-          cd "$RUNNER_TEMP/CartApp"
-          cat > nuget.config <<EOF
-          <configuration>
-            <packageSources>
-              <clear />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-              <add key="local" value="$RUNNER_TEMP/feed" />
-            </packageSources>
-            <packageSourceMapping>
-              <packageSource key="local"><package pattern="NwUi*" /></packageSource>
-              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-            </packageSourceMapping>
-          </configuration>
-          EOF
-          dotnet test CartApp.Tests
-          dotnet publish CartApp.Legacy -c Release -o out/legacy
-          test -f out/legacy/browser/CartApp.Legacy.wasm
-
       - name: Library template smoke test (new → test → pack → use from an app)
         env:
           NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
@@ -295,7 +339,139 @@ jobs:
           test -f bin/Release/net10.0-netwasm/publish/_content/SmokeLib/smoke.css
           grep -q '<link rel="stylesheet" href="/_content/SmokeLib/smoke.css" />' bin/Release/net10.0-netwasm/publish/index.html
 
-      - uses: actions/upload-artifact@v4
+  packages-fullstack:
+    # The fullstack templates, and an app that uses the packages outside the repository.
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
+
+      - uses: actions/download-artifact@v8
         with:
           name: packages
-          path: ${{ runner.temp }}/feed/*
+          path: ${{ runner.temp }}/feed
+
+      - name: Install the templates
+        run: dotnet new install "$RUNNER_TEMP"/feed/NwUi.Templates.*.nupkg
+
+      - name: Fullstack template smoke test (--fullstack, --fullstack --ssr, on ASP.NET Core and --server netwasm)
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
+        run: |
+          cd "$RUNNER_TEMP"
+          # A dotted name: the generated projects, namespaces and the client's .wasm all take it.
+          # --fullstack renders in the browser (pages in Client, no AddNetWasmUI); --fullstack --ssr renders on the server
+          # and hydrates (pages in Shared, MapNetWasmUI<AppRoot>). Neither prerenders at publish.
+          for args in "Contoso.Weather --fullstack" "Contoso.WeatherSsr --fullstack --ssr"; do
+            set -- $args
+            dotnet new netwasm-ui-hosted -o $1 ${@:2} --skipRestore
+            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
+              && dotnet publish $1.Server -c Release -o out && test -f out/client/browser/$1.Client.wasm \
+              && test -f out/weather.json && test ! -f out/client/counter.html && grep -q 'IWeatherApi' $1.Shared/WeatherApi.cs)
+          done
+          test -f Contoso.Weather/Contoso.Weather.Client/Pages/WeatherPage.nwui && test ! -d Contoso.Weather/Contoso.Weather.Shared/Pages
+          grep -q 'app.MapNetWasmUI();' Contoso.Weather/Contoso.Weather.Server/Program.cs
+          test -z "$(grep -l 'AddNetWasmUI' Contoso.Weather/Contoso.Weather.Server/Program.cs)"
+          test -f Contoso.WeatherSsr/Contoso.WeatherSsr.Shared/Pages/WeatherPage.nwui && test ! -d Contoso.WeatherSsr/Contoso.WeatherSsr.Client/Pages
+          grep -q 'app.MapNetWasmUI<AppRoot>();' Contoso.WeatherSsr/Contoso.WeatherSsr.Server/Program.cs
+          # The same apps on a NetWasm wasi:http server: ServerFunctionHost serves IWeatherApi, weather.json is embedded.
+          for args in "Contoso.WasiWeather --fullstack" "Contoso.WasiWeatherSsr --fullstack --ssr"; do
+            set -- $args
+            dotnet new netwasm-ui-hosted -o $1 --server netwasm ${@:2} --skipRestore
+            (cd $1 && dotnet new nugetconfig && dotnet nuget add source "$RUNNER_TEMP/feed" -n local --configfile nuget.config \
+              && dotnet publish $1.Server -c Release -o out && test -f out/$1.Server.wasm \
+              && grep -q 'ServerFunctionHost' $1.Server/ServiceExports.cs && test -f $1.Server/WeatherStore.cs)
+          done
+          grep -q 'Functions.AddTo(new Services(), request)' Contoso.WasiWeatherSsr/Contoso.WasiWeatherSsr.Server/ServiceExports.cs
+
+      - name: Cart example on the packages (client singleton, server scoped, legacy startup)
+        # designs/0003-application-builder.md's cart/product builder, outside the repository so only packages build it.
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget-template
+        run: |
+          cp -r tests/PackageConsumers/CartApp "$RUNNER_TEMP/CartApp"
+          cp global.json "$RUNNER_TEMP/CartApp/"
+          cd "$RUNNER_TEMP/CartApp"
+          cat > nuget.config <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="local" value="$RUNNER_TEMP/feed" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local"><package pattern="NwUi*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          dotnet test CartApp.Tests
+          dotnet publish CartApp.Legacy -c Release -o out/legacy
+          test -f out/legacy/browser/CartApp.Legacy.wasm
+
+  packages-apps:
+    # Apps that SsrBench generates from the templates, changes, publishes and checks.
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 11.0.x # the netwasm-ui-hosted template targets net11.0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/feed
+
+      - name: Install Chromium (fullstack hydration checks)
+        run: |
+          dotnet build benchmarks/SsrBench -c Release
+          bash .github/scripts/install-browser.sh benchmarks/SsrBench/bin/Release/net10.0 chromium
+
+      - name: Fullstack hydration checks (the --fullstack Weather app in Chromium)
+        # Direct SSR, no-JS, hydration without replacing the server's DOM, request counts, client visit, history,
+        # a base path, 128 concurrent users, partial render and queue fallback (docs/benchmarks.md#fullstack-template).
+        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant fullstack --checks 1 --channel chromium --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-fullstack"
+
+      - name: Server Functions smoke test (the --ssr Weather app on the packed NwUi.ServerFunctions packages)
+        # Rewrites the generated app to IServerContract + AddServerService + MapServerFunctions + AddServerClient,
+        # publishes it, and fails if ASP.NET Core code reaches the client (docs/server-functions.md#cost).
+        run: dotnet run --project benchmarks/SsrBench -c Release -- weather --variant functions --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather"
+
+      - name: Server Functions MessagePack smoke test (the app above with UseMessagePack on the client and the server)
+        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant functions-msgpack --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-msgpack"
+
+      - name: Shared queries smoke test (the Server Functions Weather app reading a NwUi.Data query)
+        # Adds NwUi.Data, AddQueries() and Api.GetForecastQuery() to the app above and publishes it (docs/data.md).
+        run: dotnet run --project benchmarks/SsrBench -c Release --no-build -- weather --variant queries --publish-only 1 --feed "$RUNNER_TEMP/feed" --work "$RUNNER_TEMP/weather-queries"
+
+  packages:
+    # The check that main requires, by this name: every package job passed.
+    needs: [changes, pack, packages-templates, packages-fullstack, packages-apps]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every package job passed, or only documentation changed
+        env:
+          RESULTS: ${{ needs.pack.result }} ${{ needs.packages-templates.result }} ${{ needs.packages-fullstack.result }} ${{ needs.packages-apps.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "package jobs: $RESULTS, code changed: $CODE"
+          [ "$RESULTS" = "success success success success" ] || { [ "$RESULTS" = "skipped skipped skipped skipped" ] && [ "$CODE" = false ]; }
