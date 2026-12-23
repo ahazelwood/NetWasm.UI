@@ -138,7 +138,9 @@ internal static class Utf8
         // A string never has more chars than its UTF-8 has bytes: a 4-byte sequence is two chars, and every other
         // sequence (or invalid byte) is one. Short strings (event keys and values, URL parts) decode on the stack, so
         // the string is the only allocation, as with Encoding.UTF8.
-        Span<char> chars = count <= StackChars ? stackalloc char[StackChars] : new char[count];
+        // The stack buffer is sized to the input, not to StackChars: .NET zeroes every stackalloc, and zeroing 512 bytes
+        // for a 20-byte URL part is wasted work.
+        Span<char> chars = count <= StackChars ? stackalloc char[count] : new char[count];
         var n = 0;
         var i = index;
         var end = index + count;
