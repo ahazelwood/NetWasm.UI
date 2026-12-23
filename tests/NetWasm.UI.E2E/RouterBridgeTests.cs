@@ -14,7 +14,7 @@ public sealed class RouterBridgeTests : PageTest
     {
     }
 
-    private async Task OpenAsync(string path)
+    private new async Task OpenAsync(string path)
     {
         await Page.GotoAsync(path);
         await Page.Locator("#app:not([data-nwui-prerender]) #page").WaitForAsync();      // the app, not the prerendered page

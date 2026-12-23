@@ -144,6 +144,8 @@ internal sealed class NavigationPipeline
     /// Starts a navigation: runs the guards that apply, then commits it unless one refuses or redirects, or a
     /// newer one starts. The result says whether it was committed.
     /// </summary>
+    /// <param name="to">The address to go to.</param>
+    /// <param name="kind">What started the navigation.</param>
     /// <param name="rebuild">For a reload, the pages it rebuilds (from <see cref="Router.ReloadTargets"/>); otherwise null.</param>
     public ValueTask<bool> Start(string to, NavigationKind kind, List<RouteOutlet>? rebuild) => StartChain(to, kind, rebuild, 0, false);
 
