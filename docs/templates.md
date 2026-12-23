@@ -456,7 +456,8 @@ Together they let a list, table or select leave the item markup to the parent:
   depends on a value (such as `@render(Option, Selected.Value)`) belongs in an `@foreach` over a
   `Computed` list, or in reactive text and attributes.
 
-`samples/Primitives` builds a dialog, popover, tabs, select and data table this way; see
+`samples/Primitives` builds a generic `ItemSelect` and `DataTable` this way, next to the dialog,
+popover, tabs and select of `NwUi.Primitives`; see
 [Building component libraries](components.md#building-component-libraries).
 
 ### Type inference

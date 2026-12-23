@@ -8,6 +8,22 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
+  `settings["theme"]` re-runs only when that key is set or removed; `Count` and `Keys` re-run when a
+  key is added or removed, `Values` and enumerating on every change, and `Touch(key)` re-runs a
+  key's readers after an in-place edit. Writes in
+  one batch re-run each reader once. A `@foreach` over its keys updates only the rows whose key
+  was added, removed or changed. See "SignalDictionary" in docs/reactivity.md. Apps that don't
+  use it don't change: it's a new class, so trimming drops it.
+- `[Computed]` properties: `[Computed] public partial int DoneCount { get; }` with its formula in
+  `ComputeDoneCount()` caches the value in a `Computed<T>`, worked out once per change and shared
+  by every reader. In a component the cache is disposed with the component, so one that reads a
+  longer-lived signal doesn't keep the component alive. A read that finds the cache allocates
+  nothing. A struct, a record, an interface, a property with a body or setter, a static one, a
+  missing formula method and `[Computed]` in a `.nwui` file's `@code` (not supported yet) are build
+  error `NWUI024`. See
+  "[Computed] properties" in docs/reactivity.md. Apps that don't use it don't change: the attribute
+  isn't kept, and the cache helper is trimmed.
 - The live event (#227): a handler can act on the event it handles while the browser is still
   dispatching it. `DomEvent.PreventDefault()` cancels the default action from the handler, for
   decisions that depend on what the event holds (accept a drop only of your own type, take a
@@ -105,6 +121,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   differ, as they carry method numbers of `NetWasm.UI.Browser` that its new methods move. JavaScript unchanged. See
   [Focus and announcements](docs/routing.md#focus-and-announcements).
 
+- `BrowserApp.Start(root, services, routerOptions, selector, basePath)`: app-wide services and router options
+  together, which before needed the `NetWasmApp` builder. It shares the code of the two overloads it combines;
+  `routerOptions` and `services` are checked for null before anything starts. Counter (Oz): the same raw size and
+  code; only two callback export names differ, as they carry method numbers of `NetWasm.UI.Browser` that the new
+  methods move (2 bytes of `Counter.wasm`, +45 B Brotli). JavaScript unchanged.
+
 - A hook for packages to contribute to prerendered pages: while a route renders,
   `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
   items), so a package can put content into nodes the app created. The core keeps the page well-formed
@@ -113,7 +135,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Scroll position with events, on request (#263): a listener with `ListenerFlags.ScrollPosition` gets
   `DomEvent.Scroll`, a `ScrollPosition` with `Top`, `Left`, `ScrollHeight`, `ScrollWidth`,
   `ClientHeight`, `ClientWidth`, `Bottom` (`Top + ClientHeight`) and `Remaining` (what is left to
-  scroll, 0 at the end), of the element it is on, or of the page for a document or window listener,
+  scroll: about 0 at the end, where a fractional `Top` under zoom can leave 0.5 or -0.3, so test it
+  with a small threshold such as `Remaining <= 1`), of the element it is on, or of the page for a document or window listener,
   so a scroll handler doesn't read them back from the DOM. It works with delegated, direct,
   template-row, document and window listeners, and with key lists. Listeners without the flag send
   nothing more, and the position is read from the event only when `Scroll` is asked for. The page
@@ -346,6 +369,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
+  since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
+  (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
+  `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
+  HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
+  `open()`. See [Embedding](docs/embedding.md).
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
@@ -475,6 +504,13 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
+  `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
+  a `Prop<int>` is a C# error at the attribute.
+- Templates: the error for an unclosed `<Link>` no longer suggests `<link>`, the HTML element for stylesheets.
+- Docs: seven XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
+  mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
+  `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
   rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,

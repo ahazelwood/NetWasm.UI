@@ -319,11 +319,13 @@ internal sealed class TemplateParser
     /// <summary>
     /// For a capitalized tag that is also the name of a void HTML element (<c>&lt;Input&gt;</c>, <c>&lt;Br&gt;</c>):
     /// why it needs a closing tag. A capital letter makes it a component, which is not void, so the HTML element has to be
-    /// written in lower case. Empty for any other tag.
+    /// written in lower case. Not for <c>&lt;Link&gt;</c>, the router's component: <c>&lt;link&gt;</c> is no link to a page.
+    /// Empty for any other tag.
     /// </summary>
     private static string VoidComponentHint(TElement element) =>
         element.IsComponent && VoidElements.Contains(element.Tag)
-            ? $" A tag starting with a capital letter is a component, so <{element.Tag}> needs '/>' or '</{element.Tag}>'. For the HTML element, write <{element.Tag.ToLowerInvariant()}>."
+            ? $" A tag starting with a capital letter is a component, so <{element.Tag}> needs '/>' or '</{element.Tag}>'."
+                + (element.Tag == "Link" ? string.Empty : $" For the HTML element, write <{element.Tag.ToLowerInvariant()}>.")
             : string.Empty;
 
     /// <summary>

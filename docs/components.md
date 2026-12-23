@@ -473,7 +473,7 @@ new MyButton { Label = label, Attributes = [Class("wide"), Attr("aria-label", "S
 ## Building component libraries
 
 The core has no dialog, popover or select. It has the pieces to build them in a separate
-library; `samples/Primitives` (a dialog, popover, tabs, select and data table) uses all of them.
+library: `NwUi.Primitives` is one, and `samples/Primitives` shows it.
 
 **Element calls.** `Element.Call(method, args…)` calls a method on the DOM element, after the
 pending DOM updates, with string arguments. Helpers: `ShowModal()`, `Show()`, `Close(returnValue)`,

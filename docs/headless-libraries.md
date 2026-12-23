@@ -919,7 +919,7 @@ Escape, makes the rest of the page inert and gives focus back on close. Use `Dia
   `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel`) is for a confirmation that
   needs an answer: `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the
   cancel button. Escape still closes it, as a cancel. Put the action's work in its `@onclick`.
-- Every part sets `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
+- The root, the trigger and the content set `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
   style keyed on it applies while the dialog leaves.
 - Exit animations and scroll lock are CSS only, in the design system. The dialog stays in the
   DOM, so it needs no `AnimateExit`: transition `display` and `overlay` with `allow-discrete` and
