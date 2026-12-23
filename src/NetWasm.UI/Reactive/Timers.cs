@@ -31,7 +31,7 @@ internal static class Timers
         callback();
     }
 
-    /// <summary>Runs a timer callback (see <see cref="Lifecycle.Invoke"/>): timers it starts belong to <paramref name="owner"/>.</summary>
+    /// <summary>Runs a timer callback (see <see cref="Lifecycle.Invoke(Action, Scope?)"/>): timers it starts belong to <paramref name="owner"/>.</summary>
     internal static void Fire(Action action, Scope? owner) => Lifecycle.Invoke(action, owner);
 }
 
