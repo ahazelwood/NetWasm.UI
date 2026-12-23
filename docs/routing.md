@@ -283,6 +283,7 @@ the new page and read its title. Two router options do the same; both are off by
 
 ```csharp
 BrowserApp.Start(new App(), new RouterOptions { Focus = true, Announce = true });
+BrowserApp.Start(new App(), services, new RouterOptions { Focus = true, Announce = true });  // with app-wide services
 builder.AddRouting(new RouterOptions { Focus = true, Announce = true });               // NetWasmApp
 Router.Install(history, new RouterOptions { Focus = true, Announce = true });          // your own history
 ```

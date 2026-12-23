@@ -45,7 +45,10 @@ public readonly struct ScrollPosition : IEquatable<ScrollPosition>
 
     /// <summary>
     /// How far there is still to scroll below the visible part: <see cref="ScrollHeight"/> - <see cref="ClientHeight"/> -
-    /// <see cref="Top"/>. 0 at the end; for a near-end check such as loading more.
+    /// <see cref="Top"/>. About 0 at the end, but not exactly: under zoom or a fractional device pixel ratio
+    /// <see cref="Top"/> can be fractional while the heights are whole pixels, so at the end it can be 0.5 or -0.3.
+    /// Test the end with a small threshold, such as <c>Remaining &lt;= 1</c>, and a near end with a larger one
+    /// (loading more before the user gets there), never with <c>== 0</c>.
     /// </summary>
     public double Remaining => ScrollHeight - ClientHeight - Top;
 
