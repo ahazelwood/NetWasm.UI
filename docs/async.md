@@ -21,7 +21,7 @@ Each of these members is a tracked read, so a binding that uses it updates when 
 | Member | Meaning |
 |---|---|
 | `State` | `Unresolved`, `Pending`, `Ready`, `Refreshing` or `Errored` |
-| `Value` | The loaded value. Throws when the load failed, so the error reaches the nearest `ErrorBoundary`. |
+| `Value` | The loaded value. When the load failed it throws a `ResourceException` with the same message and the original error as `InnerException`, so the error reaches the nearest `ErrorBoundary`. |
 | `Latest` | The last successful value. It never throws, and it keeps the old value while a reload runs. |
 | `Loading` | True while a load runs |
 | `Error` | The exception from the last load, or `null` |
@@ -47,7 +47,7 @@ load. Then it inserts the content in one step. Later reloads keep the content on
 <ErrorBoundary>
     <div>
     <Suspense>
-        <UserList Api="@Api" />
+        <UserList />
         <template slot="Fallback"><p>Loading users…</p></template>
     </Suspense>
     </div>
@@ -57,7 +57,7 @@ load. Then it inserts the content in one step. Later reloads keep the content on
 </ErrorBoundary>
 ```
 
-In C#: `Suspense(() => new UserList { Api = api }.Render(), () => P("Loading…"))`.
+In C#: `Suspense(() => new UserList().Render(), () => P("Loading…"))`.
 
 - Create the resource inside the content, for example in the child's `OnInit`. A resource
   created outside does not hold the fallback.
