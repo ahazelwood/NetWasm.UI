@@ -366,8 +366,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   `HashSet<object>`, so the module no longer carries a set used only there. No behavior or API change.
 - Keyed lists (`For`, `Each`) keep each row's entry in a slot array with a free list, mapped from its key by the
   `Dictionary<object, int>` the diff already uses, instead of a `Dictionary<object, Entry>` and a `List<Entry>`
-  kept for them alone. A moved row moves an int, and an item rendered again reuses its slot. No behavior or API
-  change.
+  kept for them alone. A moved row moves an int, and an item rendered again reuses its slot. No API change.
+- A keyed list whose row throws while rendering, with no `ErrorBoundary` to catch it, now stays as the page
+  shows it. The exception still reaches the caller. Rows that left before the throw stay gone. Rows built for
+  the change but not yet on the page are cleaned up, and their keys are forgotten. A row rendered again for
+  a new item that throws leaves the list, and the next change renders that item afresh. Before, the list
+  could later remove a node that belonged to someone else (an id reused by a `Show` next to it), bring back
+  a row that had left, or throw `NullReferenceException` or `KeyNotFoundException` on the next change.
 - Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
   since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
   (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
