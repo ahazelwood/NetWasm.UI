@@ -11,15 +11,7 @@ namespace NetWasm.UI.Tests;
 public class LazyComponentLookupTests
 {
     private static CSharpCompilation Compilation(params MetadataReference[] extra) =>
-        CSharpCompilation.Create(
-            "App",
-            new[] { CSharpSyntaxTree.ParseText("class C { }") },
-            new MetadataReference[]
-            {
-                MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-                MetadataReference.CreateFromFile(typeof(Component).Assembly.Location),
-            }.Concat(extra),
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        LazyComponentGeneratorTests.Compilation("App", "class C { }", extra);
 
     private const string Component = "protected override NetWasm.UI.Node Build() => null!;";
 

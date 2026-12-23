@@ -33,15 +33,26 @@ public class LazyComponentGeneratorTests
             Microsoft.CodeAnalysis.Text.SourceText.From(text);
     }
 
-    private static CSharpCompilation Compilation(string name, string code, params MetadataReference[] extra) =>
+    // The runtime's own assemblies only: NetWasm.UI.dll refers to System.Runtime, so CoreLib alone can't compile a
+    // class deriving from Component. The test project's other assemblies are left out, so that none of them can add a
+    // component named Lazy to a case that expects to find none. Built once, as there are a couple of hundred.
+    internal static readonly MetadataReference[] Framework = FrameworkReferences();
+
+    private static MetadataReference[] FrameworkReferences()
+    {
+        var runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        return ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Where(p => string.Equals(Path.GetDirectoryName(p), runtime, StringComparison.OrdinalIgnoreCase))
+            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .ToArray();
+    }
+
+    internal static CSharpCompilation Compilation(string name, string code, params MetadataReference[] extra) =>
         CSharpCompilation.Create(
             name,
             new[] { CSharpSyntaxTree.ParseText(code) },
-            new MetadataReference[]
-            {
-                MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-                MetadataReference.CreateFromFile(typeof(Component).Assembly.Location),
-            }.Concat(extra),
+            Framework.Append(MetadataReference.CreateFromFile(typeof(Component).Assembly.Location)).Concat(extra),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
     // A library built from code, referenced from its image like a package's assembly.
@@ -52,7 +63,7 @@ public class LazyComponentGeneratorTests
             : CSharpCompilation.Create(
                 name,
                 new[] { CSharpSyntaxTree.ParseText(code) },
-                new[] { MetadataReference.CreateFromFile(typeof(object).Assembly.Location) },
+                Framework,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var image = new MemoryStream();
         var emitted = library.Emit(image);
