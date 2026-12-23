@@ -8,6 +8,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `[Computed]` properties: `[Computed] public partial int DoneCount { get; }` with its formula in
+  `ComputeDoneCount()` caches the value in a `Computed<T>`, worked out once per change and shared
+  by every reader. In a component the cache is disposed with the component, so one that reads a
+  longer-lived signal doesn't keep the component alive. A read that finds the cache allocates
+  nothing. A struct, a record, an interface, a property with a body or setter, a static one, a
+  missing formula method and `[Computed]` in a `.nwui` file's `@code` (not supported yet) are build
+  error `NWUI024`. See
+  "[Computed] properties" in docs/reactivity.md. Apps that don't use it don't change: the attribute
+  isn't kept, and the cache helper is trimmed.
 - The live event (#227): a handler can act on the event it handles while the browser is still
   dispatching it. `DomEvent.PreventDefault()` cancels the default action from the handler, for
   decisions that depend on what the event holds (accept a drop only of your own type, take a
@@ -346,6 +355,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
+  since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
+  (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
+  `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
+  HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
+  `open()`. See [Embedding](docs/embedding.md).
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every

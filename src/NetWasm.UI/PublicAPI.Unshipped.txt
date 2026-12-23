@@ -93,4 +93,8 @@ override NetWasm.UI.ScrollPosition.Equals(object? obj) -> bool
 override NetWasm.UI.ScrollPosition.GetHashCode() -> int
 static NetWasm.UI.ScrollPosition.operator !=(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
 static NetWasm.UI.ScrollPosition.operator ==(NetWasm.UI.ScrollPosition left, NetWasm.UI.ScrollPosition right) -> bool
+NetWasm.UI.Reactive.ComputedAttribute
+NetWasm.UI.Reactive.ComputedAttribute.ComputedAttribute() -> void
+NetWasm.UI.Reactive.ComputedProperty
+static NetWasm.UI.Reactive.ComputedProperty.Get<T>(object! holder, ref NetWasm.UI.Reactive.Computed<T>? cache, System.Func<object!, T>! compute) -> T
 static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void
