@@ -346,6 +346,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
+  since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
+  (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
+  `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
+  HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
+  `open()`. See [Embedding](docs/embedding.md).
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
