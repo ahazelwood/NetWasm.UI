@@ -50,8 +50,8 @@ npm test
   gate and outcome checks (`SsrBench verify`), the `.nwui`
   grammar tests with the packaged VS Code extension, and an `Oz` publish
   of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
-- **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in two parts that run side by side.
-  `PART_1` in the workflow lists the test classes of part 1; part 2 runs every other class.
+- **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in three parts that run side by
+  side. `PART_1` and `PART_2` in the workflow list the test classes of two parts; part 3 runs every other class.
 - **`e2e-browsers`**: passes when every `e2e` job did. `main` requires it by name.
 - **`pack`**, then **`packages-templates`**, **`packages-fullstack`** and **`packages-apps`** side by
   side: pack the NuGet packages, then create, build and publish apps from the templates against them.

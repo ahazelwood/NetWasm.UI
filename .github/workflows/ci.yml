@@ -78,7 +78,8 @@ jobs:
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
 
   e2e:
-    # The E2E suite, in two parts per browser. A part publishes only the samples its tests use.
+    # The E2E suite, in three parts per browser. A part publishes only the samples its tests use, which takes
+    # longer than running most of the tests.
     name: e2e (${{ matrix.browser }}, part ${{ matrix.part }})
     needs: changes
     # Also when the changes job failed: only its clear "documentation only" skips the tests.
@@ -89,7 +90,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        part: [1, 2]
+        part: [1, 2, 3]
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -114,21 +115,25 @@ jobs:
         run: bash .github/scripts/install-browser.sh tests/NetWasm.UI.E2E/bin/Debug/net10.0 ${{ matrix.browser }}
 
       - name: Install wasmtime (samples/Ssr's wasi:http server)
+        if: matrix.part == 2
         uses: bytecodealliance/actions/wasmtime/setup@v1
 
       - name: E2E tests (${{ matrix.browser }}, part ${{ matrix.part }})
         env:
           PART: ${{ matrix.part }}
-          # Part 1: the classes on samples/Primitives, most of the test time. Part 2 is every other class, so a new one
-          # always runs. Move a class between the parts here if one gets much slower than the other.
+          # Part 1: the classes on samples/Primitives. Part 2: the samples with their own server, and Tsp. Part 3 is every
+          # other class, so a new one always runs. Keep classes on the same sample together, and move them between the
+          # parts here if one gets much slower than the others.
           PART_1: >-
             ComponentContractTests CycleGuardTests EventNameTests FocusMoveTests LiveEventTests ModelBindingTests PortalTests
             PreventKeysTests PrimitivesTests RadioBindTests ScrollTests SlotFallbackTests TemplateInferenceTests
             TemplateLanguageTests TimerTests
+          PART_2: AspNetCoreSsrTests LiveOrdersTests RealtimeTests TspTests WasiRenderTests WasiSsrTests
         run: |
+          case $PART in 1) classes=$PART_1 ;; 2) classes=$PART_2 ;; *) classes="$PART_1 $PART_2" ;; esac
           filter=
-          for class in $PART_1; do
-            if [ "$PART" = 1 ]; then
+          for class in $classes; do
+            if [ "$PART" != 3 ]; then
               filter+="${filter:+|}FullyQualifiedName~.$class."
             else
               filter+="${filter:+&}FullyQualifiedName!~.$class."
