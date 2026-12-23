@@ -98,4 +98,8 @@ NetWasm.UI.Element.ScrollBy(double x, double y) -> void
 NetWasm.UI.Element.ScrollTo(double left, double top) -> void
 static NetWasm.UI.Html.ScrollWindowBy(double x, double y) -> void
 static NetWasm.UI.Html.ScrollWindowTo(double left, double top) -> void
+NetWasm.UI.Reactive.ComputedAttribute
+NetWasm.UI.Reactive.ComputedAttribute.ComputedAttribute() -> void
+NetWasm.UI.Reactive.ComputedProperty
+static NetWasm.UI.Reactive.ComputedProperty.Get<T>(object! holder, ref NetWasm.UI.Reactive.Computed<T>? cache, System.Func<object!, T>! compute) -> T
 static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void
