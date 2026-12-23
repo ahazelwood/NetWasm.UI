@@ -26,6 +26,7 @@ public static class Scheduler
         internal bool DrainingAfterFlush;
         internal bool Settling;
         internal int Drain;
+        internal int WaitingDrivers;
         internal Effect? Running;
         internal Dictionary<object, object?>? Wakes;
     }
@@ -84,6 +85,12 @@ public static class Scheduler
         set => RenderState.Current.Scheduler.Drain = value;
     }
 
+    internal static int WaitingDrivers
+    {
+        get => RenderState.Current.Scheduler.WaitingDrivers;
+        set => RenderState.Current.Scheduler.WaitingDrivers = value;
+    }
+
     private static Effect? running
     {
         get => RenderState.Current.Scheduler.Running;
@@ -120,6 +127,10 @@ public static class Scheduler
 
     // Numbers each run of FlushCore's drain loop, so an effect can count its own runs in one drain (see Effect.CountRun).
     private static int drain;
+
+    // How many queued effects decide whether other effects stay (see Scope.DrivenBy). While it is 0, the drain loop
+    // runs the queue as it is, so an update that changes no branch and no list pays one comparison per effect.
+    internal static int WaitingDrivers;
 
     // The effect the drain loop ran last: the one that queued any effect queued meanwhile.
     private static Effect? running;
@@ -349,6 +360,22 @@ public static class Scheduler
                     else
                     {
                         var effect = queue.Dequeue();
+                        if (!effect.IsScheduled)
+                        {
+                            // Its list ran it already, for a new item (see TemplateRow.Take).
+                            continue;
+                        }
+
+                        // An effect in a branch or a list row whose own effect waits too goes behind that one, which may
+                        // dispose it because what it reads is gone. Not a run, so the guard doesn't count it; each turn
+                        // of the queue runs at least the outermost one waiting, so this ends.
+                        if (WaitingDrivers > 0 && effect.MustWait)
+                        {
+                            queue.Enqueue(effect);
+                            guard--;
+                            continue;
+                        }
+
                         var runs = effect.CountRun(thisDrain);
                         if (runs > MaxRunsPerEffect)
                         {
@@ -368,6 +395,7 @@ public static class Scheduler
                                 // 100,000-run guard above still ends the drain.
                                 if (OnCycle(effect, recorded))
                                 {
+                                    effect.Unschedule();
                                     effect.Dispose();
 
                                     // To the stopped effect's own boundary, as an error from its run would go; with
@@ -499,6 +527,7 @@ public static class Scheduler
         drainingAfterFlush = false;
         running = null;
         wakes = null;
+        WaitingDrivers = 0;
         flushed.Clear();
         ErrorHandling.Reset();
     }

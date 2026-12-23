@@ -64,6 +64,9 @@ public sealed class TemplateRow : Effect
     internal void Take(object? item)
     {
         Item = item;
+
+        // A row that waits on a computed would skip a run in which that computed turns out unchanged.
+        State = Dirty;
         Run();
     }
 
