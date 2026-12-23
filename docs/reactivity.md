@@ -87,6 +87,9 @@ restricted than the property (`private set`), `NameSignal` is an `IReadOnlySigna
 - It needs C# 13 or later (the default with the .NET 10 and 11 SDKs). The attribute is not kept in
   the compiled app.
 
+For a type you can't make `partial` (a DTO from a package, or a contracts project shared with the
+server), [edit models](reactive-models.md) generate a reactive, editable copy with change tracking.
+
 ## Derive a value with Computed
 
 ```csharp

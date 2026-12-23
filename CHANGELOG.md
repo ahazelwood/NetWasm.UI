@@ -79,6 +79,20 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
+  full diff. See "SignalList" in docs/reactivity.md. Apps that don't use it don't change: the
+  replay is built only by the new `Func<SignalList<T>>` overloads of `Each` and `Rows`.
+- Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
+  public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
+  `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
+  and change tracking: `IsDirty`, `ChangedMembers`, `AcceptChanges()` and `RevertChanges()`.
+  Nested types with an edit model of their own, lists and dictionaries are copied deeply. Errors
+  are `NWUI022`; a source `ToDto()` can't build is warning `NWUI023`. See
+  [Edit models](docs/reactive-models.md).
+- `[MirrorsProperties]`: with model binding on, `@bind` binds a property another source generator
+  adds (`@bind="order.Status"` on an edit model), which the template generator can't see. Put on an
+  attribute class whose first argument is a type, it says that classes carrying the attribute get a
+  settable property for each public property of that type; a bound member chain is typed from it.
+  Apps that don't use such an attribute don't change.
 
 ## [0.23.0] - 2026-12-23
 

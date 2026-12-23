@@ -1,0 +1,15 @@
+@* An edit form over an edit model: @bind binds its generated properties (through [MirrorsProperties]), a nested edit model's too. *@
+<form>
+    <input id="status" @bind="Order.Status" />
+    @* The @if decides before the binding inside it: an Apply that clears Ship removes the input first. *@
+    @if (Order.Ship != null) {
+        <input id="city" @bind="Order.Ship.City" />
+    }
+    <input id="total" type="number" @bind="Order.Total" />
+    <input id="signal" @bind="Order.StatusSignal" />
+    <p>@(Order.IsDirty ? "dirty" : "clean")</p>
+</form>
+
+@code {
+    public OrderEdit Order { get; } = OrderEdit.From(EditModelTests.Order());
+}

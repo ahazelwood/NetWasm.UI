@@ -387,7 +387,14 @@ internal static class TemplateCompiler
                 continue;
             }
 
-            var type = model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression, ct).Type;
+            var bound = call.ArgumentList.Arguments[0].Expression;
+            var type = model.GetTypeInfo(bound, ct).Type;
+            if (type is null || type.TypeKind == TypeKind.Error)
+            {
+                // Possibly a property another generator adds (see MirroredPropertyType); still unknown is passed as is.
+                type = MirroredPropertyType(bound, model, ct);
+            }
+
             if (IsAssigned(type))
             {
                 assigned.Add(start);
@@ -395,6 +402,84 @@ internal static class TemplateCompiler
         }
 
         return Compile(path, text, rootNamespace, projectDir, reactiveProps, injectedConstructors, genericComponents, componentEvents, new BindSettings(modelBinding, false, assigned, literals), componentProps, templateBlocks, elementAttributes, textSlots);
+    }
+
+    /// <summary>
+    /// The type of a bound member chain the compilation can't type, <c>edit.Customer.Name</c>, when it starts at a class
+    /// carrying an attribute whose class is marked <c>[MirrorsProperties]</c> (<c>[EditModel(typeof(OrderDto))]</c>): a
+    /// generator gives that class a settable property for each public property of the attribute's type, which this
+    /// compilation doesn't hold. Each further name is looked up on the type of the property before it, so a nested type
+    /// mirrored by a class of its own resolves too. Null when the chain doesn't start at such a class or a name isn't a
+    /// property there (a generated <c>TitleSignal</c>): the expression is then passed as it is.
+    /// </summary>
+    private static ITypeSymbol? MirroredPropertyType(ExpressionSyntax bound, SemanticModel model, System.Threading.CancellationToken ct)
+    {
+        // Down the chain to the first expression with a known type, collecting the names after it (innermost last).
+        var names = new List<string>();
+        ITypeSymbol? current;
+        for (var e = bound; ; e = ((MemberAccessExpressionSyntax)e).Expression)
+        {
+            var known = model.GetTypeInfo(e, ct).Type;
+            if (known is not null && known.TypeKind != TypeKind.Error)
+            {
+                // Never the bound itself, whose type is unknown (that is why this runs): a name was collected.
+                current = MirroredSource(known, model.Compilation.GetTypeByMetadataName("NetWasm.UI.MirrorsPropertiesAttribute"));
+                break;
+            }
+
+            if (e is not MemberAccessExpressionSyntax member || !member.IsKind(SyntaxKind.SimpleMemberAccessExpression))
+            {
+                return null;
+            }
+
+            names.Add(member.Name.Identifier.ValueText);
+        }
+
+        for (var i = names.Count - 1; i >= 0 && current is not null; i--)
+        {
+            current = PublicProperty(current, names[i])?.Type;
+        }
+
+        return current;
+    }
+
+    /// <summary>The type named by the first <c>[MirrorsProperties]</c>-marked attribute on <paramref name="type"/>.</summary>
+    private static ITypeSymbol? MirroredSource(ITypeSymbol type, INamedTypeSymbol? mirrors)
+    {
+        foreach (var attribute in type.GetAttributes())
+        {
+            if (attribute.ConstructorArguments.Length == 0 || attribute.ConstructorArguments[0].Kind != TypedConstantKind.Type)
+            {
+                continue;
+            }
+
+            // An attribute Roslyn can't bind still has a class (an error type), and a typeof argument a type.
+            foreach (var marker in attribute.AttributeClass!.GetAttributes())
+            {
+                if (SymbolEqualityComparer.Default.Equals(marker.AttributeClass, mirrors))
+                {
+                    return (ITypeSymbol)attribute.ConstructorArguments[0].Value!;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static IPropertySymbol? PublicProperty(ITypeSymbol type, string name)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            foreach (var m in t.GetMembers(name))
+            {
+                if (m is IPropertySymbol { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public } p)
+                {
+                    return p;
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
