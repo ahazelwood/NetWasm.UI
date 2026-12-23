@@ -374,4 +374,89 @@ public class KeyedSlotsTests : RendererTest
         Assert.Equal("unmounted, then threw", error.Message);
         Assert.Equal(t.Built, t.Cleaned);
     }
+
+    // The sequences from the review of the slots change: each starts a change whose row throws, with nothing catching
+    // it, then keeps using the list. The list must stay as the page shows it: no row left on the page without an
+    // entry, no entry without its row, and every row rendered cleaned up once.
+
+    [Theory]
+    [InlineData(false)] // the item then gets a value that renders
+    [InlineData(true)]  // the item is removed instead
+    public void A_failed_re_render_never_lets_a_later_change_remove_another_node(bool removeInstead)
+    {
+        var t = new Tracking();
+        var shown = new Signal<bool>(false);
+        var items = new Signal<IReadOnlyList<Item>>(new[] { new Item(1, 0) });
+        // A negative version stands in for an item whose content can't be rendered.
+        Node Render(Item x) => x.Version < 0 ? throw new InvalidOperationException("item " + x) : Row(x, t);
+        App.Mount(new Host(() => Div(Ul(Each(items, x => x.Id, Render)), new Show(() => shown.Value, () => P("p")))), "#app");
+
+        // Key 1 is rendered again for a new item and that render throws: the old row is gone from the page. Then the
+        // Show adds a node, which may take the id the old row's node had.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { new Item(1, -1) });
+        shown.Value = true;
+        Assert.Contains("<p>p</p>", Dom.Html);
+
+        items.Value = removeInstead ? Array.Empty<Item>() : new[] { new Item(1, 1) };
+        Assert.Contains("<p>p</p>", Dom.Html);
+        Assert.Equal(removeInstead ? "" : "1:1", Text(System.Text.RegularExpressions.Regex.Match(Dom.Html, "<ul>.*?</ul>").Value));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void A_list_whose_only_new_row_threw_takes_that_key_again()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1 });
+        App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
+
+        // [1] -> [bad] -> [1]
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { -1 });
+        Assert.Equal("", Text(Dom.Html));
+        items.Value = new[] { 1 };
+        Assert.Equal("1", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void A_row_that_left_before_a_throw_does_not_come_back_or_stay_behind()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
+
+        // [1,2] -> [3,bad,2] -> [1,2] -> [2] -> [2,4]: 1 leaves, 3 is built, then bad throws.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 3, -1, 2 });
+        Assert.Equal("2", Text(Dom.Html));
+        items.Value = new[] { 1, 2 };
+        Assert.Equal("1,2", Text(Dom.Html));
+        items.Value = new[] { 2 };
+        Assert.Equal("2", Text(Dom.Html));
+        items.Value = new[] { 2, 4 };
+        Assert.Equal("2,4", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
+
+    [Fact]
+    public void After_a_throw_a_new_row_is_kept_and_a_row_that_left_is_built_again()
+    {
+        var t = new Tracking();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 2, 1 });
+        App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
+
+        // [2,1] -> [2,bad] -> [3,2,1]: 1 leaves, then bad throws.
+        Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 2, -1 });
+        Assert.Equal("2", Text(Dom.Html));
+        items.Value = new[] { 3, 2, 1 };
+        Assert.Equal("3,2,1", Text(Dom.Html));
+
+        App.Unmount();
+        Assert.Equal(t.Built, t.Cleaned);
+    }
 }
