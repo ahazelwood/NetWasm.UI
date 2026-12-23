@@ -423,6 +423,41 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void A_window_capture_listener_with_within_learns_whether_the_scrolled_element_is_inside()
+    {
+        var inside = new List<bool>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            var panel = Div(Id("panel"), Div(Id("in")));
+            OnWindow("scroll", e => inside.Add(e.Inside), ListenerFlags.Capture | ListenerFlags.Passive, within: panel);
+            return Div(panel, Div(Id("out")));
+        }));
+
+        r.Scroll(r.Find("#in"), 0, 10);
+        r.Scroll(r.Find("#out"), 0, 10);
+
+        Assert.Equal([true, false], inside);
+    }
+
+    [Fact]
+    public void Scrolling_a_removed_element_throws_and_no_listener_hears_of_it()
+    {
+        // A removed element can't scroll in a browser: not even the window's capture listeners may see it.
+        var visible = new Signal<bool>(true);
+        var seen = new List<string>();
+        using var r = TestRenderer.Render(new Lambda(() =>
+        {
+            OnWindow("scroll", _ => seen.Add("window capture"), ListenerFlags.Capture | ListenerFlags.Passive);
+            return Div(When(() => visible.Value, () => Div(Id("box"), On("scroll", _ => seen.Add("box")))));
+        }));
+        var box = r.Find("#box");
+        visible.Value = false;
+
+        Assert.Throws<InvalidOperationException>(() => r.Scroll(box, 0, 10));
+        Assert.Empty(seen);
+    }
+
+    [Fact]
     public void A_listener_without_the_ScrollPosition_flag_gets_no_position_as_in_a_browser()
     {
         var seen = new List<(string From, bool HasPosition)>();

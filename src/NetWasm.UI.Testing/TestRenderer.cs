@@ -262,12 +262,20 @@ public sealed class TestRenderer : IDisposable
     /// listeners, stopping where a listener has <c>:stopPropagation</c>. In one added with <see cref="ListenerFlags.ScrollPosition"/>,
     /// <see cref="DomEvent.Scroll"/> has the new position, with the client size from <see cref="SetRect"/>, and the scroll
     /// height given (there is no layout to take it from: 0 when not given); in any other it is null, as in a browser.
+    /// An element that is no longer in the document throws <see cref="InvalidOperationException"/>, as in
+    /// <see cref="Dispatch"/>.
     /// </summary>
     public void Scroll(TestElement element, double left, double top, double scrollHeight = 0)
     {
         ArgumentNullException.ThrowIfNull(element);
         ThrowIfDisposed();
         var node = element.Node;
+        // As Dispatch: a removed element can't scroll in a browser, so no listener may hear of it, the window's included.
+        if (!element.IsConnected)
+        {
+            throw new InvalidOperationException($"<{node.Tag}> is no longer in the document.");
+        }
+
         node.ScrollLeft = left;
         node.ScrollTop = top;
         // Not GetRect: the host counts the app's reads, and this one is the test's.
@@ -287,7 +295,8 @@ public sealed class TestRenderer : IDisposable
             }
 
             var path = new List<FakeDomHost.FakeNode>();
-            for (var n = node.Parent; n is not null && n != dom.Document; n = n.Parent)
+            // Connected, checked above: the parents lead to the document.
+            for (var n = node.Parent!; n != dom.Document; n = n.Parent!)
             {
                 path.Add(n);
             }

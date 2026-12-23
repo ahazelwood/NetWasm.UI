@@ -348,10 +348,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. An element's
   scroll doesn't bubble but is captured, as in a browser: capture listeners on the window, the
   document and the element's ancestors run first, so a test that scrolls a container repositions an
-  `AnchoredPanel`. All take left
+  `AnchoredPanel`. Scrolling an element that is no longer in the document throws, as dispatching
+  an event at it does. All take left
   before top, and so does the `ScrollPosition` constructor, now `(left, top, scrollWidth,
   scrollHeight, clientWidth, clientHeight)`.
-  Counter (Oz, Brotli): `Counter.wasm` unchanged, `netwasm.page.mjs` +31 B (+148 B raw).
+  Counter (Oz, Brotli): `netwasm.page.mjs` +45 B (+148 B raw); `Counter.wasm` has the same code
+  and size; two callback import names carry shifted method numbers (+44 B compressed).
 - `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
   changes have reached the host, and many requests in one update can share one run; outside an
   update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
