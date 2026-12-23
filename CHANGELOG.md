@@ -361,6 +361,22 @@ See [Compatibility and versioning](docs/compatibility.md).
   The hosted template's `WeatherApi`, `samples/Hosted` and `samples/Fetch` use `IFetchClient` too.
   See [Transport](docs/server-functions.md#transport-fetch-in-the-browser).
 
+- `Element.ScrollTo(left, top)` and `Element.ScrollBy(x, y)`, and `Html.ScrollWindowTo` and
+  `Html.ScrollWindowBy` for the page (#264), take numbers and scroll at once whatever the CSS
+  `scroll-behavior` says; `ScrollBy` is relative, so it keeps a scroll the user made in the
+  meantime. On the server they do nothing. The page side is `scrollto.mjs`, a browser module
+  bundled only into apps that scroll in code. In `NetWasm.UI.Testing`, `TestElement.ScrollTop` and
+  `ScrollLeft` record the position, and `TestRenderer.Scroll` and `TestRenderer.ScrollWindow`
+  scroll as a user would and fire `scroll`, with `DomEvent.Scroll` filled in for the listeners that
+  ask for it (`ListenerFlags.ScrollPosition`) and null for the others, as in a browser. An element's
+  scroll doesn't bubble but is captured, as in a browser: capture listeners on the window, the
+  document and the element's ancestors run first, so a test that scrolls a container repositions an
+  `AnchoredPanel`. Scrolling an element that is no longer in the document throws, as dispatching
+  an event at it does. All take left
+  before top, and so does the `ScrollPosition` constructor, now `(left, top, scrollWidth,
+  scrollHeight, clientWidth, clientHeight)`.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +45 B (+148 B raw); `Counter.wasm` has the same code
+  and size; two callback import names carry shifted method numbers (+44 B compressed).
 - `Scheduler.AfterFlush(action)` is public (#265): inside an update the action runs once the update's
   changes have reached the host, and many requests in one update can share one run; outside an
   update it flushes and runs at once. It runs in the scope that asked for it, so `Use`, `Inject` and
@@ -592,9 +608,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
-  or a combobox starts on the first enabled option shown. The option a combobox or Command
-  highlights while typing is still the first enabled one built, so keep keying filtered rows by
-  the query.
+  or a combobox starts on the first enabled option shown.
+- Primitives: the option a Combobox, MultiCombobox or Command highlights while typing is the first enabled one shown.
+  It was the first one built, so when a keyed `@foreach` kept some rows and built others, Enter picked an option further
+  down the list. Rows filtered in the app no longer have to be keyed by the query; rows keyed that way work as before.
+  Keep keying results from a server by the result they came with: when they only change order, the highlight doesn't follow.
 
 ## [0.22.0] - 2026-12-18
 

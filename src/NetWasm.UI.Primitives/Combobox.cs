@@ -262,10 +262,10 @@ public sealed class ComboboxContent : Component
 /// <remarks>
 /// <para>Its text, which goes into the input when it is picked, is <see cref="TextValue"/>, or <see cref="Value"/>
 /// when that is not set: the primitive cannot read the text of its content (issue #83).</para>
-/// <para>The arrow keys move through the options in the order they are shown. The option highlighted while typing is
-/// the first enabled one built, and options that a keyed <c>@foreach</c> keeps while others come back after a filter
-/// change stay ahead of them, so key the rows by the query too (<c>@key="(query, item.Id)"</c>): each new query
-/// then builds them in order.</para>
+/// <para>The arrow keys move through the options in the order they are shown, and the option highlighted while typing is
+/// the first enabled one shown, also when a keyed <c>@foreach</c> keeps some options and builds others. Results that
+/// arrive after the query changed can hold the same options in a new order, which only moves the rows: key those by the
+/// result they came with too (<c>@key="(resultNumber, item.Id)"</c>), so each result builds them again.</para>
 /// </remarks>
 public sealed class ComboboxItem : Component
 {
@@ -334,9 +334,9 @@ public sealed class ComboboxItem : Component
 /// query filters out does not leave its heading behind.
 /// </summary>
 /// <remarks>
-/// The arrow keys move through the options in the order they are shown, across the groups. The option highlighted
-/// while typing is the first enabled one built, so when the options are filtered, key the groups by the query too
-/// (<c>@key="(query, group.Name)"</c>): each new query then builds them, and their options, in order.
+/// The arrow keys move through the options in the order they are shown, across the groups, and the option highlighted
+/// while typing is the first enabled one shown. Key the groups of results that arrive after the query changed as
+/// <see cref="ComboboxItem"/> describes.
 /// </remarks>
 public sealed class ComboboxGroup : Component
 {
@@ -480,6 +480,15 @@ internal sealed class ComboboxState
         this.onOpenChange = onOpenChange;
 
         _ = new Effect(SyncText);
+        _ = new Effect(() =>
+        {
+            // Opening sorts the options itself; the query can reorder them without building any.
+            if (Open.Value)
+            {
+                _ = Query.Value;
+                Listbox.SortAfterUpdate();
+            }
+        });
     }
 
     public string InputId { get; }
