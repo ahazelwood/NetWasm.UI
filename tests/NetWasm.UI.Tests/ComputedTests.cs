@@ -344,40 +344,53 @@ public sealed class ComputedTests : RendererTest
         Assert.Equal(1, item.Runs);
     }
 
+    // In @code the partial form works as in a C# file (TemplateReactiveTests); an expression body is the C# file's error.
     [Theory]
     [InlineData("    [Computed] public int X => 1;")]
-    [InlineData("    [Computed] public partial int X { get; }\n    private int ComputeX() => 1;")]
     [InlineData("    [NetWasm.UI.Reactive.ComputedAttribute] public int X => 1;")]
     [InlineData("    [global::Computed] public int X => 1;")]
-    public void Computed_in_a_template_code_block_is_an_error_naming_the_property(string member)
+    public void Computed_in_a_template_code_block_without_the_partial_form_is_an_error_naming_the_property(string member)
     {
         var t = TemplateCompiler.Compile("C:\\p\\Bad.nwui", "<p></p>\n@code {\n" + member + "\n}\n", "App", "C:\\p");
 
         Assert.Equal("NWUI024", t.Diagnostic!.Id);
-        Assert.Contains("[Computed] property 'X' isn't supported in @code yet", t.Diagnostic.Message);
+        Assert.Contains("[Computed] property 'X' must be partial with its formula in a method", t.Diagnostic.Message);
         Assert.Equal(2, t.Diagnostic.Lines.Start.Line);
     }
 
     [Theory]
-    [InlineData("    public partial class Inner\n    {\n        [Computed] public partial int X { get; }\n        private int ComputeX() => 1;\n    }", "Inner", 4)]
-    [InlineData("    public class Inner\n    {\n        [Computed] public int X => 1;\n    }", "Inner", 4)]
-    [InlineData("    public partial class Outer\n    {\n        public partial class Inner\n        {\n            [Computed] public partial int X { get; }\n            private int ComputeX() => 1;\n        }\n    }", "Inner", 6)]
-    [InlineData("    public struct Inner\n    {\n        [Computed] public int X => 1;\n    }", "Inner", 4)]
-    [InlineData("    public record Inner\n    {\n        [Computed] public int X => 1;\n    }", "Inner", 4)]
+    [InlineData("    public partial class Inner\n    {\n        [Computed] public partial int X { get; }\n        private int ComputeX() => 1;\n    }")]
+    [InlineData("    public partial class Outer\n    {\n        public partial class Inner\n        {\n            [Computed] public partial int X { get; }\n            private int ComputeX() => 1;\n        }\n    }")]
     // A nested type that is itself named like the wrapper the emitter parses the block in is still a nested type.
-    [InlineData("    public class __C\n    {\n        [Computed] public int X => 1;\n    }", "__C", 4)]
-    public void Computed_in_a_type_nested_in_a_template_code_block_is_an_error_naming_the_property_and_type(string member, string type, int line)
+    [InlineData("    public partial class __C\n    {\n        [Computed] public partial int X { get; }\n        private int ComputeX() => 1;\n    }")]
+    public void Computed_in_a_partial_class_nested_in_a_template_code_block_is_implemented(string member)
     {
-        // Before, only the component's own properties were checked: these compiled and never cached.
+        var t = TemplateCompiler.Compile("C:\\p\\Good.nwui", "<p></p>\n@code {\n" + member + "\n}\n", "App", "C:\\p");
+
+        Assert.Null(t.Diagnostic);
+        Assert.Contains("__nwComputed_X", t.Source);
+    }
+
+    // Nested or not, a shape that can't hold the cache is an error, never a property that compiles and doesn't cache.
+    [Theory]
+    [InlineData("    public class Inner\n    {\n        [Computed] public int X => 1;\n    }", "must be partial with its formula in a method", 4)]
+    [InlineData("    public partial class Outer\n    {\n        public partial class Inner\n        {\n            [Computed] public int X => 1;\n        }\n    }", "must be partial with its formula in a method", 6)]
+    [InlineData("    public struct Inner\n    {\n        [Computed] public int X => 1;\n    }", "must be partial with its formula in a method", 4)]
+    [InlineData("    public record Inner\n    {\n        [Computed] public int X => 1;\n    }", "must be partial with its formula in a method", 4)]
+    [InlineData("    public class __C\n    {\n        [Computed] public int X => 1;\n    }", "must be partial with its formula in a method", 4)]
+    [InlineData("    public partial struct Inner\n    {\n        [Computed] public partial int X { get; }\n        private int ComputeX() => 1;\n    }", "can't be in a struct", 4)]
+    [InlineData("    public partial record Inner\n    {\n        [Computed] public partial int X { get; }\n        private int ComputeX() => 1;\n    }", "can't be in record 'Inner'", 4)]
+    public void Computed_in_a_type_nested_in_a_template_code_block_that_cannot_hold_it_is_an_error_naming_the_property(string member, string message, int line)
+    {
         var t = TemplateCompiler.Compile("C:\\p\\Bad.nwui", "<p></p>\n@code {\n" + member + "\n}\n", "App", "C:\\p");
 
         Assert.Equal("NWUI024", t.Diagnostic!.Id);
-        Assert.Contains("[Computed] property 'X' isn't supported in @code yet: declare '" + type + "' in the component's C# file instead, as a partial class, with its formula in a ComputeX() method.", t.Diagnostic.Message);
+        Assert.Contains("[Computed] property 'X' " + message, t.Diagnostic.Message);
         Assert.Equal(line, t.Diagnostic.Lines.Start.Line);
     }
 
     [Fact]
-    public void Types_nested_in_a_template_code_block_without_computed_compile_and_keep_reactive_on_the_component()
+    public void Types_nested_in_a_template_code_block_compile_and_their_reactive_properties_are_implemented()
     {
         var t = TemplateCompiler.Compile(
             "C:\\p\\Good.nwui",
@@ -385,16 +398,16 @@ public sealed class ComputedTests : RendererTest
             "App",
             "C:\\p");
 
-        // The component's [Reactive] property is implemented; a nested type's is left alone, as before.
+        // As in a C# file: a [Reactive] property of a class in the block is implemented, not only the component's.
         Assert.Null(t.Diagnostic);
         Assert.Contains("__nwReactive_Count", t.Source);
-        Assert.DoesNotContain("__nwReactive_Y", t.Source);
+        Assert.Contains("__nwReactive_Y", t.Source);
     }
 
     [Fact]
     public void Computed_in_a_partial_class_nested_in_a_component_in_a_csharp_file_compiles()
     {
-        // Where the NWUI024 message for a nested type sends the property.
+        // The C# file form of the nested @code case above.
         var diagnostics = Run(
             "using NetWasm.UI; using NetWasm.UI.Reactive; public sealed partial class V : Component { protected override Node Build() => Html.P(); " +
             "public partial class Inner { [Computed] public partial int X { get; } private int ComputeX() => 1; } }");

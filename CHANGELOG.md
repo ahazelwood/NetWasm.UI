@@ -20,6 +20,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- `@code` blocks of `.nwui` files take what C# files take: `[Reactive]` classes declared in the
+  block at any depth (with `[NotReactive]`, `SignalList<T>` and `SignalDictionary<TKey, TValue>`
+  properties and warning `NWUI021`), `[Reactive]` properties of any class in the block, a
+  getter-only `[Reactive] SignalList<T>` on the component, and `[Computed]` properties, with their
+  `ComputeX()` formula in the same declaration (until now `[Computed]` in `@code` was error
+  `NWUI024`, on the component and on types nested in the block). Only what is marked: a `partial` property without
+  `[Reactive]` stays the component's to implement, so a code-behind file that implements one
+  still compiles. The errors are `NWUI002` and `NWUI024`, now reported under those ids (`NWUI024`
+  in a template was reported as `NWUI001`). Templates that use none of it generate the same code.
 - `[Reactive]` classes: `[Reactive]` on a `partial` class makes every `partial` property of it
   reactive, so a model is reactive all the way down and each binding re-runs only for what it
   reads. `[NotReactive]` keeps a property plain; `[Reactive(value)]` and `[Computed]` on a property
@@ -27,7 +36,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   created behind it, and assigning one copies its items in; `[Reactive]` on a getter-only one of any
   class does the same. Another collection that changes in place (`List<T>`, `IList<T>`, an array …)
   is warning `NWUI021`. Records and structs are error `NWUI020`: records would lose their value
-  equality, and struct copies would share their signals. C# files only for now (not `@code`). See
+  equality, and struct copies would share their signals. See
   "Reactive classes" in docs/reactivity.md. Apps that don't use it don't change: the attributes
   aren't kept, and the generated code is only for the classes that have it.
 - `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or

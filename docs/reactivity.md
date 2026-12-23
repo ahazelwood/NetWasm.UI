@@ -129,8 +129,10 @@ public partial class Todo
   equal records unequal; a struct's copies would share its signals. Both are error `NWUI020`, as is
   a class (or a class around it) that isn't `partial`, or a property shape that can't be
   implemented (mark it `[NotReactive]` to keep it plain).
-- In C# files. A `[Reactive]` class declared in a `.nwui` file's `@code` block isn't supported yet:
-  declare it in a C# file next to the template.
+- In C# files and in a `.nwui` file's `@code` block, at any depth. In `@code`, collection types are
+  recognized by name (`SignalList<T>`, `List<T>` …), so an app type with one of those names is
+  taken for it. Only what is marked is implemented there too: a `partial` property of the
+  component without `[Reactive]` stays yours to implement.
 
 ## Derive a value with Computed
 
@@ -174,9 +176,10 @@ cache allocates nothing.
   or `new`.
 - A plain expression property (`public int DoneCount => …`) is already reactive, recomputed on each
   read. Use `[Computed]` for a value that is costly or read in many places.
-- It works in C# files. In a `.nwui` file's `@code` block it isn't supported yet, also on a type
-  nested in the block (build error `NWUI024`): declare the property (or the nested type, as a
-  partial class) in the component's partial C# file.
+- It works in C# files and in a `.nwui` file's `@code` block, in the same form, on the component
+  or on a class declared in the block at any depth. In `@code` the `ComputeX()` method must be in
+  the same declaration as the property (the template compiler looks for it there); other shapes
+  are build error `NWUI024` there too.
 
 In a component, the cache belongs to the component and is disposed with it. So a `[Computed]` that
 reads an app store or a context value doesn't keep the component alive after it is removed. Read

@@ -1,0 +1,78 @@
+@* [Reactive] classes, [NotReactive], SignalList properties and [Computed] in @code, written by the template compiler. *@
+<div>
+    <p id="count">@Done of @Items.Count</p>
+    <ul>
+        @foreach (var card in Items) {
+            <li @key="card.Id">@card.Title</li>
+        }
+    </ul>
+    <p id="lane">@Board.Name: @Board.Open open</p>
+    @* The @if decides before the bindings inside it, so they never read a null Current. *@
+    @if (Board.Current != null) {
+        <p id="current">@Board.Current!.Title (@Board.Current!.Points)</p>
+    }
+</div>
+
+@code {
+    [Reactive] public partial SignalList<Card> Items { get; }
+    [Computed] public partial int Done { get; }
+    public int DoneRuns { get; private set; }
+    public Lane Board { get; } = new() { Name = "todo" };
+
+    private int ComputeDone()
+    {
+        DoneRuns++;
+        var done = 0;
+        foreach (var c in Items)
+        {
+            done += c.Done ? 1 : 0;
+        }
+
+        return done;
+    }
+
+    [Reactive]
+    public partial class Card
+    {
+        public Card(int id, string title)
+        {
+            Id = id;
+            Title = title;
+        }
+
+        public int Id { get; }
+        public partial string Title { get; set; }
+        public partial bool Done { get; set; }
+        [NotReactive] public partial string? Draft { get; set; }
+        [Reactive(3)] public partial int Points { get; set; }
+    }
+
+    [Reactive]
+    public partial class Lane
+    {
+        public partial string Name { get; set; }
+        public partial Card? Current { get; set; }
+        public partial SignalList<Card> Cards { get; set; }
+        public partial SignalDictionary<string, int> Limits { get; }
+        public partial System.Collections.Generic.IReadOnlyList<string> Tags { get; set; }
+        [Computed] public partial int Open { get; }
+
+        private int ComputeOpen()
+        {
+            var open = 0;
+            foreach (var c in Cards)
+            {
+                open += c.Done ? 0 : 1;
+            }
+
+            return open;
+        }
+
+        public partial class Note
+        {
+            [Reactive] public partial string Text { get; set; }
+            [Computed] public partial int Length { get; }
+            private int ComputeLength() => Text?.Length ?? 0;
+        }
+    }
+}

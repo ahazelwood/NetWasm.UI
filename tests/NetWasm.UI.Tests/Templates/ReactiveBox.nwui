@@ -1,0 +1,9 @@
+@* A generic component with a [Computed] property in @code: the cache's holder is the component with its type arguments. *@
+@typeparam TItem
+<p>@Count</p>
+
+@code {
+    [Reactive] public partial SignalList<TItem> Items { get; }
+    [Computed] public partial int Count { get; }
+    private int ComputeCount() => Items.Count;
+}

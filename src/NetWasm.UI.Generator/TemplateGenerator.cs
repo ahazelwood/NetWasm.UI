@@ -983,6 +983,9 @@ internal static class TemplateCompiler
             "NWUI002" => StructureError,
             "NWUI003" => UnsupportedError,
             "NWUI004" => UndeclaredEventWarning,
+            // The @code forms of the C# generators' diagnostics keep their ids (TemplateReactive).
+            "NWUI021" => ReactiveClassGenerator.MutableCollection,
+            "NWUI024" => ComputedGenerator.ComputedError,
             _ => ParseError,
         };
         return Diagnostic.Create(descriptor, Location.Create(t.Path, d.Span, d.Lines), d.Message);
