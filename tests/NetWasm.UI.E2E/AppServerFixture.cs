@@ -7,7 +7,8 @@ using Microsoft.Playwright;
 namespace NetWasm.UI.E2E;
 
 /// <summary>
-/// Publishes and serves a sample (default <c>samples/Counter</c>) with the dev server (once per test run) and launches the browser named by <c>E2E_BROWSER</c> (default Chromium).
+/// Publishes and serves a sample (default <c>samples/Counter</c>) with the dev server (once per test run, when the first test that uses it starts)
+/// and launches the browser named by <c>E2E_BROWSER</c> (default Chromium).
 /// Set <c>NETWASM_UI_E2E_URL</c> (e.g. http://localhost:8765) to test an already running server instead.
 /// </summary>
 public class AppServerFixture : IAsyncLifetime
@@ -20,6 +21,7 @@ public class AppServerFixture : IAsyncLifetime
     private readonly string sample;
     private Process? server;
     private IPlaywright? playwright;
+    private Task? started;
 
     public AppServerFixture()
         : this("Counter")
@@ -32,7 +34,16 @@ public class AppServerFixture : IAsyncLifetime
 
     public IBrowser Browser { get; private set; } = null!;
 
-    public async Task InitializeAsync()
+    /// <summary>Nothing yet: xUnit creates every fixture of a collection, also those no selected test uses.</summary>
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    /// <summary>
+    /// Starts the server and the browser on the first call; later calls get the same task, so a failed start fails each
+    /// test that needs this sample. A collection runs its tests one at a time, so no two calls overlap.
+    /// </summary>
+    public Task StartAsync() => started ??= StartServerAndBrowserAsync();
+
+    private async Task StartServerAndBrowserAsync()
     {
         var external = sample == "Counter" ? Environment.GetEnvironmentVariable("NETWASM_UI_E2E_URL") : null;
         await StartGate.WaitAsync();
@@ -456,6 +467,7 @@ public abstract class PageTest : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        await App.StartAsync();
         context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl });
         context.SetDefaultTimeout(15_000);
         Page = await context.NewPageAsync();

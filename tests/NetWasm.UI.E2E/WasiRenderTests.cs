@@ -7,9 +7,13 @@ namespace NetWasm.UI.E2E;
 /// state; it answers <c>ok</c>, or <c>fail</c> and what leaked.
 /// </summary>
 [Collection(WasiRenderCollection.Name)]
-public sealed class WasiRenderTests(WasiRenderServerFixture app)
+public sealed class WasiRenderTests(WasiRenderServerFixture app) : IAsyncLifetime
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+
+    public Task InitializeAsync() => app.StartAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task Renders_that_overlap_in_one_instance_each_keep_their_own_state()

@@ -385,12 +385,29 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `KeyedList` finds duplicate keys with the `Dictionary<object, int>` it already uses instead of a
+  `HashSet<object>`, so the module no longer carries a set used only there. No behavior or API change.
+- Keyed lists (`For`, `Each`) keep each row's entry in a slot array with a free list, mapped from its key by the
+  `Dictionary<object, int>` the diff already uses, instead of a `Dictionary<object, Entry>` and a `List<Entry>`
+  kept for them alone. A moved row moves an int, and an item rendered again reuses its slot. No API change.
+- A keyed list whose row throws while rendering, with no `ErrorBoundary` to catch it, now stays as the page
+  shows it. The exception still reaches the caller. Rows that left before the throw stay gone. Rows built for
+  the change but not yet on the page are cleaned up, and their keys are forgotten. A row rendered again for
+  a new item that throws leaves the list, and the next change renders that item afresh. Before, the list
+  could later remove a node that belonged to someone else (an id reused by a `Show` next to it), bring back
+  a row that had left, or throw `NullReferenceException` or `KeyNotFoundException` on the next change.
 - Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
   since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
   (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
   `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
   HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
   `open()`. See [Embedding](docs/embedding.md).
+- Docs: [Embedding](docs/embedding.md) and the `NWSDK108` entry in
+  [Troubleshooting](docs/troubleshooting.md) cover the `HostSupplied` declaration for `nwui.files`,
+  `nwui.announce`, `nwui.events` (`DomEvent.PreventDefault()` and the drag and clipboard members) and
+  `nwui.scroll` (`DomEvent.Scroll`), which an app that passes its own host must declare like `nwui.dom`. "SignalDictionary" in docs/reactivity.md says that `ReplaceAll`
+  keeps the dictionary's order rather than the entries', and to read a key under a check of another
+  key with `TryGetValue`. Follow-ups from the reviews of #284 and #287.
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
@@ -488,6 +505,17 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
   on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
   instead of text.
+
+- NetWasm.UI writes and reads UTF-8 (op strings, event payloads, URL percent-encoding) with a small encoder
+  of its own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the
+  Wasm module. The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8`
+  and the browser give). No API change. Long event values (a `textarea`'s `input`) decode 16 ASCII bytes at a
+  time, as `Encoding.UTF8` does; reading a value is a few ns slower than with `Encoding.UTF8` for a short value
+  and about 4 µs for 10,000 bytes of Japanese (see Render protocol in docs/architecture.md). The .NET server
+  build still writes op strings with `Encoding.UTF8`, which is faster there for long non-ASCII text and costs no
+  download. An app that uses `Encoding.UTF8` itself now
+  brings the base library's encoder on its own and grows slightly: +2,035 B raw and +762 B Brotli for the Fetch sample.
+
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
   and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
