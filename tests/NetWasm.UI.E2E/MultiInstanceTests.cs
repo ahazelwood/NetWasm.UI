@@ -45,4 +45,51 @@ public sealed class MultiInstanceTests : PageTest
         await first.Locator(".inc").ClickAsync();
         await Expect(first.Locator(".count")).ToHaveTextAsync("1");
     }
+
+    [Fact]
+    public async Task Disposing_a_host_removes_its_popstate_listener_and_leaves_the_other_hosts()
+    {
+        await OpenWidgetsAsync();
+        var calls = await Page.EvaluateAsync<int[]>("""
+            async () => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              const calls = [0, 0];
+              const hosts = calls.map((_, i) => {
+                const host = createDomHost({ root: document.createElement("div") });
+                host.onPopState(() => calls[i]++);
+                return host;
+              });
+              dispatchEvent(new PopStateEvent("popstate"));
+              hosts[0].dispose();
+              dispatchEvent(new PopStateEvent("popstate"));
+              hosts[1].dispose();
+              return calls;
+            }
+            """);
+        Assert.Equal([1, 2], calls);
+    }
+
+    [Fact]
+    public async Task Disposing_a_host_disposes_every_subscription_to_its_own_history_once()
+    {
+        await OpenWidgetsAsync();
+        var disposed = await Page.EvaluateAsync<int[]>("""
+            async () => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              const disposed = [];
+              const history = {
+                currentPath: () => "/",
+                navigate() {},
+                onPopState() { const i = disposed.push(0) - 1; return { dispose() { disposed[i]++; } }; },
+              };
+              const host = createDomHost({ root: document.createElement("div"), history });
+              host.onPopState(() => {});
+              host.onPopState(() => {});
+              host.dispose();
+              host.dispose();
+              return disposed;
+            }
+            """);
+        Assert.Equal([1, 1], disposed);
+    }
 }
