@@ -161,6 +161,8 @@ string html = ServerRenderer.InjectIntoPage(indexHtml, result);   // mount eleme
   longer than `QueueTimeout` (default 1 s), it does not render: `result.Rendered` is false and
   `InjectIntoPage` returns the page unchanged, so the browser renders it as a plain client page.
   (`MapNetWasmUI` does not use this gate; see [Concurrent renders](#concurrent-renders).)
+- For an app served under a path, set `BasePath` to the base path the browser passes to
+  `Router.Install`.
 - `InjectIntoPage` writes `result.Html` into the mount element, marks it `data-nwui-hydrate`, and
   adds a small inline script that hydrates the page, then the data as
   `<script type="application/json" id="nwui-state">`, before `</body>`. Pages that are not

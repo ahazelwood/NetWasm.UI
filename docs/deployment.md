@@ -289,7 +289,9 @@ app.Run();
 - Every server build publishes the client into `client/` next to the server, and
   `dotnet publish` includes it. Set `NetWasmUIClientFolder` to use another folder name. Debug
   builds use `NetWasmOptimization=O0` for the client, like `nwui-dev`, so rebuilds stay fast;
-  set `NetWasmUIClientOptimization` to change it.
+  set `NetWasmUIClientOptimization` to change it. `NetWasmUIRestoreClient=false` skips restoring the
+  client. `NetWasmUIClientDir` sets the full path of the output folder instead: use a folder of its
+  own, because every build deletes it first.
 - `MapNetWasmUI` serves the client files and answers other extension-less paths with the
   [prerendered](#prerendering) page for the route (`counter.html` for `/counter`), then
   `shell.html`, `404.html` or `index.html`. Map your API before it.
