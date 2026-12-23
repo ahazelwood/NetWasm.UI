@@ -48,21 +48,45 @@ public static class BrowserApp
     /// </summary>
     public static void Start(Component root, RouterOptions routerOptions, string selector = "#app", string? basePath = null)
     {
+        Initialize(basePath, routerOptions);
+        App.Mount(root, selector);
+    }
+
+    /// <summary>
+    /// Like <see cref="Start(Component, Services, string, string?)"/>, with the router's opt-in features turned on as
+    /// in <see cref="Start(Component, RouterOptions, string, string?)"/>:
+    /// <code>
+    /// BrowserApp.Start(new App(), new Services().Add&lt;IApi&gt;(new HttpApi()), new RouterOptions { Focus = true });
+    /// </code>
+    /// Only the first call installs the router, so only its options apply.
+    /// </summary>
+    public static void Start(Component root, Services services, RouterOptions routerOptions, string selector = "#app", string? basePath = null)
+    {
+        // Checked before anything starts, so a null service collection can't leave a router installed with nothing mounted.
+        if (services is null)
+        {
+            throw new System.ArgumentNullException(nameof(services));
+        }
+
+        Initialize(basePath, routerOptions);
+        App.Mount(root, selector, services);
+    }
+
+    // Shared by the overloads that take RouterOptions. The router is installed as by the other overloads, then given the
+    // features: Initialize(string?) stays as it was, so apps that never pass options compile to the same Wasm as before.
+    private static void Initialize(string? basePath, RouterOptions routerOptions)
+    {
         if (routerOptions is null)
         {
             throw new System.ArgumentNullException(nameof(routerOptions));
         }
 
-        // The router is installed as by the other overloads, then given the features: Initialize stays as it was, so
-        // apps that never pass options compile to the same Wasm as before.
         var first = host is null;
         Initialize(basePath);
         if (first)
         {
             PageAnnouncer.Attach(Router.Current!, routerOptions);
         }
-
-        App.Mount(root, selector);
     }
 
     private static void Initialize(string? basePath)
