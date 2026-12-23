@@ -1,4 +1,3 @@
-@using NetWasm.UI.Forms
 @* @bind on a file input bound to a string (NetWasmUIModelBinding): the input's value, as without model binding. *@
 <section>
     <input id="signal" type="file" @bind="Name" />

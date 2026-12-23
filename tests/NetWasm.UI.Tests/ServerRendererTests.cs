@@ -304,7 +304,7 @@ public class ServerRendererTests : IDisposable
             HydrationData.TryTake("k", out taken);
             Assert.False(HydrationData.TryTake("k", out _));
             var manual = Resource.Create("$:k", _ => { calls++; return Task.FromResult("loaded"); }, s => s, s => s);
-            return P(Text(() => manual.Value));
+            return P(Text(() => manual.Value!));
         }), result.State);
 
         Assert.Equal("first", taken);

@@ -8,10 +8,6 @@ using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
-
-#line 1 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
- using NetWasm.UI.Forms;
-#line hidden
 namespace NetWasm.UI.Tests.Templates;
 
 public partial class FileNameBinds : global::NetWasm.UI.Component
@@ -25,49 +21,49 @@ public partial class FileNameBinds : global::NetWasm.UI.Component
     {
         OnInit();
 
-#line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 3 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                              if ((object)(Name) is global::NetWasm.UI.Forms.FormField __nwId0) __nwId0.Id = "signal";
 #line hidden
 
-#line 5 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                             if ((object)(NameField) is global::NetWasm.UI.Forms.FormField __nwId1) __nwId1.Id = "field";
 #line hidden
 
-#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 5 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                             if ((object)(Plain) is global::NetWasm.UI.Forms.FormField __nwId2) __nwId2.Id = "plain";
 #line hidden
 
-#line 7 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                             if ((object)(Name) is global::NetWasm.UI.Forms.FormField __nwId3) __nwId3.Id = "after";
 #line hidden
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
-#line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 3 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                           Name
 #line hidden
 ))).With(2, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
-#line 5 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 4 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                          NameField
 #line hidden
 ))).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(global::NetWasm.UI.TemplateRuntime.Assign(() => 
-#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 5 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                          Plain
 #line hidden
 , __nwuiValue => 
-#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 5 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                          Plain
 #line hidden
  = __nwuiValue)))).With(4, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindFile(
-#line 7 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                          Name
 #line hidden
 , new global::NetWasm.UI.BindOptions { After = global::NetWasm.UI.TemplateRuntime.After(
-#line 7 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 6 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
                                                             () => Changes++
 #line hidden
 ) }))).Root;
     }
 
-#line 10 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
+#line 9 "/_/tests/NetWasm.UI.Tests/Templates/FileNameBinds.nwui"
        
     public Signal<string> Name { get; } = new("");
     public Field<string> NameField { get; } = new("");
