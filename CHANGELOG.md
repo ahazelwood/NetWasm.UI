@@ -355,6 +355,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Upgrade note for apps that set `NetWasmUIAddDomModule=false` and pass their own host to `open()`:
+  since resize observations carry the element's rect (#271), an app that uses `Html.OnResize`
+  (also through `Accordion` or `AnchoredPanel`) imports `nwui.resize`, and the build stops with
+  `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
+  HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
+  `open()`. See [Embedding](docs/embedding.md).
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
@@ -499,6 +505,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   path (without its query string), beside the cleanup errors. It went to standard error with its type and message only. Without `MapNetWasmUI`'s
   logger, standard error on .NET now gets the whole exception after the same first line. The browser and WASI build
   is unchanged, and a request allocates nothing for this.
+- Server rendering: a cleanup error under `MapNetWasmUI` is logged with the requested path without its query string,
+  as an error that reached no handler is. It logged the path given to the render, query string included, so a token
+  in the URL reached the logs, and a path that `configure` rewrote was logged in place of the one requested. The
+  render still gets the query string.
 - Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
   the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
   the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it
