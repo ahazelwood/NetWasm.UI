@@ -18,7 +18,7 @@ namespace NetWasm.UI.Browser;
 /// app.Mount&lt;AppRoot&gt;("#app");
 /// </code>
 /// One app runs per Wasm instance at a time. Unlike <see cref="BrowserApp.Start(Component, string, string?)"/>, nothing
-/// installs history unless the builder calls <see cref="NetWasmAppBuilderExtensions.AddRouting"/>.
+/// installs history unless the builder calls <see cref="NetWasmAppBuilderExtensions.AddRouting(NetWasmAppBuilder, string?)"/>.
 /// </remarks>
 public static class NetWasmApp
 {

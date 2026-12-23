@@ -79,6 +79,13 @@ An app that turns on `RouterOptions.Focus` or `Announce` also imports `nwui.anno
 `{ "nwui.dom": host, "nwui.announce": announce }`; the instances share it, and its one live region. It looks for the
 focus target in the whole document, not only inside the app's root.
 
+An app that observes sizes (`Html.OnResize`, which `Accordion` and `AnchoredPanel` use too) also
+imports `nwui.resize`. Declare it (`<NetWasmJavaScriptModule Include="nwui.resize" HostSupplied="true" />`;
+without it the build stops with `NWSDK108`), copy `$(NetWasmUIResizeModulePath)` (`resize.mjs`) next
+to `dom.mjs`, import it once on the page (`import * as resize from "/nwui/resize.mjs";`), and pass it
+to each instance as `{ "nwui.dom": host, "nwui.resize": resize }`; the instances share it. Loading it
+is what plugs it into `dom.mjs`, so import it before the first instance starts.
+
 ## `createDomHost` options
 
 | Option | Default | Meaning |

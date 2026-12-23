@@ -10,7 +10,8 @@ namespace Routing;
 /// parameters and from a signal, meta and <see cref="Router.Match"/>, with a layout and a sidebar beside the main area,
 /// guards (<see cref="Editor"/>), and focus and announcements after a navigation (<see cref="RouterOptions"/>, set in
 /// <see cref="Program"/>), with pages for the focus target: one that marks its own target, one with an h2 before its
-/// h1, one without a heading, and tall pages to check that focusing doesn't scroll.
+/// h1, one without a heading, and tall pages to check that focusing doesn't scroll. The footer shows a service that
+/// <see cref="Program"/> passes along with the router options.
 /// </summary>
 public sealed class AppRoot : Component
 {
@@ -55,7 +56,7 @@ public sealed class AppRoot : Component
             El("aside", Routes(
                 Route("/docs/*", () => P(Id("side"), "Docs help")),
                 Route("/*", () => P(Id("side"), "Help")))),
-            Footer(P(Id("match"), Text(ShownPatterns))));
+            Footer(P(Id("match"), Text(ShownPatterns)), P(Id("site"), Inject<SiteName>().Name)));
 
     // The shown routes, outermost first: "/docs/* > /intro > /docs/*".
     private static string ShownPatterns()
@@ -96,3 +97,6 @@ public sealed class AppRoot : Component
             Route("/intro", () => H1(Id("page"), "Introduction"), title: "Introduction"),
             Route("/api", () => H1(Id("page"), "API"))));
 }
+
+/// <summary>An app-wide service, passed to <c>BrowserApp.Start</c> together with the router options.</summary>
+public sealed record SiteName(string Name);
