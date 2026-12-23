@@ -87,6 +87,51 @@ restricted than the property (`private set`), `NameSignal` is an `IReadOnlySigna
 - It needs C# 13 or later (the default with the .NET 10 and 11 SDKs). The attribute is not kept in
   the compiled app.
 
+### Reactive classes
+
+`[Reactive]` on a `partial` class makes every `partial` property of it reactive, as if each had
+`[Reactive]`. A model of several levels is then reactive all the way down, and each binding
+re-runs only for the property it reads:
+
+```csharp
+[Reactive]
+public partial class Todo
+{
+    public partial string Title { get; set; }
+    public partial bool Done { get; set; }
+    public partial Address Home { get; set; }          // another [Reactive] class: tracked per property
+    public partial SignalList<string> Tags { get; }    // created for you; adding and removing is seen
+    [Reactive(5)] public partial int Priority { get; set; }
+    [NotReactive] public partial string? Draft { get; set; }   // a plain field: not tracked
+    [Computed] public partial int TagCount { get; }
+    private int ComputeTagCount() => Tags.Count;
+
+    public void Toggle() => Done = !Done;              // methods write through the setters
+}
+```
+
+- Each property gets its `NameSignal`, as with `[Reactive]` on the property. A property with its own
+  `[Reactive]` (for an initial value) or `[Computed]` keeps that; `[NotReactive]` keeps one plain.
+  Properties that aren't `partial`, or that you implement yourself, are left alone.
+- A property typed `SignalList<T>` or `SignalDictionary<TKey, TValue>` gets one created behind it
+  (`{ get; }`, or `{ get; set; }` where assigning copies the items into the same collection, so the
+  loops and readers that hold it stay subscribed).
+  [SignalList](#update-a-long-list-row-by-row-with-signallist) and
+  [SignalDictionary](#track-a-dictionary-per-key-with-signaldictionary) show what their readers
+  re-run for. The same works for
+  `[Reactive]` on a getter-only `SignalList<T>` or `SignalDictionary<TKey, TValue>` property of any
+  class.
+- A collection that can change in place in another type (`List<T>`, `IList<T>`, `Dictionary<,>`, an
+  array, a `HashSet<T>` …) is warning `NWUI021`: replacing it is seen, but adding, removing or
+  setting items is not. Declare it as `SignalList<T>` or `SignalDictionary<TKey, TValue>`. Read-only
+  types (`IReadOnlyList<T>`, `IEnumerable<T>` …) are plain signals, replaced whole.
+- Classes only. A record compares by value, and the signals behind its properties would make two
+  equal records unequal; a struct's copies would share its signals. Both are error `NWUI020`, as is
+  a class (or a class around it) that isn't `partial`, or a property shape that can't be
+  implemented (mark it `[NotReactive]` to keep it plain).
+- In C# files. A `[Reactive]` class declared in a `.nwui` file's `@code` block isn't supported yet:
+  declare it in a C# file next to the template.
+
 ## Derive a value with Computed
 
 ```csharp

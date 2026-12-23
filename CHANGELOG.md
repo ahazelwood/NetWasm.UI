@@ -20,6 +20,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- `[Reactive]` classes: `[Reactive]` on a `partial` class makes every `partial` property of it
+  reactive, so a model is reactive all the way down and each binding re-runs only for what it
+  reads. `[NotReactive]` keeps a property plain; `[Reactive(value)]` and `[Computed]` on a property
+  keep their meaning. A property typed `SignalList<T>` or `SignalDictionary<TKey, TValue>` gets one
+  created behind it, and assigning one copies its items in; `[Reactive]` on a getter-only one of any
+  class does the same. Another collection that changes in place (`List<T>`, `IList<T>`, an array …)
+  is warning `NWUI021`. Records and structs are error `NWUI020`: records would lose their value
+  equality, and struct copies would share their signals. C# files only for now (not `@code`). See
+  "Reactive classes" in docs/reactivity.md. Apps that don't use it don't change: the attributes
+  aren't kept, and the generated code is only for the classes that have it.
 - `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
   `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
   row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
