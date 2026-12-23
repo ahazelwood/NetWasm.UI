@@ -59,8 +59,8 @@ cache `browser/*.wasm` because NetWasm file names do not change between builds; 
   packages with a `net10.0`, `net9.0`, `net8.0` or .NET Standard asset.
 - `PlatformNotSupportedException` from a library: it reached reflection or another operation
   NetWasm does not support. See [Libraries and packages](libraries.md#nuget-packages).
-- `NWSDK078`: a page app needs a `Main` method, even an empty one, next to its `[JSExport]`
-  start method.
+- `NWSDK078`: the page module could not be written. Check that the app has a `[JSExport]` start
+  method; it does not need a `Main`.
 - `[JSImport]` methods must be `static extern`. A host function used as `JSSubscription` must
   return an object with a `dispose()` method. See [JavaScript interop](js-interop.md#pitfalls).
 - `NWSDK108` for `nwui.dom`, `nwui.binding` or `nwui.resize`: the app sets `NetWasmUIAddDomModule=false` and
@@ -86,8 +86,10 @@ new generic instantiations, and `Uri.EscapeDataString`. See
 
 - NetWasm has no reflection, so libraries that rely on it throw at run time (see
   [Libraries and packages](libraries.md)).
-- `Scheduler`, `Renderer`, the tracker and `Router.Current` are static: one app per Wasm module
-  instance.
+- One app per Wasm module instance: in the browser, `Scheduler`, `Renderer`, the tracker and
+  `Router.Current` are static. An app can mount
+  [several roots](services.md#one-app-several-roots-netwasmappcreatebuilder). On a .NET server each
+  render has its own; see [State ownership](ssr.md#state-ownership).
 - An exception thrown outside the framework (your own `JSImport` callbacks, timers) is not
   caught by an `ErrorBoundary`. See [Error handling](error-handling.md).
 - No hash routing. [Server-side rendering](ssr.md) is in preview. Server-rendered pages are
