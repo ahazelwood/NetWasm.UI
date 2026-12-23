@@ -64,6 +64,7 @@ The `/signup` page in `samples/Counter` is the complete example.
 `FieldError(field)` renders `<span id="{Id}-error" class="field-error" aria-live="polite">`
 with the error. The error shows once the field is touched or the form is submitted
 (`ShowError`, `ShownError`).
+For an error element of your own, give it `Id(field.ErrorId)`: that is the id `aria-describedby` points at.
 
 | Member | Meaning |
 |---|---|
@@ -169,6 +170,9 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `BindMultiple(list)` | `<select multiple>` | `Model<IReadOnlyList<TEnum>>` of an enum, by member name |
 | `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
 | `BindFile(model)` | file input | `Model<BrowserFile?>`, or `Model<IReadOnlyList<BrowserFile>>` for several files (see [Files](#files)) |
+
+`model.Map(to, from)` gives a model of another type over this one: reads convert with `to`, writes convert
+back with `from`, and a form field behind the model stays attached.
 
 `BindText` reads and writes the element's `innerText`, so a line the user adds is a `\n` in the model, and a
 `\n` in the model shows as a line break. It works with `contenteditable="true"` and `"plaintext-only"`, on any
@@ -414,6 +418,9 @@ message)`; for files, `FileValidators` in `NwUi.Primitives` has `MaxFileSize(byt
 3. Otherwise runs the handler. For an async handler, `Submitting` is true until the handler
    completes, and an exception ends up in `SubmitError`.
 4. Ignores further submits while one is running.
+
+`SubmitAsync(handler)` does the same and returns the task, to await the end of the submit. An exception
+still goes to `SubmitError`, not to the task.
 
 `IsValid`, `Dirty`, `SubmitAttempted`, `Submitting` and `SubmitError` are tracked. `Reset()`
 resets every field and the submit state.

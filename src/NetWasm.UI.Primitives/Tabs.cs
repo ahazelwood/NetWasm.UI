@@ -66,7 +66,8 @@ public sealed class TabList : Component
 
 /// <summary>
 /// A tab button. Only the selected tab is in the tab order (roving tabindex); the arrow keys, Home and End
-/// move the selection and the focus between the tabs in the order they are shown, skipping disabled tabs.
+/// move the selection and the focus between the tabs in the order they are shown, skipping disabled tabs. With Ctrl,
+/// Alt or Meta held, those keys are left to the browser.
 /// </summary>
 public sealed class Tab : Component
 {
@@ -107,6 +108,12 @@ public sealed class Tab : Component
             // Only the keys that move between tabs are prevented, so they don't also scroll the page.
             On("keydown", e =>
             {
+                // With Ctrl, Alt or Meta the key is the browser's (Alt+ArrowLeft goes back in the history).
+                if (e.Ctrl || e.Alt || e.Meta)
+                {
+                    return;
+                }
+
                 state.SortByDom();
                 var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical, state.Rtl, state.IsDisabled);
                 if (to >= 0)

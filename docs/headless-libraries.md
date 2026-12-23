@@ -215,7 +215,8 @@ or left to `DefaultOpen`, `DefaultChecked` and `DefaultValue`; the `On…Change`
 for the user's changes. For styling, the root and content have `data-state`, the focused item has
 `data-highlighted`, a disabled item `aria-disabled` and `data-disabled`, and checkbox and radio
 items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemIndicator` renders
-its content only while its item is checked.
+its content only while its item is checked. `MenuGroup` groups items (`role="group"`); name it with
+`aria-label`, or give a `MenuLabel` an `id` and the group `aria-labelledby`.
 
 The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
 and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are cancelled, so
@@ -732,6 +733,7 @@ button = Button(
     OnClick(() => { if (!disabled.Value) state.Select(value); }),
     OnKeyDown(e =>
     {
+        if (e.Ctrl || e.Alt || e.Meta) { return; }     // Alt+ArrowLeft is the browser's Back
         var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical,
             state.Rtl, state.IsDisabled);
         if (to >= 0) { state.Select(state.ValueAt(to)); state.ElementAt(to).Focus(); }
@@ -787,6 +789,8 @@ Safari (WebKit) does not focus a button when it is clicked, so a scope opened by
 `body` focused and has nothing to give focus back to. Pass the element that opened it as
 `ReturnFocus`; it wins over the element focused before, and when it returns null that element is
 used again. `Dialog`, `Popover`, `Menu` and `Select` give focus back to their trigger the same way.
+With `RestoreFocus="@false"` the scope leaves the focus where it is when it goes away; `AnchoredPanel`
+has the same property.
 
 ```razor
 <button type="button" @ref="opener" @onclick="() => open.Value = true">Open panel</button>
@@ -802,7 +806,9 @@ arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
 for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
 ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
 the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
-not navigate or no enabled item is left, so the caller leaves the event alone. Tabs and the
+not navigate or no enabled item is left, so the caller leaves the event alone. It sees the key without
+its modifiers, so return first when Ctrl, Alt or Meta is held: Alt+ArrowLeft (Cmd+ArrowLeft on a Mac)
+goes back in the browser's history. Tabs and the
 accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the keys `Move`
 navigates with (the group's two arrow keys, Home and End), so those keys don't also scroll the page. With `from` = -1
 (nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
@@ -815,8 +821,9 @@ group and give it the keys `RovingFocus` does not handle:
 var typeahead = new Typeahead();
 OnKeyDown(e =>
 {
+    if (e.Ctrl || e.Alt || e.Meta) { return; }
     var to = RovingFocus.Move(e.Key, current, count, vertical: true, isDisabled: IsDisabled);
-    if (to < 0 && !e.Ctrl && !e.Alt && !e.Meta)
+    if (to < 0)
     {
         to = typeahead.Next(e.Key, current, count, i => items[i].Text, IsDisabled);
     }
@@ -873,8 +880,8 @@ disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Pri
 `Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets it close too.
 `Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
 trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
-(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
-skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
+(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus in the
+order the items are shown and skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
 ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
@@ -916,7 +923,7 @@ Escape, makes the rest of the page inert and gives focus back on close. Use `Dia
   `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel`) is for a confirmation that
   needs an answer: `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the
   cancel button. Escape still closes it, as a cancel. Put the action's work in its `@onclick`.
-- Every part sets `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
+- The root, the trigger and the content set `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
   style keyed on it applies while the dialog leaves.
 - Exit animations and scroll lock are CSS only, in the design system. The dialog stays in the
   DOM, so it needs no `AnimateExit`: transition `display` and `overlay` with `allow-discrete` and

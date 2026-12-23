@@ -538,6 +538,49 @@ public sealed class PrimitivesTests : PageTest
     }
 
     [Fact]
+    public async Task Accordion_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
+    {
+        await ReorderAsync();
+        var triggers = Page.Locator("#order-accordion button");
+        await Expect(triggers).ToHaveTextAsync(["gamma", "beta", "alpha", "extra", "last"]);
+
+        await triggers.First.FocusAsync();
+        Assert.Equal(["alpha", "extra", "last", "gamma"], await PressAsync("ArrowRight", 4, FocusedTextAsync));   // beta is disabled
+        Assert.Equal(["last", "extra", "alpha"], await PressAsync("ArrowLeft", 3, FocusedTextAsync));
+        await Page.Keyboard.PressAsync("Home");
+        Assert.Equal("gamma", await FocusedTextAsync());
+    }
+
+    // The key is the browser's: the component neither acts on it nor cancels it. A history entry of the same page is
+    // there to go back to, so a browser that acts on the synthetic key stays on the page.
+    [Theory]
+    [InlineData("#order-tabs [aria-selected=true]", "Alt+ArrowLeft")]
+    [InlineData("#order-tabs [aria-selected=true]", "Control+ArrowRight")]
+    [InlineData("#order-accordion button:text-is('alpha')", "Alt+ArrowLeft")]
+    [InlineData("#order-accordion button:text-is('alpha')", "Control+ArrowRight")]
+    public async Task Tabs_and_accordion_leave_an_arrow_key_with_alt_or_ctrl_to_the_browser(string selector, string shortcut)
+    {
+        await ReorderAsync();
+        await Page.Locator(selector).FocusAsync();
+        await Page.EvaluateAsync("""
+            () => {
+                history.pushState(null, "", "#pushed");
+                window.prevented = [];
+                document.addEventListener("keydown", e => { if (e.key.startsWith("Arrow")) window.prevented.push(e.defaultPrevented); });
+            }
+            """);
+
+        await Page.Keyboard.PressAsync(shortcut);
+        Assert.Equal("alpha", await FocusedTextAsync());
+        await Expect(Page.Locator("#order-tabs [aria-selected=true]")).ToHaveTextAsync("alpha");
+
+        await Page.Keyboard.PressAsync("ArrowRight");   // the same key without the modifier moves, and is cancelled
+        Assert.Equal("extra", await FocusedTextAsync());
+        var prevented = await Page.EvaluateAsync<bool[]>("() => window.prevented");
+        Assert.Equal([false, true], prevented);
+    }
+
+    [Fact]
     public async Task Menu_keys_follow_the_order_shown_after_a_reorder_and_an_insert()
     {
         await ReorderAsync();

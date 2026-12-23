@@ -1,0 +1,4 @@
+@* A nullable @prop that a parent may set to @null. *@
+@prop string? Title = "unset";
+@prop int? Count = 0;
+<span class="null-title">@(Title.Value ?? "none"):@(Count.Value?.ToString() ?? "-")</span>
