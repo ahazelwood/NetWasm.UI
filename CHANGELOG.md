@@ -520,6 +520,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
+  `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
+  a `Prop<int>` is a C# error at the attribute.
+- Templates: the error for an unclosed `<Link>` no longer suggests `<link>`, the HTML element for stylesheets.
 - Docs: seven XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
   mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
   `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.
@@ -528,6 +532,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
   and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
   links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Primitives: Tabs and Accordion leave the arrow keys, Home and End to the browser while Ctrl, Alt or Meta is held.
+  Alt+ArrowLeft (Cmd+ArrowLeft on a Mac), which goes back in the history, also moved to another tab, or moved the
+  focus in an Accordion with `Vertical="false"`, and Ctrl+Home moved both while the page scrolled.
+- Primitives: the Accordion's keys follow the order its items are shown, also after a keyed `@foreach` moves them or an
+  `@if` adds one between others, as in Tabs and the other primitives (#91). They followed the order the items were built in.
 - Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
   search engines and link previews saw the same title on every page. The title is the one set after the page's data
   loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
@@ -588,9 +597,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Primitives: the keys follow the order items are shown in Tabs, Menu, Select, Combobox,
   MultiCombobox and Command, also after a keyed `@foreach` moves them, an `@if` adds one between
   others, or one leaves (#91). They followed the order the items were built in. Opening a Select
-  or a combobox starts on the first enabled option shown. The option a combobox or Command
-  highlights while typing is still the first enabled one built, so keep keying filtered rows by
-  the query.
+  or a combobox starts on the first enabled option shown.
+- Primitives: the option a Combobox, MultiCombobox or Command highlights while typing is the first enabled one shown.
+  It was the first one built, so when a keyed `@foreach` kept some rows and built others, Enter picked an option further
+  down the list. Rows filtered in the app no longer have to be keyed by the query; rows keyed that way work as before.
+  Keep keying results from a server by the result they came with: when they only change order, the highlight doesn't follow.
 
 ## [0.22.0] - 2026-12-18
 

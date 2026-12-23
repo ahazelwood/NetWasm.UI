@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - .NET SDK 10.0.303 or later; .NET 11 works too and is needed for C# 15. `global.json` rolls
-  forward to the latest installed SDK.
+  forward to the latest installed SDK. The `netwasm-ui-hosted` template needs the .NET 11 SDK.
 - The NetWasm SDK is pinned in `global.json` (`"msbuild-sdks": { "NetWasm.Sdk": "0.17.0" }`). It
   downloads its host tooling on first restore.
 - A browser listed in [Compatibility](compatibility.md#browsers).
@@ -147,6 +147,8 @@ The dev server does the following:
 - watches `.cs`, `.nwui` and asset files;
 - reloads the browser after each rebuild;
 - shows build errors as an overlay in the page.
+
+`dotnet nwui-dev --help` lists its options, such as `--port`, `--release` and `--no-watch`.
 
 Install it outside the template with `dotnet tool install NwUi.DevServer`.
 

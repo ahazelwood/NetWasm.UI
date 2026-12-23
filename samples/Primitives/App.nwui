@@ -249,14 +249,14 @@
 
     <section id="combobox-demo">
         <h2>Combobox</h2>
-        @* An editable combobox: the caller filters the options by the query. The rows are keyed by the query too, so
-           every query builds them again in order (the keyboard follows the order options are built). *@
+        @* An editable combobox: the caller filters the options by the query. The rows that still match are kept, and
+           the option highlighted while typing is the first one shown. *@
         <Combobox Query="@LanguageQuery" @bind-Value="Language" OnValueChange="@(v => ComboboxLog.Value += "[" + v + "]")">
             <ComboboxLabel>Language</ComboboxLabel>
             <ComboboxInput placeholder="Search languages" />
             <ComboboxContent SideOffset="@(4.0)">
                 @foreach (var lang in MatchingLanguages.Value) {
-                    <ComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
+                    <ComboboxItem @key="lang.Value" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
                 }
                 <ComboboxEmpty class="ui-combobox-empty">No language matches</ComboboxEmpty>
             </ComboboxContent>

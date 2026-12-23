@@ -215,7 +215,8 @@ or left to `DefaultOpen`, `DefaultChecked` and `DefaultValue`; the `On…Change`
 for the user's changes. For styling, the root and content have `data-state`, the focused item has
 `data-highlighted`, a disabled item `aria-disabled` and `data-disabled`, and checkbox and radio
 items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemIndicator` renders
-its content only while its item is checked.
+its content only while its item is checked. `MenuGroup` groups items (`role="group"`); name it with
+`aria-label`, or give a `MenuLabel` an `id` and the group `aria-labelledby`.
 
 The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
 and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are cancelled, so
@@ -339,7 +340,7 @@ match it, right away or after fetching them.
     <ComboboxInput placeholder="Search languages" />
     <ComboboxContent SideOffset="@(4.0)">
         @foreach (var lang in MatchingLanguages.Value) {
-            <ComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
+            <ComboboxItem @key="lang.Value" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
         }
         <ComboboxEmpty>No language matches</ComboboxEmpty>
     </ComboboxContent>
@@ -364,14 +365,17 @@ match it, right away or after fetching them.
   Unicode tables into the Wasm (see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)).
   For results from a server, debounce with `Html.After` and render the options when they arrive;
   `ComboboxEmpty` can say "Searching…" meanwhile. `samples/Primitives` does both.
-- **Key the rows by the query too**, as above. The arrow keys follow the order the options are
-  shown, but the option highlighted while typing is the first enabled one built, and options that
-  a keyed `@foreach` keeps while others come back after a filter change would stay ahead of them.
-  Keying by `(query, value)` builds every row again, in order, for each new query.
+- **Key the rows by their value.** The arrow keys follow the order the options are shown, and the
+  option highlighted while typing is the first enabled one shown, also when the `@foreach` keeps
+  some rows and builds others. Rows that still match a new query are kept.
+- **Key results from a server by the result too.** They arrive after the query changed, and can hold
+  the same options in a new order. Keyed by value, the rows then only move, and the highlight, with
+  the option Enter picks, stays on the one that was first before. Count the results and key the rows
+  by `(resultNumber, value)`, as the Framework list in `samples/Primitives` does: each result then
+  builds its rows again, in order. Key groups the same way.
 - **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
   heading. A group is hidden, with its label, while none of its options are built, so a filter can
-  leave every group in place and render only the matching options. Key the groups by the query
-  too, so that groups and options are built again in order. The keys move from one group into the
+  leave every group in place and render only the matching options. The keys move from one group into the
   next and skip the labels. A combobox without groups pays nothing for them.
 - **Focus.** The focus stays in the input. The highlighted option is the input's
   `aria-activedescendant`, has `data-highlighted` and is scrolled into view when the list opens.
@@ -438,7 +442,7 @@ for `Combobox`, and renders a chip per value:
     </MultiComboboxChips>
     <MultiComboboxContent SideOffset="@(4.0)">
         @foreach (var lang in MatchingLanguages.Value) {
-            <MultiComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text">@lang.Text</MultiComboboxItem>
+            <MultiComboboxItem @key="lang.Value" Value="@lang.Value" TextValue="@lang.Text">@lang.Text</MultiComboboxItem>
         }
         <MultiComboboxEmpty>No language matches</MultiComboboxEmpty>
     </MultiComboboxContent>
@@ -458,7 +462,7 @@ for `Combobox`, and renders a chip per value:
 | `MultiComboboxEmpty` | a `<div>` shown while there are no options | |
 | `MultiComboboxGroup`, `MultiComboboxGroupLabel` | `role="group"`, labelled by its label; hidden while none of its options are built | |
 
-It behaves like `Combobox` (filtering, keying the rows by the query, groups, focus, the keys in the
+It behaves like `Combobox` (filtering, keying the rows, groups, focus, the keys in the
 list, labelling), except:
 
 - **Picking toggles.** Enter or a click on an option adds its value, or removes it when it is
@@ -530,9 +534,9 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
   `Keywords`.
 - **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
-  matching items yourself, for example from a server. Key the rows by the search too
-  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): the item highlighted while typing is
-  the first enabled one built. The arrow keys follow the order the items are shown.
+  matching items yourself, for example from a server. The item highlighted while typing is the first
+  enabled one shown, and the arrow keys follow the order the items are shown. Key results from a
+  server by the result too, as for [Combobox](#combobox).
 - **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
   `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
   goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown
@@ -732,6 +736,7 @@ button = Button(
     OnClick(() => { if (!disabled.Value) state.Select(value); }),
     OnKeyDown(e =>
     {
+        if (e.Ctrl || e.Alt || e.Meta) { return; }     // Alt+ArrowLeft is the browser's Back
         var to = RovingFocus.Move(e.Key, state.IndexOf(value), state.Count, state.Vertical,
             state.Rtl, state.IsDisabled);
         if (to >= 0) { state.Select(state.ValueAt(to)); state.ElementAt(to).Focus(); }
@@ -787,6 +792,8 @@ Safari (WebKit) does not focus a button when it is clicked, so a scope opened by
 `body` focused and has nothing to give focus back to. Pass the element that opened it as
 `ReturnFocus`; it wins over the element focused before, and when it returns null that element is
 used again. `Dialog`, `Popover`, `Menu` and `Select` give focus back to their trigger the same way.
+With `RestoreFocus="@false"` the scope leaves the focus where it is when it goes away; `AnchoredPanel`
+has the same property.
 
 ```razor
 <button type="button" @ref="opener" @onclick="() => open.Value = true">Open panel</button>
@@ -802,7 +809,9 @@ arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
 for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
 ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
 the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
-not navigate or no enabled item is left, so the caller leaves the event alone. Tabs and the
+not navigate or no enabled item is left, so the caller leaves the event alone. It sees the key without
+its modifiers, so return first when Ctrl, Alt or Meta is held: Alt+ArrowLeft (Cmd+ArrowLeft on a Mac)
+goes back in the browser's history. Tabs and the
 accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the keys `Move`
 navigates with (the group's two arrow keys, Home and End), so those keys don't also scroll the page. With `from` = -1
 (nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
@@ -815,8 +824,9 @@ group and give it the keys `RovingFocus` does not handle:
 var typeahead = new Typeahead();
 OnKeyDown(e =>
 {
+    if (e.Ctrl || e.Alt || e.Meta) { return; }
     var to = RovingFocus.Move(e.Key, current, count, vertical: true, isDisabled: IsDisabled);
-    if (to < 0 && !e.Ctrl && !e.Alt && !e.Meta)
+    if (to < 0)
     {
         to = typeahead.Next(e.Key, current, count, i => items[i].Text, IsDisabled);
     }
@@ -873,8 +883,8 @@ disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Pri
 `Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets it close too.
 `Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
 trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
-(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus and
-skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
+(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus in the
+order the items are shown and skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
 trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
 the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
 ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
@@ -916,7 +926,7 @@ Escape, makes the rest of the page inert and gives focus back on close. Use `Dia
   `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel`) is for a confirmation that
   needs an answer: `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the
   cancel button. Escape still closes it, as a cancel. Put the action's work in its `@onclick`.
-- Every part sets `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
+- The root, the trigger and the content set `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
   style keyed on it applies while the dialog leaves.
 - Exit animations and scroll lock are CSS only, in the design system. The dialog stays in the
   DOM, so it needs no `AnimateExit`: transition `display` and `overlay` with `allow-discrete` and

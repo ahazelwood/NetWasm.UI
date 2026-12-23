@@ -117,8 +117,9 @@ public class KeyboardOrderTests
 
     // ---- Tabs ----
 
-    private static Tabs KeyedTabs(Signal<IReadOnlyList<string>> values, Signal<bool>? showX = null, Func<string, bool>? disabled = null) => new()
+    private static Tabs KeyedTabs(Signal<IReadOnlyList<string>> values, Signal<bool>? showX = null, Func<string, bool>? disabled = null, bool vertical = false) => new()
     {
+        Vertical = vertical,
         ChildContent = new Slot(() => new TabList
         {
             ChildContent = new Slot(() => new Content[]
@@ -207,6 +208,174 @@ public class KeyboardOrderTests
         using var r = TestRenderer.Render(KeyedTabs(values));
 
         Assert.Equal(["a", "b", "last", "first"], WalkTabs(r, "ArrowRight", 4));
+    }
+
+    // Every key that navigates, for each orientation, with each modifier that makes it the browser's.
+    public static TheoryData<bool, string, EventModifiers> ModifiedKeys()
+    {
+        var data = new TheoryData<bool, string, EventModifiers>();
+        foreach (var vertical in new[] { false, true })
+        {
+            foreach (var key in vertical ? new[] { "ArrowUp", "ArrowDown", "Home", "End" } : ["ArrowLeft", "ArrowRight", "Home", "End"])
+            {
+                foreach (var modifiers in new[] { EventModifiers.Ctrl, EventModifiers.Alt, EventModifiers.Meta, EventModifiers.Ctrl | EventModifiers.Shift })
+                {
+                    data.Add(vertical, key, modifiers);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ModifiedKeys))]
+    public void Tabs_leave_keys_with_ctrl_alt_or_meta_to_the_browser(bool vertical, string key, EventModifiers modifiers)
+    {
+        using var r = TestRenderer.Render(KeyedTabs(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+        r.Click(r.FindAll("[role=tab]")[1]);   // a tab in the middle, which each of the keys would leave
+        var tab = r.Find("[role=tab][aria-selected=true]");
+        r.Focus(tab);
+
+        r.KeyDown(tab, key, modifiers);
+
+        Assert.Equal("a", ValueOf(r.Find("[role=tab][aria-selected=true]")));
+        Assert.Equal("a", ValueOf(r.Focused!));
+    }
+
+    [Theory]
+    [InlineData(false, "ArrowRight")]
+    [InlineData(true, "ArrowDown")]
+    public void Tabs_keys_still_move_with_shift(bool vertical, string key)
+    {
+        using var r = TestRenderer.Render(KeyedTabs(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+
+        r.KeyDown(r.Find("[role=tab][aria-selected=true]"), key, EventModifiers.Shift);
+
+        Assert.Equal("a", ValueOf(r.Focused!));
+    }
+
+    // ---- Accordion ----
+
+    private static Accordion KeyedAccordion(Signal<IReadOnlyList<string>> values, Signal<bool>? showX = null, bool vertical = true, string? dir = null, Func<string, bool>? disabled = null)
+    {
+        AccordionItem Item(string value) => new()
+        {
+            Value = value,
+            Disabled = disabled?.Invoke(value) ?? false,
+            ChildContent = new Slot(() => new AccordionTrigger { ChildContent = new Slot(() => Text(value)) }),
+        };
+
+        return new()
+        {
+            Vertical = vertical,
+            Dir = dir,
+            ChildContent = new Slot(() => new Content[]
+            {
+                Item("first"),
+                Each(values, v => v, v => Item(v).Render()),
+                When(() => showX?.Value == true, () => Item("x").Render()),
+                Item("last"),
+            }),
+        };
+    }
+
+    private static string[] WalkAccordion(TestRenderer r, string key, int steps)
+    {
+        var visited = new List<string>();
+        var trigger = r.Focused ?? r.FindAll("button")[0];
+        for (var i = 0; i < steps; i++)
+        {
+            r.KeyDown(trigger, key);
+            trigger = r.Focused!;
+            visited.Add(trigger.Text);
+        }
+
+        return visited.ToArray();
+    }
+
+    [Fact]
+    public void Accordion_keys_follow_a_keyed_reorder()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["a", "b", "c"]);
+        using var r = TestRenderer.Render(KeyedAccordion(values));
+
+        values.Value = ["b", "a", "c"];
+
+        Assert.Equal(["first", "b", "a", "c", "last"], r.FindAll("button").Select(b => b.Text));
+        Assert.Equal(["b", "a", "c", "last", "first"], WalkAccordion(r, "ArrowDown", 5));
+        Assert.Equal(["last", "c", "a", "b", "first"], WalkAccordion(r, "ArrowUp", 5));
+    }
+
+    [Fact]
+    public void Accordion_keys_follow_a_keyed_reorder_right_to_left()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["א", "ב", "ג"]);
+        using var r = TestRenderer.Render(KeyedAccordion(values, vertical: false, dir: "rtl"));
+
+        values.Value = ["ב", "א", "ג"];
+
+        Assert.Equal(["ב", "א", "ג", "last", "first"], WalkAccordion(r, "ArrowLeft", 5));
+        Assert.Equal(["last", "ג", "א", "ב", "first"], WalkAccordion(r, "ArrowRight", 5));
+        r.KeyDown(r.Focused!, "ArrowLeft", EventModifiers.Alt);
+        Assert.Equal("first", r.Focused!.Text);
+    }
+
+    [Fact]
+    public void Accordion_keys_follow_items_added_and_removed()
+    {
+        var values = new Signal<IReadOnlyList<string>>(["a", "b"]);
+        var showX = new Signal<bool>(false);
+        using var r = TestRenderer.Render(KeyedAccordion(values, showX));
+
+        showX.Value = true;               // x goes between the list and "last"
+        values.Value = ["z", "a", "b"];   // z goes first in the list, after "first"
+        Assert.Equal(["z", "a", "b", "x", "last", "first"], WalkAccordion(r, "ArrowDown", 6));
+
+        values.Value = ["b", "z"];        // the triggers are sorted by now: the right one leaves
+        Assert.Equal(["b", "z", "x", "last", "first"], WalkAccordion(r, "ArrowDown", 5));
+        Assert.Equal(["last"], WalkAccordion(r, "End", 1));
+    }
+
+    [Theory]
+    [InlineData(true, "ArrowDown", "ArrowUp")]
+    [InlineData(false, "ArrowRight", "ArrowLeft")]
+    public void Accordion_keys_skip_disabled_items_in_the_order_shown(bool vertical, string next, string previous)
+    {
+        var values = new Signal<IReadOnlyList<string>>(["a", "b", "c"]);
+        using var r = TestRenderer.Render(KeyedAccordion(values, vertical: vertical, disabled: v => v is "first" or "b"));
+        values.Value = ["c", "b", "a"];
+        r.Focus(r.FindAll("button")[1]);
+
+        Assert.Equal(["a", "last", "c"], WalkAccordion(r, next, 3));
+        Assert.Equal(["last", "a", "c"], WalkAccordion(r, previous, 3));
+        Assert.Equal(["last"], WalkAccordion(r, "End", 1));
+        Assert.Equal(["c"], WalkAccordion(r, "Home", 1));
+    }
+
+    [Theory]
+    [MemberData(nameof(ModifiedKeys))]
+    public void Accordion_leaves_keys_with_ctrl_alt_or_meta_to_the_browser(bool vertical, string key, EventModifiers modifiers)
+    {
+        using var r = TestRenderer.Render(KeyedAccordion(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+        var middle = r.FindAll("button")[1];
+        r.Focus(middle);
+
+        r.KeyDown(middle, key, modifiers);
+
+        Assert.Equal("a", r.Focused!.Text);
+    }
+
+    [Theory]
+    [InlineData(false, "ArrowRight")]
+    [InlineData(true, "ArrowDown")]
+    public void Accordion_keys_still_move_with_shift(bool vertical, string key)
+    {
+        using var r = TestRenderer.Render(KeyedAccordion(new Signal<IReadOnlyList<string>>(["a", "b"]), vertical: vertical));
+
+        r.KeyDown(r.FindAll("button")[0], key, EventModifiers.Shift);
+
+        Assert.Equal("a", r.Focused!.Text);
     }
 
     // ---- Menu ----
@@ -462,6 +631,145 @@ public class KeyboardOrderTests
         // The list does not loop: ArrowDown on the last item shown stays there.
         Assert.Equal(["three", "one", "two", "two", "two", "one"], visited);
     }
+
+    // ---- The option highlighted while typing (Combobox, MultiCombobox, Command with the caller's own filter) ----
+
+    private static Component Filterable(
+        string kind, Signal<IReadOnlyList<string>> items, Func<string, bool>? disabled = null, Func<string, string>? key = null) => kind switch
+    {
+        "combobox" => new Combobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new ComboboxInput(),
+                new ComboboxContent
+                {
+                    ChildContent = new Slot(() => Each(items, key ?? (v => v), v => new ComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                },
+            }),
+        },
+        "multi" => new MultiCombobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new MultiComboboxChips { ChildContent = new Slot(() => new MultiComboboxInput()) },
+                new MultiComboboxContent
+                {
+                    ChildContent = new Slot(() => Each(items, key ?? (v => v), v => new MultiComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                },
+            }),
+        },
+        _ => new Command
+        {
+            ShouldFilter = false,
+            ChildContent = new Slot(() => new Content[]
+            {
+                new CommandInput(),
+                new CommandList
+                {
+                    ChildContent = new Slot(() => Each(items, key ?? (v => v), v => new CommandItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                },
+            }),
+        },
+    };
+
+    // What a screen reader is pointed at, which has to be the option that looks highlighted.
+    private static string? ActiveOption(TestRenderer r)
+    {
+        var id = r.Find("input[role=combobox]").GetAttribute("aria-activedescendant");
+        var highlighted = r.FindAll("[role=option][data-highlighted]");
+        if (id is null)
+        {
+            Assert.Empty(highlighted);
+            return null;
+        }
+
+        Assert.Equal(id, Assert.Single(highlighted).GetAttribute("id"));
+        return highlighted[0].GetAttribute("data-value") ?? r.Find("#" + id).Text;
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void Typing_highlights_the_first_option_shown_when_kept_rows_were_built_first(string kind)
+    {
+        var items = new Signal<IReadOnlyList<string>>(["東京", "東北", "İstanbul"]);
+        using var r = TestRenderer.Render(Filterable(kind, items));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+
+        r.Input(input, "İ");
+        items.Value = ["İstanbul"];
+        Assert.Equal("İstanbul", ActiveOption(r));
+
+        r.Input(input, "");
+        items.Value = ["東京", "東北", "İstanbul"];   // the last row was kept, the others are built after it
+        Assert.Equal("東京", ActiveOption(r));
+
+        r.KeyDown(input, "ArrowDown");
+        Assert.Equal("東北", ActiveOption(r));
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void Typing_highlights_the_first_enabled_option_shown_after_the_query_reorders_the_rows(string kind)
+    {
+        var items = new Signal<IReadOnlyList<string>>(["one", "two", "three"]);
+        using var r = TestRenderer.Render(Filterable(kind, items, v => v == "three"));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        r.Input(input, "t");
+
+        Scheduler.Batch(() =>
+        {
+            items.Value = ["three", "two", "one"];   // a ranking: no option comes or goes
+            r.Input(input, "tw");
+        });
+
+        Assert.Equal("two", ActiveOption(r));
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void An_option_the_user_moved_to_stays_highlighted_when_more_options_arrive(string kind)
+    {
+        var items = new Signal<IReadOnlyList<string>>(["b", "c"]);
+        using var r = TestRenderer.Render(Filterable(kind, items));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        r.Input(input, "x");
+        r.KeyDown(input, "ArrowDown");
+        Assert.Equal("c", ActiveOption(r));
+
+        items.Value = ["a", "b", "c"];
+
+        Assert.Equal("c", ActiveOption(r));
+    }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void Results_that_arrive_later_in_a_new_order_highlight_the_first_when_keyed_by_the_result(string kind)
+    {
+        var result = 0;
+        var items = new Signal<IReadOnlyList<string>>(["Java", "JavaScript", "Deno"]);
+        using var r = TestRenderer.Render(Filterable(kind, items, key: v => result + ":" + v));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        r.Input(input, "javas");
+        Assert.Equal("Java", ActiveOption(r));
+
+        result++;
+        items.Value = ["JavaScript", "Java", "Deno"];   // the server's answer: the same options, ranked again
+
+        Assert.Equal("JavaScript", ActiveOption(r));
+    }
 }
 
 /// <summary>How many host calls <see cref="Html.DocumentOrder"/> takes: one per item in order, n·log2(n) at most.</summary>
@@ -498,6 +806,23 @@ public sealed class DocumentOrderCostTests : RendererTest
         DocumentOrder(ids, order);
 
         Assert.Equal(Enumerable.Range(0, 100), order);
+        Assert.Equal(reads + 99, Dom.Reads);
+    }
+
+    [Fact]
+    public void Mounting_a_Command_sorts_its_items_once()
+    {
+        var reads = Dom.Reads;
+
+        App.Mount(new Command
+        {
+            ChildContent = new Slot(() => new CommandList
+            {
+                ChildContent = new Slot(() => Enumerable.Range(0, 100)
+                    .Select(i => (Content)new CommandItem { Value = "item " + i }).ToArray()),
+            }),
+        }, "#app");
+
         Assert.Equal(reads + 99, Dom.Reads);
     }
 
