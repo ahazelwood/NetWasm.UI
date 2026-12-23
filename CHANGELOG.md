@@ -6,6 +6,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Templates: a C# component named `Lazy`, of the project or of a referenced library, keeps its
+  `<Lazy piece="…">` tag in every app. It was replaced by the built-in lazy view unless some template
+  used `@bind-`, and a library's `Lazy` always was without it. The generator now reads the referenced
+  libraries' types named `Lazy` when the references change. Generated output is unchanged for apps
+  without such a component. From the review of #190.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

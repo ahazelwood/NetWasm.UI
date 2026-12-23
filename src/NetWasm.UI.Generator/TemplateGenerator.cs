@@ -809,6 +809,68 @@ internal static class TemplateCompiler
         return string.Join("|", all);
     }
 
+    /// <summary>Tracking name of the generator's step that finds the referenced libraries' components named <c>Lazy</c>.</summary>
+    public const string LibraryLazyStep = "LibraryLazy";
+
+    /// <summary>
+    /// The <c>Lazy.Prop</c> entries among <paramref name="lists"/> (each <c>|</c>-separated), sorted and joined with
+    /// <c>|</c>: what the template compiler needs from components' properties when no template uses <c>@bind-</c>.
+    /// </summary>
+    public static string LazyEntries(IEnumerable<string> lists)
+    {
+        var found = new SortedSet<string>(System.StringComparer.Ordinal);
+        foreach (var list in lists)
+        {
+            foreach (var entry in list.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (entry.StartsWith("Lazy.", System.StringComparison.Ordinal))
+                {
+                    found.Add(entry);
+                }
+            }
+        }
+
+        return string.Join("|", found);
+    }
+
+    /// <summary>
+    /// <c>Lazy.Prop</c> entries, separated by <c>|</c>, for the public components named <c>Lazy</c> in the referenced
+    /// assemblies that use NetWasm.UI: see <see cref="PropertiesOf(INamedTypeSymbol?)"/>. Only types of that name are
+    /// read (<see cref="IAssemblySymbol.TypeNames"/> first), so an app without one reads no namespace.
+    /// </summary>
+    public static string LibraryLazyPropertiesOf(Compilation compilation, System.Threading.CancellationToken ct)
+    {
+        var all = new SortedSet<string>(System.StringComparer.Ordinal);
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (assembly.TypeNames.Contains("Lazy")
+                && (assembly.Name == "NetWasm.UI" || assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "NetWasm.UI"))))
+            {
+                AddLazyComponents(assembly.GlobalNamespace, all);
+            }
+        }
+
+        return string.Join("|", all);
+    }
+
+    private static void AddLazyComponents(INamespaceSymbol ns, SortedSet<string> found)
+    {
+        foreach (var type in ns.GetTypeMembers("Lazy"))
+        {
+            // NetWasm.UI's own Lazy is a Fragment, not a component, so it adds nothing.
+            if (type.DeclaredAccessibility == Accessibility.Public && type.TypeKind == TypeKind.Class && !type.IsAbstract)
+            {
+                found.UnionWith(PropertiesOf(type));
+            }
+        }
+
+        foreach (var inner in ns.GetNamespaceMembers())
+        {
+            AddLazyComponents(inner, found);
+        }
+    }
+
     // A library's components a template can use are its public ones.
     private static void AddComponents(INamespaceSymbol ns, List<string> found)
     {
@@ -1202,11 +1264,21 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (r, ct) => r.Properties(ct))
             .WithTrackingName(TemplateCompiler.LibraryPropsStep);
 
-        var properties = templateProperties.Combine(csharpProperties).Combine(libraryProperties).Combine(bindsProps).Select(static (p, _) =>
+        // A component class named Lazy, of this project or a library, whatever @bind- says: <Lazy piece="…"> then makes
+        // that component rather than the built-in lazy view (TemplateEmitter.IsBuiltInLazy). Libraries are read again
+        // only when the references change, and only their types named Lazy.
+        var libraryLazy = context.CompilationProvider
+            .Select(static (c, _) => new LibraryReferences(c))
+            .Select(static (r, ct) => r.LazyProperties(ct))
+            .WithTrackingName(TemplateCompiler.LibraryLazyStep);
+
+        var properties = templateProperties.Combine(csharpProperties).Combine(libraryProperties).Combine(bindsProps).Combine(libraryLazy).Select(static (q, _) =>
         {
+            var p = q.Left;
             if (!p.Right)
             {
-                return string.Empty;
+                // No @bind-: only the Lazy entries, so every other template gets the same set as before.
+                return TemplateCompiler.LazyEntries(p.Left.Left.Right.Append(q.Right));
             }
 
             var all = new SortedSet<string>(p.Left.Left.Left, System.StringComparer.Ordinal);
@@ -1325,6 +1397,10 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
     /// <summary>See <see cref="TemplateCompiler.LibraryPropertiesOf"/>; empty for <see cref="None"/>.</summary>
     public string Properties(System.Threading.CancellationToken ct) =>
         compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryPropertiesOf(c, ct) : string.Empty;
+
+    /// <summary>See <see cref="TemplateCompiler.LibraryLazyPropertiesOf"/>; empty for <see cref="None"/>.</summary>
+    public string LazyProperties(System.Threading.CancellationToken ct) =>
+        compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryLazyPropertiesOf(c, ct) : string.Empty;
 
     /// <summary>See <see cref="TemplateCompiler.LibraryTextSlotsOf"/>; empty for <see cref="None"/>.</summary>
     public string TextSlots(System.Threading.CancellationToken ct) =>
