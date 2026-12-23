@@ -548,6 +548,68 @@ public class SignalListTests : RendererTest
         Assert.Equal("A", Items(Dom.Html));
     }
 
+    // --- Effect order: the list's replay runs before the bindings in its rows (#306) -----------------------------
+
+    [Fact]
+    public void A_row_binding_never_runs_against_a_key_the_same_change_removes()
+    {
+        // The rows read the dictionary by their key, which throws for a key that's gone. The list's replay has to run
+        // first and dispose the row, whichever of the two writes comes first.
+        var d = new SignalDictionary<string, int> { ["a"] = 1, ["b"] = 2, ["c"] = 3 };
+        var list = new SignalList<string>(["a", "b", "c"]);
+        App.Mount(new Host(() => Ul(Each(() => list, k => k, k => Li(Text(() => d[k] + "/" + d.Count))))), "#app");
+        Assert.Equal("1/3,2/3,3/3", Items(Dom.Html));
+
+        Scheduler.Batch(() =>
+        {
+            d.Remove("b");
+            list.Remove("b");
+        });
+        Assert.Equal("1/2,3/2", Items(Dom.Html));
+
+        Scheduler.Batch(() =>
+        {
+            list.RemoveAt(0);
+            d.Remove("a");
+        });
+        Assert.Equal("3/1", Items(Dom.Html));
+
+        // A set to another key: the old row goes before its binding could read the old key.
+        Scheduler.Batch(() =>
+        {
+            d.Remove("c");
+            d["e"] = 5;
+            list[0] = "e";
+        });
+        Assert.Equal("5/1", Items(Dom.Html));
+    }
+
+    private sealed record Person(int Id, string Name);
+
+    private static readonly Template PersonRow = new("<li><!--$--></li>");
+
+    [Fact]
+    public void A_template_row_set_to_a_new_item_shows_it_even_when_the_computed_it_reads_did_not_change()
+    {
+        // Setting an index to a new item with the same key binds the row in place (RefreshAt, then TemplateRow.Take),
+        // which must run the binding even though the one computed it reads is unchanged.
+        var people = new SignalList<Person>([new(1, "a"), new(2, "b")]);
+        var count = new Computed<int>(() => people.Count);
+        App.Mount(new Host(() => Ul(TemplateRuntime.Rows<Person, int>(() => people, p => p.Id, PersonRow, 1, null,
+            (row, p) => row.Text(0, 1, p.Name + "/" + count.Value)))), "#app");
+        Assert.Equal("a/2,b/2", Items(Dom.Html));
+
+        people[0] = new(1, "A");
+        Assert.Equal("A/2,b/2", Items(Dom.Html));
+
+        Scheduler.Batch(() =>
+        {
+            people[0] = new(1, "c");
+            people[1] = new(2, "d");
+        });
+        Assert.Equal("c/2,d/2", Items(Dom.Html));
+    }
+
     // --- The replay hook: what decides between a replay and a diff ----------------------------------------------
 
     private static T Field<T>(object owner, string name) =>
