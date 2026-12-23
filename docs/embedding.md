@@ -68,13 +68,15 @@ instance as `{ "nwui.dom": host, "nwui.binding": binding }`; the instances share
 applied again when their options arrive, and events report no composition, selection or contenteditable text.
 
 An app that reads files (`@bind` on a file input, `DomEvent.Files`, `DropZone`) also imports
-`nwui.files`. Copy `$(NetWasmUIFilesModulePath)` (`files.mjs`) next to `dom.mjs`, import it once
+`nwui.files`. Declare it (`<NetWasmJavaScriptModule Include="nwui.files" HostSupplied="true" />`;
+without it the build stops with `NWSDK108`), copy `$(NetWasmUIFilesModulePath)` (`files.mjs`) next to `dom.mjs`, import it once
 on the page (`import * as files from "/nwui/files.mjs";`), and pass it to each instance as
 `{ "nwui.dom": host, "nwui.files": files }`; the instances share it. Without it, events report no
 files.
 
-An app that turns on `RouterOptions.Focus` or `Announce` also imports `nwui.announce`. Copy
-`$(NetWasmUIAnnounceModulePath)` (`announce.mjs`) next to `dom.mjs`, import it once on the page
+An app that turns on `RouterOptions.Focus` or `Announce` also imports `nwui.announce`. Declare it
+(`<NetWasmJavaScriptModule Include="nwui.announce" HostSupplied="true" />`; without it the build stops
+with `NWSDK108`), copy `$(NetWasmUIAnnounceModulePath)` (`announce.mjs`) next to `dom.mjs`, import it once on the page
 (`import * as announce from "/nwui/announce.mjs";`), and pass it to each instance as
 `{ "nwui.dom": host, "nwui.announce": announce }`; the instances share it, and its one live region. It looks for the
 focus target in the whole document, not only inside the app's root.
@@ -85,6 +87,22 @@ without it the build stops with `NWSDK108`), copy `$(NetWasmUIResizeModulePath)`
 to `dom.mjs`, import it once on the page (`import * as resize from "/nwui/resize.mjs";`), and pass it
 to each instance as `{ "nwui.dom": host, "nwui.resize": resize }`; the instances share it. Loading it
 is what plugs it into `dom.mjs`, so import it before the first instance starts.
+
+An app that acts on the live event (`DomEvent.PreventDefault()`, `DataTransferTypes`,
+`DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(maxLength)` or
+`ReadClipboardText(maxLength)`) also imports `nwui.events`. Declare it
+(`<NetWasmJavaScriptModule Include="nwui.events" HostSupplied="true" />`; without it the build stops
+with `NWSDK108`), copy `$(NetWasmUIEventsModulePath)` (`events.mjs`) next to `dom.mjs`, import it once
+on the page (`import * as events from "/nwui/events.mjs";`), and pass it to each instance as
+`{ "nwui.dom": host, "nwui.events": events }`; the instances share it.
+
+An app that reads `DomEvent.Scroll` (the scroll position a listener added with
+`ListenerFlags.ScrollPosition` gets) also imports `nwui.scroll`. Declare it
+(`<NetWasmJavaScriptModule Include="nwui.scroll" HostSupplied="true" />`; without it the build stops
+with `NWSDK108`), copy `$(NetWasmUIScrollModulePath)` (`scroll.mjs`) next to `dom.mjs`, import it once
+on the page (`import * as scroll from "/nwui/scroll.mjs";`), and pass it to each instance as
+`{ "nwui.dom": host, "nwui.scroll": scroll }`; the instances share it. As with `nwui.resize`, loading
+it plugs it into `dom.mjs`, so import it before the first instance starts.
 
 ## `createDomHost` options
 
