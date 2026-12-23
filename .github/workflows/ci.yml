@@ -7,6 +7,28 @@ on:
   workflow_dispatch:
 
 jobs:
+  changes:
+    # Whether the pull request changes anything but documentation. If only that, the browser and package jobs are skipped.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge commit and its first parent, the base branch
+
+      - id: files
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if [ -n "$files" ] && ! grep -qvE '^(docs|designs)/.*\.md$|^(CHANGELOG|CONTRIBUTING|ROADMAP|SECURITY)\.md$' <<< "$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -49,29 +71,25 @@ jobs:
           name: vscode-nwui
           path: tools/vscode-nwui/nwui.vsix
 
-      - name: Install Chromium for Playwright
-        run: pwsh tests/NetWasm.UI.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Install wasmtime (samples/Ssr's wasi:http server)
-        uses: bytecodealliance/actions/wasmtime/setup@v1
-
-      - name: E2E tests (publishes samples/Counter and drives it in Chromium)
-        run: dotnet test tests/NetWasm.UI.E2E --no-build
-
       - name: Production publish (Oz), size report and budget
         run: |
           dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
           node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish \
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
 
-  e2e-browsers:
-    # The same E2E suite in the other engines (Chromium runs in the test job).
+  e2e:
+    # The E2E suite, in two parts per browser. A part publishes only the samples its tests use.
+    name: e2e (${{ matrix.browser }}, part ${{ matrix.part }})
+    needs: changes
+    # Also when the changes job failed: only its clear "documentation only" skips the tests.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
+        browser: [chromium, firefox, webkit]
+        part: [1, 2]
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -98,12 +116,49 @@ jobs:
       - name: Install wasmtime (samples/Ssr's wasi:http server)
         uses: bytecodealliance/actions/wasmtime/setup@v1
 
-      - name: E2E tests (${{ matrix.browser }})
-        run: dotnet test tests/NetWasm.UI.E2E --no-build
+      - name: E2E tests (${{ matrix.browser }}, part ${{ matrix.part }})
+        env:
+          PART: ${{ matrix.part }}
+          # Part 1: the classes on samples/Primitives and on the samples with their own server. Part 2 is every other
+          # class, so a new one always runs. Move a class between the parts here if one gets much slower than the other.
+          PART_1: >-
+            ComponentContractTests CycleGuardTests EventNameTests FocusMoveTests LiveEventTests ModelBindingTests PortalTests
+            PreventKeysTests PrimitivesTests RadioBindTests ScrollTests SlotFallbackTests TemplateInferenceTests
+            TemplateLanguageTests TimerTests AspNetCoreSsrTests WasiSsrTests WasiRenderTests LiveOrdersTests RealtimeTests
+        run: |
+          filter=
+          for class in $PART_1; do
+            if [ "$PART" = 1 ]; then
+              filter+="${filter:+|}FullyQualifiedName~.$class."
+            else
+              filter+="${filter:+&}FullyQualifiedName!~.$class."
+            fi
+          done
+          dotnet test tests/NetWasm.UI.E2E --no-build --filter "$filter"
+
+  e2e-browsers:
+    # The checks that main requires, by these names. Each needs every e2e job, Chromium's too.
+    needs: [changes, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - name: Every e2e job passed, or only documentation changed
+        env:
+          RESULT: ${{ needs.e2e.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          echo "e2e: $RESULT, code changed: $CODE"
+          [ "$RESULT" = success ] || { [ "$RESULT" = skipped ] && [ "$CODE" = false ]; }
 
   packages:
     # Packs every NuGet package and proves the quickstart: dotnet new netwasm-ui → publish,
     # restoring NwUi* only from the freshly packed feed (own package cache, no stale 0.1.0).
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

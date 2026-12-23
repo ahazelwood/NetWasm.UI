@@ -22,6 +22,8 @@ dotnet test tests/NetWasm.UI.E2E
 
 The fixture starts the dev server (`--no-watch`, free port), waits for the first publish and runs
 each test in a fresh Chromium context. Any console error or uncaught page error fails the test.
+A sample is published when the first test that uses it starts, so a filtered run
+(`--filter FullyQualifiedName~RoutingTests`) publishes only what it needs.
 
 - `NETWASM_UI_E2E_URL=http://localhost:8765` reuses a server you already run.
 - `HEADED=1` shows the browser.
@@ -42,15 +44,20 @@ npm test
 
 ### CI
 
-`.github/workflows/ci.yml` runs on `ubuntu-latest` and has three jobs:
+`.github/workflows/ci.yml` runs on `ubuntu-latest` and has these jobs:
 
 - **`test`**: the build, the unit tests (including the generator snapshots), the server-rendering
   gate and outcome checks (`SsrBench verify`), the `.nwui`
-  grammar tests with the packaged VS Code extension, the Chromium E2E tests, and an `Oz` publish
+  grammar tests with the packaged VS Code extension, and an `Oz` publish
   of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
-- **`e2e-browsers`**: the E2E tests in Firefox and WebKit.
+- **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in two parts that run side by side.
+  `PART_1` in the workflow lists the test classes of part 1; part 2 runs every other class.
+- **`e2e-browsers`**: passes when every `e2e` job did. `main` requires it by name.
 - **`packages`**: packs the NuGet packages, then creates, builds and publishes an app from the
   template against them.
+
+A pull request that only changes Markdown files in `docs/` or `designs/`, or the changelog and other
+guides at the root, skips `e2e` and `packages`.
 
 `.github/workflows/pages.yml` publishes the website in `site/` to GitHub Pages on every push to
 `main` that touches `site/`, `src/`, `docs/`, `README.md` or `llms.txt`. It also publishes
