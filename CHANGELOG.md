@@ -539,7 +539,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   or a combobox starts on the first enabled option shown.
 - Primitives: the option a Combobox, MultiCombobox or Command highlights while typing is the first enabled one shown.
   It was the first one built, so when a keyed `@foreach` kept some rows and built others, Enter picked an option further
-  down the list. Filtered rows no longer have to be keyed by the query; rows keyed that way work as before.
+  down the list. Rows filtered in the app no longer have to be keyed by the query; rows keyed that way work as before.
+  Keep keying results from a server by the result they came with: when they only change order, the highlight doesn't follow.
 
 ## [0.22.0] - 2026-12-18
 

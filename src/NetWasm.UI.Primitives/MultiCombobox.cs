@@ -338,7 +338,7 @@ public sealed class MultiComboboxContent : Component
 /// </summary>
 /// <remarks>
 /// The arrow keys move through the options in the order they are shown, and the option highlighted while typing is the
-/// first enabled one shown.
+/// first enabled one shown. Key results that arrive after the query changed as <see cref="ComboboxItem"/> describes.
 /// </remarks>
 public sealed class MultiComboboxItem : Component
 {

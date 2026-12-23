@@ -465,7 +465,8 @@ public class KeyboardOrderTests
 
     // ---- The option highlighted while typing (Combobox, MultiCombobox, Command with the caller's own filter) ----
 
-    private static Component Filterable(string kind, Signal<IReadOnlyList<string>> items, Func<string, bool>? disabled = null) => kind switch
+    private static Component Filterable(
+        string kind, Signal<IReadOnlyList<string>> items, Func<string, bool>? disabled = null, Func<string, string>? key = null) => kind switch
     {
         "combobox" => new Combobox
         {
@@ -474,7 +475,7 @@ public class KeyboardOrderTests
                 new ComboboxInput(),
                 new ComboboxContent
                 {
-                    ChildContent = new Slot(() => Each(items, v => v, v => new ComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                    ChildContent = new Slot(() => Each(items, key ?? (v => v), v => new ComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
                 },
             }),
         },
@@ -485,7 +486,7 @@ public class KeyboardOrderTests
                 new MultiComboboxChips { ChildContent = new Slot(() => new MultiComboboxInput()) },
                 new MultiComboboxContent
                 {
-                    ChildContent = new Slot(() => Each(items, v => v, v => new MultiComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                    ChildContent = new Slot(() => Each(items, key ?? (v => v), v => new MultiComboboxItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
                 },
             }),
         },
@@ -497,7 +498,7 @@ public class KeyboardOrderTests
                 new CommandInput(),
                 new CommandList
                 {
-                    ChildContent = new Slot(() => Each(items, v => v, v => new CommandItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
+                    ChildContent = new Slot(() => Each(items, key ?? (v => v), v => new CommandItem { Value = v, Disabled = disabled?.Invoke(v) ?? false }.Render())),
                 },
             }),
         },
@@ -580,6 +581,26 @@ public class KeyboardOrderTests
 
         Assert.Equal("c", ActiveOption(r));
     }
+
+    [Theory]
+    [InlineData("combobox")]
+    [InlineData("multi")]
+    [InlineData("command")]
+    public void Results_that_arrive_later_in_a_new_order_highlight_the_first_when_keyed_by_the_result(string kind)
+    {
+        var result = 0;
+        var items = new Signal<IReadOnlyList<string>>(["Java", "JavaScript", "Deno"]);
+        using var r = TestRenderer.Render(Filterable(kind, items, key: v => result + ":" + v));
+        var input = r.Find("input[role=combobox]");
+        r.Focus(input);
+        r.Input(input, "javas");
+        Assert.Equal("Java", ActiveOption(r));
+
+        result++;
+        items.Value = ["JavaScript", "Java", "Deno"];   // the server's answer: the same options, ranked again
+
+        Assert.Equal("JavaScript", ActiveOption(r));
+    }
 }
 
 /// <summary>How many host calls <see cref="Html.DocumentOrder"/> takes: one per item in order, n·log2(n) at most.</summary>
@@ -616,6 +637,23 @@ public sealed class DocumentOrderCostTests : RendererTest
         DocumentOrder(ids, order);
 
         Assert.Equal(Enumerable.Range(0, 100), order);
+        Assert.Equal(reads + 99, Dom.Reads);
+    }
+
+    [Fact]
+    public void Mounting_a_Command_sorts_its_items_once()
+    {
+        var reads = Dom.Reads;
+
+        App.Mount(new Command
+        {
+            ChildContent = new Slot(() => new CommandList
+            {
+                ChildContent = new Slot(() => Enumerable.Range(0, 100)
+                    .Select(i => (Content)new CommandItem { Value = "item " + i }).ToArray()),
+            }),
+        }, "#app");
+
         Assert.Equal(reads + 99, Dom.Reads);
     }
 

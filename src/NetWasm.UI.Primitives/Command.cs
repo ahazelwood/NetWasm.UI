@@ -115,7 +115,8 @@ public sealed class CommandList : Component
 /// <para>The built-in filter matches <see cref="Value"/> and <see cref="Keywords"/>, not the text of the content: the
 /// primitive cannot read it (issue #83).</para>
 /// <para>The arrow keys move through the items in the order they are shown, and the item highlighted while typing is the
-/// first enabled one shown, also when the caller filters with a keyed <c>@foreach</c>.</para>
+/// first enabled one shown, also when the caller filters with a keyed <c>@foreach</c>. Key results that arrive after the
+/// search changed as <see cref="ComboboxItem"/> describes.</para>
 /// </remarks>
 public sealed class CommandItem : Component
 {

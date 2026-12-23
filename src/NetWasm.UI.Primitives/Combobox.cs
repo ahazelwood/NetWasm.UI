@@ -263,7 +263,9 @@ public sealed class ComboboxContent : Component
 /// <para>Its text, which goes into the input when it is picked, is <see cref="TextValue"/>, or <see cref="Value"/>
 /// when that is not set: the primitive cannot read the text of its content (issue #83).</para>
 /// <para>The arrow keys move through the options in the order they are shown, and the option highlighted while typing is
-/// the first enabled one shown, also when a keyed <c>@foreach</c> keeps some options and builds others.</para>
+/// the first enabled one shown, also when a keyed <c>@foreach</c> keeps some options and builds others. Results that
+/// arrive after the query changed can hold the same options in a new order, which only moves the rows: key those by the
+/// result they came with too (<c>@key="(resultNumber, item.Id)"</c>), so each result builds them again.</para>
 /// </remarks>
 public sealed class ComboboxItem : Component
 {
@@ -333,7 +335,8 @@ public sealed class ComboboxItem : Component
 /// </summary>
 /// <remarks>
 /// The arrow keys move through the options in the order they are shown, across the groups, and the option highlighted
-/// while typing is the first enabled one shown.
+/// while typing is the first enabled one shown. Key the groups of results that arrive after the query changed as
+/// <see cref="ComboboxItem"/> describes.
 /// </remarks>
 public sealed class ComboboxGroup : Component
 {

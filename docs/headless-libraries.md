@@ -367,6 +367,11 @@ match it, right away or after fetching them.
 - **Key the rows by their value.** The arrow keys follow the order the options are shown, and the
   option highlighted while typing is the first enabled one shown, also when the `@foreach` keeps
   some rows and builds others. Rows that still match a new query are kept.
+- **Key results from a server by the result too.** They arrive after the query changed, and can hold
+  the same options in a new order. Keyed by value, the rows then only move, and the highlight, with
+  the option Enter picks, stays on the one that was first before. Count the results and key the rows
+  by `(resultNumber, value)`, as the Framework list in `samples/Primitives` does: each result then
+  builds its rows again, in order. Key groups the same way.
 - **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
   heading. A group is hidden, with its label, while none of its options are built, so a filter can
   leave every group in place and render only the matching options. The keys move from one group into the
@@ -528,8 +533,9 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
   `Keywords`.
 - **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
-  matching items yourself, for example from a server. The item highlighted
-  while typing is the first enabled one shown, and the arrow keys follow the order the items are shown.
+  matching items yourself, for example from a server. The item highlighted while typing is the first
+  enabled one shown, and the arrow keys follow the order the items are shown. Key results from a
+  server by the result too, as for [Combobox](#combobox).
 - **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
   `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
   goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown
