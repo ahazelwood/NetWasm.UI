@@ -114,6 +114,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   differ, as they carry method numbers of `NetWasm.UI.Browser` that its new methods move. JavaScript unchanged. See
   [Focus and announcements](docs/routing.md#focus-and-announcements).
 
+- `BrowserApp.Start(root, services, routerOptions, selector, basePath)`: app-wide services and router options
+  together, which before needed the `NetWasmApp` builder. It shares the code of the two overloads it combines;
+  `routerOptions` and `services` are checked for null before anything starts. Counter (Oz): the same raw size and
+  code; only two callback export names differ, as they carry method numbers of `NetWasm.UI.Browser` that the new
+  methods move (2 bytes of `Counter.wasm`, +45 B Brotli). JavaScript unchanged.
+
 - A hook for packages to contribute to prerendered pages: while a route renders,
   `globalThis.nwuiPrerender` offers `parse`, `insert` and `options` (set with `NetWasmUIPrerenderOption`
   items), so a package can put content into nodes the app created. The core keeps the page well-formed
@@ -122,7 +128,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Scroll position with events, on request (#263): a listener with `ListenerFlags.ScrollPosition` gets
   `DomEvent.Scroll`, a `ScrollPosition` with `Top`, `Left`, `ScrollHeight`, `ScrollWidth`,
   `ClientHeight`, `ClientWidth`, `Bottom` (`Top + ClientHeight`) and `Remaining` (what is left to
-  scroll, 0 at the end), of the element it is on, or of the page for a document or window listener,
+  scroll: about 0 at the end, where a fractional `Top` under zoom can leave 0.5 or -0.3, so test it
+  with a small threshold such as `Remaining <= 1`), of the element it is on, or of the page for a document or window listener,
   so a scroll handler doesn't read them back from the DOM. It works with delegated, direct,
   template-row, document and window listeners, and with key lists. Listeners without the flag send
   nothing more, and the position is read from the event only when `Scroll` is asked for. The page
@@ -490,6 +497,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Docs: seven XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
+  mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
+  `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
   rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
