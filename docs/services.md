@@ -108,7 +108,8 @@ also inside a `Route` lambda.
 The template generator injects a component's constructor only when it is the component's single
 public or internal constructor and it has parameters. With a parameterless constructor, or several
 constructors, the tag uses `new Forecast { ... }` as before. `ref`, `out` and `params` parameters
-are not injected.
+are not injected. A generic component's constructor is not injected either: use `@inject`, or
+`Inject<T>()` in `Build`.
 
 ## Auto-wired services
 

@@ -54,7 +54,7 @@ using static NetWasm.UI.Html;
 
 | Syntax | Becomes |
 |---|---|
-| `@name`, `@a.b(c)[0]`, `@(x + 1)` | reactive text `Text(() => expr)`; a `Signal`/`Computed` prints (and tracks) its value |
+| `@name`, `@a.b(c)[0]`, `@(x + 1)` | reactive text `Text(() => expr)`; a `Signal`/`Computed` prints (and tracks) its value. A `Node`, component or other content prints its type name here; insert it with `@render(expr)` |
 | `@render(expr)` | any `Content` (node, component, fragment) inserted as-is |
 | `@render(Row, item)` | a `Slot<T>` rendered with an argument (`Row.With(item)`); an unset slot renders nothing. See [Generic components](#generic-components-and-slots-with-parameters) |
 | `@render(Header) { <h3>Untitled</h3> }`, `@render(Row, item) { … }` | the slot, or the block whenever the slot renders nothing (not passed, or passed but empty). See [Fallback content](#fallback-content) |
@@ -620,7 +620,8 @@ A listed block beside the root element is left out of the component: it isn't re
 content is raw text up to `</docs>`, not template code. The package reads it from the `.nwui` file.
 Tags ignore case, as in HTML: listing `style` takes `<style>`, `<STYLE>` and `<Style>`, closed by
 `</style>` in any case. Only top-level elements are blocks; a `<docs>` inside the root is an
-ordinary element. A template that is only a listed block compiles as before, with the block as its
+ordinary element. The VS Code extension doesn't know these blocks, so it colours `@` and `{ }` inside
+them as template code. A template that is only a listed block compiles as before, with the block as its
 root. A tag that no package lists is the usual `NWUI002` (more than one root node).
 
 ### Attributes on every element
