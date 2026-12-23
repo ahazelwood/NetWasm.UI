@@ -29,7 +29,8 @@ jobs:
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
-  test:
+  build:
+    # The whole solution, the checks that need it, and the Counter size budget.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -51,14 +52,6 @@ jobs:
       - name: Build
         run: dotnet build NetWasm.UI.slnx
 
-      - name: Unit tests
-        run: |
-          dotnet test tests/NetWasm.UI.Tests --no-build
-          dotnet test tests/NetWasm.UI.Data.Tests --no-build
-          dotnet test tests/NetWasm.UI.ServerFunctions.Tests --no-build
-          dotnet test tests/NetWasm.UI.Realtime.Tests --no-build
-          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests --no-build
-
       - name: SSR gate and outcome checks (deterministic; timings stay off shared runners)
         run: dotnet run --project benchmarks/SsrBench --no-build -- verify
 
@@ -76,6 +69,47 @@ jobs:
           dotnet publish samples/Counter -c Release -p:NetWasmOptimization=Oz
           node tools/size-report/size-report.mjs samples/Counter/bin/Release/net10.0-netwasm/publish \
             --name Counter --budget size-budget.json --markdown "$GITHUB_STEP_SUMMARY"
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Unit tests
+        run: |
+          dotnet test tests/NetWasm.UI.Tests
+          dotnet test tests/NetWasm.UI.Data.Tests
+          dotnet test tests/NetWasm.UI.ServerFunctions.Tests
+          dotnet test tests/NetWasm.UI.Realtime.Tests
+          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests
+
+  test:
+    # The check that main requires, by this name: the build and the unit tests passed.
+    needs: [build, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The build and the unit tests passed
+        env:
+          RESULTS: ${{ needs.build.result }} ${{ needs.unit.result }}
+        run: |
+          echo "build and unit tests: $RESULTS"
+          [ "$RESULTS" = "success success" ]
 
   e2e:
     # The E2E suite, in three parts per browser. A part publishes only the samples its tests use, which takes

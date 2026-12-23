@@ -46,10 +46,11 @@ npm test
 
 `.github/workflows/ci.yml` runs on `ubuntu-latest` and has these jobs:
 
-- **`test`**: the build, the unit tests (including the generator snapshots), the server-rendering
-  gate and outcome checks (`SsrBench verify`), the `.nwui`
-  grammar tests with the packaged VS Code extension, and an `Oz` publish
-  of `samples/Counter` checked against [`size-budget.json`](size-budget.json).
+- **`build`**: the whole solution, the server-rendering gate and outcome checks (`SsrBench verify`), the
+  `.nwui` grammar tests with the packaged VS Code extension, and an `Oz` publish of `samples/Counter`
+  checked against [`size-budget.json`](size-budget.json).
+- **`unit`**: the unit tests, including the generator snapshots.
+- **`test`**: passes when `build` and `unit` did. `main` requires it by name.
 - **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in three parts that run side by
   side. `PART_1` and `PART_2` in the workflow list the test classes of two parts; part 3 runs every other class.
 - **`e2e-browsers`**: passes when every `e2e` job did. `main` requires it by name.
@@ -95,7 +96,7 @@ template row created and removed. The DOM host is swapped for a no-op one while 
 NetWasm.UI's own allocations count. Budgets are today's values with no slack: lower one when you
 make a path cheaper. The tests run in a non-parallel collection.
 
-**Size budget.** The `test` job publishes `samples/Counter` with `Oz` and fails when the raw or
+**Size budget.** The `build` job publishes `samples/Counter` with `Oz` and fails when the raw or
 Brotli size of its `.wasm`, or of all its `.wasm`, `.mjs` and `.js` files together, exceeds
 [`size-budget.json`](size-budget.json). The sizes are in the job summary. The SDK is pinned in
 `global.json`, so the output is the same on every run; the budgets have about 1% headroom. To
