@@ -591,7 +591,7 @@ See [Compatibility and versioning](docs/compatibility.md).
   as before, so a long list of them is still slow in WebKit. When other code took the
   first row of a replaced or cleared list off the page, or moved the list's end marker before it or into another
   element, the host now removes nothing. It used to throw, or remove content outside the list. Counter (Oz, Brotli), with the next
-  entry's fix: about 340 B less (5 KB raw): `netwasm.page.mjs` +110 B, `Counter.wasm` -450 B, as the module now holds the
+  entry's fix: about 390 B less (5 KB raw): `netwasm.page.mjs` +110 B, `Counter.wasm` -500 B, as the module now holds the
   list's update code once, not twice.
 - Keyed lists: a row cleanup that throws (when `App.OnError` rethrows it) no longer breaks the list. The other rows
   that left weren't disposed, rows with a new item kept showing the old one, and the list kept rows that were no longer
