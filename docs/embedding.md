@@ -110,7 +110,7 @@ it plugs it into `dom.mjs`, so import it before the first instance starts.
 |---|---|---|
 | `root` | `document` | Where events are delegated from and mount selectors are resolved. An empty selector mounts directly into `root`. |
 | `basePath` | the path of `<base href>`, or `""` | The path the app is served under. See [Routing](routing.md#hosting-and-base-path). |
-| `history` | `window.history` | An object with `currentPath()`, `navigate(path, replace)` and `onPopState(fn)` returning `{ dispose() }`, and optionally `setTitle(title)` to take route and page titles over (`title` is null when none applies; without it they go to the document). Pass your own for a widget that must not change the URL. `host.dispose()` calls that `dispose()`. |
+| `history` | `window.history` | An object with `currentPath()`, `navigate(path, replace)` and `onPopState(fn)` returning `{ dispose() }`, and optionally `setTitle(title)` to take route and page titles over (`title` is null when none applies; without it they go to the document). Pass your own for a widget that must not change the URL. That `dispose()` is called once, by `app.close()` or `host.dispose()`, whichever comes first. |
 
 Instances on one page share `location`. Give at most one of them the window history, or give
 each its own `history` object.
