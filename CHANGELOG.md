@@ -523,7 +523,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`. The listener stayed for the life of the page, called the old app on every
   back or forward step, and kept the memory of an app that wasn't closed with `app.close()`.
-  Counter (Oz, Brotli): `netwasm.page.mjs` +11 B (+71 B raw), `Counter.wasm` unchanged.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +19 B (+71 B raw), `Counter.wasm` unchanged.
 - Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
   `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
   a `Prop<int>` is a C# error at the attribute.
