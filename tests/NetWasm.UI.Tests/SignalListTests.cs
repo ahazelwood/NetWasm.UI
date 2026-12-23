@@ -537,7 +537,7 @@ public class SignalListTests : RendererTest
     {
         var list = new SignalList<int>([1, 2]);
         var keys = 0;
-        App.Mount(new Host(() => Ul(Each(list, i => { keys++; return i; }, i => Li(i.ToString()))))), "#app");
+        App.Mount(new Host(() => Ul(Each(list, i => { keys++; return i; }, i => Li(i.ToString())))), "#app");
         var before = keys;
 
         list.Add(3);
@@ -562,7 +562,7 @@ public class SignalListTests : RendererTest
             }
 
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         Assert.Throws<InvalidOperationException>(() => list.Add(9));
         Renderer.Flush();
@@ -595,7 +595,7 @@ public class SignalListTests : RendererTest
             }
 
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         Assert.Throws<InvalidOperationException>(() => list.ReplaceAll([1, 2, 3, 9]));
         Renderer.Flush();
@@ -621,7 +621,7 @@ public class SignalListTests : RendererTest
                 }
             });
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         var error = Record.Exception(() => list.RemoveAt(1));
         Assert.Equal("cleanup 2", error?.Message);
@@ -654,7 +654,7 @@ public class SignalListTests : RendererTest
                 }
             });
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         Scheduler.Batch(() =>
         {
@@ -690,7 +690,7 @@ public class SignalListTests : RendererTest
                 }
             });
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         Scheduler.Batch(() =>
         {
@@ -723,7 +723,7 @@ public class SignalListTests : RendererTest
                 }
             });
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         list[0] = 5;
 
@@ -751,7 +751,7 @@ public class SignalListTests : RendererTest
         // key is the one there, so the row stays as it is.
         var list = new SignalList<int>([1, 2], new NeverEqual());
         var builds = 0;
-        App.Mount(new Host(() => Ul(TemplateRuntime.Each(() => list, i => { builds++; return Li(i.ToString()); })))), "#app");
+        App.Mount(new Host(() => Ul(TemplateRuntime.Each(() => list, i => { builds++; return Li(i.ToString()); }))), "#app");
 
         list.Add(3);
         list.Move(2, 0);
@@ -773,7 +773,7 @@ public class SignalListTests : RendererTest
     {
         var list = new SignalList<int>([1, 2]);
         var builds = 0;
-        App.Mount(new Host(() => Ul(TemplateRuntime.Each(() => list, i => { builds++; return Li(i.ToString()); })))), "#app");
+        App.Mount(new Host(() => Ul(TemplateRuntime.Each(() => list, i => { builds++; return Li(i.ToString()); }))), "#app");
         var before = builds;
 
         Scheduler.Batch(() =>
@@ -804,7 +804,7 @@ public class SignalListTests : RendererTest
                 }
             });
             return Li(i.ToString());
-        })))), "#app");
+        }))), "#app");
 
         Scheduler.Batch(() =>
         {
@@ -822,7 +822,7 @@ public class SignalListTests : RendererTest
     {
         var list = new SignalList<string>(["a", "b"]);
         App.Mount(new Host(() => Ul(TemplateRuntime.Rows(() => list, new Template("<li><!--$--></li>"), 2, null,
-            (row, x) => row.Text(1, 1, x))))), "#app");
+            (row, x) => row.Text(1, 1, x)))), "#app");
 
         list.Insert(1, "c");
         list.Move(0, 2);
