@@ -15,6 +15,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Docs: routing.md says that a link written with two slashes, such as `Link("//cdn.example.com/x")`,
   goes to a path on this site since 0.23.0, where it used to go to another host; for another site, use a
   plain `<a>` with an absolute `https://` URL. From the review of #231.
+- Docs: headless-libraries.md says which tab is the tab stop of `Tabs` after a keyed `@foreach`
+  moves the tabs while the selected one is disabled. From the review of #185.
 
 ## [0.23.0] - 2026-12-23
 

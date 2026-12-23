@@ -747,7 +747,10 @@ OnCleanup(() => state.Unregister(value));
 ```
 
 - **The tab stop is the selected tab**, or the first enabled tab while the selected one is
-  disabled, so Tab can always reach the list.
+  disabled, so Tab can always reach the list. That first tab is taken in the order the parts are
+  kept (see below): after a keyed `@foreach` moves the tabs while the selected one is disabled, it
+  can be a tab other than the first one shown, until a key without Ctrl, Alt or Meta is pressed on a tab (which puts them in
+  document order) or an enabled tab is selected. `NwUi.Primitives`' `Tabs` works this way.
 - **Ids come from the root.** One `UseId` in the root gives every part a stable prefix, and the
   parts derive `aria-controls` and `aria-labelledby` from the root's id and their `Value`. So
   `Value` ends up in element ids and must be id-safe.
