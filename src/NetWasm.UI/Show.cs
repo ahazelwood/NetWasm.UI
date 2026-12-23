@@ -64,6 +64,7 @@ public sealed class Show : Fragment
 
         Scope? branch = null;
         Node? current = null;
+        Effect? self = null; // out here, so that a run that changes nothing allocates nothing for it
         bool? shown = null;
 
         _ = new Effect(() =>
@@ -75,6 +76,7 @@ public sealed class Show : Fragment
             }
 
             shown = value;
+            self = (Effect)Tracker.Current!;
             Tracker.Untracked(() =>
             {
                 if (current is not null)
@@ -92,6 +94,7 @@ public sealed class Show : Fragment
                 }
 
                 branch = new Scope(owner);
+                branch.DrivenBy(self);
                 current = branch.Run(builder);
                 Enter(current, animateExit);
                 Renderer.InsertBefore(anchor.Id, current.Id);

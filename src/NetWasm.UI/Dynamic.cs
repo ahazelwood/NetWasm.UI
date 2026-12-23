@@ -36,6 +36,7 @@ internal sealed class DynamicRegion : Fragment
         var started = false;
         Scope? branch = null;
         Node? current = null;
+        Effect? self = null; // out here, so that a run that changes nothing allocates nothing for it
 
         _ = new Effect(() =>
         {
@@ -47,6 +48,7 @@ internal sealed class DynamicRegion : Fragment
 
             started = true;
             shown = next;
+            self = (Effect)Tracker.Current!;
             Tracker.Untracked(() =>
             {
                 // Disposing the branch also disposes what the component made: its effects, cleanups and listeners.
@@ -63,6 +65,7 @@ internal sealed class DynamicRegion : Fragment
                 // The component is created inside the branch scope, so anything its constructor or property
                 // initializers create is disposed with it, and it sees the context of the place it's shown.
                 branch = new Scope(owner);
+                branch.DrivenBy(self);
                 try
                 {
                     current = branch.Run(() =>

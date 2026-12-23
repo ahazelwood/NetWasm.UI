@@ -67,13 +67,15 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
 
     protected override void Apply(Element parent)
     {
-        var keyed = this.keyed = new KeyedList(parent, Scope.Current)
+        // A scope for the rows, so that they can wait for the list's effect (see Scope.DrivenBy).
+        var scope = new Scope();
+        var keyed = this.keyed = new KeyedList(parent, scope)
         {
             AnimateExit = animateExit,
             StandaloneRows = rows is { Standalone: true },
         };
 
-        _ = new Effect(() =>
+        var effect = new Effect(() =>
         {
             var list = items();
             Tracker.Untracked(() =>
@@ -129,6 +131,7 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                 keyed.Rethrow();
             });
         });
+        scope.DrivenBy(effect);
     }
 }
 
