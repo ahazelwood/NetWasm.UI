@@ -208,7 +208,7 @@ await app.start();
 | `NWSDK108` | A `[JSImport]` names a module that is neither bundled nor declared. Add a `NetWasmJavaScriptModule` with the file, or `Include="name" HostSupplied="true"` when the page passes the module to `open()`. |
 | `NWSDK109` | Two different files are declared for one module name. |
 | `NWSDK110` | A library declares a `HostSupplied` module. Only the app may declare one. |
-| `NWSDK078` | The page module could not be written; the message says why. An app without a `[JSExport]` method is one cause. |
+| `NWSDK078` | The page module could not be written. Check first that the app has a `[JSExport]` method. |
 | `JSException` | The JS function threw. The message is the JS value's `toString()`, such as `TypeError: x is undefined`. |
 | `querySelector` returns `null` | Called while building. Move the call to `OnMount`. |
 | The library keeps running after navigation | Missing `OnCleanup`, or `JSObject`/`JSSubscription` not disposed. |
