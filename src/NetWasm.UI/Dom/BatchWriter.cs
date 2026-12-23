@@ -1,4 +1,7 @@
 using System;
+#if NWUI_ISOLATED
+using System.Text;
+#endif
 
 namespace NetWasm.UI.Dom;
 
@@ -164,10 +167,19 @@ internal sealed class BatchWriter
             return;
         }
 
+#if NWUI_ISOLATED
+        // The .NET server build (server rendering) keeps Encoding.UTF8: there is no download to save there, and its
+        // vectorized encoder is faster for long non-ASCII text than Utf8's loop.
+        var byteCount = Encoding.UTF8.GetByteCount(value);
+        Ensure(4 + byteCount);
+        Int(byteCount);
+        Encoding.UTF8.GetBytes(value, 0, value.Length, buffer, length);
+#else
         var byteCount = i + Utf8.Count(value, i);
         Ensure(4 + byteCount);
         Int(byteCount);
         Utf8.Write(value, buffer, length);
+#endif
         length += byteCount;
     }
 

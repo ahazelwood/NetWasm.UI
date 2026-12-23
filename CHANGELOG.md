@@ -447,7 +447,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 - NetWasm.UI writes and reads UTF-8 (op strings, event payloads, URL percent-encoding) with a small encoder
   of its own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the
   Wasm module. The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8`
-  and the browser give). No API change.
+  and the browser give). No API change. Long event values (a `textarea`'s `input`) decode 16 ASCII bytes at a
+  time, as `Encoding.UTF8` does. The .NET server build still writes op strings with `Encoding.UTF8`, which is
+  faster there for long non-ASCII text and costs no download. An app that uses `Encoding.UTF8` itself now
+  brings the base library's encoder on its own and grows slightly: about +571 B Brotli for the Fetch sample.
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,

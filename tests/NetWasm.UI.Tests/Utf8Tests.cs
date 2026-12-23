@@ -210,6 +210,52 @@ public class Utf8Tests
         Assert.Equal("\uFFFD", Utf8.GetString(bytes, 2, 1));
     }
 
+    [Fact]
+    public void ASCII_runs_of_every_length_around_other_bytes_read_like_Encoding_UTF8()
+    {
+        // GetString copies ASCII 16 bytes at a time and goes back to the byte loop at a non-ASCII byte: every run
+        // length from 0 to 40 before and after it, at a start that is not the array's first byte, crosses each block
+        // edge both ways. The middle covers each sequence length, an invalid byte and a sequence cut short by ASCII.
+        byte[][] middles = [[0xC3, 0xA9], [0xE2, 0x82, 0xAC], [0xF0, 0x9F, 0x98, 0x80], [0x80], [0xE2, 0x82]];
+        foreach (var middle in middles)
+        {
+            for (var before = 0; before <= 40; before++)
+            {
+                for (var after = 0; after <= 40; after++)
+                {
+                    var bytes = new byte[3 + before + middle.Length + after + 2];
+                    Array.Fill(bytes, (byte)0xFF); // invalid on both sides of the range, so a read past it shows up
+                    for (var k = 0; k < before; k++)
+                    {
+                        bytes[3 + k] = (byte)('a' + (k % 26));
+                    }
+
+                    middle.CopyTo(bytes, 3 + before);
+                    for (var k = 0; k < after; k++)
+                    {
+                        bytes[3 + before + middle.Length + k] = (byte)('A' + (k % 26));
+                    }
+
+                    var count = before + middle.Length + after;
+                    var expected = Reference.GetString(bytes, 3, count);
+                    if (Utf8.GetString(bytes, 3, count) != expected)
+                    {
+                        Assert.Fail($"middle {Convert.ToHexString(middle)}, {before} bytes before, {after} after");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Long_mostly_ASCII_text_reads_like_Encoding_UTF8()
+    {
+        // Over the stack buffer's size, with accented letters every few bytes, as in Swedish or German text.
+        var text = string.Concat(Enumerable.Repeat("Smörgåsbord och Straße, naïve café. ", 40));
+        AssertDecodesLikeReference(Reference.GetBytes(text));
+        AssertDecodesLikeReference(Reference.GetBytes(new string('x', 5000) + "é" + new string('y', 37)));
+    }
+
     [Theory]
     [InlineData(-1, 0)]
     [InlineData(0, -1)]
@@ -465,16 +511,72 @@ public class Utf8Tests
     [Fact]
     public void NetWasm_UI_uses_its_own_UTF_8_and_not_Encoding_UTF8()
     {
-        // Encoding.UTF8 brings the base library's whole encoder and decoder into the Wasm module (about 11 KB Brotli in
-        // the Counter sample). Utf8 does the same work; this keeps the library from going back to it unnoticed.
+        // Encoding.UTF8 brings the base library's whole encoder and decoder into the Wasm module (about 7 KB Brotli in
+        // the Counter sample). Utf8 does the same work; this keeps the library from going back to it unnoticed. Code
+        // inside #if NWUI_ISOLATED is built only for the .NET server, which downloads nothing, so it may use it.
         var root = RepoRoot();
         var offenders = Directory.EnumerateFiles(Path.Combine(root, "src", "NetWasm.UI"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(f => File.ReadAllLines(f).Any(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)
+            .Where(f => OutsideServerOnlyCode(File.ReadAllLines(f)).Any(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)
                 && (l.Contains("Encoding.UTF8", StringComparison.Ordinal) || l.Contains("new UTF8Encoding", StringComparison.Ordinal))))
             .Select(f => Path.GetRelativePath(root, f))
             .ToList();
         Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void The_guard_skips_only_the_server_only_branch_of_an_if()
+    {
+        string[] lines =
+        [
+            "a",
+            "#if NWUI_ISOLATED",
+            "server",
+            "#if X",
+            "nested",
+            "#endif",
+            "#else",
+            "wasm",
+            "#endif",
+            "#if !NWUI_ISOLATED",
+            "not server",
+            "#endif",
+            "b",
+        ];
+        Assert.Equal(["a", "wasm", "not server", "b"], OutsideServerOnlyCode(lines).Where(l => !l.StartsWith('#')));
+    }
+
+    // The lines of a file without those inside an `#if NWUI_ISOLATED` branch (up to its #else, #elif or #endif). One
+    // pass with a depth counter, so nested #if blocks inside that branch end at the right #endif.
+    private static IEnumerable<string> OutsideServerOnlyCode(IEnumerable<string> lines)
+    {
+        var skipDepth = 0;
+        foreach (var line in lines)
+        {
+            var t = line.Trim();
+            if (skipDepth > 0)
+            {
+                if (t.StartsWith("#if", StringComparison.Ordinal))
+                {
+                    skipDepth++;
+                }
+                else if (t.StartsWith("#endif", StringComparison.Ordinal)
+                    || (skipDepth == 1 && (t.StartsWith("#else", StringComparison.Ordinal) || t.StartsWith("#elif", StringComparison.Ordinal))))
+                {
+                    skipDepth--;
+                }
+
+                continue;
+            }
+
+            if (t == "#if NWUI_ISOLATED")
+            {
+                skipDepth = 1;
+                continue;
+            }
+
+            yield return line;
+        }
     }
 
     private static string RepoRoot()

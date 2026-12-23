@@ -1,4 +1,9 @@
 using System;
+#if NET
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+#endif
 
 namespace NetWasm.UI;
 
@@ -144,8 +149,43 @@ internal static class Utf8
         var n = 0;
         var i = index;
         var end = index + count;
+#if NET
+        // ASCII runs are copied 16 bytes at a time, as Encoding.UTF8 does: a byte-by-byte loop is several times slower
+        // for a long input value. When a block holds a non-ASCII byte, the scalar loop below takes over and the next
+        // block is tried only past that byte, so mostly-ASCII text (most European languages) comes back to the fast
+        // path after each accented letter and no block is loaded twice.
+        var wide = MemoryMarshal.Cast<char, ushort>(chars);
+        var retry = i;
+#endif
         while (i < end)
         {
+#if NET
+            if (Vector128.IsHardwareAccelerated && i >= retry)
+            {
+                // chars has a slot per input byte and n never passes the bytes read, so 16 more always fit.
+                while (end - i >= 16)
+                {
+                    var block = Vector128.Create(bytes, i);
+                    var high = block.ExtractMostSignificantBits();
+                    if (high != 0)
+                    {
+                        retry = i + BitOperations.TrailingZeroCount(high) + 1;
+                        break;
+                    }
+
+                    var (lower, upper) = Vector128.Widen(block);
+                    lower.CopyTo(wide.Slice(n));
+                    upper.CopyTo(wide.Slice(n + 8));
+                    i += 16;
+                    n += 16;
+                }
+
+                if (i == end)
+                {
+                    break;
+                }
+            }
+#endif
             int cp = bytes[i++];
             if (cp >= 0x80)
             {

@@ -80,7 +80,8 @@ Inside `src/NetWasm.UI`, UTF‑8 goes through the internal `Utf8` class: the op 
 `Encoding.UTF8`. In a NetWasm module, `Encoding.UTF8` brings the base library's whole encoder and decoder, about
 7 KB Brotli in every app. `Utf8` writes and reads the same bytes: a lone surrogate is written as U+FFFD, and each
 maximal invalid byte sequence reads as one U+FFFD, as `Encoding.UTF8` and the browser's `TextDecoder` do. The test
-`NetWasm_UI_uses_its_own_UTF_8_and_not_Encoding_UTF8` fails if `Encoding.UTF8` comes back into `src/NetWasm.UI`.
+`NetWasm_UI_uses_its_own_UTF_8_and_not_Encoding_UTF8` fails if `Encoding.UTF8` comes back into `src/NetWasm.UI`
+outside `#if NWUI_ISOLATED`, the .NET server build, where `BatchWriter` keeps it for speed.
 Other projects (the server host, `NetWasm.UI.Testing`) may still use `Encoding.UTF8`. So may an app's own code,
 which then pays for it in its own module.
 
