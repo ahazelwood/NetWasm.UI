@@ -96,6 +96,22 @@ public class LazyComponentLookupTests
             Assert.Single(d.GetRunResult().Results.Single().TrackedSteps[step]).Outputs.Single();
     }
 
+    [Fact]
+    public void References_without_a_compilation_or_whose_compilation_is_gone_give_nothing()
+    {
+        Assert.Equal(string.Empty, LibraryReferences.None.LazyProperties(default));
+
+        var gone = Unrooted();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.Equal(string.Empty, gone.LazyProperties(default));
+    }
+
+    // Made in a method of its own, so no local of the test keeps the compilation alive.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static LibraryReferences Unrooted() => new(Compilation());
+
     private sealed class Text(string path, string text) : AdditionalText
     {
         public override string Path => path;
