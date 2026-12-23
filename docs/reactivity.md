@@ -172,8 +172,15 @@ updates that row only (the loop reads `Keys`, which a value change leaves alone)
 removing a key updates the list. `ReplaceAll` does both in one update. A removed key's row is dropped
 before its binding would read the missing key. If a key can be changed and removed in the same
 update, read it with `TryGetValue` in the row, since its binding is then already queued.
-The rows follow the dictionary's order, which .NET doesn't define once a key has been removed;
-for a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
+The same goes for a key read under a check of another key: `@if (S.ContainsKey("user")) { @S["name"] }`
+can throw when a `ReplaceAll` or `Clear` removes both keys, since the indexer can read `"name"` before the
+`@if` hides its block. Read it with `TryGetValue` in the block:
+`@if (S.ContainsKey("user")) { @(S.TryGetValue("name", out var name) ? name : "") }`. A variable
+declared in the `@if` condition isn't in scope in its block.
+The rows follow the dictionary's order, which .NET doesn't define once a key has been removed.
+`ReplaceAll` doesn't take the order of the entries it's given either: keys already there stay in
+place and new ones are added, so replacing `c, a` with `a, b, c` gives `c, a, b`.
+For a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
 
 ```razor
 @foreach (var key in Settings.Keys.ToList()) {

@@ -402,6 +402,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   `NWSDK108` until the app declares `<NetWasmJavaScriptModule Include="nwui.resize"
   HostSupplied="true" />` and the page passes `resize.mjs` (`$(NetWasmUIResizeModulePath)`) to
   `open()`. See [Embedding](docs/embedding.md).
+- Docs: [Embedding](docs/embedding.md) and the `NWSDK108` entry in
+  [Troubleshooting](docs/troubleshooting.md) cover the `HostSupplied` declaration for `nwui.files`,
+  `nwui.announce`, `nwui.events` (`DomEvent.PreventDefault()` and the drag and clipboard members) and
+  `nwui.scroll` (`DomEvent.Scroll`), which an app that passes its own host must declare like `nwui.dom`. "SignalDictionary" in docs/reactivity.md says that `ReplaceAll`
+  keeps the dictionary's order rather than the entries', and to read a key under a check of another
+  key with `TryGetValue`. Follow-ups from the reviews of #284 and #287.
 - **Breaking (Server Functions, preview):** in the browser, `AddServerClient` sends with `fetch` and no
   longer uses an `HttpClient` registered in the app services. Before:
   `builder.Services.Add(new HttpClient(new AuthHandler()) { BaseAddress = api });` was used by every
@@ -499,6 +505,17 @@ See [Compatibility and versioning](docs/compatibility.md).
 - samples/Ssr: `IQuoteSource` is a Server Functions contract, `IQuoteApi`, served by `AddServerService`
   on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
   instead of text.
+
+- NetWasm.UI writes and reads UTF-8 (op strings, event payloads, URL percent-encoding) with a small encoder
+  of its own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the
+  Wasm module. The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8`
+  and the browser give). No API change. Long event values (a `textarea`'s `input`) decode 16 ASCII bytes at a
+  time, as `Encoding.UTF8` does; reading a value is a few ns slower than with `Encoding.UTF8` for a short value
+  and about 4 µs for 10,000 bytes of Japanese (see Render protocol in docs/architecture.md). The .NET server
+  build still writes op strings with `Encoding.UTF8`, which is faster there for long non-ASCII text and costs no
+  download. An app that uses `Encoding.UTF8` itself now
+  brings the base library's encoder on its own and grows slightly: +2,035 B raw and +762 B Brotli for the Fetch sample.
+
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
   and a letter outside the BMP matches its other case. Before, only ASCII letters ignored case. There is
