@@ -550,15 +550,14 @@ public class SignalListTests : RendererTest
     [Fact]
     public void A_list_over_anything_else_keeps_its_effect_and_never_replays()
     {
-        // A For over a plain list or a signal is built by its old constructors: no replay object, no flags set.
+        // A For over a plain list or a signal is built by its old constructors: no replay object, no replay state.
         var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
         For<int, int>? list = null;
         App.Mount(new Host(() => Ul(list = Each(items, i => i, i => Li(i.ToString())))), "#app");
         items.Value = new[] { 1, 2, 3 };
 
         var keyed = Field<KeyedList>(list!, "keyed");
-        Assert.False(keyed.Replayed);
-        Assert.False(keyed.Unfinished);
+        Assert.Equal(0, keyed.Replay);
         Assert.Equal("1,2,3", Items(Dom.Html));
     }
 

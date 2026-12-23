@@ -172,16 +172,16 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             log.Track();
             var keyed = List.keyed!;
             var same = ReferenceEquals(log, seen);
-            var replay = same && !keyed.Unfinished;
+            var replay = same && keyed.Replay != KeyedList.Unfinished;
             var since = seenVersion;
             seen = log;
             seenVersion = log.Version;
             // Cleared by Rethrow, the last step of this change: if it throws part way, the next change diffs.
-            keyed.Unfinished = true;
+            keyed.Replay = KeyedList.Unfinished;
             if (replay && Tracker.Untracked(() => log.Replay(since, this)))
             {
                 keyed.Rethrow();
-                keyed.Replayed = true;
+                keyed.Replay = KeyedList.Replayed;
                 return Array.Empty<T>();
             }
 
@@ -194,7 +194,7 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                 if (keyed.IsDisposed)
                 {
                     // A row's cleanup unmounted the app: the list is cleared, and a diff would build rows into it.
-                    keyed.Replayed = true;
+                    keyed.Replay = KeyedList.Replayed;
                     return Array.Empty<T>();
                 }
             }
@@ -379,17 +379,20 @@ internal sealed class KeyedList : IDisposable
     internal bool IsDisposed { get; private set; }
 
     /// <summary>
-    /// Set by a list over a SignalList that applied its changes row by row (see <see cref="For{T, TKey}"/>'s Replay):
-    /// the rows are right already, so the diff that follows, of no items, leaves them as they are.
+    /// What a list over a SignalList (see <see cref="For{T, TKey}"/>'s Replay) is doing with these rows; 0 for any other
+    /// list. Apps with no SignalList pay only for this field, a store in Rethrow and a check in Reconcile.
     /// </summary>
-    internal bool Replayed;
+    internal byte Replay;
+
+    /// <summary>The changes were applied row by row: the diff that follows, of no items, leaves the rows as they are.</summary>
+    internal const byte Replayed = 1;
 
     /// <summary>
-    /// Set by a list over a SignalList while a change is under way, cleared by <see cref="Rethrow"/>, the last step of
-    /// every change that ran to the end. Still set at the next change: the last one threw part way, so the rows may
-    /// not match the list, and the next change is a diff, not a replay.
+    /// A change is under way. <see cref="Rethrow"/>, the last step of every change that ran to the end, clears it; still
+    /// set at the next change, the last one threw part way, so the rows may not match the list and the next change is a
+    /// diff, not a replay.
     /// </summary>
-    internal bool Unfinished;
+    internal const byte Unfinished = 2;
 
     internal bool Contains(object key) => entries.ContainsKey(key);
 
@@ -449,7 +452,7 @@ internal sealed class KeyedList : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal void Rethrow()
     {
-        Unfinished = false;
+        Replay = 0;
         var first = error;
         error = null;
         first?.Throw();
@@ -687,9 +690,9 @@ internal sealed class KeyedList : IDisposable
 
     public void Reconcile(object[] newOrder, int newCount, Func<int, Node> render, Func<int, object?>? item)
     {
-        if (Replayed)
+        if (Replay == Replayed)
         {
-            Replayed = false;
+            Replay = 0;
             return;
         }
 
