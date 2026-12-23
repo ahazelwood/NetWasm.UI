@@ -116,3 +116,34 @@ NetWasm.UI.Reactive.ComputedAttribute.ComputedAttribute() -> void
 NetWasm.UI.Reactive.ComputedProperty
 static NetWasm.UI.Reactive.ComputedProperty.Get<T>(object! holder, ref NetWasm.UI.Reactive.Computed<T>? cache, System.Func<object!, T>! compute) -> T
 static NetWasm.UI.Reactive.Scheduler.AfterFlush(System.Action! action) -> void
+NetWasm.UI.Reactive.SignalList<T>
+NetWasm.UI.Reactive.SignalList<T>.Add(T item) -> void
+NetWasm.UI.Reactive.SignalList<T>.AddRange(System.Collections.Generic.IEnumerable<T>! collection) -> void
+NetWasm.UI.Reactive.SignalList<T>.Touch(int index) -> void
+NetWasm.UI.Reactive.SignalList<T>.Clear() -> void
+NetWasm.UI.Reactive.SignalList<T>.Contains(T item) -> bool
+NetWasm.UI.Reactive.SignalList<T>.CopyTo(T[]! array, int arrayIndex) -> void
+NetWasm.UI.Reactive.SignalList<T>.Count.get -> int
+NetWasm.UI.Reactive.SignalList<T>.GetEnumerator() -> System.Collections.Generic.List<T>.Enumerator
+NetWasm.UI.Reactive.SignalList<T>.IndexOf(T item) -> int
+NetWasm.UI.Reactive.SignalList<T>.Insert(int index, T item) -> void
+NetWasm.UI.Reactive.SignalList<T>.Move(int from, int to) -> void
+NetWasm.UI.Reactive.SignalList<T>.Peek() -> System.Collections.Generic.IReadOnlyList<T>!
+NetWasm.UI.Reactive.SignalList<T>.Peek(int index) -> T
+NetWasm.UI.Reactive.SignalList<T>.Remove(T item) -> bool
+NetWasm.UI.Reactive.SignalList<T>.RemoveAll(System.Predicate<T>! match) -> int
+NetWasm.UI.Reactive.SignalList<T>.RemoveAt(int index) -> void
+NetWasm.UI.Reactive.SignalList<T>.ReplaceAll(System.Collections.Generic.IEnumerable<T>! collection) -> void
+NetWasm.UI.Reactive.SignalList<T>.SignalList() -> void
+NetWasm.UI.Reactive.SignalList<T>.SignalList(System.Collections.Generic.IEnumerable<T>! items) -> void
+NetWasm.UI.Reactive.SignalList<T>.SignalList(System.Collections.Generic.IEnumerable<T>? items, System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
+NetWasm.UI.Reactive.SignalList<T>.Sort(System.Comparison<T>! comparison) -> void
+NetWasm.UI.Reactive.SignalList<T>.Value.get -> System.Collections.Generic.IReadOnlyList<T>!
+NetWasm.UI.Reactive.SignalList<T>.this[int index].get -> T
+NetWasm.UI.Reactive.SignalList<T>.this[int index].set -> void
+static NetWasm.UI.TemplateRuntime.Each<T, TKey>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
+static NetWasm.UI.TemplateRuntime.Each<T>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, T>!
+static NetWasm.UI.TemplateRuntime.Rows<T, TKey>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, System.Func<T, TKey>! key, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, TKey>!
+static NetWasm.UI.TemplateRuntime.Rows<T>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, T>!
+static NetWasm.UI.Html.Each<T, TKey>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
+static NetWasm.UI.Html.Each<T, TKey>(NetWasm.UI.Reactive.SignalList<T>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!

@@ -8,6 +8,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
+  `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
+  row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
+  renders a row again after an in-place edit. A change that throws part way makes the next one a
+  full diff. See "SignalList" in docs/reactivity.md. Apps that don't use it don't change: the
+  replay is built only by the new `Func<SignalList<T>>` overloads of `Each` and `Rows`.
 - `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
   `settings["theme"]` re-runs only when that key is set or removed; `Count` and `Keys` re-run when a
   key is added or removed, `Values` and enumerating on every change, and `Touch(key)` re-runs a

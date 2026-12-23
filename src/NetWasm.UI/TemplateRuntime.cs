@@ -209,6 +209,14 @@ public static class TemplateRuntime
         new(() => items().Value, key, render);
 
     /// <summary>
+    /// <c>@foreach (var x in list)</c> over a <see cref="SignalList{T}"/>: its changes are applied to their rows one at
+    /// a time, instead of a diff of every key.
+    /// </summary>
+    public static For<T, TKey> Each<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        For<T, TKey>.Replaying(items, key, render, null, keyIsItem: false);
+
+    /// <summary>
     /// A keyed list whose rows are clones of <paramref name="template"/>; what the template compiler emits for a
     /// <c>@foreach</c> over an element. Three functions of the row fill it in, so a row needs no closure, delegate,
     /// effect or listener per binding: <paramref name="setup"/> runs once when the row is created, for content
@@ -238,6 +246,16 @@ public static class TemplateRuntime
         return Rows(() => signal.Value, key, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: false);
     }
 
+    /// <inheritdoc cref="Rows{T, TKey}(Func{IReadOnlyList{T}}, Func{T, TKey}, Template, int, Action{TemplateRow, T}?, Action{TemplateRow, T}?, Action{TemplateRow, T, int, DomEvent}?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static For<T, TKey> Rows<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where TKey : notnull
+    {
+        var rows = new RowBindings<T>(template, slots, setup, bind, events);
+        return For<T, TKey>.Replaying(items, key, rows.Render, rows, keyIsItem: false);
+    }
+
     /// <summary>Without <c>@key</c> the items themselves are the keys.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static For<T, T> Rows<T>(Func<IReadOnlyList<T>> items, Template template, int slots,
@@ -253,6 +271,16 @@ public static class TemplateRuntime
     {
         var signal = items();
         return Rows(() => signal.Value, static item => item, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: true);
+    }
+
+    /// <inheritdoc cref="Rows{T}(Func{IReadOnlyList{T}}, Template, int, Action{TemplateRow, T}?, Action{TemplateRow, T}?, Action{TemplateRow, T, int, DomEvent}?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static For<T, T> Rows<T>(Func<SignalList<T>> items, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where T : notnull
+    {
+        var rows = new RowBindings<T>(template, slots, setup, bind, events);
+        return For<T, T>.Replaying(items, static item => item, rows.Render, rows, keyIsItem: true);
     }
 
     private static For<T, TKey> Rows<T, TKey>(Func<IReadOnlyList<T>> items, Func<T, TKey> key, RowBindings<T> rows, bool keyIsItem)
@@ -275,6 +303,11 @@ public static class TemplateRuntime
     public static For<T, T> Each<T>(Func<IReadOnlySignal<IReadOnlyList<T>>> items, Func<T, Node> render)
         where T : notnull =>
         new(() => items().Value, static x => x, render, keyIsItem: true);
+
+    /// <summary>Without <c>@key</c>, over a <see cref="SignalList{T}"/>: see <see cref="Each{T, TKey}(Func{SignalList{T}}, Func{T, TKey}, Func{T, Node})"/>.</summary>
+    public static For<T, T> Each<T>(Func<SignalList<T>> items, Func<T, Node> render)
+        where T : notnull =>
+        For<T, T>.Replaying(items, static x => x, render, null, keyIsItem: true);
 
     // ---- @bind ----
     // The generator emits Bind, BindCheckbox, BindRadio, BindSelect, BindMultiple, BindDate, BindTime, BindMonth,
