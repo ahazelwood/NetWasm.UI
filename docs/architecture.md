@@ -291,7 +291,7 @@ keeps its permit until every load its render started has finished. Direct `Rende
 NetWasm server still run one at a time, behind a semaphore.
 
 In the browser, `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target builds the client tree detached and walks it
-against the server's nodes (`hydrate` in `dom.mjs`). Matching nodes are adopted: the renderer's node ids
+against the server's nodes (`hydrate.js`, which only pages that hydrate load). Matching nodes are adopted: the renderer's node ids
 map to the server's nodes, and attributes, text and listeners move over. A node that does not match is
 replaced and counted in a console warning.
 

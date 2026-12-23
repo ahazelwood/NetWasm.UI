@@ -70,6 +70,9 @@ The worker name in `[WorkerContract(Worker = "...")]` is the worker project's as
 also pass it when registering: `AddWorker<ISolver>(worker: "MyApp.Worker")`. One worker project can
 implement several contracts.
 
+The package registers its JavaScript modules in the app and the worker. Set
+`NetWasmUIAddWorkerModules` to `false` to register them yourself.
+
 ## One worker or a pool
 
 | | `AddWorker<T>()` | `AddWorkerPool<T>(size)` |

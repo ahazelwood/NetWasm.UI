@@ -8,6 +8,13 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
+  `settings["theme"]` re-runs only when that key is set or removed; `Count` and `Keys` re-run when a
+  key is added or removed, `Values` and enumerating on every change, and `Touch(key)` re-runs a
+  key's readers after an in-place edit. Writes in
+  one batch re-run each reader once. A `@foreach` over its keys updates only the rows whose key
+  was added, removed or changed. See "SignalDictionary" in docs/reactivity.md. Apps that don't
+  use it don't change: it's a new class, so trimming drops it.
 - `[Computed]` properties: `[Computed] public partial int DoneCount { get; }` with its formula in
   `ComputeDoneCount()` caches the value in a `Computed<T>`, worked out once per change and shared
   by every reader. In a component the cache is disposed with the component, so one that reads a
@@ -497,6 +504,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
+  `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
+  a `Prop<int>` is a C# error at the attribute.
+- Templates: the error for an unclosed `<Link>` no longer suggests `<link>`, the HTML element for stylesheets.
 - Docs: seven XML doc links (`<see cref>`) that named a method with more than one overload now name the overload they
   mean, so the solution builds without CS0419 warnings: `Router.Install` (twice), `AddRouting`,
   `AddServerClient<T>` (three times) and `Lifecycle.Invoke`. Docs only; the code doesn't change.

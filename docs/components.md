@@ -74,7 +74,8 @@ Anything else: `El("article", …)`.
 
 SVG elements are made with `SvgEl`, the `<svg>` element and everything inside it:
 `SvgEl("svg", Attr("viewBox", "0 0 10 10"), SvgEl("circle", Attr("r", "4")))`. An element made with
-`El` is an HTML element, which the browser does not draw inside an `<svg>`.
+`El` is an HTML element, which the browser does not draw inside an `<svg>`. Keep every other `SvgEl`
+inside an `<svg>`: in server-rendered HTML, one outside it becomes an ordinary HTML element.
 
 An `Element` you keep a reference to can be focused (`input.Focus()`) or given more content
 later (`el.Add(...)`).
@@ -472,7 +473,7 @@ new MyButton { Label = label, Attributes = [Class("wide"), Attr("aria-label", "S
 ## Building component libraries
 
 The core has no dialog, popover or select. It has the pieces to build them in a separate
-library; `samples/Primitives` (a dialog, popover, tabs, select and data table) uses all of them.
+library: `NwUi.Primitives` is one, and `samples/Primitives` shows it.
 
 **Element calls.** `Element.Call(method, args…)` calls a method on the DOM element, after the
 pending DOM updates, with string arguments. Helpers: `ShowModal()`, `Show()`, `Close(returnValue)`,

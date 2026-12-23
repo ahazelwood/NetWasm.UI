@@ -215,7 +215,8 @@ or left to `DefaultOpen`, `DefaultChecked` and `DefaultValue`; the `On…Change`
 for the user's changes. For styling, the root and content have `data-state`, the focused item has
 `data-highlighted`, a disabled item `aria-disabled` and `data-disabled`, and checkbox and radio
 items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemIndicator` renders
-its content only while its item is checked.
+its content only while its item is checked. `MenuGroup` groups items (`role="group"`); name it with
+`aria-label`, or give a `MenuLabel` an `id` and the group `aria-labelledby`.
 
 The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
 and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are cancelled, so
@@ -788,6 +789,8 @@ Safari (WebKit) does not focus a button when it is clicked, so a scope opened by
 `body` focused and has nothing to give focus back to. Pass the element that opened it as
 `ReturnFocus`; it wins over the element focused before, and when it returns null that element is
 used again. `Dialog`, `Popover`, `Menu` and `Select` give focus back to their trigger the same way.
+With `RestoreFocus="@false"` the scope leaves the focus where it is when it goes away; `AnchoredPanel`
+has the same property.
 
 ```razor
 <button type="button" @ref="opener" @onclick="() => open.Value = true">Open panel</button>
@@ -920,7 +923,7 @@ Escape, makes the rest of the page inert and gives focus back on close. Use `Dia
   `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel`) is for a confirmation that
   needs an answer: `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the
   cancel button. Escape still closes it, as a cancel. Put the action's work in its `@onclick`.
-- Every part sets `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
+- The root, the trigger and the content set `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
   style keyed on it applies while the dialog leaves.
 - Exit animations and scroll lock are CSS only, in the design system. The dialog stays in the
   DOM, so it needs no `AnimateExit`: transition `display` and `overlay` with `allow-discrete` and
