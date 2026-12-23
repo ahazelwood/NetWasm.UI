@@ -12,7 +12,7 @@ namespace NetWasm.UI.ServerFunctions;
 /// </summary>
 /// <remarks>
 /// Filters run in the order they are added, each around the next; the last one calls the server. A filter calls
-/// <paramref name="next"/> zero or more times: not at all to answer itself (set <see cref="ServerRequestContext.Result"/>),
+/// <c>next</c> zero or more times: not at all to answer itself (set <see cref="ServerRequestContext.Result"/>),
 /// more than once to retry. Failures are <see cref="ServerFunctionException"/>s.
 /// </remarks>
 public interface IServerClientFilter
