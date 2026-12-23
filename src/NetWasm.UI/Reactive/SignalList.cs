@@ -403,8 +403,11 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
         if (!trimQueued && logCount > 0)
         {
+            // Queued for after the next flush, the one that runs this change's readers. Not Scheduler.AfterFlush: outside
+            // an update that flushes at once, before the readers are even marked, and the log would be gone before any
+            // list could replay it.
             trimQueued = true;
-            Scheduler.AfterFlush(trimLog ??= TrimLog);
+            Scheduler.QueueAfterFlush(trimLog ??= TrimLog);
         }
 
         Scheduler.BeginBatch();

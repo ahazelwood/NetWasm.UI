@@ -148,6 +148,25 @@ public class SignalListTests : RendererTest
         Assert.Equal(0, list.LoggedChanges);
     }
 
+    [Fact]
+    public void A_change_outside_a_batch_is_still_in_the_log_when_its_readers_run()
+    {
+        // The log is emptied after the flush that runs the readers, not before: a change made outside any batch (a
+        // timer, a test) flushes as it is made, and a list must still find the change to replay.
+        var list = new SignalList<int>([1]);
+        var logged = -1;
+        _ = new Effect(() =>
+        {
+            _ = list.Count;
+            logged = list.LoggedChanges;
+        });
+
+        list.Add(2);
+
+        Assert.Equal(1, logged);
+        Assert.Equal(0, list.LoggedChanges);
+    }
+
     // --- A keyed list over it: one row per change -------------------------------------------------------------
 
     [Fact]
