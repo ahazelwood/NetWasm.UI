@@ -641,8 +641,10 @@ public class SignalListTests : RendererTest
         // Every change after the unmount in the same update finds the list disposed and has nothing to apply to.
         var list = new SignalList<int>([1, 2, 3, 4]);
         var cleaned = new List<int>();
+        var built = 0;
         App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
         {
+            built++;
             OnCleanup(() =>
             {
                 cleaned.Add(i);
@@ -664,7 +666,43 @@ public class SignalListTests : RendererTest
             list.Touch(0);
         });
 
+        Assert.Equal(4, built);
         Assert.Equal([1, 2, 3, 4], cleaned.Order());
+    }
+
+    [Fact]
+    public void Changes_after_a_cleanup_unmounts_the_app_in_the_same_update_build_no_rows()
+    {
+        // As above with no Touch in the update: nothing then makes the list a diff on its own, so each change has to
+        // see the list is gone. A diff of a disposed list would build rows that nothing cleans up.
+        var list = new SignalList<int>([1, 2, 3]);
+        var cleaned = new List<int>();
+        var built = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            built++;
+            OnCleanup(() =>
+            {
+                cleaned.Add(i);
+                if (i == 1)
+                {
+                    App.Unmount();
+                }
+            });
+            return Li(i.ToString());
+        })))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            list.RemoveAt(0);
+            list.Add(5);
+            list.Move(0, 1);
+            list[0] = 7;
+            list.RemoveAt(0);
+        });
+
+        Assert.Equal(3, built);
+        Assert.Equal([1, 2, 3], cleaned.Order());
     }
 
     [Fact]
