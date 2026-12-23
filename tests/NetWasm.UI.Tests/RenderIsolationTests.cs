@@ -168,6 +168,27 @@ public class RenderIsolationTests
     }
 
     [Fact]
+    public void A_signal_dictionary_used_by_another_render_throws_before_reading_or_writing()
+    {
+        var dict = new SignalDictionary<string, int> { ["a"] = 1 };
+        var a = new RenderState();
+        InRender(a, () => dict["b"] = 2);
+
+        InRender(new RenderState(), () =>
+        {
+            AssertCrossRender(() => _ = dict["a"]);
+            AssertCrossRender(() => dict["a"] = 5);
+            AssertCrossRender(() => dict.Remove("a"));
+            AssertCrossRender(() => dict.TryPeek("a", out _));
+            // A copy reads the original without tracking it, but still may not carry the other render's state out.
+            AssertCrossRender(() => _ = new SignalDictionary<string, int>(dict, null, null));
+        });
+
+        Assert.Equal(2, dict.Count);
+        InRender(a, () => Assert.Equal(2, dict["b"]));
+    }
+
+    [Fact]
     public void A_signal_created_in_a_render_belongs_to_it()
     {
         var a = new RenderState();
