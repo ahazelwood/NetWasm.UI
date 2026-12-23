@@ -757,6 +757,117 @@ internal sealed class KeyedList : IDisposable
         }
     }
 
+    // Single-row edits, for a list that reports its own changes one at a time (an insert, a removal or a move at an
+    // index) instead of a new list to diff. Each costs a lookup and a block copy of the positions after the row, never
+    // a comparison of every key. Each returns false, changing nothing, when the edit doesn't fit the list (an index out
+    // of range, or a key that is already here); the caller then diffs the whole list instead. As with Reconcile, the
+    // caller calls Rethrow when its edits are done, and checks IsDisposed between them: a row's cleanup can dispose
+    // the list.
+    //
+    // Every row in `order` is on the page, also after a change whose render threw (TakeBack and DropKey keep it so),
+    // so an edit needs no check for rows a failed change left behind, and the row after an index is the one to go
+    // before.
+
+    /// <summary>Builds a row for <paramref name="key"/> at <paramref name="index"/>; false if the key is already here.</summary>
+    internal bool InsertAt(int index, object key, Func<int, Node> render, Func<int, object?>? item)
+    {
+        if ((uint)index > (uint)count || entries.ContainsKey(key))
+        {
+            return false;
+        }
+
+        // Built before anything changes: a row whose render throws is left out, the list stays as it was, and the
+        // error goes to the caller.
+        var entry = Build(index, render, item);
+        if (IsDisposed)
+        {
+            // The render unmounted the app without throwing: Dispose has already cleared the list, so the row joins
+            // nothing and nothing else would dispose it.
+            Discard(entry.Owned);
+            return true;
+        }
+
+        var slot = Store(entry);
+        entries[key] = slot;
+        // `order` changes places with `spare` after each diff, so it can be exactly full while `at` has room.
+        if (order.Length == count)
+        {
+            var grown = new object[Math.Max(8, order.Length * 2)];
+            Array.Copy(order, 0, grown, 0, count);
+            order = grown;
+        }
+
+        EnsurePositions(count + 1, count);
+        Array.Copy(order, index, order, index + 1, count - index);
+        Array.Copy(at, index, at, index + 1, count - index);
+        order[index] = key;
+        at[index] = slot;
+        count++;
+        Renderer.InsertBefore(NextNodeId(index + 1), entry.Node.Id);
+        return true;
+    }
+
+    /// <summary>Removes the row at <paramref name="index"/>, as a diff removes a key that left; false if out of range.</summary>
+    internal bool RemoveAt(int index)
+    {
+        if ((uint)index >= (uint)count)
+        {
+            return false;
+        }
+
+        // Out of the list first, then off the page, and disposed last: a cleanup that disposes the list (it unmounts
+        // the app, say) finds it whole without this row, and nothing here runs after it.
+        var key = order[index];
+        var slot = at[index];
+        Array.Copy(order, index + 1, order, index, count - index - 1);
+        Array.Copy(at, index + 1, at, index, count - index - 1);
+        order[--count] = null!;
+        entries.Remove(key);
+        var entry = Release(slot);
+        Show.Leave(entry.Node, AnimateExit);
+        Discard(entry.Owned);
+        return true;
+    }
+
+    /// <summary>Moves the row at <paramref name="from"/> to <paramref name="to"/>; false if either is out of range.</summary>
+    internal bool MoveTo(int from, int to)
+    {
+        if ((uint)from >= (uint)count || (uint)to >= (uint)count)
+        {
+            return false;
+        }
+
+        if (from == to)
+        {
+            return true;
+        }
+
+        // The rows between shift by one toward `from`; the moved row's node then goes before whatever follows `to`.
+        var key = order[from];
+        var slot = at[from];
+        if (from < to)
+        {
+            Array.Copy(order, from + 1, order, from, to - from);
+            Array.Copy(at, from + 1, at, from, to - from);
+        }
+        else
+        {
+            Array.Copy(order, to, order, to + 1, from - to);
+            Array.Copy(at, to, at, to + 1, from - to);
+        }
+
+        order[to] = key;
+        at[to] = slot;
+        Renderer.InsertBefore(NextNodeId(to + 1), slots[slot].Node.Id);
+        return true;
+    }
+
+    // The node a row placed at `index - 1` goes before: the next row's, or the anchor after the last row.
+    private int NextNodeId(int index)
+    {
+        return index < count ? NodeAt(index).Id : anchor.Id;
+    }
+
     private static InvalidOperationException DuplicateKey(object key) =>
         new("Duplicate key in For: " + key);
 
