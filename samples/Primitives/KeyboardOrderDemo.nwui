@@ -1,6 +1,6 @@
 @* Keyboard order after the items move (#91): a keyed @foreach that is reversed, and an @if that adds an item between
-   others, after the first build. The arrow keys follow the order shown in Tabs, Menu and Select. Shown on demand, so the
-   rest of the page has one menu. *@
+   others, after the first build. The arrow keys follow the order shown in Tabs, Menu, Select and Accordion.
+   Shown on demand, so the rest of the page has one menu. *@
 @using System.Linq
 @using NetWasm.UI.Primitives
 <section id="order-demo">
@@ -50,6 +50,22 @@
                     <SelectItem Value="last">last</SelectItem>
                 </SelectContent>
             </Select>
+
+            <Accordion Vertical="@false" id="order-accordion">
+                @foreach (var name in Names.Value) {
+                    <AccordionItem @key="name" Value="@name" Disabled="@(name == "beta")">
+                        <AccordionTrigger>@name</AccordionTrigger>
+                    </AccordionItem>
+                }
+                @if (Inserted.Value) {
+                    <AccordionItem Value="extra">
+                        <AccordionTrigger>extra</AccordionTrigger>
+                    </AccordionItem>
+                }
+                <AccordionItem Value="last">
+                    <AccordionTrigger>last</AccordionTrigger>
+                </AccordionItem>
+            </Accordion>
         </div>
     }
 </section>

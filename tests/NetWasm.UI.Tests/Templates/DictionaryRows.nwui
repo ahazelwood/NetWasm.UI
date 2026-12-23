@@ -1,0 +1,12 @@
+@* A dictionary in a template: loop over its keys (a list), and read each value by key in the row, so a value change
+   updates that row only and adding or removing a key updates the list. *@
+@using System.Linq
+<ul>
+    @foreach (var key in Settings.Keys.ToList()) {
+        <li @key="key">@key=@Settings[key]</li>
+    }
+</ul>
+
+@code {
+    public SignalDictionary<string, string> Settings { get; } = new();
+}

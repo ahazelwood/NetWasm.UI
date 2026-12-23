@@ -29,6 +29,16 @@ public class VoidComponentTagTests
     }
 
     [Fact]
+    public void Unclosed_router_link_does_not_suggest_the_stylesheet_element()
+    {
+        var result = Compile("<div>\n  <Link href=\"/home\">Home\n</div>");
+
+        Assert.Equal("NWUI001", result.Diagnostic!.Id);
+        Assert.Contains("Element <Link> is never closed.", result.Diagnostic.Message);
+        Assert.EndsWith("so <Link> needs '/>' or '</Link>'.", result.Diagnostic.Message);
+    }
+
+    [Fact]
     public void Unclosed_capitalized_void_name_at_the_end_of_the_file_explains_why()
     {
         var result = Compile("<p>a</p>\n<Input type=\"text\">");

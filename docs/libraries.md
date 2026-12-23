@@ -1,7 +1,7 @@
 # Libraries and packages
 
 An app can use NuGet packages, its own class libraries and JavaScript libraries. This page says
-what works with `net10.0-netwasm` (NetWasm.Sdk 0.15) and what it costs in download size.
+what works with `net10.0-netwasm` (NetWasm.Sdk 0.15 or later) and what it costs in download size.
 
 ## The framework is included
 
@@ -47,8 +47,8 @@ Code that NetWasm does not support usually still compiles, and it throws when it
   hand the container to NetWasm.UI with
   [`Services.AddServiceProvider`](services.md#using-microsoftextensionsdependencyinjection). For
   most apps, NetWasm.UI's own [Services](services.md) are enough and smaller.
-- **Resources.** NetWasm deploys no embedded resources. Exception messages from Microsoft.Extensions
-  and many other packages show the resource key, such as
+- **Resource strings.** Exception messages from Microsoft.Extensions and many other packages show the
+  resource key, such as
   `TryAddIndistinguishableTypeToEnumerable`, instead of a sentence.
 - **File watching.** `FileSystemWatcher` throws. For Microsoft.Extensions.Hosting, pass
   `--hostBuilder:reloadConfigOnChange=false`.

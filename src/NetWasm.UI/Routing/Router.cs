@@ -7,7 +7,7 @@ namespace NetWasm.UI.Routing;
 
 /// <summary>
 /// Client-side router: exposes the current path as a signal and drives the <see cref="IHistory"/>.
-/// Create one per app with <see cref="Install"/>; <see cref="Routes"/> and <see cref="Html.Link(string, Content[])"/> use <see cref="Current"/>.
+/// Create one per app with <see cref="Install(IHistory, string?)"/>; <see cref="Routes"/> and <see cref="Html.Link(string, Content[])"/> use <see cref="Current"/>.
 /// </summary>
 public sealed class Router
 {
@@ -41,7 +41,7 @@ public sealed class Router
     /// </summary>
     public string BasePath { get; }
 
-    /// <summary>The router installed for this app, or null before <see cref="Install"/>.</summary>
+    /// <summary>The router installed for this app, or null before <see cref="Install(IHistory, string?)"/>.</summary>
 #if NWUI_ISOLATED
     public static Router? Current
     {

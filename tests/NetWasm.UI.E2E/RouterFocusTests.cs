@@ -57,6 +57,21 @@ public sealed class RouterFocusTests : PageTest
         await Expect(Region).ToHaveAttributeAsync("aria-live", "polite");
     }
 
+    // The sample starts with BrowserApp.Start(root, services, routerOptions): the page injects the service, and the
+    // options are in effect for the same navigation.
+    [Fact]
+    public async Task Services_passed_with_router_options_reach_Inject()
+    {
+        await OpenAsync("/");
+        await Expect(Page.Locator("#site")).ToHaveTextAsync("Routing sample");
+
+        await Page.Locator("#nav-about").ClickAsync();
+
+        await Expect(Page.Locator("main")).ToBeFocusedAsync();
+        await Expect(Region).ToHaveTextAsync("About");
+        await Expect(Page.Locator("#site")).ToHaveTextAsync("Routing sample");
+    }
+
     [Fact]
     public async Task Back_and_forward_focus_and_announce_too()
     {

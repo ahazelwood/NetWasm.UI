@@ -328,10 +328,114 @@ new SelectItem {
 #line 50 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                              ChildContent
 #line hidden
- = new global::NetWasm.UI.Slot("last") } })) } })) }).Root)).Root;
-    }
+ = new global::NetWasm.UI.Slot("last") } })) } })) }, 
+#line (54,14)-(54,22) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new Accordion {
+#line hidden
+
+#line 54 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                       Vertical
+#line hidden
+ = 
+#line 54 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                  false
+#line hidden
+, Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("id", "order-accordion") },
+#line 55 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.TemplateRuntime.Each(() => 
+#line 55 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                      Names.Value
+#line hidden
+, name => 
+#line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                         name
+#line hidden
+, name => 
+#line (56,22)-(56,34) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new AccordionItem {
+#line hidden
+
+#line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                               Value
+#line hidden
+ = 
+#line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                                       name
+#line hidden
+,
+#line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                                             Disabled
+#line hidden
+ = 
+#line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                                                         name == "beta"
+#line hidden
+,
+#line 57 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                        ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
+#line (57,26)-(57,41) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new AccordionTrigger {
+#line hidden
 
 #line 57 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                          ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Text(() => 
+#line 57 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                           name
+#line hidden
+) })) } })) }.Render()), global::NetWasm.UI.Html.When(() => 
+#line 60 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                     Inserted.Value
+#line hidden
+, () => 
+#line (61,22)-(61,34) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new AccordionItem {
+#line hidden
+
+#line 61 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                   Value
+#line hidden
+ = "extra",
+#line 62 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                        ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
+#line (62,26)-(62,41) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new AccordionTrigger {
+#line hidden
+
+#line 62 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                          ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "extra" })) } })) }.Render()), 
+#line (65,18)-(65,30) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new AccordionItem {
+#line hidden
+
+#line 65 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                               Value
+#line hidden
+ = "last",
+#line 66 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                    ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { 
+#line (66,22)-(66,37) 5 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+new AccordionTrigger {
+#line hidden
+
+#line 66 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
+                                      ChildContent
+#line hidden
+ = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "last" })) } })) } })) }).Root)).Root;
+    }
+
+#line 73 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
        
     public Signal<IReadOnlyList<string>> Names { get; } = new(new[] { "alpha", "beta", "gamma" });
     public Signal<bool> Inserted { get; } = new(false);

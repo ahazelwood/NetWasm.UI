@@ -131,7 +131,8 @@ The variable is ignored when `CI=true`, so CI never rewrites snapshots.
 
 ### Public API
 
-`NetWasm.UI` and `NetWasm.UI.Browser` use the public API analyzer. A new public member fails
+Every library under `src/` uses the public API analyzer (`src/Directory.Build.props`); the source
+generators don't. A new public member fails
 the build with `RS0016` until it is listed in that project's `PublicAPI.Unshipped.txt`. Copy the
 signature from the build error; `dotnet format analyzers --diagnostics RS0016` does not handle
 every case.
@@ -159,9 +160,13 @@ rebuilt package with the same version.
 
 1. Update the [CHANGELOG](CHANGELOG.md) and move every `PublicAPI.Unshipped.txt` into
    `PublicAPI.Shipped.txt`; `release.yml` stops if an `Unshipped` file has more than its header.
-2. Bump `VersionPrefix` in `Directory.Build.props`, and the versions the template pins in
-   `templates/NetWasm.UI.Templates/templates/netwasm-ui/NwUiApp.csproj` and
-   `.config/dotnet-tools.json`.
+2. Bump `VersionPrefix` in `Directory.Build.props`, and the versions the templates in
+   `templates/NetWasm.UI.Templates/templates` pin: `netwasm-ui/NwUiApp.csproj` and its
+   `.config/dotnet-tools.json`, the client, server and shared projects of `netwasm-ui-hosted`, and
+   both projects of `netwasm-ui-lib`. `release.yml` stops when `nwui.devserver` or the main package
+   of a project doesn't match. It doesn't check the hosted template's other pins, so check those
+   yourself: `NwUi.ServerFunctions`, `NwUi.Data`, `NwUi.ServerFunctions.AspNetCore` and
+   `NwUi.ServerFunctions.Server`.
 3. Push a tag `v<version>` (for example `v0.1.0`). `.github/workflows/release.yml` builds, tests,
    publishes the packages to NuGet and the extension to the VS Code Marketplace, and creates a
    GitHub release.
@@ -245,8 +250,9 @@ serialized signals and saves them, plus form fields, focus and scroll, in `sessi
 Release builds never assign the delegate, so the tracker code is trimmed. NetWasm does not remove
 dead branches, so dev-only code must be unreachable rather than behind an `if`.
 
-Responses use `Cache-Control: no-cache` (not `no-store`), so unchanged files are revalidated with
-304s and the browser can keep its compiled Wasm.
+Responses other than the page use `Cache-Control: no-cache` (not `no-store`), so unchanged files are
+revalidated with 304s and the browser can keep its compiled Wasm. The page uses `no-store`, because
+the reload client is injected into it.
 
 ### Rebuild time
 
