@@ -122,6 +122,9 @@ Link(Router.Current!.PathFor("user", ("id", "42")), "Ada")     // /users/42
 
 - `Link(href, …)` renders an `<a>` and navigates with the History API on a plain click.
   Ctrl/shift/meta/middle clicks reach the browser untouched, so "open in new tab" works.
+  `href` is a path of this app: one that starts with two slashes, such as `Link("//cdn.example.com/x")`, stays
+  on this site rather than being a protocol-relative link. For another site, render
+  a plain `<a href="https://…">`.
 - `NavLink(href, activeClass, …)` adds `activeClass` while `Router.IsActive(href)` is true
   (prefix match; `/` only matches exactly). Classes you pass keep their place: with
   `NavLink("/todos", "active", Class("nav-item"), "Todos")` the link has `class="nav-item active"`

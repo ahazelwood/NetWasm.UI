@@ -273,6 +273,72 @@ public class RouterNamesTests : RendererTest
         Assert.Equal("/org/acme/members/ada", router.PathFor("t-member", ("org", "acme"), ("member", "ada")));
     }
 
+    [Fact]
+    public void An_outlet_shown_while_a_queued_table_is_read_gets_its_names_too()
+    {
+        var showHooked = new Signal<bool>(false);
+        var showLate = new Signal<bool>(false);
+        var armed = false;
+        // Its table read shows another outlet, as a GetRoutes override with a side effect could.
+        var hooked = new Counted(() => { if (armed) { armed = false; showLate.Value = true; } }, [Route("/", () => P("Hooked"), name: "t-hooked")]);
+        App.Mount(new Lambda(() => Div(
+            Routes(Route("/", () => H1("Home"), name: "t-home")),
+            When(() => showHooked.Value, () => Div(hooked)),
+            When(() => showLate.Value, () => Div(Routes(Route("/", () => P("Late"), name: "t-late")))))), "#app");
+
+        Assert.True(router.HasRoute("t-home"));                         // names made
+        showHooked.Value = true;                                        // queued
+        armed = true;
+
+        Assert.True(router.HasRoute("t-hooked"));
+        Assert.True(router.HasRoute("t-late"));                         // queued while the queue was read
+        Assert.Equal("/", router.PathFor("t-late"));
+    }
+
+    [Fact]
+    public void An_outlet_that_goes_while_a_queued_table_is_read_has_the_names_made_again()
+    {
+        var showOld = new Signal<bool>(true);
+        var showPlain = new Signal<bool>(false);
+        var showHooked = new Signal<bool>(false);
+        var armed = false;
+        // Its table read hides an outlet the names already hold, which drops them.
+        var hooked = new Counted(() => { if (armed) { armed = false; showOld.Value = false; } }, [Route("/", () => P("Hooked"), name: "t-hooked")]);
+        App.Mount(new Lambda(() => Div(
+            Routes(Route("/", () => H1("Home"), name: "t-home")),
+            When(() => showOld.Value, () => Div(Routes(Route("/", () => P("Old"), name: "t-old")))),
+            When(() => showPlain.Value, () => Div(Routes(Route("/", () => P("Plain"), name: "t-plain")))),
+            When(() => showHooked.Value, () => Div(hooked)))), "#app");
+
+        Assert.True(router.HasRoute("t-old"));                          // names made, with the old outlet
+        showPlain.Value = true;                                         // queued second: read after the hooked one
+        showHooked.Value = true;
+        armed = true;
+
+        Assert.True(router.HasRoute("t-hooked"));
+        Assert.False(router.HasRoute("t-old"));
+        Assert.True(router.HasRoute("t-plain"));
+        Assert.True(router.HasRoute("t-home"));
+        Assert.Equal("/", router.PathFor("t-plain"));
+    }
+
+    [Fact]
+    public void Two_outlets_queued_together_are_both_added()
+    {
+        var show = new Signal<bool>(false);
+        App.Mount(new Lambda(() => Div(
+            Routes(Route("/", () => H1("Home"), name: "t-home")),
+            When(() => show.Value, () => Div(
+                Routes(Route("/", () => P("A"), name: "t-a")),
+                Routes(Route("/", () => P("B"), name: "t-b")))))), "#app");
+
+        Assert.True(router.HasRoute("t-home"));
+        show.Value = true;
+
+        Assert.True(router.HasRoute("t-a"));
+        Assert.True(router.HasRoute("t-b"));
+    }
+
     /// <summary>An outlet that counts the reads of its table.</summary>
     private sealed class Counted : RouteOutlet
     {

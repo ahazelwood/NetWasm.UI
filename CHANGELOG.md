@@ -6,6 +6,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Router: the route names kept for `PathFor` and `HasRoute` no longer lose an outlet that a
+  custom outlet's `GetRoutes` shows while its table is read, and no longer fail with a
+  `NullReferenceException` when that read hides or moves an outlet already counted: the names are
+  made again. Apps that don't ask for route names don't change. From the review of #225.
+- Docs: routing.md says that a link written with two slashes, such as `Link("//cdn.example.com/x")`,
+  goes to a path on this site since 0.23.0, where it used to go to another host; for another site, use a
+  plain `<a>` with an absolute `https://` URL. From the review of #231.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

@@ -700,6 +700,24 @@ public sealed class Router
 
     private Dictionary<string, NamedRoute> Names()
     {
+        if (names is not null && added is not null)
+        {
+            // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too.
+            var found = names;
+            Tracker.Untracked(() =>
+            {
+                for (var level = TakeAdded(); level is not null; level = NextQueued(level, found))
+                {
+                    if (level.IsLive)
+                    {
+                        AddTable(level, ParentsOf(level), found);
+                    }
+                }
+            });
+            ClearAdded();
+        }
+
+        // Also when reading a queued table dropped the names: a GetRoutes override changed an outlet already counted.
         if (names is null)
         {
             outletChanged ??= OnOutletChanged;
@@ -711,24 +729,27 @@ public sealed class Router
                 return found;
             });
         }
-        else if (added is not null)
-        {
-            // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too.
-            var found = names;
-            Tracker.Untracked(() =>
-            {
-                for (var level = added; level is not null; level = level.NextAdded)
-                {
-                    if (level.IsLive)
-                    {
-                        AddTable(level, ParentsOf(level), found);
-                    }
-                }
-            });
-            ClearAdded();
-        }
 
         return names;
+    }
+
+    // The queued outlets, taken off the queue before their tables are read, so an outlet shown while one is read (a
+    // GetRoutes override can show one) is queued anew rather than linked into the list being walked.
+    private RouteOutlet? TakeAdded()
+    {
+        var first = added;
+        added = null;
+        return first;
+    }
+
+    // The outlet to read after level: the rest of its list, then those queued meanwhile, unless the names were dropped
+    // meanwhile (they are made again). Each outlet is queued once, when first counted, so this ends. Unlinks level, so
+    // a live outlet never holds on to one that is gone.
+    private RouteOutlet? NextQueued(RouteOutlet level, Dictionary<string, NamedRoute> found)
+    {
+        var next = level.NextAdded;
+        level.NextAdded = null;
+        return next ?? (names == found ? TakeAdded() : null);
     }
 
     private static void AddTables(RouteOutlet? first, ParentLink? parents, Dictionary<string, NamedRoute> found)
