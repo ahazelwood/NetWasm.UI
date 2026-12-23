@@ -230,21 +230,27 @@ internal sealed class RowBindings<T> : RowBindings
         var count = items.Count;
         for (var i = 0; i < count && !list.IsDisposed; i++)
         {
-            var row = ((RowNode)list.NodeAt(i)).Row;
-            var item = items[i];
-            if (KeyedList.SameItem((T)row.Item!, item))
-            {
-                continue;
-            }
+            RefreshAt(list, i, items[i], render);
+        }
+    }
 
-            if (setup is null)
-            {
-                row.Take(item);
-            }
-            else
-            {
-                list.Replace(i, render, null);
-            }
+    // One row whose key stays but whose item may have changed: it takes the new item in place, or a row with setup
+    // content is built again. Refresh runs it for every row; a list that reports a change at one index runs it for that row.
+    internal void RefreshAt(KeyedList list, int index, T item, Func<int, Node> render)
+    {
+        var row = ((RowNode)list.NodeAt(index)).Row;
+        if (KeyedList.SameItem((T)row.Item!, item))
+        {
+            return;
+        }
+
+        if (setup is null)
+        {
+            row.Take(item);
+        }
+        else
+        {
+            list.Replace(index, render, null);
         }
     }
 
