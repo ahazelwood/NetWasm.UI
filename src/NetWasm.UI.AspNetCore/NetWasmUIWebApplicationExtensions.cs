@@ -233,9 +233,11 @@ public static class NetWasmUIWebApplicationExtensions
                 }
                 catch (Exception ex)
                 {
-                    // An unmount (OnCleanup, a disposed service) or a late callback threw: the response stands.
+                    // An unmount (OnCleanup, a disposed service) or a late callback threw: the response stands. The
+                    // request's path, as for the errors above: options.Path carries the query string, which can hold
+                    // tokens, and whatever configure set.
                     admission.CountCleanupError();
-                    RenderLogger(context)?.LogError(ex, "A server render of {Path} failed after its result (in its cleanup or a late callback).", options.Path);
+                    RenderLogger(context)?.LogError(ex, "A server render of {Path} failed after its result (in its cleanup or a late callback).", context.Request.Path.Value);
                 }
             }
 
