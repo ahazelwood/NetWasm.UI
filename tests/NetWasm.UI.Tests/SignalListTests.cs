@@ -507,6 +507,12 @@ public class SignalListTests : RendererTest
 
         view.Rows.RemoveAt(1);
         Assert.Equal("C,A", Items(Dom.Html));
+
+        // Another key at an index: template rows bind their item, so the new row is built without a kept item.
+        view.Rows[1] = new SignalRowItem(4, "d");
+        Assert.Equal("C,d", Items(Dom.Html));
+        view.Rows.Touch(1);
+        Assert.Equal("C,d", Items(Dom.Html));
     }
 
     [Fact]
