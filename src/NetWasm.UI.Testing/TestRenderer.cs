@@ -197,6 +197,28 @@ public sealed class TestRenderer : IDisposable
         Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
     }
 
+    /// <summary>The page's scroll position: where <c>Html.ScrollWindowTo</c>, <c>ScrollWindowBy</c> or <see cref="ScrollWindow"/> left it.</summary>
+    public double WindowScrollTop => dom.WindowScrollTop;
+
+    /// <summary>Like <see cref="WindowScrollTop"/>, horizontally.</summary>
+    public double WindowScrollLeft => dom.WindowScrollLeft;
+
+    /// <summary>
+    /// Scrolls the page to <paramref name="left"/>, <paramref name="top"/> as the user would and fires <c>scroll</c> at
+    /// the window's listeners. In one added with <see cref="ListenerFlags.ScrollPosition"/>, <see cref="DomEvent.Scroll"/>
+    /// has the new position, the window's height <paramref name="clientHeight"/>, and the page's
+    /// <paramref name="scrollHeight"/> (0 when not given: there is no layout to take it from); in any other it is null,
+    /// as in a browser.
+    /// </summary>
+    public void ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0)
+    {
+        ThrowIfDisposed();
+        dom.WindowScrollLeft = left;
+        dom.WindowScrollTop = top;
+        var e = new DomEvent("scroll") { Scroll = new ScrollPosition(left, top, 0, scrollHeight, 0, clientHeight) };
+        Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
+    }
+
     /// <summary>
     /// Moves the fake clock forward <paramref name="milliseconds"/>, running the <c>Html.After</c> and
     /// <c>Html.SetInterval</c> callbacks that fall due, in order. Timers never fire on their own in a
@@ -229,6 +251,71 @@ public sealed class TestRenderer : IDisposable
                 {
                     Scroll = new ScrollPosition(top: rect.Y, left: rect.X, scrollHeight: 0, scrollWidth: 0, clientHeight: rect.Height, clientWidth: rect.Width),
                 });
+            }
+        });
+    }
+
+    /// <summary>
+    /// Scrolls <paramref name="element"/> to <paramref name="left"/>, <paramref name="top"/> as the user would and fires
+    /// <c>scroll</c> as a browser does: an element's scroll doesn't bubble, but it is captured, so capture listeners
+    /// run first, from the window and the document down through the element's ancestors, then the element's own
+    /// listeners, stopping where a listener has <c>:stopPropagation</c>. In one added with <see cref="ListenerFlags.ScrollPosition"/>,
+    /// <see cref="DomEvent.Scroll"/> has the new position, with the client size from <see cref="SetRect"/>, and the scroll
+    /// height given (there is no layout to take it from: 0 when not given); in any other it is null, as in a browser.
+    /// An element that is no longer in the document throws <see cref="InvalidOperationException"/>, as in
+    /// <see cref="Dispatch"/>.
+    /// </summary>
+    public void Scroll(TestElement element, double left, double top, double scrollHeight = 0)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ThrowIfDisposed();
+        var node = element.Node;
+        // As Dispatch: a removed element can't scroll in a browser, so no listener may hear of it, the window's included.
+        if (!element.IsConnected)
+        {
+            throw new InvalidOperationException($"<{node.Tag}> is no longer in the document.");
+        }
+
+        node.ScrollLeft = left;
+        node.ScrollTop = top;
+        // Not GetRect: the host counts the app's reads, and this one is the test's.
+        dom.Rects.TryGetValue(node.Id, out var rect);
+        var e = new DomEvent("scroll")
+        {
+            TargetId = node.Id,
+            Scroll = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height),
+        };
+        // The path is taken before any listener runs, as a browser fixes an event's path when it dispatches: a capture
+        // listener that removes the element (or an ancestor) and flushes doesn't change who hears the rest. Connected,
+        // checked above, so the parents lead to the document.
+        var path = new List<FakeDomHost.FakeNode>();
+        for (var n = node.Parent!; n != dom.Document; n = n.Parent!)
+        {
+            path.Add(n);
+        }
+
+        Scheduler.Batch(() =>
+        {
+            // A component that follows scrolling anywhere on the page (AnchoredPanel, with a capture listener on the
+            // window) must see this scroll in its tests as it does in a browser.
+            if (DeliverGlobalCapture(GlobalTarget.Window, e, node) || DeliverGlobalCapture(GlobalTarget.Document, e, node))
+            {
+                return;
+            }
+
+            for (var i = path.Count - 1; i >= 0; i--)
+            {
+                if (Deliver(path[i], e, capture: true))
+                {
+                    return;
+                }
+            }
+
+            // At the element itself, its capture listeners and then the others, as the browser's target phase runs
+            // them in the order they were added and capture ones come first here.
+            if (!Deliver(node, e, capture: true))
+            {
+                Deliver(node, e, capture: false);
             }
         });
     }
@@ -273,7 +360,7 @@ public sealed class TestRenderer : IDisposable
         {
             if (eventName == e.Type && ((flags & (byte)ListenerFlags.Capture) != 0) == capture)
             {
-                Renderer.Dispatch(handlerId, e);
+                Renderer.Dispatch(handlerId, ForListener(e, flags));
                 stop |= (flags & (byte)ListenerFlags.StopPropagation) != 0;
             }
         }
@@ -284,7 +371,7 @@ public sealed class TestRenderer : IDisposable
             {
                 if (eventName == e.Type)
                 {
-                    Renderer.DispatchRow(first, slot, e);
+                    Renderer.DispatchRow(first, slot, ForListener(e, flags));
                     stop |= (flags & (byte)ListenerFlags.StopPropagation) != 0;
                 }
             }
@@ -295,15 +382,38 @@ public sealed class TestRenderer : IDisposable
 
     private void DeliverGlobal(GlobalTarget globalTarget, DomEvent e, FakeDomHost.FakeNode? target)
     {
-        foreach (var (handlerId, (listenerTarget, eventName, _, withinId)) in dom.GlobalListeners.ToArray())
+        foreach (var (handlerId, (listenerTarget, eventName, flags, withinId)) in dom.GlobalListeners.ToArray())
         {
             if (listenerTarget == globalTarget && eventName == e.Type)
             {
                 var inside = withinId != 0 && target is not null && IsWithin(target, withinId);
-                Renderer.Dispatch(handlerId, e with { Inside = inside });
+                Renderer.Dispatch(handlerId, ForListener(e, flags) with { Inside = inside });
             }
         }
     }
+
+    // The capture listeners of the window or document for an event that doesn't bubble (an element's scroll); true when
+    // one stops propagation.
+    private bool DeliverGlobalCapture(GlobalTarget globalTarget, DomEvent e, FakeDomHost.FakeNode target)
+    {
+        var stop = false;
+        foreach (var (handlerId, (listenerTarget, eventName, flags, withinId)) in dom.GlobalListeners.ToArray())
+        {
+            if (listenerTarget == globalTarget && eventName == e.Type && (flags & (byte)ListenerFlags.Capture) != 0)
+            {
+                var inside = withinId != 0 && IsWithin(target, withinId);
+                Renderer.Dispatch(handlerId, ForListener(e, flags) with { Inside = inside });
+                stop |= (flags & (byte)ListenerFlags.StopPropagation) != 0;
+            }
+        }
+
+        return stop;
+    }
+
+    // The event as the browser sends it to a listener with these flags: the scroll position only to one that asks for it,
+    // so a component that forgets the flag finds Scroll null in its tests too.
+    private static DomEvent ForListener(DomEvent e, byte flags) =>
+        (flags & (byte)ListenerFlags.ScrollPosition) != 0 || e.Scroll is null ? e : e with { Scroll = null };
 
     private bool IsWithin(FakeDomHost.FakeNode node, int ancestorId)
     {

@@ -86,7 +86,7 @@ NetWasm.UI.ScrollPosition.Equals(NetWasm.UI.ScrollPosition other) -> bool
 NetWasm.UI.ScrollPosition.Left.get -> double
 NetWasm.UI.ScrollPosition.ScrollHeight.get -> double
 NetWasm.UI.ScrollPosition.ScrollPosition() -> void
-NetWasm.UI.ScrollPosition.ScrollPosition(double top, double left, double scrollHeight, double scrollWidth, double clientHeight, double clientWidth) -> void
+NetWasm.UI.ScrollPosition.ScrollPosition(double left, double top, double scrollWidth, double scrollHeight, double clientWidth, double clientHeight) -> void
 NetWasm.UI.ScrollPosition.ScrollWidth.get -> double
 NetWasm.UI.ScrollPosition.Top.get -> double
 override NetWasm.UI.ScrollPosition.Equals(object? obj) -> bool
@@ -111,6 +111,11 @@ NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.TryPeek(TKey key, out TValue 
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.Values.get -> System.Collections.Generic.IEnumerable<TValue>!
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].get -> TValue
 NetWasm.UI.Reactive.SignalDictionary<TKey, TValue>.this[TKey key].set -> void
+NetWasm.UI.Dom.Op.ScrollTo = 33 -> NetWasm.UI.Dom.Op
+NetWasm.UI.Element.ScrollBy(double x, double y) -> void
+NetWasm.UI.Element.ScrollTo(double left, double top) -> void
+static NetWasm.UI.Html.ScrollWindowBy(double x, double y) -> void
+static NetWasm.UI.Html.ScrollWindowTo(double left, double top) -> void
 NetWasm.UI.Reactive.ComputedAttribute
 NetWasm.UI.Reactive.ComputedAttribute.ComputedAttribute() -> void
 NetWasm.UI.Reactive.ComputedProperty

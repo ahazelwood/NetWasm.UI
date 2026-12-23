@@ -24,6 +24,7 @@
     <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\files.mjs" Module="nwui.files" />
     <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
     <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
+    <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
     <NetWasmJavaScriptModule Include="..\..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
     <Content Include="wwwroot\**" CopyToPublishDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

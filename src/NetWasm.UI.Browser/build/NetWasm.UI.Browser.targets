@@ -11,6 +11,7 @@
     <NetWasmUIAnnounceModulePath>$(MSBuildThisFileDirectory)announce.mjs</NetWasmUIAnnounceModulePath>
     <NetWasmUIEventsModulePath>$(MSBuildThisFileDirectory)events.mjs</NetWasmUIEventsModulePath>
     <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
+    <NetWasmUIScrollToModulePath>$(MSBuildThisFileDirectory)scrollto.mjs</NetWasmUIScrollToModulePath>
     <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
@@ -26,6 +27,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIEventsModulePath)" Module="nwui.events" />
     <!-- The scroll position with events (ListenerFlags.ScrollPosition). The build bundles it only into apps that read it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIScrollModulePath)" Module="nwui.scroll" />
+    <!-- Scrolling in code (Element.ScrollTo, ScrollBy, Html.ScrollWindowTo, ScrollWindowBy). The build bundles it only into apps that scroll in code. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIScrollToModulePath)" Module="nwui.scrollto" />
     <!-- The element's rect with resize observations (Html.OnResize). The build bundles it only into apps that observe sizes. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIResizeModulePath)" Module="nwui.resize" />
   </ItemGroup>

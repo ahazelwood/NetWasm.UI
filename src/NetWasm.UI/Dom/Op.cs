@@ -46,6 +46,8 @@ public enum Op : byte
     DefineSvgTemplate = 31, // templateId, html (DefineTemplate for SVG content: parsed as if inside an <svg> element)
     SetSelectedValues = 32, // id, count, value…  (a <select multiple>: the options with these values are selected,
                             // now and when options are added or change later in the batch)
+    ScrollTo = 33,        // id (0: the window), relative(u8: 0 scrollTo, 1 scrollBy), x(f64), y(f64)  (instant, whatever the CSS
+                          // scroll-behavior: a list that keeps the view still must not animate)
 }
 
 /// <summary>The target of <see cref="Op.AddGlobalListener"/>.</summary>

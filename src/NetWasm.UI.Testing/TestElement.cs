@@ -22,6 +22,12 @@ public sealed class TestElement
     /// <c>http://www.w3.org/1999/xhtml</c> (as the browser's <c>namespaceURI</c>).</summary>
     public string NamespaceUri => Node.Svg ? "http://www.w3.org/2000/svg" : "http://www.w3.org/1999/xhtml";
 
+    /// <summary><c>scrollTop</c>: where <c>Element.ScrollTo</c>, <c>ScrollBy</c> or <see cref="TestRenderer.Scroll"/> left it.</summary>
+    public double ScrollTop => Node.ScrollTop;
+
+    /// <summary><c>scrollLeft</c>, like <see cref="ScrollTop"/>.</summary>
+    public double ScrollLeft => Node.ScrollLeft;
+
     /// <summary>The attributes. Boolean attributes have an empty value.</summary>
     public IReadOnlyDictionary<string, string> Attributes => Node.Attributes;
 

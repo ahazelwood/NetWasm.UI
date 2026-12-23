@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using NetWasm.UI.Dom;
 
@@ -8,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -27,6 +28,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         public List<(string Event, int Slot, byte Flags, int First)> RowListeners { get; } = new();
         public List<FakeNode> Children { get; } = new();
         public FakeNode? Parent { get; set; }
+
+        /// <summary>Where Op.ScrollTo left the content, or TestRenderer.Scroll. Not limited: there is no layout.</summary>
+        public double ScrollLeft { get; set; }
+
+        public double ScrollTop { get; set; }
 
         /// <summary>For a <c>&lt;select multiple&gt;</c>: the values last set with Op.SetSelectedValues, if any.</summary>
         public HashSet<string>? SelectedValues { get; set; }
@@ -173,6 +179,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         return maxLength >= 0 && text.Length > maxLength ? text.Substring(0, maxLength) : text; // as events.mjs cuts it
     }
 
+    /// <summary>How often the app told the host that it scrolls in code (<see cref="IScrollToHost"/>): once, before its first scroll.</summary>
+    public int ScrollToUses { get; private set; }
+
+    void IScrollToHost.UseScrollTo() => ScrollToUses++;
+
     void IFileHost.KeepFile(int fileId)
     {
         KeptFiles.Add(fileId);
@@ -238,6 +249,11 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     public Dictionary<int, Rect> Rects { get; } = new();
 
     public int ActiveId { get; set; }
+
+    /// <summary>The page's scroll position (Html.ScrollWindowTo, ScrollWindowBy, TestRenderer.ScrollWindow).</summary>
+    public double WindowScrollTop { get; set; }
+
+    public double WindowScrollLeft { get; set; }
 
     public Rect ViewportRect { get; set; } = new(0, 0, 1024, 768);
 
@@ -699,6 +715,26 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
                     Log.Add(("Call", $"{id} {method}({string.Join(", ", args)})"));
                     break;
                 }
+                case Op.ScrollTo:
+                {
+                    var id = ReadInt(ops, ref pos);
+                    var relative = ops[pos++] == 1;
+                    var x = ReadDouble(ops, ref pos);
+                    var y = ReadDouble(ops, ref pos);
+                    if (id == 0)
+                    {
+                        WindowScrollLeft = relative ? WindowScrollLeft + x : x;
+                        WindowScrollTop = relative ? WindowScrollTop + y : y;
+                    }
+                    else if (Nodes.TryGetValue(id, out var scrolled))
+                    {
+                        scrolled.ScrollLeft = relative ? scrolled.ScrollLeft + x : x;
+                        scrolled.ScrollTop = relative ? scrolled.ScrollTop + y : y;
+                    }
+
+                    Log.Add((relative ? "ScrollBy" : "ScrollTo", $"{id} {x.ToString(CultureInfo.InvariantCulture)}, {y.ToString(CultureInfo.InvariantCulture)}"));
+                    break;
+                }
                 case Op.AddGlobalListener:
                 {
                     var target = (GlobalTarget)ops[pos++];
@@ -870,6 +906,13 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     {
         node.Parent?.Children.Remove(node);
         node.Parent = null;
+    }
+
+    private static double ReadDouble(byte[] b, ref int pos)
+    {
+        var low = (uint)ReadInt(b, ref pos);
+        var high = (uint)ReadInt(b, ref pos);
+        return BitConverter.Int64BitsToDouble((long)(((ulong)high << 32) | low));
     }
 
     private static int ReadInt(byte[] b, ref int pos)

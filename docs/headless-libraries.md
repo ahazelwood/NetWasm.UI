@@ -340,7 +340,7 @@ match it, right away or after fetching them.
     <ComboboxInput placeholder="Search languages" />
     <ComboboxContent SideOffset="@(4.0)">
         @foreach (var lang in MatchingLanguages.Value) {
-            <ComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
+            <ComboboxItem @key="lang.Value" Value="@lang.Value" TextValue="@lang.Text" Disabled="@lang.Disabled">@lang.Text</ComboboxItem>
         }
         <ComboboxEmpty>No language matches</ComboboxEmpty>
     </ComboboxContent>
@@ -365,14 +365,17 @@ match it, right away or after fetching them.
   Unicode tables into the Wasm (see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)).
   For results from a server, debounce with `Html.After` and render the options when they arrive;
   `ComboboxEmpty` can say "Searching…" meanwhile. `samples/Primitives` does both.
-- **Key the rows by the query too**, as above. The arrow keys follow the order the options are
-  shown, but the option highlighted while typing is the first enabled one built, and options that
-  a keyed `@foreach` keeps while others come back after a filter change would stay ahead of them.
-  Keying by `(query, value)` builds every row again, in order, for each new query.
+- **Key the rows by their value.** The arrow keys follow the order the options are shown, and the
+  option highlighted while typing is the first enabled one shown, also when the `@foreach` keeps
+  some rows and builds others. Rows that still match a new query are kept.
+- **Key results from a server by the result too.** They arrive after the query changed, and can hold
+  the same options in a new order. Keyed by value, the rows then only move, and the highlight, with
+  the option Enter picks, stays on the one that was first before. Count the results and key the rows
+  by `(resultNumber, value)`, as the Framework list in `samples/Primitives` does: each result then
+  builds its rows again, in order. Key groups the same way.
 - **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
   heading. A group is hidden, with its label, while none of its options are built, so a filter can
-  leave every group in place and render only the matching options. Key the groups by the query
-  too, so that groups and options are built again in order. The keys move from one group into the
+  leave every group in place and render only the matching options. The keys move from one group into the
   next and skip the labels. A combobox without groups pays nothing for them.
 - **Focus.** The focus stays in the input. The highlighted option is the input's
   `aria-activedescendant`, has `data-highlighted` and is scrolled into view when the list opens.
@@ -439,7 +442,7 @@ for `Combobox`, and renders a chip per value:
     </MultiComboboxChips>
     <MultiComboboxContent SideOffset="@(4.0)">
         @foreach (var lang in MatchingLanguages.Value) {
-            <MultiComboboxItem @key="(LanguageQuery.Value, lang.Value)" Value="@lang.Value" TextValue="@lang.Text">@lang.Text</MultiComboboxItem>
+            <MultiComboboxItem @key="lang.Value" Value="@lang.Value" TextValue="@lang.Text">@lang.Text</MultiComboboxItem>
         }
         <MultiComboboxEmpty>No language matches</MultiComboboxEmpty>
     </MultiComboboxContent>
@@ -459,7 +462,7 @@ for `Combobox`, and renders a chip per value:
 | `MultiComboboxEmpty` | a `<div>` shown while there are no options | |
 | `MultiComboboxGroup`, `MultiComboboxGroupLabel` | `role="group"`, labelled by its label; hidden while none of its options are built | |
 
-It behaves like `Combobox` (filtering, keying the rows by the query, groups, focus, the keys in the
+It behaves like `Combobox` (filtering, keying the rows, groups, focus, the keys in the
 list, labelling), except:
 
 - **Picking toggles.** Enter or a click on an option adds its value, or removes it when it is
@@ -531,9 +534,9 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
   ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
   `Keywords`.
 - **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
-  matching items yourself, for example from a server. Key the rows by the search too
-  (`@key="(Search.Value, id)"`), as for [Combobox](#combobox): the item highlighted while typing is
-  the first enabled one built. The arrow keys follow the order the items are shown.
+  matching items yourself, for example from a server. The item highlighted while typing is the first
+  enabled one shown, and the arrow keys follow the order the items are shown. Key results from a
+  server by the result too, as for [Combobox](#combobox).
 - **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
   `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
   goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown

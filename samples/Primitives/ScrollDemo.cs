@@ -6,7 +6,10 @@ using static NetWasm.UI.Html;
 
 namespace Primitives;
 
-/// <summary>A scrolling box whose scroll listener gets the position with each event (ListenerFlags.ScrollPosition).</summary>
+/// <summary>
+/// A scrolling box whose scroll listener gets the position with each event (ListenerFlags.ScrollPosition), and buttons
+/// that scroll it in code (Element.ScrollTo, ScrollBy).
+/// </summary>
 public sealed class ScrollDemo : Component
 {
     private readonly Signal<string> position = new("");
@@ -26,6 +29,8 @@ public sealed class ScrollDemo : Component
         return Section(Id("scroll-demo"),
             H2("Scrolling"),
             box,
+            Button(Id("scroll-to"), "Scroll to 300", OnClick(() => box.ScrollTo(0, 300))),
+            Button(Id("scroll-by"), "Scroll back 100", OnClick(() => box.ScrollBy(0, -100))),
             P("Top and what is left to scroll: ", Span(Id("scroll-position"), Text(() => position.Value))));
     }
 }
