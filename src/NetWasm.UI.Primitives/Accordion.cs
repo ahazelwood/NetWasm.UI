@@ -163,6 +163,13 @@ public sealed class AccordionTrigger : Component
             // Only the keys that move between triggers are prevented, so they don't also scroll the page.
             On("keydown", e =>
             {
+                // With Ctrl, Alt or Meta the key is the browser's (Alt+ArrowLeft goes back in the history).
+                if (e.Ctrl || e.Alt || e.Meta)
+                {
+                    return;
+                }
+
+                accordion.SortByDom();
                 var to = RovingFocus.Move(e.Key, accordion.IndexOf(value), accordion.Count, accordion.Vertical, accordion.Rtl, accordion.IsDisabled);
                 if (to >= 0)
                 {
@@ -368,6 +375,9 @@ internal sealed class AccordionState
             triggers.RemoveAt(index);
         }
     }
+
+    /// <summary>Puts the triggers in the order they are shown, for the keys (they register in build order).</summary>
+    public void SortByDom() => DomOrder.Sort(triggers, t => t.Element.Id);
 
     public int IndexOf(string item)
     {

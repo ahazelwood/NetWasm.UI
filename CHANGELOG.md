@@ -516,6 +516,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
   and a list page of 10,000 rows renders 20–50% more often per second. The HTML is the same. `HtmlNode` keeps sibling
   links, as the DOM does; a reference node that isn't a child now throws `InvalidOperationException`.
+- Primitives: Tabs and Accordion leave the arrow keys, Home and End to the browser while Ctrl, Alt or Meta is held.
+  Alt+ArrowLeft (Cmd+ArrowLeft on a Mac), which goes back in the history, also moved to another tab, or moved the
+  focus in an Accordion with `Vertical="false"`, and Ctrl+Home moved both while the page scrolled.
+- Primitives: the Accordion's keys follow the order its items are shown, also after a keyed `@foreach` moves them or an
+  `@if` adds one between others, as in Tabs and the other primitives (#91). They followed the order the items were built in.
 - Server rendering: a page gets its route's title, as a prerendered page does. It kept the shell's `<title>`, so
   search engines and link previews saw the same title on every page. The title is the one set after the page's data
   loaded, written as escaped text, with the shell's own title in `<meta name="nwui-title">` for the app to restore.
