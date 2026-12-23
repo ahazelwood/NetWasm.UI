@@ -35,6 +35,47 @@ public sealed class MultiInstanceTests : PageTest
     }
 
     [Fact]
+    public async Task Turning_off_or_disposing_one_hosts_unload_warning_leaves_the_other_hosts()
+    {
+        await OpenWidgetsAsync();
+        var asks = await Page.EvaluateAsync<bool[]>("""
+            async () => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              const asks = () => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+              const [a, b, c] = [0, 1, 2].map(() => createDomHost({ root: document.createElement("div") }));
+              for (const host of [a, b, c]) host.setUnloadWarning(true);
+              const seen = [asks()];
+              a.setUnloadWarning(false);
+              seen.push(asks());
+              b.dispose();
+              seen.push(asks());
+              c.setUnloadWarning(false);
+              seen.push(asks());
+              return seen;
+            }
+            """);
+        Assert.Equal([true, true, true, false], asks);
+    }
+
+    [Fact]
+    public async Task Disposing_a_host_removes_its_unload_warning()
+    {
+        await OpenWidgetsAsync();
+        var asks = await Page.EvaluateAsync<bool[]>("""
+            async () => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              const asks = () => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+              const host = createDomHost({ root: document.createElement("div") });
+              host.setUnloadWarning(true);
+              const before = asks();
+              host.dispose();
+              return [before, asks()];
+            }
+            """);
+        Assert.Equal([true, false], asks);
+    }
+
+    [Fact]
     public async Task Closing_one_instance_leaves_the_other_working()
     {
         await OpenWidgetsAsync();

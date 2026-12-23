@@ -548,6 +548,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +5 B (+45 B raw), `Counter.wasm` unchanged.
 - Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
   `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
   a `Prop<int>` is a C# error at the attribute.

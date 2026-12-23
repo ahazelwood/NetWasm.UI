@@ -390,8 +390,6 @@ function encodeRecord(fields) {
   return out;
 }
 
-const warnOnUnload = e => e.preventDefault(); // Router.BeforeUnload
-
 function windowHistory() {
   const currentPath = () => {
     const l = window.location;
@@ -457,6 +455,8 @@ export function createDomHost(options = {}) {
   const root = options.root ?? document;
   const doc = root.nodeType === 9 ? root : root.ownerDocument;
   const hist = options.history ?? windowHistory();
+  // Router.BeforeUnload. One per host: the window adds a function only once, so removing a shared one would end every host's warning.
+  const warnOnUnload = e => e.preventDefault();
   // The document's own title, saved before the first route title replaces it. A prerendered page has the route's
   // title, and keeps its own in <meta name="nwui-title"> (see prerender.mjs).
   let originalTitle;
@@ -1255,6 +1255,7 @@ export function createDomHost(options = {}) {
       listeners.clear();
       for (const g of globals.values()) g.target.removeEventListener(g.event, g.fn, g.capture);
       globals.clear();
+      doc.defaultView?.removeEventListener("beforeunload", warnOnUnload);
       resizeObserver?.disconnect();
       resizeObserver = null;
       resized.clear();
