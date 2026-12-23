@@ -3161,9 +3161,33 @@ internal sealed class TemplateEmitter
             return;
         }
 
+        // "@null" or "@default" is a fixed value, not something to re-read. As a getter, "() => null" fits both
+        // Prop(Func<T>) and Prop(Func<IReadOnlySignal<T>>) (CS0121), and a plain "null" fits both of Prop's implicit
+        // conversions. The named argument picks Prop(T value), so C# still checks the value against T: "@null" for a
+        // Prop<int> is a C# error at the attribute.
+        if (a.Segments.Count == 1 && a.Segments[0].IsCode && IsNullOrDefault(a.Segments[0].Text))
+        {
+            sb.Append("new(value: ");
+            EmitPropValue(a);
+            sb.Append(')');
+            return;
+        }
+
         sb.Append("new(() => ");
         EmitPropValue(a);
         sb.Append(')');
+    }
+
+    /// <summary><c>null</c> or <c>default</c>, with any spaces and outer parentheses around it.</summary>
+    private static bool IsNullOrDefault(string code)
+    {
+        var s = code.Trim();
+        while (s.Length >= 2 && s[0] == '(' && s[s.Length - 1] == ')')
+        {
+            s = s.Substring(1, s.Length - 2).Trim();
+        }
+
+        return s is "null" or "default";
     }
 
     /// <summary>A bool attribute: bare (true), <c>"true"</c>/<c>"false"</c>, or one C# expression.</summary>

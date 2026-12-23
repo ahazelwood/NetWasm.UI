@@ -475,6 +475,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
+  `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
+  a `Prop<int>` is a C# error at the attribute.
+- Templates: the error for an unclosed `<Link>` no longer suggests `<link>`, the HTML element for stylesheets.
 - Server rendering: placing a row in a list no longer searches the rows already there. A keyed list's first render,
   rows added to a list that already has rows, and a replaced row cost time in proportion to the rows placed, not to
   the square of the list's length: adding 10,000 rows to a list of 10,000 took 124–135 ms and now takes about 6.5 ms,
