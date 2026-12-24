@@ -59,6 +59,9 @@ jobs:
         working-directory: tools/vscode-nwui
         run: npm ci && npm test && npm run package
 
+      - name: Test progress reader's own tests
+        run: node --test tools/e2e-progress/test/progress.test.mjs
+
       - uses: actions/upload-artifact@v7
         with:
           name: vscode-nwui
@@ -161,6 +164,7 @@ jobs:
       - name: E2E tests (${{ matrix.browser }}, part ${{ matrix.part }})
         env:
           PART: ${{ matrix.part }}
+          E2E_LABEL: ${{ matrix.browser }}, part ${{ matrix.part }}
           # Part 1: the classes on samples/Primitives. Part 2: the samples with their own server, and Tsp. Part 3 is every
           # other class, so a new one always runs. Keep classes on the same sample together, and move them between the
           # parts here if one gets much slower than the others.
@@ -179,7 +183,7 @@ jobs:
               filter+="${filter:+&}FullyQualifiedName!~.$class."
             fi
           done
-          dotnet test tests/NetWasm.UI.E2E --no-build --filter "$filter" --logger "console;verbosity=normal" # each test's time
+          node tools/e2e-progress/e2e.mjs --no-build --filter "$filter"
 
   e2e-browsers:
     # The checks that main requires, by these names. Each needs every e2e job, Chromium's too.
