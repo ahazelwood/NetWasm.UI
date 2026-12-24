@@ -45,10 +45,10 @@ public sealed class SizeBadge : Component
 
         OnMount(() =>
         {
-            page.Value = SiteJs.PageBytes();
-            wasm.Value = SiteJs.WasmBytes();
+            page.Value = SiteHost.Current.PageBytes();
+            wasm.Value = SiteHost.Current.WasmBytes();
             if (page.Value == 0) return;
-            if (SiteJs.ReducedMotion()) shown.Value = count;
+            if (SiteHost.Current.ReducedMotion()) shown.Value = count;
             else _ = Type(shown, count);
         });
 

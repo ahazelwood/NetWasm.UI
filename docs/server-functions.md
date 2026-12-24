@@ -1,11 +1,34 @@
 # Server Functions (preview)
 
-`NwUi.ServerFunctions` turns a shared C# interface into typed calls. Server-rendered components call
-the implementation directly, and the browser calls the same interface over HTTP. A source generator
-writes the HTTP proxy, the endpoints, the guard that authorizes and validates every call, and the
-codecs that read and write arguments and results in JSON or MessagePack. Arguments and results are
-plain classes and records: no `JsonSerializerContext`, no `[MessagePackObject]` or `[Key]`, no
-reflection, and no hand-written `HttpClient` code, endpoint or serializer plumbing to keep in sync.
+Server Functions let the browser and the server share one C# interface for reading and changing
+data. On the server, components call your implementation directly. In the browser, the same
+interface calls the server over HTTP. A source generator writes the HTTP client, the endpoints, a
+guard that authorizes and validates every call, and the codecs that read and write arguments and
+results in JSON or MessagePack. Arguments and results are plain classes and records. You write no
+`JsonSerializerContext`, no `[MessagePackObject]` or `[Key]`, and no `HttpClient` code, endpoints or
+serializer plumbing. Nothing uses reflection.
+
+In short:
+
+```csharp
+// Shared project: the contract
+public interface IWeatherApi : IServerContract
+{
+    [Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]
+    Task<WeatherForecast[]> GetForecastAsync(CancellationToken ct);
+}
+
+// Server: implement it and map its endpoints
+builder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());
+app.MapServerFunctions();
+
+// Client: get a generated HTTP client
+builder.Services.AddServerClient<IWeatherApi>();
+```
+
+Components `@inject IWeatherApi Api` and call `await Api.GetForecastAsync(ct)` the same way on both
+sides. `dotnet new netwasm-ui-hosted --fullstack` [creates an app](ssr.md#start-from-the-template)
+that is set up this way.
 
 A contract has two kinds of operations:
 
@@ -14,19 +37,23 @@ A contract has two kinds of operations:
 - **Commands** (every other method, HTTP `POST` by default) change data. They take request bodies and
   plain objects as arguments, and are never cached or sent with a page.
 
-Both are served by ASP.NET Core or by a NetWasm wasi:http component. Queries and idempotent commands
-are [retried](#retries-and-idempotency) when the server can't be reached, and the server runs an
-idempotent command once however often it is sent. Calls go through [client filters](#client-filters)
-for headers, logging or mocks. A query can also [stream](#streaming) its results: it returns
-`IAsyncEnumerable<T>`, and the browser reads each item as the server sends it. It is a preview (see
-[Limitations](#limitations-preview)). The design is in [designs/0004](../designs/0004-server-functions.md).
+Both are served by ASP.NET Core or by a NetWasm wasi:http component.
 
-## Packages
+- Queries and idempotent commands are [retried](#retries-and-idempotency) when the server can't be
+  reached, and the server runs an idempotent command once however often it is sent.
+- Calls go through [client filters](#client-filters) for headers, logging or mocks.
+- A query can [stream](#streaming) its results: it returns `IAsyncEnumerable<T>`, and the browser
+  reads each item as the server sends it.
+
+It is a preview (see [Limitations](#limitations-preview)). The design is in
+[designs/0004](../designs/0004-server-functions.md).
+
+## Add the packages
 
 | Project | Package | What it gets |
 |---|---|---|
 | Shared (`net10.0`) | `NwUi.ServerFunctions` | `IServerContract`, `[Query]`, `[Command]`, `[Invalidates]` and the generated `…Operations` metadata |
-| Client (`net10.0-netwasm`) | `NwUi.ServerFunctions` | `AddServerClient<T>()` and its generated proxy |
+| Client (`net10.0-netwasm`) | `NwUi.ServerFunctions` | `AddServerClient<T>()` and its generated HTTP client |
 | Server (ASP.NET Core) | `NwUi.ServerFunctions.AspNetCore` | `AddServerService<T, TImpl>()`, `MapServerFunctions()` and the generated guard and endpoints |
 | Server (NetWasm wasi:http, `net10.0-netwasm`) | `NwUi.ServerFunctions.Server` | `ServerFunctionHost` and the generated guard |
 
@@ -260,7 +287,7 @@ its `Content-Type`. So a JSON client, `curl` and a MessagePack client can all ca
 the client does not need a server change.
 
 On the server, the format only decides how a server-rendered page carries its results
-([transfer state](#transferring-data-with-the-page)). Use the browser's format:
+([transfer state](#send-the-result-with-the-page)). Use the browser's format:
 
 ```csharp
 builder.Services.AddServerService<IWeatherApi, WeatherStore>(
@@ -344,22 +371,24 @@ browser's client does not change with the host.
 
 ### ASP.NET Core
 
+Register the implementation with `AddServerService` and map its endpoints with
+`MapServerFunctions()`. With [server-side rendering](ssr.md), add the NetWasm.UI services and map
+the root component, as the `--fullstack --ssr` template does:
+
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous());
+builder.Services.AddNetWasmUI();
 
 var app = builder.Build();
 app.MapServerFunctions();
 app.MapFallback("/api/{**path}", () => Results.NotFound());
-app.MapNetWasmUI(
-    () => new AppRoot(),
-    configure: (context, options) => options.Services = new Services()
-        .Add(context.RequestServices.GetRequiredService<IWeatherApi>()));
+app.MapNetWasmUI<AppRoot>();
 app.Run();
 ```
 
-`AddServerService` registers `WeatherStore` as a scoped service and `IWeatherApi` as a guard in front
-of it. Choose who may call the contract, exactly once:
+`AddServerService` registers `WeatherStore` as a scoped service, and `IWeatherApi` as a guard in
+front of it. Choose who may call the contract, exactly once:
 
 - `options.AllowAnonymous()`: anyone.
 - `options.RequireAuthorization()`: the default authorization policy (by default, a signed-in user).
@@ -370,12 +399,24 @@ of it. Choose who may call the contract, exactly once:
 
 `MapServerFunctions()` maps one endpoint per operation of each contract registered with
 `AddServerService`, with the operation's method, and nothing else: an interface in a referenced
-assembly is never exposed on its own. Map the API fallback after it, so an unknown API path is a 404
-and not the app's page.
+assembly is never exposed on its own. Map the API fallback after it, so that an unknown API path is
+a 404 and not the app's page.
 
-Server-rendered components get the guard (`IWeatherApi` from `RequestServices`), not `WeatherStore`.
-Their calls are then authorized and validated like HTTP calls, with the request's user, and run in
-the process: one read during a render is one call to `WeatherStore`, with no HTTP request to itself.
+#### Server renders call the guard
+
+Server-rendered components get the guard (`IWeatherApi` from the request's services), not
+`WeatherStore`. Their calls are authorized and validated like HTTP calls, with the request's user,
+and run in the process: one read during a render is one call to `WeatherStore`, with no HTTP
+request to itself.
+
+With the `MapNetWasmUI(root, configure)` overload, pass the guard yourself:
+
+```csharp
+app.MapNetWasmUI(
+    () => new AppRoot(),
+    configure: (context, options) => options.Services = new Services()
+        .Add(context.RequestServices.GetRequiredService<IWeatherApi>()));
+```
 
 ### NetWasm wasi:http
 
@@ -432,7 +473,7 @@ How it behaves:
 - Register every contract and global filter before the first request. Registering later, or a
   contract, ID or route twice, throws `InvalidOperationException`.
 - `TryHandleAsync(request)` answers the routes of the registered operations: the result with status
-  200 (or 204), in JSON or MessagePack as the request's `Accept` header asks, or an [error](#errors)
+  200 (or 204), in JSON or MessagePack as the request's `Accept` header asks, or an [error](#handle-errors)
   with its status and a `{"error":"…","message":"…"}` body. A route called with a method none of its
   operations has gets `405` with an `Allow` header that lists the route's methods (`GET, PUT, DELETE`).
   Any other path returns `null`, so the app serves its pages and files. Routes are matched against
@@ -537,17 +578,21 @@ operation): those never reach the implementation, so log them from the host if y
 
 ## Call it from the browser
 
+In the client's `Program.cs`:
+
 ```csharp
 var builder = NetWasmApp.CreateBuilder();
 builder.Services.AddServerClient<INotesApi>();
 ```
 
 Components `@inject INotesApi Api` and call `await Api.ListAsync(filter, ct)` or
-`await Api.CreateAsync(note, ct)` the same way on both sides. Requests go under the app builder's
-`BaseUri` (the page's base URI in the browser) and are sent with the browser's `fetch` (see
-[Transport](#transport-fetch-in-the-browser)). Cancelling the token aborts the request. Queries and
-idempotent commands are [retried](#retries-and-idempotency) by default; add headers or logging with
-[client filters](#client-filters).
+`await Api.CreateAsync(note, ct)` the same way on both sides.
+
+- Requests go under the app builder's `BaseUri` (the page's base URI in the browser). They are sent
+  with the browser's `fetch` (see [Transport](#transport-fetch-in-the-browser)).
+- Cancelling the token aborts the request.
+- Queries and idempotent commands are [retried](#retries-and-idempotency) by default.
+- Add headers or logging with [client filters](#client-filters).
 
 ### Transport: fetch in the browser
 
@@ -1189,7 +1234,7 @@ yet; keep the items in a signal as above.
    (MessagePack) and the contract signature, and reads the response as it arrives
    (`HttpCompletionOption.ResponseHeadersRead`). A stream has no idempotency key: it is a query.
 2. The server checks the signature, authorizes, validates the arguments, runs the server filters and
-   waits for the **first item**. Any error up to there is a normal [error response](#errors) with its
+   waits for the **first item**. Any error up to there is a normal [error response](#handle-errors) with its
    status code (`400`, `403`, `404`, `503`, …), exactly as for any other call.
 3. With the first item, the response starts (`200`, `Cache-Control: no-store`,
    `X-Accel-Buffering: no`). From then on the body is a sequence of frames:
@@ -1239,7 +1284,7 @@ than a value: a filter must not cache, buffer or replay it.
   times calls measures the start of the stream.
 - **During server rendering**, a component that calls the stream gets the implementation's items in
   the process, through the guard (authorization runs on the first `MoveNextAsync`), with no HTTP and
-  no frames. A stream is never [transferred with the page](#transferring-data-with-the-page): call it
+  no frames. A stream is never [transferred with the page](#send-the-result-with-the-page): call it
   from the browser after hydration, as the sample's button does.
 - **ASP.NET Core** writes each batch with `Response.BodyWriter.FlushAsync` and turns off response
   buffering for the call (`IHttpResponseBodyFeature.DisableBuffering`), which also stops the response
@@ -1363,7 +1408,7 @@ HTTP cache. Within `max-age` the browser answers from its cache without a reques
 browser sends `If-None-Match` itself; when the server answers `304`, the browser gives the client a
 `200` with the body it kept. So the generated client never sees a `304`, and you don't need to do
 anything: there is no HTTP cache in the Wasm. (Code that sends its own `If-None-Match` gets the
-`304` as is.) On the server, a [server render](#transferring-data-with-the-page) calls the
+`304` as is.) On the server, a [server render](#send-the-result-with-the-page) calls the
 implementation in the process, so no HTTP caching applies.
 
 **Combining them.** The client cache decides *when* to load again; HTTP caching makes that load cheap.
@@ -1388,21 +1433,30 @@ Task<Price[]> PricesAsync(CancellationToken cancellationToken);
 Task<Price[]> PricesAsync(CancellationToken cancellationToken);
 ```
 
-## Transferring data with the page
+## Send the result with the page
 
-Calls are not cached or transferred implicitly. `Transfer = true` on a `[Query]` allows a successful
-result to be sent with a server-rendered page; it does not grant access. Commands are never
-transferred.
+Calls are not cached or transferred unless you ask for it. `Transfer = true` on a `[Query]` allows
+a successful result to be sent with a server-rendered page, so the browser does not call the server
+again while it hydrates. It does not grant access. Commands are never transferred.
 
-With `NwUi.Data`, `forecasts = Api.GetForecastQuery();` shares the read between components and
-transfers it under the operation's ID, signature and format (`json:weather.forecast@…`), with the
-codec of the format the server registered. JSON is sent as is; MessagePack as base64. The browser
-reads it only when its own format and contract match, and fetches otherwise. See
-[Shared queries](data.md).
+When the shared project also references `NwUi.Data`, a [shared query](data.md) shares the read
+between components and transfers it:
 
-Without `NwUi.Data`, a keyed resource can transfer a result with a serializer of its own
-(`Resource.Create(key, Api.GetForecastAsync, serialize, deserialize)`), as the hosted `--ssr` template
-does with its `ApiJson`.
+```csharp
+forecasts = Api.GetForecastQuery();
+```
+
+- The result is transferred under the operation's ID, signature and format
+  (`json:weather.forecast@…`), with the codec of the format the server registered.
+- JSON is sent as is; MessagePack as base64.
+- The browser reads it only when its own format and contract match, and fetches otherwise.
+
+Without `NwUi.Data`, a [keyed resource](ssr.md#data-keyed-resources) can transfer a result with a
+serializer of its own, as the hosted `--ssr` template does with its `ApiJson`:
+
+```csharp
+forecasts = Resource.Create(key, Api.GetForecastAsync, serialize, deserialize);
+```
 
 ## Security: CSRF and request limits
 
@@ -1436,10 +1490,10 @@ Still your job:
 
 See also [Security](security.md).
 
-## Errors
+## Handle errors
 
-Failures are `ServerFunctionException`s with an `Error`, the same in a server render and in the
-browser:
+Failures are `ServerFunctionException`s with an `Error`. They are the same in a server render and
+in the browser:
 
 | `Error` | HTTP status | When |
 |---|---:|---|
@@ -1461,17 +1515,15 @@ On `ServerFunctionHost`, a route called with a method none of its operations has
 `405 Method Not Allowed` with an `Allow` header. On ASP.NET Core, endpoint routing answers it (405,
 or the `MapFallback` endpoint if the app has one).
 
-Cancellation stays an `OperationCanceledException`. The implementation's exception messages and
-stack traces are never sent to the browser or into the page, except the message of a
-`ServerFunctionException` it throws on purpose. Each response has an `NwUi-Contract` header with the
-operation's signature, and the proxy sends its own: after a deployment changes an operation, a page
-that is still open gets `ContractMismatch` ("Reload the page") instead of reading unrelated data.
-Queries called without the header, by `curl` or an existing `HttpClient`, are served as before;
-commands always need it.
+- Cancellation stays an `OperationCanceledException`.
+- The implementation's exception messages and stack traces are never sent to the browser or into
+  the page, except the message of a `ServerFunctionException` it throws on purpose.
+- Each response has an `NwUi-Contract` header with the operation's signature, and the generated
+  client sends its own. After a deployment changes an operation, a page that is still open gets
+  `ContractMismatch` ("Reload the page") instead of reading unrelated data. Queries called without
+  the header, by `curl` or an existing `HttpClient`, are served as before; commands always need it.
 
-## Migrating
-
-### From the previous preview
+## Migrating from the previous preview
 
 - **A method without an attribute is a command (`POST`).** It used to be a build error (`NWUI201`), so
   existing contracts that compile are unchanged: every method there has `[Query]`.
@@ -1496,36 +1548,41 @@ commands always need it.
   `Register(services, create)` and `Register(services, create, options, filter)`; both are called by
   generated code, not by apps.
 
-### From a hand-written API
-
-`dotnet new netwasm-ui-hosted --fullstack [--ssr]` [creates an app](ssr.md#start-from-the-template) that
-already uses Server Functions and a shared query for its weather page.
+## Migrating a hand-written API
 
 The [hosted `--ssr` template](ssr.md#start-from-the-template) has a hand-written `IWeatherApi`: an
-endpoint, a `HttpWeatherApi` client and a manual server registration. To move it to Server Functions,
-keeping the URL and the JSON for pages that are already open:
+endpoint, an `HttpWeatherApi` client and a manual server registration. To move it to Server
+Functions, and keep the URL and the JSON for pages that are already open:
 
-1. Add `NwUi.ServerFunctions` to the shared and client projects and `NwUi.ServerFunctions.AspNetCore` to
-   the server.
-2. Make `IWeatherApi` inherit `IServerContract` and add
-   `[Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]` to its method. The
-   generated codec writes the same JSON as `ApiJson`, which the page's keyed resource keeps using.
-3. In the server, register `AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous())`,
-   replace `app.MapGet("/api/weatherforecast", …)` with `app.MapServerFunctions()`, and give the
-   server render `context.RequestServices.GetRequiredService<IWeatherApi>()` instead of `new WeatherStore()`.
-4. In the client, replace the `HttpWeatherApi` registration with `builder.Services.AddServerClient<IWeatherApi>()`
-   and delete `HttpWeatherApi`.
+1. Add `NwUi.ServerFunctions` to the shared and client projects, and `NwUi.ServerFunctions.AspNetCore`
+   to the server.
+2. Make `IWeatherApi` inherit `IServerContract`, and add
+   `[Query("weather.forecast.v1", Path = "/api/weatherforecast", Transfer = true)]` to its method.
+   The generated codec writes the same JSON as `ApiJson`, which the page's keyed resource keeps
+   using.
+3. In the server:
+   - register `AddServerService<IWeatherApi, WeatherStore>(options => options.AllowAnonymous())`,
+   - replace `app.MapGet("/api/weatherforecast", …)` with `app.MapServerFunctions()`,
+   - give the server render `context.RequestServices.GetRequiredService<IWeatherApi>()` instead of
+     `new WeatherStore()`.
+4. In the client, replace the `HttpWeatherApi` registration with
+   `builder.Services.AddServerClient<IWeatherApi>()`, and delete `HttpWeatherApi`.
 
-Hand-written `POST` endpoints become commands the same way: keep their URL with `Path` and their method
-with `Method`. Their body changes to the [command body](#arguments) (an object keyed by parameter
-name), so update other callers. Other hand-written endpoints can stay next to the generated ones; give
-each route one owner. The benchmark below applies exactly these steps to the generated template.
+Hand-written `POST` endpoints become commands the same way: keep their URL with `Path` and their
+method with `Method`. Their body changes to the [command body](#arguments) (an object keyed by
+parameter name), so update other callers.
+
+Other hand-written endpoints can stay next to the generated ones; give each route one owner.
+`dotnet new netwasm-ui-hosted --fullstack [--ssr]` [creates an app](ssr.md#start-from-the-template)
+that already uses Server Functions and a shared query for its weather page. The benchmark below
+applies exactly these steps to the generated template.
 
 ## Cost
 
 Measured with `SsrBench weather --variant functions` and `--variant functions-msgpack` (the migration
 above, applied to the template's `--ssr` Weather app) against the hand-written version
 (`--variant manual`), from the same packages: the same page, URL, response and transferred state.
+Sizes are in bytes.
 
 | Client, per load | Hand-written | Server Functions (JSON) | Server Functions (MessagePack) |
 |---|---:|---:|---:|
@@ -1570,14 +1627,17 @@ its proxy method, and each argument or result type adds its codec once. Commands
 writers are only in the Wasm of apps whose contracts have commands. The first interaction, hydration
 and requests are unchanged: the page makes no API request until Refresh.
 
-The generated codecs carry no System.Text.Json metadata, and the client only keeps the codec for the
-format it asks for, so `UseMessagePack()` leaves the JSON reader out. With `UseJson(MyJsonContext.Default)`
-the context's metadata is back: System.Text.Json's generated context keeps the metadata of every type
-it declares, even ones the client never reads. Declare only the types a contract returns in that
-context.
-
 The server packages never reach the browser, so `ServerFunctionHost`, the request checks, the
 validation and the filters add nothing to the client.
+
+### Keep a JSON context small
+
+The generated codecs carry no System.Text.Json metadata, and the client only keeps the codec for the
+format it asks for, so `UseMessagePack()` leaves the JSON reader out.
+
+With `UseJson(MyJsonContext.Default)`, the context's metadata is back: System.Text.Json's generated
+context keeps the metadata of every type it declares, even ones the client never reads. So declare
+only the types a contract returns in that context.
 
 ## Limitations (preview)
 

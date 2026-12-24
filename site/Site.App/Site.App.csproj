@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The website's components (https://netui.dev), shared by the browser client (Site.Client), which hydrates the
+       interactive islands, and the static site generator (Site.Generator), which renders every page to HTML at build
+       time with NwUi.Server. netstandard2.1 works in both, like samples/Ssr/Ssr.App. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Site</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <!-- Compiles *.nwui templates into components at build time. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+  </ItemGroup>
+
+  <!-- SiteInfo.Version follows the repository version (Directory.Build.props), so release bumps update the site. -->
+  <Target Name="WriteSiteInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <SiteInfoFile>$(IntermediateOutputPath)SiteInfo.g.cs</SiteInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(SiteInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace Site%3B public static class SiteInfo { public const string Version = &quot;$(VersionPrefix)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Include="$(SiteInfoFile)" />
+      <FileWrites Include="$(SiteInfoFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

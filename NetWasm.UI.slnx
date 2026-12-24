@@ -45,7 +45,9 @@
     <Project Path="samples/Workers.Contracts/Workers.Contracts.csproj" />
   </Folder>
   <Folder Name="/site/">
-    <Project Path="site/Site.csproj" />
+    <Project Path="site/Site.App/Site.App.csproj" />
+    <Project Path="site/Site.Client/Site.Client.csproj" />
+    <Project Path="site/Site.Generator/Site.Generator.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/NetWasm.UI.AspNetCore/NetWasm.UI.AspNetCore.csproj" />
