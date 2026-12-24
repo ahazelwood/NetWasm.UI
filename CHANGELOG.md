@@ -72,11 +72,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
-- Templates: a C# component named `Lazy`, of the project or of a referenced library, keeps its
-  `<Lazy piece="…">` tag in every app. It was replaced by the built-in lazy view unless some template
-  used `@bind-`, and a library's `Lazy` always was without it. The generator now reads the referenced
-  libraries' types named `Lazy` when the references change. Generated output is unchanged for apps
-  without such a component. From the review of #190.
+- Templates: `<Lazy piece="…">` makes a component named `Lazy` only where that plain name means the component: in the
+  component's own namespace or one inside it, or with an alias (`@using Lazy = Kit.Lazy`, also a `global using`).
+  Everywhere else it is the built-in lazy view. Which one it was used to depend on whether some template of the app
+  used `@bind-`, and a `Lazy` in another namespace of the project, or in a library, could break the build of an app
+  that uses the built-in tag. From the review of #190.
 
 ## [0.23.0] - 2026-12-23
 
