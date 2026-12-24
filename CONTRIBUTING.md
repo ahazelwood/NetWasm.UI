@@ -233,8 +233,9 @@ The guides are read by people trying NetWasm.UI for the first time. Keep them di
   details and edge cases come after the example, not before.
 - One task per section, with a heading that names the task ("Add a page", not "Pages").
 - Show `Program.cs` code with the builder (`NetWasmApp.CreateBuilder()`, `builder.Services`,
-  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor. Use
-  `BrowserApp.Start` only where the builder can't do it yet (NwUi.Workers).
+  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor, not with
+  the older `BrowserApp.Start`. Web Workers register on the builder too
+  (`builder.Services.AddWorker<T>()`).
 - Hosting variants (client only, ASP.NET Core, wasi:http, an existing server) live in
   [docs/setup.md](docs/setup.md); link there instead of repeating them.
 - Code in the docs must compile against the current API. Prefer code copied from a template or a

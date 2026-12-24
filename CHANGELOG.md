@@ -55,15 +55,31 @@ See [Compatibility and versioning](docs/compatibility.md).
   roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
   start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
   throws.
+- `NetWasmApplication.Stop` throws the first error when the cleanup of a root throws and then an `OnStop` callback does too;
+  it threw the callback's. Counter (Oz): the same raw size.
 - Content that is replaced no longer adds up in memory. Each change of a `When`/`Show`, a dynamic component, a route or an
   `ErrorBoundary` left the emptied scope of the old content registered with the scope around it until that one went, which
   for content at the top of an app is never. A scope now drops the scopes inside it that are gone before it makes room for
   more.
+- Router: the route names kept for `PathFor` and `HasRoute` no longer lose an outlet that a
+  custom outlet's `GetRoutes` shows while its table is read, and no longer fail with a
+  `NullReferenceException` when that read hides or moves an outlet already counted: the names are
+  made again. Apps that don't ask for route names don't change. From the review of #225.
+- Docs: routing.md says that a link written with two slashes, such as `Link("//cdn.example.com/x")`,
+  goes to a path on this site since 0.23.0, where it used to go to another host; for another site, use a
+  plain `<a>` with an absolute `https://` URL. From the review of #231.
+- Docs: headless-libraries.md says which tab is the tab stop of `Tabs` after a keyed `@foreach`
+  moves the tabs while the selected one is disabled. From the review of #185.
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
   step, and kept its memory.
   Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+- Templates: `<Lazy piece="…">` makes a component named `Lazy` only where that plain name means the component: in the
+  component's own namespace or one inside it, or with an alias (`@using Lazy = Kit.Lazy`, also a `global using`).
+  Everywhere else it is the built-in lazy view. Which one it was used to depend on whether some template of the app
+  used `@bind-`, and a `Lazy` in another namespace of the project, or in a library, could break the build of an app
+  that uses the built-in tag. From the review of #190.
 - `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
   build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
   message names the nested type to move to the component's C# file.
@@ -76,6 +92,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
   an app that was not stopped first kept asking until the page was closed.
   Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
+- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
+  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
+  the error ran it again later.
 
 ## [0.23.0] - 2026-12-23
 

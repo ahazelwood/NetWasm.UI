@@ -78,6 +78,26 @@ internal static class ErrorHandling
         }
     }
 
+    /// <summary>
+    /// Disposes what a render that threw had built: see <see cref="Undoing"/>. An error that comes out of it was rethrown
+    /// by <see cref="App.OnError"/>, which has had it, and goes no further: the render's is on its way out.
+    /// </summary>
+    internal static void Undo(IDisposable? owned)
+    {
+        var previous = Undoing;
+        Undoing = true;
+        try
+        {
+            owned?.Dispose();
+        }
+        catch (Exception)
+        {
+        }
+
+        // No finally, as nothing gets past the catch: it would only add code to every app with a list.
+        Undoing = previous;
+    }
+
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
     internal static void ThrowPending()
     {
