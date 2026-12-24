@@ -64,6 +64,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
   step, and kept its memory.
   Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+- Templates: `<Lazy piece="…">` makes a component named `Lazy` only where that plain name means the component: in the
+  component's own namespace or one inside it, or with an alias (`@using Lazy = Kit.Lazy`, also a `global using`).
+  Everywhere else it is the built-in lazy view. Which one it was used to depend on whether some template of the app
+  used `@bind-`, and a `Lazy` in another namespace of the project, or in a library, could break the build of an app
+  that uses the built-in tag. From the review of #190.
 - `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
   build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
   message names the nested type to move to the component's C# file.
@@ -72,11 +77,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
-- Templates: `<Lazy piece="…">` makes a component named `Lazy` only where that plain name means the component: in the
-  component's own namespace or one inside it, or with an alias (`@using Lazy = Kit.Lazy`, also a `global using`).
-  Everywhere else it is the built-in lazy view. Which one it was used to depend on whether some template of the app
-  used `@bind-`, and a `Lazy` in another namespace of the project, or in a library, could break the build of an app
-  that uses the built-in tag. From the review of #190.
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
 
 ## [0.23.0] - 2026-12-23
 
