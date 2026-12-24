@@ -96,6 +96,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
   the error ran it again later.
 
+- Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
+  `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
+  its value before its options had theirs. A select whose options come from a block, a component or `@render` also shows
+  the bound option again when options arrive later; that takes the `nwui.binding` browser module, which such an app now
+  bundles. An app without a bound select, or with all its options written out, doesn't bring it. See
+  [Bind other controls to a field](docs/forms.md#bind-other-controls-to-a-field).
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

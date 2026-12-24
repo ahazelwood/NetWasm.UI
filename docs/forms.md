@@ -152,6 +152,25 @@ every field and the submit state.
 A radio group binds to a `Signal<string>` with `@bind` on each button (each needs its `value`). It
 doesn't get the field's `id` and ARIA state, since those belong to one element.
 
+A `<select>` binds to a `Signal<string>` or `Field<string>` the same way, without model binding:
+
+```razor
+<select @bind="kind">
+    <option value="plain">Plain (fast)</option>
+    <option value="reactive">Reactive (live)</option>
+</select>
+```
+
+- It shows the option whose `value` the signal holds, from the first render, in server-rendered
+  pages too. An option without a `value` has its text as its value.
+- When options come from a block (`@foreach`, `@if`), a component or `@render`, the select shows the
+  bound option again whenever options are added, so they can arrive later. This uses a small browser
+  module; see [Browser code size](#browser-code-size).
+- When no option has the bound value, the select is blank, and the signal keeps its value. Start the
+  signal at one of the options, or add an option for "nothing chosen yet":
+  `<option value="">Choose…</option>`.
+- In C#, put the binding after the options: `Select(Option(Value("a"), "A"), Spread(Bind(kind)))`.
+
 For any other control, such as a `<select>` of enum values or the input of a custom component, bind
 the value yourself and add `FieldAttributes(field)`. That gives the control everything else `@bind`
 does: the `id`, touched on blur, the `aria-*` attributes, and the focus when a submit finds the
@@ -417,7 +436,9 @@ C# in the bound expression:
 A `<select multiple>`'s selection in `DomEvent.Values`, `DomEvent.IsComposing`, a contenteditable
 element's text and re-applying a select's value when its options change live in the browser module
 `nwui.binding` (`binding.mjs`). The build bundles it only into apps that use them. An app that sets
-a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it.
+a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it. In a template
+without model binding, neither does `@bind` on a `<select>` whose options are all written out; one
+with options from a block, a component or `@render` does.
 
 ## Files
 

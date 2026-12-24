@@ -790,14 +790,19 @@ internal sealed class TemplateEmitter
             dynamic = rest;
         }
 
-        if (dynamic.Attributes.Count > 0)
+        // A browser drops a select's value that matches none of its options, so the attributes of a select with a value
+        // are applied once its options have theirs.
+        var valueLast = SetsSelectValue(dynamic);
+        void AddAttributes() => calls.Add(() =>
         {
-            calls.Add(() =>
-            {
-                sb.Append(".With(").Append(hole.ToString(CultureInfo.InvariantCulture));
-                EmitAttributes(dynamic, null, baseClass, baseStyle, baseInMarkup: BaseInMarkup(el, skip));
-                sb.Append(')');
-            });
+            sb.Append(".With(").Append(hole.ToString(CultureInfo.InvariantCulture));
+            EmitAttributes(dynamic, null, baseClass, baseStyle, baseInMarkup: BaseInMarkup(el, skip));
+            sb.Append(')');
+        });
+
+        if (dynamic.Attributes.Count > 0 && !valueLast)
+        {
+            AddAttributes();
         }
 
         if (isVoid)
@@ -840,7 +845,8 @@ internal sealed class TemplateEmitter
                 }
 
                 case TElement e when !e.IsComponent:
-                    BuildTemplate(e, null, isRoot: false, html, calls, ref holeCount, childSvg, row);
+                    // A row's bind function runs after the calls, too late for the text of an option that is its value.
+                    BuildTemplate(e, null, isRoot: false, html, calls, ref holeCount, childSvg, valueLast ? null : row);
                     break;
                 default:
                 {
@@ -873,7 +879,29 @@ internal sealed class TemplateEmitter
             });
         }
 
+        if (valueLast)
+        {
+            AddAttributes();
+        }
+
         html.Append("</").Append(el.Tag).Append('>');
+    }
+
+    /// <summary>
+    /// Whether the element is a <c>&lt;select&gt;</c> whose value the template sets, with <c>value</c> or <c>@bind</c>.
+    /// With model binding, <c>@bind</c> needs no order: the browser module applies the value again after the options.
+    /// </summary>
+    private bool SetsSelectValue(TElement el) =>
+        el.Tag == "select" && el.Attributes.Exists(a => a.Name == "value" || (a.Name == "@bind" && !binding.ModelBinding));
+
+    /// <summary>
+    /// Whether options of the select can come and go: it, or an <c>&lt;optgroup&gt;</c> in it, holds a block, a
+    /// component or a <c>@render</c>.
+    /// </summary>
+    private static bool HasChangingOptions(TElement el)
+    {
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
+        return el.Children.Exists(c => IsInsertable(c) || (c is TElement e && HasChangingOptions(e)));
     }
 
     private void InSvgContext(bool svg, System.Action emit)
@@ -1139,11 +1167,14 @@ internal sealed class TemplateEmitter
                 }
                 else if (a.Name == "@bind" && !binding.ModelBinding)
                 {
-                    // Without <NetWasmUIModelBinding>: the binders as they were before model binding, unchanged, so
-                    // turning the property on is the only way existing templates get new code.
+                    // Without <NetWasmUIModelBinding>: the binders as they were before model binding, so templates
+                    // don't bring its code. The exception is a select whose options come and go: only BindSelect's
+                    // browser module can apply the value again when they do. A select with fixed options doesn't need it.
                     Sep();
                     var radioValue = RadioValue(el, a);
-                    sb.Append(H).Append("Spread(").Append(H).Append(radioValue is null ? "Bind(" : "BindRadio(");
+                    var changing = BinderFor(el) == "BindSelect" && HasChangingOptions(el.Origin ?? el);
+                    sb.Append(H).Append("Spread(").Append(changing ? R : H)
+                        .Append(changing ? "BindSelect(" : radioValue is null ? "Bind(" : "BindRadio(");
                     User(a.Code!);
                     if (radioValue is not null)
                     {

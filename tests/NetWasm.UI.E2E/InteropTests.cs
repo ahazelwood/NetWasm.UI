@@ -38,6 +38,20 @@ public sealed class InteropTests : PageTest
         await Expect(Page.Locator("#level")).ToHaveTextAsync("5");
     }
 
+    // The page has no other binding, so nothing in the browser applies the select's value again: it has to come after
+    // the options.
+    [Fact]
+    public async Task A_bound_select_shows_its_option_from_the_start()
+    {
+        await OpenInteropAsync();
+        await Expect(Page.Locator("#step")).ToHaveValueAsync("1");
+        Assert.False(await Page.EvaluateAsync<bool>("() => Symbol.for('nwui.binding') in globalThis"));
+
+        await Page.SelectOptionAsync("#step", "2");
+        await Page.ClickAsync("#up");
+        await Expect(Page.Locator("#level")).ToHaveTextAsync("5");
+    }
+
     [Fact]
     public async Task Library_callbacks_write_the_signal()
     {

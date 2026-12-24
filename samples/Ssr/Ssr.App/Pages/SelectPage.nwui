@@ -1,0 +1,27 @@
+@* Bound selects without model binding: the bound option shows in the server's HTML, after hydration, and when options
+   arrive later. *@
+<section>
+    <h1>Selects</h1>
+    <select id="fixed" @bind="kind">
+        <option value="a">First kind</option>
+        <option value="b">Second kind</option>
+    </select>
+    <select id="rows" @bind="kind">
+        @foreach (var k in kinds) {
+            <option value="@k" @key="k">Kind @k</option>
+        }
+    </select>
+    <select id="late" @bind="kind">
+        @foreach (var k in late.Value) {
+            <option value="@k" @key="k">Kind @k</option>
+        }
+    </select>
+    <button id="load" @onclick="() => late.Value = kinds">Load the options</button>
+    <p id="kind">@kind</p>
+</section>
+
+@code {
+    private static readonly string[] kinds = ["a", "b"];
+    private readonly Signal<string> kind = new("b");
+    private readonly Signal<string[]> late = new([]);
+}

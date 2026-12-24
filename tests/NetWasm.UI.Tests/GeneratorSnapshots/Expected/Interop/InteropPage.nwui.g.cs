@@ -12,7 +12,7 @@ namespace Interop;
 
 public partial class InteropPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>JS interop</h1><!--@--><p>Level: <strong id=\"level\"><!--$--></strong></p><button $ id=\"down\">-1</button><button $ id=\"up\">+1</button><button $ id=\"toggle\"><!--$--> meter</button></main>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><h1>JS interop</h1><!--@--><p>Level: <strong id=\"level\"><!--$--></strong></p><label>Step<select $ id=\"step\"><option $>One at a time</option><option $>Two at a time</option></select></label><button $ id=\"down\">Down</button><button $ id=\"up\">Up</button><button $ id=\"toggle\"><!--$--> meter</button></main>");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
@@ -40,29 +40,36 @@ new Meter {
 #line 7 "/_/samples/Interop/InteropPage.nwui"
                                   level
 #line hidden
-).With(3, global::NetWasm.UI.Html.On("click", 
-#line 8 "/_/samples/Interop/InteropPage.nwui"
-                                () => level.Value--
-#line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(4, global::NetWasm.UI.Html.On("click", 
+).With(4, global::NetWasm.UI.Html.Value("1")).With(5, global::NetWasm.UI.Html.Value("2")).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
 #line 9 "/_/samples/Interop/InteropPage.nwui"
-                              () => level.Value++
+                                 step
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(5, global::NetWasm.UI.Html.On("click", 
-#line 10 "/_/samples/Interop/InteropPage.nwui"
+))).With(6, global::NetWasm.UI.Html.On("click", 
+#line 14 "/_/samples/Interop/InteropPage.nwui"
+                                () => level.Value -= Step
+#line hidden
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(7, global::NetWasm.UI.Html.On("click", 
+#line 15 "/_/samples/Interop/InteropPage.nwui"
+                              () => level.Value += Step
+#line hidden
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(8, global::NetWasm.UI.Html.On("click", 
+#line 16 "/_/samples/Interop/InteropPage.nwui"
                                   () => visible.Value = !visible.Value
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(6, () => 
-#line 10 "/_/samples/Interop/InteropPage.nwui"
+, (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(9, () => 
+#line 16 "/_/samples/Interop/InteropPage.nwui"
                                                                           visible.Value ? "Hide" : "Show"
 #line hidden
 ).Root;
     }
 
-#line 13 "/_/samples/Interop/InteropPage.nwui"
+#line 19 "/_/samples/Interop/InteropPage.nwui"
        
     private readonly Signal<int> level = new(3);
     private readonly Signal<bool> visible = new(true);
+    private readonly Signal<string> step = new("1");
+
+    private int Step => step.Value == "2" ? 2 : 1;
 
 
 #line default

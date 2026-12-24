@@ -148,6 +148,38 @@ public abstract class SsrTests : PageTest
         Assert.Empty(warnings);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Bound_selects_show_their_option_from_the_start(bool rendered)
+    {
+        if (rendered)
+        {
+            await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });
+            var page = await context.NewPageAsync();
+            await page.GotoAsync("/selects");
+            await Expect(page.Locator("#fixed")).ToHaveValueAsync("b");
+            await Expect(page.Locator("#rows")).ToHaveValueAsync("b");
+            await OpenSsrAsync("/selects");
+        }
+        else
+        {
+            await OpenSsrAsync("/");
+            await Page.ClickAsync("nav a[href='/selects']");
+        }
+
+        await Expect(Page.Locator("#fixed")).ToHaveValueAsync("b");
+        await Expect(Page.Locator("#rows")).ToHaveValueAsync("b");
+        await Page.ClickAsync("#load");
+        await Expect(Page.Locator("#late")).ToHaveValueAsync("b");
+        await Expect(Page.Locator("#kind")).ToHaveTextAsync("b");
+
+        await Page.SelectOptionAsync("#late", "a");
+        await Expect(Page.Locator("#fixed")).ToHaveValueAsync("a");
+        await Expect(Page.Locator("#rows")).ToHaveValueAsync("a");
+        Assert.Empty(warnings);
+    }
+
     [Fact]
     public async Task Edits_focus_and_selection_made_before_the_app_starts_survive_hydration()
     {
