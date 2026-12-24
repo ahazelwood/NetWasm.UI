@@ -112,7 +112,8 @@ public class LazyComponentGeneratorTests
     public void A_library_component_named_Lazy_keeps_its_tag_with_bind_too()
     {
         // With @bind- the libraries' properties were already read; the Lazy entries come from both steps, once.
-        var template = Template + "<Card @bind-title=\"T\" />\n@code { public string T { get; set; } = \"\"; }";
+        // One root element: the Card goes inside the div, beside the Lazy tag.
+        var template = Template.Replace("</div>", "<Card @bind-title=\"T\" /></div>") + "\n@code { public string T { get; set; } = \"\"; }";
         const string card = "public sealed class Card : NetWasm.UI.Component { public string Title { get; set; } = \"\"; protected override NetWasm.UI.Node Build() => null!; }";
         var driver = Driver(template).RunGenerators(Compilation("App", card, Library("Kit", LazyComponent)));
 
