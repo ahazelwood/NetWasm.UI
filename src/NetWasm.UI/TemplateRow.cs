@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -61,11 +62,12 @@ public sealed class TemplateRow : Effect
 
     // The list gave this row's key a different item: the bindings run for it now, and later events get it.
     // Only for a row that is nothing but bindings and template listeners; a row with setup content is built again.
-    // An exception reaches the list, which takes the row off the page (see KeyedList.Take).
-    internal void Take(object? item)
+    // An exception reaches the list, which takes the row off the page (see KeyedList.Take). Returns the error of a cleanup
+    // of the old item's run, if App.OnError rethrew one.
+    internal ExceptionDispatchInfo? Take(object? item)
     {
         Item = item;
-        RunAfresh();
+        return RunAfresh();
     }
 
     /// <summary>The row's clone, for content that is applied once when the row is created.</summary>

@@ -210,12 +210,15 @@ public class Effect : Computation
 
     /// <summary>
     /// Runs as the first time: whatever the effect waited for, and with an exception going to the caller, which decides
-    /// what becomes of the effect.
+    /// what becomes of the effect. An error from a cleanup of the last run is returned instead: it says nothing about
+    /// this run.
     /// </summary>
-    private protected void RunAfresh()
+    private protected ExceptionDispatchInfo? RunAfresh()
     {
+        var error = RunCleanups();
         started = false;
         Run();
+        return error;
     }
 
     private void RunGuarded()

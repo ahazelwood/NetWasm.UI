@@ -240,9 +240,7 @@ internal sealed class KeyedList : IDisposable
         error = null; // Left by a change that ended early, and reported then.
         for (var i = count - 1; i >= 0; i--)
         {
-            var entry = slots[at[i]];
-            slots[at[i]] = default;
-            Discard(entry.Owned);
+            DiscardAt(i);
         }
 
         // Rows built in a change that is still under way (a row's render unmounts the app, say) are not in the order yet.
@@ -272,6 +270,16 @@ internal sealed class KeyedList : IDisposable
         {
             error ??= ExceptionDispatchInfo.Capture(ex);
         }
+    }
+
+    // Disposes the row at an index. Its slot is emptied first: a cleanup that disposes the list (it unmounts the app, say)
+    // would find the row there and dispose it again, and its node ids would go to two later rows.
+    private void DiscardAt(int index)
+    {
+        var slot = at[index];
+        var owned = slots[slot].Owned;
+        slots[slot] = default;
+        Discard(owned);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -453,7 +461,9 @@ internal sealed class KeyedList : IDisposable
     {
         try
         {
-            row.Take(item);
+            // As in Replace, an error from cleaning up after the old item does not cost the row its place.
+            var cleanupError = row.Take(item);
+            error ??= cleanupError;
         }
         catch (Exception ex)
         {
@@ -605,7 +615,7 @@ internal sealed class KeyedList : IDisposable
 
             for (var i = 0; i < oldCount; i++)
             {
-                Discard(slots[at[i]].Owned);
+                DiscardAt(i);
             }
 
             ClearSlots();

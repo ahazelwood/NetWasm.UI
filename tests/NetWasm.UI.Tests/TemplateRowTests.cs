@@ -761,6 +761,57 @@ public class TemplateRowTests : RendererTest
 
     [Theory]
     [InlineData(false)]
+    [InlineData(true)]      // the binding throws for the new item as well
+    public void A_cleanup_that_throws_as_a_row_takes_its_new_item_does_not_cost_the_row_its_place(bool throws)
+    {
+        App.OnError = ex => throw ex;
+        items.Value = [new Item(1, "one"), new Item(2, "two")];
+        App.Mount(new Host(() => CheckedRows(item =>
+        {
+            if (item.Label.Peek() == "one")
+            {
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+            }
+            else if (throws && item.Id == 1)
+            {
+                throw new InvalidOperationException("bad row");
+            }
+        })), "#app");
+
+        var error = Record.Exception(() => items.Value = [new Item(1, "uno"), new Item(2, "dos")]);
+
+        Assert.Equal(throws ? "bad row" : "cleanup", error?.Message);
+        Renderer.Flush();
+        Assert.Equal($"<ul>{(throws ? "" : "<li>1 <a>uno</a></li>")}<li>2 <a>dos</a></li><!----></ul>", Dom.Html);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("3")]       // no row stays, but the list is not empty
+    public void A_binding_cleanup_that_unmounts_the_app_as_its_row_goes_releases_the_row_once(string next)
+    {
+        items.Value = [new Item(1, "one"), new Item(2, "two")];
+        App.Mount(new Host(() => CheckedRows(item => OnCleanup(() =>
+        {
+            if (item.Id == 1)
+            {
+                App.Unmount();
+            }
+        }))), "#app");
+        Dom.Log.Clear();
+
+        items.Value = next.Length == 0 ? [] : [new Item(3, "three")];
+        Renderer.Flush();
+
+        // Node ids released twice would go to two rows of the next app. (Four a row; one op may release both rows.)
+        var released = Dom.Log.Where(l => l.Op == "ReleaseBlock").Select(l => l.Detail.Split(' ').Select(int.Parse).ToArray())
+            .SelectMany(block => Enumerable.Range(block[0], block[1])).ToArray();
+        Assert.Equal(8, released.Length);
+        Assert.Equal(8, released.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
     [InlineData(true)]
     public void A_row_whose_first_run_throws_with_its_list_queued_again_does_not_run_again(bool withSetup)
     {
