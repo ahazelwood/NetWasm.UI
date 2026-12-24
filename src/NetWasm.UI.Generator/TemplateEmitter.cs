@@ -158,11 +158,14 @@ internal sealed class TemplateEmitter
     /// <param name="elementAttributes">Attributes for every element of the template (<c>NwUiElementAttributes</c>); none when null.</param>
     /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
     /// <param name="textSlots"><c>Class.Prop</c> for the slot properties marked <c>[SlotText]</c>; none when null.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null)
+    /// <param name="lazyTypes">What the name <c>Lazy</c> can mean (see <see cref="LazyName"/>); only the built-in view when null.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null, string? lazyTypes = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
         e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
         e.textSlots = textSlots ?? EmptySet;
+        e.lazyIsComponent = new System.Lazy<bool>(() => LazyName.IsComponent(
+            lazyTypes, ns, file.Usings, genericComponents is not null && genericComponents.TryGetValue("Lazy", out var generic) ? generic.TypeParams.Length : 0));
         return e.EmitFile(file, ns, className);
     }
 
@@ -3502,38 +3505,14 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
+    // Whether the plain name Lazy means a component in this template. Found at the first <Lazy piece="…"> tag, once.
+    private System.Lazy<bool> lazyIsComponent = null!;
+
     /// <summary>
-    /// Whether a <c>&lt;Lazy&gt;</c> tag is the built-in one: it has a <c>piece</c> attribute, and the project has no
-    /// component named <c>Lazy</c> of its own. A template that used a component of that name before <c>&lt;Lazy&gt;</c>
-    /// was built in keeps it.
+    /// Whether a <c>&lt;Lazy&gt;</c> tag is the built-in one: it has a <c>piece</c> attribute, and the plain name
+    /// <c>Lazy</c>, which a component tag is written with, isn't a component here (see <see cref="LazyName"/>).
     /// </summary>
-    // Null until the first <Lazy> tag: whether the project has a component named Lazy. Computed once per template, so
-    // a template with many <Lazy> tags reads componentProps once rather than once per tag.
-    private bool? projectHasLazyComponent;
-
-    private bool IsBuiltInLazy(TElement el)
-    {
-        if (!el.Attributes.Exists(static a => a.Name == "piece"))
-        {
-            return false;
-        }
-
-        projectHasLazyComponent ??= componentEvents.Contains("Lazy.") || HasLazyProp(componentProps);
-        return !projectHasLazyComponent.Value;
-
-        static bool HasLazyProp(ISet<string> props)
-        {
-            foreach (var prop in props)
-            {
-                if (prop.StartsWith("Lazy.", System.StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
+    private bool IsBuiltInLazy(TElement el) => el.Attributes.Exists(static a => a.Name == "piece") && !lazyIsComponent.Value;
 
     // The rule code splitting has for a piece's name, which names its file.
     private static bool IsPieceName(string name)

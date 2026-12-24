@@ -62,8 +62,8 @@ Each call only adds code when you use it: `AddRouting()` costs about 4 KB (Brotl
 without it has no router in its Wasm.
 
 Older code and samples start with `BrowserApp.Start(new App(), services, "#app")`. It still works
-and always installs routing. It is the way to start an app with [Web Workers](workers.md) until the
-builder takes them; otherwise use the builder.
+and always installs routing. Use the builder in new code, also for an app with
+[Web Workers](workers.md): `builder.Services.AddWorker<T>()`.
 
 ## Client only
 
