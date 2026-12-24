@@ -88,6 +88,7 @@ to every instance. The instances share it.
 | `nwui.resize` | Observing sizes: `Html.OnResize` (`Accordion` and `AnchoredPanel` use it too) | `resize.mjs` (`$(NetWasmUIResizeModulePath)`) | Loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 | `nwui.events` | Acting on the live event: `DomEvent.PreventDefault()`, `DataTransferTypes`, `DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(maxLength)`, `ReadClipboardText(maxLength)` | `events.mjs` (`$(NetWasmUIEventsModulePath)`) | |
 | `nwui.eventdata` | Reading the live event's `DomEvent.TargetScroll`, `Offset`, `Page`, `WheelDelta`, `Touches`, `ChangedTouches`, `Code` or `IsTrusted` | `eventdata.mjs` (`$(NetWasmUIEventDataModulePath)`) | |
+| `nwui.pointer` | `DomEvent.PointerId` | `pointer.mjs` (`$(NetWasmUIPointerModulePath)`) | |
 | `nwui.scroll` | `DomEvent.Scroll`: the scroll position a listener added with `ListenerFlags.ScrollPosition` gets | `scroll.mjs` (`$(NetWasmUIScrollModulePath)`) | Like `nwui.resize`, loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 
 Declare each module the app uses in the `.csproj`, like `nwui.dom` in step 1. Without the
@@ -100,6 +101,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.resize" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.events" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.eventdata" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.pointer" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.scroll" HostSupplied="true" />
 ```
 
@@ -112,6 +114,7 @@ import * as announce from "/nwui/announce.mjs";
 import * as resize from "/nwui/resize.mjs";
 import * as events from "/nwui/events.mjs";
 import * as eventdata from "/nwui/eventdata.mjs";
+import * as pointer from "/nwui/pointer.mjs";
 import * as scroll from "/nwui/scroll.mjs";
 
 const app = await open({
@@ -123,6 +126,7 @@ const app = await open({
     "nwui.resize": resize,
     "nwui.events": events,
     "nwui.eventdata": eventdata,
+    "nwui.pointer": pointer,
     "nwui.scroll": scroll,
   },
 });

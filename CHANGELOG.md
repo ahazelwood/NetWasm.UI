@@ -29,6 +29,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   event built in code. The browser side is a module of its own, `nwui.eventdata`, bundled only into
   apps that read one of them. In `TestRenderer`, `Scroll` and `ScrollWindow` set what
   `TargetScroll` reads.
+- Pointer capture, for sliders, split panes and drag handles that follow one pointer (#342):
+  `DomEvent.PointerId`, `Element.SetPointerCapture(pointerId)` and `ReleasePointerCapture(pointerId)`.
+  `PointerId` is read from the live event, so no listener's payload grows, and its browser module,
+  `nwui.pointer`, is bundled only into apps that read it. An app that passes its own host to `open()`
+  declares it like the others; see [Embedding](docs/embedding.md). In tests,
+  `TestRenderer.PointerCapture(pointerId)` gives the element that has the pointer, and
+  `new DomEvent("pointerdown") { PointerId = 1 }` builds an event with one. See "Follow one pointer" in
+  docs/components.md.
 
 ### Changed
 

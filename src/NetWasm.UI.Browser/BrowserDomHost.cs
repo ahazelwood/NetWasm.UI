@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IScrollHost, IScrollToHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IScrollHost, IScrollToHost, IResizeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -44,6 +44,15 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     double[] IEventDataHost.Numbers(int kind) => EventNumbersJs(kind);
 
     string IEventDataHost.Code() => EventCodeJs();
+
+    // The pointer of the live event (pointer.mjs). Only DomEvent.PointerId reaches this call, so the build bundles the
+    // module into apps that follow a pointer only (see IPointerHost).
+    private const string PointerModule = "nwui.pointer";
+
+    [JSImport("eventPointerId", PointerModule)]
+    private static extern int EventPointerIdJs();
+
+    int IPointerHost.PointerId() => EventPointerIdJs();
 
     private const string Module = "nwui.dom";
 

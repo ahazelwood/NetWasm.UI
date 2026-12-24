@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IScrollToHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -179,6 +179,40 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         PreventDefaultCalls++;
         Log.Add(("PreventDefault", ""));
         return true;
+    }
+
+    /// <summary>The <c>pointerId</c> of the event being dispatched (IPointerHost); -1 for an event without one.</summary>
+    public int LivePointerId { get; set; } = -1;
+
+    int IPointerHost.PointerId() => LivePointerId;
+
+    /// <summary>The captured pointers: pointer id → the element that has it (Element.SetPointerCapture).</summary>
+    public Dictionary<int, FakeNode> PointerCaptures { get; } = new();
+
+    /// <summary>
+    /// The pointers whose capture took effect, which a browser does at the pointer's next event. An element removed
+    /// before that never had the capture, so no <c>lostpointercapture</c> tells about it (as in Chromium and Firefox).
+    /// </summary>
+    public HashSet<int> EffectivePointerCaptures { get; } = new();
+
+    // The DOM methods a component's later events depend on; the others are only logged.
+    private void ApplyCall(FakeNode? node, string method, string[] args)
+    {
+        switch (method)
+        {
+            case "setPointerCapture" when node is not null:
+                PointerCaptures[int.Parse(args[0], CultureInfo.InvariantCulture)] = node;
+                break;
+            case "releasePointerCapture":
+                var pointer = int.Parse(args[0], CultureInfo.InvariantCulture);
+                if (PointerCaptures.TryGetValue(pointer, out var holder) && holder == node)
+                {
+                    PointerCaptures.Remove(pointer);
+                    EffectivePointerCaptures.Remove(pointer);
+                }
+
+                break;
+        }
     }
 
     string[] IEventHost.Strings(int kind) => LiveStrings.TryGetValue(kind, out var v) ? v : Array.Empty<string>();
@@ -722,6 +756,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
                         args[i] = ReadString(ops, ref pos);
                     }
 
+                    ApplyCall(Nodes.GetValueOrDefault(id), method, args);
                     Log.Add(("Call", $"{id} {method}({string.Join(", ", args)})"));
                     break;
                 }

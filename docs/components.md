@@ -665,6 +665,38 @@ So an "Edit" button that hides itself and listens for a click outside the editor
 listener. Each call returns an `IDisposable`: dispose it to remove the listener sooner, for
 example when a popover opened by a click closes again.
 
+### Follow one pointer
+
+A slider, a split pane or a drag handle follows the pointer that pressed it, also when it leaves the
+element. Capture that pointer on `pointerdown`:
+
+```csharp
+int? drag = null;
+Element thumb = null!;
+thumb = Div(Style("touch-action: none"),
+    On("pointerdown", e =>
+    {
+        if (drag is not null || e.Button != 0) return;   // a second finger doesn't take over
+        drag = e.PointerId;
+        thumb.SetPointerCapture(e.PointerId);
+    }),
+    On("pointermove", e => { if (e.PointerId == drag) MoveTo(e.ClientX); }),
+    On("lostpointercapture", e => { if (e.PointerId == drag) drag = null; }));
+```
+
+- `e.PointerId` tells the pointers apart. It is -1 for an event without a pointer; 0 is a real one.
+  Read it during the handler only, like the other live members. The number itself can be kept.
+- `SetPointerCapture` must come before any `await`. The browser refuses a pointer that is no longer
+  down, with an error in the console.
+- The browser ends the capture on `pointerup` and `pointercancel`. `lostpointercapture` comes however
+  it ends, so clean up there. `ReleasePointerCapture` ends it sooner, for example on Escape.
+- When the element can be removed during a drag, end the drag from the document too: listen with
+  `OnDocument` for `lostpointercapture`, `pointerup` and `pointercancel`. The first goes to the document
+  when the element is gone. A capture takes effect only at the pointer's next event, and when the
+  element goes before that, Chromium and Firefox don't send `lostpointercapture` at all (WebKit does).
+- Without `touch-action: none` (or `pan-y`, for a horizontal slider), a finger scrolls the page and
+  the browser cancels the pointer.
+
 ### Read the DOM
 
 `element.GetRect()`, `element.GetText()`, `element.Contains(other)`, `element.HasFocus()`,

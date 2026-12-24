@@ -3035,6 +3035,10 @@ new ScrollDemo {
 #line (522,6)-(522,17) 5 "/_/samples/Primitives/App.nwui"
 new ComputedDemo {
 #line hidden
+}, 
+#line (523,6)-(523,16) 5 "/_/samples/Primitives/App.nwui"
+new PointerDemo {
+#line hidden
 }).Root;
     }
 
@@ -3042,7 +3046,7 @@ new ComputedDemo {
     private static ItemSelect<__nwTItem> __nwInfer0<__nwTItem>(global::NetWasm.UI.Reactive.Signal<global::System.Collections.Generic.IReadOnlyList<__nwTItem>> __nwA0, global::NetWasm.UI.Reactive.Signal<__nwTItem?> __nwA1, global::System.Func<__nwTItem, string> __nwA2, global::System.Func<__nwTItem, string> __nwA3, string? __nwR0, string __nwR1, global::NetWasm.UI.Slot<__nwTItem>? __nwR2) where __nwTItem : notnull
         => new ItemSelect<__nwTItem> { Items = __nwA0, Selected = __nwA1, KeyOf = __nwA2, TextOf = __nwA3, Label = __nwR0, Placeholder = __nwR1, Option = __nwR2 };
 
-#line 525 "/_/samples/Primitives/App.nwui"
+#line 526 "/_/samples/Primitives/App.nwui"
        
     public Signal<bool> DialogOpen { get; } = new(false);
     public Signal<string> DialogLog { get; } = new("");

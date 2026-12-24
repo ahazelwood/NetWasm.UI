@@ -9,12 +9,16 @@ NetWasm.UI.DomEvent.Offset.get -> (double X, double Y)
 NetWasm.UI.DomEvent.Offset.init -> void
 NetWasm.UI.DomEvent.Page.get -> (double X, double Y)
 NetWasm.UI.DomEvent.Page.init -> void
+NetWasm.UI.DomEvent.PointerId.get -> int
+NetWasm.UI.DomEvent.PointerId.init -> void
 NetWasm.UI.DomEvent.TargetScroll.get -> NetWasm.UI.ScrollPosition
 NetWasm.UI.DomEvent.TargetScroll.init -> void
 NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.TouchPoint>!
 NetWasm.UI.DomEvent.Touches.init -> void
 NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
 NetWasm.UI.DomEvent.WheelDelta.init -> void
+NetWasm.UI.Element.ReleasePointerCapture(int pointerId) -> void
+NetWasm.UI.Element.SetPointerCapture(int pointerId) -> void
 NetWasm.UI.TouchPoint
 NetWasm.UI.TouchPoint.ClientX.get -> double
 NetWasm.UI.TouchPoint.ClientY.get -> double
