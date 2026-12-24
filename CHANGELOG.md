@@ -6,6 +6,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
+  `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
+  closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
+  step, and kept its memory.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added
