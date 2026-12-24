@@ -626,16 +626,14 @@ internal sealed class KeptRegion : Fragment
         Renderer.AppendChild(parent.Id, anchor.Id);
         var store = new KeptStore();
         KeptContent? shown = null;
-        var started = false;
         _ = new Effect(() =>
         {
             var next = key();
-            if (started && Equals(next, shown?.Tag))
+            if (shown is not null && Equals(next, shown.Tag))
             {
                 return;
             }
 
-            started = true;
             var self = (Effect)Tracker.Current!;
             Tracker.Untracked(() =>
             {

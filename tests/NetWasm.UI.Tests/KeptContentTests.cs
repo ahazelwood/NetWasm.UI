@@ -118,6 +118,70 @@ public class KeptContentTests : RendererTest
     }
 
     [Fact]
+    public void A_key_that_stays_the_same_changes_nothing()
+    {
+        App.Mount(new Lambda(() => Div(KeepAlive(() => tick.Value / 2, n => Logged("t" + n)))), "#app");
+        tick.Value = 1;
+        Assert.Equal(["t0 built", "t0 on"], log);
+        tick.Value = 2;
+        Assert.Contains("<p>t1</p>", Dom.Html);
+    }
+
+    [Fact]
+    public void Content_that_failed_while_hidden_is_built_again_also_in_the_same_update()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var tab = new Signal<string>("a");
+        Scope? first = null;
+        App.Mount(new Lambda(() => Div(KeepAlive(() => tab.Value, name => { first ??= Scope.Current; return Logged(name); }))), "#app");
+        tab.Value = "b";
+        Scheduler.Batch(() =>
+        {
+            Lifecycle.Invoke(() => throw new InvalidOperationException("timer"), first);
+            tab.Value = "a";
+        });
+
+        Assert.Equal("timer", Assert.Single(errors).Message);
+        Assert.Equal(2, log.Count(l => l == "a built"));
+        Assert.Single(log, "a gone");
+        Assert.Contains("<p>a</p>", Dom.Html);
+    }
+
+    [Fact]
+    public void KeepAlive_can_be_nested()
+    {
+        var step = new Signal<int>(1);
+        var tab = new Signal<int>(1);
+
+        // Both parameters have the same name, as in a template whose tags give no context.
+        App.Mount(new Lambda(() => Div(KeepAlive(() => step.Value, __key => Div(KeepAlive(() => tab.Value, __key => Logged("t" + __key)))))), "#app");
+        step.Value = 2;
+        step.Value = 1;
+        tab.Value = 2;
+        Assert.Equal(["t1 built", "t1 on", "t1 off", "t1 stopped", "t1 built", "t1 on", "t1 off", "t1 stopped", "t1 on", "t1 off", "t1 stopped", "t2 built", "t2 on"], log);
+    }
+
+    [Fact]
+    public void Routes_in_a_tab_of_a_kept_page_count_while_both_are_shown()
+    {
+        var tab = new Signal<string>("one");
+        Mount(Route("/set/*", () => Div(KeepAlive(() => tab.Value, name => Div(Routes(Route("/x", () => P(name), name: name)))))).KeepAlive(), Other());
+        Go("/set/x");
+        Assert.Equal("/set/x", router.PathFor("one"));
+        tab.Value = "two";
+        Assert.False(router.HasRoute("one"));
+        Go("/other");
+        Assert.False(router.HasRoute("two"));
+        Go("/set/x");
+        Assert.False(router.HasRoute("one"));
+        Assert.Equal("/set/x", router.PathFor("two"));
+        tab.Value = "one";
+        Assert.Equal("/set/x", router.PathFor("one"));
+        Assert.Contains("<p>one</p>", Dom.Html);
+    }
+
+    [Fact]
     public void Routes_in_a_tab_count_only_while_the_tab_is_shown()
     {
         var tab = new Signal<string>("one");
