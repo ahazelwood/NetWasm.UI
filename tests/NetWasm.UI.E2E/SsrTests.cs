@@ -180,6 +180,45 @@ public abstract class SsrTests : PageTest
         Assert.Empty(warnings);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_select_with_an_empty_value_and_no_empty_option_writes_its_first_enabled_option(bool rendered)
+    {
+        await OpenSsrAsync(rendered ? "/selects" : "/");
+        if (!rendered)
+        {
+            await Page.ClickAsync("nav a[href='/selects']");
+        }
+
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("a");
+        await Expect(Page.Locator("#first")).ToHaveValueAsync("a");
+
+        // Options that arrive later.
+        await Expect(Page.Locator("#first-late-value")).ToHaveTextAsync("");
+        await Page.ClickAsync("#load");
+        await Expect(Page.Locator("#first-late-value")).ToHaveTextAsync("a");
+        await Expect(Page.Locator("#first-late")).ToHaveValueAsync("a");
+
+        // The user's choice, then a value the app clears.
+        await Page.SelectOptionAsync("#first", "b");
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("b");
+        await Page.ClickAsync("#clear");
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("a");
+        await Expect(Page.Locator("#first")).ToHaveValueAsync("a");
+
+        // Everything else keeps its value: one no option has, a placeholder, a list box, a select the app handles.
+        await Expect(Page.Locator("#unknown-value")).ToHaveTextAsync("gone");
+        await Expect(Page.Locator("#unknown")).ToHaveJSPropertyAsync("selectedIndex", -1);
+        await Expect(Page.Locator("#placeholder")).ToHaveJSPropertyAsync("selectedIndex", 0);
+        await Expect(Page.Locator("#list")).ToHaveJSPropertyAsync("selectedIndex", -1);
+        await Expect(Page.Locator("#untouched-value")).ToHaveTextAsync("[] 0");
+
+        // An app that sets it back to empty is asked once.
+        await Expect(Page.Locator("#refused-value")).ToHaveTextAsync("[] 1");
+        Assert.Empty(warnings);
+    }
+
     [Fact]
     public async Task Edits_focus_and_selection_made_before_the_app_starts_survive_hydration()
     {

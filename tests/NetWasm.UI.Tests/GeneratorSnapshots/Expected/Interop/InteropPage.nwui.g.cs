@@ -40,7 +40,7 @@ new Meter {
 #line 7 "/_/samples/Interop/InteropPage.nwui"
                                   level
 #line hidden
-).With(4, global::NetWasm.UI.Html.Value("1")).With(5, global::NetWasm.UI.Html.Value("2")).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
+).With(4, global::NetWasm.UI.Html.Value("1")).With(5, global::NetWasm.UI.Html.Value("2")).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindSelect(
 #line 9 "/_/samples/Interop/InteropPage.nwui"
                                  step
 #line hidden

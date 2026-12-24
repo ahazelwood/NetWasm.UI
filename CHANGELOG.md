@@ -98,10 +98,13 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 - Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
   `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
-  its value before its options had theirs. A select whose options come from a block, a component or `@render` also shows
-  the bound option again when options arrive later; that takes the `nwui.binding` browser module, which such an app now
-  bundles. An app without a bound select, or with all its options written out, doesn't bring it. See
+  its value before its options had theirs. It also shows the bound option again when options arrive later. That takes the
+  `nwui.binding` browser module, which an app with `@bind` on a select now bundles; other apps don't. See
   [Bind other controls to a field](docs/forms.md#bind-other-controls-to-a-field).
+- A `<select>` bound with `@bind` or `BindSelect` whose value is empty, and that has no empty option, shows its first
+  enabled option, as HTML does, and writes it to the signal, model or field. It was blank. A value that isn't empty and
+  matches no option is still kept, with the select blank. To start with nothing chosen, add an option with an empty
+  value.
 
 ## [0.23.0] - 2026-12-23
 

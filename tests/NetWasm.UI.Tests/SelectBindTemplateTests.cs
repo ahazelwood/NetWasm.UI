@@ -133,20 +133,34 @@ public class SelectBindTemplateTests : RendererTest
         AssertValueSetAfterOptions("b");
     }
 
-    // The browser module that applies the value again is a download, so only a select that needs it brings it.
+    // The browser module that applies the value again is a download, so only a select brings it.
     [Theory]
-    [InlineData("<option value=\"a\">A</option>", false)]
-    [InlineData("<optgroup label=\"x\"><option value=\"@a\">@b</option></optgroup>", false)]
-    [InlineData("@foreach (var k in kinds) { <option @key=\"k\">@k</option> }", true)]
-    [InlineData("<optgroup label=\"x\">@if (a) { <option>a</option> }</optgroup>", true)]
-    [InlineData("<KindOptions />", true)]
-    [InlineData("@render(Options)", true)]
-    public void Only_a_select_whose_options_come_and_go_uses_the_browser_module(string options, bool module)
+    [InlineData("<option value=\"a\">A</option>")]
+    [InlineData("@foreach (var k in kinds) { <option @key=\"k\">@k</option> }")]
+    [InlineData("<KindOptions />")]
+    public void Only_a_select_uses_the_browser_module(string options)
     {
         var source = Source($"<div><select @bind=\"kind\">{options}</select><input @bind=\"kind\" /></div>");
 
-        Assert.Equal(module, source.Contains("TemplateRuntime.BindSelect("));
-        Assert.Equal(module ? 1 : 2, CountOf(source, "Html.Bind("));
+        Assert.Equal(1, CountOf(source, "TemplateRuntime.BindSelect("));
+        Assert.Equal(1, CountOf(source, "Html.Bind("));
+    }
+
+    // The event binding.mjs sends when the value is empty and no option is.
+    [Theory]
+    [InlineData("Signal<string>", "Kind.Value")]
+    [InlineData("NetWasm.UI.Forms.Field<string>", "Kind.Value")]
+    public void An_offered_option_is_written(string type, string read)
+    {
+        var page = Mount($$"""
+            <div><select @bind="Kind"><option value="a">Kind a</option></select></div>
+            @code { public {{type}} Kind { get; } = new(""); public string Read => {{read}}; }
+            """);
+
+        Fire(Dom.Query("select")!, "nwui-default-option", "a");
+
+        Assert.Equal("a", Get<string>(page, "Read"));
+        Assert.Equal("a", Dom.Query("select")!.Properties["value"]);
     }
 
     [Fact]

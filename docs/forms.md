@@ -163,13 +163,19 @@ A `<select>` binds to a `Signal<string>` or `Field<string>` the same way, withou
 
 - It shows the option whose `value` the signal holds, from the first render, in server-rendered
   pages too. An option without a `value` has its text as its value.
-- When options come from a block (`@foreach`, `@if`), a component or `@render`, the select shows the
-  bound option again whenever options are added, so they can arrive later. This uses a small browser
-  module; see [Browser code size](#browser-code-size).
-- When no option has the bound value, the select is blank, and the signal keeps its value. Start the
-  signal at one of the options, or add an option for "nothing chosen yet":
-  `<option value="">Choose…</option>`.
-- In C#, put the binding after the options: `Select(Option(Value("a"), "A"), Spread(Bind(kind)))`.
+- Options can arrive later, from a `@foreach` for example: the select shows the bound option again
+  whenever options are added. This uses a small browser module; see
+  [Browser code size](#browser-code-size).
+- When the bound value is empty and no option is, the select shows its first enabled option, as a
+  plain HTML select does, and **writes that option's value to the signal or field**. So the value
+  always matches what the user sees. It happens in the browser, once the options are there. A
+  field changes but isn't marked touched, `@bind:after` runs, and your own `@onchange` doesn't.
+- To start with nothing chosen instead, add an empty option: `<option value="">Choose…</option>`.
+- When the bound value isn't empty and no option has it, the select is blank and the value is kept.
+- A `<select multiple>`, and one with a `size` over 1, may have nothing selected, as in HTML.
+- In C#, `Bind` does none of this for a select: put it after the options, as in
+  `Select(Option(Value("a"), "A"), Spread(Bind(kind)))`, or use
+  [`BindSelect`](#bind-a-selects-options).
 
 For any other control, such as a `<select>` of enum values or the input of a custom component, bind
 the value yourself and add `FieldAttributes(field)`. That gives the control everything else `@bind`
@@ -336,7 +342,8 @@ Select(Spread(BindMultiple(sizes)),                      // Signal<IReadOnlyList
 
 The value of a `<select>` bound with `BindSelect`, and the selection of one bound with
 `BindMultiple`, are applied again when options are added or changed. So the binding can come
-before the options, and options can arrive later.
+before the options, and options can arrive later. When the key of the model's value is empty and no
+option's value is, `BindSelect` writes the item of the first enabled option, as `@bind` does.
 
 ### Bind editable text
 
@@ -437,8 +444,7 @@ A `<select multiple>`'s selection in `DomEvent.Values`, `DomEvent.IsComposing`, 
 element's text and re-applying a select's value when its options change live in the browser module
 `nwui.binding` (`binding.mjs`). The build bundles it only into apps that use them. An app that sets
 a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it. In a template
-without model binding, neither does `@bind` on a `<select>` whose options are all written out; one
-with options from a block, a component or `@render` does.
+without model binding, `@bind` loads it on a `<select>`, and on nothing else.
 
 ## Files
 

@@ -1,5 +1,5 @@
 @* Bound selects without model binding: the bound option shows in the server's HTML, after hydration, and when options
-   arrive later. *@
+   arrive later. The rest start with an empty value: a select without an empty option writes its first enabled one. *@
 <section>
     <h1>Selects</h1>
     <select id="fixed" @bind="kind">
@@ -18,10 +18,61 @@
     </select>
     <button id="load" @onclick="() => late.Value = kinds">Load the options</button>
     <p id="kind">@kind</p>
+
+    <select id="first" @bind="first">
+        <option value="x" disabled>Not this one</option>
+        <optgroup label="Nor these" disabled><option value="y">Y</option></optgroup>
+        <option value="a">First kind</option>
+        <option value="b">Second kind</option>
+    </select>
+    <button id="clear" @onclick='() => first.Value = ""'>Clear</button>
+    <p id="first-value">@first</p>
+    <select id="first-late" @bind="firstLate">
+        @foreach (var k in late.Value) {
+            <option value="@k" @key="k">Kind @k</option>
+        }
+    </select>
+    <p id="first-late-value">@firstLate</p>
+    <select id="unknown" @bind="unknown">
+        <option value="a">First kind</option>
+    </select>
+    <p id="unknown-value">@unknown</p>
+    <select id="placeholder" @bind="untouched">
+        <option value="" disabled>Choose…</option>
+        <option value="a">First kind</option>
+    </select>
+    <select id="list" size="3" @bind="untouched">
+        <option value="a">First kind</option>
+    </select>
+    <select id="own" value="@untouched" @onchange="() => ownChanges.Value++">
+        <option value="a">First kind</option>
+    </select>
+    <p id="untouched-value">[@untouched] @ownChanges</p>
+    <select id="refused" @bind="refused">
+        <option value="a">First kind</option>
+    </select>
+    <p id="refused-value">[@refused] @refusals</p>
 </section>
 
 @code {
     private static readonly string[] kinds = ["a", "b"];
     private readonly Signal<string> kind = new("b");
     private readonly Signal<string[]> late = new([]);
+    private readonly Signal<string> first = new("");
+    private readonly Signal<string> firstLate = new("");
+    private readonly Signal<string> unknown = new("gone");
+    private readonly Signal<string> untouched = new("");
+    private readonly Signal<int> ownChanges = new(0);
+    private readonly Signal<string> refused = new("");
+    private readonly Signal<int> refusals = new(0);
+
+    // An app that never accepts the option: the select stays blank, and isn't asked again and again.
+    public SelectPage() => _ = new Effect(() =>
+    {
+        if (refused.Value != "")
+        {
+            refused.Value = "";
+            refusals.Update(n => n + 1);
+        }
+    });
 }
