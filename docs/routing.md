@@ -195,6 +195,42 @@ that layout has been shown.
 - A passed array is always the table, even when it's empty: `Routes(notFound, routes.ToArray())`
   with an empty list shows the not-found page, wherever it is.
 
+### Change the routes while the app runs
+
+Pass a function when the routes depend on something that changes, such as the user's role or a
+feature flag. It is read like any reactive value, so the path is matched again when a signal it
+reads changes:
+
+```csharp
+private static readonly Route Home = Route("/", () => new HomePage().Render());
+private static readonly Route Admin = Route("/admin", () => new AdminPage().Render(), name: "admin");
+
+Routes(() => user.Value.IsAdmin ? [Home, Admin] : [Home], NotFound)
+```
+
+`children:` takes a function too, and the layout stays while its nested routes change:
+
+```csharp
+Route("/settings", SettingsLayout, children: () => billing.Value ? [Profile, Billing] : [Profile])
+```
+
+- **Create each route once, outside the function.** The page stays while its `Route` object is in
+  the table, with its state. A route created inside the function is a new one on each change, so its
+  page is built again.
+- When the shown page's route goes, the not-found page shows and the URL stays. When the route comes
+  back, so does its page, newly built.
+- A table change is not a navigation: guards don't run, and the page doesn't scroll. If a page goes
+  while its `BeforeLeave` guard is still waiting for an answer, the navigation goes on.
+- `PathFor` and `HasRoute` follow the function, also for nested routes of a layout that isn't shown.
+  An effect that reads `HasRoute("admin")` runs again when the table changes.
+- The function goes first and the not-found function second. `Routes(NotFound, …)` is for a fixed
+  list of routes.
+- If the function throws, the shown page stays, and the error is reported as for any effect.
+- The function can't use `PathFor` or `HasRoute`, since route names come from the table. That throws.
+
+Hiding a route is not access control: whoever has the app can read its code. Check access on the
+server.
+
 ### Show several `Routes` side by side
 
 Several `Routes` can sit side by side, at the top level or in one page, for example a main area and

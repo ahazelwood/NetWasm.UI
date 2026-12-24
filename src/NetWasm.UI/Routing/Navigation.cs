@@ -90,6 +90,9 @@ public sealed class NavigationRequest
 
     public NavigationKind Kind { get; }
 
+    /// <summary>Forgets <see cref="ToMatch"/>, so the next read matches again.</summary>
+    internal void MatchAgain() => toMatch = null;
+
     internal string? RedirectTo { get; private set; }
 
     /// <summary>
@@ -137,6 +140,11 @@ internal sealed class NavigationPipeline
 
         entries.Add(entry);
         Scope.Current?.Register(entry);
+        if (page is not null && RouteTables.InUse is not null)
+        {
+            LeaveGuard.Add(entry);
+        }
+
         return entry;
     }
 
@@ -367,6 +375,8 @@ internal sealed class NavigationPipeline
             return; // A newer navigation started, or the browser moved on.
         }
 
+        run.Request.MatchAgain(); // A route table may have changed while the guard waited.
+
         // Nobody awaits this method's task, so an exception from here on (a later guard, the commit, a redirect's
         // next hop) would vanish with it. On the synchronous path the same exception reaches the caller; here it
         // goes to the error boundaries and App.OnError instead.
@@ -549,7 +559,7 @@ internal sealed class NavigationPipeline
         public TaskCompletionSource<bool>? Done { get; set; }
     }
 
-    private sealed class Entry : IDisposable
+    internal sealed class Entry : IDisposable
     {
         private NavigationPipeline? owner;
 
@@ -566,7 +576,7 @@ internal sealed class NavigationPipeline
 
         public bool Shown => Page!.pageScope == PageScope;
 
-        public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
+        public Func<NavigationRequest, ValueTask<bool>> Guard { get; set; }
 
         public RouteOutlet? Page { get; }
 

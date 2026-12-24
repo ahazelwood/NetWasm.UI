@@ -8,6 +8,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Route tables that change (#109): `Routes(() => user.Value.IsAdmin ? [home, admin] : [home])` and
+  `children: () => …` take a function that is read like any reactive value. When a signal it reads
+  changes, the path is matched again; a page whose `Route` is still in the table keeps its state.
+  `PathFor`, `HasRoute` and `nav.ToMatch` follow the function. See "Change the routes while the app
+  runs" in docs/routing.md.
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on

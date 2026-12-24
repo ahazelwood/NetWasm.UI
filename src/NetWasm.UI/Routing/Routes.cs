@@ -49,6 +49,24 @@ public sealed class Route
         }
     }
 
+    /// <summary>A route whose nested routes can change: <paramref name="children"/> is read like any reactive value.</summary>
+    /// <param name="pattern">The path pattern, as in <see cref="RoutePattern"/>.</param>
+    /// <param name="render">Builds the page.</param>
+    /// <param name="children">
+    /// Returns the routes nested under this one now. Create each route once, outside the function: a page is kept
+    /// while its <see cref="Route"/> stays, so one created on each call is a new page each time.
+    /// </param>
+    /// <param name="name">As in the other constructor.</param>
+    /// <param name="title">As in the other constructor.</param>
+    /// <param name="meta">As in the other constructor.</param>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public Route(string pattern, Func<RouteParams, Node> render, Func<IReadOnlyList<Route>> children, string? name = null, string? title = null, object? meta = null)
+        : this(AsPrefix(pattern), render, name, title, meta)
+    {
+        childTable = () => RouteTables.Read(children);
+        RouteTables.Enable();
+    }
+
     /// <summary>A route with children is a prefix: <c>/settings</c> is read as <c>/settings/*</c>.</summary>
     private static string AsPrefix(string pattern) =>
         pattern.EndsWith("/*", StringComparison.Ordinal) ? pattern
@@ -125,12 +143,26 @@ public sealed class Route
 public sealed class Routes : RouteOutlet
 {
     private IReadOnlyList<Route>? routes;
+    private readonly Func<IReadOnlyList<Route>>? table;
     private Route? parent;
     private readonly Func<Node>? notFound;
 
     public Routes(IReadOnlyList<Route> routes, Func<Node>? notFound = null)
     {
         this.routes = routes;
+        this.notFound = notFound;
+    }
+
+    /// <summary>
+    /// Renders the first matching route of a table that can change: <paramref name="routes"/> is read like any reactive
+    /// value, and the path is matched again when it changes. A page whose <see cref="Route"/> is still in the table
+    /// stays, so create each route once, outside the function.
+    /// </summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public Routes(Func<IReadOnlyList<Route>> routes, Func<Node>? notFound = null)
+    {
+        table = () => RouteTables.Read(routes);
+        RouteTables.Enable();
         this.notFound = notFound;
     }
 
@@ -141,12 +173,12 @@ public sealed class Routes : RouteOutlet
     internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);
 
     /// <inheritdoc/>
-    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? parent!.Children!;
+    protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? (table is not null ? table() : parent!.Children!);
 
     /// <inheritdoc/>
     protected internal override void Attached()
     {
-        if (routes is null)
+        if (routes is null && table is null)
         {
             parent = Outer?.ShownRoute is { Children: not null } shown
                 ? shown

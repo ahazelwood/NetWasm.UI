@@ -303,7 +303,17 @@ public abstract class RouteOutlet : Fragment
     }
 
     /// <summary>Disposes the shown page and builds the shown route's page again.</summary>
-    internal void Rebuild() => Tracker.Untracked(Show);
+    internal void Rebuild()
+    {
+        if (RouteTables.InUse is not null && effect!.IsWaiting)
+        {
+            // The table or the path changed in the same update: rebuild for what is matched then.
+            hasShown = false;
+            return;
+        }
+
+        Tracker.Untracked(Show);
+    }
 
     private void Show()
     {

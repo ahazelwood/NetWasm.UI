@@ -1,1 +1,6 @@
 #nullable enable
+NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> void
+NetWasm.UI.Routing.Routes.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> void
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!

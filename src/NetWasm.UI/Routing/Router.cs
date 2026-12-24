@@ -225,7 +225,7 @@ public sealed class Router
         }
     }
 
-    private static T Unowned<T>(Func<T> create)
+    internal static T Unowned<T>(Func<T> create)
     {
         // Created on first read, possibly while a page builds: it must not be disposed with that page.
         var owner = Tracker.CurrentOwner;
@@ -698,7 +698,58 @@ public sealed class Router
         added = null;
     }
 
-    private Dictionary<string, NamedRoute> Names()
+    // Table functions (see RouteTables); used only once RouteTables.InUse is set.
+    internal RouteTables? Tables;
+    internal List<RouteTables.Seen>? Met;
+
+    /// <summary>True while the route names are being made.</summary>
+    internal bool Naming;
+
+    /// <summary>True while a table function runs.</summary>
+    internal bool InTable;
+
+    private Dictionary<string, NamedRoute> Names() => RouteTables.InUse is null ? WalkNames() : NamesWithTables();
+
+    /// <summary>As <see cref="WalkNames"/>, and has the caller follow the table functions.</summary>
+    private Dictionary<string, NamedRoute> NamesWithTables()
+    {
+        if (InTable)
+        {
+            throw new InvalidOperationException("The function of a route table can't look up a route name: the names come from the table.");
+        }
+
+        if (RouteTables.Changed(this))
+        {
+            names = null;
+        }
+
+        if (names is null)
+        {
+            Tables = null;
+        }
+        else if (added is null)
+        {
+            return names;
+        }
+
+        // A GetRoutes override can look a name up itself: what it reads then belongs to the walk around it.
+        var outer = Naming;
+        Naming = true;
+        try
+        {
+            return WalkNames();
+        }
+        finally
+        {
+            Naming = outer;
+            if (!outer)
+            {
+                RouteTables.Walked(this);
+            }
+        }
+    }
+
+    private Dictionary<string, NamedRoute> WalkNames()
     {
         if (names is not null && added is not null)
         {
