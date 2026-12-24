@@ -8,6 +8,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
+  that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
+  effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
+  other cleanups and kept running. A scope and an effect now dispose everything, still last created first, and then throw
+  the first error. An effect that runs again also runs all its cleanups and then itself before it throws; it used to skip
+  that run. A template row whose event handler added something that throws as the row goes stops too, and an effect that
+  one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
+  cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
+  reported.
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward

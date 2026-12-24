@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -334,16 +335,14 @@ public sealed class Scope : IDisposable
         }
 
         disposed = true;
-        // Dispose in reverse creation order so children go before parents.
+        // In reverse creation order, so children go before parents. One that throws (a cleanup whose error App.OnError
+        // rethrows, or a registered disposable) must not keep the others alive: nothing else holds them, and a second
+        // Dispose does nothing. The first error is thrown once all are gone.
+        ExceptionDispatchInfo? error = null;
         var list = owned;
-        for (var i = ownedCount - 1; i >= 1; i--)
+        for (var i = ownedCount - 1; i >= 0; i--)
         {
-            list![i - 1].Dispose();
-        }
-
-        if (ownedCount > 0)
-        {
-            first!.Dispose();
+            error = TryDispose(i == 0 ? first! : list![i - 1], error);
         }
 
         first = null;
@@ -351,5 +350,24 @@ public sealed class Scope : IDisposable
         ownedCount = 0;
         contexts = null;
         ErrorHandler = null;
+        error?.Throw();
+    }
+
+    /// <summary>
+    /// Disposes <paramref name="item"/> and returns the first error so far: <paramref name="error"/>, or else the one it
+    /// threw. For callers with more to do before they throw it. One shared try block keeps the Wasm small.
+    /// </summary>
+    internal static ExceptionDispatchInfo? TryDispose(IDisposable item, ExceptionDispatchInfo? error)
+    {
+        try
+        {
+            item.Dispose();
+        }
+        catch (Exception ex)
+        {
+            error ??= ExceptionDispatchInfo.Capture(ex);
+        }
+
+        return error;
     }
 }
