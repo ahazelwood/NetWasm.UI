@@ -15,15 +15,15 @@ public partial class TextField : global::NetWasm.UI.Component
     private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"text-field\"><input $><small><!--$-->/<!--$--></small></span>");
 
     public global::NetWasm.UI.Prop<
-#line 7 "/_/site/Demos/TextField.nwui"
+#line 7 "/_/site/Site.App/Demos/TextField.nwui"
       int
 #line hidden
     >
-#line 7 "/_/site/Demos/TextField.nwui"
+#line 7 "/_/site/Site.App/Demos/TextField.nwui"
           Max
 #line hidden
     { get; set; } =
-#line 7 "/_/site/Demos/TextField.nwui"
+#line 7 "/_/site/Site.App/Demos/TextField.nwui"
                 40
 #line hidden
 ;
@@ -35,29 +35,29 @@ public partial class TextField : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Splat(new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("maxlength", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 3 "/_/site/Demos/TextField.nwui"
+#line 3 "/_/site/Site.App/Demos/TextField.nwui"
                         Max
 #line hidden
 )), global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 3 "/_/site/Demos/TextField.nwui"
+#line 3 "/_/site/Site.App/Demos/TextField.nwui"
                                      Value
 #line hidden
 )), global::NetWasm.UI.Html.Splat(
-#line 3 "/_/site/Demos/TextField.nwui"
+#line 3 "/_/site/Site.App/Demos/TextField.nwui"
                                                          Attributes
 #line hidden
 ) }, null, null)).Text(2, () => 
-#line 4 "/_/site/Demos/TextField.nwui"
+#line 4 "/_/site/Site.App/Demos/TextField.nwui"
              Value.Value.Length
 #line hidden
 ).Text(3, () => 
-#line 4 "/_/site/Demos/TextField.nwui"
+#line 4 "/_/site/Site.App/Demos/TextField.nwui"
                                   Max
 #line hidden
 ).Root;
     }
 
-#line 9 "/_/site/Demos/TextField.nwui"
+#line 9 "/_/site/Site.App/Demos/TextField.nwui"
        
     public Signal<string> Value { get; set; } = new("");
 

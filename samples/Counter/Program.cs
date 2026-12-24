@@ -8,6 +8,10 @@ public static partial class Program
     [JSExport("start")]
     public static void Start()
     {
-        BrowserApp.Start(new AppRoot(), "#app");
+        var builder = NetWasmApp.CreateBuilder();
+        builder.AddRouting();
+
+        var app = builder.Build();
+        app.Mount<AppRoot>("#app");
     }
 }

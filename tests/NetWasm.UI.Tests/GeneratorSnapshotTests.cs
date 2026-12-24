@@ -37,7 +37,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         new("Primitives", "samples/Primitives", "Primitives"),
         new("Tsp", "samples/Tsp", "Tsp"),
         new("Workers", "samples/Workers", "Workers"),
-        new("Site", "site", "Site"),
+        new("Site", "site/Site.App", "Site"),
         new("NetWasmBench", "benchmarks/NetWasmBench", "NetWasmBench"),
         new("Template.netwasm-ui", "templates/NetWasm.UI.Templates/templates/netwasm-ui", "NwUiApp"),
         new("Template.netwasm-ui-hosted", "templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client", "NwUiApp.Client"),

@@ -21,69 +21,69 @@ public partial class FormDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(0, global::NetWasm.UI.Html.On("submit", 
-#line 2 "/_/site/Demos/FormDemo.nwui"
+#line 2 "/_/site/Site.App/Demos/FormDemo.nwui"
                                               () => form.Submit(SaveAsync)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)1)).With(2, global::NetWasm.UI.Html.Attr("for", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 4 "/_/site/Demos/FormDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/FormDemo.nwui"
                      name.Id
 #line hidden
 ))).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 5 "/_/site/Demos/FormDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/FormDemo.nwui"
                       name
 #line hidden
 ))).With(1, (
-#line 6 "/_/site/Demos/FormDemo.nwui"
+#line 6 "/_/site/Site.App/Demos/FormDemo.nwui"
                 FieldError(name)
 #line hidden
 )).With(5, global::NetWasm.UI.Html.Attr("for", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 9 "/_/site/Demos/FormDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/FormDemo.nwui"
                      email.Id
 #line hidden
 ))).With(6, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 10 "/_/site/Demos/FormDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/FormDemo.nwui"
                       email
 #line hidden
 ))).With(4, (
-#line 11 "/_/site/Demos/FormDemo.nwui"
+#line 11 "/_/site/Site.App/Demos/FormDemo.nwui"
                 FieldError(email)
 #line hidden
 )).With(8, global::NetWasm.UI.Html.Attr("for", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 14 "/_/site/Demos/FormDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/FormDemo.nwui"
                      password.Id
 #line hidden
 ))).With(9, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 15 "/_/site/Demos/FormDemo.nwui"
+#line 15 "/_/site/Site.App/Demos/FormDemo.nwui"
                       password
 #line hidden
 ))).With(7, (
-#line 16 "/_/site/Demos/FormDemo.nwui"
+#line 16 "/_/site/Site.App/Demos/FormDemo.nwui"
                 FieldError(password)
 #line hidden
 )).With(11, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 19 "/_/site/Demos/FormDemo.nwui"
+#line 19 "/_/site/Site.App/Demos/FormDemo.nwui"
                              accept
 #line hidden
 ))).With(10, (
-#line 20 "/_/site/Demos/FormDemo.nwui"
+#line 20 "/_/site/Site.App/Demos/FormDemo.nwui"
                 FieldError(accept)
 #line hidden
 )).With(12, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 22 "/_/site/Demos/FormDemo.nwui"
+#line 22 "/_/site/Site.App/Demos/FormDemo.nwui"
                                                              form.Submitting
 #line hidden
 )).Text(13, () => 
-#line 22 "/_/site/Demos/FormDemo.nwui"
+#line 22 "/_/site/Site.App/Demos/FormDemo.nwui"
                                                                                 form.Submitting ? "Signing up…" : "Sign up"
 #line hidden
 ).Text(14, () => 
-#line 23 "/_/site/Demos/FormDemo.nwui"
+#line 23 "/_/site/Site.App/Demos/FormDemo.nwui"
                                      result.Value
 #line hidden
 ).Root;
     }
 
-#line 26 "/_/site/Demos/FormDemo.nwui"
+#line 26 "/_/site/Site.App/Demos/FormDemo.nwui"
        
     private readonly Form form = new();
     private readonly Signal<string> result = new("");

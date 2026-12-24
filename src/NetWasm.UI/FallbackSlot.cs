@@ -367,8 +367,14 @@ internal sealed class FallbackSlot : Fragment, IDisposable
         {
             if (shown is not null)
             {
-                Hide();
-                MarkChanged(owner);
+                try
+                {
+                    Hide();
+                }
+                finally
+                {
+                    MarkChanged(owner);
+                }
             }
         }
         else if (shown is null)
@@ -387,7 +393,10 @@ internal sealed class FallbackSlot : Fragment, IDisposable
             {
                 if (shown is null)
                 {
-                    Hide();
+                    // The fallback's own error goes on, also when a cleanup of what it built throws. No scope is left when
+                    // the fallback disposed this region.
+                    _ = fallbackScope?.DisposeAll();
+                    fallbackScope = null;
                 }
             }
 
@@ -399,8 +408,9 @@ internal sealed class FallbackSlot : Fragment, IDisposable
     private void Hide()
     {
         shown?.Remove();
-        fallbackScope?.Dispose();
+        var error = fallbackScope?.DisposeAll();
         shown = null;
         fallbackScope = null;
+        error?.Throw();
     }
 }

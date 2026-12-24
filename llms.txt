@@ -8,11 +8,12 @@ Key facts for code generation:
 - `Build()` and template markup run once. Only reads inside lambdas (`Text(() => …)`, `When`, `Each`, `@expr`) update.
 - There is no reflection: use source-generated `System.Text.Json`, and libraries that do not rely on reflection.
 - `.nwui` control flow is only `@if`, `@switch` and `@foreach`; each template, branch and loop body has exactly one root node.
-- The complete documentation in one file: [llms-full.txt](https://matengo.github.io/NetWasm.UI/llms-full.txt). An agent skill: [skills/netwasm-ui/SKILL.md](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/skills/netwasm-ui/SKILL.md).
+- The complete documentation in one file: [llms-full.txt](https://netui.dev/llms-full.txt). An agent skill: [skills/netwasm-ui/SKILL.md](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/skills/netwasm-ui/SKILL.md).
 
 ## Docs
 
 - [Getting started](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/getting-started.md): prerequisites, the `dotnet new` templates, the `nwui-dev` dev server
+- [Set up an app](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/setup.md): Program.cs with `NetWasmApp.CreateBuilder()`; client only, ASP.NET Core server, wasi:http server, adding a client to an existing ASP.NET Core app
 - [Components and the C# API](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/components.md): `Component`, elements, attributes, events, `When`/`Each`, props and slots
 - [Templates (.nwui)](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/templates.md): the template syntax, props, attribute splatting, slots, generic components
 - [Reactivity](https://raw.githubusercontent.com/matengo/NetWasm.UI/main/docs/reactivity.md): `Signal`, `[Reactive]`, `Computed`, `Effect`, `Selector`, batching, context, `EventChannel`, lifecycle
