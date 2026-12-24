@@ -641,14 +641,14 @@ public class TemplateRowTests : RendererTest
                     OnCleanup(() => link.Remove());
                 },
                 (_, _) => throw new InvalidOperationException("bad row"))),
-            Ul(Each(items, item => item.Id, item => Li(item.Label))))), "#app");
+            Ul(Each(items, item => item.Id, item => Li(item.Id.ToString()))))), "#app");
         var nodes = Dom.Nodes.Count;
 
         items.Value = [new Item(1, "one")];
 
         // The other list shows its row: the page applied the whole update.
         Assert.Equal(["bad row"], errors);
-        Assert.Equal("<div><ul><!----></ul><ul><li>one</li><!----></ul></div>", Dom.Html);
+        Assert.Equal("<div><ul><!----></ul><ul><li>1</li><!----></ul></div>", Dom.Html);
 
         items.Value = [];
         Assert.Equal(nodes, Dom.Nodes.Count);
