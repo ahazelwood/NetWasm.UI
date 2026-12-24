@@ -20,6 +20,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
+  public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
+  `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
+  and change tracking: `IsDirty`, `ChangedMembers`, `AcceptChanges()` and `RevertChanges()`.
+  Nested types with an edit model of their own, lists and dictionaries are copied deeply. Errors
+  are `NWUI022`; a source `ToDto()` can't build is warning `NWUI023`. See
+  [Edit models](docs/reactive-models.md).
+- `[MirrorsProperties]`: with model binding on, `@bind` binds a property another source generator
+  adds (`@bind="order.Status"` on an edit model), which the template generator can't see. Put on an
+  attribute class whose first argument is a type, it says that classes carrying the attribute get a
+  settable property for each public property of that type; a bound member chain is typed from it.
+  Apps that don't use such an attribute don't change.
 - `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
   `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
   row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
@@ -81,18 +93,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   and pass it to `open()`: the host had no `baseUri`.
   full diff. See "SignalList" in docs/reactivity.md. Apps that don't use it don't change: the
   replay is built only by the new `Func<SignalList<T>>` overloads of `Each` and `Rows`.
-- Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
-  public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
-  `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
-  and change tracking: `IsDirty`, `ChangedMembers`, `AcceptChanges()` and `RevertChanges()`.
-  Nested types with an edit model of their own, lists and dictionaries are copied deeply. Errors
-  are `NWUI022`; a source `ToDto()` can't build is warning `NWUI023`. See
-  [Edit models](docs/reactive-models.md).
-- `[MirrorsProperties]`: with model binding on, `@bind` binds a property another source generator
-  adds (`@bind="order.Status"` on an edit model), which the template generator can't see. Put on an
-  attribute class whose first argument is a type, it says that classes carrying the attribute get a
-  settable property for each public property of that type; a bound member chain is typed from it.
-  Apps that don't use such an attribute don't change.
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
+- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
+  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
+  the error ran it again later.
 
 ## [0.23.0] - 2026-12-23
 
