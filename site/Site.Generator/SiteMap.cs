@@ -28,7 +28,7 @@ internal sealed partial class SiteMap
         ("Start here", ["getting-started", "setup", "ai-assistants"]),
         ("Core concepts", ["components", "templates", "reactivity", "services", "async", "forms", "error-handling", "routing"]),
         ("Component libraries", ["component-library-tutorial", "headless-libraries", "libraries", "testing"]),
-        ("Advanced", ["workers", "js-interop", "embedding", "ssr", "server-functions", "data", "realtime"]),
+        ("Advanced", ["workers", "js-interop", "embedding", "ssr", "server-functions", "data", "reactive-models", "realtime"]),
         ("Ship it", ["deployment", "code-splitting", "security", "compatibility"]),
         ("Reference", ["architecture", "benchmarks", "troubleshooting"]),
     ];
