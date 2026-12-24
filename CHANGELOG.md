@@ -46,9 +46,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
   cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
   reported.
-- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
-  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
-  the error ran it again later.
 - Keyed lists (`Each`, `@foreach`): a row that throws while the list changes is skipped, and the rest of the list
   shows its new state. The list tries the row again at its next change. Before, one bad row kept every new row of the
   change off the page and left the order as it was, each time the list changed. The error is reported as before: to the
@@ -89,6 +86,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
   an app that was not stopped first kept asking until the page was closed.
   Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
+- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
+  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
+  the error ran it again later.
 
 ## [0.23.0] - 2026-12-23
 
