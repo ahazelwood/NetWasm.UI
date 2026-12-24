@@ -51,7 +51,7 @@ Security Policy, so problems show up locally.
 
 [`.github/workflows/site.yml`](../.github/workflows/site.yml) builds the site and deploys
 `site/dist` to Azure Static Web Apps on every push to `main`. Pull requests that change `site/`
-or `docs/` get a preview URL in a comment. One-time setup:
+or `docs/` get a preview URL in a comment; those from forks are only built and checked. One-time setup:
 
 1. Create a Static Web App (Free plan is enough) with deployment source "Other".
 2. Copy its deployment token into the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
