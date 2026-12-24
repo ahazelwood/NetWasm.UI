@@ -118,7 +118,7 @@ public sealed class PointerSelectionTests : PageTest
     }
 
     [Fact]
-    public async Task An_element_removed_before_its_capture_took_effect_gets_no_lost_event()
+    public async Task An_element_removed_before_its_capture_took_effect_still_ends_the_drag_once()
     {
         await OpenPrimitivesAsync();
         // Removed by the press itself, once the thumb's handler has asked for the capture. Not from the test afterwards:
@@ -130,9 +130,10 @@ public sealed class PointerSelectionTests : PageTest
         await Page.Mouse.MoveAsync(150, y + 50);
         await Page.Mouse.UpAsync();
 
-        // The pointer's own end is what ends the drag.
-        await Expect(Log).ToContainTextAsync("up at document");
-        await Expect(Log).Not.ToContainTextAsync("lost");
+        // Chromium and Firefox send no lostpointercapture for a capture that never took effect, so the pointer's own end
+        // ends the drag. WebKit does send it, to the document, and the pointerup after it must not end the drag again.
+        var end = AppServerFixture.BrowserName == "webkit" ? "lost" : "up";
+        await Expect(Log).ToHaveTextAsync(new System.Text.RegularExpressions.Regex($@"^\s*down\s+{end} at document\s*$"));
         await Expect(Position).ToHaveTextAsync("0");
     }
 

@@ -659,8 +659,8 @@ thumb = Div(Style("touch-action: none"),
   it ends, so clean up there. `ReleasePointerCapture` ends it sooner, for example on Escape.
 - When the element can be removed during a drag, end the drag from the document too: listen with
   `OnDocument` for `lostpointercapture`, `pointerup` and `pointercancel`. The first goes to the document
-  when the element is gone. It doesn't come at all when the element goes before the pointer's next
-  event, because a capture takes effect only then.
+  when the element is gone. A capture takes effect only at the pointer's next event, and when the
+  element goes before that, Chromium and Firefox don't send `lostpointercapture` at all (WebKit does).
 - Without `touch-action: none` (or `pan-y`, for a horizontal slider), a finger scrolls the page and
   the browser cancels the pointer.
 

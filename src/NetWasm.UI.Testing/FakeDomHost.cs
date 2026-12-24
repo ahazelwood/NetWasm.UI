@@ -207,7 +207,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     /// <summary>
     /// The pointers whose capture took effect, which a browser does at the pointer's next event. An element removed
-    /// before that never had the capture, so no <c>lostpointercapture</c> tells about it.
+    /// before that never had the capture, so no <c>lostpointercapture</c> tells about it (as in Chromium and Firefox).
     /// </summary>
     public HashSet<int> EffectivePointerCaptures { get; } = new();
 

@@ -179,10 +179,10 @@ public sealed class Element : Node
     /// the pointer is released, wherever it moves (<c>setPointerCapture</c>): for a slider, a split pane or a drag
     /// handle. Call it in the <c>pointerdown</c> handler, before any <c>await</c>. The browser ends the capture itself on
     /// <c>pointerup</c> and <c>pointercancel</c>, and fires <c>lostpointercapture</c> however it ends, so end the drag
-    /// there. When the element is removed meanwhile, that event goes to the document; it doesn't come at all when the
-    /// element goes before the pointer's next event, which is when the capture takes effect. So where the element can go
-    /// during a drag, listen for <c>pointerup</c> and <c>pointercancel</c> on the document too. Does nothing for -1 (no
-    /// pointer).
+    /// there. When the element is removed meanwhile, that event goes to the document; when the element goes before the
+    /// pointer's next event, which is when the capture takes effect, some browsers don't send it at all. So where the
+    /// element can go during a drag, listen for <c>pointerup</c> and <c>pointercancel</c> on the document too. Does
+    /// nothing for -1 (no pointer).
     /// </summary>
     public void SetPointerCapture(int pointerId) => CallWithPointer("setPointerCapture", pointerId);
 

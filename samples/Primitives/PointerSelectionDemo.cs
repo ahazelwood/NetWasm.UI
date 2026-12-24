@@ -35,8 +35,9 @@ public sealed class PointerSelectionDemo : Component
         var number = Input(Id("sel-number"), Type("number"), Attr("value", "42"));
         var notes = Textarea(Id("sel-notes"));
 
-        // The thumb can go while it is dragged. The browser then tells the document that the capture is lost, but only if
-        // the capture had taken effect, which it does at the pointer's next event: so the pointer's end counts too.
+        // The thumb can go while it is dragged. The browser then tells the document that the capture is lost, but in
+        // Chromium and Firefox only if the capture had taken effect, which it does at the pointer's next event: so the
+        // pointer's end counts too.
         OnDocument("lostpointercapture", EndWithoutThumb);
         OnDocument("pointerup", EndWithoutThumb);
         OnDocument("pointercancel", EndWithoutThumb);

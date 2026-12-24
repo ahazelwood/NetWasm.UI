@@ -205,7 +205,8 @@ public sealed class TestRenderer : IDisposable
         new("lostpointercapture") { PointerId = e.PointerId, PointerType = e.PointerType };
 
     // What a browser does with a pointer's capture before each of its events: the capture takes effect, or, when its
-    // element was removed, ends. The document hears of that end only if the capture had taken effect.
+    // element was removed, ends. The document hears of that end only if the capture had taken effect: Chromium
+    // and Firefox do that. WebKit tells it in either case, so code that works without the event works there too.
     private void SettlePointerCapture(DomEvent e)
     {
         if (!dom.PointerCaptures.TryGetValue(e.PointerId, out var holder))
