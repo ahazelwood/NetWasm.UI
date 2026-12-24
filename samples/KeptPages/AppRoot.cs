@@ -9,8 +9,8 @@ namespace KeptPages;
 
 /// <summary>
 /// Pages that keep their state while another page is shown (<see cref="Route.KeepAlive"/>), and a route table that
-/// changes. Type something on a page, scroll, follow another link and come back. Orders, Stock and Report show the
-/// three ways to refresh a kept page after something changed. The panel on the right shows what happens to each page.
+/// changes. Each page says what it does and which steps show it. Orders, Stock and Report show the three ways to
+/// refresh a kept page after something changed. The panel on the right shows what happens to each page.
 /// </summary>
 public sealed class AppRoot : Component
 {
@@ -33,7 +33,7 @@ public sealed class AppRoot : Component
         Route tabs = Route("/tabs", Tabs);
         Route longPage = Route("/long", LongPage).KeepAlive();
         Route change = Route("/change", Change);
-        Route adminPage = Route("/admin", () => Page("Admin", kept: false, P("This route is in the table only while Admin is ticked.")));
+        Route adminPage = Route("/admin", () => Page("Admin", kept: false, "This page exists only while the box at the top is ticked. Untick it, and this address is not found."));
 
         return Div(
             Header(
@@ -46,18 +46,23 @@ public sealed class AppRoot : Component
                     NavItem("/tabs", "Tabs", kept: false),
                     NavItem("/long", "Long page", kept: true),
                     When(() => admin.Value, () => NavItem("/admin", "Admin page", kept: false))),
-                Label(Input(Type("checkbox"), Id("admin")).Add(Bind(admin)), " Admin")),
+                Label(Input(Type("checkbox"), Id("admin")).Add(Bind(admin)), " Add the admin page to the menu")),
+            P(Class("intro"), "A kept page is put aside when you leave, and is just as you left it when you come back. A page marked \"not kept\" starts over each time."),
             Div(
                 Class("columns"),
                 Main(Routes(
                     () => admin.Value
                         ? [orders, stock, report, chat, tabs, longPage, change, adminPage]
                         : [orders, stock, report, chat, tabs, longPage, change],
-                    () => H1(Id("missing"), "Not found"))),
+                    () => Section(
+                        H1(Id("missing"), "Not found"),
+                        P("There is no page at this address. The admin page exists only while the box at the top is ticked.")))),
                 El("aside",
-                    H2("What happened"),
-                    El("ol", Id("log"), Each(log, l => l.Id, l => Li(l.Text))),
-                    Button(Type("button"), Id("remove"), OnClick(() => Router.Current!.RemoveKeptPages()), "Remove the kept pages"))));
+                    H2("What just happened"),
+                    P("Newest first."),
+                    El("ul", Id("log"), Each(log, l => l.Id, l => Li(l.Text))),
+                    Button(Type("button"), Id("remove"), OnClick(() => Router.Current!.RemoveKeptPages()), "Throw away the pages put aside"),
+                    P("They are built new on your next visit. An app does this when a user signs out."))));
     }
 
     // Refresh 1: nothing to do. The price is a signal, so the resource follows it. While the page is put aside its
@@ -66,7 +71,16 @@ public sealed class AppRoot : Component
     {
         var loads = new Signal<int>(0);
         var total = Resource.Create(() => "$" + price.Value, (text, _) => Load(loads, text));
-        return Page("Orders", kept: true, P("Loads again on return, only if the price changed."), Facts(total, loads));
+        return Page(
+            "Orders",
+            kept: true,
+            "Loads the price again when you come back, but only if it changed. Your note stays.",
+            Facts(total, loads),
+            Note(),
+            Steps(
+                Li("Type a note above."),
+                Li("Go to ", Link("/change", "Change the price"), ", don't change anything, and come back. The note is still here, and the price was not loaded again."),
+                Li("Go there again, raise the price, and come back. The new price is loaded, and the note is still here.")));
     }
 
     // Refresh 2: load again on every return, for data that can change where the app can't see it, such as on a server.
@@ -81,7 +95,15 @@ public sealed class AppRoot : Component
                 total.Refetch();
             }
         });
-        return Page("Stock", kept: true, P("Loads again each time you come back, and keeps what you typed."), Facts(total, loads));
+        return Page(
+            "Stock",
+            kept: true,
+            "Loads the price again every time you come back, changed or not. Your note stays.",
+            Facts(total, loads),
+            Note(),
+            Steps(
+                Li("Type a note above."),
+                Li("Go to ", Link("/change", "Change the price"), ", don't change anything, and come back. The note is still here, and \"times loaded\" went up by one.")));
     }
 
     // Refresh 3: start over. Asked before the kept page is shown; true builds a new one.
@@ -89,14 +111,30 @@ public sealed class AppRoot : Component
     {
         var builtFor = price.Peek();
         RefreshIf(() => price.Peek() != builtFor);
-        return Page("Report", kept: true, P("If the price changed, this page is built again, and what you typed is gone."), P(Id("total"), "$" + builtFor));
+        return Page(
+            "Report",
+            kept: true,
+            "Is made for one price. If the price changed when you come back, the old report is thrown away and a new one starts, so your note is gone too.",
+            P(Class("facts"), "Report for the price ", Strong(Id("total"), "$" + builtFor)),
+            Note(),
+            Steps(
+                Li("Type a note above."),
+                Li("Go to ", Link("/change", "Change the price"), ", don't change anything, and come back. The note is still here."),
+                Li("Go there again, raise the price, and come back. This is a new report for the new price, and the note is gone. That is what this page is meant to do.")));
     }
 
     private Node Change() => Page(
         "Change the price",
         kept: false,
-        P("The price is ", Strong(Id("price"), Text(() => "$" + price.Value)), "."),
-        Button(Type("button"), Id("raise"), OnClick(() => price.Value += 5), "Raise it by $5"));
+        "Orders, Stock and Report all show this price. Raise it here, then open them to see what each one does. The price belongs to the app, not to this page, so it stays when you leave.",
+        P(Class("facts"), "The price is ", Strong(Id("price"), Text(() => "$" + price.Value)), " ",
+            Button(Type("button"), Id("raise"), OnClick(() => price.Value += 5), "Raise it by $5")),
+        Steps(
+            Li("Type a note on Orders, Stock and Report first."),
+            Li("Come back here and raise the price."),
+            Li("Open ", Link("/", "Orders"), ": the new price is loaded, and your note is still there."),
+            Li("Open ", Link("/stock", "Stock"), ": the same, but it also loads when the price did not change."),
+            Li("Open ", Link("/report", "Report"), ": it starts over for the new price, so your note is gone.")));
 
     // Its effects run while it's put aside, so it misses no message.
     private Node Chat()
@@ -111,22 +149,31 @@ public sealed class AppRoot : Component
         return Page(
             "Chat",
             kept: true,
-            P("Keeps running while you are on another page."),
-            P("Messages sent since it opened: ", Span(Id("sent"), Text(() => (messages.Value - start).ToString())),
-                ", seen by this page: ", Span(Id("seen"), Text(() => seen.Value.ToString()))));
+            "Keeps working while you are on another page. The other kept pages stand still until you come back. The app sends this page a pretend message twice a second.",
+            P(Class("facts"), "Messages sent: ", Strong(Id("sent"), Text(() => (messages.Value - start).ToString())),
+                ", received by this page: ", Strong(Id("seen"), Text(() => seen.Value.ToString()))),
+            Note(),
+            Steps(
+                Li("Open ", Link("/", "Orders"), " and wait a few seconds."),
+                Li("Come back. Both numbers went up and are still the same: this page missed nothing while you were away.")));
     }
 
     // Not a kept page: its tabs keep their own content while the page is shown.
     private Node Tabs()
     {
         var tab = new Signal<string>("one");
-        Node Choice(string name) => Button(Type("button"), Id("show-" + name), OnClick(() => tab.Value = name), "Tab " + name);
+        Node Choice(string name) => Button(
+            Type("button"), Id("show-" + name), Attr("aria-pressed", () => tab.Value == name ? "true" : "false"), OnClick(() => tab.Value = name), "Tab " + name);
         return Page(
             "Tabs",
             kept: false,
-            P("Each tab keeps what you type in it while you are on this page. Leave the page and it is all gone, because the page itself is not kept."),
+            "Each tab keeps its text while you are on this page. The page itself is not kept, so leaving it clears both tabs.",
             P(Choice("one"), " ", Choice("two")),
-            KeepAlive(() => tab.Value, name => Label("Text in tab " + name + ": ", Input(Id("tab-" + name)))));
+            KeepAlive(() => tab.Value, name => P(Label("Text in tab " + name + ": ", Input(Id("tab-" + name), Placeholder("Type anything"))))),
+            Steps(
+                Li("Type something in tab one."),
+                Li("Click Tab two, then Tab one. Your text is still there."),
+                Li("Open ", Link("/", "Orders"), " and come back. Your text is gone, because this page is not kept.")));
     }
 
     // What the browser forgets about a page that leaves the document, and gets back here.
@@ -134,16 +181,27 @@ public sealed class AppRoot : Component
     {
         var seconds = new Signal<int>(0);
         OnActivated(() => SetInterval(() => seconds.Value++, 100));
+        var dialog = new Element(
+            "dialog",
+            Id("dialog"),
+            P("Follow the link, then use the browser's Back button. This dialog is still open."),
+            P(Link("/change", "Change the price")),
+            Form(Attr("method", "dialog"), Button("Close")));
         return Page(
             "Long page",
             kept: true,
-            P("Tenths of a second on screen: ", Span(Id("ticks"), Text(() => seconds.Value.ToString())), ". The timer stops while you are away."),
-            Div(Id("box"), Div(Style("height:1000px"), "A box that scrolls on its own.")),
-            P("Scroll down, follow the link at the end, and go back."),
+            "Comes back exactly as it was: how far you scrolled, what had the keyboard focus, and an open dialog. Its timer stops while you are away.",
+            P(Class("facts"), "Time on screen, in tenths of a second: ", Strong(Id("ticks"), Text(() => seconds.Value.ToString()))),
+            Note(),
+            Steps(
+                Li("Scroll inside the box below, then scroll to the end of the page and follow the link there."),
+                Li("Use the browser's Back button. The page and the box are scrolled as you left them."),
+                Li(Button(Type("button"), Id("open-dialog"), OnClick(() => dialog.ShowModal()), "Open the dialog"), " and do what it says.")),
+            Div(Id("box"), Div(Style("height:1000px"), "Scroll in this box.")),
             Div(Style("height:3000px")),
-            Link("/change", Id("inside"), "Change the price"),
-            new Element("dialog", Id("dialog"), P("A dialog stays open too.")),
-            new Portal { ChildContent = new Slot(() => P(Id("toast"), "Shown with the long page")) });
+            P("The end. Follow this link, then use the browser's Back button: ", Link("/change", Id("inside"), "Change the price")),
+            dialog,
+            new Portal { ChildContent = new Slot(() => P(Id("toast"), "This message comes and goes with Long page")) });
     }
 
     // ---- shared ----
@@ -155,25 +213,44 @@ public sealed class AppRoot : Component
         return kept ? item : item.Add(" ", Span(Class("mark"), "not kept"));
     }
 
-    private Node Page(string name, bool kept, params Content[] content)
+    private Node Page(string name, bool kept, string summary, params Content[] content)
     {
-        Log(name + ": built");
-        OnActivated(returning => Log(name + (returning ? ": back" : ": shown")));
-        OnDeactivated(() => Log(name + ": put aside"));
-        OnCleanup(() => Log(name + ": gone"));
+        var returns = new Signal<int>(0);
+        Log(name + ": built new");
+        OnActivated(returning =>
+        {
+            if (returning)
+            {
+                returns.Value++;
+                Log(name + ": brought back");
+            }
+        });
+        OnDeactivated(() => Log(name + ": put aside, still in memory"));
+        OnCleanup(() => Log(name + ": thrown away"));
         return Section(
             Div(
                 Class("title"),
                 H1(Id("page"), name),
                 Span(Id("mark"), Class(kept ? "mark kept" : "mark"), kept ? "kept when you leave" : "not kept when you leave")),
-            Div(content),
-            P(Label("Type here: ", Input(Id("typed")))));
+            P(summary),
+            P(Id("state"), Text(() => returns.Value == 0
+                ? "You are looking at a new page."
+                : "You are looking at the page you left. Times you came back to it: " + returns.Value + ".")),
+            Div(content));
     }
+
+    // Nothing reads the note. It shows whether the page on screen is the one that was left.
+    private static Node Note() => P(
+        Label("Your note: ", Input(Id("typed"), Placeholder("Type anything"))),
+        " ",
+        Small("Only here so you can see whether it survives."));
+
+    private static Node Steps(params Content[] steps) => Div(Class("steps"), H2("Try it"), Ol(steps));
 
     private static Node Facts(Resource<string> total, Signal<int> loads) => P(
         Class("facts"),
-        "Price: ", Span(Id("total"), Text(() => total.Latest ?? "")),
-        ", loaded ", Span(Id("loads"), Text(() => loads.Value.ToString())), " time(s)");
+        "Price: ", Strong(Id("total"), Text(() => total.Latest ?? "")),
+        ", times loaded: ", Strong(Id("loads"), Text(() => loads.Value.ToString())));
 
     private static Task<string> Load(Signal<int> loads, string text)
     {
