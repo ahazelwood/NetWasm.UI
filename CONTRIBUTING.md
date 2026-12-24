@@ -25,6 +25,10 @@ each test in a fresh Chromium context. Any console error or uncaught page error 
 A sample is published when the first test that uses it starts, so a filtered run
 (`--filter FullyQualifiedName~RoutingTests`) publishes only what it needs.
 
+`node tools/e2e-progress/e2e.mjs` runs the same tests and shows how far they are: each test as it
+finishes, and a count every 30 seconds. It takes the options of `dotnet test`, such as `--no-build`
+and `--filter`. CI uses it, and puts the failures and the slowest tests on the run's summary page.
+
 - `NETWASM_UI_E2E_URL=http://localhost:8765` reuses a server you already run.
 - `HEADED=1` shows the browser.
 - `E2E_BROWSER=firefox` or `E2E_BROWSER=webkit` runs the tests in another engine. The default
@@ -49,7 +53,9 @@ npm test
 - **`build`**: the whole solution, the server-rendering gate and outcome checks (`SsrBench verify`), the
   `.nwui` grammar tests with the packaged VS Code extension, and an `Oz` publish of `samples/Counter`
   checked against [`size-budget.json`](size-budget.json).
-- **`unit`**: the unit tests, including the generator snapshots.
+- **`unit`**: the unit tests, including the generator snapshots, with a code coverage summary on the
+  run's page. The summary only reports: there is no threshold, and it can't fail the job. To measure
+  locally, see [docs/testing.md](docs/testing.md#measure-this-repositorys-coverage).
 - **`test`**: passes when `build` and `unit` did. `main` requires it by name.
 - **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in three parts that run side by
   side. `PART_1` and `PART_2` in the workflow list the test classes of two parts; part 3 runs every other class.
@@ -231,8 +237,9 @@ The guides are read by people trying NetWasm.UI for the first time. Keep them di
   details and edge cases come after the example, not before.
 - One task per section, with a heading that names the task ("Add a page", not "Pages").
 - Show `Program.cs` code with the builder (`NetWasmApp.CreateBuilder()`, `builder.Services`,
-  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor. Use
-  `BrowserApp.Start` only where the builder can't do it yet (NwUi.Workers).
+  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor, not with
+  the older `BrowserApp.Start`. Web Workers register on the builder too
+  (`builder.Services.AddWorker<T>()`).
 - Hosting variants (client only, ASP.NET Core, wasi:http, an existing server) live in
   [docs/setup.md](docs/setup.md); link there instead of repeating them.
 - Code in the docs must compile against the current API. Prefer code copied from a template or a
