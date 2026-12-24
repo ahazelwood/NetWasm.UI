@@ -50,8 +50,10 @@ public abstract class Component : IContent, IDisposable
     public void Dispose()
     {
         root?.Remove();
-        scope?.Dispose();
+        // Root stays readable for the cleanups; both are let go of also when one throws.
+        var error = scope?.DisposeAll();
         scope = null;
         root = null;
+        error?.Throw();
     }
 }
