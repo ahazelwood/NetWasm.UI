@@ -105,6 +105,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   enabled option, as HTML does, and writes it to the signal, model or field. It was blank. A value that isn't empty and
   matches no option is still kept, with the select blank. To start with nothing chosen, add an option with an empty
   value.
+  Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
+  grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
 - Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
   option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
   `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.
