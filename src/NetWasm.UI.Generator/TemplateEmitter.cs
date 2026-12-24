@@ -338,21 +338,32 @@ internal sealed class TemplateEmitter
     {
         const string Prefix = "class __C {";
         var tree = CSharpSyntaxTree.ParseText(Prefix + block.Code + "\n}");
+        var component = tree.GetRoot().ChildNodes().First();
         foreach (var node in tree.GetRoot().DescendantNodes())
         {
-            if (node is not PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax { Identifier.ValueText: "__C" } } p)
+            if (node is not PropertyDeclarationSyntax p)
             {
                 continue;
             }
 
             // [Computed] in @code isn't implemented yet (ComputedGenerator reads C# files, and a generator doesn't see
             // another's output): an expression body would compile and silently never cache, and the partial form would
-            // stop at a bare CS9248. Say so, and where it works.
+            // stop at a bare CS9248. Say so, and where it works. A type nested in the block is in the same output, so its
+            // properties are checked too (compared by node, since a nested type may itself be named __C).
             if (ReactiveMember.Find(p, "Computed") is not null)
             {
+                var name = p.Identifier.ValueText;
+                var where = p.Parent != component && p.Parent is BaseTypeDeclarationSyntax nested
+                    ? "declare '" + nested.Identifier.ValueText + "' in the component's C# file instead, as a partial class"
+                    : "declare it in the component's C# file (a partial class)";
                 throw new TemplateException(
-                    "NWUI024", "[Computed] property '" + p.Identifier.ValueText + "' isn't supported in @code yet: declare it in the component's C# file (a partial class), with its formula in a Compute" + p.Identifier.ValueText + "() method.",
+                    "NWUI024", "[Computed] property '" + name + "' isn't supported in @code yet: " + where + ", with its formula in a Compute" + name + "() method.",
                     block.Start + p.Identifier.SpanStart - Prefix.Length, p.Identifier.Span.Length);
+            }
+
+            if (p.Parent != component)
+            {
+                continue;
             }
 
             if (ReactiveMember.Find(p) is not { } attribute)

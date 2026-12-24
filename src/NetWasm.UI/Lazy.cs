@@ -95,26 +95,25 @@ public sealed class Lazy : Fragment
         {
             Scheduler.Batch(() =>
             {
-                if (fallbackNode is not null)
-                {
-                    fallbackNode.Remove();
-                    fallbackScope!.Dispose();
-                }
-
+                fallbackNode?.Remove();
+                var cleanupError = fallbackScope?.DisposeAll();
                 if (error is not null)
                 {
                     ErrorHandling.Report(error, owner);
-                    return;
+                }
+                else
+                {
+                    try
+                    {
+                        Build(owner, anchor);
+                    }
+                    catch (Exception ex)
+                    {
+                        ErrorHandling.Report(ex, owner);
+                    }
                 }
 
-                try
-                {
-                    Build(owner, anchor);
-                }
-                catch (Exception ex)
-                {
-                    ErrorHandling.Report(ex, owner);
-                }
+                cleanupError?.Throw();
             });
         }
         catch (Exception unhandled)

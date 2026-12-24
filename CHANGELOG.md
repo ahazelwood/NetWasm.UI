@@ -8,13 +8,51 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
+  `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
+  as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on
+  `Services` don't change. `samples/Workers` and `samples/Tsp` now use the builder. Apps that
+  don't use workers don't change: Counter's `.wasm` (Oz) is byte-identical.
 - `NetWasmUIUseSystemUtf8`: an app that ships `Encoding.UTF8` anyway (often through `HttpClient`,
   `System.Text.Json` or `StreamReader`) can set `<NetWasmUIUseSystemUtf8>true</NetWasmUIUseSystemUtf8>`, and
   NetWasm.UI then reads and writes UTF-8 with `Encoding.UTF8` instead of its own encoder: the module has one
-  encoder, not two. In the Fetch sample, which sets it, that is 830 B less Brotli. The NetWasm compiler folds the
+  encoder, not two. In the Fetch sample, which sets it, that is 514 B less Brotli. The NetWasm compiler folds the
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+
+### Fixed
+
+- Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
+  that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
+  effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
+  other cleanups and kept running. A scope and an effect now dispose everything, still last created first, and then throw
+  the first error. An effect that runs again also runs all its cleanups and then itself before it throws; it used to skip
+  that run. A template row whose event handler added something that throws as the row goes stops too, and an effect that
+  one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
+  cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
+  reported.
+- Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
+  component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
+  content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
+  new content is now put in place before the error is thrown. An error that `App.OnError` rethrows still ends the update,
+  so the page shows the new content with the next one. A `When` branch or route that failed to build is
+  disposed at the next change instead of with its parent. `App.Unmount` goes on to the other
+  roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
+  start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
+  throws.
+- Content that is replaced no longer adds up in memory. Each change of a `When`/`Show`, a dynamic component, a route or an
+  `ErrorBoundary` left the emptied scope of the old content registered with the scope around it until that one went, which
+  for content at the top of an app is never. A scope now drops the scopes inside it that are gone before it makes room for
+  more.
+- `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
+  `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
+  closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
+  step, and kept its memory.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+- `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
+  build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
+  message names the nested type to move to the component's C# file.
 
 ## [0.23.0] - 2026-12-23
 

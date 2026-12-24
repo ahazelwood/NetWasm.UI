@@ -370,7 +370,7 @@ NetWasm compiles a closed world ahead of time, so code size follows what is *rea
   keeps `Encoding.UTF8` (about 7 KB Brotli) out of an app that doesn't use it. An app that does use it, often
   through `HttpClient`, `System.Text.Json` or `StreamReader`, can set
   `<NetWasmUIUseSystemUtf8>true</NetWasmUIUseSystemUtf8>`: NetWasm.UI then uses `Encoding.UTF8` as well, so the
-  module has one encoder instead of two (830 B less Brotli in the Fetch sample). The compiler folds the
+  module has one encoder instead of two (514 B less Brotli in the Fetch sample). The compiler folds the
   switch, so the encoder not chosen isn't compiled. If you aren't sure whether your app uses `Encoding.UTF8`,
   publish both ways and keep the smaller. A project that references NetWasm.UI as a project, not as the NwUi
   package, sets the item the property adds instead:
