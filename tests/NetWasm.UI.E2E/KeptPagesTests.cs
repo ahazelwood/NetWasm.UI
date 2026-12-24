@@ -107,6 +107,29 @@ public sealed class KeptPagesTests : PageTest
         await Expect(Page.Locator("#tab-one")).ToHaveValueAsync("typed");
     }
 
+    [Theory]
+    [InlineData("/", true)]
+    [InlineData("/stock", true)]
+    [InlineData("/report", true)]
+    [InlineData("/chat", true)]
+    [InlineData("/long", true)]
+    [InlineData("/tabs", false)]
+    [InlineData("/change", false)]
+    public async Task The_marks_say_whether_a_page_is_kept(string path, bool kept)
+    {
+        await OpenAsync(path);
+        await Expect(Nav(path).Locator("xpath=..").Locator(".mark")).ToHaveCountAsync(kept ? 0 : 1);
+        await Expect(Page.Locator("#mark")).ToHaveTextAsync(kept ? "kept when you leave" : "not kept when you leave");
+
+        var name = await Page.Locator("#page").TextContentAsync();
+        await Page.Locator("#typed").FillAsync("note");
+        await Nav(path == "/" ? "/stock" : "/").ClickAsync();
+        await Expect(Page.Locator("#page")).Not.ToHaveTextAsync(name!);
+        await Nav(path).ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync(name!);
+        await Expect(Page.Locator("#typed")).ToHaveValueAsync(kept ? "note" : "");
+    }
+
     // Types on the page, optionally raises the price elsewhere, and comes back.
     private async Task LeaveAndReturnAsync(string path, bool change)
     {

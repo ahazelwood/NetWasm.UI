@@ -33,19 +33,19 @@ public sealed class AppRoot : Component
         Route tabs = Route("/tabs", Tabs);
         Route longPage = Route("/long", LongPage).KeepAlive();
         Route change = Route("/change", Change);
-        Route adminPage = Route("/admin", () => Page("Admin", P("This route is in the table only while Admin is ticked.")));
+        Route adminPage = Route("/admin", () => Page("Admin", kept: false, P("This route is in the table only while Admin is ticked.")));
 
         return Div(
             Header(
                 Nav(
-                    NavLink("/", "active", "Orders"),
-                    NavLink("/stock", "active", "Stock"),
-                    NavLink("/report", "active", "Report"),
-                    NavLink("/change", "active", "Change the price"),
-                    NavLink("/chat", "active", "Chat"),
-                    NavLink("/tabs", "active", "Tabs"),
-                    NavLink("/long", "active", "Long page"),
-                    When(() => admin.Value, () => NavLink("/admin", "active", "Admin page"))),
+                    NavItem("/", "Orders", kept: true),
+                    NavItem("/stock", "Stock", kept: true),
+                    NavItem("/report", "Report", kept: true),
+                    NavItem("/change", "Change the price", kept: false),
+                    NavItem("/chat", "Chat", kept: true),
+                    NavItem("/tabs", "Tabs", kept: false),
+                    NavItem("/long", "Long page", kept: true),
+                    When(() => admin.Value, () => NavItem("/admin", "Admin page", kept: false))),
                 Label(Input(Type("checkbox"), Id("admin")).Add(Bind(admin)), " Admin")),
             Div(
                 Class("columns"),
@@ -66,7 +66,7 @@ public sealed class AppRoot : Component
     {
         var loads = new Signal<int>(0);
         var total = Resource.Create(() => "$" + price.Value, (text, _) => Load(loads, text));
-        return Page("Orders", P("Loads again on return, only if the price changed."), Facts(total, loads));
+        return Page("Orders", kept: true, P("Loads again on return, only if the price changed."), Facts(total, loads));
     }
 
     // Refresh 2: load again on every return, for data that can change where the app can't see it, such as on a server.
@@ -81,7 +81,7 @@ public sealed class AppRoot : Component
                 total.Refetch();
             }
         });
-        return Page("Stock", P("Loads again each time you come back, and keeps what you typed."), Facts(total, loads));
+        return Page("Stock", kept: true, P("Loads again each time you come back, and keeps what you typed."), Facts(total, loads));
     }
 
     // Refresh 3: start over. Asked before the kept page is shown; true builds a new one.
@@ -89,11 +89,12 @@ public sealed class AppRoot : Component
     {
         var builtFor = price.Peek();
         RefreshIf(() => price.Peek() != builtFor);
-        return Page("Report", P("If the price changed, this page is built again, and what you typed is gone."), P(Id("total"), "$" + builtFor));
+        return Page("Report", kept: true, P("If the price changed, this page is built again, and what you typed is gone."), P(Id("total"), "$" + builtFor));
     }
 
     private Node Change() => Page(
         "Change the price",
+        kept: false,
         P("The price is ", Strong(Id("price"), Text(() => "$" + price.Value)), "."),
         Button(Type("button"), Id("raise"), OnClick(() => price.Value += 5), "Raise it by $5"));
 
@@ -109,6 +110,7 @@ public sealed class AppRoot : Component
         });
         return Page(
             "Chat",
+            kept: true,
             P("Keeps running while you are on another page."),
             P("Messages sent since it opened: ", Span(Id("sent"), Text(() => (messages.Value - start).ToString())),
                 ", seen by this page: ", Span(Id("seen"), Text(() => seen.Value.ToString()))));
@@ -121,7 +123,8 @@ public sealed class AppRoot : Component
         Node Choice(string name) => Button(Type("button"), Id("show-" + name), OnClick(() => tab.Value = name), "Tab " + name);
         return Page(
             "Tabs",
-            P("Each tab keeps what you type in it. The page itself is not kept."),
+            kept: false,
+            P("Each tab keeps what you type in it while you are on this page. Leave the page and it is all gone, because the page itself is not kept."),
             P(Choice("one"), " ", Choice("two")),
             KeepAlive(() => tab.Value, name => Label("Text in tab " + name + ": ", Input(Id("tab-" + name)))));
     }
@@ -133,6 +136,7 @@ public sealed class AppRoot : Component
         OnActivated(() => SetInterval(() => seconds.Value++, 100));
         return Page(
             "Long page",
+            kept: true,
             P("Tenths of a second on screen: ", Span(Id("ticks"), Text(() => seconds.Value.ToString())), ". The timer stops while you are away."),
             Div(Id("box"), Div(Style("height:1000px"), "A box that scrolls on its own.")),
             P("Scroll down, follow the link at the end, and go back."),
@@ -144,14 +148,24 @@ public sealed class AppRoot : Component
 
     // ---- shared ----
 
-    private Node Page(string name, params Content[] content)
+    // A route doesn't tell whether its page is kept, so the marks in the navigation and beside the heading say it.
+    private static Node NavItem(string path, string text, bool kept)
+    {
+        var item = Span(NavLink(path, "active", text));
+        return kept ? item : item.Add(" ", Span(Class("mark"), "not kept"));
+    }
+
+    private Node Page(string name, bool kept, params Content[] content)
     {
         Log(name + ": built");
         OnActivated(returning => Log(name + (returning ? ": back" : ": shown")));
         OnDeactivated(() => Log(name + ": put aside"));
         OnCleanup(() => Log(name + ": gone"));
         return Section(
-            H1(Id("page"), name),
+            Div(
+                Class("title"),
+                H1(Id("page"), name),
+                Span(Id("mark"), Class(kept ? "mark kept" : "mark"), kept ? "kept when you leave" : "not kept when you leave")),
             Div(content),
             P(Label("Type here: ", Input(Id("typed")))));
     }
