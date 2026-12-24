@@ -250,9 +250,23 @@ public sealed class Resource<T> : IReadOnlySignal<T?>, IDisposable
         }
 
         disposed = true;
-        tracker.Dispose();
-        Cancel();
-        Uncount();
+        // Each also when the one before throws (a cleanup of the source, or code the token calls): the load must be
+        // cancelled, and a Suspense must not wait for it for good.
+        try
+        {
+            tracker.Dispose();
+        }
+        finally
+        {
+            try
+            {
+                Cancel();
+            }
+            finally
+            {
+                Uncount();
+            }
+        }
     }
 
     private void Start(Func<CancellationToken, Task<T>>? next)
