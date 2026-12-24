@@ -46,6 +46,19 @@ See [Compatibility and versioning](docs/compatibility.md).
   one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
   cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
   reported.
+- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
+  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
+  the error ran it again later.
+- Keyed lists (`Each`, `@foreach`): a row that throws while the list changes is skipped, and the rest of the list
+  shows its new state. The list tries the row again at its next change. Before, one bad row kept every new row of the
+  change off the page and left the order as it was, each time the list changed. The error is reported as before: to the
+  nearest `ErrorBoundary`, which still replaces the whole list, or else to `App.OnError`, which now gets the error of
+  every row that throws. A template row that throws for its new item leaves the page too, where it used to stay with
+  parts of both items. A row that throws as the list is first shown still fails what is being built around the list.
+- Keyed lists: a row whose render unmounts the app ends the change there. The list used to go on with the change, and
+  the rows built in it were never cleaned up.
+- Keyed lists: when a cleanup of a template row's binding unmounts the app while the list is emptied, the row is no longer
+  cleaned up twice. Two rows of an app mounted after that could get the same nodes.
 - Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
   component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
   content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
@@ -72,17 +85,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
-- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
-  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
-  the error ran it again later.
-- Keyed lists (`Each`, `@foreach`): a row that throws while the list changes is skipped, and the rest of the list
-  shows its new state. The list tries the row again at its next change. Before, one bad row kept every new row of the
-  change off the page and left the order as it was, each time the list changed. The error is reported as before: to the
-  nearest `ErrorBoundary`, which still replaces the whole list, or else to `App.OnError`, which now gets the error of
-  every row that throws. A template row that throws for its new item leaves the page too, where it used to stay with
-  parts of both items. A row that throws as the list is first shown still fails what is being built around the list.
-- Keyed lists: a row whose render unmounts the app ends the change there. The list used to go on with the change, and
-  the rows built in it were never cleaned up.
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
 
 ## [0.23.0] - 2026-12-23
 
