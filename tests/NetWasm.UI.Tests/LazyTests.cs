@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using NetWasm.UI.Tests.Templates;
@@ -237,6 +238,60 @@ public class LazyTests : RendererTest
         }
 
         Assert.Contains("InvalidOperationException: offline", error.ToString());
+    }
+
+    private sealed class ThrowsOnDispose(string message) : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException(message);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    [InlineData("load", false)]
+    [InlineData("load", true)]
+    [InlineData("build", false)]
+    [InlineData("build", true)]
+    public void An_error_of_the_fallbacks_disposables_is_written_also_when_the_piece_fails(string failure, bool rethrows)
+    {
+        pieces.Install();
+        var seen = new List<string>();
+        App.OnError = rethrows ? ex => { seen.Add(ex.Message); throw ex; } : null;
+        App.Mount(new Lambda(() => Div(Lazy("report", () => failure == "build"
+            ? throw new InvalidOperationException("piece error")
+            : P("report")).Fallback(() =>
+        {
+            Scope.Current!.Register(new ThrowsOnDispose("waiting error"));
+            return Span("wait");
+        }))), "#app");
+        var error = new StringWriter();
+        var old = Console.Error;
+        Console.SetError(error);
+        try
+        {
+            if (failure == "load")
+            {
+                pieces.Fail("report", "piece error");
+            }
+            else
+            {
+                pieces.Resolve("report");
+            }
+        }
+        finally
+        {
+            Console.SetError(old);
+        }
+
+        // The first line of each: a stack trace may follow.
+        var written = error.ToString().Split('\n').Where(l => l.StartsWith("Unhandled exception: ")).Select(l => l.Trim().Split(": ")[^1]);
+        Assert.Equal(failure == "" ? ["waiting error"] : ["piece error", "waiting error"], written);
+        Assert.Equal(rethrows && failure != "" ? ["piece error"] : [], seen);
+
+        // (An App.OnError that throws ends the update before its output is sent.)
+        App.OnError = null;
+        Renderer.Flush();
+        Assert.Equal(failure == "" ? "<div><p>report</p><!----></div>" : "<div><!----></div>", Dom.Html);
     }
 
     [Fact]

@@ -37,6 +37,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- `Lazy`: when an `IDisposable` that the fallback gave to `Scope.Register` throws, and the piece also fails to load or to
+  build, the disposable's error is no longer lost. It goes to the console, as it does when the piece loads.
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
   that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
   effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NetWasm.UI.Dom;
@@ -91,12 +92,13 @@ public sealed class Lazy : Fragment
         }
 
         var error = load.Exception is { } failed ? failed.InnerException ?? failed : null;
+        ExceptionDispatchInfo? cleanupError = null;
         try
         {
             Scheduler.Batch(() =>
             {
                 fallbackNode?.Remove();
-                var cleanupError = fallbackScope?.DisposeAll();
+                cleanupError = fallbackScope?.DisposeAll();
                 if (error is not null)
                 {
                     ErrorHandling.Report(error, owner);
@@ -112,8 +114,6 @@ public sealed class Lazy : Fragment
                         ErrorHandling.Report(ex, owner);
                     }
                 }
-
-                cleanupError?.Throw();
             });
         }
         catch (Exception unhandled)
@@ -121,6 +121,12 @@ public sealed class Lazy : Fragment
             // No ErrorBoundary or App.OnError took it, so the batch rethrew it once flushed. Here it would only fault a
             // task nobody awaits.
             ErrorHandling.Unobserved(unhandled);
+        }
+
+        // On its own rather than thrown in the batch, where an error of the piece would take its place.
+        if (cleanupError is not null)
+        {
+            ErrorHandling.Unobserved(cleanupError.SourceException);
         }
     }
 
