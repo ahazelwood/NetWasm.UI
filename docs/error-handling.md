@@ -94,6 +94,8 @@ app.Mount<AppRoot>("#app");
 Here `errorMessage` is a `Signal<string?>` that the app shows, for example in a banner.
 
 - `OnError` is a single `Action<Exception>`, not an event. Setting it replaces the previous handler.
+- An `OnError` that throws while effects re-run does not cut the update short: the other effects
+  still run, the DOM gets the changes, and then the first exception that escaped an effect comes out.
 - Without a hook, the first unhandled error is rethrown after the update has been flushed to the
   DOM. The page stays consistent and the error shows up in the browser console.
 - An async `@bind:after` (`BindOptions.AfterAsync`) that fails after its handler has returned has

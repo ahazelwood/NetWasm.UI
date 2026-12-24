@@ -49,8 +49,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
   component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
   content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
-  new content is now put in place before the error is thrown. An error that `App.OnError` rethrows still ends the update,
-  so the page shows the new content with the next one. A `When` branch or route that failed to build is
+  new content is now put in place before the error is thrown. A `When` branch or route that failed to build is
   disposed at the next change instead of with its parent. `App.Unmount` goes on to the other
   roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
   start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
@@ -79,6 +78,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
   bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
   the error ran it again later.
+- An error that escapes an update, because `App.OnError` rethrows it, no longer keeps the update from the page. The
+  page was not updated until a later update. The rest of the update's effects now run, the page gets the changes, the
+  update's `OnMount` callbacks run, and then the first error is thrown. A `Scheduler.Flushed` handler that throws
+  no longer keeps the other handlers from running.
+  When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
+  without `App.OnError`, and no longer from that call.
 
 ## [0.23.0] - 2026-12-23
 

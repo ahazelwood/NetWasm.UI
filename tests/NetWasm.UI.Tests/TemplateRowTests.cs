@@ -84,6 +84,34 @@ public class TemplateRowTests : RendererTest
 
     private FakeDomHost.FakeNode Link(int index) => Dom.QueryAll("a")[index];
 
+    [Theory]
+    [InlineData(true)]      // the leaving row's cleanup throws
+    [InlineData(false)]     // another effect throws
+    public void An_update_whose_error_escapes_shows_the_new_rows(bool cleanup)
+    {
+        App.OnError = ex => throw ex;
+        var (a, b, c) = (new Item(1, "a"), new Item(2, "b"), new Item(3, "c"));
+        items.Value = [a, c];
+        Mount(RowTemplate(), (_, item) => OnCleanup(() =>
+        {
+            if (cleanup && item == a)
+            {
+                throw new InvalidOperationException("escaped");
+            }
+        }));
+        _ = new Effect(() =>
+        {
+            if (!cleanup && items.Value.Contains(b))
+            {
+                throw new InvalidOperationException("escaped");
+            }
+        });
+
+        Assert.Equal("escaped", Record.Exception(() => items.Value = [b, c])?.Message);
+
+        Assert.Equal(["b", "c"], Dom.QueryAll("a").Select(link => Regex.Replace(link.ToHtml(), "<[^>]*>", "")));
+    }
+
     [Fact]
     public void Renders_a_row_per_item_from_the_template()
     {
