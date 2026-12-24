@@ -21,6 +21,10 @@ internal static class MeterJs
     [JSImport("destroy", Module)]
     public static extern void Destroy(JSObject meter);
 
+    /// <summary>Called from the template: <c>@onclick='MeterJs.SetTitle(…)'</c> runs it on each click.</summary>
+    [JSImport("setTitle", Module)]
+    public static extern void SetTitle(string text);
+
     [JSImport("onChange", Module)]
     public static extern JSSubscription OnChange(JSObject meter, Action<int> handler);
 }

@@ -39,6 +39,50 @@ public sealed class InteropTests : PageTest
     }
 
     [Fact]
+    public async Task A_template_calls_an_import_on_each_click_with_the_values_of_that_moment()
+    {
+        await OpenInteropAsync();
+        await Expect(Page).Not.ToHaveTitleAsync("Level 3");   // not called when the page is built
+        await Page.ClickAsync("#title");
+        await Expect(Page).ToHaveTitleAsync("Level 3");
+        await Page.ClickAsync("#up");
+        await Page.ClickAsync("#title");
+        await Expect(Page).ToHaveTitleAsync("Level 4");
+
+        // Two statements in one handler.
+        await Page.ClickAsync("#reset");
+        await Expect(Page).ToHaveTitleAsync("Reset");
+        await Expect(Page.Locator("#level")).ToHaveTextAsync("3");
+    }
+
+    [Fact]
+    public async Task A_template_calls_an_import_under_the_strict_CSP()
+    {
+        // The sample's empty icon is a data: URL.
+        const string policy = SecurityTests.StrictCsp + "; img-src 'self' data:";
+        await Page.RouteAsync("**/*", async route =>
+        {
+            if (route.Request.ResourceType != "document")
+            {
+                await route.ContinueAsync();
+                return;
+            }
+
+            var response = await route.FetchAsync();
+            var headers = new Dictionary<string, string>(response.Headers) { ["content-security-policy"] = policy };
+            await route.FulfillAsync(new() { Response = response, Headers = headers });
+        });
+        await Page.AddInitScriptAsync(
+            "window.__violations = [];" +
+            "document.addEventListener('securitypolicyviolation', e => window.__violations.push(e.violatedDirective + ' ' + e.blockedURI));");
+
+        await OpenInteropAsync();
+        await Page.ClickAsync("#title");
+        await Expect(Page).ToHaveTitleAsync("Level 3");
+        Assert.Empty(await Page.EvaluateAsync<string[]>("window.__violations"));
+    }
+
+    [Fact]
     public async Task Library_callbacks_write_the_signal()
     {
         await OpenInteropAsync();

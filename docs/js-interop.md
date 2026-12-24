@@ -44,6 +44,8 @@ guide. The examples come from `samples/Interop`, which CI builds and tests.
    }
    ```
 
+   In a template, `@onclick="MeterJs.SetValue(meter, level.Value)"` calls it on each click.
+
 - An import must be `static extern` and must name its module. (`static partial` also works, but
   only with an access modifier; otherwise you get `NWJS001`.)
 - The module is bundled into the app's generated `.mjs`. A missing file is `NWSDK093`.

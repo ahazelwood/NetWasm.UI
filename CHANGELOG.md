@@ -8,6 +8,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
+  `@onclick="() => Flip(post)"`; so do assignments, `count.Value++`, `await` and several statements
+  (`Save(); Close()`). On a declared event the code ignores the event's arguments. A call that
+  returns a handler (`@onclick="MakeHandler(post)"`) still runs at build, for that handler. Other
+  templates compile to the same code as before. See
+  [Code as a handler](docs/templates.md#code-as-a-handler).
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on

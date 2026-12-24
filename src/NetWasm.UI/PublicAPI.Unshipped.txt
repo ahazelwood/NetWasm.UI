@@ -1,1 +1,17 @@
 #nullable enable
+static NetWasm.UI.TemplateRuntime.Handler(System.Action! run) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Action! run, System.Action? of) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Action!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Action<NetWasm.UI.DomEvent>!>! make) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Delegate!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler<T, TResult>(System.Func<TResult>! run, System.Func<T, TResult>? of) -> System.Func<T, TResult>!
+static NetWasm.UI.TemplateRuntime.Handler<T1, T2>(System.Action! run, System.Action<T1, T2>? of) -> System.Action<T1, T2>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Action! run, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Func<System.Delegate!>! make, T? of) -> T!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Func<T>! make, T? of) -> T
+static NetWasm.UI.TemplateRuntime.Handler<TResult>(System.Func<TResult>! run, System.Func<TResult>? of) -> System.Func<TResult>!
+static NetWasm.UI.TemplateRuntime.Run(System.Action! run, System.Action? of) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Run<T, TResult>(System.Func<TResult>! run, System.Func<T, TResult>? of) -> System.Func<T, TResult>!
+static NetWasm.UI.TemplateRuntime.Run<T1, T2>(System.Action! run, System.Action<T1, T2>? of) -> System.Action<T1, T2>!
+static NetWasm.UI.TemplateRuntime.Run<T>(System.Action! run, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Run<TResult>(System.Func<TResult>! run, System.Func<TResult>? of) -> System.Func<TResult>!

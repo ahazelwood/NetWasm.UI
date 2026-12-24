@@ -7,8 +7,8 @@ A `.nwui` file is a component written as HTML with Razor-style `@` expressions:
 <section>
     <h2>Counter</h2>
     <p>Count: <strong>@count</strong> &middot; doubled: @doubled</p>
-    <button @onclick="() => count.Value++">+1</button>
-    <button disabled="@(count.Value == 0)" @onclick="() => count.Value = 0">Reset</button>
+    <button @onclick="count.Value++">+1</button>
+    <button disabled="@(count.Value == 0)" @onclick="count.Value = 0">Reset</button>
     @if (count.Value >= 10) {
         <p class="hint">That's a lot of clicks!</p>
     }
@@ -76,6 +76,7 @@ Each row shows template syntax and the C# it compiles to.
 | Syntax | Becomes |
 |---|---|
 | `@onclick="() => …"`, `@onsubmit="Save"` | `On("click", handler)`; the handler is an `Action` or `Action<DomEvent>`. A standard DOM event matches in any case: `@onClick` and `@onclick` both listen for `click`. Any other name is a custom event, kept as written (`@onMyEvent` listens for `MyEvent`) |
+| `@onclick="Flip(post)"`, `@onclick="count.Value++"`, `@onclick="Save(); Close()"` | code to run on each event, as in `() => Flip(post)`. See [Code as a handler](#code-as-a-handler) |
 | `@onclick:preventDefault`, `@onclick:stopPropagation`, `@onsubmit:preventDefault="false"` | listener flags (`submit` prevents default unless turned off) |
 | `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"` | `ListenerFlags.PreventDefaultKeys` with that key list: only those keys have their default action prevented (see [Prevent the default for some keys](components.md#prevent-the-default-for-some-keys)). Modifiers other than `Ctrl`, `Alt`, `Shift` and `Meta` in a key are an error, and so is `:preventKeys` with `:passive` |
 | `@onfocus:capture`, `@onwheel:passive` | `ListenerFlags.Capture` / `Passive`: the listener goes on the element itself instead of being delegated |
@@ -232,7 +233,7 @@ differ are written to the DOM. Keep expensive work in a `Computed`, not in a row
 
 `@onclick` and the other [delegated events](architecture.md#event-delegation) on a row's elements
 are registered once for the whole list. A handler can still use the loop variable:
-`@onclick="() => Remove(item.Id)"`.
+`@onclick="Remove(item.Id)"` or `@onclick="() => Remove(item.Id)"`.
 
 ## Pass reactive props
 
@@ -242,9 +243,9 @@ A reactive prop follows the parent's signals. Declare it with `@prop Type Name [
 @* Stepper.nwui: Value is a Signal the parent owns (two-way); the rest are reactive props. *@
 <div class="stepper">
     <span class="stepper-label">@Label</span>
-    <button disabled="@(Value.Value <= Min)" @onclick="() => Add(-Step)">&minus;</button>
+    <button disabled="@(Value.Value <= Min)" @onclick="Add(-Step)">&minus;</button>
     <output>@Value</output>
-    <button disabled="@(Value.Value >= Max)" @onclick="() => Add(Step)">+</button>
+    <button disabled="@(Value.Value >= Max)" @onclick="Add(Step)">+</button>
 </div>
 
 @prop string Label = "";
@@ -358,6 +359,47 @@ Handlers add up: if the component's template also has `@onclick` on that element
 The event is a DOM event. For a value the component computes (a selected item, a validated date),
 declare an event instead (below).
 
+### Code as a handler
+
+The value of an `@on…` attribute is a handler (a method name, a lambda, any expression that gives
+one) or code to run. Code is what C# allows as a statement: a call, an assignment, `++` and `--`,
+`await`, `throw`, or several statements. It runs on each event, exactly as the body of a lambda
+would:
+
+```razor
+<button @onclick="Flip(post)">Flip</button>
+<button @onclick="count.Value++">+1</button>
+<button @onclick="await SaveAsync(post); saved.Value = true">Save</button>
+<button @onclick="if (dirty.Value) { Save(); } Close()">Done</button>
+<ColorPicker @onpick="Log(post)" />
+```
+
+- Arguments are read when the event fires, not when the element is built. In a `@foreach` row the
+  code can use the loop variable, and is still registered once for the whole list.
+- To use the event, write the lambda: `@onkeydown="e => OnKey(e, post)"`. On a
+  [declared event](#declared-events), code ignores the event's arguments in the same way, so
+  `@onpick="Log(post)"` runs for an `Action<string>`. For a `Func<…>` event, what the call returns
+  is the result.
+- **A call that returns a handler is a handler.** `@onclick="MakeHandler(post)"`, where the method
+  returns an `Action` or `Action<DomEvent>`, calls it when the element is built and runs the
+  result on each event. In a `@foreach` row it is called again for each event, so it must not keep
+  state between them. The same goes for an assignment to a delegate, `@onclick="saved = Make()"`,
+  unless it assigns `null`. End the value with `;` to run it on each event and drop what it
+  returns: `@onclick="Subscribe(post);"`. A delegate that doesn't fit the event is a build error.
+- `SaveAsync()` without `await` starts the task and does not look at it again, so a failure after
+  its first `await` is lost, as with `() => SaveAsync()`. With `await`, it is thrown as from any
+  `async void` method.
+- Not code: `busy ? A() : B()` (use `if`), and `new Window()` without a `;`.
+- These need the lambda:
+  - an event property without a public `get`, and an `init`-only event on an
+    [inferred generic tag](#type-inference)
+  - a declared event with more arguments than `Action<T1, T2>` or `Func<T, TResult>` has
+  - an `await` on a declared event that returns a `ValueTask`
+  - a call that returns `dynamic`
+
+`@` is what makes it C#. `onclick="…"` without it is the browser's own attribute and its value is
+JavaScript; see [Security](security.md).
+
 ### Declared events
 
 `@event Type Name;` declares an event the component raises: a property `OnName` of that delegate
@@ -380,7 +422,9 @@ event:
 @* the same as OnPick="@(c => accent.Value = c)"; class still goes to Attributes *@
 ```
 
-- The handler must match the delegate type: `@onpick="c => …"` for an `Action<string>`.
+- The handler must match the delegate type: `@onpick="c => …"` for an `Action<string>`. Code that
+  doesn't need the value can leave it out: `@onpick="Close()"` (see
+  [Code as a handler](#code-as-a-handler)).
 - `Action` needs `@using System` in a project without implicit usings.
 - A public `On…` property counts as a declared event too, so `@onopenchange="…"` sets
   `OnOpenChange`. Its type must be `Action`, `Action<…>` or `Func<…>`, and the parent must be able
@@ -413,7 +457,7 @@ caller's on:
 ```
 
 ```html
-<IconButton aria-label="Remove" data-tag="@tag" @onclick="() => Remove(tag)">&times;</IconButton>
+<IconButton aria-label="Remove" data-tag="@tag" @onclick="Remove(tag)">&times;</IconButton>
 @* → <button class="btn btn-ghost btn-icon" type="button" aria-label="Remove" data-tag="…">×</button> *@
 ```
 
@@ -861,7 +905,7 @@ column, and its own scaffolding is under `#line hidden`. Every `.nwui` file is a
 What works in a `.nwui` file:
 
 - **Hover** with types and XML docs: fields and methods in `@code`, `@expressions`, lambdas in
-  attributes (`@onclick="() => count.Value++"`), slot context variables (`error.Message`)
+  attributes and [code as a handler](#code-as-a-handler) (`@onclick="count.Value++"`), slot context variables (`error.Message`)
 - **Completion** after `.` in `@code`, `@(...)`, attribute values and lambdas, including members
   you have just typed and not saved
 - **Go to definition** to your own code, other `.nwui` files and framework source

@@ -1,0 +1,64 @@
+@* @on… values that are code to run, next to the same code as a lambda. Each element's id names its test. *@
+@using System.Threading.Tasks
+<div>
+    <button id="call" @onclick="Add(Step)">a</button>
+    <button id="lambda" @onclick="() => Add(Step)">a</button>
+    <button id="result" @onclick="Total.Value.ToString()">a</button>
+    <button id="maybe" @onclick="Missing?.Add(1)">a</button>
+    <button id="generic" @onclick="Echo<int>(Step)">a</button>
+    <button id="text" @onclick='Say("a \"b\"; c")'>a</button>
+    <button id="unquoted" @onclick=@Add(Step)>a</button>
+    <button id="increment" @onclick="Total.Value++">a</button>
+    <button id="assign" @onclick="Total.Value = 40 + Step">a</button>
+    <button id="compound" @onclick="Total.Value += Step">a</button>
+    <button id="statements" @onclick="Add(1); Add(1)">a</button>
+    <button id="block" @onclick="if (Step > 1) { Add(100); } else { Add(1); }">a</button>
+    <button id="make" @onclick="Make(Step)">a</button>
+    <button id="make-event" @onkeydown="MakeKey(Step)">a</button>
+    <button id="make-assigned" @onclick="Saved = Make(Step)">a</button>
+    <button id="make-dropped" @onclick="Make(Step);">a</button>
+    <button id="task" @onclick="FailAsync()">a</button>
+    <button id="task-lambda" @onclick="() => FailAsync()">a</button>
+    <button id="await" @onclick="await FailAsync()">a</button>
+    <button id="await-lambda" @onclick="async () => await FailAsync()">a</button>
+    <button id="await-statements" @onclick="await Gate.Task; Add(1)">a</button>
+    <button id="modifier" @onclick:preventDefault @onclick="Add(1)">a</button>
+    <button id="capture" @onclick:capture @onclick="Add(1)">a</button>
+    <HandlerEvents @onpick="Add(Step)" @onpair="Total.Value++" @oncleared="Add(1); Add(1)" @onsave="FailAsync()" @oncheck="Check(Step)" />
+    <HandlerEvents @onpick="MakePick(Step)" @onpair="Total.Value += 2" @oncleared="Make(Step)" @onsave="await Gate.Task" @oncheck='Say("c"); return Step > 100;' @onraised="MakePick(Step)" />
+    <GenericPicker Value="@Total.Value" Label="g" @onpick="Add(Step)" />
+    <GenericPicker T="int" Value="@Total.Value" Label="e" @onpick="Total.Value = 7" />
+    <ul>
+        @foreach (var item in Items.Value) {
+            <li @key="item">
+                <a class="call" @onclick="Say(item + Step)">@item</a>
+                <a class="make" @onclick="MakeSay(item)">m</a>
+                <a class="two" @onclick="Say(item); Say(item)">t</a>
+                <a class="focus" @onfocus="Say(item)">f</a>
+            </li>
+        }
+    </ul>
+    <button id="clear" @onclick="Cleared = null">a</button>
+</div>
+
+@code {
+    public int Step { get; set; } = 2;
+    public Signal<int> Total { get; } = new(0);
+    public Signal<IReadOnlyList<string>> Items { get; } = new(new[] { "x", "y" });
+    public List<string> Log { get; } = new();
+    public TaskCompletionSource Gate { get; } = new();
+    public List<int>? Missing { get; set; }
+    public Action? Saved { get; set; }
+    public Action? Cleared { get; set; } = () => { };
+    public int Made { get; private set; }
+
+    private void Add(int n) => Total.Value += n;
+    private void Say(string s) => Log.Add(s);
+    private T Echo<T>(T value) { Log.Add(typeof(T).Name + value); return value; }
+    private bool Check(int n) { Log.Add("check"); return n > 1; }
+    private async Task FailAsync() { await Gate.Task; Log.Add("failing"); throw new InvalidOperationException("late"); }
+    private Action Make(int n) { Made++; return () => Add(n); }
+    private Action<DomEvent> MakeKey(int n) { Made++; return e => Log.Add(e.Key + n); }
+    private Action<string> MakePick(int n) { Made++; return s => Log.Add(s + n); }
+    private Action MakeSay(string s) { Made++; return () => Log.Add("made " + s); }
+}

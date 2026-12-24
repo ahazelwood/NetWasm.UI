@@ -8,6 +8,8 @@
     <button id="down" @onclick="() => level.Value--">-1</button>
     <button id="up" @onclick="() => level.Value++">+1</button>
     <button id="toggle" @onclick="() => visible.Value = !visible.Value">@(visible.Value ? "Hide" : "Show") meter</button>
+    <button id="title" @onclick='MeterJs.SetTitle("Level " + level.Value)'>Show in the title</button>
+    <button id="reset" @onclick='level.Value = 3; MeterJs.SetTitle("Reset")'>Reset</button>
 </main>
 
 @code {

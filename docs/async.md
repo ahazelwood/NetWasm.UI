@@ -79,7 +79,7 @@ Then it inserts the content in one step:
     </Suspense>
     </div>
     <template slot="Fallback" context="error">
-        <p>Could not load: @error.Message <button @onclick="() => error.Reset()">Retry</button></p>
+        <p>Could not load: @error.Message <button @onclick="error.Reset()">Retry</button></p>
     </template>
 </ErrorBoundary>
 ```

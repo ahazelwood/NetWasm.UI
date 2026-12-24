@@ -18,7 +18,7 @@ In a template, put the content and a `<template slot="Fallback">` inside `<Error
         <Dashboard />
         <template slot="Fallback" context="error">
             <p>Something went wrong: @error.Message
-               <button @onclick="() => error.Reset()">Retry</button></p>
+               <button @onclick="error.Reset()">Retry</button></p>
         </template>
     </ErrorBoundary>
 </section>
