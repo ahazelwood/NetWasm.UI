@@ -448,16 +448,6 @@ internal sealed class KeyedList : IDisposable
         }
     }
 
-    // Disposes a row whose render threw, or one built before it in the same change. The render's error is the one to
-    // report: see ErrorHandling.Undoing. (Rethrow is not called after it, so one App.OnError rethrew goes no further.)
-    private void Undo(IDisposable? owned)
-    {
-        var previous = ErrorHandling.Undoing;
-        ErrorHandling.Undoing = true;
-        Discard(owned);
-        ErrorHandling.Undoing = previous;
-    }
-
     /// <summary>Throws the first error kept since the change began, if any. Whoever calls <see cref="Reconcile"/> or
     /// <see cref="Replace"/> calls it last, when every row shows its item.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -612,7 +602,7 @@ internal sealed class KeyedList : IDisposable
             {
                 var entry = Release(middle[i - start]);
                 entry.Node.Remove();
-                Undo(entry.Owned);
+                ErrorHandling.Undo(entry.Owned);
             }
         }
 
@@ -685,7 +675,7 @@ internal sealed class KeyedList : IDisposable
             if (!done)
             {
                 // The row never joins the list, so nothing else would dispose what it set up before it threw.
-                Undo(scope);
+                ErrorHandling.Undo(scope);
             }
         }
     }

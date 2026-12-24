@@ -520,6 +520,195 @@ public class TemplateRowTests : RendererTest
         Assert.Equal("<div><p>Error: bad row</p><!----></div>", Dom.Html);
     }
 
+    // Rows whose binding reads `selected`, then calls `check` with the item: it may throw, or register a cleanup.
+    private Node CheckedRows(Action<Item> check, bool withSetup = false, bool withEvents = false)
+    {
+        var template = new Template("<li><!--$--> <a $><!--$--></a></li>");
+        if (withEvents)
+        {
+            template.Listen(2, "click");
+        }
+
+        return Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id, template, 3,
+            withSetup ? (_, _) => { } : null,
+            (row, item) =>
+            {
+                row.Attr(0, 0, "class", selected.Value == item.Id ? "on" : null);
+                check(item);
+                row.Text(1, 1, item.Id);
+                row.Text(2, 3, item.Label);
+            },
+            withEvents ? (_, _, _, _) => { } : null));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Rows_whose_first_run_throws_leave_no_nodes_and_never_run_again(bool withSetup, bool withEvents)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        items.Value = [one];
+        var (bad, runs) = (true, 0);
+        App.Mount(new Host(() => CheckedRows(item =>
+        {
+            if (item == two)
+            {
+                runs++;
+                if (bad)
+                {
+                    throw new InvalidOperationException("bad row");
+                }
+            }
+        }, withSetup, withEvents)), "#app");
+        var nodes = Dom.Nodes.Count;
+
+        for (var i = 1; i <= 3; i++)
+        {
+            Assert.Equal("bad row", Record.Exception(() => items.Value = [one, two])?.Message);
+            Assert.Equal(nodes, Dom.Nodes.Count);
+            Assert.Equal(i, runs);
+        }
+
+        // Each failed row had read `selected`.
+        selected.Value = 2;
+        Assert.Equal(3, runs);
+
+        // The same row, once its bindings work.
+        bad = false;
+        items.Value = [one, two];
+        Assert.Equal("<ul><li>1 <a>one</a></li><li class=\"on\">2 <a>two</a></li><!----></ul>", Dom.Html);
+        items.Value = [one];
+        Assert.Equal(nodes, Dom.Nodes.Count);
+    }
+
+    [Fact]
+    public void A_row_that_throws_as_the_page_is_first_shown_releases_its_nodes()
+    {
+        items.Value = [new Item(1, "one"), new Item(2, "two")];
+        App.Mount(new Host(() => Div(ErrorBoundary(() => CheckedRows(item =>
+        {
+            if (item.Id == 2)
+            {
+                throw new InvalidOperationException("bad row");
+            }
+        }), Fallback))), "#app");
+
+        Assert.Equal("<div><p>Error: bad row</p><!----></div>", Dom.Html);
+        Assert.Equal(2, Dom.Log.Count(l => l.Op == "CloneTemplate"));
+        // Four nodes each, whether one op releases both rows or two do.
+        Assert.Equal(8, Dom.Log.Where(l => l.Op == "ReleaseBlock").Sum(l => int.Parse(l.Detail.Split(' ')[1])));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]      // App.OnError rethrows, as an app's may
+    public void A_cleanup_of_a_row_whose_first_run_throws_does_not_hide_the_rows_error(bool rethrows)
+    {
+        if (rethrows)
+        {
+            App.OnError = ex => throw ex;
+        }
+
+        var cleanups = 0;
+        App.Mount(new Host(() => CheckedRows(_ =>
+        {
+            OnCleanup(() =>
+            {
+                cleanups++;
+                throw new InvalidOperationException("cleanup");
+            });
+            throw new InvalidOperationException("bad row");
+        })), "#app");
+
+        Assert.Equal("bad row", Record.Exception(() => items.Value = [new Item(1, "one")])?.Message);
+        Assert.Equal(1, cleanups);
+    }
+
+    [Fact]
+    public void A_setup_cleanup_can_use_the_rows_elements_when_the_rows_first_run_throws()
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var template = new Template("<li><!--$--> <a $><!--$--></a></li>");
+        App.Mount(new Host(() => Div(
+            Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id, template, 1,
+                (row, _) =>
+                {
+                    var link = row.Instance.Element(2);
+                    OnCleanup(() => link.Remove());
+                },
+                (_, _) => throw new InvalidOperationException("bad row"))),
+            Ul(Each(items, item => item.Id, item => Li(item.Id.ToString()))))), "#app");
+        var nodes = Dom.Nodes.Count;
+
+        items.Value = [new Item(1, "one")];
+
+        // The other list shows its row: the page applied the whole update.
+        Assert.Equal(["bad row"], errors);
+        Assert.Equal("<div><ul><!----></ul><ul><li>1</li><!----></ul></div>", Dom.Html);
+
+        items.Value = [];
+        Assert.Equal(nodes, Dom.Nodes.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_after_one_whose_first_run_and_cleanup_threw_get_nodes_of_their_own(bool withSetup)
+    {
+        App.OnError = ex => throw ex;
+        var bad = true;
+        App.Mount(new Host(() => CheckedRows(_ =>
+        {
+            if (bad)
+            {
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                throw new InvalidOperationException("bad row");
+            }
+        }, withSetup)), "#app");
+        Assert.Equal("bad row", Record.Exception(() => items.Value = [new Item(1, "one")])?.Message);
+
+        // Node ids that were released twice would go to both rows.
+        bad = false;
+        items.Value = [new Item(2, "two"), new Item(3, "three")];
+        Assert.Equal("<ul><li>2 <a>two</a></li><li>3 <a>three</a></li><!----></ul>", Dom.Html);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_row_whose_first_run_throws_with_its_list_queued_again_does_not_run_again(bool withSetup)
+    {
+        var one = new Item(1, "one");
+        var two = new Item(2, "two");
+        items.Value = [one];
+        var runs = 0;
+        App.Mount(new Host(() => CheckedRows(item =>
+        {
+            if (item == two && runs++ == 0)
+            {
+                // Queues the row, which has read it, and then its list, which the row's effect waits for.
+                selected.Value = 2;
+                items.Value = [one];
+                throw new InvalidOperationException("bad row");
+            }
+        }, withSetup)), "#app");
+        var nodes = Dom.Nodes.Count;
+
+        Assert.Equal("bad row", Record.Exception(() => items.Value = [one, two])?.Message);
+        Assert.Equal(1, runs);
+        Assert.Equal(nodes, Dom.Nodes.Count);
+        Assert.Equal("<ul><li>1 <a>one</a></li><!----></ul>", Dom.Html);
+        Assert.Equal(0, Scheduler.WaitingDrivers);
+
+        // The list still works.
+        items.Value = [one, two];
+        Assert.Equal("<ul><li>1 <a>one</a></li><li class=\"on\">2 <a>two</a></li><!----></ul>", Dom.Html);
+    }
+
     [Fact]
     public void A_row_with_setup_content_runs_its_cleanups_when_it_goes()
     {

@@ -2,7 +2,8 @@ name: Site
 
 # Builds netui.dev and deploys it to Azure Static Web Apps. site/Site.Generator renders every page to static
 # HTML with NetWasm.UI's ServerRenderer; the live demos and search are islands from site/Site.Client.
-# Pull requests get a preview environment, closed when the pull request closes.
+# Pull requests get a preview environment, closed when the pull request closes. One from a fork only builds and checks
+# the site: GitHub gives it no secrets, so it cannot deploy.
 # One-time setup: see site/README.md (the AZURE_STATIC_WEB_APPS_API_TOKEN secret and the custom domain).
 
 on:
@@ -88,6 +89,7 @@ jobs:
           du -sh site/dist
 
       - name: Deploy
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
@@ -99,7 +101,9 @@ jobs:
           skip_api_build: true
 
   close-preview:
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: Azure/static-web-apps-deploy@v1
