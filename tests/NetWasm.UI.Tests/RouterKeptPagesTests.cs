@@ -94,10 +94,11 @@ public class RouterKeptPagesTests : RendererTest
     [Fact]
     public void Effects_wait_and_run_once_on_return()
     {
+        var builds = 0;
         var runs = 0;
         var shell = 0;
         App.Mount(new Lambda(() => Div(P(Text(() => { shell++; return "shell" + tick.Value; })), Routes(
-            Route("/inbox", () => Div(Text(() => { runs++; return "A" + tick.Value + router.Path.Value; }), When(() => tick.Value > 1, () => Span(Text(() => "big" + tick.Value))))).KeepAlive(),
+            Route("/inbox", () => { builds++; return Div(Text(() => { runs++; return "A" + tick.Value + router.Path.Value; }), When(() => tick.Value > 1, () => Span(Text(() => "big" + tick.Value)))); }).KeepAlive(),
             Other()))), "#app");
 
         Go("/other");
@@ -114,6 +115,7 @@ public class RouterKeptPagesTests : RendererTest
         tick.Value = 6;
         Assert.Equal(3, runs);
         Assert.Contains("big6", Dom.Html);
+        Assert.Equal(1, builds);
     }
 
     [Fact]
@@ -522,18 +524,20 @@ public class RouterKeptPagesTests : RendererTest
     public void Routes_built_while_the_page_is_hidden_wait_for_it()
     {
         var ready = new Signal<bool>(false);
-        Mount(Route("/set/*", () => Div(When(() => ready.Value, () => Div(Routes(Route("/users", () => Logged("users"), name: "users")))))).KeepAlive().RunWhileHidden(),
+        Mount(Route("/set/*", () => Div(When(() => ready.Value, () => Div(new Portal { ChildContent = new Slot(() => P("toast")) }, Routes(Route("/users", () => Logged("users"), name: "users")))))).KeepAlive().RunWhileHidden(),
             Route("/other/*", () => P("other")));
         Go("/set/users", "/other/users");
         Assert.False(router.HasRoute("users"));
 
         ready.Value = true;
         Assert.Equal(["users built"], log);
+        Assert.DoesNotContain("toast", Dom.Html);
         Assert.False(router.HasRoute("users"));
         Assert.Equal(["/other/*"], router.Match.Value.Select(m => m.Route.Pattern.Pattern));
 
         Go("/set/users");
         Assert.Equal(["users built", "users on"], log);
+        Assert.Contains("toast", Dom.Html);
         Assert.Equal("/set/users", router.PathFor("users"));
         Assert.Equal(["/set/*", "/users"], router.Match.Value.Select(m => m.Route.Pattern.Pattern));
 
@@ -620,11 +624,233 @@ public class RouterKeptPagesTests : RendererTest
         Assert.Equal(0, calls);
     }
 
+    [Fact]
+    public void Outside_any_component_it_works_too()
+    {
+        var seen = new List<bool>();
+        OnActivated(seen.Add);
+        OnDeactivated(() => seen.Add(true));
+        RefreshIf(() => true);
+        Scheduler.Flush();
+        Assert.Equal([false], seen);
+
+        // In an app without route titles nothing sets this.
+        var titles = RouteOutlet.TitleChanged;
+        RouteOutlet.TitleChanged = null;
+        try
+        {
+            _ = Div(PageTitle(() => "free"), Routes(new Route("/inbox", _ => Logged("inbox")).KeepAlive(), Other()));
+            Go("/other", "/inbox");
+        }
+        finally
+        {
+            RouteOutlet.TitleChanged = titles;
+        }
+
+        Assert.Single(log, "inbox built");
+        Assert.Equal("free", history.Title);
+    }
+
+    [Fact]
+    public void A_host_that_restores_nothing_still_shows_the_page_again()
+    {
+        Renderer.Initialize(new PlainHost(Dom));
+        Mount(Route("/inbox", () => Logged("inbox")).KeepAlive(), Other());
+        Go("/other", "/inbox");
+        Assert.Contains("<p>inbox</p>", Dom.Html);
+        Assert.Single(log, "inbox built");
+        Assert.Empty(Dom.KeptCalls);
+    }
+
+    private sealed class PlainHost(IDomHost inner) : IDomHost
+    {
+        public void ApplyBatch(ReadOnlySpan<byte> ops) => inner.ApplyBatch(ops);
+    }
+
+    [Fact]
+    public void A_page_that_leaves_again_as_it_comes_back_is_not_activated()
+    {
+        var reloads = 0;
+        Mount(Route("/inbox", () =>
+        {
+            var node = Logged("inbox");
+            return Div(node, Text(() =>
+            {
+                if (tick.Value == 1)
+                {
+                    router.Navigate("/other");
+                }
+                else if (tick.Value == 2 && reloads++ == 0)
+                {
+                    router.Reload();
+                }
+
+                return "";
+            }));
+        }).KeepAlive(), Other());
+
+        Go("/other");
+        log.Clear();
+        tick.Value = 1;
+        Go("/inbox");
+        Assert.Contains("other", Dom.Html);
+        Assert.Empty(log);
+
+        tick.Value = 2;
+        Go("/inbox");
+        Assert.Contains("<p>inbox</p>", Dom.Html);
+        Assert.Single(log, "inbox on");     // the new page
+        Assert.Single(log, "inbox gone");
+    }
+
+    [Fact]
+    public void Callbacks_of_branches_that_went_are_let_go()
+    {
+        Mount(Route("/inbox", () =>
+        {
+            OnActivated(() => OnDeactivated(() => log.Add("late")));
+            for (var i = 0; i < 15; i++)
+            {
+                OnDeactivated(() => { });
+            }
+
+            return Div(When(() => tick.Value % 2 == 1, () => { OnDeactivated(() => log.Add("row")); return P("row"); }));
+        }).KeepAlive(), Other());
+
+        for (var i = 1; i <= 30; i++)
+        {
+            tick.Value = i;
+        }
+
+        Go("/other");
+        Assert.Equal(["late"], log);
+        Go("/inbox");     // one more is added while they run
+        tick.Value = 31;
+        Go("/other");
+        Assert.Equal(["late", "late", "row"], log.Order());
+    }
+
+    [Fact]
+    public void An_outlet_shown_again_in_a_hidden_page_joins_that_page()
+    {
+        var inner = Routes(Route("/inbox", () => P("inner")));
+        Mount(Route("/inbox", () => Div(When(() => tick.Value % 2 == 1, () => Div(inner)))).KeepAlive().RunWhileHidden(), Other());
+        Go("/other");
+        for (var i = 1; i <= 3; i++)
+        {
+            tick.Value = i;
+        }
+
+        Assert.Equal(["/other"], router.Match.Value.Select(m => m.Route.Pattern.Pattern));
+        Go("/inbox");
+        Assert.Contains("inner", Dom.Html);
+        Assert.Equal(["/inbox", "/inbox"], router.Match.Value.Select(m => m.Route.Pattern.Pattern));
+    }
+
+    [Fact]
+    public void A_custom_outlet_without_a_limit_keeps_one_page_of_each_route()
+    {
+        _ = Other().KeepAlive();
+        var outlet = new Throwing([Route("/u/{id}", p => Logged(p["id"]!), meta: "keep"), Route("/inbox", () => Logged("inbox"), meta: "keep"), Other()]);
+        App.Mount(new Lambda(() => Div(outlet)), "#app");
+        Assert.Equal(0, outlet.MaxKeptPages);
+        Go("/u/1", "/u/2", "/other");
+        Assert.Equal(["1 gone"], log.Where(l => l.EndsWith("gone")));
+        outlet.Limit = 3;
+        Assert.Equal(3, outlet.MaxKeptPages);
+    }
+
+    [Fact]
+    public void Errors_of_pages_that_go_come_out_once_the_update_is_done()
+    {
+        App.OnError = e => { errors.Add(e); throw e; };
+        var admin = new Signal<bool>(true);
+        var inbox = Route("/inbox", () => { OnCleanup(() => throw new InvalidOperationException("inbox")); return P("inbox"); }).KeepAlive();
+        var other = Route("/other", () => { OnCleanup(() => throw new InvalidOperationException("other")); return P("other"); });
+        var plain = Route("/plain", () => Logged("plain"));
+        Mount(Routes(() => admin.Value ? [inbox, other, plain] : [other, plain]));
+
+        // The page that goes throws, and the kept one is back all the same.
+        Go("/other");
+        Assert.ThrowsAny<Exception>(() => Go("/inbox"));
+        Renderer.Flush();
+        Assert.Contains("inbox", Dom.Html);
+        Assert.Equal("other", errors[^1].Message);
+
+        // The kept page throws, and the shown one is built again all the same.
+        Go("/plain");
+        Assert.ThrowsAny<Exception>(() => router.Reload(RouteLevel.All));
+        Renderer.Flush();
+        Assert.Equal(2, log.Count(l => l == "plain built"));
+        Assert.Equal("inbox", errors[^1].Message);
+
+        Go("/inbox", "/plain");
+        errors.Clear();
+        Assert.ThrowsAny<Exception>(() => admin.Value = false);
+        Assert.Equal("inbox", errors[^1].Message);
+    }
+
+    // As in an app that keeps no page: another test has turned the code on for good.
+    private static void TurnOff() =>
+        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened, KeptHooks.Cleared) = (null, null, null, null, null);
+
+    [Fact]
+    public void Kept_pages_can_be_turned_on_while_a_page_is_shown()
+    {
+        TurnOff();
+        try
+        {
+            var asked = 0;
+            var shown = new Signal<bool>(true);
+            var routes = Routes(
+                Route("/inbox", () => { router.BeforeLeave(_ => { asked++; return new ValueTask<bool>(true); }); return Logged("inbox"); }),
+                Other());
+            App.Mount(new Lambda(() => Div(When(() => shown.Value, () => Div(routes)))), "#app");
+            shown.Value = false;
+            shown.Value = true;
+
+            _ = Other("/late").KeepAlive();
+            router.RemoveKeptPages();
+            router.Reload(RouteLevel.All);
+            Assert.Equal(1, asked);
+            Assert.Equal(3, log.Count(l => l == "inbox built"));
+
+            shown.Value = false;
+            shown.Value = true;
+            Go("/other");
+            Assert.Equal(2, asked);
+            Assert.Contains("other", Dom.Html);
+        }
+        finally
+        {
+            KeptPages.Enable();
+        }
+    }
+
+    [Fact]
+    public void Kept_pages_can_be_turned_on_while_a_page_goes()
+    {
+        TurnOff();
+        try
+        {
+            Mount(Route("/inbox", () => { OnCleanup(() => Other("/late").KeepAlive()); return P("inbox"); }), Other());
+            Go("/other");
+            Assert.Contains("other", Dom.Html);
+            Assert.NotNull(KeptHooks.Swap);
+            Go("/inbox");
+            Assert.Contains("inbox", Dom.Html);
+        }
+        finally
+        {
+            KeptPages.Enable();
+        }
+    }
+
     // Other tests in this process keep pages, which turns the code on for good; here it is off, as in an app that keeps none.
     [Fact]
     public async Task Without_kept_pages_everything_works_as_before()
     {
-        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened, KeptHooks.Cleared) = (null, null, null, null, null);
+        TurnOff();
         try
         {
             var answer = new TaskCompletionSource<bool>();

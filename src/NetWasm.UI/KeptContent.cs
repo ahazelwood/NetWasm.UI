@@ -279,7 +279,7 @@ internal sealed class KeptContent : IDisposable
             failed = true;
             void Drop()
             {
-                if (Hidden && Store is { } store)
+                if (Store is { } store)     // not dropped already
                 {
                     store.Remove(this);
                     Scope.Dispose();
@@ -313,7 +313,7 @@ internal sealed class KeptContent : IDisposable
 
     // ---- effects ----
 
-    /// <summary>Keeps the effects of content that is put aside waiting: it counts as an effect that is about to run and decides whether they stay.</summary>
+    /// <summary>Keeps the effects of content that is put aside waiting: it counts as an effect that is about to run and decides whether they stay. It is never queued, so it never runs.</summary>
     internal sealed class Pause : Effect
     {
         public readonly KeptContent Content;
@@ -322,10 +322,6 @@ internal sealed class KeptContent : IDisposable
             : base(register: false) => Content = content;
 
         public void Start() => StartWaiting();
-
-        private protected override void Execute()
-        {
-        }
     }
 
     /// <summary>What the scheduler does with an effect that has to wait: 0 puts it back in the queue, 1 nothing (held here), 2 runs it.</summary>
