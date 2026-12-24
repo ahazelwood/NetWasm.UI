@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using NetWasm.UI.Reactive;
 
@@ -311,6 +312,11 @@ public sealed class Router
     public void Reload(RouteLevel level = RouteLevel.Page)
     {
         var targets = ReloadTargets(level);
+        if (KeptHooks.Cleared is not null)
+        {
+            reloadAll = level == RouteLevel.All ? targets : null;
+        }
+
         if (start is not null)
         {
             // Reached only from here, so an app with guards that never reloads doesn't keep the rebuild code.
@@ -361,11 +367,21 @@ public sealed class Router
     public IDisposable BeforeUnload(Func<bool> shouldWarn)
     {
         var warning = new UnloadWarning(this);
-        return new Effect(() =>
+        Action check = () =>
         {
             warning.Set(shouldWarn());
             Lifecycle.OnCleanup(warning.Clear);
-        });
+        };
+        return KeptHooks.Attach is null ? new Effect(check) : new UnloadEffect(check);
+    }
+
+    /// <summary>Also runs while its page is put aside: a save that finishes there has to take the warning away.</summary>
+    internal sealed class UnloadEffect : Effect
+    {
+        public UnloadEffect(Action action)
+            : base(action)
+        {
+        }
     }
 
     /// <summary>
@@ -446,6 +462,16 @@ public sealed class Router
         path.Value = request.To;
     }
 
+    /// <summary>
+    /// Disposes pages that <see cref="Route.KeepAlive"/> put aside, so the next visit builds them again: those of
+    /// <paramref name="route"/>, for example after its data was edited on another page, or all of them, for example when
+    /// signing out. The page shown now stays; use <see cref="Reload"/> for that one.
+    /// </summary>
+    public void RemoveKeptPages(Route? route = null) => KeptPages.Remove(this, route);
+
+    // The targets of the last Reload(RouteLevel.All): their kept pages go too, once that reload commits.
+    private List<RouteOutlet>? reloadAll;
+
     /// <summary>Commits a reload: rebuilds <paramref name="rebuild"/> and scrolls to the top.</summary>
     private void Rebuild(NavigationRequest request, List<RouteOutlet> rebuild)
     {
@@ -455,7 +481,9 @@ public sealed class Router
             {
                 if (level.IsLive)
                 {
+                    var error = KeptHooks.Cleared is not null && rebuild == reloadAll ? KeptHooks.Cleared(level) : null;
                     level.Rebuild();
+                    error?.Throw();
                 }
             }
         });

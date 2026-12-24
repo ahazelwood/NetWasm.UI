@@ -140,9 +140,9 @@ internal sealed class NavigationPipeline
 
         entries.Add(entry);
         Scope.Current?.Register(entry);
-        if (page is not null && RouteTables.InUse is not null)
+        if (page is not null && (RouteTables.InUse is not null || KeptHooks.Swap is not null))
         {
-            LeaveGuard.Add(entry);
+            LeaveGuard.Add(entry, page);
         }
 
         return entry;
@@ -572,9 +572,12 @@ internal sealed class NavigationPipeline
         }
 
         /// <summary>The page the guard was added in; once that page is replaced, the guard doesn't ask.</summary>
-        public Scope? PageScope { get; }
+        public Scope? PageScope { get; set; }
 
-        public bool Shown => Page!.pageScope == PageScope;
+        /// <summary>The same page, in an app that keeps pages; else null.</summary>
+        public RoutePage? In;
+
+        public bool Shown => Page!.pageScope == PageScope && (KeptHooks.Attach is null || In is null || In.IsShown);
 
         public Func<NavigationRequest, ValueTask<bool>> Guard { get; set; }
 

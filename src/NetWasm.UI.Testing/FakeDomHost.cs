@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IScrollToHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IScrollToHost, IKeepHost
 {
     public sealed class FakeNode
     {
@@ -208,6 +208,13 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         Announcements.Add((focus, focusTarget, announce, Html));
         Log.Add(("AnnouncePage", $"{focus} {focusTarget} {announce}"));
     }
+
+    /// <summary>The calls for kept content (IKeepHost), in order, with whether the element was in the document.</summary>
+    public List<string> KeptCalls { get; } = new();
+
+    void IKeepHost.HideKept(int id) => KeptCalls.Add("hide " + Nodes.ContainsKey(id));
+
+    void IKeepHost.ShowKept(int id, bool page) => KeptCalls.Add("show " + page);
 
     /// <summary>The key lists of <see cref="ListenerFlags.PreventDefaultKeys"/> listeners (element, document and window) by handler id.</summary>
     public Dictionary<int, string> ListenerKeys { get; } = new();

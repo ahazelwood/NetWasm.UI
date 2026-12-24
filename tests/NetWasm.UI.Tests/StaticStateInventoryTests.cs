@@ -34,6 +34,13 @@ public class StaticStateInventoryTests
         // Process-wide by design, safe across threads.
         ["Routing.RouteOutlet.TitleChanged"] = "process-wide: always Router.UpdateTitle, which reads the render's Router.Current",
         ["Routing.RouteTables.InUse"] = "process-wide: only ever a marker that some route table can change",
+        ["KeptContent.Key"] = "immutable: context key",
+        ["KeptHooks.Attach"] = "process-wide: always KeptContent.Attach, which reads the render's Scope.Current",
+        ["KeptHooks.Hold"] = "process-wide: always KeptContent.Hold, which only looks at the effect it is given",
+        ["KeptHooks.Swap"] = "process-wide: always KeptPages.Swap on the outlet it is given",
+        ["KeptHooks.Opened"] = "process-wide: always KeptPages.Opened on the outlet it is given",
+        ["Routing.RoutePage.Key"] = "immutable: context key",
+        ["KeptHooks.Cleared"] = "process-wide: always KeptPages.Clear on the outlet it is given",
         ["Routing.Router.SameLinkNavigated"] = "process-wide: always Router.ReloadIfSameLink, which takes the render's router",
         ["Routing.Router.ReloadCommitted"] = "process-wide: always Router.Rebuild on the router it is given",
         ["Dom.Renderer.scrollToUsed"] = "process-wide: set before the app's first scroll op, to tell the browser host (a browser process's only host), and cleared with it by Renderer.Reset; other hosts have nothing to load",

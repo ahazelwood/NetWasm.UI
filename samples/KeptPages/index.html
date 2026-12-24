@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>NetWasm.UI – Kept pages</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 62rem; margin: 0 auto; padding: 0 1rem 2rem; }
+    header { position: sticky; top: 0; background: Canvas; padding: .75rem 0; border-bottom: 1px solid #8886; z-index: 1; }
+    nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+    nav a.active { font-weight: 700; text-decoration: none; }
+    .columns { display: grid; grid-template-columns: 1fr 17rem; gap: 2rem; align-items: start; }
+    aside { position: sticky; top: 5rem; margin-top: 1rem; padding: 0 1rem 1rem; border: 1px solid #8886; border-radius: .5rem; font-size: .875rem; }
+    aside ol { padding-left: 1.25rem; min-height: 12rem; }
+    .facts { color: GrayText; }
+    #box { height: 8rem; overflow: auto; border: 1px solid #8886; }
+    #toast { position: fixed; bottom: 1rem; right: 1rem; margin: 0; padding: .5rem 1rem; border-radius: .5rem; background: #1a7f37; color: white; }
+    @media (max-width: 45rem) { .columns { grid-template-columns: 1fr; } aside { position: static; } }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/app.mjs"></script>
+</body>
+</html>

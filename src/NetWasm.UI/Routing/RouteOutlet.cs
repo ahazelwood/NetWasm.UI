@@ -29,12 +29,18 @@ public abstract class RouteOutlet : Fragment
     /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
     internal static Action? TitleChanged;
 
+    /// <summary>What this outlet keeps, or null. Used only once <see cref="KeptHooks.Swap"/> is set.</summary>
+    internal KeptLevel? Keeps;
+
+    /// <summary>The page this outlet was built in, which may be put aside. Set only once <see cref="KeptHooks.Swap"/> is.</summary>
+    internal RoutePage? In;
+
     private Router? router;
     private Scope? owner;
     private IReadOnlySignal<string>? outer;
-    private Signal<string>? remainder;
+    internal Signal<string>? remainder;
     internal Scope? pageScope;
-    private Node? page;
+    internal Node? page;
     private Anchor? anchor;
     private string shownRest = string.Empty;
     private bool hasShown;
@@ -103,6 +109,32 @@ public abstract class RouteOutlet : Fragment
     /// </summary>
     protected internal virtual void RemovePage(Node page) => page.Remove();
 
+    /// <summary>
+    /// Whether <paramref name="route"/>'s page is put aside, rather than disposed, when another one is shown: by
+    /// default, when the route has <see cref="Route.KeepAlive"/>. Asked only once a route has it or
+    /// <see cref="MaxKeptPages"/> is set.
+    /// </summary>
+    protected internal virtual bool ShouldKeep(Route route) => route.Kept > 0;
+
+    /// <summary>
+    /// The most pages this outlet keeps out of the DOM, across its routes; 0 for no limit but the routes' own. Setting
+    /// it turns kept pages on, for an outlet whose <see cref="ShouldKeep"/> keeps pages by a rule of its own.
+    /// </summary>
+    protected internal int MaxKeptPages
+    {
+        get => Keeps?.Max ?? 0;
+        set
+        {
+            if (value < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            KeptPages.Enable();
+            (Keeps ??= new KeptLevel()).Max = value;
+        }
+    }
+
     /// <summary>The first route in <paramref name="routes"/> matching <paramref name="path"/>, or null.</summary>
     internal static Route? FirstMatch(IReadOnlyList<Route> routes, string path, out RouteParams parameters, out string rest)
     {
@@ -130,7 +162,11 @@ public abstract class RouteOutlet : Fragment
         if (anchor is not null)
         {
             // Out of the list it joined last time: the outlet around it may still be shown and would count it.
-            if (Outer is null)
+            if (KeptHooks.Swap is not null && In is { Aside: true })
+            {
+                Unlink(ref In.FirstInner, this);
+            }
+            else if (Outer is null)
             {
                 Unlink(ref router!.FirstRoot, this);
             }
@@ -165,9 +201,24 @@ public abstract class RouteOutlet : Fragment
             outer = Outer.remainder ?? Outer.outer;
         }
 
+        if (KeptHooks.Swap is not null)
+        {
+            // The page around it may be put aside (a lazy page whose code arrives): then the outlet joins that one.
+            Keeps?.Restart();
+            In = RoutePage.Around(owner, Outer);
+            if (In is { Aside: true })
+            {
+                outer = In.Remainder ?? Outer!.outer;
+            }
+        }
+
         Attached();
 
-        if (Outer is null)
+        if (KeptHooks.Swap is not null && In is { Aside: true })
+        {
+            AddLive(ref In.FirstInner, this);
+        }
+        else if (Outer is null)
         {
             AddLive(ref router.FirstRoot, this);
         }
@@ -181,7 +232,8 @@ public abstract class RouteOutlet : Fragment
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);
 
-        _ = new Effect(Sync);
+        // Only an app that keeps pages has to tell an outlet's effect from others (see KeptContent.Hold).
+        _ = KeptHooks.Swap is null ? new Effect(Sync) : new OutletEffect(Sync);
     }
 
     /// <summary>
@@ -193,7 +245,19 @@ public abstract class RouteOutlet : Fragment
     {
     }
 
-    private Effect? effect;
+    internal Effect? effect;
+    internal string Rest => shownRest;
+    internal Scope? Place => owner;
+    internal Router Router => router!;
+
+    /// <summary>Waits while its page is put aside, also when the page's other effects run: the path belongs to the page shown now.</summary>
+    internal sealed class OutletEffect : Effect
+    {
+        public OutletEffect(Action action)
+            : base(action)
+        {
+        }
+    }
 
     private void Sync()
     {
@@ -201,7 +265,12 @@ public abstract class RouteOutlet : Fragment
         var path = outer is null ? router!.Path.Value : outer.Value;
 
         // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
-        router!.OutletChanged(this);
+        // Not when it is built in a page that is put aside: its names count once that page is shown, and the outlet around
+        // it shows another route now, which would give them the wrong path.
+        if (KeptHooks.Swap is null || In is null || In.IsShown)
+        {
+            router!.OutletChanged(this);
+        }
 
         var route = Match(GetRoutes(), path, out var parameters, out var rest);
         shownRest = rest;
@@ -236,7 +305,11 @@ public abstract class RouteOutlet : Fragment
         public void Dispose()
         {
             var router = level.router!;
-            if (level.Outer is null)
+            if (KeptHooks.Swap is not null && level.In is { Aside: true })
+            {
+                Unlink(ref level.In.FirstInner, level);
+            }
+            else if (level.Outer is null)
             {
                 Unlink(ref router.FirstRoot, level);
             }
@@ -305,20 +378,48 @@ public abstract class RouteOutlet : Fragment
     /// <summary>Disposes the shown page and builds the shown route's page again.</summary>
     internal void Rebuild()
     {
-        if (RouteTables.InUse is not null && effect!.IsWaiting)
+        if ((RouteTables.InUse is not null || KeptHooks.Swap is not null) && RebuildLater())
         {
-            // The table or the path changed in the same update: rebuild for what is matched then.
-            hasShown = false;
             return;
         }
 
         Tracker.Untracked(Show);
     }
 
+    /// <summary>True when the outlet is about to match again in this update, which then rebuilds its page.</summary>
+    private bool RebuildLater()
+    {
+        if (KeptHooks.Swap is not null)
+        {
+            (Keeps ??= new KeptLevel()).Discard = true;
+        }
+
+        if (!effect!.IsWaiting)
+        {
+            return false;
+        }
+
+        // The table or the path changed in the same update: rebuild for what is matched then.
+        hasShown = false;
+        return true;
+    }
+
     private void Show()
     {
         ExceptionDispatchInfo? error = null;
-        if (pageScope is not null)
+        if (KeptHooks.Swap is not null)
+        {
+            error = KeptHooks.Swap(this);
+            if (pageScope is not null)
+            {
+                // A page put aside earlier is back.
+                TitleChanged?.Invoke();
+                router!.LevelChanged?.Invoke();
+                error?.Throw();
+                return;
+            }
+        }
+        else if (pageScope is not null)
         {
             // A page that failed to build has a scope but no node.
             if (page is not null)
@@ -337,6 +438,7 @@ public abstract class RouteOutlet : Fragment
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
         FirstInner = null;
+        KeptHooks.Opened?.Invoke(this);
         TitleChanged?.Invoke();
         router!.LevelChanged?.Invoke();
 

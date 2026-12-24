@@ -78,6 +78,11 @@ their own batch.
 that context lookups walk. `Each` rows get scopes detached from the owner (the list disposes
 them), so removed rows do not accumulate in the parent scope.
 
+**Kept pages.** A page put aside (`Route.KeepAlive`) keeps its scope. A stand-in effect that never
+runs counts as the one that decides about that scope, so the scheduler makes the page's effects wait,
+as it does for a branch whose condition is about to run. They are queued again when the page is
+shown. `KeepAlive` plugs the code in through `KeptHooks`, so other apps don't include it.
+
 **Keyed lists.** `Each` diffs the old and new keys with a longest-increasing-subsequence pass, and
 emits the minimum number of `InsertBefore` ops. The diff is non-generic (`KeyedList` over boxed
 keys) to keep the Wasm small.

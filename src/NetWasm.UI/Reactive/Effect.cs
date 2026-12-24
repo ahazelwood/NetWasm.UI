@@ -291,6 +291,16 @@ public class Effect : Computation
         }
     }
 
+    /// <summary>Counts as waiting to run, without being in the queue, until <see cref="Unschedule"/>.</summary>
+    private protected void StartWaiting()
+    {
+        if (!scheduled)
+        {
+            scheduled = true;
+            Scheduler.WaitingDrivers++;
+        }
+    }
+
     private void Schedule()
     {
         if (scheduled)

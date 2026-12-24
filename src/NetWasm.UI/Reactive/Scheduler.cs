@@ -371,9 +371,24 @@ public static class Scheduler
                         // of the queue runs at least the outermost one waiting, so this ends.
                         if (WaitingDrivers > 0 && effect.MustWait)
                         {
-                            queue.Enqueue(effect);
-                            guard--;
-                            continue;
+                            if (KeptHooks.Hold is null)
+                            {
+                                queue.Enqueue(effect);
+                                guard--;
+                                continue;
+                            }
+
+                            var hold = KeptHooks.Hold(effect);
+                            if (hold == 0)
+                            {
+                                queue.Enqueue(effect);
+                            }
+
+                            if (hold < 2)
+                            {
+                                guard--;
+                                continue;
+                            }
                         }
 
                         var runs = effect.CountRun(thisDrain);

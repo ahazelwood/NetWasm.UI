@@ -5,9 +5,9 @@ using NetWasm.UI.Reactive;
 namespace NetWasm.UI.Routing;
 
 /// <summary>
-/// A leave guard in an app whose route tables change. There a page can go without a navigation while its guard waits for
-/// an answer: its dialog goes with it, so the answer may never come. Nothing is left to lose then, and the navigation
-/// goes on. Other apps have none of this.
+/// A guard in an app whose tables change or that keeps pages. There a page can go without a navigation while its guard
+/// waits for an answer: its dialog goes with it, so the answer may never come. Nothing is left to lose then, and the
+/// navigation goes on. Other apps have none of this.
 /// </summary>
 internal sealed class LeaveGuard : IDisposable
 {
@@ -21,11 +21,22 @@ internal sealed class LeaveGuard : IDisposable
         guard = entry.Guard;
     }
 
-    /// <summary>Wraps the guard of <paramref name="entry"/>, which was added while building a page.</summary>
-    internal static void Add(NavigationPipeline.Entry entry)
+    /// <summary>Wraps the guard of <paramref name="entry"/>, which was added in the page <paramref name="page"/> shows.</summary>
+    internal static void Add(NavigationPipeline.Entry entry, RouteOutlet page)
     {
         var waiter = new LeaveGuard(entry);
         entry.Guard = waiter.Ask;
+        if (KeptHooks.Attach is { } attach)
+        {
+            if (RoutePage.Around(Scope.Current, page) is { } built)
+            {
+                entry.In = built;
+                entry.PageScope = built.Scope;     // it may be put aside, and the outlet show another one
+            }
+
+            attach(static () => { }, waiter.PageGone);
+        }
+
         Scope.Current!.Register(waiter);
     }
 
@@ -64,7 +75,15 @@ internal sealed class LeaveGuard : IDisposable
     // Disposed with the part of the page the guard was added in, which may go while the page stays: it asks on then.
     public void Dispose()
     {
-        if (entry.PageScope!.IsDisposed && waiting is { } answer)
+        if (entry.PageScope!.IsDisposed)
+        {
+            PageGone();
+        }
+    }
+
+    private void PageGone()
+    {
+        if (waiting is { } answer)
         {
             // After the update that took the page: going on now would change the path in the middle of it. Does nothing
             // when the guard has answered by then.

@@ -13,6 +13,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   changes, the path is matched again; a page whose `Route` is still in the table keeps its state.
   `PathFor`, `HasRoute` and `nav.ToMatch` follow the function. See "Change the routes while the app
   runs" in docs/routing.md.
+- Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
+  of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
+  most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell
+  a page that it is shown or put aside; `RefreshIf` and `Router.RemoveKeptPages` have it built again;
+  `Routes.KeepAtMost` limits the pages of one `Routes`, and `RouteOutlet.ShouldKeep` and
+  `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
+  `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
+  `samples/KeptPages`.
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on

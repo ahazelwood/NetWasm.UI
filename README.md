@@ -317,6 +317,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.ServerFunctions.Realtime.AspNetCore` | `NwUi.ServerFunctions.Realtime.AspNetCore`: the server filter that pushes command invalidations, and `IServerInvalidator`. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
+| `samples/KeptPages`          | Pages that keep their state while another page is shown, three ways to refresh them on return, and a route table that changes. |
 | `samples/LazyRouting`        | Lazy routes and views with NetWasm code splitting: `LazyPage`, `<Lazy>`, preloading on hover, retry after a failed load. |
 | `samples/Fetch`              | `fetch` (NetWasm.Browser) + `System.Text.Json` with `Resource` and `Suspense`. |
 | `samples/Realtime`           | Realtime chat with `NwUi.Realtime`: an ASP.NET Core server, a browser app and shared event types. |

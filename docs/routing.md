@@ -498,6 +498,70 @@ A reload is a navigation of kind `Reload`, so guards run first and can cancel it
 ask before discarding unsaved changes. It adds no history entry, and scrolls to the top unless the
 path has a `#fragment`.
 
+## Keep a page while another is shown
+
+A page is disposed when the user leaves it, and built again when they come back. `KeepAlive()` keeps
+it instead, with its state, its elements and its scroll position:
+
+```csharp
+Route("/inbox", Inbox).KeepAlive()              // one page put aside
+Route("/users/{id}", User).KeepAlive(5)         // up to five, one per set of parameters
+Routes(inbox, users, settings).KeepAtMost(10)   // across all routes of this Routes
+```
+
+The limits count the pages put aside, not the one shown. Past a limit, the page shown longest ago is
+disposed. `samples/KeptPages` shows everything in this section. Apps that keep no page don't include
+the code.
+
+While a page is put aside:
+
+- It's out of the document, and so are its portals. It has no say in the title or `Router.Match`.
+- **Its effects wait.** Each runs at most once when the page comes back, and only if something it
+  read changed. So a hidden page doesn't react to the path or query of the page that is shown.
+- Timers, requests and document listeners started while it was built go on. Start them in
+  `OnActivated` to have them stop.
+
+`OnActivated` runs each time the page is shown, also the first time. What it starts is stopped when
+the page is put aside. `OnDeactivated` runs then too:
+
+```csharp
+OnActivated(() => SetInterval(Refresh, 5000));
+OnDeactivated(() => player.Pause());
+```
+
+On a page that isn't kept, `OnActivated` runs once and `OnDeactivated` never, so a component works
+in both.
+
+For a page that must stay up to date, such as a chat, add `.RunWhileHidden()`: its effects then keep
+running. They also see `Router.Path` and `Router.Query` change for other pages.
+
+### Refresh a kept page on return
+
+| The page needs | Do this | What the user typed |
+|---|---|---|
+| Data that changed in the app | Nothing: a `Resource` whose source reads a signal loads once on return, if the signal changed | Stays |
+| Data that can change elsewhere, such as on a server | `OnActivated(returning => { if (returning) orders.Refetch(); })` | Stays |
+| To be built again if something changed | `RefreshIf(() => version.Peek() != builtFor)`, asked before the page is shown again | Is lost |
+| To go now, for example after a save | `Router.Current!.RemoveKeptPages(route)`, or without an argument for all kept pages | Is lost |
+
+**Remove the kept pages when a user signs out.** Otherwise the next user can go back to a page of
+the previous one. `Reload(RouteLevel.All)` removes them too, and builds the shown page again.
+
+### What to know
+
+- Coming back is a normal navigation, so guards run. `BeforeLeave` asks when the user leaves the
+  page, not while it is hidden. A `BeforeUnload` warning stays on, since the unsaved work is still
+  there.
+- The page gets its scroll position back, unless the path has a `#fragment`. Boxes that scroll, open
+  modal dialogs and popovers come back too, and so does the focus if nothing else has it.
+- The browser reloads an `iframe` and stops media and animations when their element leaves the
+  document. Boxes inside a shadow root lose their scroll position.
+- A kept layout keeps the page inside it, and shows the one for the new path when it comes back.
+- If a hidden page throws and has no error boundary of its own, it is removed and the error goes to
+  `App.OnError`. The page that is shown stays.
+- `Reload()` builds the shown page again. A page whose route leaves [a table that
+  changes](#change-the-routes-while-the-app-runs) is disposed, also while hidden.
+
 ## Hosting and base path
 
 `builder.AddRouting()` installs the browser router. The server must return `index.html` for every
@@ -552,6 +616,9 @@ sealed class SafeRoutes : RouteOutlet
   path.
 - `RemovePage` must take the page out of the DOM before it returns. The page's scope is disposed
   right after, which releases the page, so an exit animation isn't possible there yet.
+- The outlet keeps pages of routes with [`KeepAlive`](#keep-a-page-while-another-is-shown). For a rule
+  of your own, override `ShouldKeep(route)` and set `MaxKeptPages`. A kept page goes through
+  `RemovePage` and `InsertPage` as well, but isn't disposed or built in between.
 - An outlet is shown in one place at a time. Once that place is gone, it can be shown again and
   starts afresh.
 

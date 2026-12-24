@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost, IScrollToHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -76,6 +76,35 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
 
     [JSImport("useResizeRects", ResizeModule)]
     private static extern void UseResizeRectsJs();
+
+    // What the browser forgets about an element taken out of the document (keep.mjs). Only kept pages reach these calls,
+    // so the build bundles the module into apps that keep some only (see IKeepHost).
+    private const string KeepModule = "nwui.keep";
+
+    [JSImport("hide", KeepModule)]
+    private static extern void HideKeptJs(JSObject node);
+
+    [JSImport("show", KeepModule)]
+    private static extern void ShowKeptJs(JSObject node, bool page);
+
+    void IKeepHost.HideKept(int id)
+    {
+        // Null for content that was built in this same update: it was never on screen.
+        using var node = NodeById(id);
+        if (node is not null)
+        {
+            HideKeptJs(node);
+        }
+    }
+
+    void IKeepHost.ShowKept(int id, bool page)
+    {
+        using var node = NodeById(id);
+        if (node is not null)
+        {
+            ShowKeptJs(node, page);
+        }
+    }
 
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);

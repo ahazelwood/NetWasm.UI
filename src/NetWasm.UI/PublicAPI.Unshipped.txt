@@ -1,6 +1,17 @@
 #nullable enable
+NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> void
+NetWasm.UI.Routing.Route.RunWhileHidden() -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
+NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
+NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 NetWasm.UI.Routing.Routes.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> void
+static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
+static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
+static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
+static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
 static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!
+virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool

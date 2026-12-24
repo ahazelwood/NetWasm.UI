@@ -170,6 +170,9 @@ public sealed class Scope : IDisposable
         effect.Drive();
     }
 
+    /// <summary>The effect that decides whether this scope stays, while it waits to run; otherwise null.</summary>
+    internal Effect? WaitingDriver => driver is { IsWaiting: true } ? driver : null;
+
     /// <summary>
     /// Whether an effect that decides if this scope, or one around it, stays is waiting to run. Only asked while
     /// some such effect waits (see <see cref="Scheduler"/>).

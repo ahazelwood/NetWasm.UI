@@ -67,6 +67,45 @@ public sealed class Route
         RouteTables.Enable();
     }
 
+    /// <summary>How many pages <see cref="KeepAlive"/> keeps, or 0.</summary>
+    internal int Kept { get; private set; }
+
+    /// <summary>Set by <see cref="RunWhileHidden"/>.</summary>
+    internal bool RunsHidden { get; private set; }
+
+    /// <summary>
+    /// Keeps this route's page when another one is shown: out of the DOM, with its state and scroll position, and shown
+    /// again when the path comes back to it. While put aside its effects wait, and each runs at most once when it's
+    /// shown again. <see cref="Html.OnActivated"/> and <see cref="Html.OnDeactivated"/> tell a page about it.
+    /// </summary>
+    /// <param name="pages">
+    /// The most pages put aside, not counting the one shown: one per set of parameters. Past it, the page shown longest
+    /// ago is disposed.
+    /// </param>
+    /// <returns>This route.</returns>
+    public Route KeepAlive(int pages = 1)
+    {
+        if (pages < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pages));
+        }
+
+        Kept = pages;
+        KeptPages.Enable();
+        return this;
+    }
+
+    /// <summary>
+    /// Lets the effects of this route's kept pages run while they're put aside, for a page that must stay up to date. Its
+    /// effects then also see <see cref="Router.Path"/> and <see cref="Router.Query"/> change for other pages.
+    /// </summary>
+    /// <returns>This route.</returns>
+    public Route RunWhileHidden()
+    {
+        RunsHidden = true;
+        return this;
+    }
+
     /// <summary>A route with children is a prefix: <c>/settings</c> is read as <c>/settings/*</c>.</summary>
     private static string AsPrefix(string pattern) =>
         pattern.EndsWith("/*", StringComparison.Ordinal) ? pattern
@@ -168,6 +207,14 @@ public sealed class Routes : RouteOutlet
 
     /// <summary>Renders the children declared on the route whose page this is in.</summary>
     private Routes(Func<Node>? notFound) => this.notFound = notFound;
+
+    /// <summary>Limits the pages kept out of the DOM (<see cref="Route.KeepAlive"/>) across all routes of this table.</summary>
+    /// <returns>This outlet.</returns>
+    public Routes KeepAtMost(int pages)
+    {
+        MaxKeptPages = pages;
+        return this;
+    }
 
     /// <summary><c>Routes()</c> with no routes: the current route's declared children.</summary>
     internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);

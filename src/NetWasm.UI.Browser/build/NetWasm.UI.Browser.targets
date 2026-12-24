@@ -13,6 +13,7 @@
     <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
     <NetWasmUIScrollToModulePath>$(MSBuildThisFileDirectory)scrollto.mjs</NetWasmUIScrollToModulePath>
     <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
+    <NetWasmUIKeepModulePath>$(MSBuildThisFileDirectory)keep.mjs</NetWasmUIKeepModulePath>
   </PropertyGroup>
   <ItemGroup Condition="'$(NetWasmUIAddDomModule)' != 'false' and ('$(_NetWasmWorkerKind)' == 'jsexport' or '$(OutputType)' == 'Exe')">
     <NetWasmJavaScriptModule Include="$(MSBuildThisFileDirectory)dom.mjs" Module="nwui.dom" />
@@ -31,6 +32,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIScrollToModulePath)" Module="nwui.scrollto" />
     <!-- The element's rect with resize observations (Html.OnResize). The build bundles it only into apps that observe sizes. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIResizeModulePath)" Module="nwui.resize" />
+    <!-- Scroll positions and focus of kept pages. The build bundles it only into apps that keep some. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIKeepModulePath)" Module="nwui.keep" />
   </ItemGroup>
 
   <!-- Publish-time <link rel=preload/modulepreload> injection into index.html (NetWasmUIPreload=false to disable). -->

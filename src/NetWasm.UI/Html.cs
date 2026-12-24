@@ -408,6 +408,34 @@ public static class Html
     /// <summary>Runs after this component's DOM has been applied by the host. See <see cref="Lifecycle.OnMount"/>.</summary>
     public static void OnMount(Action callback) => Lifecycle.OnMount(callback);
 
+    /// <summary>
+    /// Runs each time the kept page this is in is shown, the first time included (see
+    /// <see cref="Routing.Route.KeepAlive"/>), and once, as <see cref="OnMount"/>, anywhere else. What it starts (a
+    /// timer, an effect, a document listener) is stopped when the page is put aside.
+    /// </summary>
+    public static void OnActivated(Action callback) => KeptContent.OnActivated(_ => callback());
+
+    /// <summary>
+    /// As <see cref="OnActivated(Action)"/>, telling the callback whether the page comes back (true) or is
+    /// shown for the first time (false). To load data again on each return, and not twice on the first visit:
+    /// <code>OnActivated(returning => { if (returning) orders.Refetch(); });</code>
+    /// </summary>
+    public static void OnActivated(Action<bool> callback) => KeptContent.OnActivated(callback);
+
+    /// <summary>
+    /// Asks <paramref name="stale"/> each time the kept page this is in is about to be shown again. When it
+    /// returns true, the kept one is disposed and a new one is built, as on a first visit. Never asked anywhere else.
+    /// <code>
+    /// var loaded = Orders.Version.Peek();
+    /// RefreshIf(() => Orders.Version.Peek() != loaded);
+    /// </code>
+    /// To keep the page and only load its data again, use <see cref="OnActivated(Action{bool})"/>.
+    /// </summary>
+    public static void RefreshIf(Func<bool> stale) => KeptContent.RefreshIf(stale);
+
+    /// <summary>Runs each time the kept page this is in is put aside; never anywhere else, nor when it's disposed.</summary>
+    public static void OnDeactivated(Action callback) => KeptContent.OnDeactivated(callback);
+
     /// <summary>Runs when the current component/branch (or effect run) is torn down. See <see cref="Lifecycle.OnCleanup"/>.</summary>
     public static void OnCleanup(Action cleanup) => Lifecycle.OnCleanup(cleanup);
 
