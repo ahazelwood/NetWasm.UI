@@ -26,6 +26,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
   start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
   throws.
+- Content that is replaced no longer adds up in memory. Each change of a `When`/`Show`, a dynamic component, a route or an
+  `ErrorBoundary` left the emptied scope of the old content registered with the scope around it until that one went, which
+  for content at the top of an app is never. A scope now drops the scopes inside it that are gone before it makes room for
+  more.
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
