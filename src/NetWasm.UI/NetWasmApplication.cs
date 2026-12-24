@@ -83,7 +83,21 @@ public sealed class NetWasmApplication
             error = ExceptionDispatchInfo.Capture(ex);
         }
 
-        Release(appScope, error)?.Throw();
+        error = Release(appScope, error);
+
+        // An error of a singleton's Dispose or of an OnCleanup, with no App.OnError, waits for the end of an update. An
+        // empty one ends here, or the next app's first update would throw it. Inside an event handler, its own update does.
+        Scheduler.BeginBatch();
+        try
+        {
+            Scheduler.EndBatch();
+        }
+        catch (Exception ex)
+        {
+            error ??= ExceptionDispatchInfo.Capture(ex);
+        }
+
+        error?.Throw();
     }
 
     // Runs the stop callbacks and disposes the app scope. A failed start comes here directly: it mounted nothing, and
@@ -135,6 +149,12 @@ public sealed class NetWasmApplication
             stopped = true;
             // The start's own error goes on, also when stopping throws too.
             _ = Release(appScope, null);
+            if (!Scheduler.Updating)
+            {
+                // One a cleanup left for the end of an update (see Stop) would come out of the next app's first one.
+                ErrorHandling.DropPending();
+            }
+
             throw;
         }
 

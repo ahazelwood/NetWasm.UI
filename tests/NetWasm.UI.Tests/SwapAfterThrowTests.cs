@@ -461,6 +461,104 @@ public class SwapAfterThrowTests : RendererTest
         new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
     }
 
+    private sealed class ThrowsOnDispose(string message) : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException(message);
+    }
+
+    [Theory]
+    [InlineData("singleton", false)]
+    [InlineData("start cleanup", false)]
+    [InlineData("singleton", true)]
+    [InlineData("start cleanup", true)]
+    public void Stopping_throws_the_error_of_an_app_service_or_start_cleanup_and_not_the_next_app(string message, bool handler)
+    {
+        var seen = new List<string>();
+        App.OnError = handler ? ex => seen.Add(ex.Message) : null;
+        var builder = new NetWasmAppBuilder("http://localhost/");
+        if (message == "singleton")
+        {
+            builder.Services.AddSingleton(() => new ThrowsOnDispose(message));
+            builder.OnStart(() => Inject<ThrowsOnDispose>());
+        }
+        else
+        {
+            builder.OnStart(() => OnCleanup(() => throw new InvalidOperationException(message)));
+        }
+
+        var app = builder.Build().Mount(new Lambda(() => P("a")));
+
+        // A handler that returns has dealt with it.
+        Assert.Equal(handler ? null : message, Record.Exception(app.Stop)?.Message);
+
+        Assert.Equal(handler ? [message] : [], seen);
+        Assert.False(app.IsRunning);
+        new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
+    }
+
+    [Fact]
+    public void Stopping_throws_the_error_of_a_stop_callback_before_one_of_a_start_cleanup()
+    {
+        App.OnError = null;
+        var app = new NetWasmAppBuilder("http://localhost/")
+            .OnStart(() => OnCleanup(() => throw new InvalidOperationException("start cleanup")))
+            .OnStop(() => throw new InvalidOperationException("stop"))
+            .Build()
+            .Mount(new Lambda(() => P("a")));
+
+        Throws("stop", app.Stop);
+
+        new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
+    }
+
+    [Fact]
+    public void An_app_stopped_inside_an_update_leaves_the_error_to_that_update()
+    {
+        App.OnError = null;
+        var app = new NetWasmAppBuilder("http://localhost/")
+            .OnStart(() => OnCleanup(() => throw new InvalidOperationException("start cleanup")))
+            .Build()
+            .Mount(new Lambda(() => P("a")));
+        Exception? stop = null;
+
+        Throws("start cleanup", () => Scheduler.Batch(() => stop = Record.Exception(app.Stop)));
+
+        Assert.Null(stop);
+        new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
+    }
+
+    [Fact]
+    public void A_failed_start_does_not_leave_a_cleanup_error_to_the_next_app()
+    {
+        App.OnError = null;
+        var app = new NetWasmAppBuilder("http://localhost/")
+            .OnStart(() =>
+            {
+                OnCleanup(() => throw new InvalidOperationException("start cleanup"));
+                throw new InvalidOperationException("start");
+            })
+            .Build();
+
+        Throws("start", () => app.Mount(new Lambda(() => P("a"))));
+
+        new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
+    }
+
+    [Fact]
+    public void A_start_that_fails_inside_an_update_keeps_an_error_that_update_has_to_throw()
+    {
+        App.OnError = null;
+        var app = new NetWasmAppBuilder("http://localhost/")
+            .OnStart(() => throw new InvalidOperationException("start"))
+            .Build();
+
+        Throws("earlier", () => Scheduler.Batch(() =>
+        {
+            ErrorHandling.Report(new InvalidOperationException("earlier"), null);
+            Assert.Equal("start", Record.Exception(() => app.Mount(new Lambda(() => P("a"))))?.Message);
+        }));
+    }
+
     [Fact]
     public void A_failed_start_throws_its_own_error_when_stopping_throws_too()
     {

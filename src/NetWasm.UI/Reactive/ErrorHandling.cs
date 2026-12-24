@@ -98,6 +98,13 @@ internal static class ErrorHandling
         Undoing = previous;
     }
 
+    /// <summary>Forgets the errors no update has thrown yet: another one, on its way out, stands for them.</summary>
+    internal static void DropPending()
+    {
+        pending = null;
+        undoError = null;
+    }
+
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
     internal static void ThrowPending()
     {

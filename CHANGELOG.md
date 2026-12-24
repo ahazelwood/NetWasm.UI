@@ -37,6 +37,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- `NetWasmApplication.Stop` throws the error of a singleton's `Dispose`, or of an `OnCleanup` registered in `OnStart`,
+  when no `App.OnError` is set. It returned as if all went well, and the next app in the same Wasm instance threw that
+  error as it was mounted. The same happened after an app whose start failed.
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
   that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
   effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
