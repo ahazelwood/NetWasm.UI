@@ -215,11 +215,13 @@ public class RouterKeptPagesTests : RendererTest
     {
         var asked = 0;
         ValueTask<bool> Ask(NavigationRequest _) { asked++; return new ValueTask<bool>(true); }
-        Mount(Route("/inbox", () => Section(Routes(Route("/inbox", () => { router.BeforeLeave(Ask); return P("in"); })))).KeepAlive(), Other("/a"), Other("/b"));
+        Mount(Route("/inbox", () => Section(Routes(Route("/inbox", () => { router.BeforeLeave(Ask); return P("in"); })))).KeepAlive(), Route("/form", () => { router.BeforeLeave(Ask); return P("form"); }).KeepAlive(), Other("/a"), Other("/b"));
         Go("/a", "/b");
         Assert.Equal(1, asked);
         Go("/inbox", "/a");
         Assert.Equal(2, asked);
+        Go("/form", "/a", "/b");
+        Assert.Equal(3, asked);
     }
 
     [Fact]
@@ -752,6 +754,7 @@ public class RouterKeptPagesTests : RendererTest
     {
         _ = Other().KeepAlive();
         var outlet = new Throwing([Route("/u/{id}", p => Logged(p["id"]!), meta: "keep"), Route("/inbox", () => Logged("inbox"), meta: "keep"), Other()]);
+        Assert.Equal(0, outlet.MaxKeptPages);
         App.Mount(new Lambda(() => Div(outlet)), "#app");
         Assert.Equal(0, outlet.MaxKeptPages);
         Go("/u/1", "/u/2", "/other");
@@ -814,11 +817,13 @@ public class RouterKeptPagesTests : RendererTest
             router.Reload(RouteLevel.All);
             Assert.Equal(1, asked);
             Assert.Equal(3, log.Count(l => l == "inbox built"));
+            router.Reload(RouteLevel.All);     // the outlet can keep pages now, and has none
+            Assert.Equal(4, log.Count(l => l == "inbox built"));
 
             shown.Value = false;
             shown.Value = true;
             Go("/other");
-            Assert.Equal(2, asked);
+            Assert.Equal(3, asked);
             Assert.Contains("other", Dom.Html);
         }
         finally
