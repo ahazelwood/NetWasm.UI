@@ -200,7 +200,7 @@ public sealed class LiveEventTests : PageTest
         // Six different numbers, so two of them swapped can't pass; and none of them from the page.
         var expected = await box.EvaluateAsync<string>(ScrollNumbers);
         Assert.StartsWith("30 100 250 300 ", expected, StringComparison.Ordinal);
-        await Expect(Log).ToContainTextAsync($"scroll {expected} same=True prevented=False"); // a scroll can't be cancelled
+        await Expect(Log).ToContainTextAsync($"scroll {expected} same=True"); // whether it can be prevented differs: Firefox marks it cancelable
     }
 
     [Fact]
