@@ -68,7 +68,7 @@ public sealed class KeptPagesTests : PageTest
         await Expect(Page.Locator("#toast")).ToBeVisibleAsync();
         await Page.EvaluateAsync("() => { document.querySelector('nav a[href=\"/change\"]').click(); history.back(); }");
         await Expect(Page.Locator("#toast")).ToBeVisibleAsync();
-        await Page.EvaluateAsync("() => document.querySelector('#dialog').showModal()");
+        await Page.EvaluateAsync("() => document.querySelector('#open-dialog').click()");
         await Page.EvaluateAsync("() => document.querySelector('nav a[href=\"/change\"]').click()");
         await Expect(Page.Locator("#price")).ToBeVisibleAsync();
         await Expect(Page.Locator("#toast")).ToHaveCountAsync(0);
@@ -94,6 +94,30 @@ public sealed class KeptPagesTests : PageTest
         await Expect(Page.Locator("#toast")).ToBeVisibleAsync();
         var back = int.Parse((await Page.Locator("#ticks").TextContentAsync())!);
         Assert.InRange(back - int.Parse(hidden), 0, 8);
+    }
+
+    [Theory]
+    [InlineData("/", true, "kept when you leave")]
+    [InlineData("/stock", true, "kept when you leave")]
+    [InlineData("/report", true, "kept until the price changes")]
+    [InlineData("/chat", true, "kept when you leave")]
+    [InlineData("/long", true, "kept when you leave")]
+    [InlineData("/change", false, "not kept when you leave")]
+    public async Task The_marks_say_whether_a_page_is_kept(string path, bool kept, string mark)
+    {
+        await OpenAsync(path);
+        await Expect(Nav(path).Locator("xpath=..").Locator(".mark")).ToHaveCountAsync(kept ? 0 : 1);
+        await Expect(Page.Locator("#mark")).ToHaveTextAsync(mark);
+
+        var name = await Page.Locator("#page").TextContentAsync();
+        await Expect(Page.Locator("#state")).ToHaveTextAsync("You are looking at a new page.");
+        await Nav(path == "/" ? "/stock" : "/").ClickAsync();
+        await Expect(Page.Locator("#page")).Not.ToHaveTextAsync(name!);
+        await Nav(path).ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync(name!);
+        await Expect(Page.Locator("#state")).ToHaveTextAsync(kept
+            ? "You are looking at the page you left. Times you came back to it: 1."
+            : "You are looking at a new page.");
     }
 
     // Types on the page, optionally raises the price elsewhere, and comes back.
@@ -154,7 +178,7 @@ public sealed class KeptPagesTests : PageTest
         await Page.Locator("#typed").FillAsync("note");
         await Nav("/change").ClickAsync();
         await Page.Locator("#remove").ClickAsync();
-        await Expect(Page.Locator("#log")).ToContainTextAsync("Orders: gone");
+        await Expect(Page.Locator("#log")).ToContainTextAsync("Orders: thrown away");
         await Nav("/").ClickAsync();
         await Expect(Page.Locator("#typed")).ToHaveValueAsync("");
     }
