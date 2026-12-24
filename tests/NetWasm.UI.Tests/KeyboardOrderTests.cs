@@ -380,7 +380,7 @@ public class KeyboardOrderTests
 
     // ---- Menu ----
 
-    private static Menu KeyedMenu(Signal<IReadOnlyList<string>> items, Signal<bool> showX) => new()
+    private static Menu KeyedMenu(Signal<IReadOnlyList<string>> items, Signal<bool> showX, bool zebraLast = true) => new()
     {
         ChildContent = new Slot(() => new Content[]
         {
@@ -402,7 +402,9 @@ public class KeyboardOrderTests
                         Attributes = [Class("xylophone")],
                         ChildContent = new Slot(() => Text("xylophone")),
                     }.Render()),
-                    new MenuItem { TextValue = "zebra", Attributes = [Class("zebra")], ChildContent = new Slot(() => Text("zebra")) },
+                    zebraLast
+                        ? (Content)new MenuItem { TextValue = "zebra", Attributes = [Class("zebra")], ChildContent = new Slot(() => Text("zebra")) }
+                        : Spread(),
                 }),
             },
         }),
@@ -442,18 +444,17 @@ public class KeyboardOrderTests
     }
 
     [Fact]
-    public void Menu_End_on_the_trigger_opens_on_the_last_item_shown()
+    public void Menu_ArrowUp_on_the_trigger_opens_on_the_last_enabled_item_shown()
     {
-        var items = new Signal<IReadOnlyList<string>>(["apple", "banana"]);
-        var showX = new Signal<bool>(false);
-        using var r = TestRenderer.Render(KeyedMenu(items, showX));
+        var items = new Signal<IReadOnlyList<string>>(["apple", "banana", "disabled"]);
+        using var r = TestRenderer.Render(KeyedMenu(items, new Signal<bool>(false), zebraLast: false));
 
-        items.Value = ["banana", "apple"];
+        items.Value = ["banana", "apple", "disabled"];   // the last enabled item built is banana, the last shown apple
         r.KeyDown(r.Find(".trigger"), "ArrowUp");
 
-        Assert.Equal("zebra", FocusedClass(r));
-        r.KeyDown(r.Focused!, "ArrowUp");
         Assert.Equal("apple", FocusedClass(r));
+        r.KeyDown(r.Focused!, "ArrowUp");
+        Assert.Equal("banana", FocusedClass(r));
     }
 
     // ---- Select ----
@@ -564,6 +565,130 @@ public class KeyboardOrderTests
         var second = r.FindAll("[role=option][data-highlighted]").Single().Text;
 
         Assert.Equal(["three", "one"], new[] { first, second });
+    }
+
+    // Two keyed groups; the fruit group has a keyed list, an option from a conditional and a fixed option after them.
+    private static Combobox GroupedCombobox(
+        Signal<IReadOnlyList<string>> groups, Signal<IReadOnlyList<string>> fruits, Signal<bool> showKiwi) => new()
+    {
+        ChildContent = new Slot(() => new Content[]
+        {
+            new ComboboxInput(),
+            new ComboboxContent
+            {
+                ChildContent = new Slot(() => Each(groups, g => g, g => new ComboboxGroup
+                {
+                    ChildContent = new Slot(() => new Content[]
+                    {
+                        new ComboboxGroupLabel { ChildContent = new Slot(() => Text(g)) },
+                        g == "fruit"
+                            ? (Content)Each(fruits, f => f, f => new ComboboxItem { Value = f, Disabled = f == "banana" }.Render())
+                            : new ComboboxItem { Value = "leek" },
+                        When(() => g == "fruit" && showKiwi.Value, () => new ComboboxItem { Value = "kiwi" }.Render()),
+                        new ComboboxItem { Value = g + " mix" },
+                    }),
+                }.Render())),
+            },
+        }),
+    };
+
+    private static List<string?> WalkOptions(TestRenderer r, params string[] keys)
+    {
+        var input = r.Find("input[role=combobox]");
+        return keys.Select(key =>
+        {
+            r.KeyDown(input, key);
+            return ActiveOption(r);
+        }).ToList();
+    }
+
+    [Fact]
+    public void Combobox_keys_follow_an_option_inserted_by_a_conditional_and_skip_a_disabled_one()
+    {
+        var fruits = new Signal<IReadOnlyList<string>>(["apple", "banana", "cherry"]);
+        var showKiwi = new Signal<bool>(false);
+        using var r = TestRenderer.Render(new Combobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new ComboboxInput(),
+                new ComboboxContent
+                {
+                    ChildContent = new Slot(() => new Content[]
+                    {
+                        Each(fruits, f => f, f => new ComboboxItem { Value = f, Disabled = f == "banana" }.Render()),
+                        When(() => showKiwi.Value, () => new ComboboxItem { Value = "kiwi" }.Render()),
+                        new ComboboxItem { Value = "lime" },
+                    }),
+                },
+            }),
+        });
+
+        fruits.Value = ["banana", "cherry", "apple"];
+        showKiwi.Value = true;   // built last, shown before lime
+
+        // Opens past the disabled option shown first; the list does not loop.
+        Assert.Equal(["cherry", "apple", "kiwi", "lime", "lime"], WalkOptions(r, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"));
+        Assert.Equal(["kiwi", "cherry", "lime"], WalkOptions(r, "ArrowUp", "Home", "End"));
+    }
+
+    [Fact]
+    public void Combobox_keys_move_across_groups_in_the_order_shown()
+    {
+        var groups = new Signal<IReadOnlyList<string>>(["fruit", "vegetable"]);
+        var fruits = new Signal<IReadOnlyList<string>>(["apple", "banana", "cherry"]);
+        var showKiwi = new Signal<bool>(false);
+        using var r = TestRenderer.Render(GroupedCombobox(groups, fruits, showKiwi));
+
+        groups.Value = ["vegetable", "fruit"];
+        fruits.Value = ["cherry", "banana", "apple"];
+        showKiwi.Value = true;
+
+        Assert.Equal(
+            ["leek", "vegetable mix", "cherry", "apple", "kiwi", "fruit mix"],
+            WalkOptions(r, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"));
+        Assert.Equal(["leek", "fruit mix", "kiwi"], WalkOptions(r, "Home", "End", "ArrowUp"));
+    }
+
+    [Fact]
+    public void Typing_into_a_closed_combobox_highlights_the_first_enabled_option_shown_across_groups()
+    {
+        var groups = new Signal<IReadOnlyList<string>>(["vegetable", "fruit"]);
+        var fruits = new Signal<IReadOnlyList<string>>(["apple", "cherry", "banana"]);
+        using var r = TestRenderer.Render(GroupedCombobox(groups, fruits, new Signal<bool>(false)));
+        groups.Value = ["fruit", "vegetable"];
+        fruits.Value = ["banana", "cherry", "apple"];   // all while the list is closed
+
+        r.Input(r.Find("input[role=combobox]"), "e");
+
+        Assert.Equal("cherry", ActiveOption(r));   // built first: leek; shown first: banana, which is disabled
+    }
+
+    [Fact]
+    public void An_option_a_conditional_inserts_first_while_typing_is_highlighted()
+    {
+        var showNew = new Signal<bool>(false);
+        using var r = TestRenderer.Render(new Combobox
+        {
+            ChildContent = new Slot(() => new Content[]
+            {
+                new ComboboxInput(),
+                new ComboboxContent
+                {
+                    ChildContent = new Slot(() => new Content[]
+                    {
+                        When(() => showNew.Value, () => new ComboboxItem { Value = "new" }.Render()),
+                        new ComboboxItem { Value = "apple" },
+                    }),
+                },
+            }),
+        });
+        r.Input(r.Find("input[role=combobox]"), "n");
+        Assert.Equal("apple", ActiveOption(r));
+
+        showNew.Value = true;
+
+        Assert.Equal("new", ActiveOption(r));
     }
 
     // ---- MultiCombobox ----
@@ -837,6 +962,28 @@ public sealed class DocumentOrderCostTests : RendererTest
         DocumentOrder([], []);
 
         Assert.Equal([0], one);
+        Assert.Equal(reads, Dom.Reads);
+    }
+
+    // Renders, but can't tell the document order, as the server's host.
+    private sealed class OrderlessHost(IDomHost inner) : IDomHost
+    {
+        public void ApplyBatch(ReadOnlySpan<byte> ops) => inner.ApplyBatch(ops);
+    }
+
+    [Fact]
+    public void A_host_that_cannot_tell_the_order_keeps_the_order_given()
+    {
+        Renderer.Reset();
+        Renderer.Initialize(new OrderlessHost(Dom));
+        var ids = Mount(3).Select(e => e.Id).Reverse().ToArray();
+        Assert.True(Dom.ComparePosition(ids[0], ids[1]) > 0);   // the page has them the other way around
+        int[] order = [7, 7, 7];
+        var reads = Dom.Reads;
+
+        DocumentOrder(ids, order);
+
+        Assert.Equal([0, 1, 2], order);
         Assert.Equal(reads, Dom.Reads);
     }
 
