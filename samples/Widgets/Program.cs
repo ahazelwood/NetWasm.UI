@@ -8,18 +8,12 @@ namespace Widgets;
 
 public static partial class Program
 {
-    private static NetWasmApplication? app;
-
     /// <summary>Mounts a counter widget directly into the root the page gave this instance's DOM host.</summary>
     [JSExport("start")]
-    public static void Start(string label)
-    {
-        app = NetWasmApp.CreateBuilder().Build();
-        app.Mount(new CounterWidget(label), "");
-    }
+    public static void Start(string label) => BrowserApp.Start(new CounterWidget(label), "");
 
     [JSExport("stop")]
-    public static void Stop() => app?.Stop();
+    public static void Stop() => BrowserApp.Stop();
 }
 
 public sealed class CounterWidget(string label) : Component
