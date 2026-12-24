@@ -42,6 +42,14 @@ public class LazyComponentLookupTests
         Assert.Equal("-Lazy`0", LazyName.Entry(false, null, 0));
     }
 
+    [Theory]
+    [InlineData("Lazy = Kit.Lazy", true)]
+    [InlineData("Kit /* Lazy = Kit.Lazy */", false)]          // an '=', but no alias
+    [InlineData("var x = Kit.Lazy", false)]                   // C# reads these two as statements, not as using directives
+    [InlineData("(x = Kit.Lazy)", false)]
+    public void Only_an_alias_named_Lazy_gives_the_name_a_meaning(string directive, bool component) =>
+        Assert.Equal(component, LazyName.IsComponent("+Kit.Lazy`0", "App", new[] { new Directive(directive, 0) }, 0));
+
     [Fact]
     public void A_template_named_Lazy_is_listed_and_one_that_does_not_parse_is_not()
     {
