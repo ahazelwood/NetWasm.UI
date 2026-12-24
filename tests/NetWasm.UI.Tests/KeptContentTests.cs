@@ -182,6 +182,40 @@ public class KeptContentTests : RendererTest
     }
 
     [Fact]
+    public void RefreshIf_that_throws_builds_the_content_again_and_the_error_comes_out()
+    {
+        var errors = new List<Exception>();
+        App.OnError = errors.Add;
+        var tab = new Signal<string>("one");
+        var builds = 0;
+        App.Mount(new Lambda(() => Div(KeepAlive(() => tab.Value, name => { builds++; RefreshIf(() => throw new InvalidOperationException("check")); return P(name + builds); }))), "#app");
+        tab.Value = "two";
+        tab.Value = "one";
+        Assert.Contains("one3", Dom.Html);
+        Assert.Equal("check", Assert.Single(errors).Message);
+    }
+
+    [Fact]
+    public void Routes_count_outside_any_component_and_not_once_their_place_goes()
+    {
+        _ = KeepAlive(() => 1, _ => P("x"));     // from here on the router asks whether an outlet is shown
+        _ = Div(Routes(Route("/free", () => P("free"), name: "free")));
+        Assert.True(router.HasRoute("free"));
+
+        var shown = new Signal<bool>(true);
+        var whileGoing = -1;
+        App.Mount(new Lambda(() => Div(When(() => shown.Value, () =>
+        {
+            var node = Div(Routes(Other()));
+            OnCleanup(() => whileGoing = router.ReloadTargets(RouteLevel.All).Count);
+            return node;
+        }))), "#app");
+        Assert.Equal(2, router.ReloadTargets(RouteLevel.All).Count);
+        shown.Value = false;
+        Assert.Equal(1, whileGoing);
+    }
+
+    [Fact]
     public void Routes_in_a_tab_count_only_while_the_tab_is_shown()
     {
         var tab = new Signal<string>("one");
