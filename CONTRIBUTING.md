@@ -63,7 +63,8 @@ guides at the root, skips `e2e` and the package jobs.
 
 `.github/workflows/site.yml` builds the website, [netui.dev](https://netui.dev/), and deploys it
 to Azure Static Web Apps on every push to `main` that touches `site/`, `src/`, `docs/`,
-`README.md` or `llms.txt`; pull requests that touch `site/` or `docs/` get a preview. It
+`README.md` or `llms.txt`; pull requests that touch `site/` or `docs/` get a preview, except from a fork,
+where the site is only built and checked (GitHub gives forks no secrets). It
 publishes `llms.txt` and builds `llms-full.txt` from `README.md` and the guides in the order of
 `docs/README.md`. It needs the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret, see
 [`site/README.md`](site/README.md). `.github/workflows/pages.yml` keeps the old GitHub Pages
