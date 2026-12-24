@@ -3,6 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
 
+[Collection(CounterCollection.Name)]
 public sealed class CounterTests : PageTest
 {
     public CounterTests(AppServerFixture app) : base(app)
@@ -57,6 +58,7 @@ public sealed class CounterTests : PageTest
     }
 }
 
+[Collection(CounterCollection.Name)]
 public sealed class TodoTests : PageTest
 {
     public TodoTests(AppServerFixture app) : base(app)
@@ -95,6 +97,7 @@ public sealed class TodoTests : PageTest
     }
 }
 
+[Collection(CounterCollection.Name)]
 public sealed class RoutingTests : PageTest
 {
     public RoutingTests(AppServerFixture app) : base(app)
@@ -173,6 +176,7 @@ public sealed class RoutingTests : PageTest
     }
 }
 
+[Collection(CounterCollection.Name)]
 public sealed class StoreTests : PageTest
 {
     public StoreTests(AppServerFixture app) : base(app)
@@ -203,6 +207,7 @@ public sealed class StoreTests : PageTest
     }
 }
 
+[Collection(CounterCollection.Name)]
 public sealed class ComponentsTests : PageTest
 {
     public ComponentsTests(AppServerFixture app) : base(app)

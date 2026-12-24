@@ -7,7 +7,7 @@ namespace NetWasm.UI.E2E;
 /// The router's bridge to the browser in dom.mjs, including the paths no sample takes: a custom history passed to
 /// createDomHost, with or without the optional methods.
 /// </summary>
-[Collection(AppCollection.Name)]
+[Collection(RoutingCollection.Name)]
 public sealed class RouterBridgeTests : PageTest
 {
     public RouterBridgeTests(RoutingServerFixture app) : base(app)

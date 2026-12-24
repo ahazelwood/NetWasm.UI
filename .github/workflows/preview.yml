@@ -35,9 +35,9 @@ jobs:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@c2fa09f4bde5ebb9d1777cf28262a3eb3db3ced7 # v5
         with:
           global-json-file: global.json
 
@@ -60,6 +60,8 @@ jobs:
           ls -l "$RUNNER_TEMP/feed"
 
       - name: Publish to GitHub Packages
+        env:
+          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          dotnet nuget push "$RUNNER_TEMP/feed/*.nupkg" --api-key "${{ secrets.GITHUB_TOKEN }}" \
-            --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --skip-duplicate
+          dotnet nuget push "$RUNNER_TEMP/feed/*.nupkg" --api-key "$NUGET_API_KEY" \
+            --source "https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json" --skip-duplicate

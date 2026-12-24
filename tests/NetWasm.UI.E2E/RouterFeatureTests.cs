@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>The router's opt-in features in a real browser (samples/Routing, prerendered at publish time).</summary>
-[Collection(AppCollection.Name)]
+[Collection(RoutingCollection.Name)]
 public sealed class RouterFeatureTests : PageTest
 {
     public RouterFeatureTests(RoutingServerFixture app) : base(app)

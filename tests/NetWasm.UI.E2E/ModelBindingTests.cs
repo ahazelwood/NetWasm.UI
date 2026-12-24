@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>Model binders in a real browser (the Model binding section of samples/Primitives, built in C#).</summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class ModelBindingTests : PageTest
 {
     public ModelBindingTests(PrimitivesServerFixture app) : base(app)

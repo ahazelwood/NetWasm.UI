@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>HttpClient + System.Text.Json in the browser, driven by Resource and Suspense.</summary>
-[Collection(AppCollection.Name)]
+[Collection(FetchCollection.Name)]
 public sealed class FetchTests : PageTest
 {
     public FetchTests(FetchServerFixture app) : base(app)

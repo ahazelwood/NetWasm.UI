@@ -5,7 +5,7 @@ using static Microsoft.Playwright.Assertions;
 namespace NetWasm.UI.E2E;
 
 /// <summary>Element calls, document listeners, DOM reads, popovers and generic components in a real browser.</summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class PrimitivesTests : PageTest
 {
     public PrimitivesTests(PrimitivesServerFixture app) : base(app)

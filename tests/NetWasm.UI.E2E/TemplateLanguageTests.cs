@@ -7,7 +7,7 @@ namespace NetWasm.UI.E2E;
 /// Template language features in a real browser (the Template language section of samples/Primitives):
 /// @switch, &lt;DynamicComponent&gt; with delegate equality compiled by NetWasm, and Use in an event handler.
 /// </summary>
-[Collection(AppCollection.Name)]
+[Collection(PrimitivesCollection.Name)]
 public sealed class TemplateLanguageTests : PageTest
 {
     public TemplateLanguageTests(PrimitivesServerFixture app) : base(app)
