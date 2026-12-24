@@ -15,10 +15,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- NetWasm.UI, its browser host and the .nwui source generator. -->
-    <PackageReference Include="NwUi.Browser" Version="0.22.0" />
+    <PackageReference Include="NwUi.Browser" Version="0.23.0" />
 <!--#if (fullstack) -->
     <!-- The generated IWeatherApi client (AddServerClient in Program.cs), which calls the server with the browser's fetch. -->
-    <PackageReference Include="NwUi.ServerFunctions" Version="0.22.0" />
+    <PackageReference Include="NwUi.ServerFunctions" Version="0.23.0" />
 <!--#else -->
     <!-- The browser's fetch (IFetchClient) for WeatherApi: much smaller in the Wasm than HttpClient. -->
     <PackageReference Include="NetWasm.Browser" Version="0.17.0" />

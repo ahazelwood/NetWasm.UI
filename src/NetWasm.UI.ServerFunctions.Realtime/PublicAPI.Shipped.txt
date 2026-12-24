@@ -1,1 +1,38 @@
 #nullable enable
+NetWasm.UI.ServerFunctions.Realtime.BroadcastInvalidationsAttribute
+NetWasm.UI.ServerFunctions.Realtime.BroadcastInvalidationsAttribute.Audience.get -> NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience
+NetWasm.UI.ServerFunctions.Realtime.BroadcastInvalidationsAttribute.BroadcastInvalidationsAttribute(NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience audience) -> void
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.Accept() -> void
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.Changed.get -> bool
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.ChangedValue.get -> T?
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.Dispose() -> void
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.Peek() -> T?
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.Query.get -> NetWasm.UI.Data.Query<T>!
+NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.Value.get -> T?
+NetWasm.UI.ServerFunctions.Realtime.HeldQueryExtensions
+NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience
+NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience.All = 0 -> NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience
+NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience.None = 2 -> NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience
+NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience.User = 1 -> NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.<Clone>$() -> NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated!
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Deconstruct(out string! Op, out string? Key) -> void
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Equals(NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated? other) -> bool
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Key.get -> string?
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Key.init -> void
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Op.get -> string!
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Op.init -> void
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.ServerInvalidated(string! Op, string? Key) -> void
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidation
+NetWasm.UI.ServerFunctions.Realtime.ServerInvalidationAppBuilderExtensions
+const NetWasm.UI.ServerFunctions.Realtime.ServerInvalidation.ConnectionHeader = "NwUi-Realtime-Connection" -> string!
+override NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>.ToString() -> string!
+override NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.Equals(object? obj) -> bool
+override NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.GetHashCode() -> int
+override NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.ToString() -> string!
+static NetWasm.UI.ServerFunctions.Realtime.HeldQueryExtensions.HoldRemoteChanges<T>(this NetWasm.UI.Data.Query<T>! query) -> NetWasm.UI.ServerFunctions.Realtime.HeldQuery<T>!
+static NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.operator !=(NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated? left, NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated? right) -> bool
+static NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated.operator ==(NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated? left, NetWasm.UI.ServerFunctions.Realtime.ServerInvalidated? right) -> bool
+static NetWasm.UI.ServerFunctions.Realtime.ServerInvalidation.CreateClientFilter() -> NetWasm.UI.ServerFunctions.IServerClientFilter?
+static NetWasm.UI.ServerFunctions.Realtime.ServerInvalidationAppBuilderExtensions.AddServerInvalidation(this NetWasm.UI.NetWasmAppBuilder! builder) -> NetWasm.UI.NetWasmAppBuilder!

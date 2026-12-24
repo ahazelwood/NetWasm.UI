@@ -1,4 +1,18 @@
 #nullable enable
+NetWasm.UI.Data.Command<TArgs, TResult>
+NetWasm.UI.Data.Command<TArgs, TResult>.Command(System.Func<TArgs, System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>!>! execute) -> void
+NetWasm.UI.Data.Command<TArgs, TResult>.Error.get -> System.Exception?
+NetWasm.UI.Data.Command<TArgs, TResult>.Pending.get -> bool
+NetWasm.UI.Data.Command<TArgs, TResult>.Reset() -> void
+NetWasm.UI.Data.Command<TArgs, TResult>.Result.get -> TResult?
+NetWasm.UI.Data.Command<TArgs, TResult>.RunAsync(TArgs args, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+NetWasm.UI.Data.Command<TResult>
+NetWasm.UI.Data.Command<TResult>.Command(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<TResult>!>! execute) -> void
+NetWasm.UI.Data.Command<TResult>.Error.get -> System.Exception?
+NetWasm.UI.Data.Command<TResult>.Pending.get -> bool
+NetWasm.UI.Data.Command<TResult>.Reset() -> void
+NetWasm.UI.Data.Command<TResult>.Result.get -> TResult?
+NetWasm.UI.Data.Command<TResult>.RunAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 NetWasm.UI.Data.Query
 NetWasm.UI.Data.Query<T>
 NetWasm.UI.Data.Query<T>.Dispose() -> void
@@ -10,27 +24,45 @@ NetWasm.UI.Data.Query<T>.Refetch() -> void
 NetWasm.UI.Data.Query<T>.State.get -> NetWasm.UI.Reactive.ResourceState
 NetWasm.UI.Data.Query<T>.Value.get -> T?
 NetWasm.UI.Data.QueryAppBuilderExtensions
+NetWasm.UI.Data.QueryCache
+NetWasm.UI.Data.QueryCache.CacheTime.get -> System.TimeSpan
+NetWasm.UI.Data.QueryCache.CacheTime.init -> void
+NetWasm.UI.Data.QueryCache.QueryCache() -> void
+NetWasm.UI.Data.QueryCache.StaleTime.get -> System.TimeSpan
+NetWasm.UI.Data.QueryCache.StaleTime.init -> void
 NetWasm.UI.Data.QueryClient
 NetWasm.UI.Data.QueryClient.Clear() -> void
 NetWasm.UI.Data.QueryClient.Dispose() -> void
+NetWasm.UI.Data.QueryClient.Invalidate(NetWasm.UI.Data.QueryKey key) -> void
+NetWasm.UI.Data.QueryClient.Invalidate(System.Func<NetWasm.UI.Data.QueryKey, bool>! match) -> void
+NetWasm.UI.Data.QueryClient.Invalidate(string! operation) -> void
 NetWasm.UI.Data.QueryClient.OnDiagnostic.get -> System.Action<string!>?
 NetWasm.UI.Data.QueryClient.OnDiagnostic.set -> void
 NetWasm.UI.Data.QueryClient.QueryClient() -> void
 NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryKey.Equals(NetWasm.UI.Data.QueryKey other) -> bool
 NetWasm.UI.Data.QueryKey.IsValid.get -> bool
+NetWasm.UI.Data.QueryKey.Operation.get -> string!
 NetWasm.UI.Data.QueryKey.QueryKey() -> void
+NetWasm.UI.Data.QueryKey.With(System.DateTime? argument) -> NetWasm.UI.Data.QueryKey
+NetWasm.UI.Data.QueryKey.With(System.Guid? argument) -> NetWasm.UI.Data.QueryKey
+NetWasm.UI.Data.QueryKey.With(System.TimeSpan? argument) -> NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryKey.With(bool? argument) -> NetWasm.UI.Data.QueryKey
+NetWasm.UI.Data.QueryKey.With(decimal? argument) -> NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryKey.With(int? argument) -> NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryKey.With(long? argument) -> NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryKey.With(string? argument) -> NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryRequest<T>
+NetWasm.UI.Data.QueryRequest<T>.Cache.get -> NetWasm.UI.Data.QueryCache?
+NetWasm.UI.Data.QueryRequest<T>.Cache.init -> void
 NetWasm.UI.Data.QueryRequest<T>.Fetch.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>!
 NetWasm.UI.Data.QueryRequest<T>.Key.get -> NetWasm.UI.Data.QueryKey
 NetWasm.UI.Data.QueryRequest<T>.QueryRequest() -> void
-NetWasm.UI.Data.QueryRequest<T>.QueryRequest(NetWasm.UI.Data.QueryKey key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch, object? source = null, NetWasm.UI.Data.QueryTransfer<T>? transfer = null) -> void
+NetWasm.UI.Data.QueryRequest<T>.QueryRequest(NetWasm.UI.Data.QueryKey key, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! fetch) -> void
 NetWasm.UI.Data.QueryRequest<T>.Source.get -> object?
+NetWasm.UI.Data.QueryRequest<T>.Source.init -> void
 NetWasm.UI.Data.QueryRequest<T>.Transfer.get -> NetWasm.UI.Data.QueryTransfer<T>?
+NetWasm.UI.Data.QueryRequest<T>.Transfer.init -> void
 NetWasm.UI.Data.QueryTransfer<T>
 NetWasm.UI.Data.QueryTransfer<T>.Deserialize.get -> System.Func<string!, T>!
 NetWasm.UI.Data.QueryTransfer<T>.QueryTransfer(string! version, System.Func<T, string!>! serialize, System.Func<string!, T>! deserialize) -> void

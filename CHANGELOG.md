@@ -6,6 +6,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
+  `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
+  closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
+  step, and kept its memory.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+
+## [0.23.0] - 2026-12-23
+
 ### Added
 
 - `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
@@ -553,11 +563,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   first and throw a `NullReferenceException`, depending on the order the effects had last run in, or on the order of
   the writes in a batch (#299). While such a branch or list waits to update, the effects inside it now wait for it;
   other effects keep their order. Counter grows by about 0.9 KB (0.2–0.4 KB Brotli).
-- `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
-  `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
-  closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
-  step, and kept its memory.
-  Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
 - Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
   `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
   a `Prop<int>` is a C# error at the attribute.

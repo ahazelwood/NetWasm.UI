@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- README: how to get C# IntelliSense in `.nwui` files with SharpLsp. No grammar changes.
+
 ## 0.22.0
 
 - Highlight `@switch`: its header, and `case`/`default` labels with their C# patterns and `when`

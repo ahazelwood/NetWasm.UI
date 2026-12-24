@@ -5,6 +5,7 @@ NetWasm.UI.Browser.BrowserDomHost
 NetWasm.UI.Browser.BrowserDomHost.ActiveElementId() -> int
 NetWasm.UI.Browser.BrowserDomHost.ApplyBatch(System.ReadOnlySpan<byte> ops) -> void
 NetWasm.UI.Browser.BrowserDomHost.BrowserDomHost() -> void
+NetWasm.UI.Browser.BrowserDomHost.ComparePosition(int firstId, int secondId) -> int
 NetWasm.UI.Browser.BrowserDomHost.Connect() -> void
 NetWasm.UI.Browser.BrowserDomHost.Contains(int parentId, int childId) -> bool
 NetWasm.UI.Browser.BrowserDomHost.GetRect(int id) -> NetWasm.UI.Dom.Rect
@@ -18,6 +19,8 @@ NetWasm.UI.Browser.BrowserHistory.Path.get -> string!
 NetWasm.UI.Browser.DevReload
 NetWasm.UI.Browser.NetWasmApp
 NetWasm.UI.Browser.NetWasmAppBuilderExtensions
+static NetWasm.UI.Browser.BrowserApp.Start(NetWasm.UI.Component! root, NetWasm.UI.Routing.RouterOptions! routerOptions, string! selector = "#app", string? basePath = null) -> void
+static NetWasm.UI.Browser.BrowserApp.Start(NetWasm.UI.Component! root, NetWasm.UI.Services! services, NetWasm.UI.Routing.RouterOptions! routerOptions, string! selector = "#app", string? basePath = null) -> void
 static NetWasm.UI.Browser.BrowserApp.Start(NetWasm.UI.Component! root, NetWasm.UI.Services! services, string! selector = "#app", string? basePath = null) -> void
 static NetWasm.UI.Browser.BrowserApp.Start(NetWasm.UI.Component! root, string! selector = "#app", string? basePath = null) -> void
 static NetWasm.UI.Browser.BrowserApp.Stop() -> void
@@ -26,4 +29,5 @@ static NetWasm.UI.Browser.BrowserHistory.DocumentBasePath() -> string!
 static NetWasm.UI.Browser.DevReload.Install() -> void
 static NetWasm.UI.Browser.NetWasmApp.CreateBuilder() -> NetWasm.UI.NetWasmAppBuilder!
 static NetWasm.UI.Browser.NetWasmApp.Run<TRoot>(string! selector = "#app") -> NetWasm.UI.NetWasmApplication!
+static NetWasm.UI.Browser.NetWasmAppBuilderExtensions.AddRouting(this NetWasm.UI.NetWasmAppBuilder! builder, NetWasm.UI.Routing.RouterOptions! options, string? basePath = null) -> NetWasm.UI.NetWasmAppBuilder!
 static NetWasm.UI.Browser.NetWasmAppBuilderExtensions.AddRouting(this NetWasm.UI.NetWasmAppBuilder! builder, string? basePath = null) -> NetWasm.UI.NetWasmAppBuilder!

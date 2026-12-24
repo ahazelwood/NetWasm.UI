@@ -1,8 +1,1 @@
 #nullable enable
-Microsoft.Extensions.DependencyInjection.ServerInvalidationServiceCollectionExtensions
-static Microsoft.Extensions.DependencyInjection.ServerInvalidationServiceCollectionExtensions.AddServerInvalidation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-static Microsoft.Extensions.DependencyInjection.ServerInvalidationServiceCollectionExtensions.SetBroadcast(Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! operation, NetWasm.UI.ServerFunctions.Realtime.InvalidationAudience audience) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
-NetWasm.UI.ServerFunctions.Realtime.IServerInvalidator
-NetWasm.UI.ServerFunctions.Realtime.IServerInvalidator.InPartition(string! partition) -> NetWasm.UI.ServerFunctions.Realtime.IServerInvalidator!
-NetWasm.UI.ServerFunctions.Realtime.IServerInvalidator.InvalidateAsync(NetWasm.UI.Data.QueryKey key, NetWasm.UI.Realtime.Audience to = default(NetWasm.UI.Realtime.Audience), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
-NetWasm.UI.ServerFunctions.Realtime.IServerInvalidator.InvalidateAsync(string! operation, NetWasm.UI.Realtime.Audience to = default(NetWasm.UI.Realtime.Audience), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
