@@ -17,6 +17,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
   cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
   reported.
+- Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
+  component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
+  content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
+  new content is now put in place before the error is thrown. An error that `App.OnError` rethrows still ends the update,
+  so the page shows the new content with the next one. A `When` branch or route that failed to build is
+  disposed at the next change instead of with its parent. `App.Unmount` goes on to the other
+  roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
+  start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
+  throws.
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
