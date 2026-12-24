@@ -16,10 +16,10 @@
     <NetWasmUIClientProject>..\NwUiApp.Client\NwUiApp.Client.csproj</NetWasmUIClientProject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NwUi.Server" Version="0.22.0" />
+    <PackageReference Include="NwUi.Server" Version="0.23.0" />
 <!--#if (fullstack) -->
     <!-- ServerFunctionHost: IWeatherApi's endpoint and its guard (ServiceExports.cs). -->
-    <PackageReference Include="NwUi.ServerFunctions.Server" Version="0.22.0" />
+    <PackageReference Include="NwUi.ServerFunctions.Server" Version="0.23.0" />
 <!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>

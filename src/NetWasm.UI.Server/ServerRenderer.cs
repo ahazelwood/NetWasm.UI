@@ -102,6 +102,9 @@ public static class ServerRenderer
     /// It faults with what the render's unmount threw (<c>OnCleanup</c> callbacks, disposed services), after the state
     /// went back. NwUi.AspNetCore holds the request (its services) and the render's permit until then.
     /// </summary>
+    /// <param name="root">Creates the component to render.</param>
+    /// <param name="options">How to render it.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
     /// <param name="unobserved">
     /// Gets the render's errors that nothing handled and nothing can rethrow (see <c>ErrorHandling.Unobserved</c>), which
     /// otherwise go to standard error: NwUi.AspNetCore logs them. It is called with <paramref name="unobservedTarget"/>,

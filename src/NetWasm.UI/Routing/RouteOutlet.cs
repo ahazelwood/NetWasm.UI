@@ -192,8 +192,11 @@ public abstract class RouteOutlet : Fragment
     {
     }
 
+    private Effect? effect;
+
     private void Sync()
     {
+        effect = (Effect)Tracker.Current!;
         var path = outer is null ? router!.Path.Value : outer.Value;
 
         // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
@@ -313,6 +316,7 @@ public abstract class RouteOutlet : Fragment
         var route = ShownRoute;
         var parameters = ShownParams!;
         pageScope = new Scope(owner);
+        pageScope.DrivenBy(effect!);
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
         FirstInner = null;

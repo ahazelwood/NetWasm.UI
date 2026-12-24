@@ -1,3 +1,4 @@
+using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 using static NetWasm.UI.Html;
 
@@ -94,7 +95,7 @@ public class ForTests : RendererTest
 
         Assert.Equal("4,1,2,3", Items(Dom.Html));
         Assert.Equal(1, Dom.Log.Count(l => l.Op == "InsertBefore"));
-        Assert.Empty(Dom.Log.Where(l => l.Op == "CreateElement"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "CreateElement");
     }
 
     [Fact]
@@ -149,6 +150,506 @@ public class ForTests : RendererTest
         Assert.Equal("3,1", Items(Dom.Html));
         Assert.Equal(2, Dom.Log.Count(l => l.Op == "Remove"));
         Assert.DoesNotContain(Dom.Log, l => l.Op == "RemoveRange");
+    }
+
+    // Every leaving row goes by its own op, all of them before any row is released: one sequence of removals, which the
+    // browser host may do in the order its engine prefers (dom.mjs, removeFromEnd).
+    private void AssertRemovedOneByOneBeforeAnyRelease(int rows)
+    {
+        var ops = Dom.Log.Select(l => l.Op).ToList();
+        Assert.Equal(rows, ops.Count(o => o == "Remove"));
+        Assert.DoesNotContain("RemoveRange", ops);
+        var released = ops.FindIndex(o => o.StartsWith("Release", StringComparison.Ordinal));
+        Assert.True(released >= 0);
+        Assert.True(released > ops.LastIndexOf("Remove"));
+    }
+
+    [Fact]
+    public void Rows_around_a_few_survivors_all_leave_before_any_is_released()
+    {
+        var v = new ListView(Enumerable.Range(0, 20).ToArray());
+        App.Mount(v, "#app");
+        Dom.Log.Clear();
+
+        Set(v, 1, 2, 3);
+
+        Assert.Equal("1,2,3", Items(Dom.Html));
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "InsertBefore" or "CreateElement");
+        AssertRemovedOneByOneBeforeAnyRelease(17);
+    }
+
+    [Fact]
+    public void Rows_between_survivors_spread_through_the_list_all_leave_before_any_is_released()
+    {
+        var v = new ListView(Enumerable.Range(0, 20).ToArray());
+        App.Mount(v, "#app");
+        Dom.Log.Clear();
+
+        // The prefix 0 and suffix 19 stay, and 10 between them.
+        Set(v, 0, 10, 19);
+
+        Assert.Equal("0,10,19", Items(Dom.Html));
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "InsertBefore");
+        AssertRemovedOneByOneBeforeAnyRelease(17);
+    }
+
+    [Fact]
+    public void Rows_removed_around_survivors_that_move_and_new_rows_end_in_the_new_order()
+    {
+        var v = new ListView(Enumerable.Range(0, 12).ToArray());
+        App.Mount(v, "#app");
+        Dom.Log.Clear();
+
+        // 2, 5 and 11 stay and move around a new row.
+        Set(v, 11, 99, 5, 2);
+
+        Assert.Equal("11,99,5,2", Items(Dom.Html));
+        AssertRemovedOneByOneBeforeAnyRelease(9);
+    }
+
+    [Fact]
+    public void Rows_that_stay_around_removed_runs_keep_their_nodes_and_their_bindings()
+    {
+        var labels = Enumerable.Range(0, 10).Select(i => new Signal<string>("r" + i)).ToArray();
+        var items = new Signal<IReadOnlyList<int>>(Enumerable.Range(0, 10).ToArray());
+        var built = 0;
+        App.Mount(new Lambda(() => Ul(Each(items, i => i, i =>
+        {
+            built++;
+            return Li(Text(() => labels[i].Value));
+        }))), "#app");
+        built = 0;
+
+        items.Value = new[] { 3, 7 };
+        Assert.Equal(0, built);
+        labels[3].Value = "three";
+        labels[7].Value = "seven";
+        Assert.Equal("three,seven", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Each_row_of_a_removed_run_is_disposed()
+    {
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(Enumerable.Range(0, 8).ToArray());
+        App.Mount(new Lambda(() => Ul(Each(items, i => i, i =>
+        {
+            OnCleanup(() => disposed.Add(i));
+            return Li(i.ToString());
+        }))), "#app");
+
+        items.Value = new[] { 2, 5 };
+
+        Assert.Equal([0, 1, 3, 4, 6, 7], disposed);
+    }
+
+    [Fact]
+    public void Animated_exit_still_removes_the_rows_around_survivors_one_by_one()
+    {
+        var items = new Signal<IReadOnlyList<int>>(Enumerable.Range(0, 10).ToArray());
+        App.Mount(new Lambda(() => Ul(Each(items, i => i, i => Li(i.ToString())).AnimateExit())), "#app");
+
+        Dom.Log.Clear();
+        items.Value = new[] { 4 };
+
+        Assert.Equal(9, Dom.Log.Count(l => l.Op == "RemoveAnimated"));
+        Assert.DoesNotContain(Dom.Log, l => l.Op is "Remove" or "RemoveRange");
+    }
+
+    // A list of 8 rows whose row 3 throws when it is cleaned up, with App.OnError rethrowing, as an app's may.
+    private (Signal<IReadOnlyList<int>> Items, List<int> Disposed) MountWithThrowingCleanup(Signal<bool>? shown = null)
+    {
+        App.OnError = ex => throw ex;
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(Enumerable.Range(0, 8).ToArray());
+        Node List() => Ul(Each(items, i => i, i =>
+        {
+            OnCleanup(() =>
+            {
+                if (i == 3)
+                {
+                    throw new InvalidOperationException("cleanup");
+                }
+
+                disposed.Add(i);
+            });
+            return Li(i.ToString());
+        }));
+        App.Mount(new Host(() => shown is null ? List() : Div(When(() => shown.Value, List))), "#app");
+        return (items, disposed);
+    }
+
+    [Theory]
+    [InlineData("2,5", "0,1,4,6,7")]        // some rows stay
+    [InlineData("20,21", "0,1,2,4,5,6,7")]  // none stays
+    [InlineData("", "0,1,2,4,5,6,7")]       // cleared
+    public void A_cleanup_that_throws_leaves_the_list_whole(string next, string others)
+    {
+        static int[] Keys(string keys) => keys.Length == 0 ? [] : keys.Split(',').Select(int.Parse).ToArray();
+        var (items, disposed) = MountWithThrowingCleanup();
+
+        var error = Record.Exception(() => items.Value = Keys(next));
+
+        // The error still comes out, after every other row that left was disposed and the list has its new rows. (An
+        // App.OnError that throws ends the update before its output is sent, whatever failed; it waits for the next one.)
+        Assert.Equal("cleanup", error?.Message);
+        Assert.Equal(others, string.Join(',', disposed));
+        Renderer.Flush();
+        Assert.Equal(next, Items(Dom.Html));
+
+        // And the next change works from there.
+        items.Value = new[] { 5, 9 };
+        Assert.Equal("5,9", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_cleanup_that_throws_as_its_row_is_rendered_again_leaves_the_new_row_in_place()
+    {
+        App.OnError = ex => throw ex;
+        var throws = true;
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(new[] { (1, "a"), (2, "b") });
+        App.Mount(new Host(() => Ul(Each(items, i => i.Id, i =>
+        {
+            OnCleanup(() =>
+            {
+                if (throws)
+                {
+                    throws = false;
+                    throw new InvalidOperationException("cleanup");
+                }
+            });
+            return Li(i.Text);
+        }))), "#app");
+
+        var error = Record.Exception(() => items.Value = new[] { (1, "A"), (2, "b") });
+
+        Assert.Equal("cleanup", error?.Message);
+        Renderer.Flush();
+        Assert.Equal("A,b", Items(Dom.Html));
+        items.Value = new[] { (2, "b"), (1, "AA") };
+        Assert.Equal("b,AA", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_cleanup_that_throws_as_the_list_goes_does_not_stop_the_other_rows_cleanup()
+    {
+        var shown = new Signal<bool>(true);
+        var (_, disposed) = MountWithThrowingCleanup(shown);
+
+        var error = Record.Exception(() => shown.Value = false);
+
+        Assert.Equal("cleanup", error?.Message);
+        Assert.Equal([7, 6, 5, 4, 2, 1, 0], disposed);
+    }
+
+    [Fact]
+    public void The_first_of_two_cleanup_errors_comes_out()
+    {
+        App.OnError = ex => throw ex;
+        var items = new Signal<IReadOnlyList<int>>(Enumerable.Range(0, 6).ToArray());
+        App.Mount(new Host(() => Ul(Each(items, i => i, i =>
+        {
+            OnCleanup(() => { if (i is 1 or 4) { throw new InvalidOperationException("cleanup " + i); } });
+            return Li(i.ToString());
+        }))), "#app");
+
+        Assert.Equal("cleanup 1", Record.Exception(() => items.Value = new[] { 0, 5 })?.Message);
+        Renderer.Flush();
+        Assert.Equal("0,5", Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(false)]     // row 2 leaves, and its cleanup throws
+    [InlineData(true)]      // row 1 is rendered again, and its old content's cleanup throws
+    public void A_cleanup_that_throws_does_not_keep_rows_from_showing_their_new_items(bool rendered)
+    {
+        App.OnError = ex => throw ex;
+        var throws = true;
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(new[] { (1, "a"), (2, "b"), (3, "c") });
+        App.Mount(new Host(() => Ul(Each(items, i => i.Id, i =>
+        {
+            OnCleanup(() =>
+            {
+                if (throws && i.Id == (rendered ? 1 : 2))
+                {
+                    throws = false;
+                    throw new InvalidOperationException("cleanup");
+                }
+            });
+            return Li(i.Text);
+        }))), "#app");
+
+        var next = rendered ? new[] { (1, "A"), (2, "B"), (3, "C") } : new[] { (1, "A"), (3, "C") };
+        Assert.Equal("cleanup", Record.Exception(() => items.Value = next)?.Message);
+        Renderer.Flush();
+        Assert.Equal(rendered ? "A,B,C" : "A,C", Items(Dom.Html));
+    }
+
+    // A list whose row 9 throws as it is rendered, and whose rows report their cleanup.
+    private Node ListWithThrowingRender(Signal<IReadOnlyList<int>> items, List<int> disposed, Func<int, bool> cleanupThrows) =>
+        Ul(Each(items, i => i, i =>
+        {
+            if (i == 9)
+            {
+                throw new InvalidOperationException("render");
+            }
+
+            OnCleanup(() =>
+            {
+                disposed.Add(i);
+                if (cleanupThrows(i))
+                {
+                    throw new InvalidOperationException("cleanup");
+                }
+            });
+            return Li(i.ToString());
+        }));
+
+    [Fact]
+    public void A_boundary_around_a_list_shows_its_fallback_when_a_row_left_and_a_new_rows_render_throws()
+    {
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => Div(ErrorBoundary(() => ListWithThrowingRender(items, disposed, _ => false), e => Span("failed: " + e.Message)))), "#app");
+
+        items.Value = new[] { 9, 2 };
+
+        Assert.Contains("failed: render", Dom.Html);
+        Assert.Equal([1, 2], disposed);
+    }
+
+    [Fact]
+    public void A_list_whose_change_failed_in_a_rows_render_shows_the_right_rows_after_the_next_change()
+    {
+        App.OnError = _ => { };
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 0, 1, 2 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, disposed, _ => false)), "#app");
+
+        // 1 and 2 leave, then 9 throws. Were their slots released again by the next change, two new rows would share one.
+        items.Value = new[] { 9, 0 };
+        items.Value = new[] { 11, 12, 13, 14 };
+        Assert.Equal("11,12,13,14", Items(Dom.Html));
+        Assert.Equal([1, 2, 0], disposed);
+
+        items.Value = new[] { 14, 12 };
+        Assert.Equal("14,12", Items(Dom.Html));
+        Assert.Equal([1, 2, 0, 11, 13], disposed);
+    }
+
+    [Fact]
+    public void A_cleanup_error_of_a_change_that_failed_in_a_rows_render_does_not_come_out_as_the_list_goes()
+    {
+        App.OnError = ex => throw ex;
+        var disposed = new List<int>();
+        var shown = new Signal<bool>(true);
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => Div(When(() => shown.Value, () => ListWithThrowingRender(items, disposed, i => i == 1)))), "#app");
+
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 9, 2 })?.Message);
+        Assert.Null(Record.Exception(() => shown.Value = false));
+        Assert.Equal([1, 2], disposed);
+    }
+
+    [Fact]
+    public void A_cleanup_that_throws_as_a_failed_change_is_undone_does_not_stop_the_undo()
+    {
+        App.OnError = ex => throw ex;
+        var disposed = new List<int>();
+        var throws = true;
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 2 && throws)), "#app");
+
+        // 2, 3 and 4 are built, then 9 throws. 2's cleanup throws too, as the three are taken back.
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 1, 2, 3, 4, 9 })?.Message);
+        Assert.Equal([2, 3, 4], disposed);
+
+        // Were 3's key still known, this would report it as a duplicate.
+        throws = false;
+        items.Value = new[] { 1, 2, 3, 4 };
+        Assert.Equal("1,2,3,4", Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(false)]     // a new row
+    [InlineData(true)]      // a row rendered again in place for its new item
+    public void A_row_whose_render_and_cleanup_both_throw_reports_the_render(bool inPlace)
+    {
+        App.OnError = ex => throw ex;
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(new[] { (1, "a"), (2, "b") });
+        App.Mount(new Host(() => Ul(Each(items, i => i.Id, i =>
+        {
+            if (i.Text == "bad")
+            {
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                throw new InvalidOperationException("render");
+            }
+
+            return Li(i.Text);
+        }))), "#app");
+
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { (1, "a"), (inPlace ? 2 : 3, "bad") })?.Message);
+
+        items.Value = new[] { (1, "a"), (2, "B"), (3, "c") };
+        Assert.Equal("a,B,c", Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData("1,4")]     // some rows stay
+    [InlineData("4,5")]     // none stays
+    [InlineData("")]
+    public void A_row_cleanup_that_unmounts_the_app_ends_the_change(string next)
+    {
+        var built = new List<int>();
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
+        App.Mount(new Host(() => Ul(Each(items, i => i, i =>
+        {
+            built.Add(i);
+            OnCleanup(() =>
+            {
+                disposed.Add(i);
+                if (i == 2)
+                {
+                    App.Unmount();
+                }
+            });
+            return Li(i.ToString());
+        }))), "#app");
+        built.Clear();
+
+        Assert.Null(Record.Exception(() => items.Value = next.Length == 0 ? [] : next.Split(',').Select(int.Parse).ToArray()));
+        Assert.Empty(built);
+        Assert.Equal([1, 2, 3], disposed.Order());
+    }
+
+    [Fact]
+    public void A_row_rendered_again_whose_old_cleanup_unmounts_the_app_ends_the_change()
+    {
+        var built = new List<string>();
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(new[] { (1, "a"), (2, "b"), (3, "c") });
+        App.Mount(new Host(() => Ul(Each(items, i => i.Id, i =>
+        {
+            built.Add(i.Text);
+            OnCleanup(() => { if (i.Id == 2) { App.Unmount(); } });
+            return Li(i.Text);
+        }))), "#app");
+        built.Clear();
+
+        Assert.Null(Record.Exception(() => items.Value = new[] { (1, "A"), (2, "B"), (3, "C") }));
+        Assert.Equal(["A"], built);
+    }
+
+    [Fact]
+    public void With_no_error_handler_a_failed_change_throws_the_renders_error_not_a_cleanups()
+    {
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 5)), "#app");
+
+        // 5 and 7 are built, then 9 throws, and 5's cleanup throws as the two are taken back.
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 2, 5, 7, 9 })?.Message);
+        Assert.Equal([1, 5, 7], disposed);
+        Assert.Equal("2", Items(Dom.Html));
+
+        items.Value = new[] { 7, 2, 5 };
+        Assert.Equal("7,2,5", Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(false)]     // a row's own cleanup, whose error never goes to a boundary
+    [InlineData(true)]      // the cleanup of an effect in the row, whose error does
+    public void A_boundary_around_a_list_shows_the_renders_error_and_a_cleanups_is_thrown(bool inEffect)
+    {
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => Div(ErrorBoundary(() => Ul(Each(items, i => i, i =>
+        {
+            if (i == 9)
+            {
+                throw new InvalidOperationException("render");
+            }
+
+            void Register() => OnCleanup(() => { if (i == 5) { throw new InvalidOperationException("cleanup"); } });
+            if (inEffect)
+            {
+                _ = new Effect(Register);
+            }
+            else
+            {
+                Register();
+            }
+
+            return Li(i.ToString());
+        })), e => Span("failed: " + e.Message)))), "#app");
+
+        var error = Record.Exception(() => items.Value = new[] { 2, 5, 7, 9 });
+
+        Assert.Contains("failed: render", Dom.Html);
+        Assert.Equal("cleanup", error?.Message);
+
+        // It was thrown once: the next update has none left.
+        Assert.Null(Record.Exception(() => items.Value = new[] { 1 }));
+    }
+
+    [Fact]
+    public void An_error_handler_gets_the_renders_error_and_the_cleanups()
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, [], i => i == 5)), "#app");
+
+        items.Value = new[] { 2, 5, 7, 9 };
+
+        Assert.Equal(["cleanup", "render"], errors);
+    }
+
+    [Fact]
+    public void A_list_that_fails_as_it_is_first_shown_throws_the_renders_error_not_a_cleanups()
+    {
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 5, 9 });
+
+        var error = Record.Exception(() => App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 5)), "#app"));
+
+        Assert.Equal("render", error?.Message);
+        Assert.Equal([5], disposed);
+    }
+
+    [Theory]
+    [InlineData(false)]     // a new row
+    [InlineData(true)]      // a row rendered again in place for its new item
+    public void With_no_error_handler_a_row_whose_render_and_cleanup_both_throw_reports_the_render(bool inPlace)
+    {
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(new[] { (1, "a"), (2, "b") });
+        App.Mount(new Host(() => Ul(Each(items, i => i.Id, i =>
+        {
+            if (i.Text == "bad")
+            {
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                throw new InvalidOperationException("render");
+            }
+
+            return Li(i.Text);
+        }))), "#app");
+
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { (1, "a"), (inPlace ? 2 : 3, "bad") })?.Message);
+        Assert.Equal("a", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_key_whose_cleanup_threw_can_come_back_with_a_new_row_before_it()
+    {
+        App.OnError = ex => throw ex;
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 2)), "#app");
+        Assert.Equal("cleanup", Record.Exception(() => items.Value = new[] { 1, 3 })?.Message);
+
+        items.Value = new[] { 8, 1, 2, 3 };
+
+        Assert.Equal("8,1,2,3", Items(Dom.Html));
+        Assert.Equal([2], disposed);
     }
 
     [Fact]

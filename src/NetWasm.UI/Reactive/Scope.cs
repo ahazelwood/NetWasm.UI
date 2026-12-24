@@ -155,6 +155,40 @@ public sealed class Scope : IDisposable
     /// </summary>
     internal FallbackSlot? Region;
 
+    // The effect that builds and disposes what is in this scope (see DrivenBy), or null.
+    private Effect? driver;
+
+    /// <summary>
+    /// Names the effect that decides whether this scope's content stays: the one behind an <c>@if</c>, a list, a
+    /// <c>Dynamic</c> or a route outlet. While it waits to run, the effects inside the scope wait for it, so content
+    /// that is about to go never runs against the state that removes it (see <see cref="IsStale"/>).
+    /// </summary>
+    internal void DrivenBy(Effect effect)
+    {
+        driver = effect;
+        effect.Drive();
+    }
+
+    /// <summary>
+    /// Whether an effect that decides if this scope, or one around it, stays is waiting to run. Only asked while
+    /// some such effect waits (see <see cref="Scheduler"/>).
+    /// </summary>
+    internal bool IsStale
+    {
+        get
+        {
+            for (var s = this; s is not null; s = s.Parent)
+            {
+                if (s.driver is { IsWaiting: true })
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     /// <summary>Receives errors raised inside this scope or its descendants (set by <see cref="ErrorBoundary"/>).</summary>
     internal Action<Exception>? ErrorHandler { get; set; }
 

@@ -11,6 +11,8 @@ NetWasm.UI.Testing.TestElement.Html.get -> string!
 NetWasm.UI.Testing.TestElement.IsConnected.get -> bool
 NetWasm.UI.Testing.TestElement.NamespaceUri.get -> string!
 NetWasm.UI.Testing.TestElement.Parent.get -> NetWasm.UI.Testing.TestElement?
+NetWasm.UI.Testing.TestElement.ScrollLeft.get -> double
+NetWasm.UI.Testing.TestElement.ScrollTop.get -> double
 NetWasm.UI.Testing.TestElement.Tag.get -> string!
 NetWasm.UI.Testing.TestElement.Text.get -> string!
 NetWasm.UI.Testing.TestElement.Value.get -> string?
@@ -29,9 +31,13 @@ NetWasm.UI.Testing.TestRenderer.Focused.get -> NetWasm.UI.Testing.TestElement?
 NetWasm.UI.Testing.TestRenderer.Html.get -> string!
 NetWasm.UI.Testing.TestRenderer.Input(NetWasm.UI.Testing.TestElement! element, string! value) -> void
 NetWasm.UI.Testing.TestRenderer.KeyDown(NetWasm.UI.Testing.TestElement! element, string! key, NetWasm.UI.EventModifiers modifiers = NetWasm.UI.EventModifiers.None) -> void
+NetWasm.UI.Testing.TestRenderer.Scroll(NetWasm.UI.Testing.TestElement! element, double left, double top, double scrollHeight = 0) -> void
+NetWasm.UI.Testing.TestRenderer.ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0) -> void
 NetWasm.UI.Testing.TestRenderer.SetRect(NetWasm.UI.Testing.TestElement! element, NetWasm.UI.Dom.Rect rect) -> void
 NetWasm.UI.Testing.TestRenderer.Viewport.get -> NetWasm.UI.Dom.Rect
 NetWasm.UI.Testing.TestRenderer.Viewport.set -> void
+NetWasm.UI.Testing.TestRenderer.WindowScrollLeft.get -> double
+NetWasm.UI.Testing.TestRenderer.WindowScrollTop.get -> double
 override NetWasm.UI.Testing.TestElement.Equals(object? obj) -> bool
 override NetWasm.UI.Testing.TestElement.GetHashCode() -> int
 override NetWasm.UI.Testing.TestElement.ToString() -> string!

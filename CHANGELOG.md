@@ -6,6 +6,15 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` +5 B (+45 B raw), `Counter.wasm` unchanged.
+
+## [0.23.0] - 2026-12-23
+
 ### Added
 
 - `SignalDictionary<TKey, TValue>`: a dictionary whose readers re-run per key. A reader of
@@ -506,15 +515,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   on ASP.NET Core and by `ServerFunctionHost` in Ssr.Wasi. `/api/quotes` answers JSON (or MessagePack)
   instead of text.
 
-- NetWasm.UI writes and reads UTF-8 (op strings, event payloads, URL percent-encoding) with a small encoder
-  of its own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the
-  Wasm module. The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8`
-  and the browser give). No API change. Long event values (a `textarea`'s `input`) decode 16 ASCII bytes at a
-  time, as `Encoding.UTF8` does; reading a value is a few ns slower than with `Encoding.UTF8` for a short value
-  and about 4 µs for 10,000 bytes of Japanese (see Render protocol in docs/architecture.md). The .NET server
-  build still writes op strings with `Encoding.UTF8`, which is faster there for long non-ASCII text and costs no
-  download. An app that uses `Encoding.UTF8` itself now
-  brings the base library's encoder on its own and grows slightly: +2,035 B raw and +762 B Brotli for the Fetch sample.
+- NetWasm.UI writes and reads UTF-8 (op strings, event payloads, URL percent-encoding) with a small encoder of its
+  own instead of `Encoding.UTF8`, which brought the base library's whole encoder and decoder into the Wasm module.
+  The bytes are the same, lone surrogates and invalid input included (U+FFFD, as `Encoding.UTF8` and the browser
+  give). No API change. Long event values (a `textarea`'s `input`) decode 16 ASCII bytes at a time, as
+  `Encoding.UTF8` does; reading a value is a few ns to 0.1 µs slower than with `Encoding.UTF8` for a short value,
+  about 4 µs for 10,000 bytes of Japanese and 11 µs for Russian (see Render protocol in docs/architecture.md). The
+  .NET server build still writes op strings with `Encoding.UTF8`, which is faster there for long non-ASCII text and
+  costs no download. An app that uses `Encoding.UTF8` itself now brings the base library's encoder on its own and
+  grows slightly: +2,035 B raw and +762 B Brotli for the Fetch sample.
 
 - Typeahead (Menu, Listbox, Select) and the built-in filter of `Command` ignore case in every script,
   as `StringComparison.OrdinalIgnoreCase` does: `é` finds `Élan`, `д` finds `Дом`, `ω` finds `Ωμέγα`,
@@ -548,10 +557,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
-- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
-  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
-  an app that was not stopped first kept asking until the page was closed.
-  Counter (Oz, Brotli): `netwasm.page.mjs` +5 B (+45 B raw), `Counter.wasm` unchanged.
+- Bindings inside an `@if`, a list row, a `<Dynamic>` or a routed page no longer run before the `@if`, list or route
+  that is about to remove them. Setting a value to null could run `@user.Value!.Name` inside `@if (user.Value != null)`
+  first and throw a `NullReferenceException`, depending on the order the effects had last run in, or on the order of
+  the writes in a batch (#299). While such a branch or list waits to update, the effects inside it now wait for it;
+  other effects keep their order. Counter grows by about 0.9 KB (0.2–0.4 KB Brotli).
 - Templates: `Title="@null"` or `"@default"` on a `Prop<T>` prop no longer fails with `CS0121` (the getter
   `() => null` fit both of `Prop`'s getter constructors). It is now passed as a fixed value; `@null` for
   a `Prop<int>` is a C# error at the attribute.
@@ -583,6 +593,26 @@ See [Compatibility and versioning](docs/compatibility.md).
   as an error that reached no handler is. It logged the path given to the render, query string included, so a token
   in the URL reached the logs, and a path that `configure` rewrote was logged in place of the one requested. The
   render still gets the query string.
+- Cutting a long keyed list of `<li>` rows down to a few of its keys no longer takes about 40 s in
+  WebKit: 10,000 rows down to 3. WebKit renumbers every list item after a removed `<li>`, whatever
+  removes it, so removing many rows from the front was quadratic there; clearing or replacing such a list
+  cost the same. A keyed list (`Each`/`For`, `@foreach` with `@key`) now detaches all the rows that leave
+  before it disposes any, and in WebKit the browser host does those removals last first. Other engines
+  remove front to back, as before (Firefox pays the other way, for every row before a removed one). Rows
+  that stay keep their element, focus and state, and rows are disposed in list order, but a row's cleanup
+  now runs when all the leaving rows are out, not only its own. Rows removed ahead of rows that stay still
+  cost WebKit one step per `<li>` that stays after them. Rows that animate out (`AnimateExit`) are removed
+  as before, so a long list of them is still slow in WebKit. When other code took the
+  first row of a replaced or cleared list off the page, or moved the list's end marker before it or into another
+  element, the host now removes nothing. It used to throw, or remove content outside the list. Counter (Oz, Brotli), with the next
+  entry's fix: about 390 B less (5 KB raw): `netwasm.page.mjs` +110 B, `Counter.wasm` -500 B, as the module now holds the
+  list's update code once, not twice.
+- Keyed lists: a row cleanup that throws (when `App.OnError` rethrows it) no longer breaks the list. The other rows
+  that left weren't disposed, rows with a new item kept showing the old one, and the list kept rows that were no longer
+  on the page, so its next change could fail. The list now finishes the change, then throws the first error. When
+  a row's render throws, the rows built before it are all cleaned up, and an error from that cleanup no longer hides
+  the render's: an `ErrorBoundary` shows the render's error, and it is the one thrown when nothing handles either.
+  A row cleanup that unmounts the app ends the change there.
 - Server rendering: finding the mount element in the page skips scripts, styles, textareas, titles and comments, as
   the browser's parser does. An inline script that named the mount (`'<div id="app"></div>'`) before the real one got
   the render written into the script's string, and a `</div>` inside a script, style or comment in the mount ended it

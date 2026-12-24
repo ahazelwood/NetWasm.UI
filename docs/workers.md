@@ -59,7 +59,7 @@ and the JavaScript modules.
 The `netstandard2.1` part of `NwUi.Workers` holds only the attributes and `WorkerException`, so a
 .NET Standard contracts project can also be used by a server or by ordinary unit tests, for example
 with a fake implementation of the interface. A `JsonSerializerContext` there needs
-`<PackageReference Include="System.Text.Json" Version="10.0.0" />` (`net10.0-netwasm` has it in the box).
+`<PackageReference Include="System.Text.Json" Version="10.0.16" />` (`net10.0-netwasm` has it in the box).
 
 ```xml
 <!-- App .csproj: publishes the worker into browser/workers/MyApp.Worker/ -->

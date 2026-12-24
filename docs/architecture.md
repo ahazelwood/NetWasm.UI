@@ -96,12 +96,17 @@ per call to read the bytes back as a string):
 | Swedish, 10,000 bytes | 9.1 µs | 8.7 µs | −0.4 µs |
 | Japanese, 100 bytes | 163 ns | 208 ns | +45 ns |
 | Japanese, 10,000 bytes | 11.4 µs | 15.7 µs | +4.3 µs |
+| Russian, 100 bytes | 86 ns | 193 ns | +107 ns |
+| Russian, 10,000 bytes | 5.8 µs | 16.4 µs | +10.6 µs |
 
 This read runs once per event value or URL, not per frame: a key press in a 10,000-byte Japanese text area costs
-about 4 µs more, against a 16,000 µs frame at 60 Hz, and a short value a few ns. Writing the page doesn't go through
-it for ASCII text. So the 7 KB `Utf8` saves is worth more than the time it costs. Reading 16 ASCII bytes at a time
-(`Vector128`, .NET builds only) is what keeps ASCII and mostly-ASCII text close to `Encoding.UTF8`; a byte that is
-not ASCII goes through the byte loop.
+about 4 µs more, and in Russian, the slowest text measured, about 11 µs, against a 16,000 µs frame at 60 Hz; a short
+value costs a few ns to about 0.1 µs. Writing the page doesn't go through it for ASCII text. So the 7 KB `Utf8`
+saves is worth more than the time it costs. Reading 16 ASCII bytes at a time (`Vector128`, .NET builds only) is what
+keeps ASCII and mostly-ASCII text close to `Encoding.UTF8`; a byte that is not ASCII goes through the byte loop.
+Russian gains least: its letters are two bytes each and its only ASCII is the space between words, so each space
+starts a block that keeps just that one byte, and the letters go through the byte loop. Starting a block only when
+two ASCII bytes follow would help Russian but slow down Swedish, so a block starts at any ASCII byte.
 
 | Op | Operands | Note |
 |----|----------|------|
@@ -126,7 +131,7 @@ not ASCII goes through the byte loop.
 | CloneTemplate | templateId, firstId | clones it; the root gets `firstId`, hole *i* gets `firstId + i` |
 | TemplateListener | templateId, hole, event, slot (u8), flags, [keys] | the element at that hole of every clone listens for the event, with no op per clone. The event is dispatched to handler 0, with the clone's `firstId` (i32) and the slot before the event payload. See [Rows](#rows) |
 | SetTextInt | id, value (i32) | sets a text node to the decimal number, so C# builds no string |
-| RemoveRange | firstId, endId | detaches `firstId` and its next siblings up to, not including, `endId` (a keyed list dropping a run of items) |
+| RemoveRange | firstId, endId | detaches `firstId` and its next siblings up to, not including, `endId` (a keyed list replaced or cleared). `dom.mjs` removes nothing unless `endId` is a later sibling of `firstId`. In WebKit it takes the nodes of a `RemoveRange`, and of the `Remove` ops that follow each other, last first: WebKit renumbers every list item after a removed one |
 | RemoveAnimated | id | `Remove` that lets an element animate out: sets `data-state="closed"` and `inert`, waits for its finite CSS animations and transitions (including descendants), then detaches it. Comes from `Show`/`For` with `.AnimateExit()`; the handle can be released at once because the host keeps its own reference. `build/prerender.mjs` removes at once |
 | SetSelectedValues | id, count, values (str)… | a `<select multiple>`: selects the options with these values, now and when options are added or change later in the batch |
 

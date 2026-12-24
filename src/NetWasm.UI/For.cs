@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -65,13 +67,15 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
 
     protected override void Apply(Element parent)
     {
-        var keyed = this.keyed = new KeyedList(parent, Scope.Current)
+        // A scope for the rows, so that they can wait for the list's effect (see Scope.DrivenBy).
+        var scope = new Scope();
+        var keyed = this.keyed = new KeyedList(parent, scope)
         {
             AnimateExit = animateExit,
             StandaloneRows = rows is { Standalone: true },
         };
 
-        _ = new Effect(() =>
+        var effect = new Effect(() =>
         {
             var list = items();
             Tracker.Untracked(() =>
@@ -104,23 +108,18 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                 }
 
                 Func<int, Node> renderAt = i => render(list[i]);
-                if (keyIsItem)
+                // A template row keeps its item itself, and may take a new one in place.
+                Func<int, object?>? itemAt = keyIsItem || rows is not null ? null : i => list[i];
+                keyed.Reconcile(keys, count, renderAt, itemAt);
+                if (rows is not null)
                 {
-                    keyed.Reconcile(keys, count, renderAt, null);
-                }
-                else if (rows is not null)
-                {
-                    // A template row keeps its item itself, and may take a new one in place.
-                    keyed.Reconcile(keys, count, renderAt, null);
                     rows.Refresh(keyed, list, renderAt);
                 }
-                else
+                else if (itemAt is not null)
                 {
                     // A key that stays but has a different item is rendered again for it, in the same place: the
-                    // content was built once, for the old item.
-                    Func<int, object?> itemAt = i => list[i];
-                    keyed.Reconcile(keys, count, renderAt, itemAt);
-                    for (var i = 0; i < count; i++)
+                    // content was built once, for the old item. (A cleanup can dispose the list: it unmounts the app, say.)
+                    for (var i = 0; i < count && !keyed.IsDisposed; i++)
                     {
                         if (!KeyedList.SameItem((T)keyed.ItemAt(i)!, list[i]))
                         {
@@ -128,8 +127,11 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                         }
                     }
                 }
+
+                keyed.Rethrow();
             });
         });
+        scope.DrivenBy(effect);
     }
 }
 
@@ -166,6 +168,9 @@ internal sealed class KeyedList : IDisposable
     private int[] predecessor = Array.Empty<int>();
     private bool[] stable = Array.Empty<bool>();
     private int[] middle = Array.Empty<int>();
+
+    // The first error of a row disposed in the change under way (see Discard).
+    private ExceptionDispatchInfo? error;
 
     public KeyedList(Element parent, Scope? owner)
     {
@@ -219,16 +224,53 @@ internal sealed class KeyedList : IDisposable
     public void Dispose()
     {
         IsDisposed = true;
+        error = null; // Left by a change that a row's own render ended, and reported then.
         for (var i = count - 1; i >= 0; i--)
         {
-            // Empty when a change failed part way (a row's render threw) after it had released the slot: that row is
-            // already cleaned up. An ErrorBoundary disposes the list then, and must get on to its fallback.
-            slots[at[i]].Owned?.Dispose();
+            Discard(slots[at[i]].Owned);
         }
 
         ClearSlots();
         Array.Clear(order, 0, count);
         count = 0;
+        Rethrow();
+    }
+
+    // Disposes a row that left, keeping the first error (a cleanup that throws, when App.OnError rethrows it) for Rethrow:
+    // thrown here, it would leave the other rows that go undisposed, and the list holding rows that are no longer on the
+    // page. A field and calls that are not inlined, as several places use them: about 400 bytes less Wasm in an app with a
+    // list. A slot is empty when a row's render or cleanup unmounts the app part way through a change that released it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Discard(IDisposable? owned)
+    {
+        try
+        {
+            owned?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            error ??= ExceptionDispatchInfo.Capture(ex);
+        }
+    }
+
+    // Disposes a row whose render threw, or one built before it in the same change. The render's error is the one to
+    // report: see ErrorHandling.Undoing. (Rethrow is not called after it, so one App.OnError rethrew goes no further.)
+    private void Undo(IDisposable? owned)
+    {
+        var previous = ErrorHandling.Undoing;
+        ErrorHandling.Undoing = true;
+        Discard(owned);
+        ErrorHandling.Undoing = previous;
+    }
+
+    /// <summary>Throws the first error kept since the change began, if any. Whoever calls <see cref="Reconcile"/> or
+    /// <see cref="Replace"/> calls it last, when every row shows its item.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal void Rethrow()
+    {
+        var first = error;
+        error = null;
+        first?.Throw();
     }
 
     // Puts an entry in a free slot (a released one first) and returns the slot.
@@ -329,7 +371,11 @@ internal sealed class KeyedList : IDisposable
         var slot = at[index];
         var old = slots[slot];
         old.Node.Remove();
-        old.Owned.Dispose();
+        Discard(old.Owned);
+        if (IsDisposed)
+        {
+            return;
+        }
 
         // try/finally with a flag rather than catch and rethrow: the render's exception passes through untouched.
         Entry entry = default;
@@ -364,23 +410,17 @@ internal sealed class KeyedList : IDisposable
     /// </summary>
     private void TakeBack(object[] newOrder, int start, int built)
     {
-        try
+        for (var i = start; i < built; i++)
         {
-            for (var i = start; i < built; i++)
+            if (sequence[i - start] < 0 && entries.Remove(newOrder[i]))
             {
-                if (sequence[i - start] < 0 && entries.Remove(newOrder[i]))
-                {
-                    var entry = Release(middle[i - start]);
-                    entry.Node.Remove();
-                    entry.Owned.Dispose();
-                }
+                var entry = Release(middle[i - start]);
+                entry.Node.Remove();
+                Undo(entry.Owned);
             }
         }
-        finally
-        {
-            // Even when a cleanup above throws, the order must match the keys that are left.
-            DropGone();
-        }
+
+        DropGone();
     }
 
     /// <summary>
@@ -449,7 +489,7 @@ internal sealed class KeyedList : IDisposable
             if (!done)
             {
                 // The row never joins the list, so nothing else would dispose what it set up before it threw.
-                scope.Dispose();
+                Undo(scope);
             }
         }
     }
@@ -466,6 +506,7 @@ internal sealed class KeyedList : IDisposable
     public void Reconcile(object[] newOrder, int newCount, Func<int, Node> render, Func<int, object?>? item)
     {
         var oldCount = count;
+        error = null; // Left by a change that a row's own render ended.
 
         // An empty list: detach every row with one op and dispose them; nothing to diff.
         if (newCount == 0)
@@ -484,7 +525,7 @@ internal sealed class KeyedList : IDisposable
 
             for (var i = 0; i < oldCount; i++)
             {
-                slots[at[i]].Owned.Dispose();
+                Discard(slots[at[i]].Owned);
             }
 
             ClearSlots();
@@ -585,31 +626,47 @@ internal sealed class KeyedList : IDisposable
 
             // Remove entries of the old middle that disappeared. Each item is one node and they sit in order
             // before the next item (or the anchor), so when none of the old middle survives (replace)
-            // one range op detaches them all.
+            // one range op detaches them all. When some survive, each leaving row goes by its own op, which finds
+            // it wherever other code moved it and never takes a survivor along. All go before any is released, so
+            // the host gets one sequence of removals: WebKit's does it last first, as removing <li> from the front
+            // is quadratic there (see removeFromEnd in dom.mjs). Rows that animate out start their exit one by one.
             if (old > 0)
             {
-                var bulk = !survives && old > 1 && !AnimateExit;
-                if (bulk)
+                if (!survives && old > 1 && !AnimateExit)
                 {
                     var endId = oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id;
                     Renderer.RemoveRange(NodeAt(start).Id, endId);
                 }
+                else if (!AnimateExit)
+                {
+                    for (var i = start; i < oldEnd; i++)
+                    {
+                        if (!survives || !fresh!.ContainsKey(order[i]))
+                        {
+                            NodeAt(i).Remove();
+                        }
+                    }
+                }
 
-                for (var i = start; i < oldEnd; i++)
+                // Ends when a cleanup disposes the list (it unmounts the app, say), which empties what this reads.
+                for (var i = start; i < oldEnd && !IsDisposed; i++)
                 {
                     var k = order[i];
-                    // A key that is already gone (a change that failed part way removed it) keeps its slot released
-                    // once: releasing it again would give one slot to two later rows.
                     if ((!survives || !fresh!.ContainsKey(k)) && entries.Remove(k))
                     {
                         var entry = Release(at[i]);
-                        if (!bulk)
+                        if (AnimateExit)
                         {
-                            Show.Leave(entry.Node, AnimateExit);
+                            Show.Leave(entry.Node, true);
                         }
 
-                        entry.Owned.Dispose();
+                        Discard(entry.Owned);
                     }
+                }
+
+                if (IsDisposed)
+                {
+                    return;
                 }
             }
 
