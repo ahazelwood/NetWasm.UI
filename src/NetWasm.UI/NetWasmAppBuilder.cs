@@ -96,7 +96,8 @@ public sealed class NetWasmAppBuilder
         }
     }
 
-    internal sealed class Hook
+    // Disposable so that stop callbacks run through Scope.TryDispose, which keeps the first error.
+    internal sealed class Hook : IDisposable
     {
         public Hook(Action run, Hook? next)
         {
@@ -107,5 +108,7 @@ public sealed class NetWasmAppBuilder
         public Action Run { get; }
 
         public Hook? Next { get; set; }
+
+        public void Dispose() => Run();
     }
 }

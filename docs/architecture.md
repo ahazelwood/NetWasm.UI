@@ -1,24 +1,27 @@
 # Architecture
 
+This page explains how NetWasm.UI works inside, for contributors. To build apps, start with
+[Getting started](getting-started.md) instead.
+
 ## Why not a Blazor-style render tree?
 
 NetWasm is a closed-world AOT toolchain: no reflection, no runtime code generation, and a small
-output. Blazor-style render trees and reflection-driven binding do not
-fit that model. NetWasm.UI instead uses:
+output. Blazor-style render trees and reflection-driven binding do not fit that model.
+NetWasm.UI instead uses:
 
 - **Signals** (`Signal<T>`, `Computed<T>`, `Effect`) with automatic dependency tracking.
-- **Build-once components.** `Build()` runs exactly once; reactive expressions (`Func<T>` or
+- **Build-once components.** `Build()` runs exactly once. Reactive expressions (`Func<T>` or
   signals) create targeted effects on single text nodes, attributes or properties.
-- **A binary op batch.** All DOM mutations in a tick are encoded into one `byte[]` and applied by
-  a small JS decoder (`dom.mjs`) in a single call.
+- **A binary op batch.** All DOM mutations in a tick are encoded into one `byte[]`. A small JS
+  decoder (`dom.mjs`) applies them in a single call.
 - **One event entry point.** Events flow back through one JS→Wasm callback
-  (`dispatch(handlerId, payload)`) carrying a small binary `DomEvent`. The handler runs in a
+  (`dispatch(handlerId, payload)`) that carries a small binary `DomEvent`. The handler runs in a
   scheduler batch, so a click that writes ten signals still yields one `applyBatch`.
 
 The result: every state change crosses the Wasm→JS boundary **at most once**.
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Wasm["C# (Wasm)"]
         S[Signal / Computed] --> E[Effect]
         E --> R[Renderer\nbinary op batch]
@@ -38,7 +41,7 @@ flowchart LR
 | Project | Role |
 |---|---|
 | `src/NetWasm.UI` | Reactivity, renderer, components, `Html` API, router. Targets `net10.0-netwasm`, `net10.0` (tests, servers) and `netstandard2.1` (component libraries). Has no browser dependency. |
-| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, `binding.mjs` (model binding support, bundled only into apps that bind) `files.mjs` (file support, bundled only into apps that read files) and `announce.mjs` (focus and announcements after a navigation, bundled only into apps that turn on `RouterOptions.Focus` or `Announce`). `net10.0-netwasm` only. |
+| `src/NetWasm.UI.Browser` | `[JSImport]`/`[JSExport]` bindings, `BrowserApp`, browser history, `dom.mjs`, `binding.mjs` (model binding support, bundled only into apps that bind), `files.mjs` (file support, bundled only into apps that read files) and `announce.mjs` (focus and announcements after a navigation, bundled only into apps that turn on `RouterOptions.Focus` or `Announce`). `net10.0-netwasm` only. |
 | `src/NetWasm.UI.Generator` | Roslyn incremental source generator for `.nwui` templates (`netstandard2.0`). |
 | `src/NetWasm.UI.Server` | Server rendering: `ServerRenderer` and `HtmlDomHost`, an HTML-writing decoder of the render protocol. `net10.0` (ASP.NET Core) and `net10.0-netwasm` (wasi:http). |
 | `src/NetWasm.UI.AspNetCore` | Hosting in ASP.NET Core: `MapNetWasmUI`, live reload and publishing the client with the server. `net10.0`. |
@@ -47,66 +50,49 @@ flowchart LR
 | `src/NetWasm.UI.Workers` | Typed C# Web Workers: `AddWorker<T>()` and `AddWorkerPool<T>()`. `net10.0-netwasm` and `netstandard2.1`. |
 | `src/NetWasm.UI.Workers.Generator` | Source generator for `[WorkerContract]` interfaces: the proxy an app calls and the `[JSExport]` methods a worker exports (`netstandard2.0`). |
 
-The core talks to the browser through `IDomHost` (`ApplyBatch`), so unit tests run on `net10.0`
-against `FakeDomHost`, an in-memory decoder of the same protocol.
+The core talks to the browser only through `IDomHost` (`ApplyBatch`). That is why unit tests can
+run on `net10.0` against `FakeDomHost`, an in-memory decoder of the same protocol.
 
 ## Reactivity internals
 
-- A `Signal<T>` keeps its subscribers in two-way links that remember their index on both sides
-  (as in Solid), so subscribing and unsubscribing are O(1) even with thousands of readers.
-- Propagation is push-pull. A changed signal marks its observers Dirty and everything further
-  down Check without running anything. Before a computation runs it refreshes its sources in
-  order; it re-runs only if one of them changed, otherwise it goes back to Clean. A `Computed<T>`
-  recomputes on read and only propagates if its value changed. A `Selector` is told the same way
-  but reads its source in the flush, before the next effect runs (or earlier if `Is` or a
-  `Computed` is read meanwhile), so every observer of a shared `Computed` is marked before the selector pulls it.
-- `Effect` re-runs are queued on the `Scheduler`. At batch depth 0 the queue is flushed and the
-  `Renderer` ships one batch to the host; `OnMount` callbacks run after that, in their own batch.
-- A `Scope` owns disposables (effects, nested scopes, components). Scopes form a tree that
-  context lookups walk. `Each` rows get scopes detached from the owner (the list disposes them),
-  so removed rows do not accumulate in the parent scope.
-- Keyed lists (`Each`) diff old and new keys with a longest-increasing-subsequence pass and emit
-  the minimum number of `InsertBefore` ops. The diff is non-generic (`KeyedList` over boxed keys)
-  to keep the Wasm small.
+**Subscriptions.** A `Signal<T>` keeps its subscribers in two-way links that remember their index
+on both sides (as in Solid). Subscribing and unsubscribing are O(1), even with thousands of
+readers.
+
+**Propagation is push-pull.**
+
+- A changed signal marks its observers Dirty, and everything further down Check, without running
+  anything.
+- Before a computation runs, it refreshes its sources in order. It re-runs only if one of them
+  changed; otherwise it goes back to Clean.
+- A `Computed<T>` recomputes on read, and only propagates if its value changed.
+- A `Selector` is told the same way, but reads its source in the flush, before the next effect
+  runs (or earlier, if `Is` or a `Computed` is read meanwhile). So every observer of a shared
+  `Computed` is marked before the selector pulls it.
+
+**Scheduling.** `Effect` re-runs are queued on the `Scheduler`. At batch depth 0 the queue is
+flushed, and the `Renderer` ships one batch to the host. `OnMount` callbacks run after that, in
+their own batch.
+
+**Ownership.** A `Scope` owns disposables (effects, nested scopes, components). Scopes form a tree
+that context lookups walk. `Each` rows get scopes detached from the owner (the list disposes
+them), so removed rows do not accumulate in the parent scope.
+
+**Keyed lists.** `Each` diffs the old and new keys with a longest-increasing-subsequence pass, and
+emits the minimum number of `InsertBefore` ops. The diff is non-generic (`KeyedList` over boxed
+keys) to keep the Wasm small.
 
 ## Render protocol
 
-Opcode `u8`, integers little-endian `i32`, strings `u32` byte length + UTF‑8, booleans `u8`.
-Defined in `src/NetWasm.UI/Dom/Op.cs`; the decoders in `dom.mjs`, `build/prerender.mjs`,
-`FakeDomHost.cs` and `HtmlDomHost.cs` mirror it.
+The renderer encodes DOM mutations as a stream of ops:
 
-Inside `src/NetWasm.UI`, UTF‑8 goes through the internal `Utf8` class: the op strings (`BatchWriter`), the
-[event payload](#event-payload) (`DomEvent`) and percent-encoding (`Routing.Url`). Use `Utf8` there, not
-`Encoding.UTF8`. In a NetWasm module, `Encoding.UTF8` brings the base library's whole encoder and decoder, about
-7 KB Brotli in every app. `Utf8` writes and reads the same bytes: a lone surrogate is written as U+FFFD, and each
-maximal invalid byte sequence reads as one U+FFFD, as `Encoding.UTF8` and the browser's `TextDecoder` do. The test
-`NetWasm_UI_uses_its_own_UTF_8_and_not_Encoding_UTF8` fails if `Encoding.UTF8` comes back into `src/NetWasm.UI`
-outside `#if NWUI_ISOLATED`, the .NET server build, where `BatchWriter` keeps it for speed.
-Other projects (the server host, `NetWasm.UI.Testing`) may still use `Encoding.UTF8`. So may an app's own code,
-which then pays for it in its own module.
+- each op starts with an opcode (`u8`);
+- integers are little-endian `i32`;
+- strings are a `u32` byte length followed by UTF‑8;
+- booleans are `u8`.
 
-What `Utf8` costs in speed, against `Encoding.UTF8` in the same page (Wasm at Oz, headless Chromium, median time
-per call to read the bytes back as a string):
-
-| Text | `Encoding.UTF8` | `Utf8` | Difference |
-|---|---:|---:|---:|
-| ASCII, 100 bytes | 35 ns | 40 ns | +5 ns |
-| ASCII, 10,000 bytes | 1.7 µs | 2.2 µs | +0.4 µs |
-| Swedish, 100 bytes | 120 ns | 133 ns | +13 ns |
-| Swedish, 10,000 bytes | 9.1 µs | 8.7 µs | −0.4 µs |
-| Japanese, 100 bytes | 163 ns | 208 ns | +45 ns |
-| Japanese, 10,000 bytes | 11.4 µs | 15.7 µs | +4.3 µs |
-| Russian, 100 bytes | 86 ns | 193 ns | +107 ns |
-| Russian, 10,000 bytes | 5.8 µs | 16.4 µs | +10.6 µs |
-
-This read runs once per event value or URL, not per frame: a key press in a 10,000-byte Japanese text area costs
-about 4 µs more, and in Russian, the slowest text measured, about 11 µs, against a 16,000 µs frame at 60 Hz; a short
-value costs a few ns to about 0.1 µs. Writing the page doesn't go through it for ASCII text. So the 7 KB `Utf8`
-saves is worth more than the time it costs. Reading 16 ASCII bytes at a time (`Vector128`, .NET builds only) is what
-keeps ASCII and mostly-ASCII text close to `Encoding.UTF8`; a byte that is not ASCII goes through the byte loop.
-Russian gains least: its letters are two bytes each and its only ASCII is the space between words, so each space
-starts a block that keeps just that one byte, and the letters go through the byte loop. Starting a block only when
-two ASCII bytes follow would help Russian but slow down Swedish, so a block starts at any ASCII byte.
+The ops are defined in `src/NetWasm.UI/Dom/Op.cs`. Four decoders mirror it: `dom.mjs`,
+`build/prerender.mjs`, `FakeDomHost.cs` and `HtmlDomHost.cs`. Change them together.
 
 | Op | Operands | Note |
 |----|----------|------|
@@ -135,67 +121,154 @@ two ASCII bytes follow would help Russian but slow down Swedish, so a block star
 | RemoveAnimated | id | `Remove` that lets an element animate out: sets `data-state="closed"` and `inert`, waits for its finite CSS animations and transitions (including descendants), then detaches it. Comes from `Show`/`For` with `.AnimateExit()`; the handle can be released at once because the host keeps its own reference. `build/prerender.mjs` removes at once |
 | SetSelectedValues | id, count, values (str)… | a `<select multiple>`: selects the options with these values, now and when options are added or change later in the batch |
 
-Node ids are allocated in C#; `dom.mjs` keeps an id → node table and a per-node list of handlers
-so releasing a node also drops its listeners.
+Node ids are allocated in C#. `dom.mjs` keeps an id → node table and, per node, a list of
+handlers, so releasing a node also drops its listeners.
+
+### UTF-8 in the core
+
+Inside `src/NetWasm.UI`, UTF‑8 goes through the internal `Utf8` class: the op strings
+(`BatchWriter`), the [event payload](#event-payload) (`DomEvent`) and percent-encoding
+(`Routing.Url`). Use `Utf8` there, not `Encoding.UTF8`:
+
+- In a NetWasm module, `Encoding.UTF8` brings the base library's whole encoder and decoder, about
+  7 KB Brotli in every app.
+- `Utf8` writes and reads the same bytes. A lone surrogate is written as U+FFFD, and each maximal
+  invalid byte sequence reads as one U+FFFD, as `Encoding.UTF8` and the browser's `TextDecoder` do.
+- The test `NetWasm_UI_uses_its_own_UTF_8_and_not_Encoding_UTF8` fails if `Encoding.UTF8` comes
+  back into `src/NetWasm.UI` outside `#if NWUI_ISOLATED`, the .NET server build, where
+  `BatchWriter` keeps it for speed.
+- Other projects (the server host, `NetWasm.UI.Testing`) may still use `Encoding.UTF8`. So may an
+  app's own code, which then pays for it in its own module.
+
+An app that ships `Encoding.UTF8` anyway can have `Utf8` use it (`NetWasmUIUseSystemUtf8=true`,
+see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)):
+
+- `Utf8.SystemEncoding.cs` holds those calls and is the one file the test allows.
+- Its `UseSystemUtf8` getter is a feature switch (`[FeatureSwitchDefinition]`). The NetWasm
+  compiler replaces it with the project's value before it works out what is reachable, so a module
+  has either `Encoding.UTF8` or `Utf8`'s own code, never both.
+- Where the app doesn't set the switch, the library's embedded `ILLink/ILLink.Substitutions.xml`
+  (`featuredefault="true"`) folds it to false. Without that file the getter would read
+  `AppContext` at run time and both encoders would be compiled.
+- `Utf8SystemEncodingTests` checks that the attribute, the substitution and the MSBuild item name
+  the same switch.
+
+What `Utf8` costs in speed, against `Encoding.UTF8` in the same page (Wasm at Oz, headless
+Chromium, median time per call to read the bytes back as a string):
+
+| Text | `Encoding.UTF8` | `Utf8` | Difference |
+|---|---:|---:|---:|
+| ASCII, 100 bytes | 35 ns | 40 ns | +5 ns |
+| ASCII, 10,000 bytes | 1.7 µs | 2.2 µs | +0.4 µs |
+| Swedish, 100 bytes | 120 ns | 133 ns | +13 ns |
+| Swedish, 10,000 bytes | 9.1 µs | 8.7 µs | −0.4 µs |
+| Japanese, 100 bytes | 163 ns | 208 ns | +45 ns |
+| Japanese, 10,000 bytes | 11.4 µs | 15.7 µs | +4.3 µs |
+| Russian, 100 bytes | 86 ns | 193 ns | +107 ns |
+| Russian, 10,000 bytes | 5.8 µs | 16.4 µs | +10.6 µs |
+
+This read runs once per event value or URL, not per frame. A key press in a 10,000-byte Japanese
+text area costs about 4 µs more, and in Russian, the slowest text measured, about 11 µs, against a
+16,000 µs frame at 60 Hz. A short value costs a few ns to about 0.1 µs. Writing the page doesn't
+go through it for ASCII text. So the 7 KB `Utf8` saves is worth more than the time it costs.
+
+Reading 16 ASCII bytes at a time (`Vector128`, .NET builds only) keeps ASCII and mostly-ASCII text
+close to `Encoding.UTF8`; a byte that is not ASCII goes through the byte loop. Russian gains
+least: its letters are two bytes each and its only ASCII is the space between words, so each
+space starts a block that keeps just that one byte, and the letters go through the byte loop.
+Starting a block only when two ASCII bytes follow would help Russian but slow down Swedish, so a
+block starts at any ASCII byte.
+
+## Templates
+
+The generator parses a `.nwui` file into a small tree (elements, text, `@expr`, `@if`,
+`@foreach`, components, slots). It emits `Template`/`Html`/`TemplateRuntime` calls into a
+`partial class` with a `Build()` override. Native elements become static templates (see the next
+section). User C# is emitted under `#line` directives, so compiler errors point at the template.
+For the user-facing syntax, see [Templates](templates.md).
 
 ## Static templates
 
-`Template` (in `Template.cs`) scans its HTML for holes in C# without parsing it into nodes:
-the root element, elements with a bare `$` attribute, `<!--$-->` (becomes an empty text node) and
-`<!--@-->` (stays a comment and is used as an insertion point). `dom.mjs` finds the same holes
-in the parsed `<template>`, so both sides agree on the numbering. A template is defined lazily
-the first time it is cloned in a renderer generation; `Clone()` then reserves consecutive ids
-and emits one `CloneTemplate` op. `dom.mjs` clones the parsed template in its own inert document
-(a template with custom elements is imported into the page's document first) and finds a clone's
-text holes when they are first written to; asking for an element or an insertion point finds all of
-the clone's holes, because what is done with those can change the clone's structure. The generator turns every native element subtree of a
-`.nwui` file into a static template, so only bound attributes, handlers, `@expr` text and
-components/blocks cost ops per instance.
+A static template is a piece of HTML that the host parses once and then clones, instead of
+building it node by node. The generator turns every native element subtree of a `.nwui` file into
+a static template. Only bound attributes, handlers, `@expr` text and components/blocks cost ops
+per instance.
+
+**Holes.** `Template` (in `Template.cs`) scans its HTML for holes in C#, without parsing it into
+nodes. A hole is one of:
+
+- the root element;
+- an element with a bare `$` attribute;
+- `<!--$-->`, which becomes an empty text node;
+- `<!--@-->`, which stays a comment and is used as an insertion point.
+
+`dom.mjs` finds the same holes in the parsed `<template>`, so both sides agree on the numbering.
+
+**Define and clone.**
+
+- A template is defined lazily, the first time it is cloned in a renderer generation.
+- `Clone()` then reserves consecutive ids and emits one `CloneTemplate` op.
+- `dom.mjs` clones the parsed template in its own inert document. A template with custom elements
+  is imported into the page's document first.
+- `dom.mjs` finds a clone's text holes when they are first written to. Asking for an element or an
+  insertion point finds all of the clone's holes, because what is done with those can change the
+  clone's structure.
 
 ### Rows
 
 The element of an `@foreach` body is a template too, and a list clones it once per item. Here the
 generator goes further, because a long list pays for everything a row allocates. It emits
-`TemplateRuntime.Rows(items, key, template, slots, setup, bind, events)`, where the three functions
-take the row and its item and are shared by all rows:
+`TemplateRuntime.Rows(items, key, template, slots, setup, bind, events)`. The three functions take
+the row and its item, and are shared by all rows:
 
 - `bind` writes the row's `@expr` text and plain bound attributes. Each row is one `TemplateRow`,
-  which is also the effect that runs `bind`, so a row has one effect instead of one per binding,
-  and no closure or delegate of its own. The row remembers what each binding wrote and sends an
+  which is also the effect that runs `bind`. So a row has one effect instead of one per binding,
+  and no closure or delegate of its own. The row remembers what each binding wrote, and sends an
   op only for a value that changed.
 - `events` receives the row's `@on…` handlers for delegated events. The listeners are declared
   on the template (`Template.Listen`, the `TemplateListener` op), so a row has no listener object
   and no listener op. The host dispatches such an event with the row's first node id and the
-  listener's slot, and the renderer finds the row in a table indexed by node id.
-- `setup` applies whatever is neither: components, blocks, `@bind`, `@ref`, handlers for events
-  the host does not delegate, and all attributes of an element that has `@attributes`. It runs
-  once per row, as before.
+  listener's slot. The renderer finds the row in a table indexed by node id.
+- `setup` applies everything else: components, blocks, `@bind`, `@ref`, handlers for events the
+  host does not delegate, and all attributes of an element that has `@attributes`. It runs once
+  per row.
 
-A row with `setup` gets a scope of its own for what `setup` creates, which the list disposes when
-the row goes. A row without it owns nothing but its bindings and template listeners, so it has no
-scope: it runs in the list's owner, for context and error boundaries, and the list disposes the
-`TemplateRow` itself. Its event handlers run in a scope of the row's own, made on the row's first
-event and disposed with the row, so a timer, channel subscription or document listener a handler
-starts goes with the row rather than with the list.
+**Scopes.**
 
-The keyed list keeps a row while its key is in the list and has the same item. When a new list
-has a different item for that key (another object, or for a value type or a string a value
-that is not equal), the whole row shows the new item. A row without `setup` takes it in place: `bind` runs
-for the new item and later events get it. A row with `setup` is disposed and rendered again
-for the new item where it was (`KeyedList.Replace`), because what `setup` created was built
-for the old one. Every other keyed list (`Each`, a `@foreach` that is not rows) keeps the item
-each entry was rendered for and replaces the entry the same way. When the items are their own
-keys (no `@key`), a key that stays has an equal item, so nothing is compared.
+- A row with `setup` gets a scope of its own for what `setup` creates. The list disposes it when
+  the row goes.
+- A row without `setup` owns nothing but its bindings and template listeners, so it has no scope.
+  It runs in the list's owner (for context and error boundaries), and the list disposes the
+  `TemplateRow` itself.
+- A row's event handlers run in a scope of the row's own, made on the row's first event and
+  disposed with the row. So a timer, channel subscription or document listener that a handler
+  starts goes away with the row, not with the list.
+
+**When a key gets a new item.** The keyed list keeps a row while its key is in the list and has
+the same item. When a new list has a different item for that key (another object or, for a value
+type or a string, a value that is not equal), the whole row shows the new item:
+
+- A row without `setup` takes it in place: `bind` runs for the new item, and later events get it.
+- A row with `setup` is disposed and rendered again for the new item, in the same position
+  (`KeyedList.Replace`), because what `setup` created was built for the old one.
+- Every other keyed list (`Each`, a `@foreach` that is not rows) keeps the item each entry was
+  rendered for, and replaces the entry the same way.
+- When the items are their own keys (no `@key`), a key that stays has an equal item, so nothing is
+  compared.
 
 ## Event delegation
 
-Bubbling events in a fixed set (`click`, `dblclick`, `input`, `change`, `submit`, `keydown`,
-`keyup`, pointer/mouse up/down, `focusin`/`focusout`, `contextmenu`, `beforeinput`) are not
-attached per element. `AddListener` stores `[handlerId, flags]` on the node (`node.$$nw[type]`)
-and `dom.mjs` adds one listener per type on `document` the first time it is
-needed. On an event it walks `parentNode` from the target, applies each handler's flags, builds
-the payload once and calls `dispatch`; `stopPropagation` ends the walk. Other events use a
-direct listener. Delegated handlers run after native listeners on ancestors.
+Bubbling events in a fixed set are not attached per element. The set is `click`, `dblclick`,
+`input`, `change`, `submit`, `keydown`, `keyup`, pointer/mouse up/down, `focusin`/`focusout`,
+`contextmenu` and `beforeinput`.
+
+1. `AddListener` stores `[handlerId, flags]` on the node (`node.$$nw[type]`).
+2. The first time a type is needed, `dom.mjs` adds one listener for it on `document`.
+3. On an event, it walks `parentNode` up from the target. It applies each handler's flags, builds
+   the payload once and calls `dispatch`. `stopPropagation` ends the walk.
+
+Other events use a direct listener on the element. Delegated handlers run after native listeners
+on ancestors.
 
 ## Event payload
 
@@ -212,17 +285,10 @@ file = i32 id, f64 size, f64 lastModified (ms since 1970, UTC; NaN when unknown)
        str name, str type, str relativePath
 ```
 
-Each optional part is left out when it and everything after it are empty.
-
-An empty payload means "plain event, no data". `DomEvent.Encode()` is the C# reference encoder
-used by tests; `payloadFor` in `dom.mjs` is the production encoder.
-
-## Templates
-
-The generator parses `.nwui` into a small tree (elements, text, `@expr`, `@if`, `@foreach`,
-components, slots) and emits `Template`/`Html`/`TemplateRuntime` calls into a `partial class` with a
-`Build()` override. Native elements become static templates (see above). User C# is emitted under `#line` directives so compiler errors point at the
-template. See [Templates](templates.md).
+- Each optional part is left out when it and everything after it are empty.
+- An empty payload means "plain event, no data".
+- `payloadFor` in `dom.mjs` is the production encoder. `DomEvent.Encode()` is the C# reference
+  encoder, used by tests.
 
 ## Prerendering
 
@@ -253,15 +319,16 @@ The user-facing side is in [Prerendering](deployment.md#prerendering).
    children and the last `document.title`, and prints them as JSON.
 5. **Injection.** The parent writes the HTML between the markers inside the mount element. It
    adds `data-nwui-prerender` to the element, and replaces `<title>`. With `NetWasmUIHydrate`, the
-   page also gets `nwui.hydrate.js` and Mount hydrates the prerendered children, as for
-   [server rendering](#server-rendering); without it, Mount replaces them. `serialize` writes the same
-   `<!--nw-->` text markers as `HtmlNode`.
+   page also gets `nwui.hydrate.js`, and Mount hydrates the prerendered children, as for
+   [server rendering](#server-rendering). Without it, Mount replaces them. `serialize` writes the
+   same `<!--nw-->` text markers as `HtmlNode`.
 
 ### Contributions from packages
 
-While a route renders, the child process sets `globalThis.nwuiPrerender` (it is absent in the browser).
-A package's own JavaScript module, running inside the app, uses it to put content into nodes the app
-created, for example a rendered markdown body that is otherwise empty until the app starts:
+While a route renders, the child process sets `globalThis.nwuiPrerender` (it is absent in the
+browser). A package's own JavaScript module, running inside the app, uses it to put content into
+nodes the app created. An example is a rendered markdown body that is otherwise empty until the
+app starts.
 
 | Member | Meaning |
 |---|---|
@@ -270,71 +337,93 @@ created, for example a rendered markdown body that is otherwise empty until the 
 | `parse(html)` | The template parser, returning plain nodes: `{ type: "element", tag, attrs: [[name, value]], children }`, `{ type: "text", data }`, `{ type: "comment", data }`, with `source: true` (values as written in HTML). It is not a full HTML parser: close every tag. |
 | `insert(id, nodes, { before })` | Puts plain nodes into the node the app created with that id: as the children of an element that has none, or, with `before: true`, before it (a fragment's anchor). Returns `false` and writes nothing if the node is unknown or refused, and always with `--hydrate` (below). Without `source`, text and attribute values are plain text and are escaped. |
 
-The core keeps the page well-formed, and nothing more. It is not a sanitizer: handlers and URLs pass,
-and content policy stays in the package.
+The core keeps the page well-formed, and nothing more. It is not a sanitizer: handlers and URLs
+pass, and content policy stays in the package.
 
 - Nodes are serialized, never pasted as a string, so every element and comment is closed.
-- A `<script>` the package creates is dropped (inserted at runtime it would never run, in a page it would), and a
-  `<plaintext>` is unwrapped. `<base>` and `<meta http-equiv>` are dropped: they would change where the page's own
-  module script loads from, or reload the page. So are `shadowroot*` attributes: a declarative shadow root would hide
-  the app's nodes until the app starts.
-- A tag or attribute name that isn't valid drops the element with its content, or the attribute. An `attrs` entry
-  that isn't a `[name, value]` pair is skipped.
-- A comment that could end early, or that looks like the prerender or hydration markers, is dropped, and so are
-  attribute values that contain those markers, `data-nwui-*` attributes and `id="nwui-state"`: the next publish and
-  hydration read them, the last as the transfer state. With `source: true`, an `id` written with a character reference
-  is dropped too. `<` and `>` in a contributed attribute value are written as character references; the app's own
-  attribute values are written as before.
-- Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript`,
-  `textarea`, `title`) take text only, in any context (inside `svg` and `math` too, where HTML parsing resumes at
-  `foreignObject` and the other integration points), whether the package created them or the app did. A `<script>` the
-  app created does too, so a package can fill an empty `<script type="application/ld+json">`. `before: true` inside
-  one of them returns `false`.
-- Their text is checked joined. Text that is written as it is (all of them but `textarea` and `title`) is refused if it
-  contains any `<`, so nothing in it is markup in any context: CSS doesn't need one. `JSON.stringify` does not escape
-  `<`, so a package writing JSON must do it itself, or `insert` returns `false` when the JSON holds a `<`:
-  `JSON.stringify(data).replace(/</g, "\\u003c")` (still valid JSON, the same value once parsed). In a
-  script that also rules out `<!--` and `<script`, which can keep its end tag from closing it. Text for `textarea` and
-  `title` is always escaped, and refused only if it contains their end tag (ASCII case-insensitive). A refused text
-  drops the element, or `insert` into it returns `false`.
-- Whether text is written as it is or escaped is decided when the page is written, from where the element is then:
-  inside `svg` and `math` all text is escaped. The app may fill a target before attaching it, or move it later.
-- `insert` returns `false` for a `<plaintext>` the app created, as a target or as an anchor's parent, and for any node the
-  app put inside a text-only element or a `<plaintext>`: the parser reads all of it as text. Contributed nodes the app
-  moves into one later are left out of the page.
-- Nodes nested more than 1,000 deep, given to `insert` or `parse`, throw a `RangeError`; `insert` writes nothing.
-- With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`: hydration matches the page's nodes to the app's
-  own tree by position, and that tree has no contributed nodes: they would be removed, and before an anchor they
-  would shift the app's own nodes out of place.
+- A `<script>` the package creates is dropped (inserted at runtime it would never run, in a page
+  it would), and a `<plaintext>` is unwrapped. `<base>` and `<meta http-equiv>` are dropped: they
+  would change where the page's own module script loads from, or reload the page. So are
+  `shadowroot*` attributes: a declarative shadow root would hide the app's nodes until the app
+  starts.
+- A tag or attribute name that isn't valid drops the element with its content, or the attribute.
+  An `attrs` entry that isn't a `[name, value]` pair is skipped.
+- A comment that could end early, or that looks like the prerender or hydration markers, is
+  dropped. So are attribute values that contain those markers, `data-nwui-*` attributes and
+  `id="nwui-state"`: the next publish and hydration read them, the last as the transfer state.
+  With `source: true`, an `id` written with a character reference is dropped too. `<` and `>` in a
+  contributed attribute value are written as character references; the app's own attribute values
+  are written as before.
+- Raw text and escapable raw text elements (`style`, `xmp`, `iframe`, `noembed`, `noframes`,
+  `noscript`, `textarea`, `title`) take text only, in any context. That includes inside `svg` and
+  `math`, where HTML parsing resumes at `foreignObject` and the other integration points, and
+  whether the package created them or the app did. A `<script>` the app created does too, so a
+  package can fill an empty `<script type="application/ld+json">`. `before: true` inside one of
+  them returns `false`.
+- Their text is checked joined. Text that is written as it is (all of them but `textarea` and
+  `title`) is refused if it contains any `<`, so nothing in it is markup in any context: CSS
+  doesn't need one. `JSON.stringify` does not escape `<`, so a package writing JSON must do it
+  itself, or `insert` returns `false` when the JSON holds a `<`:
+  `JSON.stringify(data).replace(/</g, "\\u003c")` (still valid JSON, the same value once parsed).
+  In a script that also rules out `<!--` and `<script`, which can keep its end tag from closing it.
+  Text for `textarea` and `title` is always escaped, and refused only if it contains their end tag
+  (ASCII case-insensitive). A refused text drops the element, or `insert` into it returns `false`.
+- Whether text is written as it is or escaped is decided when the page is written, from where the
+  element is then: inside `svg` and `math` all text is escaped. The app may fill a target before
+  attaching it, or move it later.
+- `insert` returns `false` for a `<plaintext>` the app created, as a target or as an anchor's
+  parent, and for any node the app put inside a text-only element or a `<plaintext>`: the parser
+  reads all of it as text. Contributed nodes the app moves into one later are left out of the page.
+- Nodes nested more than 1,000 deep, given to `insert` or `parse`, throw a `RangeError`; `insert`
+  writes nothing.
+- With `--hydrate` (`NetWasmUIHydrate`), `insert` returns `false`. Hydration matches the page's
+  nodes to the app's own tree by position, and that tree has no contributed nodes: they would be
+  removed, and before an anchor they would shift the app's own nodes out of place.
 
 Nothing changes for an app without such a package: no new output, and the option list is empty.
 
 ## Server rendering
 
-The user-facing side is in [Server-side rendering](ssr.md). `ServerRenderer.RenderAsync` gives the
-render its own runtime state (on .NET) or resets the globals (in a NetWasm server), installs `HtmlDomHost` as the renderer's host and a `MemoryHistory` router at the request path,
-and mounts the root. `HtmlDomHost` decodes the [render protocol](#render-protocol) into a small tree
-(`HtmlNode`, `HtmlText`) and parses `DefineTemplate` HTML with the same hole rules as `dom.mjs`.
-Resources count their loads in `ServerRendering.PendingLoads`. The render waits until that is zero (or
-the timeout), then serializes the tree and the values that keyed resources recorded in `TransferState`.
-On .NET, each render's runtime state is an internal `RenderState`, bound to the thread while the render's
-code runs (see [Globals](#globals)). `MapNetWasmUI` renders requests concurrently, each on its own state,
-behind one FIFO `ConcurrencyLimiter` per app ([Concurrent renders](ssr.md#concurrent-renders)); a request
-keeps its permit until every load its render started has finished. Direct `RenderAsync` calls and the
-NetWasm server still run one at a time, behind a semaphore.
+The user-facing side is in [Server-side rendering](ssr.md).
 
-In the browser, `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target builds the client tree detached and walks it
-against the server's nodes (`hydrate.js`, which only pages that hydrate load). Matching nodes are adopted: the renderer's node ids
-map to the server's nodes, and attributes, text and listeners move over. A node that does not match is
-replaced and counted in a console warning.
+**One render.** `ServerRenderer.RenderAsync`:
+
+1. gives the render its own runtime state (on .NET), or resets the globals (in a NetWasm server);
+2. installs `HtmlDomHost` as the renderer's host, and a `MemoryHistory` router at the request path;
+3. mounts the root. `HtmlDomHost` decodes the [render protocol](#render-protocol) into a small
+   tree (`HtmlNode`, `HtmlText`), and parses `DefineTemplate` HTML with the same hole rules as
+   `dom.mjs`;
+4. waits until `ServerRendering.PendingLoads` is zero, or the timeout. Resources count their loads
+   there;
+5. serializes the tree, and the values that keyed resources recorded in `TransferState`.
+
+**Concurrency.** On .NET, each render's runtime state is an internal `RenderState`. It is bound to
+the thread while the render's code runs (see [Globals](#globals)). `MapNetWasmUI` renders requests
+concurrently, each on its own state, behind one FIFO `ConcurrencyLimiter` per app
+([Concurrent renders](ssr.md#concurrent-renders)). A request keeps its permit until every load
+its render started has finished. Direct `RenderAsync` calls and the NetWasm server still run one
+at a time, behind a semaphore.
+
+**Hydration in the browser.** `Mount` on a `data-nwui-hydrate` (or `data-nwui-prerender`) target
+builds the client tree detached, and walks it against the server's nodes (`hydrate.js`, which
+only pages that hydrate load). Matching nodes are adopted: the renderer's node ids map to the
+server's nodes, and
+attributes, text and listeners move over. A node that does not match is replaced, and counted in
+a console warning.
 
 ## Globals
 
 `Scheduler`, `Renderer`, the dependency tracker and `Router.Current` are static. That keeps the
-code small and fast, but it means one app per Wasm module instance. In the `net10.0` build used by
-.NET servers, these statics are properties that forward to the current `RenderState`: one per server
-render, plus one for code that runs outside renders (tests, a console). A finished render's state is
-cleared and kept for the next render, so its buffers and tables are not allocated again; it gets a new
-token, so its old signals still count as another render's. A signal records the state it
-belongs to and throws when another render uses it. The browser and NetWasm builds compile the plain
-fields, with no lookup or check.
+code small and fast, but it means one app per Wasm module instance.
+
+The browser and NetWasm builds compile them as plain fields, with no lookup or check.
+
+The `net10.0` build used by .NET servers needs several renders at once, so there these statics
+are properties that forward to the current `RenderState`:
+
+- There is one `RenderState` per server render, plus one for code that runs outside renders
+  (tests, a console).
+- A finished render's state is cleared and kept for the next render, so its buffers and tables
+  are not allocated again. It gets a new token, so its old signals still count as another
+  render's.
+- A signal records the state it belongs to, and throws when another render uses it.

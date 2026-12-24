@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI;
@@ -77,23 +78,27 @@ public sealed class NetWasmApplication
         }
         finally
         {
-            Release(appScope);
+            Release(appScope)?.Throw();
         }
     }
 
     // Runs the stop callbacks and disposes the app scope. A failed start comes here directly: it mounted nothing, and
-    // only Stop() reaches App.Unmount, so apps that never call Stop() don't carry the unmount code.
-    private void Release(Scope appScope)
+    // only Stop() reaches App.Unmount, so apps that never call Stop() don't carry the unmount code. A callback that throws
+    // does not keep the others from running or the next app from starting; the first error is returned.
+    private ExceptionDispatchInfo? Release(Scope appScope)
     {
-        try
+        ExceptionDispatchInfo? error = null;
+        var previous = Tracker.CurrentOwner;
+        Tracker.CurrentOwner = appScope;
+        for (var h = stops; h is not null; h = h.Next)
         {
-            RunAll(stops, appScope);
+            error = Scope.TryDispose(h, error);
         }
-        finally
-        {
-            appScope.Dispose();
-            running = null;
-        }
+
+        Tracker.CurrentOwner = previous;
+        error = appScope.DisposeAll(error);
+        running = null;
+        return error;
     }
 
     private Scope Start()
@@ -124,7 +129,8 @@ public sealed class NetWasmApplication
         catch
         {
             stopped = true;
-            Release(appScope);
+            // The start's own error goes on, also when stopping throws too.
+            _ = Release(appScope);
             throw;
         }
 

@@ -1,18 +1,22 @@
 # Shared queries (preview)
 
-`NwUi.Data` lets several components read the same data with one load. A server render
-hands the result to the browser, so hydration does not fetch it again. It is optional: an
-app that does not reference it pays nothing, and `Resource<T>` keeps working as before for
-local work. The design is in [designs/0005](../designs/0005-queries-and-hydration.md).
+`NwUi.Data` lets several components read the same data with one load. When a page is rendered on
+the server, the result goes into the page, so the browser does not fetch it again when it
+hydrates (takes over the server's markup).
+
+Use it instead of [`Resource<T>`](async.md) when several components need the same data, or when a
+server render should hand its data to the browser. `Resource<T>` keeps working as before for local
+work. The package is optional: an app that does not reference it pays nothing.
 
 It is a preview. It covers shared reads, [commands](#commands) (writes as component state),
-[invalidation](#invalidation) (load reads again after a write) and an opt-in
-[cache](#caching) that keeps results after the page that read them is gone. There is no
-prefetch and no background refetch on a timer or on window focus.
+[invalidation](#invalidation) (load reads again after a write) and an opt-in [cache](#caching) that
+keeps results after the page that read them is gone. There is no prefetch and no background refetch
+on a timer or on window focus. The design is in
+[designs/0005](../designs/0005-queries-and-hydration.md).
 
 ## Register the client
 
-In the browser, add one `QueryClient` per app:
+In the browser app, add one `QueryClient` with `AddQueries()`:
 
 ```csharp
 using NetWasm.UI.Data;
@@ -25,21 +29,21 @@ var app = builder.Build();
 app.Mount<AppRoot>("#app");
 ```
 
-The client is created on first use and disposed by `app.Stop()`. Every root and page of the
-app shares it. Without `AddQueries()` (and without a `QueryClient` in the services), creating
-a query throws and the message tells you how to register one.
+- The client is created on first use and disposed by `app.Stop()`. Every root and page of the app
+  shares it.
+- Without `AddQueries()` (and without a `QueryClient` in the services), creating a query throws,
+  and the message tells you how to register one.
 
-A server render needs no registration. Each `ServerRenderer` render, and so each ASP.NET
-Core request or NetWasm wasi:http request, gets its own client automatically, so nothing is
-shared between users. If you pass a client in a render's services, create it for that
-render. Never register it as a singleton: using one client in a second server render throws
-instead of showing one user's results to another.
+A server render needs no registration. Each `ServerRenderer` render, and so each ASP.NET Core
+request or NetWasm wasi:http request, gets its own client automatically, so nothing is shared
+between users. If you pass a client in a render's services, create it for that render. Never
+register it as a singleton: using one client in a second server render throws, instead of showing
+one user's results to another.
 
-## Read a query
+## Read a query from a Server Function
 
-With [Server Functions](server-functions.md), reference `NwUi.Data` in the project that
-declares the contract. The generator then adds a `…Queries` class with two helpers per
-operation. The `Async` suffix is dropped from their names:
+With [Server Functions](server-functions.md), reference `NwUi.Data` in the project that declares
+the contract. The generator then adds a `…Queries` class with two helpers per operation:
 
 ```razor
 @using NetWasm.UI.Data
@@ -51,29 +55,34 @@ operation. The `Async` suffix is dropped from their names:
 }
 ```
 
-- `Api.GetForecastQuery(args)` reads the operation as a shared query. Call it while building
-  a component, like `Inject<T>()`. The reader is disposed with the component.
-- `Api.GetForecastRequest(args)` returns the `QueryRequest<T>` to compose with
-  `Query.Create`. For example, read it again whenever a signal changes:
+The helpers drop the `Async` suffix from the operation's name:
+
+- `Api.GetForecastQuery(args)` reads the operation as a shared query. Call it while building a
+  component, like `Inject<T>()`. The reader is disposed with the component.
+- `Api.GetForecastRequest(args)` returns the `QueryRequest<T>` to compose with `Query.Create`. For
+  example, read it again whenever a signal changes:
   `Query.Create(() => Api.SearchRequest(term.Value))`.
 
-The key is the operation's ID plus its arguments (a DTO argument adds one value per property,
-in declaration order). The result is transferred only if the operation allows it
-(`[Query(Transfer = true)]`), and is versioned by the operation's signature and the server's
-format (JSON or MessagePack), so a client built from other code or using another format loads
+A `Query<T>` reads like a `Resource<T>`: `Value`, `Latest`, `State`, `Loading`, `Error`, `Peek()`
+and `Refetch()`. Its loads count toward the nearest `Suspense` and toward what a server render
+waits for. A failed load reaches the nearest `ErrorBoundary` through `Value`.
+
+The key is the operation's ID plus its arguments. A DTO argument adds one value per property, in
+declaration order. The result is transferred to the browser only if the operation allows it
+(`[Query(Transfer = true)]`). It is versioned by the operation's signature and the server's format
+(JSON or MessagePack), so a client built from other code, or one that uses another format, loads
 again instead of reading a mismatched value.
 
 Only `[Query]` operations get these helpers. Commands get a `…Command()` helper instead; see
 [Commands](#commands).
 
-A `Query<T>` reads like a `Resource<T>`: `Value`, `Latest`, `State`, `Loading`, `Error`,
-`Peek()` and `Refetch()`. Loads count toward the nearest `Suspense` and toward what a server
-render waits for, and a failed load reaches the nearest `ErrorBoundary` through `Value`.
+`samples/Ssr` has a `/shared` page where two components read one query through the generated
+`SearchQuery`.
 
-### Without Server Functions
+## Read a query without Server Functions
 
-Build the request yourself. Keep the operation's key in a static field and add the
-arguments per read. Each `With` allocates one string:
+Build the request yourself. Keep the operation's key in a static field and add the arguments per
+read:
 
 ```csharp
 private static readonly QueryKey SearchKey = QueryKey.Create("quotes.search");
@@ -82,49 +91,51 @@ private static readonly QueryTransfer<string[]> Lines = new("lines1", Serialize,
 public static QueryRequest<string[]> Search(IQuoteSource source, string term) =>
     new(SearchKey.With(term), ct => source.SearchAsync(term, ct)) { Source = source, Transfer = Lines };
 
-// in a component
+// in a component, while building:
 var matches = Query.Create(Search(Inject<IQuoteSource>(), term));
 ```
 
-A request is the key and the fetch; `Source` and `Transfer` are optional `init` properties. To
-change one for a single reader, copy the request: `Search(source, term) with { Transfer = null }`.
+A request is the key and the load function. `Source`, `Transfer` and `Cache` (see
+[Caching](#caching)) are optional `init` properties. To change one for a single reader, copy the
+request: `Search(source, term) with { Transfer = null }`.
 
-- **Key:** `QueryKey.Create(operation)` takes a stable ID (`key.Operation` returns it).
-  `With` adds typed arguments in order: `string?`, `int?`, `long?`, `bool?`, `Guid?`,
-  `decimal?`, `DateTime?` and `TimeSpan?` (both as ticks); pass an enum as `(long)value`.
-  The encoding is length-prefixed and culture-independent: null, `""`, delimiters, argument
-  types and argument order all give different keys. Keys are written into the page, so never
-  put a credential or a private identifier in one.
-- **Source:** readers share an entry only when both the key and `Source` match (by
-  reference). Pass the service that loads the data, such as a per-user proxy, so different
-  users or tenants never share entries.
-- **Transfer:** `QueryTransfer<T>(version, serialize, deserialize)` lets a server render write
-  the result into the page. Change the version whenever the format changes. Without a
-  transfer, readers still share the load, but the browser loads the query itself.
+- **Key:** `QueryKey.Create(operation)` takes a stable ID; `key.Operation` returns it. `With` adds
+  typed arguments in order: `string?`, `int?`, `long?`, `bool?`, `Guid?`, `decimal?`, `DateTime?`
+  and `TimeSpan?` (both as ticks). Pass an enum as `(long)value`. Each `With` allocates one string.
+  The encoding is length-prefixed and culture-independent: null, `""`, delimiters, argument types
+  and argument order all give different keys. Keys are written into the page, so never put a
+  credential or a private identifier in one.
+- **Source:** readers share an entry only when both the key and `Source` match (by reference). Pass
+  the service that loads the data, such as a per-user proxy, so different users or tenants never
+  share entries.
+- **Transfer:** `QueryTransfer<T>(version, serialize, deserialize)` lets a server render write the
+  result into the page. Change the version whenever the format changes. Without a transfer, readers
+  still share the load, but the browser loads the query itself.
 
-`samples/Ssr` has a `/shared` page with two components that read one query (through the
-generated `SearchQuery`).
+## How readers share a load
 
-## What is shared
+- **Entry:** the first reader of a key creates the entry and starts its load. Later readers join
+  it. A refetch is shared too, and the last value stays visible while it runs. An answer that a
+  newer load has superseded is ignored.
+- **Lifetime:** each reader leaves the entry when its component is removed. Removing a reader does
+  not cancel the others' work. When the last reader leaves, its load is cancelled and the entry is
+  dropped. A later reader loads again. With a [cache](#caching), a loaded entry is kept for its
+  `CacheTime` instead.
+- **Reactive arguments:** with `Query.Create(() => request)`, the reader switches entries only when
+  the key or source changes. Returning `default` reads nothing.
 
-- **Entry:** the first reader of a key creates the entry and starts its load. Later readers
-  join it. A refetch is shared too, and the last value stays visible while it runs. An answer
-  that a newer load or `Clear()` has superseded is ignored.
-- **Lifetime:** each reader leaves the entry when its component is removed. Removing a
-  reader does not cancel the others' work. When the last reader leaves, its load is cancelled
-  and the entry is dropped. A later reader loads again. With a [cache](#caching), a loaded entry
-  is kept for its CacheTime instead.
-- **Reactive arguments:** with `Query.Create(() => request)`, the reader switches entries
-  only when the key or source changes. Returning `default` reads nothing.
-- **Identity changes:** call `QueryClient.Clear()` after sign-in, sign-out or a tenant
-  switch. Running loads are cancelled and active readers load again.
+## Clear queries when the user changes
+
+Call `QueryClient.Clear()` after sign-in, sign-out or a tenant switch. Running loads are cancelled
+and active readers load again. An answer that `Clear()` has superseded is ignored. Entries the
+[cache](#caching) keeps are dropped too, so a kept result of the previous user is never shown.
 
 ## Commands
 
-A command is a write as state a component can bind to: `Pending`, `Error` and `Result` are
-tracked reads, so a button disables itself and a form shows the failure next to it. With
-Server Functions, the generator adds a `…Command()` helper for every command operation. This
-is `samples/Ssr`'s Quotes page, trimmed:
+A command is a write as state a component can bind to. `Pending`, `Error` and `Result` are tracked
+reads, so a button disables itself and a form shows the failure next to it. With Server Functions,
+the generator adds a `…Command()` helper for every command operation. From `samples/Ssr`'s Quotes
+page, trimmed:
 
 ```razor
 <form id="add-quote" @onsubmit="() => _ = AddAsync()">
@@ -168,8 +179,8 @@ is `samples/Ssr`'s Quotes page, trimmed:
 
 ## Invalidation
 
-After a write, the reads it changed must load again. `QueryClient.Invalidate` loads the
-active entries it matches again:
+After a write, the reads it changed must load again. `QueryClient.Invalidate` loads the active
+entries it matches again:
 
 - `Invalidate(QueryKey key)`: one key (one operation with one set of arguments).
 - `Invalidate(string operation)`: every key of an operation, whatever its arguments. With
@@ -188,19 +199,20 @@ It covers every source: readers with different `Source`s are all invalidated. An
 nobody reads but the [cache](#caching) keeps is marked stale instead: it loads again when a
 reader comes back, and shows the kept value meanwhile. A key with no entry is ignored.
 
-With Server Functions you rarely call it yourself: a command's `[Invalidates]` list does it
-when the command succeeds, before the call returns, whether the command runs through a
-`…Command()` helper or a direct interface call. See
-[Server Functions: Invalidation](server-functions.md#invalidation).
+With Server Functions you rarely call it yourself. A command's `[Invalidates]` list does it when the
+command succeeds, before the call returns, whether the command runs through a `…Command()` helper or
+a direct interface call. See [Server Functions: Invalidation](server-functions.md#invalidation).
 
 ## Push invalidation from the server
 
-`[Invalidates]` refreshes the app that ran the command. Other users who look at the same data
-still see the old value until they load it again. With `NwUi.ServerFunctions.Realtime` the server
-tells them: when a command succeeds, it pushes the IDs of the queries the command invalidates to
-the other browser apps, over the app's [realtime](realtime.md) connection, and those apps
-invalidate the queries as if they had run the command themselves. A user updates an order, and
+Refresh other users' pages when a command changes data they show. A user updates an order, and
 every open order list loads again.
+
+`[Invalidates]` refreshes only the app that ran the command. Other users who look at the same data
+still see the old value until they load it again. With `NwUi.ServerFunctions.Realtime` the server
+tells them. When a command succeeds, it pushes the IDs of the queries the command invalidates to the
+other browser apps, over the app's [realtime](realtime.md) connection. Those apps invalidate the
+queries as if they had run the command themselves.
 
 The push carries **only the query's operation ID** (and, for targeted pushes, a query key), never
 the data. Each app loads the new data with its own server function call, with its own user's
@@ -256,7 +268,7 @@ app.MapRealtime();
 If `AddRealtime` lists its events with `Receive<T>()`, you don't have to list the invalidation
 event: referencing the package adds it. The connection opens when the app starts.
 
-### What happens, step by step
+### What happens when a command succeeds
 
 Alice and Bob both have the order list open. Bob saves order 1:
 
@@ -277,7 +289,7 @@ So **the list updates too**, not only its cache: every component that shows the 
 value. If the push fails (the server can't publish), Bob's command still succeeds; the other apps
 catch up on their next load.
 
-### Apply and Hold
+### Choose Apply or Hold
 
 Reloading is right for a list, but not for a form the user is editing: if Bob changes a booking
 while Alice edits it, her fields must not change under her hands. A reader chooses:
@@ -385,7 +397,7 @@ Hold and the version check do different jobs, and a form needs both. Hold tells 
 they edit; the version check is what makes it safe, because a push can arrive late or not at all
 (the connection was down).
 
-### Reacting in your own way
+### React to a change your own way
 
 `Changed` is an ordinary tracked value, so any reaction is plain reactivity: show a toast, disable the
 Save button, or accept automatically while the form has no edits.
@@ -463,9 +475,9 @@ realtime event, and 29,844 / 6,654 to the app without realtime. Holding one read
 
 ## Caching
 
-By default an entry lives only while a component reads it. Navigate from a list to a detail
-page and back, and the list loads again, showing its loading state first. A cache keeps the
-result for a while after the last reader leaves, so coming back shows it at once.
+Keep a result for a while after the last reader leaves, so coming back to a page shows it at once.
+By default an entry lives only while a component reads it: navigate from a list to a detail page
+and back, and the list loads again, showing its loading state first.
 
 Use it for data that many pages show and that changes rarely: a product catalog, the
 signed-in user's profile, a list of countries. Leave it off for data that must always be
@@ -548,8 +560,8 @@ reader to come back sees the kept value while it loads, whatever its `StaleTime`
 command that changes the catalog, every page that shows it is current when the user reaches it,
 without loading pages the user never opens again.
 
-`QueryClient.Clear()` drops every entry, kept ones included. Call it after sign-in, sign-out
-or a tenant switch, so a kept result of the previous user is never shown.
+`QueryClient.Clear()` drops every entry, kept ones included; see
+[Clear queries when the user changes](#clear-queries-when-the-user-changes).
 
 ### Server renders and memory
 
@@ -568,20 +580,24 @@ work together: when a client-cache entry loads again, a `304 Not Modified` saves
 
 ## Server rendering and hydration
 
-During a server render, the first reader of a transferable key loads it. The render waits
-for it within the resource deadline (`ServerRenderOptions.Timeout`), like a keyed
-`Resource`. Each successful result is recorded once in the page's `nwui-state` payload,
-under a `$:` prefix that cannot collide with your `Resource.Create(key, ...)` keys. Errors
-and non-transferable results are never written. A partial render transfers only what has
-finished.
+**On the server**, the first reader of a transferable key loads it. The render waits for it within
+the resource deadline (`ServerRenderOptions.Timeout`), like a keyed `Resource`.
 
-When the browser mounts the first root (initial hydration), the first reader takes the
-value and seeds the entry synchronously, so the adopted markup matches and no request is
-made. Other readers of the key join that entry. When that mount ends, values nobody took
-are dropped, so a later navigation never shows an old server result. A missing value starts
-one shared load. A corrupt value, or one with another version, also reports a diagnostic
-that names only the operation (never the arguments or the value). By default it goes to
-the console's error output; set `QueryClient.OnDiagnostic` to route it elsewhere.
+- Each successful result is recorded once in the page's `nwui-state` payload, under a `$:` prefix
+  that cannot collide with your `Resource.Create(key, ...)` keys.
+- Errors and non-transferable results are never written.
+- A partial render transfers only what has finished.
+
+**In the browser**, when the first root mounts (initial hydration), the first reader takes the
+value and seeds the entry synchronously. The adopted markup matches and no request is made. Other
+readers of the key join that entry.
+
+- When that mount ends, values nobody took are dropped, so a later navigation never shows an old
+  server result.
+- A missing value starts one shared load.
+- A corrupt value, or one with another version, also starts a load and reports a diagnostic that
+  names only the operation (never the arguments or the value). By default it goes to the console's
+  error output; set `QueryClient.OnDiagnostic` to route it elsewhere.
 
 Pages that transfer per-user data must not be cached by shared caches. On ASP.NET Core,
 `MapNetWasmUI` sends `Cache-Control: private, no-cache` with every page it writes.
@@ -601,9 +617,9 @@ Measured in Wasm (`wasmtime run WasmBench.wasm queries`; see
 | A reader joining and leaving an entry | 248 |
 | A standalone `Resource.Create(fetch)`, for comparison | 480 |
 
-The hosted `--ssr` Weather template with `GetForecastQuery()` publishes a smaller `.wasm`
-than the same page with a keyed `Resource`: 1,605,759 / 377,744 bytes (raw / Brotli 11) against
+The hosted `--ssr` Weather template with `GetForecastQuery()` publishes a smaller `.wasm` than the
+same page with a keyed `Resource`: 1,605,759 / 377,744 bytes (raw / Brotli 11) against
 1,949,564 / 448,408. The query reads the result with the operation's generated codec, so the
-template's System.Text.Json context, which the resource used, is trimmed away. Apps that don't reference
-`NwUi.Data` are unchanged. `dotnet new netwasm-ui-hosted --fullstack --ssr` creates that app; see
+template's System.Text.Json context, which the resource used, is trimmed away. Apps that don't
+reference `NwUi.Data` are unchanged. `dotnet new netwasm-ui-hosted --fullstack --ssr` creates that app; see
 [Fullstack template](benchmarks.md#fullstack-template) for its size, requests and throughput.

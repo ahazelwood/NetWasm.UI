@@ -1,0 +1,30 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The browser half of the website (https://netui.dev): hydrates the interactive islands the site generator
+       (Site.Generator) rendered into the static pages, and mounts the search dialog on demand. Docs pages do not load
+       it until someone opens search. Build the whole site with site/build.ps1 (see CONTRIBUTING.md). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <!-- NetWasmGC: faster allocation and collection than the default Compact collector, for about 1.6 KB more
+         download (Brotli). Remove this line to keep Compact. -->
+    <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
+    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- The module is browser/Site.mjs, which wwwroot/app.mjs imports. -->
+    <AssemblyName>Site</AssemblyName>
+    <RootNamespace>Site.Client</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Site.App\Site.App.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\files.mjs" Module="nwui.files" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
+    <NetWasmJavaScriptModule Include="site.interop.mjs" Module="site.interop" />
+  </ItemGroup>
+</Project>

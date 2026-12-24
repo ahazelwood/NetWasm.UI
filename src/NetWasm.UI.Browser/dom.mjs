@@ -457,6 +457,8 @@ export function createDomHost(options = {}) {
   const hist = options.history ?? windowHistory();
   // Router.BeforeUnload. One per host: the window adds a function only once, so removing a shared one would end every host's warning.
   const warnOnUnload = e => e.preventDefault();
+  // The live popstate subscriptions, for dispose(): on the window, a handler keeps the whole app in memory.
+  const popStates = new Set();
   // The document's own title, saved before the first route title replaces it. A prerendered page has the route's
   // title, and keeps its own in <meta name="nwui-title"> (see prerender.mjs).
   let originalTitle;
@@ -1198,7 +1200,15 @@ export function createDomHost(options = {}) {
 
     currentPath: () => hist.currentPath(),
     navigate: (path, replace) => hist.navigate(path, replace),
-    onPopState: fn => hist.onPopState(fn),
+    onPopState(fn) {
+      const s = hist.onPopState(fn);
+      if (!s?.dispose) return s; // the runtime reports it
+      // The runtime disposes it in app.close(), and dispose() below does too. A custom history must see one call: a
+      // second one could remove another app's handler.
+      const sub = { dispose() { if (popStates.delete(sub)) s.dispose(); } };
+      popStates.add(sub);
+      return sub;
+    },
     // Route titles. A custom history may take them over with setTitle(title); otherwise they go to the document.
     // null: no shown route has a title, so the document's own (saved on the first call) comes back.
     setTitle: title => hist.setTitle ? hist.setTitle(title) : (originalTitle ??= doc.querySelector('meta[name="nwui-title"]')?.content ?? doc.title, doc.title = title ?? originalTitle),
@@ -1208,6 +1218,8 @@ export function createDomHost(options = {}) {
     historyGo: d => hist.go?.(d),
     setUnloadWarning: on => doc.defaultView?.[on ? "addEventListener" : "removeEventListener"]("beforeunload", warnOnUnload),
     basePath: () => options.basePath ?? documentBasePath(doc),
+    // NetWasmAppBuilder.BaseUri. Pages that pass this host to open() as "nwui.dom" call it directly.
+    baseUri: () => new URL(("/" + (options.basePath ?? documentBasePath(doc)) + "/").replace(/\/+/g, "/"), doc.baseURI).href,
 
     // Dev-server state across reloads; `globalThis.__nwuiDev` only exists when the reload client runs.
     // Hosts are numbered in start order, so several apps on one page keep their own state.
@@ -1300,6 +1312,7 @@ export function createDomHost(options = {}) {
       templates.clear();
       pending.length = 0;
       dispatch = null;
+      for (const s of popStates) s.dispose();
     },
   });
 }

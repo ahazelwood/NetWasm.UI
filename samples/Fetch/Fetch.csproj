@@ -12,6 +12,11 @@
     <!-- System.Text.Json makes the default Oz wasm-opt pass very slow; keep Debug builds fast. -->
     <NetWasmOptimization Condition="'$(NetWasmOptimization)' == '' and '$(Configuration)' == 'Debug'">O1</NetWasmOptimization>
   </PropertyGroup>
+  <!-- This app ships Encoding.UTF8 anyway (its JSON path), so NetWasm.UI uses it too instead of compiling its own encoder
+       as well. An app on the NwUi package sets NetWasmUIUseSystemUtf8=true; this sample references the project. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="NetWasm.UI.UseSystemUtf8" Value="true" Trim="true" />
+  </ItemGroup>
   <ItemGroup>
     <!-- The browser's fetch (IFetchClient): much smaller in the Wasm than HttpClient. -->
     <PackageReference Include="NetWasm.Browser" Version="0.17.0" />

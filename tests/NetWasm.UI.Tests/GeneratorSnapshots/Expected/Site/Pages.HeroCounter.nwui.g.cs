@@ -22,33 +22,33 @@ public partial class HeroCounter : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(2, () => 
-#line 8 "/_/site/Pages/HeroCounter.nwui"
+#line 8 "/_/site/Site.App/Pages/HeroCounter.nwui"
                                        count
 #line hidden
 ).Text(3, () => 
-#line 9 "/_/site/Pages/HeroCounter.nwui"
+#line 9 "/_/site/Site.App/Pages/HeroCounter.nwui"
                                               doubled
 #line hidden
 ).With(4, global::NetWasm.UI.Html.On("click", 
-#line 11 "/_/site/Pages/HeroCounter.nwui"
+#line 11 "/_/site/Site.App/Pages/HeroCounter.nwui"
                                                       () => count.Value++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(5, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 12 "/_/site/Pages/HeroCounter.nwui"
+#line 12 "/_/site/Site.App/Pages/HeroCounter.nwui"
                                             count.Value == 0
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 12 "/_/site/Pages/HeroCounter.nwui"
+#line 12 "/_/site/Site.App/Pages/HeroCounter.nwui"
                                                                          () => count.Value = 0
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(1, global::NetWasm.UI.Html.When(() => 
-#line 14 "/_/site/Pages/HeroCounter.nwui"
+#line 14 "/_/site/Site.App/Pages/HeroCounter.nwui"
              count.Value >= 10
 #line hidden
 , () => __nwT1.Clone().Root)).Root;
     }
 
-#line 20 "/_/site/Pages/HeroCounter.nwui"
+#line 20 "/_/site/Site.App/Pages/HeroCounter.nwui"
        
     private readonly Signal<int> count = new(0);
     private Computed<int> doubled = null!;

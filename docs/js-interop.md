@@ -1,61 +1,61 @@
 # JavaScript interop
 
-NetWasm.UI renders through its own interop layer (`dom.mjs`), so most apps never call JavaScript
-themselves. You need interop for:
+Call JavaScript from C#, and C# from JavaScript, with NetWasm's `[JSImport]` and `[JSExport]`.
+NetWasm.UI renders the DOM through its own interop layer (`dom.mjs`), so most apps never need
+this. You need it for:
 
 - **JS libraries** that own a piece of the DOM: charts, maps, editors.
 - **Browser APIs** the framework does not wrap: `localStorage`, clipboard, geolocation, canvas,
   `IntersectionObserver`.
 - **Embedding**: letting an existing JavaScript page call into your app.
 
-Interop is NetWasm's `[JSImport]`/`[JSExport]`. This page covers what matters in a NetWasm.UI app.
-For every supported type and option, see NetWasm's
-[JavaScript interop](https://github.com/zion-sati/NetWasm/blob/main/docs/javascript-interop.md)
-guide. `samples/Interop` is the complete, tested example used below.
+This page covers what matters in a NetWasm.UI app. For every supported type and option, see
+NetWasm's [JavaScript interop](https://github.com/zion-sati/NetWasm/blob/main/docs/javascript-interop.md)
+guide. The examples come from `samples/Interop`, which CI builds and tests.
 
-## Calling JavaScript
+## Call a JavaScript function
 
-Write the JS functions in an ES module:
+1. Write the function in an ES module:
 
-```js
-// meter.mjs
-export function setValue(meter, value) { meter.setValue(value); }
-```
+   ```js
+   // meter.mjs
+   export function setValue(meter, value) { meter.setValue(value); }
+   ```
 
-Register it in the project file under a module name:
+2. Register the module in the project file under a module name:
 
-```xml
-<ItemGroup>
-  <NetWasmJavaScriptModule Include="meter.mjs" Module="interop.meter" />
-</ItemGroup>
-```
+   ```xml
+   <ItemGroup>
+     <NetWasmJavaScriptModule Include="meter.mjs" Module="interop.meter" />
+   </ItemGroup>
+   ```
 
-Declare the functions in C#:
+3. Declare the function in C# and call it like any static method:
 
-```csharp
-using System.Runtime.InteropServices.JavaScript;
+   ```csharp
+   using System.Runtime.InteropServices.JavaScript;
 
-internal static class MeterJs
-{
-    private const string Module = "interop.meter";
+   internal static class MeterJs
+   {
+       private const string Module = "interop.meter";
 
-    [JSImport("setValue", Module)]
-    public static extern void SetValue(JSObject meter, int value);
-}
-```
+       [JSImport("setValue", Module)]
+       public static extern void SetValue(JSObject meter, int value);
+   }
+   ```
 
-- Imports must be `static extern` (or `static partial` with an access modifier, otherwise
-  `NWJS001`) and must name their module.
+- An import must be `static extern` and must name its module. (`static partial` also works, but
+  only with an access modifier; otherwise you get `NWJS001`.)
 - The module is bundled into the app's generated `.mjs`. A missing file is `NWSDK093`.
-- Page-host modules run in the page, so they can use `document` and `window`.
-- Keep the JS module thin. Pass strings and numbers, not big object graphs. A sync import with
-  only primitive parameters and result compiles to a direct Wasm call.
+- Modules for the page host run in the page, so they can use `document` and `window`.
+- Keep the JS module thin. Pass strings and numbers, not big object graphs. A synchronous import
+  with only primitive parameters and a primitive result compiles to a direct Wasm call.
 - An error thrown in JS arrives in C# as a `JSException`.
 
-## Promises
+## Await a JavaScript promise
 
-An import that returns `Task` or `Task<T>` maps a JS `Promise` (use a plain `[JSImport]`, not
-`JSImportPromise`):
+An import that returns `Task` or `Task<T>` awaits a JS `Promise`. Use a plain `[JSImport]`, not
+`JSImportPromise`:
 
 ```js
 export async function load() {
@@ -74,8 +74,47 @@ To show the result in the UI, wrap the call in a [`Resource`](async.md):
 var position = Resource.Create(ct => GeoJs.GetPositionAsync().WaitAsync(ct));
 ```
 
-JS promises cannot be cancelled. `WaitAsync(ct)` stops waiting when the resource is refetched
-or disposed, but the JS work keeps running.
+JS promises cannot be cancelled. `WaitAsync(ct)` stops waiting when the resource is refetched or
+disposed, but the JS work keeps running.
+
+## Keep a reference to a JS object
+
+An import that returns `JSObject` gives C# a reference to a JS object. Pass it back to other
+imports:
+
+```csharp
+[JSImport("create", Module)]
+public static extern JSObject Create(string selector, int max);
+```
+
+A `JSObject` owns a handle. Dispose it when you are done, or the JS object stays alive.
+
+## Callbacks from JavaScript
+
+To let JS call you back, write a JS function that takes the callback and returns an object with
+`dispose()`:
+
+```js
+export function onChange(meter, fn) {
+  meter.onChange = fn;
+  return { dispose() { meter.onChange = undefined; } };
+}
+```
+
+Declare it with exactly one delegate parameter and a `JSSubscription` result. Any other shape is
+`NW1003`:
+
+```csharp
+[JSImport("onChange", Module)]
+public static extern JSSubscription OnChange(JSObject meter, Action<int> handler);
+```
+
+- Disposing the subscription calls `dispose()` and releases the C# delegate.
+- The callback runs outside the framework's event handlers. Wrap signal writes in
+  `Scheduler.Batch` so that effects and the DOM update once (see
+  [Batching](reactivity.md#batching)).
+- An exception in the callback is **not** caught by an `ErrorBoundary`. Catch it in the callback,
+  for example to set an error signal. See [Error handling](error-handling.md).
 
 ## Wrapping a JS library in a component
 
@@ -127,14 +166,14 @@ public sealed class Meter : Component
 }
 ```
 
-1. **Create in `OnMount`.** While `Build` runs, the element does not exist in the browser yet.
-   `OnMount` runs after the DOM ops were applied. Either give the container a unique `id` (from
-   `UseId()`) and look it up in JS with `document.querySelector`, or pass the element itself:
-   `BrowserDom.GetHandle(element)` returns its `HTMLElement` as a `JSObject` for an import that
-   takes `JSObject` (dispose it with the library).
-2. **Push changes with an `Effect`.** It reads the signal, so it re-runs on every change. Its
-   first run happens during `Build`, before the library exists, which is why it checks for
-   `null`. Use `Peek()` in `OnMount` to read without subscribing.
+1. **Create the library object in `OnMount`.** While `Build` runs, the element is not in the
+   browser yet. `OnMount` runs after the DOM operations were applied. Either give the container a
+   unique `id` (from `UseId()`) and look it up in JS with `document.querySelector`, or pass the
+   element itself: `BrowserDom.GetHandle(element)` returns its `HTMLElement` as a `JSObject` for
+   an import that takes `JSObject` (dispose it with the library).
+2. **Push changes with an `Effect`.** The effect reads the signal, so it re-runs on every change.
+   Its first run happens during `Build`, before the library exists, which is why it checks for
+   `null`. In `OnMount`, `Peek()` reads the signal without subscribing.
 3. **Tear down in `OnCleanup`.** It runs when the component, `When` branch, `Each` row or page is
    removed. Call the library's destroy function, then dispose the `JSObject` and every
    `JSSubscription`. Otherwise the JS object and the C# callback stay alive.
@@ -142,36 +181,7 @@ public sealed class Meter : Component
 Do not render framework children inside the library's container: both sides would change the
 same DOM.
 
-### JSObject
-
-An import that returns `JSObject` hands C# a reference to a JS object. Pass it back to other
-imports. It owns a handle, so dispose it when you are done.
-
-## Callbacks from JavaScript
-
-A JS function that takes a callback and returns an object with `dispose()` maps to an import
-with exactly one delegate parameter and a `JSSubscription` result. Any other shape is `NW1003`.
-
-```js
-export function onChange(meter, fn) {
-  meter.onChange = fn;
-  return { dispose() { meter.onChange = undefined; } };
-}
-```
-
-```csharp
-[JSImport("onChange", Module)]
-public static extern JSSubscription OnChange(JSObject meter, Action<int> handler);
-```
-
-- Disposing the subscription calls `dispose()` and releases the C# delegate.
-- The callback runs outside the framework's event handlers. Wrap signal writes in
-  `Scheduler.Batch` so that effects and the DOM update run once (see
-  [Batching](reactivity.md#batching)).
-- An exception in the callback is **not** caught by an `ErrorBoundary`. Catch it in the callback,
-  for example to set an error signal. See [Error handling](error-handling.md).
-
-## Calling C# from JavaScript
+## Call C# from JavaScript
 
 `[JSExport]` makes a static method callable from the page. The generated module's `open()`
 returns an object with the exports:
@@ -183,7 +193,7 @@ public static partial class Program
     public static async Task Start()
     {
         await MeterJs.Load();
-        BrowserApp.Start(new InteropPage(), "#app");
+        NetWasmApp.Run<InteropPage>();
     }
 }
 ```
@@ -196,7 +206,8 @@ await app.start();
 
 - An async export returns a `Promise` to JS.
 - To update the UI from an export, write signals inside `Scheduler.Batch`.
-- See [Embedding](embedding.md) for start/stop exports and several apps on one page.
+- If the build reports `NWSDK078`, add a `Main` method next to the export, even an empty one.
+- See [Embedding](embedding.md) for start and stop exports, and several apps on one page.
 
 ## Pitfalls
 
@@ -210,9 +221,9 @@ await app.start();
 | `NWSDK110` | A library declares a `HostSupplied` module. Only the app may declare one. |
 | `NWSDK078` | The page module could not be written. Check first that the app has a `[JSExport]` method. |
 | `JSException` | The JS function threw. The message is the JS value's `toString()`, such as `TypeError: x is undefined`. |
-| `querySelector` returns `null` | Called while building. Move the call to `OnMount`. |
-| The library keeps running after navigation | Missing `OnCleanup`, or `JSObject`/`JSSubscription` not disposed. |
+| `querySelector` returns `null` | It was called while building. Move the call to `OnMount`. |
+| The library keeps running after navigation | `OnCleanup` is missing, or a `JSObject`/`JSSubscription` was not disposed. |
 | The UI updates several times per callback | Signal writes outside `Scheduler.Batch`. |
-| Blocked by Content Security Policy | NetWasm needs `script-src 'self' blob: 'wasm-unsafe-eval'`. See [Security](security.md). |
+| Blocked by Content Security Policy | NetWasm needs `script-src 'self' blob: 'wasm-unsafe-eval'`. See [Security](security.md#content-security-policy). |
 
 Every import adds code to the Wasm module. In a size-sensitive app, keep imports few and simple.
