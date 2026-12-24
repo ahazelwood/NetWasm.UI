@@ -14,6 +14,9 @@ namespace KeptPages;
 /// </summary>
 public sealed class AppRoot : Component
 {
+    private const string Kept = "kept when you leave";
+    private const string NotKept = "not kept when you leave";
+
     private readonly Signal<bool> admin = new(false);
     private readonly Signal<int> price = new(100);
     private readonly Signal<int> messages = new(0);
@@ -33,7 +36,7 @@ public sealed class AppRoot : Component
         Route tabs = Route("/tabs", Tabs);
         Route longPage = Route("/long", LongPage).KeepAlive();
         Route change = Route("/change", Change);
-        Route adminPage = Route("/admin", () => Page("Admin", kept: false, "This page exists only while the box at the top is ticked. Untick it, and this address is not found."));
+        Route adminPage = Route("/admin", () => Page("Admin", NotKept, "This page exists only while the box at the top is ticked. Untick it, and this address is not found."));
 
         return Div(
             Header(
@@ -47,7 +50,7 @@ public sealed class AppRoot : Component
                     NavItem("/long", "Long page", kept: true),
                     When(() => admin.Value, () => NavItem("/admin", "Admin page", kept: false))),
                 Label(Input(Type("checkbox"), Id("admin")).Add(Bind(admin)), " Add the admin page to the menu")),
-            P(Class("intro"), "A kept page is put aside when you leave, and is just as you left it when you come back. A page marked \"not kept\" starts over each time."),
+            P(Class("intro"), "A kept page is put aside when you leave, and is just as you left it when you come back, with the menu or the browser's Back button. A page marked \"not kept\" starts over each time."),
             Div(
                 Class("columns"),
                 Main(Routes(
@@ -73,7 +76,7 @@ public sealed class AppRoot : Component
         var total = Resource.Create(() => "$" + price.Value, (text, _) => Load(loads, text));
         return Page(
             "Orders",
-            kept: true,
+            Kept,
             "Loads the price again when you come back, but only if it changed. Your note stays.",
             Facts(total, loads),
             Note(),
@@ -97,7 +100,7 @@ public sealed class AppRoot : Component
         });
         return Page(
             "Stock",
-            kept: true,
+            Kept,
             "Loads the price again every time you come back, changed or not. Your note stays.",
             Facts(total, loads),
             Note(),
@@ -113,8 +116,8 @@ public sealed class AppRoot : Component
         RefreshIf(() => price.Peek() != builtFor);
         return Page(
             "Report",
-            kept: true,
-            "Is made for one price. If the price changed when you come back, the old report is thrown away and a new one starts, so your note is gone too.",
+            "kept until the price changes",
+            "This report is made for one price. If the price changed when you come back, the old report is thrown away and a new one starts, so your note is gone too.",
             P(Class("facts"), "Report for the price ", Strong(Id("total"), "$" + builtFor)),
             Note(),
             Steps(
@@ -125,7 +128,7 @@ public sealed class AppRoot : Component
 
     private Node Change() => Page(
         "Change the price",
-        kept: false,
+        NotKept,
         "Orders, Stock and Report all show this price. Raise it here, then open them to see what each one does. The price belongs to the app, not to this page, so it stays when you leave.",
         P(Class("facts"), "The price is ", Strong(Id("price"), Text(() => "$" + price.Value)), " ",
             Button(Type("button"), Id("raise"), OnClick(() => price.Value += 5), "Raise it by $5")),
@@ -148,7 +151,7 @@ public sealed class AppRoot : Component
         });
         return Page(
             "Chat",
-            kept: true,
+            Kept,
             "Keeps working while you are on another page. The other kept pages stand still until you come back. The app sends this page a pretend message twice a second.",
             P(Class("facts"), "Messages sent: ", Strong(Id("sent"), Text(() => (messages.Value - start).ToString())),
                 ", received by this page: ", Strong(Id("seen"), Text(() => seen.Value.ToString()))),
@@ -166,7 +169,7 @@ public sealed class AppRoot : Component
             Type("button"), Id("show-" + name), Attr("aria-pressed", () => tab.Value == name ? "true" : "false"), OnClick(() => tab.Value = name), "Tab " + name);
         return Page(
             "Tabs",
-            kept: false,
+            NotKept,
             "Each tab keeps its text while you are on this page. The page itself is not kept, so leaving it clears both tabs.",
             P(Choice("one"), " ", Choice("two")),
             KeepAlive(() => tab.Value, name => P(Label("Text in tab " + name + ": ", Input(Id("tab-" + name), Placeholder("Type anything"))))),
@@ -189,7 +192,7 @@ public sealed class AppRoot : Component
             Form(Attr("method", "dialog"), Button("Close")));
         return Page(
             "Long page",
-            kept: true,
+            Kept,
             "Comes back exactly as it was: how far you scrolled, what had the keyboard focus, and an open dialog. Its timer stops while you are away.",
             P(Class("facts"), "Time on screen, in tenths of a second: ", Strong(Id("ticks"), Text(() => seconds.Value.ToString()))),
             Note(),
@@ -197,7 +200,7 @@ public sealed class AppRoot : Component
                 Li("Scroll inside the box below, then scroll to the end of the page and follow the link there."),
                 Li("Use the browser's Back button. The page and the box are scrolled as you left them."),
                 Li(Button(Type("button"), Id("open-dialog"), OnClick(() => dialog.ShowModal()), "Open the dialog"), " and do what it says.")),
-            Div(Id("box"), Div(Style("height:1000px"), "Scroll in this box.")),
+            Div(Id("box"), Attr("tabindex", "0"), Attr("role", "region"), Attr("aria-label", "Box to scroll"), Div(Style("height:1000px"), "Scroll in this box.")),
             Div(Style("height:3000px")),
             P("The end. Follow this link, then use the browser's Back button: ", Link("/change", Id("inside"), "Change the price")),
             dialog,
@@ -213,7 +216,7 @@ public sealed class AppRoot : Component
         return kept ? item : item.Add(" ", Span(Class("mark"), "not kept"));
     }
 
-    private Node Page(string name, bool kept, string summary, params Content[] content)
+    private Node Page(string name, string mark, string summary, params Content[] content)
     {
         var returns = new Signal<int>(0);
         Log(name + ": built new");
@@ -231,7 +234,7 @@ public sealed class AppRoot : Component
             Div(
                 Class("title"),
                 H1(Id("page"), name),
-                Span(Id("mark"), Class(kept ? "mark kept" : "mark"), kept ? "kept when you leave" : "not kept when you leave")),
+                Span(Id("mark"), Class(mark == NotKept ? "mark" : "mark kept"), mark)),
             P(summary),
             P(Id("state"), Text(() => returns.Value == 0
                 ? "You are looking at a new page."

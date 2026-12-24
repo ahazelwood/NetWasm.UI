@@ -113,18 +113,18 @@ public sealed class KeptPagesTests : PageTest
     }
 
     [Theory]
-    [InlineData("/", true)]
-    [InlineData("/stock", true)]
-    [InlineData("/report", true)]
-    [InlineData("/chat", true)]
-    [InlineData("/long", true)]
-    [InlineData("/tabs", false)]
-    [InlineData("/change", false)]
-    public async Task The_marks_say_whether_a_page_is_kept(string path, bool kept)
+    [InlineData("/", true, "kept when you leave")]
+    [InlineData("/stock", true, "kept when you leave")]
+    [InlineData("/report", true, "kept until the price changes")]
+    [InlineData("/chat", true, "kept when you leave")]
+    [InlineData("/long", true, "kept when you leave")]
+    [InlineData("/tabs", false, "not kept when you leave")]
+    [InlineData("/change", false, "not kept when you leave")]
+    public async Task The_marks_say_whether_a_page_is_kept(string path, bool kept, string mark)
     {
         await OpenAsync(path);
         await Expect(Nav(path).Locator("xpath=..").Locator(".mark")).ToHaveCountAsync(kept ? 0 : 1);
-        await Expect(Page.Locator("#mark")).ToHaveTextAsync(kept ? "kept when you leave" : "not kept when you leave");
+        await Expect(Page.Locator("#mark")).ToHaveTextAsync(mark);
 
         var name = await Page.Locator("#page").TextContentAsync();
         await Expect(Page.Locator("#state")).ToHaveTextAsync("You are looking at a new page.");
