@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The static site generator for https://netui.dev: renders every page with NwUi.Server (the shell, the docs from
+       docs/*.md and the interactive islands from Site.App) and writes the site to site/dist. See site/README.md. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Site.Generator</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Site.App\Site.App.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NetWasm.UI.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.8.0" />
+  </ItemGroup>
+</Project>

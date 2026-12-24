@@ -14,7 +14,6 @@ public static partial class Program
         // navigator.hardwareConcurrency - 1 workers, each running one solver at a time.
         builder.Services.AddWorkerPool<ITspSolver>();
         var app = builder.Build();
-        // An instance: Mount<TspPage>() doesn't compile yet for a root written in a .nwui file.
-        app.Mount(new TspPage(), "#app");
+        app.Mount<TspPage>("#app");
     }
 }

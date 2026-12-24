@@ -1,6 +1,4 @@
 using System.Runtime.InteropServices.JavaScript;
-using NetWasm.Browser;
-using NetWasm.UI;
 using NetWasm.UI.Browser;
 
 namespace Fetch;
@@ -11,8 +9,11 @@ public static partial class Program
     [JSExport("start")]
     public static void Start(string origin)
     {
+        var builder = NetWasmApp.CreateBuilder();
         // The browser's fetch (NetWasm.Browser): HttpClient works too, but adds about 200 KB to the download.
-        var services = new Services().Add(new Api(NetWasm.Browser.Fetch.Default, origin + "/"));
-        BrowserApp.Start(new UsersPage(), services, "#app");
+        builder.Services.Add(new Api(NetWasm.Browser.Fetch.Default, origin + "/"));
+
+        var app = builder.Build();
+        app.Mount<UsersPage>("#app");
     }
 }

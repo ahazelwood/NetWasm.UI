@@ -15,7 +15,6 @@ public static partial class Program
             .AddWorker<IPrimeWorker>()           // one worker that keeps its state
             .AddWorkerPool<IPrimeMath>(size: 4); // four workers for parallel, stateless calls
         var app = builder.Build();
-        // An instance: Mount<PrimesPage>() doesn't compile yet for a root written in a .nwui file.
-        app.Mount(new PrimesPage(), "#app");
+        app.Mount<PrimesPage>("#app");
     }
 }

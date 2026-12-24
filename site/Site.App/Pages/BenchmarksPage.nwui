@@ -31,7 +31,7 @@
             </tbody>
         </table>
     </div>
-    <p class="fine-print"><a href="https://github.com/matengo/NetWasm.UI/blob/main/docs/benchmarks.md#js-framework-benchmark-snapshot">All nine operations and the original snapshot</a> ·
+    <p class="fine-print"><a href="/docs/benchmarks/#js-framework-benchmark-snapshot">All nine operations and the original snapshot</a> ·
         <a href="https://krausest.github.io/js-framework-benchmark/current.html">JavaScript Framework Benchmark — Interactive Results</a></p>
     <p>These are DOM operations, and much of their time is the browser's own style, layout and paint,
        which is the same for every framework. Code that runs in C# alone shows a bigger lead: in our
@@ -86,7 +86,7 @@
         </div>
     </div>
 
-    <p><a class="btn" href="https://github.com/matengo/NetWasm.UI/blob/main/docs/benchmarks.md" target="_blank" rel="noopener">Method, raw numbers and what is still open →</a></p>
+    <p><a class="btn" href="/docs/benchmarks/">Method, raw numbers and what is still open →</a></p>
 </div>
 
 @code {
@@ -141,6 +141,4 @@
         new("startup (ms)", 89.4, 94.2, 21.7, 49.4, 969.1),
         new("download, Brotli (KB)", 122.8, 140.3, 6.2, 58.4, 2087.3),
     ];
-
-    partial void OnInit() => AppRoot.SetTitle("Benchmarks");
 }

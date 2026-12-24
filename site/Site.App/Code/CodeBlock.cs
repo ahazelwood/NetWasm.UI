@@ -10,7 +10,7 @@ public sealed class CodeBlock : Component
 {
     public string Source { get; set; } = "";
 
-    /// <summary><c>cs</c>, <c>nwui</c> or <c>sh</c>.</summary>
+    /// <summary>A <see cref="Highlighter"/> language: <c>cs</c>, <c>nwui</c>, <c>sh</c>, <c>js</c>, <c>css</c> or <c>json</c>.</summary>
     public string Lang { get; set; } = "cs";
 
     public string Caption { get; set; } = "";
@@ -31,7 +31,7 @@ public sealed class CodeBlock : Component
                     Attr("aria-label", "Copy code"),
                     OnClick(() =>
                     {
-                        SiteJs.CopyText(source);
+                        SiteHost.Current.CopyText(source);
                         copied.Value = true;
                         _ = ResetLater(copied);
                     }),

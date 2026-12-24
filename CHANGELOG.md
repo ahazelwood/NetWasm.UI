@@ -21,6 +21,20 @@ See [Compatibility and versioning](docs/compatibility.md).
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
 
+### Changed
+
+- The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
+  `builder.Services.AddSingleton`, `builder.AddRouting()`, `app.Mount<App>()`) instead of
+  `BrowserApp.Start`, which still works. A new guide, [Set up an app](docs/setup.md), shows each
+  setup: client only, an ASP.NET Core server, a wasi:http server, and adding a client to an
+  existing ASP.NET Core app (also under a sub-path such as `/app/`). Getting started is now four
+  short steps. Every guide had a clarity pass: task headings, the example first, details after.
+- The project website moved to [netui.dev](https://netui.dev). It is generated to static HTML with
+  `ServerRenderer` at build time and hosted on Azure Static Web Apps: every guide in `docs/` is a
+  page with a sidebar and table of contents, the home page and live examples are hydrated islands,
+  and Ctrl K searches all guides. It also serves `sitemap.xml`, `llms.txt` and `llms-full.txt`.
+  The old GitHub Pages address redirects there. See site/README.md.
+
 ### Fixed
 
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
@@ -53,6 +67,11 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
   build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
   message names the nested type to move to the component's C# file.
+- `app.Mount<App>()` failed to compile (CS0246) when `App` was written in a `.nwui` file: the
+  generated interceptor named the component without its namespace. It now resolves the name as
+  the call does.
+- `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
+  and pass it to `open()`: the host had no `baseUri`.
 
 ## [0.23.0] - 2026-12-23
 
