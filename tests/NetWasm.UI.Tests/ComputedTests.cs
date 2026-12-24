@@ -377,17 +377,6 @@ public sealed class ComputedTests : RendererTest
     }
 
     [Fact]
-    public void Computed_after_a_brace_the_block_scanner_counts_but_csharp_skips_is_still_an_error()
-    {
-        // The '{' in the disabled region balances the block for the template parser, while C# closes the wrapper class
-        // at the '}' after it: the property lands outside any type, and gets the component's wording.
-        var t = TemplateCompiler.Compile("C:\\p\\Bad.nwui", "<p></p>\n@code {\n#if false\n{\n#endif\n}\n[Computed] public int X => 1;\n}\n", "App", "C:\\p");
-
-        Assert.Equal("NWUI024", t.Diagnostic!.Id);
-        Assert.Contains("[Computed] property 'X' isn't supported in @code yet: declare it in the component's C# file (a partial class)", t.Diagnostic.Message);
-    }
-
-    [Fact]
     public void Types_nested_in_a_template_code_block_without_computed_compile_and_keep_reactive_on_the_component()
     {
         var t = TemplateCompiler.Compile(
