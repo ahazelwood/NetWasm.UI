@@ -84,6 +84,9 @@ In templates:
 
 - On a plain click, `Link` navigates with the History API. Ctrl, Shift, Meta and middle clicks go
   to the browser untouched, so "open in new tab" works.
+- `href` is a path of this app. One that starts with two slashes, such as
+  `Link("//cdn.example.com/x")`, stays on this site rather than being a protocol-relative link. For
+  another site, render a plain `<a href="https://…">`.
 - `NavLink(href, activeClass, …)` adds `activeClass` while `Router.IsActive(href)` is true. That is
   a prefix match: `/todos` is active on `/todos/3`. `/` only matches exactly, and
   `IsActive(href, exact: true)` always does. In templates, `activeClass` defaults to `active`.
