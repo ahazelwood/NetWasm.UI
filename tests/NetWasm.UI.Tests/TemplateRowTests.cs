@@ -709,6 +709,56 @@ public class TemplateRowTests : RendererTest
         Assert.Equal(1, cleanups);
     }
 
+    [Fact]
+    public void A_setup_cleanup_can_use_the_rows_elements_when_the_rows_first_run_throws()
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var template = new Template("<li><!--$--> <a $><!--$--></a></li>");
+        App.Mount(new Host(() => Div(
+            Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id, template, 1,
+                (row, _) =>
+                {
+                    var link = row.Instance.Element(2);
+                    OnCleanup(() => link.Remove());
+                },
+                (_, _) => throw new InvalidOperationException("bad row"))),
+            Ul(Each(items, item => item.Id, item => Li(item.Label))))), "#app");
+        var nodes = Dom.Nodes.Count;
+
+        items.Value = [new Item(1, "one")];
+
+        // The other list shows its row: the page applied the whole update.
+        Assert.Equal(["bad row"], errors);
+        Assert.Equal("<div><ul><!----></ul><ul><li>one</li><!----></ul></div>", Dom.Html);
+
+        items.Value = [];
+        Assert.Equal(nodes, Dom.Nodes.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_after_one_whose_first_run_and_cleanup_threw_get_nodes_of_their_own(bool withSetup)
+    {
+        App.OnError = ex => throw ex;
+        var bad = true;
+        App.Mount(new Host(() => CheckedRows(_ =>
+        {
+            if (bad)
+            {
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                throw new InvalidOperationException("bad row");
+            }
+        }, withSetup)), "#app");
+        Assert.Equal("bad row", Record.Exception(() => items.Value = [new Item(1, "one")])?.Message);
+
+        // Node ids that were released twice would go to both rows.
+        bad = false;
+        items.Value = [new Item(2, "two"), new Item(3, "three")];
+        Assert.Equal("<ul><li>2 <a>two</a></li><li>3 <a>three</a></li><!----></ul>", Dom.Html);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -956,5 +1006,31 @@ public class TemplateRowTests : RendererTest
 
         Assert.Null(global);
         Assert.Equal("<div><p>Error: bad click</p><!----></div>", Dom.Html);
+    }
+
+    private sealed class Throwing : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException("dispose");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_removed_row_stops_updating_when_something_its_handler_added_throws_as_it_goes(bool withSetup)
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var one = new Item(1, "one");
+        items.Value = [one];
+        MountClickRows(withSetup, _ => Tracker.HandlerOwner!.Register(new Throwing()));
+        Fire(Link(0), "click");
+
+        items.Value = [];
+        Assert.Equal(["dispose"], errors);
+
+        Dom.Log.Clear();
+        one.Label.Value = "edited";
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "SetText");
+        Assert.Equal(["dispose"], errors);
     }
 }

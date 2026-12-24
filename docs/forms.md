@@ -1,7 +1,8 @@
 # Forms and validation
 
-`NetWasm.UI.Forms` has fields with validation, accessible error messages and submit handling.
-The `/signup` page in `samples/Counter` is the complete example.
+`NetWasm.UI.Forms` gives you form fields with validation, accessible error messages and submit
+handling. A `Form` holds the fields, each `Field<T>` holds a value and its validators, and
+`form.Submit` runs your handler only when every field is valid:
 
 ```razor
 <form novalidate @onsubmit="() => form.Submit(SaveAsync)">
@@ -40,54 +41,121 @@ The `/signup` page in `samples/Counter` is the complete example.
 }
 ```
 
+The `/signup` page in `samples/Counter` (`SignupPage.nwui`) is the complete example.
+
+Add `novalidate` to `<form>` so the browser's own validation bubbles don't compete with these
+messages.
+
 ## Fields
 
-`Field<T>` is a signal with validation state. `@bind="field"` (in C#, `Bind(field)`) on an
-`<input>` does the following:
+A `Field<T>` is a [signal](reactivity.md) with validation state. Create one with
+`form.Field(initial, validators…)`, or create it yourself and add it with `form.Add(field)`.
 
-- binds the value both ways (text for `Field<string>`, `checked` for `Field<bool>`);
-- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works. With
-  `NetWasmUIModelBinding`, an `id` written on the input in a template becomes the field's id (and
-  replaces one set in `OnInit`): with `<input id="email" @bind="email" />`, `email.Id` is `"email"`,
-  and the label, `FieldError` and `aria-describedby` use it. Inside `@if`, `@switch` or a
-  component's content, write the label and `FieldError` after the input, as the field takes the id
-  when the input is built. Inside `@foreach`, where every row would get the same id, each row's field keeps its own.
-  Two bound inputs that can be on the page together can't have the same written `id` (NWUI002):
-  only inputs in different branches of one `@if`/`else` chain or different cases of one `@switch`
-  can share one, as separate `@if` blocks can both be true.
-  A component's template is the same for each instance, so an `id` written there must be unique on
-  the page: use the component once, or leave the `id` out. Without the property, and in C#, the
-  field's id replaces the input's; set `field.Id` before the field is rendered;
-- marks the field touched on blur;
+`@bind="field"` on an `<input>` (in C#, `Bind(field)`):
+
+- binds the value both ways: the text for a `Field<string>`, `checked` for a `Field<bool>`;
+- sets the input's `id` to `field.Id`, so `<label for="@field.Id">` works (see
+  [Set a field's id](#set-a-fields-id));
+- marks the field touched when the input loses focus;
 - sets `aria-invalid` and `aria-describedby` while an error shows.
 
-`FieldError(field)` renders `<span id="{Id}-error" class="field-error" aria-live="polite">`
-with the error. The error shows once the field is touched or the form is submitted
-(`ShowError`, `ShownError`).
-For an error element of your own, give it `Id(field.ErrorId)`: that is the id `aria-describedby` points at.
+`FieldError(field)` renders the error in
+`<span id="{Id}-error" class="field-error" aria-live="polite">`. The error shows once the field
+is touched or the form is submitted (`ShowError`, `ShownError`). For an error element of your
+own, give it `Id(field.ErrorId)`: that is the id `aria-describedby` points at.
 
 | Member | Meaning |
 |---|---|
 | `Value` / `Peek()` | Tracked and untracked read |
-| `Error`, `IsValid` | The first failing validator, or `SetError`'s message |
-| `Touched`, `Dirty` | Lost focus once; differs from the initial value |
+| `Error`, `IsValid` | The message of the first failing validator, or `SetError`'s message |
+| `Touched`, `Dirty` | Has lost focus once; differs from the initial value |
 | `SetError(message)` | A server-side error, shown until the value changes |
+| `MarkTouched()` | Marks the field touched, so its error shows |
 | `Reset()` / `Reset(newInitial)` | Back to the initial value, or to a new one after saving |
 | `Id` | `nwf1`, `nwf2`, … unless you set it |
 
-Generated ids are unique within one Wasm instance. When [several apps share a
-page](embedding.md), set `Id` explicitly in `OnInit`, before the field is rendered, so the
-instances do not collide.
+### Set a field's id
 
-### Other field types
+By default a field gets a generated id (`nwf1`, `nwf2`, …), unique within one Wasm instance. Set
+`field.Id` yourself before the field is rendered, in `OnInit`, when you need a stable id, or when
+[several apps share a page](embedding.md) so the instances don't collide.
 
-`@bind` covers text (`Field<string>`), checkboxes (`Field<bool>`), numbers, dates and times
-(`Field<int>`, `Field<DateTime>` and the others in the table below) and multiple selects of those
-types. A radio group binds to a `Signal<string>` with `@bind` on each button (each needs its `value`),
-without the field's `id` and ARIA state, since those belong to one element. For any other control,
-such as a `<select>` of enum values or the input of a custom component, bind the value yourself and add `FieldAttributes(field)`. It gives the control
-everything else `@bind` does: the `id`, touched on blur, the `aria-*` attributes, and the focus
-when a submit finds the field invalid.
+In C#, and in templates without [model binding](#turn-on-model-binding-in-templates), the field's
+id replaces any `id` on the input.
+
+With model binding on, an `id` written on the input in a template becomes the field's id, and
+replaces one set in `OnInit`. With `<input id="email" @bind="email" />`, `email.Id` is `"email"`,
+and the label, `FieldError` and `aria-describedby` use it. Some rules follow from that:
+
+- Inside `@if`, `@switch` or a component's content, write the label and `FieldError` after the
+  input: the field takes the id when the input is built.
+- Inside `@foreach`, where every row would get the same id, each row's field keeps its own.
+- Two bound inputs that can be on the page together can't have the same written `id` (error
+  NWUI002). Only inputs in different branches of one `@if`/`else` chain, or in different cases of
+  one `@switch`, can share one; two separate `@if` blocks can both be true.
+- A component's template is the same for each instance, so an `id` written there must be unique on
+  the page: use the component once, or leave the `id` out.
+
+## Validate fields
+
+Pass validators when you create a field. They are in `Validators` (`NetWasm.UI.Forms`):
+
+```csharp
+password = form.Field("", Validators.Required("Choose a password."), Validators.MinLength(8));
+confirm = form.Field("", Validators.Must<string>(v => v == password.Value, "The passwords differ."));
+```
+
+| Validator | Checks |
+|---|---|
+| `Required()` | The text isn't empty |
+| `MinLength(n)`, `MaxLength(n)` | The text length |
+| `Email()` | The text looks like an e-mail address |
+| `Digits()` | The text has digits only |
+| `MustBeChecked()` | A `Field<bool>` is true |
+| `Must(predicate, message)` | Any rule you write |
+| `Each(validator)` | Runs a validator on each item of a list |
+
+All of them take an optional message.
+
+- `MinLength`, `Email` and `Digits` accept empty text. Combine them with `Required`.
+- `Email` is deliberately loose; the server decides.
+- Signals read inside `Must` are tracked. In the example above, `confirm` is validated again when
+  `password` changes.
+- The validators use plain ASCII checks, not `Regex` or culture data, to keep the Wasm small.
+
+For files, `FileValidators` in `NwUi.Primitives` has `MaxFileSize(bytes)`,
+`Accept("image/*,.pdf")` and `MaxFiles(count)`; see [Files](#files).
+
+## Submit the form
+
+Call `form.Submit(handler)` from the form's `onsubmit`. It:
+
+1. Marks the form as submitted, so every error shows.
+2. If a field is invalid, moves focus to the first invalid input and stops.
+3. Otherwise runs the handler. For an async handler, `Submitting` is true until the handler
+   completes, and an exception ends up in `SubmitError`.
+4. Ignores further submits while one is running.
+
+`form.SubmitAsync(handler)` does the same and returns the task, so you can await the end of the
+submit. An exception still goes to `SubmitError`, not to the task.
+
+`IsValid`, `Dirty`, `SubmitAttempted`, `Submitting` and `SubmitError` are tracked. `Reset()` resets
+every field and the submit state.
+
+## Bind other controls to a field
+
+`@bind` works on text inputs (`Field<string>`) and checkboxes (`Field<bool>`). With
+[model binding](#turn-on-model-binding-in-templates) on, it also binds numbers, dates and times
+(`Field<int>`, `Field<DateTime>` and the other types in
+[the binder table](#binding-any-value-with-modelt)), and multiple selects of those types.
+
+A radio group binds to a `Signal<string>` with `@bind` on each button (each needs its `value`). It
+doesn't get the field's `id` and ARIA state, since those belong to one element.
+
+For any other control, such as a `<select>` of enum values or the input of a custom component, bind
+the value yourself and add `FieldAttributes(field)`. That gives the control everything else `@bind`
+does: the `id`, touched on blur, the `aria-*` attributes, and the focus when a submit finds the
+field invalid:
 
 ```razor
 <label for="@age.Id">Age</label>
@@ -100,17 +168,13 @@ when a submit finds the field invalid.
 In C#: `Input(Type("number"), Value(() => age.Value.ToString()), OnInput(…), Spread(FieldAttributes(age)))`.
 
 `FieldAttributes` marks the field touched when the control loses focus. `@bind` on a checkbox also
-marks it on change, so its error shows at once; do the same for a control that changes without
-moving focus, such as a `<select>`, by calling `field.MarkTouched()` in its change handler.
+marks it on change, so its error shows at once. Do the same for a control that changes without
+moving focus, such as a `<select>`: call `field.MarkTouched()` in its change handler.
 
 ### A Select primitive
 
 The `Select` from NwUi.Primitives (see [Building a headless library](headless-libraries.md#select))
-takes part in a native form when it has a `Name`. It renders a visually hidden `<input>` with that
-name next to the trigger and keeps the selected value in it, so a plain `<form>` submit or
-`new FormData(form)` carries it. With `Required`, an empty select blocks a native submit: the
-browser points its "select an item" message at the trigger, and the focus it gives the hidden
-input goes on to the trigger.
+works in a native form when it has a `Name`:
 
 ```razor
 <form @onsubmit="Order">
@@ -125,20 +189,28 @@ input goes on to the trigger.
 </form>
 ```
 
-To validate it with a `Form` instead, bind `Value` to a `Signal<string?>`, copy it into a field
-in `OnValueChange` (and call `field.MarkTouched()` there, since picking does not blur anything),
-and put `FieldAttributes(field)` on the `SelectTrigger`. If that gives the trigger its own `id`,
-label the `SelectContent` with `aria-labelledby` as well. A native form reset (a
-`<button type="reset">` or `form.reset()`) puts the select back to the value it started with
-(`DefaultValue`, or the bound signal's value when it was built) and reports it through
-`OnValueChange`, so the field follows it there.
+- It renders a visually hidden `<input>` with that name next to the trigger and keeps the selected
+  value in it, so a plain `<form>` submit or `new FormData(form)` carries it.
+- With `Required`, an empty select blocks a native submit. The browser points its "select an item"
+  message at the trigger, and the focus it gives the hidden input moves on to the trigger.
+- A native form reset (a `<button type="reset">` or `form.reset()`) puts the select back to the
+  value it started with (`DefaultValue`, or the bound signal's value when it was built) and reports
+  it through `OnValueChange`.
 
-### Binding any value with `Model<T>`
+To validate it with a `Form` instead:
+
+1. Bind `Value` to a `Signal<string?>`.
+2. In `OnValueChange`, copy the value into a field and call `field.MarkTouched()` (picking an item
+   doesn't blur anything). A native form reset also comes through here, so the field follows it.
+3. Put `FieldAttributes(field)` on the `SelectTrigger`. If that gives the trigger its own `id`,
+   label the `SelectContent` with `aria-labelledby` as well.
+
+## Binding any value with `Model<T>`
 
 A `Model<T>` is a getter and a setter. The binders in `NetWasm.UI.Binding` take one, so a control
-can bind to a signal, a field, a `[Reactive]` property or anything else you can read and write. A
-`Signal<T>` or `Field<T>` converts to it implicitly; a field keeps its `id`, touched and ARIA state.
-In C#, import them next to `Html`:
+can bind to a signal, a field, a `[Reactive]` property, or anything else you can read and write. A
+`Signal<T>` or `Field<T>` converts to a `Model<T>` implicitly; a field keeps its `id`, touched and
+ARIA state. In C#, import the binders next to `Html`:
 
 ```csharp
 using static NetWasm.UI.Binding;
@@ -171,65 +243,15 @@ Input(Type("datetime-local"), Spread(Bind(startsAt)))   // DateTime
 | `BindText(model)` | `contenteditable` element | `Model<string>`, as plain text |
 | `BindFile(model)` | file input | `Model<BrowserFile?>`, or `Model<IReadOnlyList<BrowserFile>>` for several files (see [Files](#files)) |
 
-`model.Map(to, from)` gives a model of another type over this one: reads convert with `to`, writes convert
-back with `from`, and a form field behind the model stays attached.
+Every binder also takes an optional [`BindOptions`](#choose-when-the-model-is-written).
 
-`BindText` reads and writes the element's `innerText`, so a line the user adds is a `\n` in the model, and a
-`\n` in the model shows as a line break. It works with `contenteditable="true"` and `"plaintext-only"`, on any
-element; formatting the user adds (bold, lists) isn't kept, only the text. Put it on the editing host, the
-element with `contenteditable`: the browser sends `input` events to the host, so an element inside an editable
-one, or a page with `document.designMode` on, gets none.
+`model.Map(to, from)` gives a model of another type over this one. Reads convert with `to`, writes
+convert back with `from`, and a form field behind the model stays attached.
 
-The value of a `<select>` bound with `BindSelect`, and the selection of one bound with `BindMultiple`, are applied
-again when options are added or changed later, so the binding can come before the options, and options can arrive
-later. This, a `<select multiple>`'s selection in `DomEvent.Values`, `DomEvent.IsComposing` and a contenteditable
-element's text are in the browser module `nwui.binding` (`binding.mjs`), which the build bundles only into apps that
-use them; an app that sets a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it.
+### Turn on model binding in templates
 
-```csharp
-Select(Spread(BindSelect(fruit, () => fruits, f => f.Name)),
-    Each(() => fruits, f => f.Name, f => Option(Value(f.Name), f.Name)))
-
-Select(Spread(BindMultiple(sizes)),                      // Signal<IReadOnlyList<int>>
-    Each(() => allSizes, n => n, n => Option(Value(n.ToString(CultureInfo.InvariantCulture)), $"Size {n}")))
-```
-
-**Values that aren't strings.** The browser holds every value as a string, so a number or date is
-shown and read in one fixed form, whatever the culture: numbers as .NET formats them in the invariant
-culture (`1.5`, `-2`, `9007199254740993`), dates as `yyyy-MM-dd`, times as `HH:mm` and date-times as
-`yyyy-MM-ddTHH:mm`, with seconds and milliseconds only when they aren't zero. In a template,
-`value="@x"` writes the same form, so options written that way always match. An option written
-another way (`value="05"` for 5) still works once the user picks it, but a value set from code
-selects only an option in the fixed form. An enum is written as its member name (`Red`, what
-`value="@Color.Red"` writes), and a number is read too. For a record, use the form with `items` and `key`.
-
-**Formats and cultures.** `BindFormatted` shows a number or date with a .NET format string in a
-culture you give, and reads it back in that culture: `BindFormatted(price, "N2")` shows `1,234.50`.
-Pass the culture as an `IFormatProvider`, such as a `NumberFormatInfo` with the separators you want;
-NetWasm's runtime has the invariant culture only, so `CultureInfo.GetCultureInfo("de-DE")` isn't
-available. A number is read back as loosely as .NET formats it: group separators, a sign in
-parentheses, the culture's currency symbol and an exponent are accepted, so what `N2` or `C` shows
-reads back. A date with a format must match it exactly. Inputs with a fixed form (`number`, `date`, …)
-don't take a format: the browser decides how they look.
-
-In a template, `@bind` picks the binder from the element and the overload from the bound value:
-
-| Element | Bound value |
-|---|---|
-| `<input type="checkbox">` | a `bool`; or, with a `value` attribute, a list of strings, numbers or dates that holds that value or not |
-| `<input type="radio" value="…">` | a string, `bool`, number or `DateTime`: checked while it equals the button's `value` |
-| `<select>` | a string, number, `DateTime`, `bool` or enum |
-| `<select multiple>` | a list of strings, numbers, dates or enum members |
-| `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), `DateOnly` (`TimeOnly` for `time`), or a string |
-| `<input type="file">` | a `BrowserFile?`, or a list of them |
-| a `contenteditable` element | a string, as its text |
-| any other input or `<textarea>` | a string, number, `DateTime` or `bool` |
-
-Radio buttons and checkbox lists take enums too. A `Signal<string>` or `Signal<bool>` keeps the
-binder it had before.
-
-**Model binding is opt-in.** The typed binders, the `@bind:` options and the rest of this section
-need the `NetWasmUIModelBinding` property in the project:
+In templates, `@bind` with these typed binders needs the `NetWasmUIModelBinding` property in the
+project. It is opt-in for now:
 
 ```xml
 <PropertyGroup>
@@ -238,23 +260,9 @@ need the `NetWasmUIModelBinding` property in the project:
 ```
 
 Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it always did, and an
-`@bind:` option is an error that names the property. With it:
+`@bind:` option is an error that names the property. The C# binders above work either way.
 
-- `@bind` takes any value you can assign, not only a signal: a plain property (`Person.Name`), the
-  item of an `@foreach` (`row.Title`), an indexer (`Rows[0].Title`). The template reads and assigns
-  it through a `Model<T>`; a plain property isn't reactive, so what else shows it updates when
-  something else re-renders it. To find out which expressions are signals, the build compiles the
-  template twice.
-- `@bind-Value` on a component whose parameter is a `Model<T>` passes it the value the same way, so a
-  component can edit a plain property or a signal alike. A generic component infers its type
-  argument from the bound value (`<GEditor @bind-Value="P.Name" />` is a `GEditor<string>`).
-- `@bind:format="N2"` and `@bind:culture="Comma"` (a C# expression giving an `IFormatProvider`) use
-  `BindFormatted` on text inputs and `<textarea>`; the format is literal text.
-- A literal value on a component property takes the property's type: `Step="2"`,
-  `Placement="Bottom"` (see [Templates](templates.md)). To find the type, a template that gives a
-  component a number, `true` or `false`, or any single word (`Title="Hello"` too) is compiled with
-  the C# compilation, like a template with `@bind`, and compiles again on every C# edit. With the
-  property on, that is nearly every template that uses components.
+With it, `@bind` picks the binder from the element and the overload from the bound value:
 
 ```html
 <input type="number" @bind="Quantity" />          @* Signal<int> *@
@@ -264,14 +272,107 @@ Without it, `@bind` binds a `Signal<string>`, `Signal<bool>` or field as it alwa
 </select>
 ```
 
-Text binders wait for an IME composition (Japanese, Chinese, Korean input) to end before writing
-the model. Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
-it is. While the user types, the element keeps their text as long as the model holds what that text
-produced; when they commit it (`change`, usually on blur), the element shows the model's value.
+| Element | Bound value |
+|---|---|
+| `<input type="checkbox">` | A `bool`; or, with a `value` attribute, a list of strings, numbers or dates that holds that value or not |
+| `<input type="radio" value="…">` | A string, `bool`, number or `DateTime`: checked while it equals the button's `value` |
+| `<select>` | A string, number, `DateTime`, `bool` or enum |
+| `<select multiple>` | A list of strings, numbers, dates or enum members |
+| `date`, `time`, `month` and `week` inputs | `DateTime` (`TimeSpan` for `time`), `DateOnly` (`TimeOnly` for `time`), or a string |
+| `<input type="file">` | A `BrowserFile?`, or a list of them |
+| A `contenteditable` element | A string, as its text |
+| Any other input or `<textarea>` | A string, number, `DateTime` or `bool` |
 
-**Modifiers** change the value on its way into the model, and optionally on its way back to the
-element. They are plain C#: write one as `new ModelModifier<T>(toModel, toElement)`, usually behind a
-static method, and apply it with `Modify`. Several apply in the order given:
+Radio buttons and checkbox lists take enums too. A `Signal<string>` or `Signal<bool>` keeps the
+binder it had before.
+
+Model binding also changes these:
+
+- `@bind` takes any value you can assign, not only a signal: a plain property (`Person.Name`), the
+  item of an `@foreach` (`row.Title`), an indexer (`Rows[0].Title`). The template reads and assigns
+  it through a `Model<T>`. A plain property isn't reactive, so other places that show it update
+  only when something else re-renders them. To find out which expressions are signals, the build
+  compiles the template twice.
+- `@bind-Value` on a component whose parameter is a `Model<T>` passes it the value the same way, so
+  a component can edit a plain property or a signal alike. A generic component infers its type
+  argument from the bound value (`<GEditor @bind-Value="P.Name" />` is a `GEditor<string>`).
+- `@bind:format="N2"` and `@bind:culture="Comma"` (a C# expression giving an `IFormatProvider`)
+  use `BindFormatted` on text inputs and `<textarea>`. The format is literal text.
+- A literal value on a component property takes the property's type: `Step="2"`,
+  `Placement="Bottom"` (see [Templates](templates.md)). To find the type, a template that gives a
+  component a number, `true` or `false`, or any single word (`Title="Hello"` too) is compiled with
+  the C# compilation, like a template with `@bind`, and compiles again on every C# edit. With the
+  property on, that is nearly every template that uses components.
+- A written `id` on a bound input becomes the field's id; see [Set a field's id](#set-a-fields-id).
+
+### Bind a select's options
+
+```csharp
+Select(Spread(BindSelect(fruit, () => fruits, f => f.Name)),
+    Each(() => fruits, f => f.Name, f => Option(Value(f.Name), f.Name)))
+
+Select(Spread(BindMultiple(sizes)),                      // Signal<IReadOnlyList<int>>
+    Each(() => allSizes, n => n, n => Option(Value(n.ToString(CultureInfo.InvariantCulture)), $"Size {n}")))
+```
+
+The value of a `<select>` bound with `BindSelect`, and the selection of one bound with
+`BindMultiple`, are applied again when options are added or changed. So the binding can come
+before the options, and options can arrive later.
+
+### Bind editable text
+
+`BindText` reads and writes the element's `innerText`. A line the user adds is a `\n` in the model,
+and a `\n` in the model shows as a line break. It works with `contenteditable="true"` and
+`"plaintext-only"`, on any element. Formatting the user adds (bold, lists) isn't kept, only the
+text.
+
+Put it on the editing host, the element with `contenteditable`. The browser sends `input` events
+to the host, so an element inside an editable one, or a page with `document.designMode` on, gets
+none.
+
+### Numbers, dates and enums
+
+The browser holds every value as a string, so a number or date is shown and read in one fixed form,
+whatever the culture:
+
+- numbers as .NET formats them in the invariant culture (`1.5`, `-2`, `9007199254740993`);
+- dates as `yyyy-MM-dd`, times as `HH:mm` and date-times as `yyyy-MM-ddTHH:mm`, with seconds and
+  milliseconds only when they aren't zero;
+- an enum as its member name (`Red`, what `value="@Color.Red"` writes). A number is read too.
+
+In a template, `value="@x"` writes the same form, so options written that way always match. An
+option written another way (`value="05"` for 5) still works once the user picks it, but a value set
+from code selects only an option in the fixed form. For a record, use `BindSelect` with `items` and
+`key`.
+
+### Show numbers and dates in a format
+
+`BindFormatted` shows a number or date with a .NET format string in a culture you give, and reads
+it back in that culture: `BindFormatted(price, "N2")` shows `1,234.50`.
+
+- Pass the culture as an `IFormatProvider`, such as a `NumberFormatInfo` with the separators you
+  want. NetWasm's runtime has the invariant culture only, so `CultureInfo.GetCultureInfo("de-DE")`
+  isn't available.
+- A number is read back as loosely as .NET formats it: group separators, a sign in parentheses, the
+  culture's currency symbol and an exponent are accepted, so what `N2` or `C` shows reads back.
+- A date with a format must match it exactly.
+- Inputs with a fixed form (`number`, `date`, …) don't take a format: the browser decides how they
+  look.
+
+### How typing reaches the model
+
+- Text binders wait for an IME composition (Japanese, Chinese, Korean input) to end before writing
+  the model.
+- Text that doesn't parse, such as an empty number input or a half-typed `"-"`, leaves the model as
+  it is.
+- While the user types, the element keeps their text as long as the model holds what that text
+  produced. When they commit it (`change`, usually on blur), the element shows the model's value.
+
+### Transform the value with modifiers
+
+A modifier changes the value on its way into the model, and optionally on its way back to the
+element. Modifiers are plain C#: write one as `new ModelModifier<T>(toModel, toElement)`, usually
+behind a static method, and apply it with `Modify`. Several apply in the order given:
 
 ```csharp
 static ModelModifier<string> Trim() => new(v => v.Trim());
@@ -281,7 +382,9 @@ static ModelModifier<string> MaxLength(int max) => new(v => v.Length <= max ? v
 Bind(((Model<string>)name).Modify(Trim(), MaxLength(40)))
 ```
 
-**Options** change how and when the binder writes:
+### Choose when the model is written
+
+`BindOptions` changes how and when the binder writes:
 
 ```csharp
 Bind(query, new BindOptions { Debounce = 300, After = Search })
@@ -290,13 +393,13 @@ Bind(name, new BindOptions { Event = "change" })
 
 | Option | Meaning |
 |---|---|
-| `Event` | `"input"` (default) writes on every keystroke; `"change"` when the value is committed |
+| `Event` | `"input"` (default) writes on every keystroke; `"change"` writes when the value is committed |
 | `After` | Runs after each write, in the same batch |
-| `AfterAsync` | Starts after each write (after `After`); an exception it throws, then or later, goes to the nearest `ErrorBoundary` or `App.OnError`, or else to the browser console |
+| `AfterAsync` | Starts after each write (after `After`). An exception it throws, then or later, goes to the nearest `ErrorBoundary` or `App.OnError`, or else to the browser console |
 | `Debounce` | Writes once typing stops for that many milliseconds, and at once on commit. A write still waiting when the input is removed is dropped |
 
-In a template, write them as `@bind:event`, `@bind:after` and `@bind:debounce`, and a value
-modifier as C# in the bound expression:
+In a template, write them as `@bind:event`, `@bind:after` and `@bind:debounce`, and a modifier as
+C# in the bound expression:
 
 ```html
 <input @bind="Query" @bind:debounce="300" @bind:after="Search" />
@@ -304,17 +407,21 @@ modifier as C# in the bound expression:
 <input @bind="Name.Modify(Trim())" @bind:after="SaveDraft" />
 ```
 
-`@bind:after` takes a method that returns `void` or a `Task`; an async one becomes `AfterAsync`.
-`@bind:event` is `"input"` or `"change"`. `@bind:debounce` can't be combined with
-`@bind:event="change"`; the build reports it. Vue-style modifiers (`@bind.trim`, `@bind:number`) are
-reported too, with what to write instead.
+- `@bind:after` takes a method that returns `void` or a `Task`; an async one becomes `AfterAsync`.
+- `@bind:event` is `"input"` or `"change"`.
+- `@bind:debounce` can't be combined with `@bind:event="change"`; the build reports it.
+- Vue-style modifiers (`@bind.trim`, `@bind:number`) are reported too, with what to write instead.
+
+### Browser code size
+
+A `<select multiple>`'s selection in `DomEvent.Values`, `DomEvent.IsComposing`, a contenteditable
+element's text and re-applying a select's value when its options change live in the browser module
+`nwui.binding` (`binding.mjs`). The build bundles it only into apps that use them. An app that sets
+a `<select>`'s value with `Html.Value` or the older `Html.Bind` alone doesn't load it.
 
 ## Files
 
-`@bind` on `<input type="file">` (`BindFile` in C#) gives the model a `BrowserFile`: its `Name`,
-`Size`, `ContentType` (null when the browser can't tell) and `LastModified` (null when it gives no date). Bind a `Model<IReadOnlyList<BrowserFile>>` for several
-files; the input gets `multiple`. A page can't choose files for the user, so the model reaches the
-input one way only: setting it to null (or an empty list) clears the input.
+`@bind` on `<input type="file">` (`BindFile` in C#) gives the model a `BrowserFile`:
 
 ```html
 <input type="file" accept="image/*" @bind="Photo" />    @* Field<BrowserFile?> *@
@@ -325,34 +432,31 @@ public Field<BrowserFile?> Photo => photo ??= form.Field<BrowserFile?>(null,
     FileValidators.MaxFileSize(2_000_000), FileValidators.Accept("image/*"));
 ```
 
-The file validators, and the drop and paste events below, are in `NwUi.Primitives`
-(`FileValidators` and `FileEvents`, namespace `NetWasm.UI.Primitives`), next to `DropZone`; the
-core package has only what `@bind` on a file input needs.
+- A `BrowserFile` has `Name`, `Size`, `ContentType` (null when the browser can't tell) and
+  `LastModified` (null when the browser gives no date).
+- Bind a `Model<IReadOnlyList<BrowserFile>>` for several files; the input gets `multiple`.
+- A page can't choose files for the user, so the model reaches the input one way only: setting it
+  to null (or an empty list) clears the input.
+- Reading a file's contents, previews and uploads are not supported yet.
 
-`FileEvents.OnDropFiles(files => …, over)` makes an element a drop zone; `over`, a `Signal<bool>`, is true
-while files are dragged over it. `OnPasteFiles(files => …)` takes pasted files, such as a
-screenshot. Both prevent the browser's own handling only for files, so text is dragged and pasted
-as usual. A dropped folder is expanded into the files it holds, each with its
-`RelativePath` inside what was dropped (`photos/2026/a.jpg`); a file dropped on its own has its
-name there. Reading a folder takes a moment, so `OnDropFiles` is called once all its files are
-found. To keep a dropped home folder from freezing the tab, at most 10,000 files are read from
-dropped folders; set another limit with `maxFiles`, and pass `tooMany` to tell the user when a drop
-had more (it runs after `onFiles`, which gets the first ones):
+The file validators, the drop and paste events and `DropZone` are in `NwUi.Primitives` (namespace
+`NetWasm.UI.Primitives`). The core package has only what `@bind` on a file input needs.
 
-```csharp
-Spread(OnDropFiles(files => Add(files), over, tooMany: () => Warn("Only the first 50,000 files"), maxFiles: 50_000))
-```
+### Validate files
 
-`<input type="file" webkitdirectory>` lets the user pick a folder, and its
-files carry the same paths. Like names, paths come from the user's machine: check them on the
-server.
+`FileValidators` has `MaxFileSize(bytes)`, `Accept("image/*,.pdf")` and `MaxFiles(count)`. For
+several files, wrap a single-file validator in `Each`:
+`Validators.Each(FileValidators.MaxFileSize(1_000_000))`.
 
-A drop zone can't be used from the keyboard or a screen reader, and most phones can't drag files,
-so dropping is a shortcut, not the only way in. The `DropZone` primitive (`NwUi.Primitives`) is a
-drop area with a Browse button that opens the file picker. Dropped, picked and pasted files all
-reach `OnFiles`. Its root has `data-state="over"` while files are dragged over it (`idle`
-otherwise), for styling. `Accept` steers the picker, `Multiple = false` takes one file, and
-`MaxFiles` with `OnTooMany` caps a batch of any kind:
+- The file validators pass when there is no file. To require one, add
+  `Validators.Must<BrowserFile?>(f => f is not null, "Choose a file.")`.
+- `Accept` is the check that holds. The `accept` attribute only steers the file picker, and files
+  can still be dropped.
+
+### Add a drop zone
+
+The `DropZone` primitive is a drop area with a Browse button that opens the file picker. Dropped,
+picked and pasted files all reach `OnFiles`:
 
 ```html
 <DropZone Accept="image/*" MaxFiles="@(20)" AllowPaste="@true" OnFiles="@Add" OnTooMany="@Warn" class="drop">
@@ -361,8 +465,19 @@ otherwise), for styling. `Accept` steers the picker, `Multiple = false` takes on
 </DropZone>
 ```
 
-Built by hand, the same pieces are `OnDropFiles` and `OnPasteFiles` on an element, with a file input
-next to it:
+- Its root has `data-state="over"` while files are dragged over it (`idle` otherwise), for styling.
+- `Accept` steers the picker, `Multiple = false` takes one file, and `MaxFiles` with `OnTooMany`
+  caps a batch of any kind.
+
+A drop zone can't be used from the keyboard or a screen reader, and most phones can't drag files.
+Make dropping a shortcut, not the only way in: keep a Browse button or a file input next to it.
+
+### Handle drops and pastes yourself
+
+`FileEvents.OnDropFiles(files => …, over)` makes any element a drop zone. `over`, a
+`Signal<bool>`, is true while files are dragged over it. `FileEvents.OnPasteFiles(files => …)`
+takes pasted files, such as a screenshot. With a file input next to them, these are the pieces
+`DropZone` is made of:
 
 ```csharp
 Div(Class("drop"), Spread(OnDropFiles(files => Add(files), over)), Spread(OnPasteFiles(files => Add(files))),
@@ -375,55 +490,29 @@ In a template, add them with `@attributes`:
 <div class="drop" data-over="@Over.Value" @attributes="FileEvents.OnDropFiles(Add, Over)">Drop files here</div>
 ```
 
-The file's contents stay in the browser; a `BrowserFile` names it. The browser lets it go when the
-component (or row) that received it is disposed, so keep a `BrowserFile` no longer than that. A page
-that lives long and takes many files, such as pasted screenshots, can let one go sooner with
-`file.Release()`.
+- Both prevent the browser's own handling only for files, so text is dragged and pasted as usual.
+- A dropped folder is expanded into the files it holds, each with its `RelativePath` inside what
+  was dropped (`photos/2026/a.jpg`). A file dropped on its own has its name there.
+- `<input type="file" webkitdirectory>` lets the user pick a folder, and its files carry the same
+  paths. Like names, paths come from the user's machine: check them on the server.
+- Reading a folder takes a moment, so `OnDropFiles` is called once all its files are found.
+- To keep a dropped home folder from freezing the tab, at most 10,000 files are read from dropped
+  folders. Set another limit with `maxFiles`, and pass `tooMany` to tell the user when a drop had
+  more. It runs after `onFiles`, which gets the first ones:
 
-In a handler of your own, read `e.Files` before any `await`. The browser holds an event's files
-while the event is handled and keeps the ones read then; a file first read after an `await` still
-has its name and size, but the browser has already let it go. The binders, `OnDropFiles`,
-`OnPasteFiles` and `DropZone` read the files at once. An app that never reads `Files` doesn't carry
-the file code.
+  ```csharp
+  Spread(OnDropFiles(files => Add(files), over, tooMany: () => Warn("Only the first 50,000 files"), maxFiles: 50_000))
+  ```
 
-Reading a file's contents, previews and uploads are not part of this yet.
+### How long a file lives
 
-## Validators
+The file's contents stay in the browser; a `BrowserFile` only names it.
 
-`Required`, `MinLength`, `MaxLength`, `Email`, `Digits`, `MustBeChecked` and `Must(predicate,
-message)`; for files, `FileValidators` in `NwUi.Primitives` has `MaxFileSize(bytes)`,
-`Accept("image/*,.pdf")` and `MaxFiles(count)`. All of them take an optional message.
-`Each(validator)` runs a validator on each item of a list, such as
-`Each(FileValidators.MaxFileSize(1_000_000))` for several files.
-
-- The file validators pass when there is no file. To require one, add
-  `Must<BrowserFile?>(f => f is not null, "Choose a file.")`. `Accept` is the check that holds: the
-  `accept` attribute only steers the file picker, and files can still be dropped.
-
-- `MinLength`, `Email` and `Digits` accept empty text. Combine them with `Required`.
-- `Email` is deliberately loose; the server decides.
-- Signals read inside `Must` are tracked. For example,
-  `Must<string>(v => v == password.Value, "The passwords differ.")` re-validates when the other
-  field changes.
-- The validators use plain ASCII checks, not `Regex` or culture data, to keep the Wasm small.
-
-## Form
-
-`Form.Field(...)` creates a field that belongs to the form; `Add(field)` adds an existing one.
-
-`Submit(handler)` does the following:
-
-1. Marks the form as submitted, so every error shows.
-2. If a field is invalid, moves focus to the first invalid input and stops.
-3. Otherwise runs the handler. For an async handler, `Submitting` is true until the handler
-   completes, and an exception ends up in `SubmitError`.
-4. Ignores further submits while one is running.
-
-`SubmitAsync(handler)` does the same and returns the task, to await the end of the submit. An exception
-still goes to `SubmitError`, not to the task.
-
-`IsValid`, `Dirty`, `SubmitAttempted`, `Submitting` and `SubmitError` are tracked. `Reset()`
-resets every field and the submit state.
-
-Add `novalidate` to `<form>` so the browser's own validation bubbles do not compete with these
-messages.
+- The browser lets the file go when the component (or row) that received it is disposed, so keep a
+  `BrowserFile` no longer than that. A long-lived page that takes many files, such as pasted
+  screenshots, can let one go sooner with `file.Release()`.
+- In a handler of your own, read `e.Files` before any `await`. The browser holds an event's files
+  while the event is handled, and keeps the ones read then. A file first read after an `await`
+  still has its name and size, but the browser has already let it go. The binders, `OnDropFiles`,
+  `OnPasteFiles` and `DropZone` read the files at once.
+- An app that never reads `Files` doesn't carry the file code.

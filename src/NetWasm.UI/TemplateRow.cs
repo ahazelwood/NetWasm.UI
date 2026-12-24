@@ -73,6 +73,8 @@ public sealed class TemplateRow : Effect
 
     // The first run. When it throws, the list never gets the row, and a standalone row belongs to no scope that would
     // dispose it: its nodes and its event slot would stay, and a signal it had read would run it again.
+    // A row with setup content is left to its scope, which the list disposes: the setup content's cleanups may use the
+    // row's elements, so they have to run before those are released.
     internal void Start()
     {
         var started = false;
@@ -83,7 +85,7 @@ public sealed class TemplateRow : Effect
         }
         finally
         {
-            if (!started)
+            if (!started && bindings.Standalone)
             {
                 ErrorHandling.Undo(this);
             }
@@ -182,10 +184,12 @@ public sealed class TemplateRow : Effect
             }
 
             Renderer.ReleaseBlock(first, bindings.Template.HoleCount);
-            handlerScope?.Dispose();
-        }
+            var error = handlerScope is null ? null : Scope.TryDispose(handlerScope, null);
 
-        base.Dispose();
+            // Also when that threw: a row left running would write to node ids that other content now uses.
+            base.Dispose();
+            error?.Throw();
+        }
     }
 }
 
@@ -248,26 +252,27 @@ internal sealed class RowBindings<T> : RowBindings
         var count = items.Count;
         for (var i = 0; i < count && !list.IsDisposed; i++)
         {
-            // No row: it threw as it was drawn in this change.
-            if (list.NodeAt(i) is not RowNode { Row: var row })
-            {
-                continue;
-            }
+            RefreshAt(list, i, items[i], render);
+        }
+    }
 
-            var item = items[i];
-            if (KeyedList.SameItem((T)row.Item!, item))
-            {
-                continue;
-            }
+    // One row whose key stays but whose item may have changed: it takes the new item in place, or a row with setup
+    // content is built again. Refresh runs it for every row; a list that reports a change at one index runs it for that row.
+    internal void RefreshAt(KeyedList list, int index, T item, Func<int, Node> render)
+    {
+        // No row: it threw as it was drawn in this change.
+        if (list.NodeAt(index) is not RowNode { Row: var row } || KeyedList.SameItem((T)row.Item!, item))
+        {
+            return;
+        }
 
-            if (setup is null)
-            {
-                list.Take(i, row, item);
-            }
-            else
-            {
-                list.Replace(i, render, null);
-            }
+        if (setup is null)
+        {
+            list.Take(index, row, item);
+        }
+        else
+        {
+            list.Replace(index, render, null);
         }
     }
 

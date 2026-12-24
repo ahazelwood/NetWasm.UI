@@ -10,7 +10,7 @@ Svelte, not Blazor. A component builds its DOM **once**, and fine-grained signal
 nodes that changed. There is no virtual DOM and no re-render. Apps are compiled ahead-of-time to
 WebAssembly by the NetWasm SDK (`net10.0-netwasm`).
 
-Full documentation: https://matengo.github.io/NetWasm.UI/llms-full.txt (one file), or the
+Full documentation: https://netui.dev/llms-full.txt (one file), or the
 guides in https://github.com/matengo/NetWasm.UI/tree/main/docs. Read the relevant guide before
 using an API this skill does not show.
 
@@ -168,18 +168,19 @@ public sealed class CounterView : Component
 ## Services
 
 ```csharp
-var services = new Services()
-    .Add(new HttpClient { BaseAddress = new Uri(origin) })
-    .AddLazy<IWeatherApi, WeatherApi>();      // constructor-injected by a source generator
-BrowserApp.Start(new App(), services);
-
-// Or, for services shared by several roots (one instance per app, disposed by app.Stop()):
+// Program.cs: the builder, like ASP.NET Core. One instance per app, disposed by app.Stop().
 var builder = NetWasmApp.CreateBuilder();
-builder.Services.AddSingleton<CartStore>();   // constructor-injected, like AddLazy
-builder.AddRouting();                         // only if the app has routes
+builder.Services
+    .Add(new HttpClient { BaseAddress = new Uri(origin) })
+    .AddSingleton<IWeatherApi, WeatherApi>();   // constructor-injected by a source generator
+builder.AddRouting();                           // only if the app has routes
 var app = builder.Build();
 app.Mount<App>("#app");
 ```
+
+Use the builder in new code. `BrowserApp.Start(root, services)` is the older form; it is still
+needed for `AddWorker`/`AddWorkerPool` (NwUi.Workers). Per-subtree services:
+`Provide(new Services().AddLazy<T>())`.
 
 Resolve with `Inject<T>()` while building, `@inject IWeatherApi Api` in a template, or a
 component constructor parameter. There is no reflection-based container.

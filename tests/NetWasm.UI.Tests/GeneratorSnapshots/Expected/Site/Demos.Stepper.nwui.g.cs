@@ -15,57 +15,57 @@ public partial class Stepper : global::NetWasm.UI.Component
     private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"stepper\"><span class=\"stepper-label\"><!--$--></span><button $ class=\"btn btn-sm\" aria-label=\"Less\">−</button><output><!--$--></output><button $ class=\"btn btn-sm\" aria-label=\"More\">+</button></div>");
 
     public global::NetWasm.UI.Prop<
-#line 9 "/_/site/Demos/Stepper.nwui"
+#line 9 "/_/site/Site.App/Demos/Stepper.nwui"
       string
 #line hidden
     >
-#line 9 "/_/site/Demos/Stepper.nwui"
+#line 9 "/_/site/Site.App/Demos/Stepper.nwui"
              Label
 #line hidden
     { get; set; } =
-#line 9 "/_/site/Demos/Stepper.nwui"
+#line 9 "/_/site/Site.App/Demos/Stepper.nwui"
                      ""
 #line hidden
 ;
 
     public global::NetWasm.UI.Prop<
-#line 10 "/_/site/Demos/Stepper.nwui"
+#line 10 "/_/site/Site.App/Demos/Stepper.nwui"
       int
 #line hidden
     >
-#line 10 "/_/site/Demos/Stepper.nwui"
+#line 10 "/_/site/Site.App/Demos/Stepper.nwui"
           Step
 #line hidden
     { get; set; } =
-#line 10 "/_/site/Demos/Stepper.nwui"
+#line 10 "/_/site/Site.App/Demos/Stepper.nwui"
                  1
 #line hidden
 ;
 
     public global::NetWasm.UI.Prop<
-#line 11 "/_/site/Demos/Stepper.nwui"
+#line 11 "/_/site/Site.App/Demos/Stepper.nwui"
       int
 #line hidden
     >
-#line 11 "/_/site/Demos/Stepper.nwui"
+#line 11 "/_/site/Site.App/Demos/Stepper.nwui"
           Min
 #line hidden
     { get; set; } =
-#line 11 "/_/site/Demos/Stepper.nwui"
+#line 11 "/_/site/Site.App/Demos/Stepper.nwui"
                 0
 #line hidden
 ;
 
     public global::NetWasm.UI.Prop<
-#line 12 "/_/site/Demos/Stepper.nwui"
+#line 12 "/_/site/Site.App/Demos/Stepper.nwui"
       int
 #line hidden
     >
-#line 12 "/_/site/Demos/Stepper.nwui"
+#line 12 "/_/site/Site.App/Demos/Stepper.nwui"
           Max
 #line hidden
     { get; set; } =
-#line 12 "/_/site/Demos/Stepper.nwui"
+#line 12 "/_/site/Site.App/Demos/Stepper.nwui"
                 10
 #line hidden
 ;
@@ -77,33 +77,33 @@ public partial class Stepper : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(1, () => 
-#line 3 "/_/site/Demos/Stepper.nwui"
+#line 3 "/_/site/Site.App/Demos/Stepper.nwui"
                                  Label
 #line hidden
 ).With(2, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 4 "/_/site/Demos/Stepper.nwui"
+#line 4 "/_/site/Site.App/Demos/Stepper.nwui"
                                                              Value.Value <= Min
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 4 "/_/site/Demos/Stepper.nwui"
+#line 4 "/_/site/Site.App/Demos/Stepper.nwui"
                                                                                             () => Add(-Step)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(3, () => 
-#line 5 "/_/site/Demos/Stepper.nwui"
+#line 5 "/_/site/Site.App/Demos/Stepper.nwui"
              Value
 #line hidden
 ).With(4, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 6 "/_/site/Demos/Stepper.nwui"
+#line 6 "/_/site/Site.App/Demos/Stepper.nwui"
                                                              Value.Value >= Max
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 6 "/_/site/Demos/Stepper.nwui"
+#line 6 "/_/site/Site.App/Demos/Stepper.nwui"
                                                                                             () => Add(Step)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Root;
     }
 
-#line 14 "/_/site/Demos/Stepper.nwui"
+#line 14 "/_/site/Site.App/Demos/Stepper.nwui"
        
     public Signal<int> Value { get; set; } = new(0);
 

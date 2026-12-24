@@ -541,6 +541,19 @@ public class ForTests : RendererTest
     }
 
     [Fact]
+    public void With_no_error_handler_a_rows_error_is_thrown_and_the_new_rows_beside_it_are_not_cleaned_up()
+    {
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 5)), "#app");
+
+        // 5's cleanup would throw. Were 5 taken back with the row that throws, its error could hide that row's.
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 2, 5, 7, 9 })?.Message);
+        Assert.Equal([1], disposed);
+        Assert.Equal("2,5,7", Items(Dom.Html));
+    }
+
+    [Fact]
     public void With_no_error_handler_a_change_throws_its_first_error_and_shows_the_other_rows()
     {
         var disposed = new List<int>();

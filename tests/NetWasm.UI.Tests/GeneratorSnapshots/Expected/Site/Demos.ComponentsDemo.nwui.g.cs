@@ -23,113 +23,113 @@ public partial class ComponentsDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(0, 
-#line (3,6)-(3,9) 5 "/_/site/Demos/ComponentsDemo.nwui"
+#line (3,6)-(3,9) 5 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
 new Card {
 #line hidden
 
-#line 3 "/_/site/Demos/ComponentsDemo.nwui"
+#line 3 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
           Title
 #line hidden
  = "Order",
-#line 4 "/_/site/Demos/ComponentsDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                         Actions
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT1.Clone().With(0, global::NetWasm.UI.Html.On("click", 
-#line 5 "/_/site/Demos/ComponentsDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                  Reset
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Root })),
-#line 7 "/_/site/Demos/ComponentsDemo.nwui"
+#line 7 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
         ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { __nwT2.Clone().With(1, 
-#line (8,14)-(8,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
+#line (8,14)-(8,20) 5 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
 new Stepper {
 #line hidden
 
-#line 8 "/_/site/Demos/ComponentsDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                      Label
 #line hidden
  = "Coffee",
-#line 8 "/_/site/Demos/ComponentsDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                     Value
 #line hidden
  = 
-#line 8 "/_/site/Demos/ComponentsDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                             coffee
 #line hidden
 ,
-#line 8 "/_/site/Demos/ComponentsDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                     Max
 #line hidden
  = new(() => 
-#line 8 "/_/site/Demos/ComponentsDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                            6
 #line hidden
 ) }).With(2, 
-#line (9,14)-(9,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
+#line (9,14)-(9,20) 5 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
 new Stepper {
 #line hidden
 
-#line 9 "/_/site/Demos/ComponentsDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                      Label
 #line hidden
  = "Cake",
-#line 9 "/_/site/Demos/ComponentsDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                   Value
 #line hidden
  = 
-#line 9 "/_/site/Demos/ComponentsDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                           cake
 #line hidden
 ,
-#line 9 "/_/site/Demos/ComponentsDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                 Max
 #line hidden
  = new(() => 
-#line 9 "/_/site/Demos/ComponentsDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                        4
 #line hidden
 ) }).With(3, 
-#line (10,14)-(10,20) 5 "/_/site/Demos/ComponentsDemo.nwui"
+#line (10,14)-(10,20) 5 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
 new Stepper {
 #line hidden
 
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                      Label
 #line hidden
  = "Cookies",
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                      Value
 #line hidden
  = 
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                              cookies
 #line hidden
 ,
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                       Step
 #line hidden
  = new(() => 
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                               2
 #line hidden
 ),
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                                   Max
 #line hidden
  = new(() => 
-#line 10 "/_/site/Demos/ComponentsDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                                                          12
 #line hidden
 ) }).Text(4, () => 
-#line 11 "/_/site/Demos/ComponentsDemo.nwui"
+#line 11 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
                                              total
 #line hidden
 ).Root })) }).Root;
     }
 
-#line 16 "/_/site/Demos/ComponentsDemo.nwui"
+#line 16 "/_/site/Site.App/Demos/ComponentsDemo.nwui"
        
     private readonly Signal<int> coffee = new(1);
     private readonly Signal<int> cake = new(0);

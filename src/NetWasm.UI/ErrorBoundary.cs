@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -55,10 +56,11 @@ public sealed class ErrorBoundary : Fragment
             _ = version.Value;
             Tracker.Untracked(() =>
             {
+                ExceptionDispatchInfo? cleanupError = null;
                 if (branch is not null)
                 {
                     current?.Remove();
-                    branch.Dispose();
+                    cleanupError = branch.DisposeAll();
                     current = null;
                     branch = null;
                 }
@@ -72,20 +74,30 @@ public sealed class ErrorBoundary : Fragment
                     }
                     catch (Exception ex)
                     {
-                        branch.Dispose();
-                        branch = null;
                         error = ex;
                     }
                 }
 
                 if (error is not null)
                 {
+                    // The content built just now goes if it failed, or reported an error while building. No error is set
+                    // meanwhile: a cleanup that calls Reset has no fallback to reset yet.
+                    var reported = error;
+                    error = null;
+                    if (branch is not null)
+                    {
+                        cleanupError = branch.DisposeAll(cleanupError);
+                    }
+
+                    error = reported;
+                    current = null;
                     branch = new Scope(owner);
-                    var info = new BoundaryError(error, Reset);
+                    var info = new BoundaryError(reported, Reset);
                     current = branch.Run(() => fallback(info));
                 }
 
                 Renderer.InsertBefore(anchor.Id, current!.Id);
+                cleanupError?.Throw();
             });
         });
     }

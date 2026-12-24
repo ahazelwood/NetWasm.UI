@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -16,14 +17,19 @@ public static class ComputedProperty
     /// <paramref name="compute"/> takes the holder so that the generated code can pass a static lambda, one delegate
     /// for the type: a read that finds a live cache allocates nothing. Only creating the cache binds it to the holder.
     /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static T Get<T>(object holder, ref Computed<T>? cache, Func<object, T> compute)
     {
+        // Only the hit is inlined into the generated getter, so a cached read costs about what Computed<T>.Value does
+        // (in Wasm at Oz, a call to the whole method made a cached read several times as slow). The miss stays a call.
         var computed = cache;
-        if (computed is { IsDisposed: false })
-        {
-            return computed.Value;
-        }
+        return computed is { IsDisposed: false } ? computed.Value : Miss(holder, ref cache, compute);
+    }
 
+    // No cache yet, or one disposed with its component: create it, or work the formula out without one.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Miss<T>(object holder, ref Computed<T>? cache, Func<object, T> compute)
+    {
         Scope? owner = null;
         if (holder is Component component)
         {
@@ -39,12 +45,13 @@ public static class ComputedProperty
             }
         }
 
-        computed = cache = Create(holder, compute, owner);
+        var computed = cache = Create(holder, compute, owner);
         return computed.Value;
     }
 
     // Its own method because the lambda captures holder and compute: the compiler allocates a closure for captured
-    // parameters on entry to the method that declares them, so in Get it would cost every read, cache hit or not.
+    // parameters on entry to the method that declares them, so in Miss it would cost every miss, even one with no cache
+    // to create.
     private static Computed<T> Create<T>(object holder, Func<object, T> compute, Scope? owner)
     {
         // Created outside whatever is reading it (often a binding's effect, which would dispose it when it re-runs and
