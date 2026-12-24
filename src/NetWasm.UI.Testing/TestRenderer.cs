@@ -208,7 +208,7 @@ public sealed class TestRenderer : IDisposable
     /// the window's listeners. In one added with <see cref="ListenerFlags.ScrollPosition"/>, <see cref="DomEvent.Scroll"/>
     /// has the new position, the window's height <paramref name="clientHeight"/>, and the page's
     /// <paramref name="scrollHeight"/> (0 when not given: there is no layout to take it from); in any other it is null,
-    /// as in a browser.
+    /// as in a browser. <see cref="DomEvent.TargetScroll"/> reads the same position in every listener.
     /// </summary>
     public void ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0)
     {
@@ -216,7 +216,24 @@ public sealed class TestRenderer : IDisposable
         dom.WindowScrollLeft = left;
         dom.WindowScrollTop = top;
         var e = new DomEvent("scroll") { Scroll = new ScrollPosition(left, top, 0, scrollHeight, 0, clientHeight) };
-        Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
+        WithTargetScroll(e, () => DeliverGlobal(GlobalTarget.Window, e, null));
+    }
+
+    // Runs a scroll's listeners with DomEvent.TargetScroll reading the new position, for any listener: it is a read of
+    // the live event, which no flag guards. Put back afterwards, as a handler may scroll something else.
+    private void WithTargetScroll(DomEvent e, Action deliver)
+    {
+        var at = e.Scroll!.Value;
+        dom.LiveNumbers.TryGetValue(EventNumbers.TargetScroll, out var outer);
+        dom.LiveNumbers[EventNumbers.TargetScroll] = new[] { at.Left, at.Top, at.ScrollWidth, at.ScrollHeight, at.ClientWidth, at.ClientHeight };
+        try
+        {
+            Scheduler.Batch(deliver);
+        }
+        finally
+        {
+            dom.LiveNumbers[EventNumbers.TargetScroll] = outer ?? Array.Empty<double>();
+        }
     }
 
     /// <summary>
@@ -262,7 +279,7 @@ public sealed class TestRenderer : IDisposable
     /// listeners, stopping where a listener has <c>:stopPropagation</c>. In one added with <see cref="ListenerFlags.ScrollPosition"/>,
     /// <see cref="DomEvent.Scroll"/> has the new position, with the client size from <see cref="SetRect"/>, and the scroll
     /// height given (there is no layout to take it from: 0 when not given); in any other it is null, as in a browser.
-    /// An element that is no longer in the document throws <see cref="InvalidOperationException"/>, as in
+    /// <see cref="DomEvent.TargetScroll"/> reads the same position in every listener. An element that is no longer in the document throws <see cref="InvalidOperationException"/>, as in
     /// <see cref="Dispatch"/>.
     /// </summary>
     public void Scroll(TestElement element, double left, double top, double scrollHeight = 0)
@@ -294,7 +311,7 @@ public sealed class TestRenderer : IDisposable
             path.Add(n);
         }
 
-        Scheduler.Batch(() =>
+        WithTargetScroll(e, () =>
         {
             // A component that follows scrolling anywhere on the page (AnchoredPanel, with a capture listener on the
             // window) must see this scroll in its tests as it does in a browser.

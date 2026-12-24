@@ -111,11 +111,11 @@ public sealed class LiveEventTests : PageTest
         var field = Page.Locator("#live-paste");
 
         await PasteAsync("xyz");
-        await Expect(Log).ToContainTextAsync("paste text=xyz first2=xy prevented=True");
+        await Expect(Log).ToContainTextAsync("paste text=xyz first2=xy trusted=True prevented=True");
         await Expect(field).ToHaveValueAsync("");
 
         await PasteAsync("hello");
-        await Expect(Log).ToContainTextAsync("paste text=hello first2=he prevented=False");
+        await Expect(Log).ToContainTextAsync("paste text=hello first2=he trusted=True prevented=False");
         await Expect(field).ToHaveValueAsync("hello");
     }
 
@@ -127,10 +127,10 @@ public sealed class LiveEventTests : PageTest
         await field.FocusAsync();
 
         await Page.Keyboard.PressAsync("Enter");
-        await Expect(Log).ToContainTextAsync("key key=Enter prevented=True");
+        await Expect(Log).ToContainTextAsync("key key=Enter code=Enter prevented=True");
 
         await Page.Keyboard.PressAsync("Tab");
-        await Expect(Log).ToContainTextAsync("key key=Tab prevented=False");
+        await Expect(Log).ToContainTextAsync("key key=Tab code=Tab prevented=False");
         await Expect(Page.Locator("#live-after")).ToBeFocusedAsync();
     }
 
@@ -182,7 +182,137 @@ public sealed class LiveEventTests : PageTest
             "el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }))");
 
         Assert.True(notPrevented);
-        await Expect(Log).ToContainTextAsync("key key=Enter prevented=False");
+        await Expect(Log).ToContainTextAsync("key key=Enter code= prevented=False");
+    }
+
+    // An element's six scroll numbers as the browser has them, in the order the demo logs them.
+    private const string ScrollNumbers =
+        "s => [s.scrollLeft, s.scrollTop, s.scrollWidth, s.scrollHeight, s.clientWidth, s.clientHeight].join(' ')";
+
+    [Fact]
+    public async Task A_scroll_handler_reads_the_targets_position_and_gets_the_same_with_the_event()
+    {
+        await OpenPrimitivesAsync();
+        var box = Page.Locator("#live-scroll");
+
+        await box.EvaluateAsync("e => { e.scrollTo(30, 100); }");
+
+        // Six different numbers, so two of them swapped can't pass; and none of them from the page.
+        var expected = await box.EvaluateAsync<string>(ScrollNumbers);
+        Assert.StartsWith("30 100 250 300 ", expected, StringComparison.Ordinal);
+        await Expect(Log).ToContainTextAsync($"scroll {expected} same=True prevented=False"); // a scroll can't be cancelled
+    }
+
+    [Fact]
+    public async Task A_wheel_from_a_child_has_the_childs_TargetScroll_and_the_boxs_Scroll()
+    {
+        await OpenPrimitivesAsync();
+        await Page.Locator("#live-scroll").EvaluateAsync("e => { e.scrollTo(0, 100); }");
+
+        await Page.Locator("#live-scroll-child").EvaluateAsync(
+            "e => e.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 1.5, deltaY: -3, deltaMode: 1 }))");
+
+        await Expect(Log).ToContainTextAsync("wheel 1.5,-3 mode=1 child top=0 box top=100");
+    }
+
+    [Fact]
+    public async Task An_event_on_the_document_or_window_reads_the_pages_position()
+    {
+        await OpenPrimitivesAsync();
+
+        // Read before each event: the line the first one logs makes the page taller.
+        var expected = await Page.EvaluateAsync<string[]>(
+            $$"""
+            () => {
+              const page = () => ({{ScrollNumbers}})(document.scrollingElement);
+              window.scrollTo(0, 120);
+              const first = page();
+              document.dispatchEvent(new Event("live-page"));
+              const second = page();
+              window.dispatchEvent(new Event("live-page-window"));
+              return [first, second];
+            }
+            """);
+
+        Assert.StartsWith("0 120 ", expected[0], StringComparison.Ordinal);
+        await Expect(Log).ToContainTextAsync("document " + expected[0]);
+        await Expect(Log).ToContainTextAsync("window " + expected[1]);
+    }
+
+    [Fact]
+    public async Task A_click_in_a_scrolled_page_reads_its_offset_and_page_coordinates()
+    {
+        await OpenPrimitivesAsync();
+        var target = Page.Locator("#live-point");
+        await target.EvaluateAsync(
+            """
+            e => {
+              e.scrollIntoView({ block: "center" });
+              e.addEventListener("click", c => { window.seenPoint = `${c.offsetX},${c.offsetY} page ${c.pageX},${c.pageY}`; });
+            }
+            """);
+
+        await target.ClickAsync(new() { Position = new() { X = 12, Y = 7 } });
+
+        // The browser's own numbers: they can be fractional, and differ between engines.
+        var expected = await Page.EvaluateAsync<string>("() => window.seenPoint");
+        await Expect(Log).ToContainTextAsync("point " + expected);
+    }
+
+    [Fact]
+    public async Task Touch_handlers_read_every_finger_and_the_ones_that_changed()
+    {
+        await OpenPrimitivesAsync();
+
+        // Desktop engines differ in whether page script can build a Touch, so the lists are set on a plain event.
+        await Page.Locator("#live-touch").EvaluateAsync(
+            """
+            e => {
+              const a = { identifier: 3, clientX: 1.5, clientY: 2, pageX: 11.5, pageY: 12 };
+              const b = { identifier: 4, clientX: 5, clientY: 6, pageX: 15, pageY: 16.25 };
+              const fire = (type, touches, changedTouches) =>
+                e.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches, changedTouches }));
+              fire("touchstart", [a, b], [b]);
+              fire("touchend", [a], [b]);
+            }
+            """);
+
+        await Expect(Log).ToContainTextAsync("touchstart all=3@1.5,2/11.5,12 4@5,6/15,16.25 changed=4@5,6/15,16.25");
+        await Expect(Log).ToContainTextAsync("touchend all=3@1.5,2/11.5,12 changed=4@5,6/15,16.25");
+    }
+
+    [Fact]
+    public async Task Code_names_the_physical_key_next_to_the_character_it_types()
+    {
+        await OpenPrimitivesAsync();
+        await Page.Locator("#live-key").FocusAsync();
+
+        await Page.Keyboard.PressAsync("Shift+KeyA");
+
+        await Expect(Log).ToContainTextAsync("key key=A code=KeyA prevented=False");
+    }
+
+    [Fact]
+    public async Task A_code_that_is_not_text_reads_as_empty()
+    {
+        await OpenPrimitivesAsync();
+
+        // What page script or a browser extension may dispatch: .NET takes only a string.
+        await Page.Locator("#live-key").EvaluateAsync(
+            "el => el.dispatchEvent(Object.assign(new Event('keydown', { bubbles: true }), { key: 'q', code: 7 }))");
+
+        await Expect(Log).ToContainTextAsync("key key=q code= prevented=False");
+    }
+
+    [Fact]
+    public async Task A_scripted_paste_is_not_trusted()
+    {
+        await OpenPrimitivesAsync();
+
+        await Page.Locator("#live-paste").EvaluateAsync(
+            "el => el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() }))");
+
+        await Expect(Log).ToContainTextAsync("trusted=False");
     }
 
     [Fact]
@@ -192,6 +322,7 @@ public sealed class LiveEventTests : PageTest
         var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
 
         Assert.Contains("eventPreventDefault", page, StringComparison.Ordinal);
+        Assert.Contains("eventNumbers", page, StringComparison.Ordinal);
     }
 }
 
@@ -211,10 +342,12 @@ public sealed class LiveEventBundleTests : PageTest
         Assert.Contains("__nwuiEvent", page, StringComparison.Ordinal); // dom.mjs's part, the event being handled
         Assert.DoesNotContain("eventPreventDefault", page, StringComparison.Ordinal);
         Assert.DoesNotContain("clipboardData", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("eventNumbers", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("changedTouches", page, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(interop);
         foreach (var import in json.RootElement.GetProperty("imports").EnumerateArray())
         {
-            Assert.NotEqual("nwui.events", import.GetProperty("module").GetString());
+            Assert.DoesNotContain(import.GetProperty("module").GetString(), new[] { "nwui.events", "nwui.eventdata" });
         }
     }
 }
