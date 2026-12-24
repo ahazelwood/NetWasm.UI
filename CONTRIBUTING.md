@@ -49,7 +49,9 @@ npm test
 - **`build`**: the whole solution, the server-rendering gate and outcome checks (`SsrBench verify`), the
   `.nwui` grammar tests with the packaged VS Code extension, and an `Oz` publish of `samples/Counter`
   checked against [`size-budget.json`](size-budget.json).
-- **`unit`**: the unit tests, including the generator snapshots.
+- **`unit`**: the unit tests, including the generator snapshots, with a code coverage summary on the
+  run's page. The summary only reports: there is no threshold, and it can't fail the job. To measure
+  locally, see [docs/testing.md](docs/testing.md#measure-this-repositorys-coverage).
 - **`test`**: passes when `build` and `unit` did. `main` requires it by name.
 - **`e2e`**: the E2E tests in Chromium, Firefox and WebKit, each in three parts that run side by
   side. `PART_1` and `PART_2` in the workflow list the test classes of two parts; part 3 runs every other class.
@@ -231,8 +233,9 @@ The guides are read by people trying NetWasm.UI for the first time. Keep them di
   details and edge cases come after the example, not before.
 - One task per section, with a heading that names the task ("Add a page", not "Pages").
 - Show `Program.cs` code with the builder (`NetWasmApp.CreateBuilder()`, `builder.Services`,
-  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor. Use
-  `BrowserApp.Start` only where the builder can't do it yet (NwUi.Workers).
+  `builder.AddRouting()`, `app.Mount<App>()`), like ASP.NET Core and Blazor, not with
+  the older `BrowserApp.Start`. Web Workers register on the builder too
+  (`builder.Services.AddWorker<T>()`).
 - Hosting variants (client only, ASP.NET Core, wasi:http, an existing server) live in
   [docs/setup.md](docs/setup.md); link there instead of repeating them.
 - Code in the docs must compile against the current API. Prefer code copied from a template or a
