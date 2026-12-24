@@ -216,6 +216,28 @@ public class KeptContentTests : RendererTest
     }
 
     [Fact]
+    public void Routes_in_a_tab_work_in_an_app_without_route_titles()
+    {
+        // The first route with a title sets this, and another test may have had one.
+        var titles = RouteOutlet.TitleChanged;
+        RouteOutlet.TitleChanged = null;
+        try
+        {
+            var tab = new Signal<string>("one");
+            App.Mount(new Lambda(() => Div(KeepAlive(() => tab.Value, name => Div(Routes(Route("/inbox", () => P(name), name: name)))))), "#app");
+            tab.Value = "two";
+            tab.Value = "one";
+            Assert.Contains("<p>one</p>", Dom.Html);
+            Assert.True(router.HasRoute("one"));
+            Assert.False(router.HasRoute("two"));
+        }
+        finally
+        {
+            RouteOutlet.TitleChanged = titles;
+        }
+    }
+
+    [Fact]
     public void Routes_in_a_tab_count_only_while_the_tab_is_shown()
     {
         var tab = new Signal<string>("one");
