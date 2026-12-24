@@ -702,19 +702,36 @@ public sealed class Router
     {
         if (names is not null && added is not null)
         {
-            // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too.
-            var found = names;
-            Tracker.Untracked(() =>
+            var done = false;
+            try
             {
-                for (var level = TakeAdded(); level is not null; level = NextQueued(level, found))
+                Tracker.Untracked(() =>
                 {
-                    if (level.IsLive)
+                    // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too. Taken off
+                    // the queue before its table is read, since a GetRoutes override can show an outlet (queued in front,
+                    // and read next) or drop the names (which empties the queue). Each is queued once, when first counted,
+                    // so this ends.
+                    while (names is { } found && added is { } level)
                     {
-                        AddTable(level, ParentsOf(level), found);
+                        added = level.NextAdded;
+                        level.NextAdded = null;
+                        if (level.IsLive)
+                        {
+                            AddTable(level, ParentsOf(level), found);
+                        }
                     }
+                });
+                done = true;
+            }
+            finally
+            {
+                // A GetRoutes that throws leaves its outlet counted but its names missing: the next lookup walks every
+                // table again.
+                if (!done)
+                {
+                    names = null;
                 }
-            });
-            ClearAdded();
+            }
         }
 
         // Also when reading a queued table dropped the names: a GetRoutes override changed an outlet already counted.
@@ -731,25 +748,6 @@ public sealed class Router
         }
 
         return names;
-    }
-
-    // The queued outlets, taken off the queue before their tables are read, so an outlet shown while one is read (a
-    // GetRoutes override can show one) is queued anew rather than linked into the list being walked.
-    private RouteOutlet? TakeAdded()
-    {
-        var first = added;
-        added = null;
-        return first;
-    }
-
-    // The outlet to read after level: the rest of its list, then those queued meanwhile, unless the names were dropped
-    // meanwhile (they are made again). Each outlet is queued once, when first counted, so this ends. Unlinks level, so
-    // a live outlet never holds on to one that is gone.
-    private RouteOutlet? NextQueued(RouteOutlet level, Dictionary<string, NamedRoute> found)
-    {
-        var next = level.NextAdded;
-        level.NextAdded = null;
-        return next ?? (names == found ? TakeAdded() : null);
     }
 
     private static void AddTables(RouteOutlet? first, ParentLink? parents, Dictionary<string, NamedRoute> found)
