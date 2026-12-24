@@ -43,6 +43,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
   step, and kept its memory.
   Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+- `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
+  build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
+  message names the nested type to move to the component's C# file.
 
 ## [0.23.0] - 2026-12-23
 

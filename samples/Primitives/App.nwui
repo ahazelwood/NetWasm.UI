@@ -519,6 +519,7 @@
     <TypedBindDemo />
     <LiveEventDemo />
     <ScrollDemo />
+    <ComputedDemo />
 </main>
 
 @code {

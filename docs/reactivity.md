@@ -103,7 +103,8 @@ read; `[Computed]` is for a value that is costly or read in many places. A read 
 cache allocates nothing.
 
 `[Computed]` works in C# files. In a `.nwui` file's `@code` block it isn't supported yet and is
-build error `NWUI024`: declare the property in the component's partial C# file.
+build error `NWUI024`, also on a type nested in the block: declare the property (or the nested type,
+as a partial class) in the component's partial C# file.
 
 ## Effect
 
