@@ -73,7 +73,7 @@ const percent = (part, all) => (all === 0 ? "–" : `${((100 * part) / all).toFi
 const row = (name, s) => `| ${name} | ${percent(s.hit, s.lines)} | ${percent(s.covered, s.branches)} |`;
 const table = [
   "### Unit test coverage",
-  `From ${reports} test projects. Libraries that only the browser tests run are not listed.`,
+  `From ${reports} test ${reports === 1 ? "project" : "projects"}. Libraries that only the browser tests run are not listed.`,
   "",
   "| Project | Lines | Branches |",
   "|---|---:|---:|",
