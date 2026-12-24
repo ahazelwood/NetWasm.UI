@@ -75,7 +75,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
   They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
   an app that was not stopped first kept asking until the page was closed.
-  Counter (Oz, Brotli): `netwasm.page.mjs` -6 B (+46 B raw), `Counter.wasm` unchanged.
+  Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
 
 ## [0.23.0] - 2026-12-23
 
