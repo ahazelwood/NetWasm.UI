@@ -176,8 +176,7 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             var since = seenVersion;
             seen = log;
             seenVersion = log.Version;
-            // Cleared by Rethrow, the last step of this change: if it throws part way, the next change diffs.
-            keyed.Replay = KeyedList.Unfinished;
+            keyed.Begin();
             if (replay && Tracker.Untracked(() => log.Replay(since, this)))
             {
                 keyed.Rethrow();
@@ -393,6 +392,18 @@ internal sealed class KeyedList : IDisposable
     /// diff, not a replay.
     /// </summary>
     internal const byte Unfinished = 2;
+
+    /// <summary>
+    /// Starts a change of a list over a SignalList. Drops an error kept by a change that a row's render ended (a
+    /// cleanup threw, then a later insert): the render's error was the one to report, and this change's Rethrow would
+    /// throw the old one as its own. Here and not in Reconcile, which a replay that stops part way goes on to: the
+    /// errors that replay kept are this change's, and still have to come out.
+    /// </summary>
+    internal void Begin()
+    {
+        Replay = Unfinished;
+        error = null;
+    }
 
     internal bool Contains(object key) => entries.ContainsKey(key);
 
@@ -690,14 +701,17 @@ internal sealed class KeyedList : IDisposable
 
     public void Reconcile(object[] newOrder, int newCount, Func<int, Node> render, Func<int, object?>? item)
     {
-        if (Replay == Replayed)
+        if (Replay == 0)
+        {
+            error = null; // Left by a change that a row's own render ended.
+        }
+        else if (Replay == Replayed)
         {
             Replay = 0;
             return;
         }
 
         var oldCount = count;
-        error = null; // Left by a change that a row's own render ended.
 
         // An empty list: detach every row with one op and dispose them; nothing to diff.
         if (newCount == 0)

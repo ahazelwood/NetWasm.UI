@@ -196,27 +196,31 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         try
         {
             var kept = 0;
+            var next = 0;
             var count = items.Count;
-            for (var i = 0; i < count; i++)
+            try
             {
-                var item = items[i];
-                if (match(item))
+                for (; next < count; next++)
                 {
-                    Record(ListChangeKind.Remove, kept, 0, default);
-                }
-                else
-                {
-                    items[kept++] = item;
+                    var item = items[next];
+                    if (match(item))
+                    {
+                        Record(ListChangeKind.Remove, kept, 0, default);
+                    }
+                    else
+                    {
+                        items[kept++] = item;
+                    }
                 }
             }
-
-            var removed = count - kept;
-            if (removed > 0)
+            finally
             {
-                items.RemoveRange(kept, removed);
+                // Also when match throws: the removals so far are recorded, so the list must have them too, or its rows
+                // would no longer be its items. What match had not decided on stays.
+                items.RemoveRange(kept, next - kept);
             }
 
-            return removed;
+            return next - kept;
         }
         finally
         {

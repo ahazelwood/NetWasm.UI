@@ -732,6 +732,250 @@ public class SignalListTests : RendererTest
         Assert.Equal(before + 1, keys);
     }
 
+    // Rows whose cleanup throws for the items in `bad`, with an App.OnError that rethrows. `built` runs as each row is built.
+    private (List<int> Cleaned, Func<int> KeyCalls) MountThrowing(SignalList<int> list, int[] bad, Action<int>? built = null)
+    {
+        App.OnError = ex => throw ex;
+        var cleaned = new List<int>();
+        var keys = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => { keys++; return i; }, i =>
+        {
+            built?.Invoke(i);
+            OnCleanup(() =>
+            {
+                cleaned.Add(i);
+                if (bad.Contains(i))
+                {
+                    throw new InvalidOperationException("cleanup " + i);
+                }
+            });
+            return Li(i.ToString());
+        }))), "#app");
+        return (cleaned, () => keys);
+    }
+
+    // The error ends the update before its ops are sent; the flush sends them.
+    private static void Throws(string message, Action change)
+    {
+        Assert.Equal(message, Record.Exception(change)?.Message);
+        Renderer.Flush();
+    }
+
+    [Fact]
+    public void A_cleanup_error_of_a_replay_that_a_render_ended_does_not_come_out_of_a_later_change()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        var throws = true;
+        var (cleaned, keyCalls) = MountThrowing(list, [2], i =>
+        {
+            if (i == 9 && throws)
+            {
+                throws = false;
+                throw new InvalidOperationException("row 9");
+            }
+        });
+
+        // The removal keeps the error of 2's cleanup; the insert's render then ends the replay before it is thrown.
+        Throws("row 9", () => Scheduler.Batch(() =>
+        {
+            list.RemoveAt(1);
+            list.Add(9);
+        }));
+        Assert.Equal("1,3", Items(Dom.Html));
+
+        // Nothing goes wrong here, so nothing may be thrown: not the error 2's cleanup threw then.
+        list.Add(4);
+        Assert.Equal("1,3,9,4", Items(Dom.Html));
+        Assert.Equal([2], cleaned);
+
+        var before = keyCalls();
+        list.Add(5);
+        Assert.Equal("1,3,9,4,5", Items(Dom.Html));
+        Assert.Equal(before + 1, keyCalls());
+    }
+
+    [Fact]
+    public void A_change_after_a_failed_replay_throws_its_own_cleanup_error()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        MountThrowing(list, [1, 2], i =>
+        {
+            if (i == 9)
+            {
+                throw new InvalidOperationException("row 9");
+            }
+        });
+
+        Throws("row 9", () => Scheduler.Batch(() =>
+        {
+            list.RemoveAt(1);
+            list.Add(9);
+        }));
+
+        Throws("cleanup 1", () => Scheduler.Batch(() =>
+        {
+            list.RemoveAt(0);
+            list.Remove(9);
+        }));
+        Assert.Equal("3", Items(Dom.Html));
+
+        list.Add(4);
+        Assert.Equal("3,4", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Several_cleanups_that_throw_in_one_replay_all_run_and_the_first_error_comes_out_once()
+    {
+        var list = new SignalList<int>([1, 2, 3, 4]);
+        var (cleaned, keyCalls) = MountThrowing(list, [2, 3]);
+
+        Throws("cleanup 3", () => Scheduler.Batch(() =>
+        {
+            list.Remove(3);
+            list.Remove(2);
+            list.Add(5);
+        }));
+        Assert.Equal("1,4,5", Items(Dom.Html));
+        Assert.Equal([3, 2], cleaned);
+
+        // The replay ran to the end, so the next change is a replay too, and throws nothing.
+        var before = keyCalls();
+        list.Add(6);
+        Assert.Equal("1,4,5,6", Items(Dom.Html));
+        Assert.Equal(before + 1, keyCalls());
+    }
+
+    [Fact]
+    public void An_on_error_that_does_not_rethrow_hears_every_cleanup_error_of_a_replay()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        MountThrowing(list, [1, 2]);
+        var heard = new List<string>();
+        App.OnError = ex => heard.Add(ex.Message);
+
+        Scheduler.Batch(() =>
+        {
+            list.RemoveAt(0);
+            list.RemoveAt(0);
+            list.Add(4);
+        });
+
+        Assert.Equal(["cleanup 1", "cleanup 2"], heard);
+        Assert.Equal("3,4", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_cleanup_error_of_a_replay_that_goes_on_as_a_diff_still_comes_out()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        var (cleaned, keyCalls) = MountThrowing(list, [2]);
+
+        // 3 is there twice for a moment, so the replay stops at the insert, after the removal, and the diff takes over.
+        Throws("cleanup 2", () => Scheduler.Batch(() =>
+        {
+            list.RemoveAt(1);
+            list.Insert(0, 3);
+            list.RemoveAt(2);
+        }));
+        Assert.Equal("3,1", Items(Dom.Html));
+        Assert.Equal([2], cleaned);
+
+        var before = keyCalls();
+        list.Add(4);
+        Assert.Equal("3,1,4", Items(Dom.Html));
+        Assert.Equal(before + 1, keyCalls());
+    }
+
+    [Fact]
+    public void A_cleanup_error_of_a_row_rendered_again_for_a_lost_touch_still_comes_out()
+    {
+        var list = new SignalList<int>([1, 2]);
+        var (cleaned, _) = MountThrowing(list, [1]);
+
+        Throws("cleanup 1", () => Scheduler.Batch(() =>
+        {
+            list.Touch(0);
+            list.Sort((x, y) => y.CompareTo(x));
+        }));
+        Assert.Equal("2,1", Items(Dom.Html));
+        Assert.Equal([1, 2], cleaned);
+
+        list.Add(3);
+        Assert.Equal("2,1,3", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_replayed_removal_whose_cleanup_throws_stops_everything_the_row_owned()
+    {
+        // The row's scope disposes all it owns before it throws, and the replay goes on to the other changes.
+        App.OnError = ex => throw ex;
+        var list = new SignalList<int>([1, 2]);
+        var count = new Signal<int>(0);
+        var runs = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            _ = new Effect(() => { _ = count.Value; runs++; });
+            OnCleanup(() => throw new InvalidOperationException("cleanup " + i));
+            return Li(i.ToString());
+        }))), "#app");
+
+        Throws("cleanup 1", () => list.RemoveAt(0));
+        Assert.Equal("2", Items(Dom.Html));
+
+        runs = 0;
+        count.Value = 1;
+        Assert.Equal(1, runs);   // row 2's effect only
+    }
+
+    [Fact]
+    public void A_branch_that_leaves_with_a_list_whose_cleanups_throw_is_replaced_and_every_row_is_cleaned_up()
+    {
+        App.OnError = ex => throw ex;
+        var list = new SignalList<int>([1, 2, 3]);
+        var on = new Signal<bool>(true);
+        var cleaned = new List<int>();
+        var built = 0;
+        App.Mount(new Host(() => Div(When(() => on.Value, () => Ul(Each(() => list, i => i, i =>
+        {
+            built++;
+            OnCleanup(() =>
+            {
+                cleaned.Add(i);
+                throw new InvalidOperationException("cleanup " + i);
+            });
+            return Li(i.ToString());
+        })), () => P("none")))), "#app");
+
+        // Rows go last first, so 3's error is the first.
+        Throws("cleanup 3", () => on.Value = false);
+        Assert.Equal("<div><p>none</p><!----></div>", Dom.Html);
+        Assert.Equal([3, 2, 1], cleaned);
+
+        // The list that went no longer follows the SignalList; a new one starts from its current items.
+        list.Add(4);
+        Assert.Equal(3, built);
+        on.Value = true;
+        Assert.Equal(7, built);
+        Assert.Contains("<li>1</li><li>2</li><li>3</li><li>4</li>", Dom.Html);
+    }
+
+    [Fact]
+    public void Remove_all_whose_match_throws_keeps_the_list_and_its_rows_the_same()
+    {
+        var (list, keyCalls, _) = MountInts(1, 2, 3, 4, 5);
+        var before = keyCalls();
+
+        // 1 and 3 are gone when it throws; 4 and 5 were not decided on, so they stay.
+        Assert.Throws<InvalidOperationException>(() => list.RemoveAll(i =>
+            i == 4 ? throw new InvalidOperationException("match") : i % 2 == 1));
+        Assert.Equal([2, 4, 5], list);
+        Assert.Equal("2,4,5", Items(Dom.Html));
+
+        list.Add(6);
+        Assert.Equal("2,4,5,6", Items(Dom.Html));
+        Assert.Equal(before + 1, keyCalls());   // replays throughout: only 6 was asked for its key
+    }
+
     [Fact]
     public void A_cleanup_that_unmounts_the_app_during_a_replay_ends_it_and_every_row_is_cleaned_up_once()
     {
