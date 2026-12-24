@@ -46,6 +46,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
   cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
   reported.
+- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
+  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
+  the error ran it again later.
 - Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
   component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
   content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
@@ -72,9 +75,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
-- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
-  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
-  the error ran it again later.
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
 
 ## [0.23.0] - 2026-12-23
 

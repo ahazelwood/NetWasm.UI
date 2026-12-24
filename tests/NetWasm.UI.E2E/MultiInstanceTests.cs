@@ -35,6 +35,47 @@ public sealed class MultiInstanceTests : PageTest
     }
 
     [Fact]
+    public async Task Turning_off_or_disposing_one_hosts_unload_warning_leaves_the_other_hosts()
+    {
+        await OpenWidgetsAsync();
+        var asks = await Page.EvaluateAsync<bool[]>("""
+            async () => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              const asks = () => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+              const [a, b, c] = [0, 1, 2].map(() => createDomHost({ root: document.createElement("div") }));
+              for (const host of [a, b, c]) host.setUnloadWarning(true);
+              const seen = [asks()];
+              a.setUnloadWarning(false);
+              seen.push(asks());
+              b.dispose();
+              seen.push(asks());
+              c.setUnloadWarning(false);
+              seen.push(asks());
+              return seen;
+            }
+            """);
+        Assert.Equal([true, true, true, false], asks);
+    }
+
+    [Fact]
+    public async Task Disposing_a_host_removes_its_unload_warning()
+    {
+        await OpenWidgetsAsync();
+        var asks = await Page.EvaluateAsync<bool[]>("""
+            async () => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              const asks = () => !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+              const host = createDomHost({ root: document.createElement("div") });
+              host.setUnloadWarning(true);
+              const before = asks();
+              host.dispose();
+              return [before, asks()];
+            }
+            """);
+        Assert.Equal([true, false], asks);
+    }
+
+    [Fact]
     public async Task Closing_one_instance_leaves_the_other_working()
     {
         await OpenWidgetsAsync();
@@ -67,6 +108,63 @@ public sealed class MultiInstanceTests : PageTest
             }
             """);
         Assert.Equal([1, 2], calls);
+    }
+
+    // The runtime removes both listeners as an app stops and closes; dispose() removes them too.
+    [Theory]
+    [InlineData("app host")]
+    [InlineData("host app")]
+    [InlineData("host")]
+    public async Task A_host_with_an_unload_warning_and_a_history_subscription_removes_each_listener_once(string order)
+    {
+        await OpenWidgetsAsync();
+        var seen = await Page.EvaluateAsync<int[]>("""
+            async order => {
+              const { createDomHost } = await import("/nwui/dom.mjs");
+              // Counts the removals that take a listener off the window; removing one that is gone does nothing.
+              const added = new Set(), removed = { beforeunload: 0, popstate: 0 };
+              const add = window.addEventListener, remove = window.removeEventListener;
+              window.addEventListener = function (type, fn, ...rest) {
+                if (type in removed) added.add(fn);
+                return add.call(this, type, fn, ...rest);
+              };
+              window.removeEventListener = function (type, fn, ...rest) {
+                if (added.delete(fn)) removed[type]++;
+                return remove.call(this, type, fn, ...rest);
+              };
+              const calls = [0, 0];
+              const [first, second] = calls.map((_, i) => {
+                const host = createDomHost({ root: document.createElement("div") });
+                host.setUnloadWarning(true);
+                const subscription = host.onPopState(() => calls[i]++);
+                return {
+                  app() { host.setUnloadWarning(false); subscription.dispose(); },
+                  host() { host.dispose(); },
+                };
+              });
+              const look = () => {
+                calls.fill(0);
+                dispatchEvent(new PopStateEvent("popstate"));
+                const asks = !dispatchEvent(new Event("beforeunload", { cancelable: true }));
+                return [removed.beforeunload, removed.popstate, asks ? 1 : 0, ...calls];
+              };
+              const seen = look();
+              for (const side of order.split(" ")) first[side]();
+              seen.push(...look());
+              for (const side of order.split(" ")) second[side]();
+              seen.push(...look());
+              window.addEventListener = add;
+              window.removeEventListener = remove;
+              return seen;
+            }
+            """, order);
+        // Removed beforeunload and popstate listeners, whether the page asks, and each host's popstate calls.
+        Assert.Equal(
+            [
+                0, 0, 1, 1, 1,
+                1, 1, 1, 0, 1, // the first host is gone, the second keeps both of its listeners
+                2, 2, 0, 0, 0,
+            ], seen);
     }
 
     [Fact]
