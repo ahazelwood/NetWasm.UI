@@ -112,6 +112,7 @@ Each row shows template syntax and the C# it compiles to.
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
 | `<Lazy piece="help">…<template slot="Fallback">…</template></Lazy>` | `Html.Lazy("help", () => …).Fallback(() => …)`: with code splitting, the content's code goes into the piece `help`, fetched the first time it's shown. `piece` must be a constant name, the content must have exactly one root node, the `Fallback` slot is optional, and the `<Lazy>` cannot be the only content of a template or block. A component of your own named `Lazy` still wins. See [Lazy routes and views](code-splitting.md) |
+| `<KeepAlive key="@tab" context="name" max="5">…</KeepAlive>` | `Html.KeepAlive(() => tab, name => …, 5)`: keeps the content of each key; see [Keep tabs and wizard steps](components.md#keep-tabs-and-wizard-steps). A component of yours named `KeepAlive` is used when the tag has no `key` |
 
 ### Code and declarations
 

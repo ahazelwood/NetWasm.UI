@@ -28,13 +28,15 @@ internal sealed class LeaveGuard : IDisposable
         entry.Guard = waiter.Ask;
         if (KeptHooks.Attach is { } attach)
         {
-            if (RoutePage.Around(Scope.Current, page) is { } built)
+            var place = Scope.Current!;
+            if (RoutePage.Around(place, page) is { } built)
             {
                 entry.In = built;
-                entry.PageScope = built.Scope;     // it may be put aside, and the outlet show another one
+                entry.PageScope = place = built.Scope;     // it may be put aside, and the outlet show another one
             }
 
-            attach(static () => { }, waiter.PageGone);
+            // The page, not a tab in it that is put aside: the page stays then, and so does what the guard asks about.
+            attach(place, static () => { }, waiter.PageGone);
         }
 
         Scope.Current!.Register(waiter);

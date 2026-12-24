@@ -409,21 +409,21 @@ public static class Html
     public static void OnMount(Action callback) => Lifecycle.OnMount(callback);
 
     /// <summary>
-    /// Runs each time the kept page this is in is shown, the first time included (see
+    /// Runs each time the kept page or content this is in is shown, the first time included (see
     /// <see cref="Routing.Route.KeepAlive"/>), and once, as <see cref="OnMount"/>, anywhere else. What it starts (a
     /// timer, an effect, a document listener) is stopped when the page is put aside.
     /// </summary>
     public static void OnActivated(Action callback) => KeptContent.OnActivated(_ => callback());
 
     /// <summary>
-    /// As <see cref="OnActivated(Action)"/>, telling the callback whether the page comes back (true) or is
+    /// As <see cref="OnActivated(Action)"/>, telling the callback whether the page or content comes back (true) or is
     /// shown for the first time (false). To load data again on each return, and not twice on the first visit:
     /// <code>OnActivated(returning => { if (returning) orders.Refetch(); });</code>
     /// </summary>
     public static void OnActivated(Action<bool> callback) => KeptContent.OnActivated(callback);
 
     /// <summary>
-    /// Asks <paramref name="stale"/> each time the kept page this is in is about to be shown again. When it
+    /// Asks <paramref name="stale"/> each time the kept page or content this is in is about to be shown again. When it
     /// returns true, the kept one is disposed and a new one is built, as on a first visit. Never asked anywhere else.
     /// <code>
     /// var loaded = Orders.Version.Peek();
@@ -433,8 +433,19 @@ public static class Html
     /// </summary>
     public static void RefreshIf(Func<bool> stale) => KeptContent.RefreshIf(stale);
 
-    /// <summary>Runs each time the kept page this is in is put aside; never anywhere else, nor when it's disposed.</summary>
+    /// <summary>Runs each time the kept page or content this is in is put aside; never anywhere else, nor when it's disposed.</summary>
     public static void OnDeactivated(Action callback) => KeptContent.OnDeactivated(callback);
+
+    /// <summary>
+    /// Shows the content <paramref name="render"/> builds for the current <paramref name="key"/>, and keeps the content of
+    /// earlier keys out of the DOM with its state, as <see cref="Routing.Route.KeepAlive"/> does for pages: tabs, or the
+    /// steps of a wizard.
+    /// </summary>
+    /// <param name="key">Which content to show. Reactive.</param>
+    /// <param name="render">Builds the content for a key, the first time it's shown.</param>
+    /// <param name="max">The most contents put aside. Past it, the one shown longest ago is disposed.</param>
+    public static Fragment KeepAlive<TKey>(Func<TKey> key, Func<TKey, Node> render, int max = 10) =>
+        new KeptRegion(() => key(), k => render((TKey)k!), max);
 
     /// <summary>Runs when the current component/branch (or effect run) is torn down. See <see cref="Lifecycle.OnCleanup"/>.</summary>
     public static void OnCleanup(Action cleanup) => Lifecycle.OnCleanup(cleanup);

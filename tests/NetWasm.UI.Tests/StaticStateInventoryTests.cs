@@ -36,6 +36,8 @@ public class StaticStateInventoryTests
         ["Routing.RouteTables.InUse"] = "process-wide: only ever a marker that some route table can change",
         ["KeptContent.Key"] = "immutable: context key",
         ["KeptHooks.Attach"] = "process-wide: always KeptContent.Attach, which reads the render's Scope.Current",
+        ["KeptHooks.Shown"] = "process-wide: always KeptContent.IsShown, which only looks at the scope it is given",
+        ["KeptHooks.Joined"] = "process-wide: always KeptContent.Joined on the outlet it is given",
         ["KeptHooks.Hold"] = "process-wide: always KeptContent.Hold, which only looks at the effect it is given",
         ["KeptHooks.Swap"] = "process-wide: always KeptPages.Swap on the outlet it is given",
         ["KeptHooks.Opened"] = "process-wide: always KeptPages.Opened on the outlet it is given",

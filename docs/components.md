@@ -393,6 +393,34 @@ Component Viewer() => new DocViewer { Doc = doc };
 In templates: `<DynamicComponent Component="@(…)" class="pane" />`; see
 [Dynamic components](templates.md#dynamic-components).
 
+## Keep tabs and wizard steps
+
+`When` disposes a branch when it goes. `KeepAlive` shows the content for a key and keeps the content
+of earlier keys, with its state and elements, for when the key comes back:
+
+```csharp
+KeepAlive(() => tab.Value, name => TabPage(name), max: 5)
+```
+
+```razor
+<KeepAlive key="@tab.Value" context="name" max="5">
+    <TabPage Name="@name" />
+</KeepAlive>
+```
+
+- `max` (10 unless you set it) limits the contents put aside. Past it, the one shown longest ago is
+  disposed. All of them go with the component around the `KeepAlive`.
+- In a template, `key` must be an `@` expression, the content must have exactly one root node, and
+  the `<KeepAlive>` can't be the only content of a template or block. `context` names the key inside
+  the content.
+- While put aside, the content follows the rules of [kept
+  pages](routing.md#keep-a-page-while-another-is-shown): it is out of the document, its effects wait,
+  and `OnActivated`, `OnDeactivated` and `RefreshIf` work in it.
+- A `BeforeLeave` guard in a tab asks when the user leaves the page, also while the tab is hidden:
+  what they typed there would be lost.
+- When a user signs out, take away the component around the `KeepAlive`. `RemoveKeptPages` removes
+  pages only.
+
 ## Static templates (fast rows)
 
 Use a `Template` for markup that is created many times, such as list rows or cards. `Div(…)`,

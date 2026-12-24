@@ -42,5 +42,5 @@ public sealed class Portal : Component
     }
 
     // Apart, or the captured variables would be an object in every app with a portal.
-    private void Keep(Element host) => KeptHooks.Attach!(() => Renderer.MountPortal(host.Id, Target), host.Remove);
+    private void Keep(Element host) => KeptHooks.Attach!(Scope.Current, () => Renderer.MountPortal(host.Id, Target), host.Remove);
 }

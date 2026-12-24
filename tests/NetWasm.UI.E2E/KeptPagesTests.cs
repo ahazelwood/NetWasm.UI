@@ -96,6 +96,17 @@ public sealed class KeptPagesTests : PageTest
         Assert.InRange(back - int.Parse(hidden), 0, 8);
     }
 
+    [Fact]
+    public async Task Tabs_keep_what_was_typed()
+    {
+        await OpenAsync("/tabs");
+        await Page.Locator("#tab-one").FillAsync("typed");
+        await Page.Locator("#show-two").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveCountAsync(0);
+        await Page.Locator("#show-one").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveValueAsync("typed");
+    }
+
     // Types on the page, optionally raises the price elsewhere, and comes back.
     private async Task LeaveAndReturnAsync(string path, bool change)
     {

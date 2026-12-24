@@ -21,6 +21,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
   `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
   `samples/KeptPages`.
+- `KeepAlive(() => tab.Value, name => …)` keeps content outside the router, such as tabs or the steps
+  of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
+  context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
+  steps" in docs/components.md.
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on

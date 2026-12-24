@@ -66,8 +66,8 @@ public abstract class RouteOutlet : Fragment
     /// <summary>True once the router's route names hold this outlet's table; set only by the router.</summary>
     internal bool Counted;
 
-    /// <summary>False once the component or page that built this outlet is gone.</summary>
-    internal bool IsLive => owner is null || !owner.IsDisposed;
+    /// <summary>False once the component or page that built this outlet is gone, and while it is in content put aside by <see cref="Html.KeepAlive"/>.</summary>
+    internal bool IsLive => owner is null || (!owner.IsDisposed && (KeptHooks.Shown is null || KeptHooks.Shown(owner)));
 
     /// <summary>The outlet whose page this one is nested in, or null at the top level. Set when this outlet is rendered.</summary>
     public RouteOutlet? Outer { get; private set; }
@@ -227,7 +227,11 @@ public abstract class RouteOutlet : Fragment
             AddLive(ref Outer.FirstInner, this);
         }
 
-        owner?.Register(new Gone(this));
+        if (owner is not null)
+        {
+            owner.Register(new Gone(this));
+            KeptHooks.Joined?.Invoke(this, owner);
+        }
 
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);

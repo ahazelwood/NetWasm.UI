@@ -30,6 +30,7 @@ public sealed class AppRoot : Component
         Route stock = Route("/stock", Stock).KeepAlive();
         Route report = Route("/report", Report).KeepAlive();
         Route chat = Route("/chat", Chat).KeepAlive().RunWhileHidden();
+        Route tabs = Route("/tabs", Tabs);
         Route longPage = Route("/long", LongPage).KeepAlive();
         Route change = Route("/change", Change);
         Route adminPage = Route("/admin", () => Page("Admin", P("This route is in the table only while Admin is ticked.")));
@@ -42,6 +43,7 @@ public sealed class AppRoot : Component
                     NavLink("/report", "active", "Report"),
                     NavLink("/change", "active", "Change the price"),
                     NavLink("/chat", "active", "Chat"),
+                    NavLink("/tabs", "active", "Tabs"),
                     NavLink("/long", "active", "Long page"),
                     When(() => admin.Value, () => NavLink("/admin", "active", "Admin page"))),
                 Label(Input(Type("checkbox"), Id("admin")).Add(Bind(admin)), " Admin")),
@@ -49,8 +51,8 @@ public sealed class AppRoot : Component
                 Class("columns"),
                 Main(Routes(
                     () => admin.Value
-                        ? [orders, stock, report, chat, longPage, change, adminPage]
-                        : [orders, stock, report, chat, longPage, change],
+                        ? [orders, stock, report, chat, tabs, longPage, change, adminPage]
+                        : [orders, stock, report, chat, tabs, longPage, change],
                     () => H1(Id("missing"), "Not found"))),
                 El("aside",
                     H2("What happened"),
@@ -110,6 +112,18 @@ public sealed class AppRoot : Component
             P("Keeps running while you are on another page."),
             P("Messages sent since it opened: ", Span(Id("sent"), Text(() => (messages.Value - start).ToString())),
                 ", seen by this page: ", Span(Id("seen"), Text(() => seen.Value.ToString()))));
+    }
+
+    // Not a kept page: its tabs keep their own content while the page is shown.
+    private Node Tabs()
+    {
+        var tab = new Signal<string>("one");
+        Node Choice(string name) => Button(Type("button"), Id("show-" + name), OnClick(() => tab.Value = name), "Tab " + name);
+        return Page(
+            "Tabs",
+            P("Each tab keeps what you type in it. The page itself is not kept."),
+            P(Choice("one"), " ", Choice("two")),
+            KeepAlive(() => tab.Value, name => Label("Text in tab " + name + ": ", Input(Id("tab-" + name)))));
     }
 
     // What the browser forgets about a page that leaves the document, and gets back here.

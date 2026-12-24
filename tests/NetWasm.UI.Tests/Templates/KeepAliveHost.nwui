@@ -1,0 +1,21 @@
+@* Kept content in a template: with a context and a limit, and without either. *@
+<main>
+    <KeepAlive key="@Tab.Value" context="name" max="1">
+        <label>tab @Count(name) <input></label>
+    </KeepAlive>
+    <KeepAlive key="@(Tab.Value.Length > 100)" max="@Limit">
+        <p>@Count("always")</p>
+    </KeepAlive>
+</main>
+
+@code {
+    public Signal<string> Tab { get; } = new("one");
+    public int Built;
+    private const int Limit = 3;
+
+    private string Count(string name)
+    {
+        Built++;
+        return name;
+    }
+}
