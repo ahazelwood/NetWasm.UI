@@ -93,10 +93,9 @@ internal static class ErrorHandling
         catch (Exception)
         {
         }
-        finally
-        {
-            Undoing = previous;
-        }
+
+        // No finally, as nothing gets past the catch: it would only add code to every app with a list.
+        Undoing = previous;
     }
 
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
