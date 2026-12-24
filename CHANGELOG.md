@@ -6,6 +6,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
+  bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
+  the error ran it again later.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

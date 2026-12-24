@@ -73,7 +73,24 @@ public sealed class TemplateRow : Effect
     /// <summary>The row's clone, for content that is applied once when the row is created.</summary>
     public TemplateInstance Instance => instance ??= bindings.Template.InstanceAt(first);
 
-    internal void Start() => Run();
+    // The first run. When it throws, the list never gets the row, and a standalone row belongs to no scope that would
+    // dispose it: its nodes and its event slot would stay, and a signal it had read would run it again.
+    internal void Start()
+    {
+        var started = false;
+        try
+        {
+            Run();
+            started = true;
+        }
+        finally
+        {
+            if (!started)
+            {
+                ErrorHandling.Undo(this);
+            }
+        }
+    }
 
     internal string ListenerEvent(int slot) => bindings.Template.ListenerEvent(slot);
 
