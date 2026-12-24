@@ -58,8 +58,12 @@ In a template:
 ```
 
 The content needs exactly one root node, and the `Fallback` slot is optional. `piece` must be a constant name (see
-below). `<Lazy>` can't be the only content of a template or block. A project that has a component named `Lazy` of its
-own keeps it: `<Lazy>` is the built-in tag only with a `piece` attribute and when no such component exists.
+below). `<Lazy>` can't be the only content of a template or block.
+
+A component of your own or of a library can be named `Lazy` too. `<Lazy piece="…">` makes that component only where the
+plain name `Lazy` means it: in a template whose namespace is the component's or inside it, or with an alias, such as
+`@using Lazy = Kit.Lazy`. A plain `@using Kit` doesn't change the tag. Without a `piece` attribute, `<Lazy>` is never the
+built-in tag.
 
 ## Preloading
 

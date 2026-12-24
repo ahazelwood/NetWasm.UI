@@ -73,6 +73,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
   step, and kept its memory.
   Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+- Templates: `<Lazy piece="…">` makes a component named `Lazy` only where that plain name means the component: in the
+  component's own namespace or one inside it, or with an alias (`@using Lazy = Kit.Lazy`, also a `global using`).
+  Everywhere else it is the built-in lazy view. Which one it was used to depend on whether some template of the app
+  used `@bind-`, and a `Lazy` in another namespace of the project, or in a library, could break the build of an app
+  that uses the built-in tag. From the review of #190.
 - `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
   build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
   message names the nested type to move to the component's C# file.
