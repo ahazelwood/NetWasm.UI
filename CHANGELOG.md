@@ -34,6 +34,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   page with a sidebar and table of contents, the home page and live examples are hydrated islands,
   and Ctrl K searches all guides. It also serves `sitemap.xml`, `llms.txt` and `llms-full.txt`.
   The old GitHub Pages address redirects there. See site/README.md.
+- Docs: "Copy and paste text" in docs/components.md shows how to use the clipboard with the `NetWasm.Browser`
+  package (#345).
 
 ### Fixed
 

@@ -665,6 +665,43 @@ the order given instead of throwing.
 - A focus scope with a trap, and roving tabindex, are library components built on these; see
   `NwUi.Primitives` (`FocusScope`, `RovingFocus`, `Typeahead`).
 
+### Copy and paste text
+
+The `NetWasm.Browser` package has the clipboard. Add it (`dotnet add package NetWasm.Browser`) and
+write the text from a click handler:
+
+```csharp
+using NetWasm.Browser;
+
+Button(Type("button"), Text(() => copied.Value ? "Copied" : "Copy"), OnClick(async () =>
+{
+    try
+    {
+        await Clipboard.SetTextAsync(code);
+        copied.Value = true;
+    }
+    catch (UnauthorizedAccessException)   // the browser or the user refused
+    {
+        copied.Value = false;
+    }
+}))
+```
+
+- Call the clipboard first in the handler. After another `await`, such as a request, the browser may
+  no longer see the call as part of the click and refuse it.
+- It needs HTTPS or localhost. Elsewhere `Clipboard.IsSupported` is `false` and the calls throw
+  `PlatformNotSupportedException`, so leave the button out there.
+- To handle a paste into a field, listen for `paste` and read `DomEvent.ClipboardText`
+  ([Cancel or read the live event](#cancel-or-read-the-live-event)): the browser asks the user
+  nothing. `Clipboard.GetTextAsync()` is for a Paste button, and the browser may ask first.
+- What is pasted is untrusted, however it is read; see
+  [Things to keep in mind](#things-to-keep-in-mind).
+- To unit test a component that copies, let it take an `IClipboard`. Pass `Clipboard.Default` in the
+  app, and `FakeClipboard` from the `NetWasm.Browser.Testing` package in the test.
+
+The package also copies HTML and images. See
+[its README](https://github.com/zion-sati/NetWasm.Libraries/blob/main/src/NetWasm.Browser/README.md#clipboard).
+
 ### Render elsewhere with a portal
 
 `Portal(target, content…)` (or `<Portal Target="body">…</Portal>` in a template) renders content

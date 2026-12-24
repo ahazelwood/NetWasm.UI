@@ -5,8 +5,10 @@ NetWasm.UI renders the DOM through its own interop layer (`dom.mjs`), so most ap
 this. You need it for:
 
 - **JS libraries** that own a piece of the DOM: charts, maps, editors.
-- **Browser APIs** the framework does not wrap: `localStorage`, clipboard, geolocation, canvas,
-  `IntersectionObserver`.
+- **Browser APIs** the framework does not wrap, such as geolocation, canvas and
+  `IntersectionObserver`. Look in the `NetWasm.Browser` package first: it has the
+  [clipboard](components.md#copy-and-paste-text), `localStorage`, IndexedDB, and picking and saving
+  files.
 - **Embedding**: letting an existing JavaScript page call into your app.
 
 This page covers what matters in a NetWasm.UI app. For every supported type and option, see
