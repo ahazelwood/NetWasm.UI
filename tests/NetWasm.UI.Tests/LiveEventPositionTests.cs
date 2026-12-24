@@ -227,6 +227,7 @@ public class LiveEventPositionTests : RendererTest
         Assert.Empty(textOnly.Touches);
         var filesOnly = new DomEvent("drop") { Files = Array.Empty<BrowserFile>() };
         Assert.Equal(default, filesOnly.TargetScroll);
+        Assert.Empty(filesOnly.Code);
     }
 
     [Fact]
