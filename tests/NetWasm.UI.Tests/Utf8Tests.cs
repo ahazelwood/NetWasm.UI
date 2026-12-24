@@ -514,9 +514,13 @@ public class Utf8Tests
         // Encoding.UTF8 brings the base library's whole encoder and decoder into the Wasm module (about 7 KB Brotli in
         // the Counter sample). Utf8 does the same work; this keeps the library from going back to it unnoticed. Code
         // inside #if NWUI_ISOLATED is built only for the .NET server, which downloads nothing, so it may use it.
+        // Utf8.SystemEncoding.cs is the app's opt-in (NetWasmUIUseSystemUtf8): the compiler removes it from a module
+        // that doesn't set the switch, as Utf8SystemEncodingTests check.
         var root = RepoRoot();
+        var optIn = Path.Combine(root, "src", "NetWasm.UI", "Utf8.SystemEncoding.cs");
         var offenders = Directory.EnumerateFiles(Path.Combine(root, "src", "NetWasm.UI"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => !string.Equals(Path.GetFullPath(f), Path.GetFullPath(optIn), StringComparison.OrdinalIgnoreCase))
             .Where(f => OutsideServerOnlyCode(File.ReadAllLines(f)).Any(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)
                 && (l.Contains("Encoding.UTF8", StringComparison.Ordinal) || l.Contains("new UTF8Encoding", StringComparison.Ordinal))))
             .Select(f => Path.GetRelativePath(root, f))
@@ -579,7 +583,7 @@ public class Utf8Tests
         }
     }
 
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

@@ -13,6 +13,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on
   `Services` don't change. `samples/Workers` and `samples/Tsp` now use the builder. Apps that
   don't use workers don't change: Counter's `.wasm` (Oz) is byte-identical.
+- `NetWasmUIUseSystemUtf8`: an app that ships `Encoding.UTF8` anyway (often through `HttpClient`,
+  `System.Text.Json` or `StreamReader`) can set `<NetWasmUIUseSystemUtf8>true</NetWasmUIUseSystemUtf8>`, and
+  NetWasm.UI then reads and writes UTF-8 with `Encoding.UTF8` instead of its own encoder: the module has one
+  encoder, not two. In the Fetch sample, which sets it, that is 514 B less Brotli. The NetWasm compiler folds the
+  switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
+  otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
+  Counter). See "Keeping the Wasm small" in docs/deployment.md.
 
 ### Fixed
 

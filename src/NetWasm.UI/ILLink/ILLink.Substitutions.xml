@@ -1,0 +1,10 @@
+<linker>
+  <!-- NetWasm.UI.UseSystemUtf8 defaults to false where the app does not set it, so Utf8's own code is the one compiled
+       and Encoding.UTF8 stays out of the module. [FeatureSwitchDefinition] on the getter folds it where the app does. -->
+  <assembly fullname="NetWasm.UI">
+    <type fullname="NetWasm.UI.Utf8">
+      <method signature="System.Boolean get_UseSystemUtf8()" body="stub" value="false"
+              feature="NetWasm.UI.UseSystemUtf8" featurevalue="false" featuredefault="true" />
+    </type>
+  </assembly>
+</linker>
