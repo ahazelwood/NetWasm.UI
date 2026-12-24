@@ -603,6 +603,88 @@ public class TemplateRowTests : RendererTest
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_row_that_throws_for_its_new_item_leaves_and_the_others_show_theirs(bool withSetup, bool rethrows)
+    {
+        var errors = new List<string>();
+        App.OnError = ex =>
+        {
+            errors.Add(ex.Message);
+            if (rethrows)
+            {
+                throw ex;
+            }
+        };
+        var bad = new HashSet<Item>();
+        items.Value = [new Item(1, "a"), new Item(2, "b"), new Item(3, "c"), new Item(4, "d")];
+        App.Mount(new Host(() => CheckedRows(item =>
+        {
+            if (bad.Contains(item))
+            {
+                throw new InvalidOperationException("bad " + item.Id);
+            }
+        }, withSetup, withEvents: true)), "#app");
+        var nodes = Dom.Nodes.Count;
+        Item[] next = [new Item(1, "A"), new Item(2, "B"), new Item(5, "E"), new Item(3, "C"), new Item(4, "D")];
+        bad.UnionWith([next[1], next[2], next[3]]);
+
+        Assert.Equal(rethrows ? "bad 3" : null, Record.Exception(() => items.Value = next)?.Message);
+
+        // 5 is new, so it is drawn before the rows that stay get their new items.
+        Assert.Equal(["bad 5", "bad 2", "bad 3"], errors);
+
+        // (An App.OnError that throws ends the update before its output is sent; it waits for the next one.)
+        Renderer.Flush();
+        Assert.Equal("<ul><li>1 <a>A</a></li><li>4 <a>D</a></li><!----></ul>", Dom.Html);
+        Assert.Equal(nodes - 8, Dom.Nodes.Count);
+
+        // They read `selected` before they threw.
+        selected.Value = 2;
+        Assert.Equal(3, errors.Count);
+
+        // The same items again.
+        bad.Clear();
+        items.Value = [.. next];
+        Assert.Equal("<ul><li>1 <a>A</a></li><li class=\"on\">2 <a>B</a></li><li>5 <a>E</a></li><li>3 <a>C</a></li><li>4 <a>D</a></li><!----></ul>", Dom.Html);
+        Assert.Equal(nodes + 4, Dom.Nodes.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_binding_that_unmounts_the_app_for_its_new_item_ends_the_change(bool throws)
+    {
+        items.Value = [new Item(1, "a"), new Item(2, "b")];
+        var nodes = Dom.Nodes.Count;
+        var runs = new List<int>();
+        App.Mount(new Host(() => Ul(TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Item>>)items, item => item.Id,
+            RowTemplate(), 3, null,
+            (row, item) =>
+            {
+                runs.Add(item.Id);
+                row.Text(2, 3, item.Label);
+                if (item.Label.Peek() == "X")
+                {
+                    App.Unmount();
+                    if (throws)
+                    {
+                        throw new InvalidOperationException("bad row");
+                    }
+                }
+            }, (_, _, _, _) => { }))), "#app");
+        runs.Clear();
+
+        var error = Record.Exception(() => items.Value = [new Item(1, "X"), new Item(2, "B")]);
+
+        Assert.Equal(throws ? "bad row" : null, error?.Message);
+        Assert.Equal([1], runs);
+        Assert.Equal(nodes, Dom.Nodes.Count);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]      // App.OnError rethrows, as an app's may
     public void A_cleanup_of_a_row_whose_first_run_throws_does_not_hide_the_rows_error(bool rethrows)

@@ -61,13 +61,11 @@ public sealed class TemplateRow : Effect
 
     // The list gave this row's key a different item: the bindings run for it now, and later events get it.
     // Only for a row that is nothing but bindings and template listeners; a row with setup content is built again.
+    // An exception reaches the list, which takes the row off the page (see KeyedList.Take).
     internal void Take(object? item)
     {
         Item = item;
-
-        // A row that waits on a computed would skip a run in which that computed turns out unchanged.
-        State = Dirty;
-        Run();
+        RunAfresh();
     }
 
     /// <summary>The row's clone, for content that is applied once when the row is created.</summary>
@@ -250,7 +248,12 @@ internal sealed class RowBindings<T> : RowBindings
         var count = items.Count;
         for (var i = 0; i < count && !list.IsDisposed; i++)
         {
-            var row = ((RowNode)list.NodeAt(i)).Row;
+            // No row: it threw as it was drawn in this change.
+            if (list.NodeAt(i) is not RowNode { Row: var row })
+            {
+                continue;
+            }
+
             var item = items[i];
             if (KeyedList.SameItem((T)row.Item!, item))
             {
@@ -259,7 +262,7 @@ internal sealed class RowBindings<T> : RowBindings
 
             if (setup is null)
             {
-                row.Take(item);
+                list.Take(i, row, item);
             }
             else
             {

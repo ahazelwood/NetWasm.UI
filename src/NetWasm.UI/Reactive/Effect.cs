@@ -183,6 +183,16 @@ public class Effect : Computation
         }
     }
 
+    /// <summary>
+    /// Runs as the first time: whatever the effect waited for, and with an exception going to the caller, which decides
+    /// what becomes of the effect.
+    /// </summary>
+    private protected void RunAfresh()
+    {
+        started = false;
+        Run();
+    }
+
     private void RunGuarded()
     {
         try

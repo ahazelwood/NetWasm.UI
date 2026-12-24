@@ -187,6 +187,10 @@ for the old one. Every other keyed list (`Each`, a `@foreach` that is not rows) 
 each entry was rendered for and replaces the entry the same way. When the items are their own
 keys (no `@key`), a key that stays has an equal item, so nothing is compared.
 
+A row that throws while the list changes, as it is built or for its new item, is skipped. It keeps its place in the
+order with an empty slot until the change is done, because the list matches rows with items by index. `KeyedList.Finish`
+then drops it, so the next change finds the key missing and builds the row again, and throws the error.
+
 ## Event delegation
 
 Bubbling events in a fixed set (`click`, `dblclick`, `input`, `change`, `submit`, `keydown`,

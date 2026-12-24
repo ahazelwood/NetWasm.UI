@@ -68,6 +68,11 @@ Rules:
 | The fallback itself | The next boundary out |
 | The initial `App.Mount` with no boundary | `App.OnError` |
 
+A row of a list (`Each`, `@foreach`) that throws while the list changes, with no boundary around the list, is left
+out: the other rows show the new list, the error goes to `App.OnError`, and the list tries the row again at its next
+change. To show something in the row's place, put an `ErrorBoundary` inside the row. A row that throws as the list is
+first shown fails what is being built around the list, as any content does.
+
 DOM changes made before the exception are still applied. For example, an event handler that
 updates a signal and then throws still updates the page.
 

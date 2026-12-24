@@ -11,6 +11,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
   bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
   the error ran it again later.
+- Keyed lists (`Each`, `@foreach`): a row that throws while the list changes is skipped, and the rest of the list
+  shows its new state. The list tries the row again at its next change. Before, one bad row kept every new row of the
+  change off the page and left the order as it was, each time the list changed. The error is reported as before: to the
+  nearest `ErrorBoundary`, which still replaces the whole list, or else to `App.OnError`, which now gets the error of
+  every row that throws. A template row that throws for its new item leaves the page too, where it used to stay with
+  parts of both items. A row that throws as the list is first shown still fails what is being built around the list.
+- Keyed lists: a row whose render unmounts the app ends the change there. The list used to go on with the change, and
+  the rows built in it were never cleaned up.
 
 ## [0.23.0] - 2026-12-23
 
