@@ -36,8 +36,6 @@ internal static class Shell
                             Class("site-nav"),
                             Attr("aria-label", "Main"),
                             NavItem("/docs/", "Docs", active == "docs"),
-                            NavItem("/examples/", "Examples", active == "examples"),
-                            NavItem("/benchmarks/", "Benchmarks", active == "benchmarks"),
                             SearchButton(),
                             A(Href(SiteLinks.Repo), Class("nav-gh"), Attr("aria-label", "NetWasm.UI on GitHub, version " + SiteInfo.Version), "GitHub ", Span(Class("version"), "v" + SiteInfo.Version))))),
                 Main(Id("main"), Class("site-main"), main()),
