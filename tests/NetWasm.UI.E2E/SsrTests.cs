@@ -220,6 +220,26 @@ public abstract class SsrTests : PageTest
     }
 
     [Fact]
+    public async Task A_choice_made_before_the_app_starts_wins_over_an_empty_value()
+    {
+        // Holds the client's .wasm until the user has chosen, so the choice precedes hydration.
+        var release = new TaskCompletionSource();
+        await Page.RouteAsync("**/*.wasm", async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        await Page.GotoAsync("/selects", new() { WaitUntil = WaitUntilState.Commit });
+        await Page.SelectOptionAsync("#first", "b");
+        Assert.False(await Page.EvaluateAsync<bool>("() => document.documentElement.dataset.ready === 'true'"));
+        release.SetResult();
+        await Page.Locator("html[data-ready=true]").WaitForAsync();
+
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("b");
+        await Expect(Page.Locator("#first")).ToHaveValueAsync("b");
+    }
+
+    [Fact]
     public async Task Edits_focus_and_selection_made_before_the_app_starts_survive_hydration()
     {
         // Holds the client's .wasm until the user has worked in the server's form, so the edits precede hydration.
