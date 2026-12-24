@@ -35,6 +35,12 @@ internal static class ErrorHandling
         get => RenderState.Current.GlobalErrorHandler;
         set => RenderState.Current.GlobalErrorHandler = value;
     }
+
+    private static Exception? rethrown
+    {
+        get => RenderState.Current.RethrownError;
+        set => RenderState.Current.RethrownError = value;
+    }
 #else
     private static Exception? pending;
 
@@ -49,6 +55,9 @@ internal static class ErrorHandling
     internal static bool Undoing;
 
     internal static Action<Exception>? Global;
+
+    // The last error App.OnError was given and did not return from, so that GiveWay doesn't give it that one again.
+    private static Exception? rethrown;
 #endif
 
     internal static void Report(Exception error, Scope? owner)
@@ -64,7 +73,9 @@ internal static class ErrorHandling
 
         if (Global is { } global)
         {
+            rethrown = error;
             global(error);
+            rethrown = null;
             return;
         }
 
@@ -79,8 +90,8 @@ internal static class ErrorHandling
     }
 
     /// <summary>
-    /// Disposes what a render that threw had built: see <see cref="Undoing"/>. An error that comes out of it was rethrown
-    /// by <see cref="App.OnError"/>, which has had it, and goes no further: the render's is on its way out.
+    /// Disposes what a render that threw had built: see <see cref="Undoing"/>. The render's error is on its way out, so
+    /// one that comes out of this gives way to it.
     /// </summary>
     internal static void Undo(IDisposable? owned)
     {
@@ -90,11 +101,37 @@ internal static class ErrorHandling
         {
             owned?.Dispose();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            GiveWay(ex);
         }
 
         // No finally, as nothing gets past the catch: it would only add code to every app with a list.
+        Undoing = previous;
+    }
+
+    /// <summary>
+    /// Reports a cleanup's error whose place another one takes, as while <see cref="Undoing"/>. It comes from a disposable
+    /// given to <see cref="Scope.Register"/>, which nobody has heard of yet, unless <see cref="App.OnError"/> rethrew it.
+    /// </summary>
+    internal static void GiveWay(Exception error)
+    {
+        if (ReferenceEquals(error, rethrown))
+        {
+            return;
+        }
+
+        var previous = Undoing;
+        Undoing = true;
+        try
+        {
+            Report(error, null);
+        }
+        catch (Exception)
+        {
+            // Rethrown by App.OnError, which has had it now.
+        }
+
         Undoing = previous;
     }
 
@@ -163,6 +200,7 @@ internal static class ErrorHandling
     {
         pending = null;
         undoError = null;
+        rethrown = null;
         Undoing = false;
         Global = null;
     }

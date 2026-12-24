@@ -788,6 +788,87 @@ public class ForTests : RendererTest
         Assert.Contains(kind == "boundary" ? "failed: bad 8" : "<li>1</li><li>2</li>", Dom.Html);
     }
 
+    private sealed class ThrowsOnDispose(string message) : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException(message);
+    }
+
+    // A row "1a" whose own disposable throws as it goes, and in the same change one that throws as it is drawn: in its
+    // place, beside it, or "1c", whose disposable throws too.
+    [Theory]
+    [InlineData("1a", "1b")]
+    [InlineData("1a", "2b")]
+    [InlineData("3", "3,1c")]
+    public void The_error_of_a_rows_disposable_reaches_the_handler_when_another_row_throws(string before, string next)
+    {
+        foreach (var (registered, kind) in new[] { (true, "return"), (true, "rethrow"), (true, "boundary"), (false, "return"), (false, "rethrow"), (false, "boundary") })
+        {
+            var seen = new List<string>();
+            App.OnError = ex =>
+            {
+                seen.Add(ex.Message);
+                if (kind == "rethrow")
+                {
+                    throw ex;
+                }
+            };
+            var items = new Signal<IReadOnlyList<(int Id, string Text)>>(Rows(before));
+            Node List() => Ul(Each(items, i => i.Id, i =>
+            {
+                if (i.Text[^1] is 'a' or 'c')
+                {
+                    if (registered)
+                    {
+                        Scope.Current!.Register(new ThrowsOnDispose("cleanup"));
+                    }
+                    else
+                    {
+                        OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                    }
+                }
+
+                return i.Text[^1] is 'b' or 'c' ? throw new InvalidOperationException("bad") : Li(i.Text);
+            }));
+            App.Mount(new Host(() => Div(kind == "boundary" ? ErrorBoundary(List, e => Span("failed: " + e.Message)) : List())), "#app");
+
+            Assert.Equal(kind == "rethrow" ? "bad" : null, Record.Exception(() => items.Value = Rows(next))?.Message);
+
+            // Each once: also the one an OnCleanup had already reported. The boundary shows the row's.
+            Assert.Equal(kind == "boundary" ? ["cleanup"] : ["cleanup", "bad"], seen);
+            App.OnError = null;
+            Renderer.Flush();
+            Assert.Equal(kind == "boundary", Dom.Html.Contains("failed: bad"));
+            App.Unmount();
+        }
+    }
+
+    [Theory]
+    [InlineData("1a", "1b")]
+    [InlineData("3", "3,1b")]
+    public void With_no_handler_the_error_of_the_row_is_thrown_and_a_disposables_only_when_a_boundary_took_that(string before, string next)
+    {
+        foreach (var boundary in new[] { false, true })
+        {
+            var items = new Signal<IReadOnlyList<(int Id, string Text)>>(Rows(before));
+            Node List() => Ul(Each(items, i => i.Id, i =>
+            {
+                if (i.Id == 1)
+                {
+                    Scope.Current!.Register(new ThrowsOnDispose("cleanup"));
+                }
+
+                return i.Text == "1b" ? throw new InvalidOperationException("bad") : Li(i.Text);
+            }));
+            App.Mount(new Host(() => Div(boundary ? ErrorBoundary(List, e => Span("failed: " + e.Message)) : List())), "#app");
+
+            Assert.Equal(boundary ? "cleanup" : "bad", Record.Exception(() => items.Value = Rows(next))?.Message);
+
+            // And nothing is left for the next update.
+            Scheduler.Batch(() => { });
+            App.Unmount();
+        }
+    }
+
     [Fact]
     public void A_list_that_fails_as_it_is_first_shown_draws_no_row_after_the_one_that_throws()
     {

@@ -293,7 +293,7 @@ internal sealed class KeyedList : IDisposable
     /// <summary>
     /// Ends a change: whoever calls <see cref="Reconcile"/>, <see cref="Replace"/> or <see cref="Take"/> calls it last, when
     /// every other row shows its item. Forgets the rows that threw, so the next change draws them afresh, and throws
-    /// the error to report, if any. A row's comes before a cleanup's.
+    /// the error to report, if any. A row's comes before a cleanup's, which then goes to App.OnError only.
     /// </summary>
     internal void Finish()
     {
@@ -309,6 +309,11 @@ internal sealed class KeyedList : IDisposable
                 // What is being built around the list fails with it. The rows are disposed here, as nothing else might do it:
                 // with no boundary, a failed App.Mount keeps what it had built until App.Unmount, and they would go on running.
                 ErrorHandling.Undo(this);
+            }
+
+            if (error is { } cleanup)
+            {
+                ErrorHandling.GiveWay(cleanup.SourceException);
             }
 
             error = failed;
