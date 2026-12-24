@@ -59,6 +59,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   `ErrorBoundary` left the emptied scope of the old content registered with the scope around it until that one went, which
   for content at the top of an app is never. A scope now drops the scopes inside it that are gone before it makes room for
   more.
+- Router: the route names kept for `PathFor` and `HasRoute` no longer lose an outlet that a
+  custom outlet's `GetRoutes` shows while its table is read, and no longer fail with a
+  `NullReferenceException` when that read hides or moves an outlet already counted: the names are
+  made again. Apps that don't ask for route names don't change. From the review of #225.
+- Docs: routing.md says that a link written with two slashes, such as `Link("//cdn.example.com/x")`,
+  goes to a path on this site since 0.23.0, where it used to go to another host; for another site, use a
+  plain `<a>` with an absolute `https://` URL. From the review of #231.
+- Docs: headless-libraries.md says which tab is the tab stop of `Tabs` after a keyed `@foreach`
+  moves the tabs while the selected one is disabled. From the review of #185.
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
@@ -72,15 +81,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
-- Router: the route names kept for `PathFor` and `HasRoute` no longer lose an outlet that a
-  custom outlet's `GetRoutes` shows while its table is read, and no longer fail with a
-  `NullReferenceException` when that read hides or moves an outlet already counted: the names are
-  made again. Apps that don't ask for route names don't change. From the review of #225.
-- Docs: routing.md says that a link written with two slashes, such as `Link("//cdn.example.com/x")`,
-  goes to a path on this site since 0.23.0, where it used to go to another host; for another site, use a
-  plain `<a>` with an absolute `https://` URL. From the review of #231.
-- Docs: headless-libraries.md says which tab is the tab stop of `Tabs` after a keyed `@foreach`
-  moves the tabs while the selected one is disabled. From the review of #185.
+- `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
+  They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
+  an app that was not stopped first kept asking until the page was closed.
+  Counter (Oz, Brotli): `netwasm.page.mjs` -14 B (+42 B raw), `Counter.wasm` unchanged.
 
 ## [0.23.0] - 2026-12-23
 
