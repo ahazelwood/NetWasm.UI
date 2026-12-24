@@ -1,1 +1,3 @@
 #nullable enable
+static NetWasm.UI.Workers.WorkerServices.AddWorker<T>(this NetWasm.UI.NetWasmAppServices! services, string? worker = null, bool terminateOnCancel = false) -> NetWasm.UI.NetWasmAppServices!
+static NetWasm.UI.Workers.WorkerServices.AddWorkerPool<T>(this NetWasm.UI.NetWasmAppServices! services, int size = 0, string? worker = null, bool terminateOnCancel = false) -> NetWasm.UI.NetWasmAppServices!

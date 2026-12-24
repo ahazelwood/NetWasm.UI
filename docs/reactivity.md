@@ -1,26 +1,54 @@
 # Reactivity
 
-State lives in signals. Reading a signal inside a reactive context subscribes to it; writing it
-re-runs exactly the code that read it. There is no virtual DOM and no component re-render.
+State lives in signals. A signal is a value that remembers who read it. When you write it, only the
+code that read it runs again: a text node, an attribute, a list. There is no virtual DOM and no
+component re-render.
 
 ```csharp
+using NetWasm.UI;
 using NetWasm.UI.Reactive;
+using static NetWasm.UI.Html;
+
+public sealed class Counter : Component
+{
+    protected override Node Build()
+    {
+        var count = new Signal<int>(0);
+        return Button(OnClick(() => count.Value++), Text(() => "Clicked " + count.Value.ToString() + " times"));
+    }
+}
 ```
 
-## Signal
+`Build` runs once. Each click writes `count`, and only the `Text` node updates.
+
+A read subscribes only inside a *reactive context*: a lambda passed to an element helper (`Text`,
+`Class`, `When`, `Each`), a `Computed` or an `Effect`. Each of these belongs to a *scope* that cleans
+it up; see [Scopes and ownership](#scopes-and-ownership).
+
+## Store state in a signal
 
 ```csharp
 var count = new Signal<int>(0);
 
-count.Value++;                      // read + write
-var now = count.Peek();             // read without subscribing
-count.Update(c => c * 2);
-items.Touch();                      // notify after mutating a list in place
-var name = new Signal<string>("", StringComparer.OrdinalIgnoreCase);   // custom equality
+count.Value++;              // read and write
+var now = count.Peek();     // read without subscribing
+count.Update(c => c * 2);   // write a value computed from the current one
 ```
 
-A write that does not change the value (by the comparer, `EqualityComparer<T>.Default` if none
-is given) notifies nobody.
+A write that does not change the value notifies nobody. Values are compared with
+`EqualityComparer<T>.Default`, or with a comparer you pass:
+
+```csharp
+var name = new Signal<string>("", StringComparer.OrdinalIgnoreCase);
+```
+
+A signal does not see changes inside its value. After you mutate a list in place, call `Touch()`
+to notify readers:
+
+```csharp
+items.Value.Add(item);
+items.Touch();
+```
 
 ## Reactive properties
 
@@ -44,7 +72,7 @@ equality rules as `Signal<T>`. It also adds a `NameSignal` property for APIs tha
 such as `Text(signal)`, form bindings or a component's `Signal<T>` prop. When the setter is more
 restricted than the property (`private set`), `NameSignal` is an `IReadOnlySignal<T>`.
 
-- Works in C# files and in `@code` blocks of `.nwui` templates. In a template, `@Count` reads it.
+- It works in C# files and in `@code` blocks of `.nwui` templates. In a template, `@Count` reads it.
 - The property and every class around it must be `partial`, with `{ get; set; }` and no body.
   `static` properties and record classes work; structs do not. Other cases are build error
   `NWUI020` (C#) or `NWUI002` (templates).
@@ -56,25 +84,31 @@ restricted than the property (`private set`), `NameSignal` is an `IReadOnlySigna
   signal (`Text(CountSignal)`). In large lists, pass the signal.
 - In-place changes to a mutable value are not seen, just as with `Signal<T>`: replace the value,
   or call `CountSignal.Touch()`.
-- C# 13 or later (the default with the .NET 10 and 11 SDKs). The attribute is not kept in the compiled app.
+- It needs C# 13 or later (the default with the .NET 10 and 11 SDKs). The attribute is not kept in
+  the compiled app.
 
-## Computed
+## Derive a value with Computed
 
 ```csharp
 var doubled = new Computed<int>(() => count.Value * 2);
 Text(doubled)
 ```
 
-A `Computed` caches a derived value. It is push-pull: a change only marks it (and everything
-below it) stale, and it recomputes when it is read, at most once per change and only if one of
-its dependencies actually changed. So in a diamond (`a → b, c → d`) `d` recomputes once, a
-`Computed` nobody reads is not recomputed, and one whose value didn't change stops propagation.
-An effect behind such a `Computed` is queued and then skipped without running.
+A `Computed` caches a value derived from other signals. It recomputes only when it is read and one
+of its dependencies actually changed, at most once per change.
 
-### [Computed] properties
+How it works: a change only marks the `Computed` (and everything below it) stale. Reading it
+recomputes it. As a result:
+
+- In a diamond (`a → b, c → d`), `d` recomputes once.
+- A `Computed` nobody reads is not recomputed.
+- A `Computed` whose value didn't change stops propagation. An effect behind it is queued and then
+  skipped without running.
+
+### Cache a property with [Computed]
 
 `[Computed]` gives a property the same cache. Declare it `partial` with no body, and put the
-formula in a method named `Compute` plus the property's name; a generator writes the property:
+formula in a method named `Compute` plus the property's name. A generator writes the property:
 
 ```csharp
 public sealed partial class Board : Component
@@ -85,60 +119,70 @@ public sealed partial class Board : Component
 }
 ```
 
-Every binding that reads `DoneCount` shares one computation per change. The type must be a
-`partial` class: in a struct or a record, a copy would share the original's cache, and an
-interface can't hold it (build error `NWUI024`, which also covers a property with a body or a
-setter, a static one and a missing `Compute` method). The generated part keeps the property's
-modifiers, so it can be `virtual`, `override`, `sealed` or `new`.
-
-In a component the cache belongs to the component and is disposed with it, so a `[Computed]` that
-reads an app store or a context value doesn't keep the component alive after it is removed. Read
-before the component is built or after it is removed, the formula is worked out on each read. In
-another class nothing disposes the cache: it stays subscribed to what the formula reads, so a
-longer-lived signal it reads (an app store) keeps the object alive as long as the signal lives. For
-that case, put the property on a component, or keep a `Computed<T>` that an owner disposes.
-
-A plain expression property (`public int DoneCount => …`) is already reactive, recomputed on each
-read; `[Computed]` is for a value that is costly or read in many places. A read that finds the
+Every binding that reads `DoneCount` shares one computation per change. A read that finds the
 cache allocates nothing.
 
-`[Computed]` works in C# files. In a `.nwui` file's `@code` block it isn't supported yet and is
-build error `NWUI024`: declare the property in the component's partial C# file.
+- The type must be a `partial` class. In a struct or a record, a copy would share the original's
+  cache, and an interface can't hold it. These cases are build error `NWUI024`, as are a property
+  with a body or a setter, a `static` property and a missing `Compute` method.
+- The generated part keeps the property's modifiers, so it can be `virtual`, `override`, `sealed`
+  or `new`.
+- A plain expression property (`public int DoneCount => …`) is already reactive, recomputed on each
+  read. Use `[Computed]` for a value that is costly or read in many places.
+- It works in C# files. In a `.nwui` file's `@code` block it isn't supported yet, also on a type
+  nested in the block (build error `NWUI024`): declare the property (or the nested type, as a
+  partial class) in the component's partial C# file.
 
-## Effect
+In a component, the cache belongs to the component and is disposed with it. So a `[Computed]` that
+reads an app store or a context value doesn't keep the component alive after it is removed. Read
+before the component is built or after it is removed, the formula is worked out on each read.
+
+In another class, nothing disposes the cache. It stays subscribed to what the formula reads, so a
+longer-lived signal it reads (an app store) keeps the object alive as long as the signal lives. In
+that case, put the property on a component, or keep a `Computed<T>` that an owner disposes.
+
+## Run side effects with Effect
 
 ```csharp
 new Effect(() => Console.WriteLine("count is " + count.Value.ToString()));
 ```
 
-An effect runs immediately and again after any signal it read changes. Element helpers such as
-`Text(() => …)`, `Class(() => …)`, `When` and `Each` create their own effects, so app code rarely
-needs `Effect` except for side effects (storage, timers, logging).
+An effect runs immediately, and again after any signal it read changes. Element helpers such as
+`Text(() => …)`, `Class(() => …)`, `When` and `Each` create their own effects, so you only need
+`Effect` for side effects: storage, timers, logging.
 
 Inside an effect, `OnCleanup(() => …)` runs before the next run and when the effect is disposed.
 
-To read a signal inside an effect without subscribing to it, use `Peek()` instead of `Value`
-(`Signal<T>`, `Computed<T>`, `Field<T>` and any `IReadOnlySignal<T>` have it). The effect then doesn't
-re-run when that value changes. A `Computed` that is out of date is brought up to date first:
+To read a signal without subscribing to it, use `Peek()` instead of `Value`. The effect then
+doesn't re-run when that value changes:
 
 ```csharp
 new Effect(() => Console.WriteLine("count is " + count.Value.ToString() + ", step " + step.Peek().ToString()));
 ```
 
-Handlers of an `EventChannel<T>` also run untracked when it publishes.
+`Signal<T>`, `Computed<T>`, `Field<T>` and any `IReadOnlySignal<T>` have `Peek()`. A `Computed` that
+is out of date is brought up to date first.
+
+Handlers of an [`EventChannel<T>`](#events) also run untracked.
+
+### Avoid update cycles
 
 An effect that writes a signal it reads, directly or through other effects, re-runs until the
-values stop changing. One that never settles is a cycle: once an effect has run more than 1,000
+values stop changing. One that never settles is a cycle. Once an effect has run more than 1,000
 times in one update, and the effects that queued it lead back to it, it is disposed and the rest of
-the update finishes. The error, an `InvalidOperationException` whose message starts with "Reactive update cycle
-detected", goes to the nearest `ErrorBoundary` around that effect, then to `App.OnError`; with
+the update finishes.
+
+The error is an `InvalidOperationException` whose message starts with "Reactive update cycle
+detected". It goes to the nearest `ErrorBoundary` around that effect, then to `App.OnError`. With
 neither, the update rethrows it once the DOM is up to date. The page keeps working: lists and
-bindings that only followed the cycle still update afterwards. Read a value you also write with
-`Peek()` to break the loop.
+bindings that only followed the cycle still update afterwards.
 
-## Selector
+To break the loop, read a value you also write with `Peek()`.
 
-For "is this the selected row?" across many rows:
+## Highlight the selected row with Selector
+
+A `Selector` answers "is this the selected row?" for many rows, and re-runs only the rows whose
+answer changed:
 
 ```csharp
 var selected = new Signal<int>(-1);
@@ -148,39 +192,32 @@ Each(rows, r => r.Id, row =>
     Tr(Class(() => isSelected.Is(row.Id) ? "danger" : ""), …))
 ```
 
-`isSelected.Is(key)` subscribes to that key only, so changing the selection re-runs two rows
-instead of all of them (Solid's `createSelector`). The source can be a signal or a `Computed`.
-Several writes in one batch re-run only the rows of the key before and the key after it, and none
-if the value ends up where it started.
+`isSelected.Is(key)` subscribes to that key only. Changing the selection re-runs two rows instead
+of all of them (like Solid's `createSelector`).
 
-In a template `@foreach` whose row asks about its own `@key` (`isSelected.Is(row.Id)` with
-`@key="row.Id"`), the selector keeps nothing per row: when the selection moves, the list re-runs the
-rows with the old and the new key. This needs the selector's default comparer, since the list finds
-rows by their keys' own `Equals`.
+- The source can be a signal or a `Computed`.
+- Several writes in one [batch](#batching) re-run only the rows of the key before and the key
+  after, and none if the value ends up where it started.
+- In a template `@foreach` whose row asks about its own `@key` (`isSelected.Is(row.Id)` with
+  `@key="row.Id"`), the selector keeps nothing per row: when the selection moves, the list re-runs
+  the rows with the old and the new key. This needs the selector's default comparer, since the list
+  finds rows by their keys' own `Equals`.
 
-## SignalDictionary
+## Track a dictionary per key with SignalDictionary
 
 `SignalDictionary<TKey, TValue>` is a dictionary that tracks per key: `settings["theme"]` re-runs
-only when `"theme"` is set or removed. `Count` and `Keys` re-run when a key is added or removed, not
-when a value changes; `Values` and enumerating re-run on every change. String
-keys compare ordinally unless you pass a comparer. A key's tracking is dropped when nothing reads
-it. When a value is an object you changed in place, `Touch(key)` re-runs that key's readers, as
-`Signal.Touch()` does for a signal.
+only when `"theme"` is set or removed.
 
-A `@foreach` takes a list, so loop over the keys and read each value in the row: a value change
-updates that row only (the loop reads `Keys`, which a value change leaves alone), and adding or
-removing a key updates the list. `ReplaceAll` does both in one update. A removed key's row is dropped
-before its binding would read the missing key. If a key can be changed and removed in the same
-update, read it with `TryGetValue` in the row, since its binding is then already queued.
-The same goes for a key read under a check of another key: `@if (S.ContainsKey("user")) { @S["name"] }`
-can throw when a `ReplaceAll` or `Clear` removes both keys, since the indexer can read `"name"` before the
-`@if` hides its block. Read it with `TryGetValue` in the block:
-`@if (S.ContainsKey("user")) { @(S.TryGetValue("name", out var name) ? name : "") }`. A variable
-declared in the `@if` condition isn't in scope in its block.
-The rows follow the dictionary's order, which .NET doesn't define once a key has been removed.
-`ReplaceAll` doesn't take the order of the entries it's given either: keys already there stay in
-place and new ones are added, so replacing `c, a` with `a, b, c` gives `c, a, b`.
-For a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
+- `Count` and `Keys` re-run when a key is added or removed, not when a value changes.
+- `Values` and enumerating re-run on every change.
+- String keys compare ordinally unless you pass a comparer.
+- A key's tracking is dropped when nothing reads it.
+- When a value is an object you changed in place, `Touch(key)` re-runs that key's readers, as
+  `Signal.Touch()` does for a signal.
+
+### Render a SignalDictionary in a list
+
+A `@foreach` takes a list, so loop over the keys and read each value in the row:
 
 ```razor
 @foreach (var key in Settings.Keys.ToList()) {
@@ -188,10 +225,25 @@ For a fixed order, sort the keys: `@foreach (var key in Settings.Keys.Order().To
 }
 ```
 
+A value change updates that row only, since the loop reads `Keys`, which a value change leaves
+alone. Adding or removing a key updates the list. `ReplaceAll` does both in one update.
+
+- A removed key's row is dropped before its binding would read the missing key. If a key can be
+  changed and removed in the same update, read it with `TryGetValue` in the row, since its binding
+  is then already queued.
+- The same goes for a key read under a check of another key. `@if (S.ContainsKey("user")) { @S["name"] }`
+  can throw when a `ReplaceAll` or `Clear` removes both keys, since the indexer can read `"name"`
+  before the `@if` hides its block. Read it with `TryGetValue` in the block:
+  `@if (S.ContainsKey("user")) { @(S.TryGetValue("name", out var name) ? name : "") }`. A variable
+  declared in the `@if` condition isn't in scope in its block.
+- The rows follow the dictionary's order, which .NET doesn't define once a key has been removed.
+  `ReplaceAll` doesn't take the order of the entries it's given either: keys already there stay in
+  place and new ones are added, so replacing `c, a` with `a, b, c` gives `c, a, b`. For a fixed
+  order, sort the keys: `@foreach (var key in Settings.Keys.Order().ToList())`.
+
 ## Batching
 
-Event handlers already run in a batch. Elsewhere (timers, JS callbacks), group writes so that
-effects and the DOM update run once:
+Group several writes so that effects and the DOM update run once:
 
 ```csharp
 Scheduler.Batch(() =>
@@ -201,14 +253,21 @@ Scheduler.Batch(() =>
 });
 ```
 
-After the outermost batch, the scheduler runs queued effects and the renderer sends **one**
+Event handlers already run in a batch. You need `Scheduler.Batch` elsewhere: timers you start
+yourself, JS callbacks.
+
+After the outermost batch, the scheduler runs the queued effects and the renderer sends **one**
 binary op batch to the browser. `Scheduler.Flush()` forces this outside a batch.
 
 ## Scopes and ownership
 
-Every effect, computed and component is registered with the current `Scope`. Disposing a scope
-disposes everything it owns. Components, `When` branches, `Each` rows and routed pages each get
-their own scope, so hiding a branch or removing a row tears down its effects and DOM listeners.
+A `Scope` owns reactive things. Every effect, computed and component is registered with the
+current scope, and disposing the scope disposes everything it owns. Components, `When` branches,
+`Each` rows and routed pages each get their own scope, so hiding a branch or removing a row tears
+down its effects and DOM listeners.
+
+You only need `Scope` directly when you create reactive things outside a component, for example
+in tests:
 
 ```csharp
 var scope = new Scope();
@@ -216,9 +275,6 @@ var node = scope.Run(() => BuildSomething());
 …
 scope.Dispose();
 ```
-
-You only need `Scope` directly when you create reactive things outside a component, for example
-in tests.
 
 ## Context and stores
 
@@ -238,38 +294,56 @@ Provide(AppState.Context, new AppState());
 var count = Use(AppState.Context).Count;
 ```
 
+Pages are rebuilt on navigation. Keep state that should survive in a store
+(see `samples/Counter/AppState.cs`).
+
+For services looked up by type (API clients, stores shared app-wide), `Services` and `Inject<T>()`
+are the shorter form of the same mechanism. See [Services and DI](services.md).
+
+### Provide and read a context
+
 - Contexts are keyed by the `Context<T>` instance, so there is no reflection.
 - `Provide(ctx, value, () => subtree)` provides a value to one subtree only.
 - `Use` throws if nothing was provided and the context has no default
   (`new Context<Theme>("Theme", Theme.Light)`). `TryUse(ctx, out var value)` returns whether a
   value was provided instead (like `TryInject`): `if (TryUse(FormGroup.Context, out var group)) …`.
-- `Use` works while building, in reactive lambdas and effects created there, in event handlers and
-  in `OnMount`: each looks from the scope it was created in. It doesn't work inside a `Computed`
-  (which belongs to no scope) or after an `await`; read the context first and keep it in a local.
-  An `OnCleanup` callback sees no handler's context either (another component may be the one
-  removing it), and nothing resolves from a scope that has been disposed.
-- A callback prop (`OnPick = x => Use(Ctx)`) runs in the scope of the handler that invokes it, so `Use`
-  resolves from the component that raises the event, not from where the lambda was written. To read
-  the writer's context, call `Use` while building and capture the value in a local.
-- `Provide(ctx, signal)` provides a value that can change: `Use` returns its current value, so a
+- `Provide(ctx, signal)` provides a value that can change. `Use` returns its current value, so a
   reactive lambda that calls `Use` follows it. Only the provider can change it (pass the signal as
   an `IReadOnlySignal<T>`).
-- Pages are rebuilt on navigation. Keep state that should survive in a store
-  (see `samples/Counter/AppState.cs`).
-- For services looked up by type (API clients, stores shared app-wide), `Services` and
-  `Inject<T>()` are the shorter form of the same mechanism. See [Services and DI](services.md).
+
+### Where Use works
+
+`Use` looks up the value from the scope the code was created in. It works:
+
+- while building;
+- in reactive lambdas and effects created while building;
+- in event handlers;
+- in `OnMount`.
+
+It doesn't work:
+
+- inside a `Computed`, which belongs to no scope;
+- after an `await`. Read the context first and keep it in a local;
+- in an `OnCleanup` callback, which sees no handler's context (another component may be the one
+  removing it);
+- from a scope that has been disposed.
+
+A callback prop (`OnPick = x => Use(Ctx)`) runs in the scope of the handler that invokes it. So
+`Use` resolves from the component that raises the event, not from where the lambda was written. To
+read the writer's context, call `Use` while building and capture the value in a local.
 
 ## Events
 
-A `Signal` holds state: subscribers see the latest value, and writing an equal value may notify no
-one. For things that *happen* (a message arrived, a toast should show, a form was saved) use an
-`EventChannel<T>`. Each `Publish` reaches every subscriber, also when the value equals the previous one.
+A signal holds state: subscribers see the latest value, and writing an equal value may notify no
+one. For things that *happen* (a message arrived, a toast should show, a form was saved), use an
+`EventChannel<T>`. Each `Publish` reaches every subscriber, also when the value equals the
+previous one.
 
-Register one channel per message type as a service:
+Register one channel per message type as a service, then publish and subscribe:
 
 ```csharp
-var services = new Services()
-    .Add(new EventChannel<ChatMessage>());
+// Program.cs
+builder.Services.Add(new EventChannel<ChatMessage>());
 
 // publish from anywhere, for example a SignalR callback in a service:
 channel.Publish(message);
@@ -277,6 +351,16 @@ channel.Publish(message);
 // subscribe in any component while building; it unsubscribes when the component is removed:
 Inject<EventChannel<ChatMessage>>().Subscribe(m => toast.Value = m.Text);
 ```
+
+Keep data that components render in signals (a store), and use a channel only for the event
+itself. A service that receives server messages often does both: it updates the store and then
+publishes.
+
+For events from the server or from other browsers, [NwUi.Realtime](realtime.md) feeds the same
+`EventChannel<T>`: the server publishes an `IRealtimeEvent` type and components subscribe to it as
+above.
+
+### Several events with the same message type
 
 Services are looked up by type, so there is one `EventChannel<ChatMessage>` per scope. When two
 events carry the same type (a message received and a message sent), give each event its own
@@ -292,32 +376,33 @@ public sealed class ChatEvents
 Inject<ChatEvents>().Received.Subscribe(m => toast.Value = m.Text);
 ```
 
-- `Publish` is synchronous and fire-and-forget: handlers run right away, in subscription order, in
+### How handlers run
+
+- `Publish` is synchronous and fire-and-forget. Handlers run right away, in subscription order, in
   one batch, so all their signal writes reach the browser as one update.
 - Handlers run untracked. Publishing from an effect does not make the effect depend on what the
   handlers read.
-- A handler that throws goes to the error boundary of the component that subscribed (then
-  `App.OnError`). The other handlers still run.
+- A handler that throws goes to the [error boundary](error-handling.md) of the component that
+  subscribed (then `App.OnError`). The other handlers still run.
 - A handler runs in the scope it subscribed in (the component, or the scope of the effect or event
-  handler that subscribed): `Use` and `Inject` resolve from the subscriber, never from the publisher.
-  A subscription made outside any scope, in a service, sees no context.
-- Called while building, the subscription ends with the component, `When` branch or `Each` row;
-  inside an `Effect`, before its next run; in an event handler, when that handler's component (or
-  `Each` row) goes, even if the handler hid the `When` branch its element is in; in `OnMount`, with
-  what called it.
-  Elsewhere, such as in a service, dispose the `IDisposable` that `Subscribe` returns.
+  handler that subscribed). `Use` and `Inject` resolve from the subscriber, never from the
+  publisher. A subscription made outside any scope, in a service, sees no context.
 - A handler that unsubscribes during a `Publish` is skipped; one that subscribes gets the next
   message. A `Publish` inside a handler runs its handlers right away.
 
-Keep data that components render in signals (a store), and use a channel only for the event
-itself. A service that receives server messages often does both: it updates the store and then
-publishes.
+### When a subscription ends
 
-For events from the server or from other browsers, [NwUi.Realtime](realtime.md) feeds the same
-`EventChannel<T>`: the server publishes an `IRealtimeEvent` type and components subscribe to it as
-above.
+| Where you call `Subscribe` | The subscription ends |
+|---|---|
+| While building | With the component, `When` branch or `Each` row |
+| Inside an `Effect` | Before the effect's next run |
+| In an event handler | When that handler's component (or `Each` row) goes, even if the handler hid the `When` branch its element is in |
+| In `OnMount` | With what called `OnMount` |
+| Elsewhere, such as in a service | When you dispose the `IDisposable` that `Subscribe` returns |
 
 ## Lifecycle
+
+Run code after the DOM is up to date with `OnMount`, and clean up with `OnCleanup`:
 
 ```csharp
 protected override Node Build()
@@ -330,22 +415,29 @@ protected override Node Build()
 }
 ```
 
-- `OnMount` runs once, in its own batch, after the host applied the DOM ops. It is skipped if
-  its scope was disposed first.
+- `OnMount` runs once, in its own batch, after the host applied the DOM ops. It is skipped if its
+  scope was disposed first.
 - `OnCleanup` runs when the owning scope is disposed (or, inside an `Effect`, before each re-run).
-- `Scheduler.AfterFlush(action)` runs `action` once the update now under way has reached the DOM, for
-  work done once however many events of that update asked for it: set a flag, queue one run, and
-  clear the flag in it. Each action runs in its own batch, after every effect of the update and every
-  `Scheduler.Flushed` handler, and in the scope it was asked for in: `Use` and `Inject` look from
-  there, and an exception goes to the nearest [error boundary](error-handling.md). Unlike `OnMount`,
-  it still runs if that scope has gone by then, in the nearest one left. Called outside an update, it
-  flushes: effects still waiting run first, and an error nothing else took is thrown from the call.
-  A server render skips it, as it does `OnMount`.
+
+### Run work once per update with AfterFlush
+
+`Scheduler.AfterFlush(action)` runs `action` once the update now under way has reached the DOM. Use
+it for work done once however many events of that update asked for it: set a flag, queue one run,
+and clear the flag in it.
+
+- Each action runs in its own batch, after every effect of the update and every
+  `Scheduler.Flushed` handler.
+- It runs in the scope it was asked for in: `Use` and `Inject` look from there, and an exception
+  goes to the nearest [error boundary](error-handling.md).
+- Unlike `OnMount`, it still runs if that scope has gone by then, in the nearest one left.
+- Called outside an update, it flushes: effects still waiting run first, and an error nothing else
+  took is thrown from the call.
+- A server render skips it, as it does `OnMount`.
 
 ### Timers
 
-`SetInterval(tick, milliseconds)` runs `tick` repeatedly and stops by itself when the component
-or branch is torn down. It is the counterpart of Solid's `setInterval` plus `onCleanup`:
+`SetInterval(tick, milliseconds)` runs `tick` repeatedly, and stops by itself when the component
+or branch is torn down (like Solid's `setInterval` plus `onCleanup`):
 
 ```csharp
 public sealed class CountingComponent : Component
@@ -359,15 +451,15 @@ public sealed class CountingComponent : Component
 }
 ```
 
-- Call it while building (in templates, in `OnInit`) or inside an `Effect`. Inside an effect the
+- Call it while building (in templates, in `OnInit`) or inside an `Effect`. Inside an effect, the
   timer stops before the next run.
+- The first tick comes after one interval, not immediately.
 - Each tick is one batched update. An exception goes to the nearest
   [error boundary](error-handling.md).
 - It returns an `IDisposable`. Dispose it to stop the timer early.
-- The first tick comes after one interval, not immediately.
 
-`After(milliseconds, action)` runs `action` once, later, as one batched update (an exception goes
-to the nearest error boundary). It returns an `IDisposable`; dispose it to cancel, for example to
+`After(milliseconds, action)` runs `action` once, later, as one batched update. An exception goes
+to the nearest error boundary. It returns an `IDisposable`; dispose it to cancel, for example to
 restart a hover delay:
 
 ```csharp
@@ -382,12 +474,17 @@ var trigger = Button("Help",
     On("pointerleave", _ => { delay?.Dispose(); open.Value = false; }));
 ```
 
-- Started while building or inside an `Effect`, it is cancelled when the component or branch is
-  torn down, or before the effect runs again.
-- Started from an event handler or another timer callback, it is skipped if that handler's
-  component (or `Each` row) has been removed by the time it is due. A handler that hides its own
-  `When` branch still gets its timer, which then runs in the component. Started from `OnMount`, it
-  is skipped if what called `OnMount` is gone. Dispose it yourself to cancel it earlier.
-- Unlike `SetInterval`, it also works outside a component (it then belongs to nothing).
-- Both run on the browser's `setTimeout` (through `Task.Delay`). In
-  [`TestRenderer`](testing.md) they run on a fake clock that `AdvanceTime(ms)` moves.
+When `After` is cancelled depends on where you start it:
+
+- While building or inside an `Effect`: when the component or branch is torn down, or before the
+  effect runs again.
+- From an event handler or another timer callback: it is skipped if that handler's component (or
+  `Each` row) has been removed by the time it is due. A handler that hides its own `When` branch
+  still gets its timer, which then runs in the component.
+- From `OnMount`: it is skipped if what called `OnMount` is gone.
+- Outside a component: unlike `SetInterval`, it works there too, and belongs to nothing.
+
+In each case you can dispose it yourself to cancel it earlier.
+
+Both run on the browser's `setTimeout` (through `Task.Delay`). In [`TestRenderer`](testing.md)
+they run on a fake clock that `AdvanceTime(ms)` moves.

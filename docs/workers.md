@@ -4,15 +4,21 @@
 parsing, image work) does not freeze the page. You write an interface, implement it in a worker
 project and inject it in the app. A source generator writes the message passing on both sides.
 
+## Run C# in a worker
+
+**1. The contract**, in a shared contracts project:
+
 ```csharp
-// Shared: Contracts project
 [WorkerContract(Worker = "MyApp.Worker")]
 public interface ISolver
 {
     Task<int> SolveAsync(int size, IProgress<int>? progress = null, CancellationToken cancellationToken = default);
 }
+```
 
-// Worker project (MyApp.Worker)
+**2. The implementation**, in the worker project `MyApp.Worker`:
+
+```csharp
 [WorkerService]
 public sealed class Solver : ISolver
 {
@@ -21,34 +27,79 @@ public sealed class Solver : ISolver
         for (var i = 0; i < size; i++)
         {
             // ... work ...
+            progress?.Report(i * 100 / size);
             await Worker.YieldAsync(cancellationToken); // lets a cancel through
         }
 
         return size;
     }
 }
-
-// App
-new Services().AddWorker<ISolver>();
-
-// A component
-@inject ISolver Solver
-var answer = await Solver.SolveAsync(1000, Worker.Progress<int>(p => percent.Value = p), ct);
 ```
 
-The sample is [`samples/Workers`](../samples/Workers), with its worker in
-[`samples/Workers.Primes`](../samples/Workers.Primes) and the interfaces in
-[`samples/Workers.Contracts`](../samples/Workers.Contracts).
+**3. The registration**, in the app's `Program.cs`:
 
-[`samples/Tsp`](../samples/Tsp) is a larger example: a route optimizer (traveling salesman, up to
-10,000 points) where a pool of workers streams shorter tours as an `IAsyncEnumerable` and the page
-stays responsive. It runs on GitHub Pages:
-[matengo.github.io/NetWasm.UI/tsp/](https://matengo.github.io/NetWasm.UI/tsp/).
+```csharp
+using System.Runtime.InteropServices.JavaScript;
+using NetWasm.UI.Browser;
+using NetWasm.UI.Workers;
+
+public static partial class Program
+{
+    [JSExport("start")]
+    public static void Start()
+    {
+        var builder = NetWasmApp.CreateBuilder();
+        builder.Services.AddWorker<ISolver>();
+        var app = builder.Build();
+        app.Mount<SolverPage>("#app");
+    }
+}
+```
+
+The worker is an app singleton: `app.Stop()` disposes it, which terminates the worker. For
+everything else about `Program.cs`, see [Set up an app](setup.md#the-client).
+
+**4. The call**, in a component. Inject the interface and await it like any async service:
+
+```csharp
+public sealed class SolverPage : Component
+{
+    private readonly Signal<int> percent = new(0);
+    private readonly Signal<string> result = new("");
+
+    protected override Node Build()
+    {
+        var solver = Inject<ISolver>();
+
+        async Task SolveAsync()
+        {
+            var answer = await solver.SolveAsync(1000, Worker.Progress<int>(p => percent.Value = p));
+            result.Value = answer.ToString();
+        }
+
+        return Div(
+            Button(OnClick(() => _ = SolveAsync()), "Solve"),
+            P(Text(() => percent.Value.ToString() + "%")),
+            P(Text(() => result.Value)));
+    }
+}
+```
+
+In a `.nwui` template, use `@inject ISolver Solver` instead (see [Services](services.md)).
+
+### Samples
+
+- [`samples/Workers`](../samples/Workers) is the app, with its worker in
+  [`samples/Workers.Primes`](../samples/Workers.Primes) and the interfaces in
+  [`samples/Workers.Contracts`](../samples/Workers.Contracts).
+- [`samples/Tsp`](../samples/Tsp) is a larger example: a route optimizer (traveling salesman, up
+  to 10,000 points) where a pool of workers streams shorter tours as an `IAsyncEnumerable` and the
+  page stays responsive. It runs at [netui.dev/tsp/](https://netui.dev/tsp/).
 
 ## Projects
 
-Three projects, each with `dotnet add package NwUi.Workers`. The package brings the source generator
-and the JavaScript modules.
+You need three projects. Add the package to each with `dotnet add package NwUi.Workers`; it brings
+the source generator and the JavaScript modules.
 
 | Project | Target | Contains | References |
 |---|---|---|---|
@@ -56,24 +107,31 @@ and the JavaScript modules.
 | Worker (`JsModule`, `<NetWasmJavaScriptHosts>worker</NetWasmJavaScriptHosts>`) | `net10.0-netwasm` | `[WorkerService]` classes | Contracts, `NwUi.Workers` |
 | App | `net10.0-netwasm` | Components; `AddWorker<T>()` | Contracts, `NwUi.Workers`, the worker with `NetWasmWorker="true"` |
 
-The `netstandard2.1` part of `NwUi.Workers` holds only the attributes and `WorkerException`, so a
-.NET Standard contracts project can also be used by a server or by ordinary unit tests, for example
-with a fake implementation of the interface. A `JsonSerializerContext` there needs
-`<PackageReference Include="System.Text.Json" Version="10.0.16" />` (`net10.0-netwasm` has it in the box).
+The app references the worker project like this. It publishes the worker into
+`browser/workers/MyApp.Worker/`:
 
 ```xml
-<!-- App .csproj: publishes the worker into browser/workers/MyApp.Worker/ -->
 <ProjectReference Include="..\MyApp.Worker\MyApp.Worker.csproj" NetWasmWorker="true" />
 ```
 
-The worker name in `[WorkerContract(Worker = "...")]` is the worker project's assembly name. You can
-also pass it when registering: `AddWorker<ISolver>(worker: "MyApp.Worker")`. One worker project can
-implement several contracts.
+- The worker name in `[WorkerContract(Worker = "...")]` is the worker project's assembly name. You
+  can also pass it when registering: `AddWorker<ISolver>(worker: "MyApp.Worker")`.
+- One worker project can implement several contracts.
+- The `netstandard2.1` part of `NwUi.Workers` holds only the attributes and `WorkerException`. So a
+  .NET Standard contracts project can also be used by a server, or by ordinary unit tests with a
+  fake implementation of the interface. A `JsonSerializerContext` there needs
+  `<PackageReference Include="System.Text.Json" Version="10.0.16" />` (`net10.0-netwasm` has it in
+  the box).
+- The package registers its JavaScript modules in the app and the worker. Set
+  `NetWasmUIAddWorkerModules` to `false` to register them yourself.
 
-The package registers its JavaScript modules in the app and the worker. Set
-`NetWasmUIAddWorkerModules` to `false` to register them yourself.
+## Choose one worker or a pool
 
-## One worker or a pool
+```csharp
+builder.Services
+    .AddWorker<IPrimeWorker>()            // one worker that keeps its state
+    .AddWorkerPool<IPrimeMath>(size: 4);  // four workers for parallel, stateless calls
+```
 
 | | `AddWorker<T>()` | `AddWorkerPool<T>(size)` |
 |---|---|---|
@@ -82,17 +140,22 @@ The package registers its JavaScript modules in the app and the worker. Set
 | Calls | Run concurrently in the one worker | One per worker at a time; the rest wait in order |
 | Use for | Stateful services | Splitting work in parallel with `Task.WhenAll` |
 
-```csharp
-new Services()
-    .AddWorker<IPrimeWorker>()            // one worker that keeps its state
-    .AddWorkerPool<IPrimeMath>(size: 4);  // four workers for parallel, stateless calls
+To split work over a pool, start all calls, then await them together:
 
-var counts = await Task.WhenAll(parts.Select(p => math.CountRangeAsync(p.From, p.To)));
+```csharp
+var math = Inject<IPrimeMath>();
+var parts = new Task<int>[4];
+for (var i = 0; i < parts.Length; i++)
+{
+    parts[i] = math.CountRangeAsync(i * 1_000_000, (i + 1) * 1_000_000);
+}
+
+var counts = await Task.WhenAll(parts);
 ```
 
 The service is disposed with its scope, and that terminates its workers.
 
-## Contracts
+## Write a contract
 
 A contract is an interface marked `[WorkerContract]`. Its methods return `Task`, `Task<T>`,
 `ValueTask`, `ValueTask<T>` or `IAsyncEnumerable<T>`, and can take:
@@ -108,45 +171,54 @@ Overloads, generic methods, `ref`, `out` and `params` are not supported. The gen
 `NWUI101` for an invalid contract, `NWUI102` when no worker name is given and `NWUI103` for a
 `[WorkerService]` class that implements no contract.
 
-## Cancellation
+## Cancel a call
 
-Cancelling the token cancels the token the worker method received. The worker sees it the next time
-it calls `await Worker.YieldAsync(cancellationToken)`, which also lets the worker's event loop run
-about every 8 ms (otherwise the cancel message cannot arrive). `await Task.Yield()` does not check
-the token, and returns to the event loop only once queued work has run for about 30 ms. The worker
-keeps running and keeps its state.
+Cancelling your token cancels the token the worker method received. The worker sees it the next
+time it calls `await Worker.YieldAsync(cancellationToken)`. That call also lets the worker's event
+loop run about every 8 ms; without it, the cancel message cannot arrive. The worker keeps running
+and keeps its state.
 
-For code that cannot check a token, register with `terminateOnCancel: true`: a cancel terminates the
-worker. Its state is lost and the next call starts a new one.
+`await Task.Yield()` is not a replacement: it does not check the token, and returns to the event
+loop only once queued work has run for about 30 ms.
 
-## Progress and streams
+For code that cannot check a token, register with `terminateOnCancel: true`. A cancel then
+terminates the worker. Its state is lost, and the next call starts a new one.
 
-Pass `Worker.Progress<T>(Action<T>)` for `IProgress<T>`: it calls your action as each report
-arrives. (`System.Progress<T>` posts through a `SynchronizationContext` instead.) Reports set
-signals directly:
+## Report progress
+
+Pass `Worker.Progress<T>(Action<T>)` as the `IProgress<T>`. It calls your action as each report
+arrives, so the action can set signals directly:
 
 ```csharp
 var report = Worker.Progress<int>(p => progress.Value = p);
 ```
 
-An `IAsyncEnumerable<T>` method streams items as the worker yields them, with back pressure: the
-worker pauses when the app has not read the items it already sent. Leaving an `await foreach`
-early cancels the worker's enumeration.
+Don't use `System.Progress<T>`: it posts through a `SynchronizationContext` instead.
+
+## Stream results
+
+A method that returns `IAsyncEnumerable<T>` streams items as the worker yields them. Read them
+with `await foreach`:
 
 ```csharp
+var n = 0;
 await foreach (var p in primes.PrimesAsync(1000))
 {
     if (++n == 10) break;
 }
 ```
 
-## Errors
+The stream has back pressure: the worker pauses when the app has not read the items it already
+sent. Leaving an `await foreach` early cancels the worker's enumeration.
 
-An exception in the worker reaches the app as a `WorkerException` with the worker's message.
-An `OperationCanceledException` stays an `OperationCanceledException`.
+## Handle errors
 
-## Deployment
+An exception in the worker reaches the app as a `WorkerException` with the worker's message. An
+`OperationCanceledException` stays an `OperationCanceledException`.
+
+## Deploy workers
 
 Each worker is its own Wasm module in `browser/workers/<name>/`, loaded the first time it is
-called. The Content Security Policy in [Security](security.md) already allows it: without
-`worker-src`, workers fall back to `script-src`.
+called. Publish and host the app as usual. The Content Security Policy in
+[Security](security.md#content-security-policy) already allows workers: without `worker-src`,
+workers fall back to `script-src`.

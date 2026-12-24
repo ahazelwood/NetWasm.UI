@@ -22,129 +22,129 @@ public partial class SplatDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.On("submit", 
-#line 3 "/_/site/Demos/SplatDemo.nwui"
+#line 3 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                  Add
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)1)).With(1, 
-#line (4,10)-(4,18) 5 "/_/site/Demos/SplatDemo.nwui"
+#line (4,10)-(4,18) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
 new TextField {
 #line hidden
 
-#line 4 "/_/site/Demos/SplatDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
                    Value
 #line hidden
  = 
-#line 4 "/_/site/Demos/SplatDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
                            draft
 #line hidden
 ,
-#line 4 "/_/site/Demos/SplatDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                   Max
 #line hidden
  = new(() => 
-#line 4 "/_/site/Demos/SplatDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                          20
 #line hidden
 ), Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("placeholder", "Add a tag, Esc clears"), global::NetWasm.UI.Html.Attr("aria-label", "New tag"), global::NetWasm.UI.Html.Attr("autocomplete", "off"), global::NetWasm.UI.Html.On("keydown", 
-#line 4 "/_/site/Demos/SplatDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                                                       OnKey
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) } }, 
-#line (5,10)-(5,18) 5 "/_/site/Demos/SplatDemo.nwui"
+#line (5,10)-(5,18) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
 new AppButton {
 #line hidden
 
-#line 5 "/_/site/Demos/SplatDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
                    Variant
 #line hidden
  = "primary", Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("type", "submit"), global::NetWasm.UI.Html.Attr("title", "Add the tag"), global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 5 "/_/site/Demos/SplatDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                    draft.Value.Trim().Length == 0
 #line hidden
 ) },
-#line 5 "/_/site/Demos/SplatDemo.nwui"
+#line 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                                     ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Add" })) }).With(2, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 8 "/_/site/Demos/SplatDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/SplatDemo.nwui"
                              tags
 #line hidden
 , tag => 
-#line 9 "/_/site/Demos/SplatDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
                       tag
 #line hidden
 , __nwT1, 1, (__nwRow, tag) => __nwRow.Instance.With(0, 
-#line (9,47)-(9,56) 5 "/_/site/Demos/SplatDemo.nwui"
+#line (9,47)-(9,56) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
 new IconButton {
 #line hidden
  Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("aria-label", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 9 "/_/site/Demos/SplatDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                        "Remove " + tag
 #line hidden
 )), global::NetWasm.UI.Html.Attr("data-tag", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 9 "/_/site/Demos/SplatDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                     tag
 #line hidden
 )), global::NetWasm.UI.Html.On("click", 
-#line 9 "/_/site/Demos/SplatDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                                    () => Remove(tag)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) },
-#line 9 "/_/site/Demos/SplatDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                                                       ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "×" })) }), (__nwRow, tag) => { __nwRow.Text(0, 1, 
-#line 9 "/_/site/Demos/SplatDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                          tag
 #line hidden
 );  })).With(3, 
-#line (13,10)-(13,18) 5 "/_/site/Demos/SplatDemo.nwui"
+#line (13,10)-(13,18) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
 new AppButton {
 #line hidden
  Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 13 "/_/site/Demos/SplatDemo.nwui"
+#line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
                             compact.Value ? "btn-sm" : null
 #line hidden
 )), global::NetWasm.UI.Html.Attr("aria-pressed", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 13 "/_/site/Demos/SplatDemo.nwui"
+#line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                               compact.Value ? "true" : "false"
 #line hidden
 )), global::NetWasm.UI.Html.On("click", 
-#line 13 "/_/site/Demos/SplatDemo.nwui"
+#line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                                            ToggleCompact
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) },
-#line 13 "/_/site/Demos/SplatDemo.nwui"
+#line 13 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                                                                           ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Compact" })) }, 
-#line (14,10)-(14,18) 5 "/_/site/Demos/SplatDemo.nwui"
+#line (14,10)-(14,18) 5 "/_/site/Site.App/Demos/SplatDemo.nwui"
 new AppButton {
 #line hidden
 
-#line 14 "/_/site/Demos/SplatDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
                    Variant
 #line hidden
  = "ghost", Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 14 "/_/site/Demos/SplatDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                tags.Value.Count == 0
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 14 "/_/site/Demos/SplatDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                  Clear
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0) },
-#line 14 "/_/site/Demos/SplatDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/SplatDemo.nwui"
                                                                                         ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { "Clear all" })) }).Text(4, () => 
-#line 16 "/_/site/Demos/SplatDemo.nwui"
+#line 16 "/_/site/Site.App/Demos/SplatDemo.nwui"
                        log
 #line hidden
 ).Root;
     }
 
-#line 19 "/_/site/Demos/SplatDemo.nwui"
+#line 19 "/_/site/Site.App/Demos/SplatDemo.nwui"
        
     private readonly Signal<string> draft = new("");
     private readonly Signal<bool> compact = new(false);

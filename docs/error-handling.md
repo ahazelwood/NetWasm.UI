@@ -1,26 +1,13 @@
 # Error handling
 
+Wrap part of the UI in an `ErrorBoundary` to show a fallback, instead of a broken page, when
+something inside it throws. The user can retry from the fallback.
+
 An exception thrown inside the UI goes to the nearest `ErrorBoundary`. If there is none, it goes
-to `App.OnError`. If that is not set either, it is rethrown once the current update has reached
-the DOM, so it still shows up in the browser console.
+to [`App.OnError`](#handle-uncaught-errors-with-apponerror). If that is not set either, it is
+rethrown once the current update has reached the DOM, so it still shows up in the browser console.
 
-## ErrorBoundary
-
-An `ErrorBoundary` renders its content. When something inside the content throws, the content is
-torn down (nodes, effects and listeners) and the fallback is rendered in its place.
-
-In C#:
-
-```csharp
-using static NetWasm.UI.Html;
-
-Div(
-    ErrorBoundary(
-        () => new Dashboard().Render(),
-        error => P(
-            "Something went wrong: " + error.Message,
-            Button("Retry", OnClick(_ => error.Reset())))));
-```
+## Show a fallback with ErrorBoundary
 
 In a template, put the content and a `<template slot="Fallback">` inside `<ErrorBoundary>`.
 `context` names the `BoundaryError` variable (default `error`):
@@ -37,21 +24,37 @@ In a template, put the content and a `<template slot="Fallback">` inside `<Error
 </section>
 ```
 
-Rules:
+In C#:
 
-- The content and the fallback must each have one root node.
-- `<ErrorBoundary>` takes no attributes, and it cannot be the only content of a template or a
-  block, such as an `@if`/`else` branch, a `@switch` case, an `@foreach` body, a `@render`
-  fallback, or the content or fallback of another `<ErrorBoundary>` or `<Suspense>`. Wrap it in an
-  element, like `@if`.
+```csharp
+using static NetWasm.UI.Html;
 
-`BoundaryError` has:
+Div(
+    ErrorBoundary(
+        () => new Dashboard().Render(),
+        error => P(
+            "Something went wrong: " + error.Message,
+            Button("Retry", OnClick(_ => error.Reset())))));
+```
+
+When something inside the content throws, the content is torn down (nodes, effects and listeners)
+and the fallback is rendered in its place.
+
+The fallback gets a `BoundaryError`:
 
 | Member | Meaning |
 |---|---|
 | `Exception` | The exception that was caught |
 | `Message` | `Exception.Message` |
 | `Reset()` | Clears the error and builds the content again, with fresh state |
+
+### Template rules
+
+- The content and the fallback must each have one root node.
+- `<ErrorBoundary>` takes no attributes.
+- It cannot be the only content of a template or a block, such as an `@if`/`else` branch, a
+  `@switch` case, an `@foreach` body, a `@render` fallback, or the content or fallback of another
+  `<ErrorBoundary>` or `<Suspense>`. Wrap it in an element, like `<section>` above.
 
 ## What is caught
 
@@ -66,35 +69,39 @@ Rules:
 | An effect's cleanup (`OnCleanup` inside an effect) | The boundary around where the effect was created; the next one out when that boundary goes away with the effect |
 | An `OnCleanup` callback registered while building | `App.OnError` (the boundary may already be gone) |
 | The fallback itself | The next boundary out |
-| The initial `App.Mount` with no boundary | `App.OnError` |
+| The initial `app.Mount` with no boundary | `App.OnError` |
 
 DOM changes made before the exception are still applied. For example, an event handler that
 updates a signal and then throws still updates the page.
 
-Code that runs outside the framework is not caught. That includes your own `JSImport`
-callbacks and timers that do not go through an event handler. See
+Code that runs outside the framework is not caught. That includes your own `JSImport` callbacks
+and timers that do not go through an event handler. See
 [Callbacks from JavaScript](js-interop.md#callbacks-from-javascript).
 
-## Global hook
+## Handle uncaught errors with App.OnError
 
-`App.OnError` receives every error that no boundary handled. Set it before `App.Mount` or
-`BrowserApp.Start`:
+`App.OnError` receives every error that no boundary handled. Set it before `app.Mount`:
 
 ```csharp
+var builder = NetWasmApp.CreateBuilder();
+builder.AddRouting();
+var app = builder.Build();
+
 App.OnError = ex => errorMessage.Value = ex.Message;
-BrowserApp.Start(new AppRoot());
+app.Mount<AppRoot>("#app");
 ```
 
-`OnError` is a single `Action<Exception>`, not an event. Setting it replaces the previous
-handler.
+Here `errorMessage` is a `Signal<string?>` that the app shows, for example in a banner.
 
-Without a hook, the first unhandled error is rethrown after the update has been flushed to the
-DOM. The page stays consistent and the error shows up in the browser console. An async `@bind:after`
-(`BindOptions.AfterAsync`) that fails once its handler has returned has nothing to rethrow into, so
-its error is written to the console as one line: `Unhandled exception: <type>: <message>`.
+- `OnError` is a single `Action<Exception>`, not an event. Setting it replaces the previous handler.
+- Without a hook, the first unhandled error is rethrown after the update has been flushed to the
+  DOM. The page stays consistent and the error shows up in the browser console.
+- An async `@bind:after` (`BindOptions.AfterAsync`) that fails after its handler has returned has
+  nothing to rethrow into. Its error is written to the console as one line:
+  `Unhandled exception: <type>: <message>`.
 
 ## Size
 
 The error routing in the runtime costs about 3 KB raw (under 1 KB Brotli) in the Wasm module.
-Using `ErrorBoundary` and showing `Exception.Message` adds more, about 14 KB raw (2 KB
-Brotli) in the demo app.
+Using `ErrorBoundary` and showing `Exception.Message` adds more, about 14 KB raw (2 KB Brotli) in
+the demo app.

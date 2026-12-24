@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -206,13 +207,50 @@ public sealed class Scope : IDisposable
             }
             else if (ownedCount - 1 == owned.Length)
             {
-                Array.Resize(ref owned, owned.Length * 2);
+                MakeRoom(owned);
             }
 
             owned[ownedCount - 1] = disposable;
         }
 
         ownedCount++;
+    }
+
+    /// <summary>
+    /// Called when the array is full: drops the scopes in it that are gone, and doubles it if it is still more than
+    /// half full. Content that is replaced (a <c>When</c> that toggles, a route that changes) gets a new scope each
+    /// time, and the old ones would otherwise stay here until this scope goes, which can be when the app does.
+    /// </summary>
+    /// <remarks>
+    /// Done here rather than when a scope is disposed, which would search the array for it every time. At least half
+    /// the array is free afterwards, so the walk costs each registration a constant share.
+    /// </remarks>
+    private void MakeRoom(IDisposable[] list)
+    {
+        var kept = list.Length;
+
+        // Not while this scope is being disposed (a cleanup can still add to it): Dispose is walking the array.
+        if (!disposed)
+        {
+            kept = 0;
+            for (var i = 0; i < list.Length; i++)
+            {
+                // Cleared first, so the array holds nothing past the kept ones.
+                var item = list[i];
+                list[i] = null!;
+                if (item is not Scope { disposed: true })
+                {
+                    list[kept++] = item;
+                }
+            }
+
+            ownedCount = kept + 1;
+        }
+
+        if (kept > list.Length / 2)
+        {
+            Array.Resize(ref owned, list.Length * 2);
+        }
     }
 
     /// <summary>
@@ -326,24 +364,28 @@ public sealed class Scope : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => DisposeAll()?.Throw();
+
+    /// <summary>
+    /// As <see cref="Dispose"/>, but returns the first error instead of throwing it, for callers that put something in
+    /// the place of what goes: they finish that first and then throw it, so the page is not left with neither. An
+    /// <paramref name="error"/> the caller already has comes first and is the one returned.
+    /// </summary>
+    internal ExceptionDispatchInfo? DisposeAll(ExceptionDispatchInfo? error = null)
     {
         if (disposed)
         {
-            return;
+            return error;
         }
 
         disposed = true;
-        // Dispose in reverse creation order so children go before parents.
+        // In reverse creation order, so children go before parents. One that throws (a cleanup whose error App.OnError
+        // rethrows, or a registered disposable) must not keep the others alive: nothing else holds them, and a second
+        // Dispose does nothing. The first error is thrown once all are gone.
         var list = owned;
-        for (var i = ownedCount - 1; i >= 1; i--)
+        for (var i = ownedCount - 1; i >= 0; i--)
         {
-            list![i - 1].Dispose();
-        }
-
-        if (ownedCount > 0)
-        {
-            first!.Dispose();
+            error = TryDispose(i == 0 ? first! : list![i - 1], error);
         }
 
         first = null;
@@ -351,5 +393,24 @@ public sealed class Scope : IDisposable
         ownedCount = 0;
         contexts = null;
         ErrorHandler = null;
+        return error;
+    }
+
+    /// <summary>
+    /// Disposes <paramref name="item"/> and returns the first error so far: <paramref name="error"/>, or else the one it
+    /// threw. For callers with more to do before they throw it. One shared try block keeps the Wasm small.
+    /// </summary>
+    internal static ExceptionDispatchInfo? TryDispose(IDisposable item, ExceptionDispatchInfo? error)
+    {
+        try
+        {
+            item.Dispose();
+        }
+        catch (Exception ex)
+        {
+            error ??= ExceptionDispatchInfo.Capture(ex);
+        }
+
+        return error;
     }
 }

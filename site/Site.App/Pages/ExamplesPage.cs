@@ -35,9 +35,23 @@ public sealed class ExamplesPage : Component
             ["SplatDemo", "AppButton", "IconButton", "TextField"], () => new SplatDemo().Render()),
     ];
 
-    // samples/Tsp, published next to the site (/tsp/) by .github/workflows/pages.yml. A plain <a>, not Link: it is
+    /// <summary>Every page of the examples section and its meta description, for the site generator to render.</summary>
+    public static (string Path, string Description)[] Pages()
+    {
+        var pages = new (string, string)[Demos.Length + 2];
+        pages[0] = ("/examples/", "Live NetWasm.UI examples with their source: counter, todos, form validation, async search, components and attribute splatting, running as C# compiled to WebAssembly.");
+        pages[1] = ("/examples/community/", "Apps and libraries built with NetWasm.UI.");
+        for (var i = 0; i < Demos.Length; i++)
+        {
+            pages[i + 2] = ("/examples/" + Demos[i].Slug + "/", Demos[i].Title + " example: " + Demos[i].Blurb);
+        }
+
+        return pages;
+    }
+
+    // samples/Tsp, published next to the site (/tsp/) by .github/workflows/site.yml. A plain <a>, not Link: it is
     // another app, so the browser loads it.
-    private const string RouteOptimizer = "tsp/";
+    private const string RouteOptimizer = "/tsp/";
 
     protected override Node Build()
     {
@@ -58,10 +72,10 @@ public sealed class ExamplesPage : Component
                 P(Class("eyebrow"), "Examples"),
                 Nav(
                     Attr("aria-label", "Examples"),
-                    Link("/examples", Class(() => Router.Current!.IsActive("/examples", exact: true) ? "active" : null), "Overview"),
+                    Link("/examples/", Class(() => Router.Current!.IsActive("/examples", exact: true) ? "active" : null), "Overview"),
                     Spread(NavItems()),
                     A(Href(RouteOptimizer), "Route optimizer ↗"),
-                    NavLink("/examples/community", "active", "Community"))),
+                    NavLink("/examples/community/", "active", "Community"))),
             Div(Class("examples-main"), Routes(NotFound, routes)));
     }
 
@@ -70,7 +84,7 @@ public sealed class ExamplesPage : Component
         var items = new Content[Demos.Length];
         for (var i = 0; i < Demos.Length; i++)
         {
-            items[i] = NavLink("/examples/" + Demos[i].Slug, "active", Demos[i].Title);
+            items[i] = NavLink("/examples/" + Demos[i].Slug + "/", "active", Demos[i].Title);
         }
 
         return items;
@@ -78,20 +92,20 @@ public sealed class ExamplesPage : Component
 
     private static Node Index()
     {
-        AppRoot.SetTitle("Examples");
+        SiteLinks.SetTitle("Examples");
         var cards = new Content[Demos.Length + 1];
         for (var i = 0; i < Demos.Length; i++)
         {
             var demo = Demos[i];
-            cards[i] = Link("/examples/" + demo.Slug, Class("example-card"), H3(demo.Title), P(demo.Blurb), Span(Class("feature-more"), "Try it →"));
+            cards[i] = Link("/examples/" + demo.Slug + "/", Class("example-card"), H3(demo.Title), P(demo.Blurb), Span(Class("feature-more"), "Try it →"));
         }
 
-                    cards[^1] = A(
-                        Href(RouteOptimizer),
-                        Class("example-card"),
-                        H3("Route optimizer"),
-                        P("A traveling-salesman solver in C# Web Workers (NwUi.Workers): a pool of workers streams shorter and shorter tours of up to 10,000 points while the page stays responsive. A separate app."),
-                        Span(Class("feature-more"), "Open it ↗"));
+        cards[^1] = A(
+            Href(RouteOptimizer),
+            Class("example-card"),
+            H3("Route optimizer"),
+            P("A traveling-salesman solver in C# Web Workers (NwUi.Workers): a pool of workers streams shorter and shorter tours of up to 10,000 points while the page stays responsive. A separate app."),
+            Span(Class("feature-more"), "Open it ↗"));
         return Div(
             HomePage.SectionHead(
                 "Live examples",
@@ -103,7 +117,7 @@ public sealed class ExamplesPage : Component
 
     private static Node ShowCommunity()
     {
-        AppRoot.SetTitle("Built with NetWasm.UI");
+        SiteLinks.SetTitle("Built with NetWasm.UI");
         return Community();
     }
 
@@ -148,17 +162,17 @@ public sealed class ExamplesPage : Component
             P(text),
             P(
                 Class("community-links"),
-                AppRoot.External(repo, Class("feature-more"), "Source ↗"),
-                demo is null ? Text("") : AppRoot.External(demo, Class("feature-more"), "Live demo ↗")));
+                SiteLinks.External(repo, Class("feature-more"), "Source ↗"),
+                demo is null ? Text("") : SiteLinks.External(demo, Class("feature-more"), "Live demo ↗")));
 
     private static Node ShowDemo(Demo demo)
     {
-        AppRoot.SetTitle(demo.Title + " example");
+        SiteLinks.SetTitle(demo.Title + " example");
         var sources = new Content[demo.Files.Length];
         for (var i = 0; i < demo.Files.Length; i++)
         {
             var file = demo.Files[i];
-            sources[i] = new SourceView { Path = "source/" + file + ".nwui.txt", Lang = "nwui", Caption = file + ".nwui" }.Render();
+            sources[i] = new SourceView { Path = "/source/" + file + ".nwui.txt", Lang = "nwui", Caption = file + ".nwui" }.Render();
         }
 
         return Div(
@@ -173,5 +187,5 @@ public sealed class ExamplesPage : Component
     }
 
     private static Node NotFound() =>
-        Div(H1("Unknown example"), P(Link("/examples", "See all examples")));
+        Div(H1("Unknown example"), P(Link("/examples/", "See all examples")));
 }

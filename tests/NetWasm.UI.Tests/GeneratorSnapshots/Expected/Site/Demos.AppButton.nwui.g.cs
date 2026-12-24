@@ -21,21 +21,21 @@ public partial class AppButton : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(0, global::NetWasm.UI.Html.Splat(new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", () => string.Concat(new string?[] { "btn btn-", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 2 "/_/site/Demos/AppButton.nwui"
+#line 2 "/_/site/Site.App/Demos/AppButton.nwui"
                         Variant
 #line hidden
 ) })), global::NetWasm.UI.Html.Splat(
-#line 2 "/_/site/Demos/AppButton.nwui"
+#line 2 "/_/site/Site.App/Demos/AppButton.nwui"
                                                             Attributes
 #line hidden
 ) }, null, null)).With(0, (
-#line 2 "/_/site/Demos/AppButton.nwui"
+#line 2 "/_/site/Site.App/Demos/AppButton.nwui"
                                                                                 ChildContent
 #line hidden
 )).Root;
     }
 
-#line 4 "/_/site/Demos/AppButton.nwui"
+#line 4 "/_/site/Site.App/Demos/AppButton.nwui"
        
     public string Variant { get; set; } = "default";
     public Slot? ChildContent { get; set; }

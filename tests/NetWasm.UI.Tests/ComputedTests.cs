@@ -358,6 +358,50 @@ public sealed class ComputedTests : RendererTest
         Assert.Equal(2, t.Diagnostic.Lines.Start.Line);
     }
 
+    [Theory]
+    [InlineData("    public partial class Inner\n    {\n        [Computed] public partial int X { get; }\n        private int ComputeX() => 1;\n    }", "Inner", 4)]
+    [InlineData("    public class Inner\n    {\n        [Computed] public int X => 1;\n    }", "Inner", 4)]
+    [InlineData("    public partial class Outer\n    {\n        public partial class Inner\n        {\n            [Computed] public partial int X { get; }\n            private int ComputeX() => 1;\n        }\n    }", "Inner", 6)]
+    [InlineData("    public struct Inner\n    {\n        [Computed] public int X => 1;\n    }", "Inner", 4)]
+    [InlineData("    public record Inner\n    {\n        [Computed] public int X => 1;\n    }", "Inner", 4)]
+    // A nested type that is itself named like the wrapper the emitter parses the block in is still a nested type.
+    [InlineData("    public class __C\n    {\n        [Computed] public int X => 1;\n    }", "__C", 4)]
+    public void Computed_in_a_type_nested_in_a_template_code_block_is_an_error_naming_the_property_and_type(string member, string type, int line)
+    {
+        // Before, only the component's own properties were checked: these compiled and never cached.
+        var t = TemplateCompiler.Compile("C:\\p\\Bad.nwui", "<p></p>\n@code {\n" + member + "\n}\n", "App", "C:\\p");
+
+        Assert.Equal("NWUI024", t.Diagnostic!.Id);
+        Assert.Contains("[Computed] property 'X' isn't supported in @code yet: declare '" + type + "' in the component's C# file instead, as a partial class, with its formula in a ComputeX() method.", t.Diagnostic.Message);
+        Assert.Equal(line, t.Diagnostic.Lines.Start.Line);
+    }
+
+    [Fact]
+    public void Types_nested_in_a_template_code_block_without_computed_compile_and_keep_reactive_on_the_component()
+    {
+        var t = TemplateCompiler.Compile(
+            "C:\\p\\Good.nwui",
+            "<p>@Total</p>\n@code {\n    [Reactive] public partial int Count { get; set; }\n    public int Total => Count * 2;\n    public partial class Inner\n    {\n        public int X => 1;\n        [Reactive] public partial int Y { get; set; }\n    }\n}\n",
+            "App",
+            "C:\\p");
+
+        // The component's [Reactive] property is implemented; a nested type's is left alone, as before.
+        Assert.Null(t.Diagnostic);
+        Assert.Contains("__nwReactive_Count", t.Source);
+        Assert.DoesNotContain("__nwReactive_Y", t.Source);
+    }
+
+    [Fact]
+    public void Computed_in_a_partial_class_nested_in_a_component_in_a_csharp_file_compiles()
+    {
+        // Where the NWUI024 message for a nested type sends the property.
+        var diagnostics = Run(
+            "using NetWasm.UI; using NetWasm.UI.Reactive; public sealed partial class V : Component { protected override Node Build() => Html.P(); " +
+            "public partial class Inner { [Computed] public partial int X { get; } private int ComputeX() => 1; } }");
+
+        Assert.Empty(diagnostics);
+    }
+
     [Fact]
     public void Generator_results_are_equal_only_when_every_part_is()
     {

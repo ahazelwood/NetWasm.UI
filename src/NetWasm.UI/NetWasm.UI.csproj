@@ -17,6 +17,10 @@
   <ItemGroup Condition="'$(TargetFramework)' != 'netstandard2.1'">
     <AdditionalFiles Include="PublicAPI/net/PublicAPI.Shipped.txt;PublicAPI/net/PublicAPI.Unshipped.txt" />
   </ItemGroup>
+  <!-- Defaults for feature switches (NetWasm.UI.UseSystemUtf8) where the app sets none; the NetWasm compiler reads it. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-netwasm'">
+    <EmbeddedResource Include="ILLink\ILLink.Substitutions.xml" LogicalName="ILLink.Substitutions.xml" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NetWasm.UI.Tests" />
     <!-- Dev-reload state (DevState). Both packages are always released with the same version. -->
