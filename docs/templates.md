@@ -69,7 +69,7 @@ Each row shows template syntax and the C# it compiles to.
 | `class="a @b"`, `title="@x"` | static `Attr`, or reactive `Attr(name, () => …)` when it contains `@`; a `bool` value is written `"true"`/`"false"` (for `aria-*` and `data-*`) |
 | `disabled="@cond"` (also `checked`, `hidden`, `readonly`, `required`, `selected`, `multiple`, `autofocus`, `open`, `inert`, `novalidate`, `formnovalidate`, `default`, `playsinline`, `nomodule`) | toggled attribute / `checked` property |
 | `value="…"` | the `value` property (`Value(...)`) |
-| `@* … *@`, `<!-- … -->`, `@@`, `&amp; &times; &minus; &#65;` | comments, a literal `@`, decoded entities (common named ones plus numeric; an unknown `&name;` is an error, and so is a number that is no character, such as `&#0;`) |
+| `@* … *@`, `<!-- … -->`, `@@`, `&amp; &times; &minus; &#65;` | comments, a literal `@`, decoded entities (common named ones plus numeric; an unknown `&name;` is an error, and so is a number that is no character, such as `&#0;`; `&#128;` to `&#159;` are the Windows-1252 characters browsers show) |
 
 ### Events and binding
 

@@ -38,7 +38,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   template error, NWUI001, at the reference. `&#0;` put a NUL character in the page, and the others were shown as
   written; browsers show U+FFFD for both. If a template stops compiling, write the code point of the character you
   meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
-  sign or a space (`&#+65;`) is kept as written, as browsers do.
+  sign or a space (`&#+65;`) is kept as written, as browsers do. `&#128;` to `&#159;` are now the Windows-1252
+  characters browsers show for them, such as an en dash for `&#150;`; they were invisible control characters.
 
 ### Fixed
 

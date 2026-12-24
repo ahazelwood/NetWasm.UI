@@ -81,6 +81,13 @@ public sealed class TemplateEntityTests
     /// </summary>
     [Theory]
     [InlineData("&#1;", "\\u0001")]
+    [InlineData("&#127;", "\\u007f")]
+    [InlineData("&#160;", "\u00a0")]
+    [InlineData("&#129;", "\\u0081")]
+    [InlineData("&#141;", "\\u008d")]
+    [InlineData("&#143;", "\\u008f")]
+    [InlineData("&#144;", "\\u0090")]
+    [InlineData("&#157;", "\\u009d")]
     [InlineData("&#x10FFFF;", "\U0010FFFF")]
     [InlineData("&#1114111;", "\U0010FFFF")]
     [InlineData("&#x0001F600;", "\U0001F600")]
@@ -123,5 +130,48 @@ public sealed class TemplateEntityTests
 
         var attribute = TemplateCompiler.Compile("C:\\p\\Ok.nwui", $"<p title=\"{reference}\"></p>", "App", "C:\\p\\").Source!;
         Assert.Contains($"<p title=\\\"{emitted}\\\"></p>", attribute);
+    }
+
+    /// <summary>The HTML spec's table for the references old pages write as Windows-1252 bytes.</summary>
+    [Theory]
+    [InlineData(128, '€')]
+    [InlineData(130, '‚')]
+    [InlineData(131, 'ƒ')]
+    [InlineData(132, '„')]
+    [InlineData(133, '…')]
+    [InlineData(134, '†')]
+    [InlineData(135, '‡')]
+    [InlineData(136, 'ˆ')]
+    [InlineData(137, '‰')]
+    [InlineData(138, 'Š')]
+    [InlineData(139, '‹')]
+    [InlineData(140, 'Œ')]
+    [InlineData(142, 'Ž')]
+    [InlineData(145, '‘')]
+    [InlineData(146, '’')]
+    [InlineData(147, '“')]
+    [InlineData(148, '”')]
+    [InlineData(149, '•')]
+    [InlineData(150, '–')]
+    [InlineData(151, '—')]
+    [InlineData(152, '˜')]
+    [InlineData(153, '™')]
+    [InlineData(154, 'š')]
+    [InlineData(155, '›')]
+    [InlineData(156, 'œ')]
+    [InlineData(158, 'ž')]
+    [InlineData(159, 'Ÿ')]
+    public void A_reference_to_a_Windows_1252_byte_is_the_character_browsers_show(int code, char shown)
+    {
+        foreach (var place in Places)
+        {
+            foreach (var reference in new[] { $"&#{code};", $"&#x{code:X};", $"&#x000000000{code:x};" })
+            {
+                var template = string.Format(System.Globalization.CultureInfo.InvariantCulture, place, $"a{reference}b");
+                var result = TemplateCompiler.Compile("C:\\p\\Ok.nwui", template, "App", "C:\\p\\");
+                Assert.True(result.Diagnostic is null, $"{template}: {result.Diagnostic?.Message}");
+                Assert.Contains($"a{shown}b", result.Source);
+            }
+        }
     }
 }

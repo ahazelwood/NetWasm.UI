@@ -4154,6 +4154,14 @@ internal static class Entities
         ["zwj"] = "\u200d", ["zwnj"] = "\u200c", ["ensp"] = "\u2002", ["emsp"] = "\u2003", ["thinsp"] = "\u2009",
     };
 
+    /// <summary>
+    /// What <c>&amp;#128;</c> to <c>&amp;#159;</c> stand for: old pages write Windows-1252 bytes this way, and the HTML
+    /// spec has browsers show those characters. The five bytes without one stay the control character.
+    /// </summary>
+    private const string Windows1252 =
+        "\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f" +
+        "\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178";
+
     public static string Decode(string text, int start)
     {
         if (text.IndexOf('&') < 0)
@@ -4168,7 +4176,7 @@ internal static class Entities
             if (c == '&' && ReadNumeric(text, i, out var code) is var end && end > 0)
             {
                 Check(code, text, i, end, start);
-                b.Append(char.ConvertFromUtf32(code));
+                b.Append(code is >= 0x80 and <= 0x9F ? Windows1252[code - 0x80].ToString() : char.ConvertFromUtf32(code));
                 i = end;
                 continue;
             }
