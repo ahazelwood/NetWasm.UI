@@ -114,6 +114,7 @@ public sealed class TestRenderer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(element);
         element.Node.Properties["value"] = value;
+        element.Node.Select(value.Length, value.Length);
         Dispatch(element, new DomEvent("input", value));
     }
 
@@ -233,6 +234,23 @@ public sealed class TestRenderer : IDisposable
     /// </summary>
     public TestElement? PointerCapture(int pointerId) =>
         dom.PointerCaptures.TryGetValue(pointerId, out var node) && new TestElement(node, dom.Document) is { IsConnected: true } element ? element : null;
+
+    /// <summary>
+    /// Selects a text field's value from <paramref name="start"/> up to <paramref name="end"/>, or puts the caret there
+    /// when they are the same, as the user would. <see cref="Input"/> leaves the caret at the end, as typing does.
+    /// </summary>
+    public void Select(TestElement element, int start, int end)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(end);
+        if (!element.Node.HasSelection)
+        {
+            throw new InvalidOperationException($"<{element.Tag}> has no selection: only a textarea and text-like inputs do.");
+        }
+
+        element.Node.Select(start, end);
+    }
 
     /// <summary>Dispatches <paramref name="e"/> to the document's listeners (<c>Html.OnDocument</c>), as if it targeted the document itself.</summary>
     public void DispatchDocument(DomEvent e)

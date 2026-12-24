@@ -17,8 +17,16 @@ NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetW
 NetWasm.UI.DomEvent.Touches.init -> void
 NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
 NetWasm.UI.DomEvent.WheelDelta.init -> void
+NetWasm.UI.Element.GetSelectionRange() -> NetWasm.UI.SelectionRange?
 NetWasm.UI.Element.ReleasePointerCapture(int pointerId) -> void
 NetWasm.UI.Element.SetPointerCapture(int pointerId) -> void
+NetWasm.UI.Element.SetSelectionRange(int start, int end) -> void
+NetWasm.UI.SelectionRange
+NetWasm.UI.SelectionRange.End.get -> int
+NetWasm.UI.SelectionRange.IsCollapsed.get -> bool
+NetWasm.UI.SelectionRange.SelectionRange() -> void
+NetWasm.UI.SelectionRange.SelectionRange(int start, int end) -> void
+NetWasm.UI.SelectionRange.Start.get -> int
 NetWasm.UI.TouchPoint
 NetWasm.UI.TouchPoint.ClientX.get -> double
 NetWasm.UI.TouchPoint.ClientY.get -> double

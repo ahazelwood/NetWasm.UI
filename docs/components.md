@@ -697,11 +697,46 @@ thumb = Div(Style("touch-action: none"),
 - Without `touch-action: none` (or `pan-y`, for a horizontal slider), a finger scrolls the page and
   the browser cancels the pointer.
 
+### Read and move the caret
+
+`input.GetSelectionRange()` gives the selection of an `<input>` or `<textarea>` (`Start` and `End`,
+the same number for a caret), and `SetSelectionRange(start, end)` changes it. For example, Backspace
+removes the last chip only when there is nothing before the caret:
+
+```csharp
+OnKeyDown(e =>
+{
+    if (e.Key == "Backspace" && input.GetSelectionRange() is { Start: 0, End: 0 }) RemoveLastChip();
+})
+```
+
+A new value moves the caret to its end. A masked field that formats what the user types puts it back
+once the new value is in the field:
+
+```csharp
+OnInput(e =>
+{
+    if (e.IsComposing) return;                          // an input method is still at work
+    var caret = input.GetSelectionRange()?.Start ?? e.Value.Length;
+    var (text, at) = Format(e.Value, caret);
+    masked.Value = e.Value;                             // what the field holds now, so a rejected
+    masked.Value = text;                                // character is taken out again too
+    Scheduler.AfterFlush(() => input.SetSelectionRange(at, at));
+})
+```
+
+- The numbers are indexes into the C# string.
+- Input types without a selection (`number`, `email`, `date`…) and other elements give `null`.
+  `SetSelectionRange` on one only logs an error in the console. For a masked number, use
+  `type="text"` with `inputmode="numeric"`.
+- `GetSelectionRange` follows the rules of [the other DOM reads](#read-the-dom). It is not tied to
+  an event, so it also works after an `await`.
+
 ### Read the DOM
 
-`element.GetRect()`, `element.GetText()`, `element.Contains(other)`, `element.HasFocus()`,
-`ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM
-updates first.
+`element.GetRect()`, `element.GetText()`, `element.GetSelectionRange()`, `element.Contains(other)`,
+`element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously. They
+apply the pending DOM updates first.
 
 - `GetText()` is the text a person reads, as typeahead needs it: the `textContent` without the
   text of `aria-hidden="true"` elements in any case (icons, check marks), with each run of white

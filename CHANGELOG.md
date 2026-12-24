@@ -37,6 +37,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   `TestRenderer.PointerCapture(pointerId)` gives the element that has the pointer, and
   `new DomEvent("pointerdown") { PointerId = 1 }` builds an event with one. See "Follow one pointer" in
   docs/components.md.
+- The selection and caret of text fields, for masked inputs and for chips that Backspace removes only
+  at the start of the field (#343): `Element.GetSelectionRange()`, which gives a `SelectionRange` or
+  null, and `Element.SetSelectionRange(start, end)`. The read's browser module, `nwui.selection`, is
+  bundled only into apps that read a selection; an app that passes its own host to `open()` declares it.
+  In tests, `TestRenderer.Select(element, start, end)` selects as the user would, and
+  `TestElement.Selection` gives the selection. See "Read and move the caret" in docs/components.md.
 
 ### Changed
 

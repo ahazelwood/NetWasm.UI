@@ -521,6 +521,7 @@
     <ScrollDemo />
     <ComputedDemo />
     <PointerDemo />
+    <CaretDemo />
 </main>
 
 @code {

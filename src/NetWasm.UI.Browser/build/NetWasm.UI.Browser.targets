@@ -12,6 +12,7 @@
     <NetWasmUIEventsModulePath>$(MSBuildThisFileDirectory)events.mjs</NetWasmUIEventsModulePath>
     <NetWasmUIEventDataModulePath>$(MSBuildThisFileDirectory)eventdata.mjs</NetWasmUIEventDataModulePath>
     <NetWasmUIPointerModulePath>$(MSBuildThisFileDirectory)pointer.mjs</NetWasmUIPointerModulePath>
+    <NetWasmUISelectionModulePath>$(MSBuildThisFileDirectory)selection.mjs</NetWasmUISelectionModulePath>
     <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
     <NetWasmUIScrollToModulePath>$(MSBuildThisFileDirectory)scrollto.mjs</NetWasmUIScrollToModulePath>
     <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
@@ -32,6 +33,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIEventDataModulePath)" Module="nwui.eventdata" />
     <!-- The pointer of the event being handled (DomEvent.PointerId). The build bundles it only into apps that read it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIPointerModulePath)" Module="nwui.pointer" />
+    <!-- The selection of a text field (Element.GetSelectionRange). The build bundles it only into apps that read it. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUISelectionModulePath)" Module="nwui.selection" />
     <!-- The scroll position with events (ListenerFlags.ScrollPosition). The build bundles it only into apps that read it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIScrollModulePath)" Module="nwui.scroll" />
     <!-- Scrolling in code (Element.ScrollTo, ScrollBy, Html.ScrollWindowTo, ScrollWindowBy). The build bundles it only into apps that scroll in code. -->

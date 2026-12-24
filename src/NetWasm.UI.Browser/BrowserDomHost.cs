@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IScrollHost, IScrollToHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ISelectionHost, IScrollHost, IScrollToHost, IResizeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -53,6 +53,22 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     private static extern int EventPointerIdJs();
 
     int IPointerHost.PointerId() => EventPointerIdJs();
+
+    // The selection of a text field (selection.mjs). Only Element.GetSelectionRange reaches this call, so the build
+    // bundles the module into apps that read a selection only (see ISelectionHost).
+    private const string SelectionModule = "nwui.selection";
+
+    [JSImport("selectionEdge", SelectionModule)]
+    private static extern int SelectionEdgeJs(JSObject element, bool end);
+
+    SelectionRange? ISelectionHost.GetSelectionRange(int id)
+    {
+        // Through the element's handle, so dom.mjs, which every app carries, needs no read of its own for this.
+        // Two calls that each give a number take less code than one that gives an array.
+        using var element = NodeById(id);
+        return element is not null && SelectionEdgeJs(element, end: false) is >= 0 and var start
+            ? new SelectionRange(start, SelectionEdgeJs(element, end: true)) : null;
+    }
 
     private const string Module = "nwui.dom";
 
