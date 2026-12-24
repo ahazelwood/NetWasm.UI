@@ -20,29 +20,29 @@ public partial class IconButton : global::NetWasm.UI.Component
     {
         OnInit();
         return 
-#line (2,2)-(2,10) 5 "/_/site/Demos/IconButton.nwui"
+#line (2,2)-(2,10) 5 "/_/site/Site.App/Demos/IconButton.nwui"
 new AppButton {
 #line hidden
 
-#line 2 "/_/site/Demos/IconButton.nwui"
+#line 2 "/_/site/Site.App/Demos/IconButton.nwui"
            Variant
 #line hidden
  = "ghost", Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("class", "btn-icon"), global::NetWasm.UI.Html.Splat(
-#line 2 "/_/site/Demos/IconButton.nwui"
+#line 2 "/_/site/Site.App/Demos/IconButton.nwui"
                                                          Attributes
 #line hidden
 ) },
-#line 2 "/_/site/Demos/IconButton.nwui"
+#line 2 "/_/site/Site.App/Demos/IconButton.nwui"
                                                                      ChildContent
 #line hidden
  = new global::NetWasm.UI.Slot((global::System.Func<global::NetWasm.UI.Content[]>)(() => new global::NetWasm.UI.Content[] { (
-#line 2 "/_/site/Demos/IconButton.nwui"
+#line 2 "/_/site/Site.App/Demos/IconButton.nwui"
                                                                              ChildContent
 #line hidden
 ) })) }.Render();
     }
 
-#line 4 "/_/site/Demos/IconButton.nwui"
+#line 4 "/_/site/Site.App/Demos/IconButton.nwui"
        
     public Slot? ChildContent { get; set; }
 

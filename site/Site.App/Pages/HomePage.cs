@@ -54,7 +54,6 @@ public sealed class HomePage : Component
 
     protected override Node Build()
     {
-        AppRoot.SetTitle("");
         return Div(
             Class("home"),
             Hero(),
@@ -84,8 +83,8 @@ public sealed class HomePage : Component
                         "change crosses the Wasm→JS boundary at most once."),
                     Div(
                         Class("cta"),
-                        AppRoot.External(AppRoot.Docs + "getting-started.md", Class("btn btn-primary btn-lg"), "Get started"),
-                        Link("/examples", Class("btn btn-lg"), "Live examples →")),
+                        A(Href(SiteLinks.Doc("getting-started")), Class("btn btn-primary btn-lg"), "Get started"),
+                        A(Href("/examples/"), Class("btn btn-lg"), "Live examples →")),
                     new SizeBadge().Render()),
                 new HeroCounter().Render()));
 
@@ -146,19 +145,19 @@ public sealed class HomePage : Component
                     "Each feature is ordinary C# the compiler can see, so you pay only for what you use."),
                 Div(
                     Class("features"),
-                    Feature("reactivity.md", "Fine-grained signals", "Signal, Computed and Effect with batching, context and stores, or [Reactive] properties you just read and write. Only the nodes that read a signal update."),
-                    Feature("templates.md", ".nwui templates", "HTML with @if, @switch, @foreach, @bind, slots, props and generic components. Static subtrees are cloned, not rebuilt."),
-                    Feature("routing.md", "Router", "Route parameters, nested layouts, NavLink, base paths and the History API. This site uses it."),
-                    Feature("forms.md", "Forms and validation", "Fields with validators, touched and ARIA state, async submit and server errors."),
-                    Feature("async.md", "Async and Suspense", "Resource<T> turns a Task into reactive state; Suspense and ErrorBoundary handle loading and failure."),
-                    Feature("services.md", "Dependency injection", "Reflection-free Services, Inject<T>() and @inject, wired at compile time by a generator."),
-                    Feature("components.md#building-component-libraries", "Component library primitives", "Element calls, outside-click listeners, DOM reads, portals and ids: build dialogs, popovers and menus on top."),
-                    Feature("js-interop.md", "JavaScript interop", "[JSImport], callbacks and Promises: wrap any JS library in a component."),
-                    Feature("security.md", "Secure by default", "Text is never parsed as HTML. Works under a strict Content Security Policy and Trusted Types."),
-            Feature("deployment.md#startup-preloading", "Fast startup", "Publish adds preload tags to index.html, so the runtime and the Wasm download in parallel instead of one import at a time."))));
+                    Feature("reactivity", "Fine-grained signals", "Signal, Computed and Effect with batching, context and stores, or [Reactive] properties you just read and write. Only the nodes that read a signal update."),
+                    Feature("templates", ".nwui templates", "HTML with @if, @switch, @foreach, @bind, slots, props and generic components. Static subtrees are cloned, not rebuilt."),
+                    Feature("routing", "Router", "Route parameters, nested layouts, NavLink, base paths and the History API. The examples on this site use it."),
+                    Feature("forms", "Forms and validation", "Fields with validators, touched and ARIA state, async submit and server errors."),
+                    Feature("async", "Async and Suspense", "Resource<T> turns a Task into reactive state; Suspense and ErrorBoundary handle loading and failure."),
+                    Feature("services", "Dependency injection", "Reflection-free Services, Inject<T>() and @inject, wired at compile time by a generator."),
+                    Feature("components#building-component-libraries", "Component library primitives", "Element calls, outside-click listeners, DOM reads, portals and ids: build dialogs, popovers and menus on top."),
+                    Feature("js-interop", "JavaScript interop", "[JSImport], callbacks and Promises: wrap any JS library in a component."),
+                    Feature("security", "Secure by default", "Text is never parsed as HTML. Works under a strict Content Security Policy and Trusted Types."),
+            Feature("deployment#startup-preloading", "Fast startup", "Publish adds preload tags to index.html, so the runtime and the Wasm download in parallel instead of one import at a time."))));
 
     private static Node Feature(string doc, string title, string text) =>
-        AppRoot.External(AppRoot.Docs + doc, Class("feature"), H3(title), P(text), Span(Class("feature-more"), "Read the docs →"));
+        A(Href(SiteLinks.Doc(doc)), Class("feature"), H3(title), P(text), Span(Class("feature-more"), "Read the docs →"));
 
     private static Node Speed() =>
         Section(
@@ -170,7 +169,7 @@ public sealed class HomePage : Component
                         "Speed, measured",
                         "Faster than React. On par with Solid.",
                         "In a js-framework-benchmark-style comparison NetWasm.UI is faster than React on every DOM case, on par with SolidJS on DOM updates (0.85–1.07× its time) and faster than Solid on reactive and compute workloads. Lower is better."),
-                    Link("/benchmarks", Class("btn"), "All benchmark results →")),
+                    A(Href("/benchmarks/"), Class("btn"), "All benchmark results →")),
                 Div(
                     Class("bars"),
                     P(Class("bars-title"), "Create 1,000 rows, ms (script + layout)"),
@@ -218,11 +217,11 @@ public sealed class HomePage : Component
                     Class("fine-print"),
                     "Requires the .NET SDK 10.0.3xx or 11 and a browser with Wasm exception handling (Chrome/Edge 137+, Firefox 131+, Safari 18.4+). ",
                     "NetWasm.UI is MIT. The NetWasm compiler uses the ",
-                    AppRoot.External("https://github.com/zion-sati/NetWasm", "NetWasm Community License"),
+                    SiteLinks.External("https://github.com/zion-sati/NetWasm", "NetWasm Community License"),
                     "; the apps you build can use any license.")));
 
     private static Node Package(string id, string text) =>
-        Tr(Td(AppRoot.External("https://www.nuget.org/packages/" + id, Html.Code(id))), Td(text));
+        Tr(Td(SiteLinks.External("https://www.nuget.org/packages/" + id, Html.Code(id))), Td(text));
 
     private static Node GetStarted() =>
         Section(
@@ -234,12 +233,12 @@ public sealed class HomePage : Component
                 new CodeBlock { Source = Quickstart, Lang = "sh", Caption = "Terminal" }.Render(),
                 Div(
                     Class("cta cta-center"),
-                    AppRoot.External(AppRoot.Docs + "getting-started.md", Class("btn btn-primary btn-lg"), "Read the guide"),
-                    AppRoot.External(AppRoot.Repo, Class("btn btn-lg"), "Star on GitHub")),
+                    A(Href(SiteLinks.Doc("getting-started")), Class("btn btn-primary btn-lg"), "Read the guide"),
+                    SiteLinks.External(SiteLinks.Repo, Class("btn btn-lg"), "Star on GitHub")),
                 P(
                     Class("ai-note"),
                     "Using an AI coding agent? Every template includes an AGENTS.md, and ",
-                    AppRoot.External(AppRoot.Docs + "ai-assistants.md", "AI coding assistants"),
+                    A(Href(SiteLinks.Doc("ai-assistants")), "AI coding assistants"),
                     " shows how to add the agent skill, Context7 and llms.txt.")));
 
     public static Node SectionHead(string eyebrow, string title, string text) =>

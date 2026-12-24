@@ -163,7 +163,28 @@ public class ServiceGeneratorTests
         Assert.Null(generated);
     }
 
-    private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source, IIncrementalGenerator? generator = null)
+    [Fact]
+    public void Mount_of_a_root_another_generator_emits_resolves_it_like_the_call_site()
+    {
+        // App and Pages.Home don't exist yet when the generator runs, as for roots written in .nwui files.
+        var (generated, diagnostics, errors) = Run("""
+            using Shop.Pages;
+            namespace Shop.Client;
+            public static class Setup
+            {
+                public static void Start(NetWasm.UI.NetWasmApplication app) => app.Mount<App>("#a").Mount<Home>("#b");
+            }
+            """, new MountGenerator(), """
+            namespace Shop.Client { public sealed class App : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; } }
+            namespace Shop.Pages { public sealed class Home : NetWasm.UI.Component { protected override NetWasm.UI.Node Build() => null!; } }
+            """);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(errors);
+        Assert.Contains("app.Mount(new App(), selector);", generated);
+    }
+
+    private static (string? Generated, IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> Errors) Run(string source, IIncrementalGenerator? generator = null, string? generatedLater = null)
     {
         var refs = new List<MetadataReference>();
         foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
@@ -182,7 +203,14 @@ public class ServiceGeneratorTests
             parseOptions: Parse);
 
         var run = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
-        var generated = run.GetRunResult().GeneratedTrees.FirstOrDefault()?.ToString();
+        var generated = run.GetRunResult().GeneratedTrees.Length == 0
+            ? null
+            : string.Join("\n", run.GetRunResult().GeneratedTrees.Select(t => t.ToString()));
+        if (generatedLater is not null)
+        {
+            output = output.AddSyntaxTrees(CSharpSyntaxTree.ParseText(generatedLater, Parse, path: "C:\\p\\Later.cs"));
+        }
+
         var errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         return (generated, diagnostics, errors);
     }

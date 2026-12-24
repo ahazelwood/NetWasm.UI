@@ -4,7 +4,7 @@ This project uses [NetWasm.UI](https://github.com/matengo/NetWasm.UI), a signal-
 framework compiled ahead-of-time to WebAssembly with NetWasm. It is not Blazor: Blazor APIs and
 habits do not apply.
 
-- Documentation in one file: https://matengo.github.io/NetWasm.UI/llms-full.txt
+- Documentation in one file: https://netui.dev/llms-full.txt
 - Agent skill with the essentials: https://github.com/matengo/NetWasm.UI/tree/main/skills/netwasm-ui
 
 ## Rules

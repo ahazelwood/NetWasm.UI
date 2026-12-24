@@ -2,7 +2,7 @@
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "NetWasm.UI",
   "description": "Reflection-free, signal-driven C# UI framework for the browser, compiled ahead-of-time to WebAssembly with NetWasm. Components are .nwui templates (HTML with Razor-style @) or C#; fine-grained signals update the DOM without a virtual DOM.",
-  "folders": ["docs", "samples", "site/Demos", "skills"],
+  "folders": ["docs", "samples", "site/Site.App/Demos", "skills"],
   "excludeFolders": ["**/bin", "**/obj", "**/node_modules"],
   "excludeFiles": ["benchmarks.md", "CHANGELOG.md", "LICENSE"],
   "includeExtensions": [".nwui"],

@@ -1,5 +1,5 @@
 <Project Sdk="NetWasm.Sdk">
-  <!-- A route optimizer in C# Web Workers. Published to GitHub Pages under /tsp/ by .github/workflows/pages.yml. -->
+  <!-- A route optimizer in C# Web Workers. Published to netui.dev/tsp/ by .github/workflows/site.yml. -->
   <PropertyGroup>
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <OutputType>JsModule</OutputType>

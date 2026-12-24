@@ -1,20 +1,21 @@
 # Tutorial: build a component library
 
-This tutorial builds a small component library the way the [layers](headless-libraries.md#layers)
-suggest:
+In this tutorial you build a small component library, test it, put a design system on top and
+publish both as NuGet packages. You make four projects, following the
+[layers](headless-libraries.md#layers) of a component library:
 
-1. **`MyUi`**, a headless library: a `Disclosure` component with behaviour, ARIA and state, and no CSS.
+1. **`MyUi`**, a headless library: a `Disclosure` component with behaviour, ARIA and state, and
+   no CSS. *Headless* means the component has no looks of its own.
 2. **`MyUi.Tests`**, unit tests for it, run without a browser.
 3. **`MyUi.Theme`**, a design system: an `Expander` that wraps `Disclosure`, and a stylesheet.
-4. **An app** that uses both, first as projects and then as NuGet packages.
+4. **`MyApp`**, an app that uses both, first as projects and then as NuGet packages.
 
 The finished code is in this repository: `src/NetWasm.UI.Primitives` (the `NwUi.Primitives`
-package) is the headless library,
-`samples/Primitives.Theme` the design system, `samples/Primitives` the app, and
-`tests/NetWasm.UI.Tests/KitTests.cs` the tests.
+package) is the headless library, `samples/Primitives.Theme` the design system,
+`samples/Primitives` the app, and `tests/NetWasm.UI.Tests/KitTests.cs` the tests.
 
-You need the .NET 10 SDK or later. Browser apps also need NetWasm.Sdk; see
-[Getting started](getting-started.md).
+You need the .NET SDK 10.0.303 or later. The app's NetWasm SDK is pinned in its `global.json` and
+downloads on the first restore; see [Getting started](getting-started.md#prerequisites).
 
 ## 1. Create the library and its tests
 
@@ -57,22 +58,22 @@ The library is a plain .NET project, not a NetWasm one:
 ```
 
 - `netstandard2.1` makes one build that runs in browser apps (`net10.0-netwasm`), in
-  [prerendering](deployment.md) on a server and in `net10.0` tests. See
+  [prerendering](deployment.md#prerendering) on a server and in `net10.0` tests. See
   [Choosing a target framework](libraries.md#choosing-a-target-framework) for when to pick
   something else.
-- `LangVersion` must be raised: `netstandard2.1` defaults to C# 8, and components use collection
+- `LangVersion` must be raised. `netstandard2.1` defaults to C# 8, and components use collection
   expressions, file-scoped namespaces and, in `.nwui` files, partial properties.
 - `NwUi` brings the component API and the `.nwui` compiler. A library does not reference
   `NwUi.Browser`; the app does.
 
-Without the template, create the same two projects by hand; the test project is shown in
+Without the template, create the same two projects by hand. The test project is shown in
 [step 3](#3-test-it).
 
 ## 2. Write a headless component
 
 A disclosure is a button that shows and hides a panel (the
 [WAI-ARIA disclosure pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)). This is
-`MyUi/Disclosure.cs` from the template:
+`MyUi/Disclosure.cs` from the template, without its doc comments:
 
 ```csharp
 using System;
@@ -130,23 +131,23 @@ public sealed class Disclosure : Component
 
 What makes it a good headless component:
 
-- **Written in C#.** A library can use `.nwui` files too, but C# keeps the structure and the ARIA
-  in one place, and the component is just as easy to use from a template.
-- **`UseId`** gives every instance its own ids, so `aria-controls` and `aria-labelledby` work
-  when the page has many disclosures.
-- **`Splat(Attributes)`** puts every attribute the caller writes on the tag (`class`, `id`,
-  `data-*`, `@onclick`) on the root element. A caller's `class` is joined with the component's.
-  See [Attribute splatting](templates.md#attribute-splatting).
+- **Unique ids.** `UseId` gives every instance its own ids, so `aria-controls` and
+  `aria-labelledby` work when the page has many disclosures.
+- **The caller's attributes land on the root.** `Splat(Attributes)` puts every attribute the
+  caller writes on the tag (`class`, `id`, `data-*`, `@onclick`) on the root element. A caller's
+  `class` is joined with the component's. See [Attribute splatting](templates.md#attribute-splatting).
 - **State is published as attributes**: `aria-expanded` for assistive technology, and
   `data-state="open|closed"` and `data-disabled` for CSS. There are no classes and no styles.
-- **Reactive attributes**: `Attr(name, () => …)` updates only that attribute when the signal
+- **Reactive attributes.** `Attr(name, () => …)` updates only that attribute when the signal
   changes, and `null` removes the attribute.
-- **The platform does the rest**: `hidden` hides the panel, and a `<button>` is focusable and
+- **The platform does the rest.** `hidden` hides the panel, and a `<button>` is focusable and
   reacts to Enter and Space without any code.
+- **Written in C#.** A library can use `.nwui` files too, but C# keeps the structure and the ARIA
+  in one place. Callers use the component from a template just as easily.
 
-### Controlled and uncontrolled
+### Let the caller own the state
 
-The props follow one convention, used by every component in a library:
+The state props follow one convention, which every component in a library should use:
 
 | Prop | Meaning |
 |---|---|
@@ -159,6 +160,36 @@ value use the same shape: `Value`, `DefaultValue` and `OnValueChange`. More conv
 [API conventions](headless-libraries.md#api-conventions).
 
 ## 3. Test it
+
+[`NwUi.Testing`](testing.md) renders a component against an in-memory DOM, so the tests run
+without a browser. A test checks the ARIA wiring and the behaviour. This one is in
+`MyUi.Tests/DisclosureTests.cs`:
+
+```csharp
+[Fact]
+public void Clicking_the_trigger_opens_the_panel_and_reports_the_change()
+{
+    var changes = new List<bool>();
+    using var r = TestRenderer.Render(new Disclosure
+    {
+        Trigger = new Slot(() => Text("More")),
+        ChildContent = new Slot(() => P("Details")),
+        OnOpenChange = changes.Add,
+    });
+
+    r.Click(r.Find("button"));
+
+    Assert.Equal("true", r.Find("button").GetAttribute("aria-expanded"));
+    Assert.Equal("open", r.Find("[role=region]").GetAttribute("data-state"));
+    Assert.False(r.Find("[role=region]").HasAttribute("hidden"));
+    Assert.Equal([true], changes);
+}
+```
+
+Run the tests with `dotnet test`. Test what the component promises: the ARIA attributes, keyboard
+handling (`r.KeyDown(tab, "ArrowRight")`), focus (`r.Focused`), the controlled mode, and that the
+caller's attributes end up on the root. Test the look in a browser instead; see
+[Testing](testing.md#limits).
 
 `MyUi.Tests/MyUi.Tests.csproj` is a normal `net10.0` test project:
 
@@ -184,46 +215,18 @@ value use the same shape: `Value`, `DefaultValue` and `OnValueChange`. More conv
 </Project>
 ```
 
-[`NwUi.Testing`](testing.md) renders the component against an in-memory DOM. A test checks the
-ARIA wiring and the behaviour:
-
-```csharp
-[Fact]
-public void Clicking_the_trigger_opens_the_panel_and_reports_the_change()
-{
-    var changes = new List<bool>();
-    using var r = TestRenderer.Render(new Disclosure
-    {
-        Trigger = new Slot(() => Text("More")),
-        ChildContent = new Slot(() => P("Details")),
-        OnOpenChange = changes.Add,
-    });
-
-    r.Click(r.Find("button"));
-
-    Assert.Equal("true", r.Find("button").GetAttribute("aria-expanded"));
-    Assert.Equal("open", r.Find("[role=region]").GetAttribute("data-state"));
-    Assert.False(r.Find("[role=region]").HasAttribute("hidden"));
-    Assert.Equal([true], changes);
-}
-```
-
-Test what the component promises: the ARIA attributes, keyboard handling (`r.KeyDown(tab,
-"ArrowRight")`), focus (`r.Focused`), the controlled mode, and that the caller's attributes end up
-on the root. Test the look in a browser instead; see [Testing](testing.md#limits).
-
 ## 4. Use it in an app
 
-Create an app next to the library:
+Create an app next to the library folder and reference the library:
 
 ```shell
 cd ..
 dotnet new netwasm-ui -o MyApp
+dotnet add MyApp reference MyUi/MyUi/MyUi.csproj
 ```
 
-Add the reference to the app, with `dotnet add MyApp reference MyUi/MyUi/MyUi.csproj` or by hand.
 The app targets `net10.0-netwasm`, which uses a `netstandard2.1` library as any .NET 10 project
-does:
+does. The command adds this to `MyApp/MyApp.csproj`:
 
 ```xml
 <ItemGroup>
@@ -251,12 +254,12 @@ Use the component in a page. Replace `MyApp/Pages/HomePage.nwui` with:
 }
 ```
 
-- PascalCase attributes set props (`DefaultOpen="@true"`; plain text is a string, so other types
-  need `@`), `@bind-Open` binds a signal, and
-  lowercase attributes (`class`, `id`, `aria-*`) land on the root element.
+- PascalCase attributes set props. Plain text is a string, so other types need `@`
+  (`DefaultOpen="@true"`). `@bind-Open` binds a signal.
+- Lowercase attributes (`class`, `id`, `aria-*`) land on the root element.
 - `<template slot="Trigger">` fills the named slot. The rest goes to `ChildContent`.
 
-The app styles it through the published state:
+Style it through the published state, for example in `MyApp/wwwroot/app.css`:
 
 ```css
 .faq { border: 1px solid #ccd; border-radius: .4rem; }
@@ -265,12 +268,14 @@ The app styles it through the published state:
 .faq > [role=region] { padding: .5rem .75rem; }
 ```
 
-Run the app with `dotnet nwui-dev` from `MyApp`; it rebuilds when the library changes too.
+Run the app with `dotnet nwui-dev` from `MyApp`. It rebuilds when the library changes too.
 
 ## 5. Add a design system
 
 A design system is a second library. Its components wrap the headless ones and add classes and
-markup; a stylesheet styles them. Several design systems can share one headless library.
+markup, and a stylesheet styles them. Several design systems can share one headless library.
+
+Create it next to the others:
 
 ```shell
 dotnet new classlib -o MyUi.Theme -f netstandard2.1
@@ -297,7 +302,12 @@ Delete `MyUi.Theme/Class1.cs` and replace `MyUi.Theme/MyUi.Theme.csproj` with:
 </Project>
 ```
 
-Delete `Class1.cs` and add `MyUi.Theme/Expander.cs`:
+`NwUiAsset` declares a file the app serves; see
+[Stylesheets, scripts and fonts](libraries.md#stylesheets-scripts-and-fonts).
+
+### Wrap the headless component
+
+Add `MyUi.Theme/Expander.cs`:
 
 ```csharp
 using System;
@@ -314,6 +324,7 @@ public sealed class Expander : Component
     public Signal<bool>? Open { get; set; }
     public bool DefaultOpen { get; set; }
     public Action<bool>? OnOpenChange { get; set; }
+    public Prop<bool> Disabled { get; set; } = false;
     public Slot? ChildContent { get; set; }
 
     protected override Node Build() => new Disclosure
@@ -321,6 +332,7 @@ public sealed class Expander : Component
         Open = Open,
         DefaultOpen = DefaultOpen,
         OnOpenChange = OnOpenChange,
+        Disabled = Disabled,
         Trigger = new Slot(() => new Content[]
         {
             Span(Class("ui-expander-icon"), Attr("aria-hidden", "true")),
@@ -335,13 +347,15 @@ public sealed class Expander : Component
 
 - `Build()` returns the headless component's `Render()`, so the wrapper adds no element of its
   own.
-- The wrapper passes the props on and keeps the same names, so moving between the headless and
+- The wrapper passes the props on and keeps their names, so switching between the headless and
   the themed component is a rename.
 - It passes the caller's `Attributes` on after its own class. `<Expander class="wide">` renders
   `class="ui-expander wide"`.
 
-Add `MyUi.Theme/theme.css`. Put the design decisions in custom properties, so an app can rebrand
-without overriding selectors:
+### Add the stylesheet
+
+Add `MyUi.Theme/theme.css`. Put the design decisions in CSS custom properties, so an app can
+rebrand without overriding selectors:
 
 ```css
 :root {
@@ -361,9 +375,10 @@ without overriding selectors:
 .ui-expander > [role=region] { padding: 0 .75rem .75rem; }
 ```
 
-Switch the app to the theme and use it. In `MyApp.csproj`, change the project reference to
-`..\MyUi.Theme\MyUi.Theme.csproj` (the theme brings `MyUi` with it), and in the page add
-`@using MyUi.Theme` and, inside the `<section>`:
+### Use the theme in the app
+
+In `MyApp/MyApp.csproj`, change the project reference to `..\MyUi.Theme\MyUi.Theme.csproj`. The
+theme brings `MyUi` with it. In the page, add `@using MyUi.Theme` and, inside the `<section>`:
 
 ```razor
 <Expander Title="Shipping" DefaultOpen="@true">
@@ -371,19 +386,22 @@ Switch the app to the theme and use it. In `MyApp.csproj`, change the project re
 </Expander>
 ```
 
-The app does not link the stylesheet itself. `NwUi.Browser` adds
+You don't link the stylesheet yourself. `NwUi.Browser` adds
 `<link rel="stylesheet" href="/_content/MyUi.Theme/theme.css">` to `index.html` at build time,
-before the app's own stylesheets, so the app wins when it overrides something:
+before the app's own stylesheets. So the app wins when it overrides something:
 
 ```css
 /* MyApp/wwwroot/app.css */
 :root { --ui-accent: rebeccapurple; --ui-radius: 0; }
 ```
 
-Add a test for the wrapper to `MyUi.Tests` (with a reference to `MyUi.Theme`): check that the
+Add a test for the wrapper to `MyUi.Tests`, with a reference to `MyUi.Theme`. Check that the
 classes are joined and that the headless behaviour still works. `KitTests.cs` has one.
 
 ## 6. Pack and publish
+
+From the folder that holds `MyUi`, `MyUi.Theme` and `MyApp`, pack both libraries into a
+`packages` folder:
 
 ```shell
 dotnet pack MyUi -c Release -o packages
@@ -398,8 +416,9 @@ Open the `.nupkg` files (they are zip files) and check them:
 | `nwui-assets/theme.css` | The assets, from `NwUiAsset` |
 | `build/MyUi.Theme.targets`, `buildTransitive/MyUi.Theme.targets` | Generated; tell the app which assets to serve |
 
-`MyUi.Theme` depends on the `MyUi` package and on `NwUi`. Try the packages before you publish
-them: add the folder as a package source for the app,
+`MyUi.Theme` depends on the `MyUi` package and on `NwUi`.
+
+Try the packages before you publish them. Add the folder as a package source for the app:
 
 ```shell
 cd MyApp
@@ -407,7 +426,7 @@ dotnet new nugetconfig
 dotnet nuget add source ../packages -n local --configfile nuget.config
 ```
 
-and in `MyApp.csproj` replace the project reference with a package reference:
+In `MyApp.csproj`, replace the project reference with a package reference:
 
 ```xml
 <PackageReference Include="MyUi.Theme" Version="0.1.0" />
@@ -423,14 +442,15 @@ Run the app again. The published site should contain `_content/MyUi.Theme/theme.
 dotnet nuget push packages/*.nupkg --source https://api.nuget.org/v3/index.json --api-key <key>
 ```
 
-Read [Packaging and versioning](libraries.md#packaging-and-versioning) before the first release:
+Before the first release, read [Packaging and versioning](libraries.md#packaging-and-versioning):
 NetWasm.UI is 0.x, and a library should say which `NwUi` versions it supports.
 
 ## Next steps
 
 - [Building a headless library](headless-libraries.md): API conventions, compound components
   such as tabs, patterns for dialogs and menus, and an accessibility checklist.
-- `src/NetWasm.UI.Primitives/Tabs.cs`: a compound component whose parts share state through a context.
+- `src/NetWasm.UI.Primitives/Tabs.cs`: a compound component whose parts share state through a
+  context.
 - [Templates](templates.md#events-on-components): events and generic components (`ItemSelect<TItem>`).
 - [Libraries and packages](libraries.md#your-own-libraries): target frameworks, assets and
   JavaScript modules.

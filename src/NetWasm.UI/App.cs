@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -113,34 +114,38 @@ public static class App
         {
             var roots = mounted.ToArray();
             mounted.Clear();
+            ExceptionDispatchInfo? error = null;
             for (var i = roots.Length - 1; i >= 0; i--)
             {
-                UnmountRoot(roots[i]);
+                error = DisposeReported(roots[i].Component, error);
+                error = DisposeReported(roots[i].Scope, error);
             }
+
+            error?.Throw();
         });
     }
 
-    // One try per root, not per disposed item: an error that escapes a root's tree is reported, and the other roots
-    // still unmount. Cleanups and services report their own errors and let the rest of their tree go too.
-    private static void UnmountRoot(MountedRoot root)
+    // An error that escapes a root's tree is reported, and the other roots still unmount, also when OnError rethrows it:
+    // the first error it throws is returned, for when all are gone.
+    private static ExceptionDispatchInfo? DisposeReported(System.IDisposable item, ExceptionDispatchInfo? error)
     {
         try
         {
-            root.Component.Dispose();
+            try
+            {
+                item.Dispose();
+            }
+            catch (System.Exception ex)
+            {
+                ErrorHandling.Report(ex, null);
+            }
         }
         catch (System.Exception ex)
         {
-            ErrorHandling.Report(ex, null);
+            error ??= ExceptionDispatchInfo.Capture(ex);
         }
 
-        try
-        {
-            root.Scope.Dispose();
-        }
-        catch (System.Exception ex)
-        {
-            ErrorHandling.Report(ex, null);
-        }
+        return error;
     }
 
     /// <summary>

@@ -22,41 +22,41 @@ public partial class CounterDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().Text(1, () => 
-#line 3 "/_/site/Demos/CounterDemo.nwui"
+#line 3 "/_/site/Site.App/Demos/CounterDemo.nwui"
                     Count
 #line hidden
 ).Text(2, () => 
-#line 4 "/_/site/Demos/CounterDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/CounterDemo.nwui"
                          doubled
 #line hidden
 ).Text(3, () => 
-#line 4 "/_/site/Demos/CounterDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/CounterDemo.nwui"
                                               Count % 2 == 0 ? "even" : "odd"
 #line hidden
 ).With(4, global::NetWasm.UI.Html.On("click", 
-#line 6 "/_/site/Demos/CounterDemo.nwui"
+#line 6 "/_/site/Site.App/Demos/CounterDemo.nwui"
                                       () => Count--
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(5, global::NetWasm.UI.Html.On("click", 
-#line 7 "/_/site/Demos/CounterDemo.nwui"
+#line 7 "/_/site/Site.App/Demos/CounterDemo.nwui"
                                                   () => Count++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(6, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 8 "/_/site/Demos/CounterDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/CounterDemo.nwui"
                                         Count == 0
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
-#line 8 "/_/site/Demos/CounterDemo.nwui"
+#line 8 "/_/site/Site.App/Demos/CounterDemo.nwui"
                                                                () => Count = 0
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(0, global::NetWasm.UI.Html.When(() => 
-#line 10 "/_/site/Demos/CounterDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/CounterDemo.nwui"
          Count >= 10
 #line hidden
 , () => __nwT1.Clone().Root)).Root;
     }
 
-#line 15 "/_/site/Demos/CounterDemo.nwui"
+#line 15 "/_/site/Site.App/Demos/CounterDemo.nwui"
        
     // A signal behind a plain property: Count++ writes it, reading Count in the template tracks it.
     [Reactive] private partial int Count { get; set; }
