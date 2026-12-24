@@ -40,23 +40,24 @@ public sealed class Solver : ISolver
 
 ```csharp
 using System.Runtime.InteropServices.JavaScript;
-using NetWasm.UI;
 using NetWasm.UI.Browser;
 using NetWasm.UI.Workers;
 
 public static partial class Program
 {
     [JSExport("start")]
-    public static void Start() =>
-        BrowserApp.Start(new SolverPage(), new Services().AddWorker<ISolver>(), "#app");
+    public static void Start()
+    {
+        var builder = NetWasmApp.CreateBuilder();
+        builder.Services.AddWorker<ISolver>();
+        var app = builder.Build();
+        app.Mount<SolverPage>("#app");
+    }
 }
 ```
 
-Workers are registered on a `Services`, not yet on `NetWasmApp.CreateBuilder()`'s
-`builder.Services` ([issue #233](https://github.com/matengo/NetWasm.UI/issues/233)). So an app with
-workers starts with `BrowserApp.Start(root, services, "#app")`. It installs routing like
-`builder.AddRouting()`. For everything else about `Program.cs`, see
-[Set up an app](setup.md#the-client).
+The worker is an app singleton: `app.Stop()` disposes it, which terminates the worker. For
+everything else about `Program.cs`, see [Set up an app](setup.md#the-client).
 
 **4. The call**, in a component. Inject the interface and await it like any async service:
 
@@ -127,7 +128,7 @@ The app references the worker project like this. It publishes the worker into
 ## Choose one worker or a pool
 
 ```csharp
-new Services()
+builder.Services
     .AddWorker<IPrimeWorker>()            // one worker that keeps its state
     .AddWorkerPool<IPrimeMath>(size: 4);  // four workers for parallel, stateless calls
 ```
