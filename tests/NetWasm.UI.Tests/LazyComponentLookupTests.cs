@@ -44,6 +44,7 @@ public class LazyComponentLookupTests
 
     [Theory]
     [InlineData("Lazy = Kit.Lazy", true)]
+    [InlineData("Lazy = Card", false)]                        // a type in no namespace, and no component named Lazy
     [InlineData("Kit /* Lazy = Kit.Lazy */", false)]          // an '=', but no alias
     [InlineData("var x = Kit.Lazy", false)]                   // C# reads these two as statements, not as using directives
     [InlineData("(x = Kit.Lazy)", false)]
