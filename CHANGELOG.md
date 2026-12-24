@@ -34,6 +34,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   page with a sidebar and table of contents, the home page and live examples are hydrated islands,
   and Ctrl K searches all guides. It also serves `sitemap.xml`, `llms.txt` and `llms-full.txt`.
   The old GitHub Pages address redirects there. See site/README.md.
+- Templates: `&#0;` and a numeric character reference past the last Unicode code point (`&#x110000;`) are now a
+  template error, NWUI001, at the reference. `&#0;` put a NUL character in the page, and the others were shown as
+  written; browsers show U+FFFD for both. If a template stops compiling, write the code point of the character you
+  meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
+  sign or a space (`&#+65;`) is kept as written, as browsers do.
 
 ### Fixed
 
