@@ -16,8 +16,10 @@ namespace NetWasm.UI;
 /// <remarks>
 /// The replacement rules are <c>Encoding.UTF8</c>'s, which are the browser's too: a lone surrogate is written as
 /// U+FFFD, and each maximal invalid subsequence of bytes reads as one U+FFFD (the WHATWG UTF-8 decoder).
+/// <para>An app can send every call to <c>Encoding.UTF8</c> instead (<c>NetWasmUIUseSystemUtf8</c>): see
+/// Utf8.SystemEncoding.cs.</para>
 /// </remarks>
-internal static class Utf8
+internal static partial class Utf8
 {
     private const char Replacement = '\uFFFD';
 
@@ -27,6 +29,13 @@ internal static class Utf8
     /// <summary>The number of bytes <paramref name="value"/> takes from <paramref name="start"/> on.</summary>
     internal static int Count(string value, int start = 0)
     {
+#if NET
+        if (UseSystemUtf8)
+        {
+            return SystemCount(value, start);
+        }
+
+#endif
         var count = 0;
         for (var i = start; i < value.Length; i++)
         {
@@ -65,6 +74,13 @@ internal static class Utf8
     /// </summary>
     internal static int Write(string value, byte[] buffer, int at)
     {
+#if NET
+        if (UseSystemUtf8)
+        {
+            return SystemWrite(value, buffer, at);
+        }
+
+#endif
         var p = at;
         for (var i = 0; i < value.Length; i++)
         {
@@ -115,6 +131,13 @@ internal static class Utf8
     /// <summary><paramref name="value"/> as UTF-8 bytes.</summary>
     internal static byte[] GetBytes(string value)
     {
+#if NET
+        if (UseSystemUtf8)
+        {
+            return SystemGetBytes(value);
+        }
+
+#endif
         if (value.Length == 0)
         {
             return [];
@@ -128,6 +151,13 @@ internal static class Utf8
     /// <summary>Reads <paramref name="count"/> bytes of UTF-8 from <paramref name="bytes"/> at <paramref name="index"/>.</summary>
     internal static string GetString(byte[] bytes, int index, int count)
     {
+#if NET
+        if (UseSystemUtf8)
+        {
+            return SystemGetString(bytes, index, count);
+        }
+
+#endif
         // Event payloads come from the page, so a length can be anything: check the range before sizing the buffer
         // by it, as Encoding.GetString does (a huge length must not allocate first and fail after).
         if (index < 0 || count < 0 || index > bytes.Length - count)

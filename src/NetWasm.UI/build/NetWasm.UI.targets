@@ -205,4 +205,10 @@
       <NetWasmSiteFile Include="@(NwUiResolvedAsset)" Condition="'%(NwUiResolvedAsset.Module)' == ''" SitePath="%(NwUiResolvedAsset.SitePath)" />
     </ItemGroup>
   </Target>
+  <!-- NetWasmUIUseSystemUtf8=true: NetWasm.UI reads and writes UTF-8 with Encoding.UTF8 instead of its own Utf8 class, for
+       an app that ships Encoding.UTF8 anyway or decodes long non-ASCII text. The compiler folds the switch, so the
+       module carries one of the two. Unset, the library's ILLink.Substitutions.xml keeps Utf8. -->
+  <ItemGroup Condition="'$(NetWasmUIUseSystemUtf8)' != ''">
+    <RuntimeHostConfigurationOption Include="NetWasm.UI.UseSystemUtf8" Value="$(NetWasmUIUseSystemUtf8)" Trim="true" />
+  </ItemGroup>
 </Project>

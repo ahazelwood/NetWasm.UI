@@ -22,25 +22,25 @@ public partial class AsyncDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 3 "/_/site/Demos/AsyncDemo.nwui"
+#line 3 "/_/site/Site.App/Demos/AsyncDemo.nwui"
                                                                       query
 #line hidden
 ))).Text(2, () => 
-#line 4 "/_/site/Demos/AsyncDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/AsyncDemo.nwui"
                        results.Loading ? "Searching…" : Count(results.Latest) + " results"
 #line hidden
 ).With(3, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 6 "/_/site/Demos/AsyncDemo.nwui"
+#line 6 "/_/site/Site.App/Demos/AsyncDemo.nwui"
                               results.Latest ?? Empty
 #line hidden
 , __nwT1, 1, null, (__nwRow, name) => { __nwRow.Text(0, 1, 
-#line 7 "/_/site/Demos/AsyncDemo.nwui"
+#line 7 "/_/site/Site.App/Demos/AsyncDemo.nwui"
                               name
 #line hidden
 );  })).Root;
     }
 
-#line 12 "/_/site/Demos/AsyncDemo.nwui"
+#line 12 "/_/site/Site.App/Demos/AsyncDemo.nwui"
        
     private static readonly string[] Empty = [];
     private static readonly string[] Languages =

@@ -875,4 +875,30 @@ public class TemplateRowTests : RendererTest
         Assert.Null(global);
         Assert.Equal("<div><p>Error: bad click</p><!----></div>", Dom.Html);
     }
+
+    private sealed class Throwing : IDisposable
+    {
+        public void Dispose() => throw new InvalidOperationException("dispose");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_removed_row_stops_updating_when_something_its_handler_added_throws_as_it_goes(bool withSetup)
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var one = new Item(1, "one");
+        items.Value = [one];
+        MountClickRows(withSetup, _ => Tracker.HandlerOwner!.Register(new Throwing()));
+        Fire(Link(0), "click");
+
+        items.Value = [];
+        Assert.Equal(["dispose"], errors);
+
+        Dom.Log.Clear();
+        one.Label.Value = "edited";
+        Assert.DoesNotContain(Dom.Log, l => l.Op == "SetText");
+        Assert.Equal(["dispose"], errors);
+    }
 }

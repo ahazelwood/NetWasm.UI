@@ -1,18 +1,25 @@
 # Building a headless library
 
 A headless library ships behaviour without looks: a dialog, a menu or tabs with the right
-keyboard handling, focus moves and ARIA attributes, styled by the app or by a design-system
-library on top. This page shows which NetWasm.UI pieces such a library is built from, the
-conventions that make the components of different libraries look alike to callers, and the
-patterns for the common widgets. [`NwUi.Primitives`](#building-on-nwuiprimitives)
-(`src/NetWasm.UI.Primitives`) is a small library built this way, `samples/Primitives.Theme` styles
-it, and `samples/Primitives` uses both. The primitives target
-`netstandard2.1`, so the same build runs in the browser and in `net10.0` tests; see
-[Your own libraries](libraries.md#your-own-libraries) for the project file.
+keyboard handling, focus moves and ARIA attributes. The app, or a design-system library on top,
+adds the styles.
+
+This page is the reference for building one. It covers:
+
+- [`NwUi.Primitives`](#building-on-nwuiprimitives), the headless components released with
+  NetWasm.UI, which a design system can wrap instead of writing its own;
+- the NetWasm.UI APIs that headless components are built from;
+- the [conventions](#api-conventions) that make components from different libraries look alike
+  to callers;
+- patterns for common widgets, an accessibility checklist and what to test.
 
 New to this? [Build a component library](component-library-tutorial.md) goes from
-`dotnet new netwasm-ui-lib` to a published package in six steps, and this page is the reference
-behind it.
+`dotnet new netwasm-ui-lib` to a published package in six steps.
+
+The examples come from this repository: `NwUi.Primitives` (`src/NetWasm.UI.Primitives`) is a
+small headless library, `samples/Primitives.Theme` styles it, and `samples/Primitives` uses both.
+The primitives target `netstandard2.1`, so the same build runs in the browser and in `net10.0`
+tests; see [Your own libraries](libraries.md#your-own-libraries) for the project file.
 
 ## Layers
 
@@ -30,43 +37,183 @@ A typical stack has three packages:
 
 ## Building on NwUi.Primitives
 
-`NwUi.Primitives` is a headless layer released with NetWasm.UI: `Disclosure`, compound `Accordion`
-(`AccordionItem`, `AccordionTrigger`, `AccordionContent`), compound `Tabs` (`TabList`, `Tab`,
-`TabPanel`), compound `Popover` (`PopoverTrigger`, `PopoverContent`, `PopoverClose`), compound
-`Tooltip` (`TooltipProvider`, `TooltipTrigger`, `TooltipContent`), compound
-`Menu` (`MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`,
-`MenuRadioItem` and more), compound
-`Select` (`SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectGroup`,
-`SelectLabel`, `SelectSeparator`), compound
-`Combobox` (`ComboboxLabel`, `ComboboxInput`, `ComboboxContent`, `ComboboxItem`,
-`ComboboxEmpty`, `ComboboxGroup`, `ComboboxGroupLabel`), compound
-`Command` (`CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`, `CommandSeparator`,
-`CommandEmpty`, `CommandDialog`), compound
-`MultiCombobox` (`MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`,
-`MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`,
-`MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel`), compound
-`Dialog` and `AlertDialog`, `DropZone`, `FocusScope`, `RovingFocus` and `Typeahead`, in the
-`NetWasm.UI.Primitives` namespace. A design system can wrap these instead of writing its own, in
-its own repository:
+A design system can wrap the components of `NwUi.Primitives` instead of writing its own, in its
+own repository. Reference both packages with the same capped version range:
 
 ```xml
 <PackageReference Include="NwUi" Version="[0.23.0, 0.24.0)" />
 <PackageReference Include="NwUi.Primitives" Version="[0.23.0, 0.24.0)" />
 ```
 
-`samples/Primitives.Theme` is a design system built this way, and the E2E and unit tests run it
-on every pull request, so a change to the primitives that breaks a design system shows up here first.
+The components are in the `NetWasm.UI.Primitives` namespace:
 
-**Compatibility.** `NwUi.Primitives` has the same version as `NwUi`, and you upgrade them
-together. Its public API is tracked in `PublicAPI.*.txt` like the other packages, and its pack
-validates the package against the previous release. In 0.x a minor release may still change it,
-with the change listed in the [CHANGELOG](../CHANGELOG.md). Cap the range as above (see
-[Versions](libraries.md#packaging-and-versioning)) and keep a table in the design system's README:
+| Component | Parts | Reference |
+|---|---|---|
+| `Disclosure` | | [Disclosure and accordion](#disclosure-and-accordion) |
+| `Accordion` | `AccordionItem`, `AccordionTrigger`, `AccordionContent` | [Accordion](#accordion) |
+| `Tabs` | `TabList`, `Tab`, `TabPanel` | [Build a compound component](#build-a-compound-component) |
+| `Dialog` | `DialogTrigger`, `DialogContent`, `DialogTitle`, `DialogDescription`, `DialogClose` | [Dialog and AlertDialog](#dialog-and-alertdialog) |
+| `AlertDialog` | `AlertDialogTrigger`, `AlertDialogContent`, `AlertDialogTitle`, `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel` | [Dialog and AlertDialog](#dialog-and-alertdialog) |
+| `Popover` | `PopoverTrigger`, `PopoverContent`, `PopoverClose` | [Popover](#popover) |
+| `Tooltip` | `TooltipProvider`, `TooltipTrigger`, `TooltipContent` | [Tooltip](#tooltip) |
+| `Menu` | `MenuTrigger`, `MenuContent`, `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup`, `MenuRadioItem`, `MenuItemIndicator`, `MenuLabel`, `MenuGroup`, `MenuSeparator` | [Menu](#menu) |
+| `Select` | `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectGroup`, `SelectLabel`, `SelectSeparator` | [Select](#select) |
+| `Combobox` | `ComboboxLabel`, `ComboboxInput`, `ComboboxContent`, `ComboboxItem`, `ComboboxEmpty`, `ComboboxGroup`, `ComboboxGroupLabel` | [Combobox](#combobox) |
+| `MultiCombobox` | `MultiComboboxLabel`, `MultiComboboxChips`, `MultiComboboxChip`, `MultiComboboxChipRemove`, `MultiComboboxInput`, `MultiComboboxContent`, `MultiComboboxItem`, `MultiComboboxEmpty`, `MultiComboboxGroup`, `MultiComboboxGroupLabel` | [MultiCombobox](#multicombobox) |
+| `Command` | `CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`, `CommandSeparator`, `CommandEmpty`, `CommandDialog` | [Command](#command) |
+| `DropZone` | | [Forms](forms.md) |
+| `FocusScope` | | [Keep focus in a panel](#keep-focus-in-a-panel) |
+| `RovingFocus`, `Typeahead` | helpers, not components | [Move focus with the arrow keys](#move-focus-with-the-arrow-keys), [Jump to an item by typing](#jump-to-an-item-by-typing) |
+
+`samples/Primitives.Theme` is a design system built this way. The E2E and unit tests run it on
+every pull request, so a change to the primitives that breaks a design system shows up here first.
+
+### Pin compatible versions
+
+`NwUi.Primitives` has the same version as `NwUi`, and you upgrade them together. Its public API
+is tracked in `PublicAPI.*.txt` like the other packages, and its pack validates the package
+against the previous release. In 0.x a minor release may still change it, with the change listed
+in the [CHANGELOG](../CHANGELOG.md).
+
+So cap the range as above (see [Packaging and versioning](libraries.md#packaging-and-versioning))
+and keep a table in the design system's README:
 
 | MyUi.Fluent | NwUi and NwUi.Primitives |
 |---|---|
 | 1.1.x | 0.18.x |
 | 1.0.x | 0.17.x |
+
+### Preview packages
+
+To build a design system against changes before they are released, use the preview packages.
+Every push to `main` that changes the libraries publishes the `NwUi*` packages (not the
+templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.23.0
+release they are `0.24.0-ci.<run>`. Add the feed in `nuget.config`:
+
+```xml
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="nwui-preview" value="https://nuget.pkg.github.com/matengo/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <nwui-preview>
+      <add key="Username" value="%NWUI_FEED_USER%" />
+      <add key="ClearTextPassword" value="%NWUI_FEED_TOKEN%" />
+    </nwui-preview>
+  </packageSourceCredentials>
+</configuration>
+```
+
+GitHub Packages asks for a token even for public packages: a personal access token with
+`read:packages`, set in the environment and stored as a secret in CI.
+
+Make the version a property, so CI can build once against the range and once against the newest
+preview:
+
+```xml
+<PropertyGroup>
+  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.23.0, 0.24.0)</NwUiVersion>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="NwUi" Version="$(NwUiVersion)" />
+  <PackageReference Include="NwUi.Primitives" Version="$(NwUiVersion)" />
+</ItemGroup>
+```
+
+```shell
+dotnet test                            # the supported release
+dotnet test -p:NwUiVersion='*-*'       # the newest version, previews included
+```
+
+## Primitives reference
+
+Each section shows the markup first, then the behaviour, the attributes to style on, and what is
+not in this version. All primitives follow the [API conventions](#api-conventions): `Open` or
+`Value` for controlled state, `DefaultOpen` or `DefaultValue` for uncontrolled state, and
+`On…Change` callbacks that report only what the user does.
+
+**Escape closes only the topmost overlay.** `Dialog`, `Popover`, `Menu`, `Select`, `Tooltip` and
+the `Combobox` list share one stack of open layers. A select, menu, tooltip or combobox list
+inside a dialog or popover closes on its own, and the next Escape closes the dialog or popover.
+
+### Accordion
+
+A list of disclosures whose root keeps the open value
+(`src/NetWasm.UI.Primitives/Accordion.cs`):
+
+```razor
+<Accordion DefaultValue="a" Collapsible="@true" class="faq">
+    <AccordionItem Value="a">
+        <AccordionTrigger>Question A</AccordionTrigger>
+        <AccordionContent>Answer A</AccordionContent>
+    </AccordionItem>
+    <AccordionItem Value="b" Disabled="@true">…</AccordionItem>
+</Accordion>
+```
+
+- **Open items.** `Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets
+  it close too. `Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any
+  number open.
+- **Keyboard.** Each trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab
+  stop. Up and Down (Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and
+  End move focus in the order the items are shown and skip disabled items, without scrolling the
+  page. Enter and Space toggle.
+- **Content.** The content is a `role=region` labelled by its trigger, `hidden` while closed.
+
+**Animate the height.** The content's children sit in an inner `div` that it measures, and it
+puts the height in `--nwui-accordion-content-height` on the region. So CSS can animate the height
+both ways (pad the inner `div`, not the region). An item that is open on load does not animate
+in: until its first measurement, the region has inline
+`transition-duration: 0s; animation-name: none`.
+
+```css
+.faq [role=region] { overflow: hidden; height: var(--nwui-accordion-content-height);
+    transition: height .2s, display .2s allow-discrete; }
+.faq [role=region][hidden] { height: 0; }
+@starting-style { .faq [role=region]:not([hidden]) { height: 0; } }
+```
+
+### Dialog and AlertDialog
+
+A modal dialog built on `<dialog>` and `showModal()` (`src/NetWasm.UI.Primitives/Dialog.cs`):
+
+```razor
+<Dialog @bind-Open="EditOpen" OnOpenChange="@(open => Log(open))">
+    <DialogTrigger>Edit profile</DialogTrigger>
+    <DialogContent>
+        <DialogTitle>Edit profile</DialogTitle>
+        <DialogDescription>Change your name.</DialogDescription>
+        <input @bind="Name" />
+        <DialogClose>Done</DialogClose>
+    </DialogContent>
+</Dialog>
+```
+
+- **State.** `Dialog` keeps the open state: `Open` (a `Signal<bool>` for controlled use) or
+  `DefaultOpen`. `OnOpenChange` fires for user actions only: the trigger, a `DialogClose`, Escape
+  and a backdrop click. Writing the signal yourself doesn't fire it.
+- **Content.** `DialogContent` is the `<dialog>`, with `aria-modal`, `aria-labelledby` and
+  `aria-describedby` pointing at the `DialogTitle` (`h2`) and `DialogDescription` (`p`) when they
+  exist. It closes on a click on the backdrop when the press started there too
+  (`CloseOnBackdrop`, default true).
+- **Focus.** The browser focuses the dialog's first focusable element; `AutoFocus="false"`
+  focuses the dialog itself. When the trigger opened it, focus goes back to the trigger on close,
+  also in Safari, which doesn't focus a clicked button.
+- **Alert dialog.** `AlertDialog` is for a confirmation that needs an answer:
+  `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the cancel button.
+  Escape still closes it, as a cancel. Put the action's work in the `AlertDialogAction`'s
+  `@onclick`.
+
+**Styling.** The root, the trigger and the content set `data-state="open"` or `"closed"`. The content's is set before
+`close()`, so a style keyed on it applies while the dialog leaves. Exit animations and scroll lock
+are CSS only, in the design system. The dialog stays in the DOM, so it needs no `AnimateExit`:
+transition `display` and `overlay` with `allow-discrete` and start from `@starting-style`. Lock the
+page with `html:has(dialog:modal) { overflow: hidden; }`. `samples/Primitives.Theme/theme.css`
+does both.
+
+**Not in this version:** a non-modal dialog; the dialog is always modal for now. A sheet or
+drawer is a `Dialog` styled to slide in from an edge, so there is no separate primitive for it.
 
 ### Popover
 
@@ -83,18 +230,17 @@ A non-modal panel anchored to a button, for pickers, filters and small forms:
 ```
 
 `PopoverContent` is a native `popover="auto"` element. The browser puts it in the top layer, so
-`overflow` and `z-index` cannot clip it and no portal is needed. It also closes it on Escape and
-on a click outside, and keeps nested popovers open together: a `Popover` inside the content of
-another is its child. C# places the panel; the browser's CSS anchor positioning is not used,
-because Firefox and Safari do not have it yet.
+`overflow` and `z-index` cannot clip it and no portal is needed. The browser also closes it on
+Escape and on a click outside, and keeps nested popovers open together: a `Popover` inside the
+content of another is its child.
 
-Escape closes only the topmost overlay. `Dialog`, `Popover`, `Menu`, `Select`, `Tooltip` and the
-`Combobox` list share one stack of open layers: a select, menu, tooltip or combobox list inside a
-dialog or popover closes on its own, and the next Escape closes the dialog or popover.
+**Placement.** C# places the panel. The browser's CSS anchor positioning is not used, because
+Firefox and Safari do not have it yet. `Menu`, `Select`, `Combobox`, `MultiCombobox` and `Tooltip`
+use the same placement and props.
 
-- **Placement.** `Side` (`"top"`, `"right"`, `"bottom"`, `"left"`) and `Align` (`"start"`,
-  `"center"`, `"end"`) say where it goes. `SideOffset` is the gap to the trigger and `AlignOffset`
-  moves it along the trigger's edge, in pixels.
+- **Side and alignment.** `Side` (`"top"`, `"right"`, `"bottom"`, `"left"`) and `Align`
+  (`"start"`, `"center"`, `"end"`) say where it goes. `SideOffset` is the gap to the trigger and
+  `AlignOffset` moves it along the trigger's edge, in pixels.
 - **Flipping and shifting.** With `AvoidCollisions` (the default), the panel flips to the
   opposite side when it does not fit and that side has more room. It also shifts along the edge
   to stay in the viewport, but never so far that it leaves the trigger. `CollisionPadding` keeps
@@ -104,14 +250,14 @@ dialog or popover closes on its own, and the next Escape closes the dialog or po
 - **No flicker.** It is shown, measured and moved in the same task, so it is never painted in the
   wrong place.
 
-The panel has `role="dialog"`; give it a name with `aria-label` or `aria-labelledby`. The trigger
-has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls`. When the popover opens, focus
-moves to its first focusable element, or to the panel itself when there is none; set
-`AutoFocus="@false"` to leave focus on the trigger. When it closes with focus inside, focus
-returns to the trigger. The panel's `id` is generated so that the trigger can point at it; select
-the panel by a class or a `data-*` attribute.
+**Accessibility and focus.** The panel has `role="dialog"`; give it a name with `aria-label` or
+`aria-labelledby`. The trigger has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls`.
+When the popover opens, focus moves to its first focusable element, or to the panel itself when
+there is none; set `AutoFocus="@false"` to leave focus on the trigger. When it closes with focus
+inside, focus returns to the trigger. The panel's `id` is generated so that the trigger can point
+at it, so select the panel by a class or a `data-*` attribute.
 
-For styling, the panel has `data-state` (`"open"` or `"closed"`), and `data-side` and `data-align`
+**Styling.** The panel has `data-state` (`"open"` or `"closed"`), and `data-side` and `data-align`
 with the placement it actually got after flipping. It also has these CSS variables:
 
 - `--nwui-anchor-width` and `--nwui-anchor-height`: the trigger's size, for example to make a
@@ -119,8 +265,9 @@ with the placement it actually got after flipping. It also has these CSS variabl
 - `--nwui-available-width` and `--nwui-available-height`: the room on the chosen side, for
   example `max-height: var(--nwui-available-height); overflow: auto`.
 
-Not in this version: a modal mode (focus trapped and the page inert behind it; use a dialog),
-and logical alignment in right-to-left documents (`"start"` is always the left or top edge).
+**Not in this version:** a modal mode (focus trapped and the page inert behind it; use a
+[dialog](#dialog-and-alertdialog)), and logical alignment in right-to-left documents (`"start"`
+is always the left or top edge).
 
 ### Tooltip
 
@@ -146,27 +293,30 @@ A short text that describes a button, shown on hover and on keyboard focus:
 - **Closing.** It closes when the pointer leaves the trigger, unless it moves into the tooltip:
   the text can be hovered, for example to magnify it (WCAG 1.4.13). It also closes when the trigger
   loses focus, on a click on the trigger and on Escape.
+- **State.** `Open`, `DefaultOpen` and `OnOpenChange` work as on `Popover`.
 
-`TooltipContent` has `role="tooltip"` and is a `popover="manual"` element in the top layer (inside an
-open dialog, popover, menu or select it is a `popover="auto"` nested in it, so Escape closes only
-the tooltip), placed
-like a [popover](#popover) with the same `Side`, `Align`, `SideOffset`, `AlignOffset`,
-`CollisionPadding` and `AvoidCollisions` (but `Side` is `"top"` by default). It never takes focus.
-While it is open, the trigger points at it with `aria-describedby`. The tooltip describes the
-trigger; it does not name it, so give an icon-only trigger an `aria-label`. For styling, the
-trigger and the content have `data-state`: `"delayed-open"` after the hover delay,
-`"instant-open"` on focus, in the skip window or when the app opened it, and `"closed"`. The
-content also has `data-side` and `data-align`.
+**What it renders.** `TooltipContent` has `role="tooltip"` and is a `popover="manual"` element in
+the top layer. Inside an open dialog, popover, menu or select it is a `popover="auto"` nested in
+it, so Escape closes only the tooltip. It is placed like a [popover](#popover), with the same
+props, but `Side` is `"top"` by default. It never takes focus. While it is open, the trigger
+points at it with `aria-describedby`.
 
-A tooltip holds text only. Users cannot move focus into it, and touch users cannot open it, so
-links, buttons and anything else interactive belong in a [popover](#popover) instead. Do not put
-information only in a tooltip that a touch user needs.
+The tooltip describes the trigger; it does not name it. Give an icon-only trigger an
+`aria-label`.
 
-`Open`, `DefaultOpen` and `OnOpenChange` work as on `Popover`. Not in this version: a trigger that
-is not a button (for example a wrapper around a disabled button, which gets no pointer events),
-and `popover="hint"`, which is not in every supported browser yet. A tooltip whose content is moved
-out of its popover, menu or select (for example with `Html.Portal`) stays `popover="manual"`, so
-showing it does not close the popover, but it is not nested in it either: one Escape closes both.
+**Styling.** The trigger and the content have `data-state`: `"delayed-open"` after the hover
+delay, `"instant-open"` on focus, in the skip window or when the app opened it, and `"closed"`.
+The content also has `data-side` and `data-align`.
+
+**Text only.** Users cannot move focus into a tooltip, and touch users cannot open it. So links,
+buttons and anything else interactive belong in a [popover](#popover) instead. Do not put
+information that a touch user needs only in a tooltip.
+
+**Not in this version:** a trigger that is not a button (for example a wrapper around a disabled
+button, which gets no pointer events), and `popover="hint"`, which is not in every supported
+browser yet. A tooltip whose content is moved out of its popover, menu or select (for example
+with `Html.Portal`) stays `popover="manual"`. Showing it does not close the popover, but it is
+not nested in it either, so one Escape closes both.
 
 ### Menu
 
@@ -191,37 +341,43 @@ A dropdown menu of actions, with optional checkbox and radio items:
 </Menu>
 ```
 
-`MenuContent` is placed like `PopoverContent` (the same `Side`, `Align`, offsets, flipping,
-`data-side`, `data-align` and CSS variables), as a `popover="auto"` element with `role="menu"`,
-labelled by the trigger. The trigger has `aria-haspopup="menu"`, `aria-expanded` and
-`aria-controls`, and it keeps its own `id` for that label; select it by a class.
+`MenuContent` is a `popover="auto"` element with `role="menu"`, labelled by the trigger, and
+placed like [`PopoverContent`](#popover) (the same `Side`, `Align`, offsets, flipping,
+`data-side`, `data-align` and CSS variables). The trigger has `aria-haspopup="menu"`,
+`aria-expanded` and `aria-controls`, and it keeps its own `id` for that label, so select it by a
+class.
 
 - **Opening.** A click opens the menu with the menu itself focused. Enter, Space and ArrowDown
   open it on the first item, ArrowUp on the last.
 - **Moving.** ArrowDown and ArrowUp move between the items and wrap; Home and End go to the first
   and last. Disabled items are skipped. Moving the pointer over an item focuses it.
 - **Typeahead.** Typing moves to the next item whose text starts with the typed characters. The
-  text is the item's content when that is only text, else its rendered text, read with
-  `element.GetText()` at the first key typed after the menu opens: without `aria-hidden` parts
-  such as a `MenuItemIndicator` or an icon, so it follows text that changes between openings.
-  Set `TextValue` when that text does not start with what a person would type; an item with no
-  text is skipped.
+  text is the item's content when that is only text, else its rendered text without
+  `aria-hidden` parts such as a `MenuItemIndicator` or an icon. It is read with
+  `element.GetText()` at the first key typed after the menu opens, so it follows text that changes
+  between openings. Set `TextValue` when that text does not start with what a person would type.
+  An item with no text is skipped.
 - **Selecting.** Enter, Space or a click calls `OnSelect`, toggles a checkbox item or selects a
   radio item, and closes the menu. Set `e.KeepOpen = true` in `OnSelect` to leave it open.
 - **Closing.** Escape, Tab and a click outside close the menu, and focus returns to the trigger.
+- **State.** `Menu.Open`, `MenuCheckboxItem.Checked` and `MenuRadioGroup.Value` can be controlled
+  with a signal or left to `DefaultOpen`, `DefaultChecked` and `DefaultValue`. The `On…Change`
+  callbacks fire only for the user's changes.
 
-`Menu.Open`, `MenuCheckboxItem.Checked` and `MenuRadioGroup.Value` can be controlled with a signal
-or left to `DefaultOpen`, `DefaultChecked` and `DefaultValue`; the `On…Change` callbacks fire only
-for the user's changes. For styling, the root and content have `data-state`, the focused item has
-`data-highlighted`, a disabled item `aria-disabled` and `data-disabled`, and checkbox and radio
-items `aria-checked` and `data-state` (`"checked"` or `"unchecked"`). `MenuItemIndicator` renders
-its content only while its item is checked. `MenuGroup` groups items (`role="group"`); name it with
-`aria-label`, or give a `MenuLabel` an `id` and the group `aria-labelledby`.
+**Styling.** The root and content have `data-state`, the focused item has `data-highlighted`, a
+disabled item `aria-disabled` and `data-disabled`, and checkbox and radio items `aria-checked`
+and `data-state` (`"checked"` or `"unchecked"`). `MenuItemIndicator` renders its content only
+while its item is checked.
 
-The menu handles every key itself while it has focus, so browser shortcuts do not run inside it
-and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are cancelled, so
-they open the menu without scrolling the page and Tab, Enter and Space work as usual. Not in this
-version: submenus and a context menu.
+**Groups.** `MenuGroup` groups items (`role="group"`). Name it with `aria-label`, or give a
+`MenuLabel` an `id` and the group `aria-labelledby`.
+
+**Keys.** The menu handles every key itself while it has focus. So browser shortcuts do not run
+inside it, and it should not contain text inputs. On the trigger only ArrowDown and ArrowUp are
+cancelled, so they open the menu without scrolling the page, and Tab, Enter and Space work as
+usual.
+
+**Not in this version:** submenus and a context menu.
 
 ### Select
 
@@ -259,31 +415,30 @@ Use it instead of a native `<select>` when the options need rich content or your
 
 `OnValueChange` and `OnOpenChange` report what the user does, not changes made by the caller.
 
-- **Placement.** `SelectContent` is placed like `PopoverContent` [above](#popover), with the same
+- **Placement.** `SelectContent` is placed like [`PopoverContent`](#popover), with the same
   props, `data-side`, `data-align` and CSS variables. By default it is at least as wide as the
   trigger (`min-width: var(--nwui-anchor-width)`) and no taller than the room on its side
   (`max-height: var(--nwui-available-height)`); add `overflow: auto` in CSS. An inline `style`
   overrides these, for example `style="max-height: min(var(--nwui-available-height), 12rem)"`.
-- **Focus.** The options get real DOM focus with a roving `tabindex`, like `Tabs`; the browser
+- **Focus.** The options get real DOM focus with a roving `tabindex`, like `Tabs`. The browser
   scrolls the focused option into view, and screen readers follow it without
   `aria-activedescendant`. When the list opens, focus goes to the selected option (or the first
   enabled one), and when it closes it goes back to the trigger.
-- **Keyboard.** On the trigger: Enter, Space, ArrowDown and ArrowUp open the list, and typing
-  picks the next option whose text starts with the typed characters, without opening it. In the
-  list: ArrowUp and ArrowDown, Home and End, and PageUp and PageDown (ten options) move without
-  wrapping and skip disabled options; typing moves to a matching option; Enter, Space and Tab pick
-  and close; Escape closes without picking. A pointer click picks, and a click outside closes.
-  The keys follow the order the options are shown, also after a keyed `@foreach` moves them or an
-  `@if` adds one. Inside another overlay, such as a
-    dialog, Escape closes only the list.
+- **Keyboard on the trigger.** Enter, Space, ArrowDown and ArrowUp open the list. Typing picks
+  the next option whose text starts with the typed characters, without opening it.
+- **Keyboard in the list.** ArrowUp and ArrowDown, Home and End, and PageUp and PageDown (ten
+  options) move without wrapping and skip disabled options. Typing moves to a matching option.
+  Enter, Space and Tab pick and close; Escape closes without picking. A pointer click picks, and
+  a click outside closes. Inside another overlay, such as a dialog, Escape closes only the list.
+- **Order.** The keys follow the order the options are shown, also after a keyed `@foreach`
+  moves them or an `@if` adds one.
 - **Text.** An option whose content is only text (`<SelectItem Value="us">United
   States</SelectItem>`) uses that text for typeahead and `SelectValue`, on the server too. For
   other content, typeahead reads the option's rendered text (`element.GetText()`, without
   `aria-hidden` parts) once per opening of the list, or once per typed search on the closed
-  trigger, but `SelectValue` shows the `Value`, because it renders before the DOM
-  can be read. So set `TextValue` on options with rich content, like the flags above: the
-  trigger then shows that text, not the rich content. An option without content shows its
-  `Value`.
+  trigger. But `SelectValue` shows the `Value`, because it renders before the DOM can be read. So
+  set `TextValue` on options with rich content, like the flags above: the trigger then shows that
+  text, not the rich content. An option without content shows its `Value`.
 - **Labelling.** Name the trigger with `aria-label`, `aria-labelledby` or a `<label for>` pointing
   at its `id`. The list is labelled by the trigger's generated `id`. If you set your own `id` on
   `SelectTrigger`, give `SelectContent` an `aria-labelledby` too, as above.
@@ -292,31 +447,29 @@ Use it instead of a native `<select>` when the options need rich content or your
   the browser's "select an item" message points at the trigger, which gets the focus. See
   [Forms](forms.md#a-select-primitive).
 
-For styling: the trigger has `data-state` (`open` or `closed`), `data-placeholder` while nothing
-is selected and `data-disabled`; each option has `aria-selected`, `data-state` (`checked` or
-`unchecked`), `data-highlighted` while it has the focus and `data-disabled`. `samples/Primitives.Theme`
-styles all of them.
+**Styling.** The trigger has `data-state` (`open` or `closed`), `data-placeholder` while nothing
+is selected and `data-disabled`. Each option has `aria-selected`, `data-state` (`checked` or
+`unchecked`), `data-highlighted` while it has the focus and `data-disabled`.
+`samples/Primitives.Theme` styles all of them.
 
-While the list is open, the default action of every key in it is cancelled, so the arrow keys and
-Space do not scroll the page, and typeahead takes any printable key. That is why Tab picks and
-returns focus to the trigger instead of moving on, and why browser shortcuts do not work inside the
-open list. On the trigger only ArrowDown and ArrowUp are cancelled: they open the list instead of
-scrolling the page.
+**Keys.** While the list is open, the default action of every key in it is cancelled, so the
+arrow keys and Space do not scroll the page, and typeahead takes any printable key. That is why
+Tab picks and returns focus to the trigger instead of moving on, and why browser shortcuts do not
+work inside the open list. On the trigger only ArrowDown and ArrowUp are cancelled: they open the
+list instead of scrolling the page.
 
-Not in this version: multiple selection and a searchable list (use [Combobox](#combobox)).
+**Not in this version:** multiple selection and a searchable list (use [Combobox](#combobox) or
+[MultiCombobox](#multicombobox)).
+
+#### Form reset
 
 With `Name`, a native form reset puts the value back to the one the select started with
 (`DefaultValue`, or a bound signal's value when it was built) and reports it through
-`OnValueChange`. The hidden input notices its own form's reset with a marker `value` attribute and
-a `pattern` that only the marker fails, checked a moment after any `reset` on the page. So a value
-cannot contain U+FDD0, the hidden input gets an `invalid` event during the check, and a reset inside
-a disabled `<fieldset>` is not noticed (the value is kept).
+`OnValueChange`. A `<button type="reset">` clicked by the user just works: the value is restored
+before the next interaction.
 
-The real value is back on the next timer tick after the reset, not at once. Until then, script in
-the same task sees the marker: `form.reset(); new FormData(form)` gets U+FDD0 for the field,
-`form.reset(); form.submit()` submits it, and `form.reset(); form.requestSubmit()` is blocked by
-the `pattern` (the browser shows a format message). After a scripted reset, wait a tick before
-reading or submitting the form:
+A scripted reset needs care. The real value is back on the next timer tick after the reset, not
+at once, so wait a tick before reading or submitting the form:
 
 ```js
 form.reset();
@@ -324,8 +477,15 @@ await new Promise(r => setTimeout(r));
 form.requestSubmit();
 ```
 
-A `<button type="reset">` clicked by the user is not affected: the value is restored before the
-next interaction.
+Until then, script in the same task sees a marker value (U+FDD0): `form.reset(); new FormData(form)`
+gets the marker for the field, `form.reset(); form.submit()` submits it, and
+`form.reset(); form.requestSubmit()` is blocked by a `pattern` (the browser shows a format
+message).
+
+How it works: the hidden input notices its own form's reset with a marker `value` attribute and a
+`pattern` that only the marker fails, checked a moment after any `reset` on the page. So a value
+cannot contain U+FDD0, the hidden input gets an `invalid` event during the check, and a reset
+inside a disabled `<fieldset>` is not noticed (the value is kept).
 
 ### Combobox
 
@@ -365,18 +525,19 @@ match it, right away or after fetching them.
   Unicode tables into the Wasm (see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small)).
   For results from a server, debounce with `Html.After` and render the options when they arrive;
   `ComboboxEmpty` can say "Searching…" meanwhile. `samples/Primitives` does both.
-- **Key the rows by their value.** The arrow keys follow the order the options are shown, and the
-  option highlighted while typing is the first enabled one shown, also when the `@foreach` keeps
-  some rows and builds others. Rows that still match a new query are kept.
-- **Key results from a server by the result too.** They arrive after the query changed, and can hold
-  the same options in a new order. Keyed by value, the rows then only move, and the highlight, with
-  the option Enter picks, stays on the one that was first before. Count the results and key the rows
-  by `(resultNumber, value)`, as the Framework list in `samples/Primitives` does: each result then
-  builds its rows again, in order. Key groups the same way.
+- **Key the rows by their value**, as above. The arrow keys follow the order the options are
+  shown, and the option highlighted while typing is the first enabled one shown, also when the
+  `@foreach` keeps some rows and builds others. Rows that still match a new query are kept.
+- **Key results from a server by the result too.** They arrive after the query changed, and can
+  hold the same options in a new order. Keyed by value, the rows then only move, and the
+  highlight, with the option Enter picks, stays on the one that was first before. Count the
+  results and key the rows by `(resultNumber, value)`, as the Framework list in
+  `samples/Primitives` does: each result then builds its rows again, in order. Key groups the same
+  way.
 - **Groups.** Put options in a `ComboboxGroup` with a `ComboboxGroupLabel` to show them under a
   heading. A group is hidden, with its label, while none of its options are built, so a filter can
-  leave every group in place and render only the matching options. The keys move from one group into the
-  next and skip the labels. A combobox without groups pays nothing for them.
+  leave every group in place and render only the matching options. The arrow keys move from one
+  group into the next and skip the labels. A combobox without groups pays nothing for them.
 - **Focus.** The focus stays in the input. The highlighted option is the input's
   `aria-activedescendant`, has `data-highlighted` and is scrolled into view when the list opens.
   A press on the list does not take the focus from the input.
@@ -385,10 +546,10 @@ match it, right away or after fetching them.
   without wrapping, skipping disabled options; Home, End, PageUp and PageDown move while it is
   open. Alt+ArrowDown opens it without a highlight and Alt+ArrowUp closes it. Enter picks the
   highlighted option. Escape closes the list, and a second Escape clears the input and the value.
-  Clicking the input opens the list, and clicking an option picks it. In a dialog, Escape closes
-    the list, then clears the input, and only then closes the dialog. In a popover, Escape also
-    closes the popover: the input does not cancel Escape for the browser, as it cancels the same
-    keys whether the list is open or closed.
+  Clicking the input opens the list, and clicking an option picks it.
+- **Escape in an overlay.** In a dialog, Escape closes the list, then clears the input, and only
+  then closes the dialog. In a popover, Escape also closes the popover: the input does not cancel
+  Escape for the browser, as it cancels the same keys whether the list is open or closed.
 - **Committing.** When the input loses the focus (or on Enter with nothing highlighted), an option
   whose text is exactly the input's text is picked. Otherwise, with `AllowCustomValue` the text
   becomes the value, and without it the input goes back to the selected option's text. An empty
@@ -402,31 +563,30 @@ match it, right away or after fetching them.
   the ARIA references need them.
 - **Forms.** With `Name`, a visually hidden `<input>` carries the value (not the text) in a native
   form submit. With `Required`, the input has `aria-required` and an empty value blocks the submit.
+- **Form reset.** With `Name`, a native form reset puts the value and the input's text back to
+  the ones the combobox started with, as for [Select](#form-reset) (with the same limits). Without
+  `Name` there is no hidden input, so a reset empties the text input but leaves the value alone.
 
-For styling: the root, the input and the list have `data-state` (`open` or `closed`), and the
-input and root have `data-disabled`; each option has `aria-selected`, `data-state` (`checked` or
+**Styling.** The root, the input and the list have `data-state` (`open` or `closed`), and the
+input and root have `data-disabled`. Each option has `aria-selected`, `data-state` (`checked` or
 `unchecked`), `data-highlighted` and `data-disabled`. The list is placed like
 [`SelectContent`](#select), with the same props, data attributes and CSS variables, and defaults to
 `min-width: var(--nwui-anchor-width)` and `max-height: var(--nwui-available-height)`.
 
-Only ArrowUp and ArrowDown (also with Alt) have their default actions cancelled in the input, so
-they don't move the caret or scroll the page, and typing and editing work as usual. The keys stay
-the same whether the list is open or closed, so Home and End also move the caret, Enter in a
-`<form>` also submits it, and PageUp and PageDown can scroll the page.
+**Keys.** Only ArrowUp and ArrowDown (also with Alt) have their default actions cancelled in the
+input, so they don't move the caret or scroll the page, and typing and editing work as usual. The
+keys stay the same whether the list is open or closed, so Home and End also move the caret, Enter
+in a `<form>` also submits it, and PageUp and PageDown can scroll the page.
 
-Not in this version: a command palette (see [Command](#command)). For multiple selection with
+**Not in this version:** a command palette (see [Command](#command)). For multiple selection with
 chips, see [MultiCombobox](#multicombobox).
-
-With `Name`, a native form reset puts the value and the input's text back to the ones the
-combobox started with, as for [Select](#select) (with the same limits). Without `Name` there is no
-hidden input, so a reset empties the text input but leaves the value alone.
 
 ### MultiCombobox
 
-`MultiCombobox` is a combobox that picks several values, shown as chips next to the input. It is a
-component of its own, not a mode of [Combobox](#combobox), so an app with single-select
-comboboxes only pays nothing for values and chips. The caller filters the options by the query, as
-for `Combobox`, and renders a chip per value:
+A combobox that picks several values, shown as chips next to the input. It is a component of its
+own, not a mode of [Combobox](#combobox), so an app with only single-select comboboxes pays
+nothing for values and chips. The caller filters the options by the query, as for `Combobox`, and
+renders a chip per value:
 
 ```razor
 <MultiCombobox Query="@LanguageQuery" @bind-Values="Languages" Name="langs">
@@ -474,22 +634,23 @@ list, labelling), except:
 - **Leaving.** Escape closes the list, and a second Escape empties the input (the values stay).
   When the input loses the focus, the list closes and the input is emptied; nothing is committed.
 - **Values.** Uncontrolled, it keeps its own values, starting from `DefaultValues`. Controlled, the
-  caller passes `Values` (`@bind-Values`) and owns it, which is usual, as the caller renders the
-  chips from it. `OnValuesChange` reports the values after the user changed them.
-- **Forms.** With `Name`, one hidden `<input>` per value, all with that name, so the form submits
-  every value (`FormData.getAll(name)`). With `Required`, the input has `aria-required` and no
-  value blocks the submit. A native form reset puts back the values it started with.
+  caller passes `Values` (`@bind-Values`) and owns it. That is the usual case, as the caller
+  renders the chips from it. `OnValuesChange` reports the values after the user changed them.
+- **Forms.** With `Name`, it renders one hidden `<input>` per value, all with that name, so the
+  form submits every value (`FormData.getAll(name)`). With `Required`, the input has
+  `aria-required` and no value blocks the submit. A native form reset puts back the values it
+  started with.
 
-For styling: the root, the input and the list have `data-state` (`open` or `closed`); the root,
-the input, `MultiComboboxChips` and each chip have `data-disabled`; each option has
+**Styling.** The root, the input and the list have `data-state` (`open` or `closed`). The root,
+the input, `MultiComboboxChips` and each chip have `data-disabled`. Each option has
 `aria-selected`, `data-state` (`checked` or `unchecked`), `data-highlighted` and `data-disabled`.
 The list is placed like [`SelectContent`](#select).
 
-Not in this version: moving between the chips with the arrow keys (ArrowLeft at the start of the
-input to highlight the last chip). It needs the caret position in the input, which a component
-cannot read yet; use Tab to reach a chip's remove button, or Backspace. The same keyboard limits
-as `Combobox` apply: Enter in a `<form>` also submits it, as only ArrowUp and ArrowDown (also with
-Alt) have their default actions cancelled.
+**Not in this version:** moving between the chips with the arrow keys (ArrowLeft at the start of
+the input to highlight the last chip). It needs the caret position in the input, which a
+component cannot read yet; use Tab to reach a chip's remove button, or Backspace. The same
+keyboard limits as `Combobox` apply: Enter in a `<form>` also submits it, as only ArrowUp and
+ArrowDown (also with Alt) have their default actions cancelled.
 
 ### Command
 
@@ -527,16 +688,16 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
 | `CommandDialog` | a `Dialog` whose content is a `Command` | `Open`, `DefaultOpen`, `OnOpenChange`, `Label`, `Search`, `ShouldFilter` |
 
 - **Filtering.** An item is shown when its `Value` or one of its `Keywords` contains the search
-  (without leading and trailing spaces), ignoring case in any script (as `StringComparison.OrdinalIgnoreCase`
-  does, with no culture). It is a plain contains, without fuzzy scoring or sorting. Items that do not
-  match get `hidden`, and so do groups with no item shown and, while there is a search, the
-  separators (unless `AlwaysRender`). The filter does not read the item's content text
-  ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
+  (without leading and trailing spaces), ignoring case in any script (as
+  `StringComparison.OrdinalIgnoreCase` does, with no culture). It is a plain contains, without
+  fuzzy scoring or sorting. Items that do not match get `hidden`, and so do groups with no item shown and, while there
+  is a search, the separators (unless `AlwaysRender`). The filter does not read the item's content
+  text ([#83](https://github.com/matengo/NetWasm.UI/issues/83)), so put the words in `Value` or
   `Keywords`.
 - **Your own filter.** With `ShouldFilter="false"` nothing is hidden: read `Search` and render the
-  matching items yourself, for example from a server. The item highlighted while typing is the first
-  enabled one shown, and the arrow keys follow the order the items are shown. Key results from a
-  server by the result too, as for [Combobox](#combobox).
+  matching items yourself, for example from a server. The item highlighted while typing is the
+  first enabled one shown, and the arrow keys follow the order the items are shown. Key results
+  from a server by the result too, as for [Combobox](#combobox).
 - **Focus and keyboard.** The focus stays in the input, and the highlighted item is its
   `aria-activedescendant`. The first enabled item is highlighted until the user moves, and typing
   goes back to it. ArrowDown and ArrowUp move without wrapping, and Home, End, PageUp and PageDown
@@ -548,61 +709,23 @@ commands that is always shown and filters as you type. Use it inline, or in a mo
   example with `OnDocument("keydown", …)`. To close it when a command runs, set `Open` to `false`
   in `OnSelect`.
 
-For styling: the highlighted item has `aria-selected="true"` and `data-highlighted`, and a disabled
-one `aria-disabled` and `data-disabled`. Hidden parts have the `hidden` attribute; if your CSS
-sets `display` on them, add `[hidden] { display: none }`. The ids of the input, list, items and
-headings are generated, as the ARIA references need them.
+**Styling.** The highlighted item has `aria-selected="true"` and `data-highlighted`, and a
+disabled one `aria-disabled` and `data-disabled`. Hidden parts have the `hidden` attribute; if
+your CSS sets `display` on them, add `[hidden] { display: none }`. The ids of the input, list,
+items and headings are generated, as the ARIA references need them.
 
-The keys that move in the list or run an item (ArrowUp, ArrowDown, Home, End, PageUp, PageDown and
-Enter, without Ctrl, Alt or Meta) have their default actions cancelled in the input, so they don't
-move the caret, scroll the page or submit a `<form>`; typing, editing and other keys work as usual.
-The browser also sees the app's Ctrl+K. Not in this version: looping at the ends, fuzzy ranking and a loading state.
+**Keys.** The keys that move in the list or run an item (ArrowUp, ArrowDown, Home, End, PageUp,
+PageDown and Enter, without Ctrl, Alt or Meta) have their default actions cancelled in the input,
+so they don't move the caret, scroll the page or submit a `<form>`. Typing, editing and other keys
+work as usual. The browser also sees the app's Ctrl+K.
 
-### Preview packages
-
-Every push to `main` that changes the libraries publishes the `NwUi*` packages (not the
-templates) to GitHub Packages, with the next minor version and a CI suffix: after the 0.23.0
-release they are `0.24.0-ci.<run>`. Use them to build a design system against changes before
-they are released. Add the feed in `nuget.config`:
-
-```xml
-<configuration>
-  <packageSources>
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-    <add key="nwui-preview" value="https://nuget.pkg.github.com/matengo/index.json" />
-  </packageSources>
-  <packageSourceCredentials>
-    <nwui-preview>
-      <add key="Username" value="%NWUI_FEED_USER%" />
-      <add key="ClearTextPassword" value="%NWUI_FEED_TOKEN%" />
-    </nwui-preview>
-  </packageSourceCredentials>
-</configuration>
-```
-
-GitHub Packages asks for a token even for public packages: a personal access token with
-`read:packages`, set in the environment and stored as a secret in CI. Make the version a property,
-so CI can build once against the range and once against the newest preview:
-
-```xml
-<PropertyGroup>
-  <NwUiVersion Condition="'$(NwUiVersion)' == ''">[0.23.0, 0.24.0)</NwUiVersion>
-</PropertyGroup>
-<ItemGroup>
-  <PackageReference Include="NwUi" Version="$(NwUiVersion)" />
-  <PackageReference Include="NwUi.Primitives" Version="$(NwUiVersion)" />
-</ItemGroup>
-```
-
-```shell
-dotnet test                            # the supported release
-dotnet test -p:NwUiVersion='*-*'       # the newest version, previews included
-```
+**Not in this version:** looping at the ends, fuzzy ranking and a loading state.
 
 ## Use the platform first
 
-The browser already does much of what headless libraries in other frameworks reimplement.
-Prefer it, because it is smaller, accessible by default, and works before the Wasm has started:
+The rest of this page is about writing your own headless components. Before you write one, check
+what the browser already does. Much of what headless libraries in other frameworks reimplement is
+built in. Prefer it: it is smaller, accessible by default, and works before the Wasm has started.
 
 | Need | Platform feature | NetWasm.UI |
 |---|---|---|
@@ -615,23 +738,25 @@ Prefer it, because it is smaller, accessible by default, and works before the Wa
 Build in C# what the platform does not cover: roving tabindex, typeahead, a focus trap for a
 non-modal panel, comboboxes and data tables.
 
-## The pieces
+## Find the right API
+
+The NetWasm.UI APIs a headless component is usually built from:
 
 | Need | API | More |
 |---|---|---|
-| Unique ids for `aria-labelledby`, `aria-controls`, `for` | `UseId(prefix)` | [Ids](components.md#building-component-libraries) |
+| Unique ids for `aria-labelledby`, `aria-controls`, `for` | `UseId(prefix)` | [Building component libraries](components.md#building-component-libraries) |
 | Shared state between the parts of a component (`Tabs` and its `Tab`s) | `Provide`/`Use` context | [Context and stores](reactivity.md#context-and-stores) |
-| Outside click, Escape, focus leaving | `OnDocument(event, handler, within: panel)` and `e.Inside` | [Document and window listeners](components.md#building-component-libraries) |
+| Outside click, Escape, focus leaving | `OnDocument(event, handler, within: panel)` and `e.Inside` | [Building component libraries](components.md#building-component-libraries) |
 | Scroll and touch | `ListenerFlags.Capture` / `Passive`, `@onscroll:passive` | [Events](components.md#events) |
 | Arrow keys that don't scroll the page, while Tab and typing still work | `ListenerFlags.PreventDefaultKeys` with a key list, `@onkeydown:preventKeys="…"` | [Events](components.md#events) |
-| Calling DOM methods | `element.Call(...)`, `ShowModal()`, `Focus()`, `ScrollIntoView()` | [Element calls](components.md#building-component-libraries) |
+| Calling DOM methods | `element.Call(...)`, `ShowModal()`, `Focus()`, `ScrollIntoView()` | [Building component libraries](components.md#building-component-libraries) |
 | Code that runs after the DOM is up to date | `OnMount`, or an event handler | [Lifecycle](reactivity.md#lifecycle) |
 | Delays (tooltip open delay, hover intent) and ignoring touch | `After(ms, action)` (dispose to cancel), `e.PointerType` | [Timers](reactivity.md#timers) |
-| Moving focus into a panel | `element.FocusFirst()`, `FocusLast()` | [Focus](components.md#building-component-libraries) |
-| Giving focus back | `ActiveElementId()`, then `Html.Focus(id)` on close; in Safari a clicked button is not focused, so also remember the trigger and `Focus()` it | [A focus scope](#example-a-focus-scope) |
-| Reading layout | `GetRect()`, `Viewport()`, `OnResize(element, …)` | [DOM reads](components.md#building-component-libraries) |
-| Keyboard order of parts that moved | `DocumentOrder(nodeIds, order)` in the key handler | [DOM reads](components.md#building-component-libraries) |
-| Escaping `overflow: hidden` | `Portal(target, …)` | [Portal](components.md#building-component-libraries) |
+| Moving focus into a panel | `element.FocusFirst()`, `FocusLast()` | [Building component libraries](components.md#building-component-libraries) |
+| Giving focus back | `ActiveElementId()`, then `Html.Focus(id)` on close; in Safari a clicked button is not focused, so also remember the trigger and `Focus()` it | [Keep focus in a panel](#keep-focus-in-a-panel) |
+| Reading layout | `GetRect()`, `Viewport()`, `OnResize(element, …)` | [Building component libraries](components.md#building-component-libraries) |
+| Keyboard order of parts that moved | `DocumentOrder(nodeIds, order)` in the key handler | [Building component libraries](components.md#building-component-libraries) |
+| Escaping `overflow: hidden` | `Portal(target, …)` | [Building component libraries](components.md#building-component-libraries) |
 | Content that animates out | `When(…).AnimateExit()`, `@if (…) animate-exit` | [Exit animations](components.md#exit-animations) |
 | Events from a component to its parent | `@on…` handlers on the component tag, or `EventChannel<T>` for app-wide events | [Events on components](templates.md#events-on-components), [Events](reactivity.md#events) |
 | Generic lists (`ItemSelect<TItem>`) | `@typeparam`, `Slot<T>` | [Generic components](templates.md#generic-components-and-slots-with-parameters) |
@@ -640,12 +765,13 @@ non-modal panel, comboboxes and data tables.
 
 ## API conventions
 
-Callers learn a library from one component and expect the rest to work the same. These are the
-conventions `NwUi.Primitives` follows; a library that keeps them lets an app swap one design system
-for another without rewriting its markup.
+Callers learn a library from one component and expect the rest to work the same. `NwUi.Primitives`
+follows these conventions. A library that keeps them lets an app swap one design system for
+another without rewriting its markup.
 
-**State: controlled, uncontrolled and a change callback.** Every piece of state a caller might
-want to own gets three props:
+### State: controlled, uncontrolled and a change callback
+
+Every piece of state a caller might want to own gets three props:
 
 | Prop | Type | Meaning |
 |---|---|---|
@@ -653,23 +779,29 @@ want to own gets three props:
 | `DefaultOpen`, `DefaultValue` | `T` | Uncontrolled: the component keeps its own signal, starting here. |
 | `OnOpenChange`, `OnValueChange` | `Action<T>?` | Called when the *user* changes the state, in both modes. |
 
+One line covers both modes:
+
 ```csharp
-var open = Open ?? new Signal<bool>(DefaultOpen);   // one line covers both modes
+var open = Open ?? new Signal<bool>(DefaultOpen);
 ```
 
-Call the change callback only for user actions, not when the caller writes the signal, so a
+Call the change callback only for user actions, not when the caller writes the signal. Then a
 caller that reacts by writing the signal does not loop.
 
-**Attributes go on the root.** Splat `Attributes` on the element a caller would think of as the
-component (the `Disclosure`'s wrapper, the `Tab`'s button), after the component's own attributes,
-so `class`, `id`, `data-*`, `aria-*` and `@on…` handlers from the tag land there. `class` and
-`style` are joined, any other attribute from the caller wins. If a part has a second element worth
-styling (the trigger, the panel), make it a separate component, as `Tab` and `TabPanel` are, or
-publish it through `data-state` so CSS can reach it from the root.
+### Attributes go on the root
 
-**Other props.**
+Splat `Attributes` on the element a caller would think of as the component (the `Disclosure`'s
+wrapper, the `Tab`'s button), after the component's own attributes. Then `class`, `id`, `data-*`,
+`aria-*` and `@on…` handlers from the tag land there. `class` and `style` are joined; for any
+other attribute, the caller's value wins.
 
-- `Disabled` is a `Prop<bool>`, so it can be a constant or bound to a signal, and it sets both
+If a part has a second element worth styling (the trigger, the panel), make it a separate
+component, as `Tab` and `TabPanel` are, or publish its state through `data-state` so CSS can reach
+it from the root.
+
+### Other props
+
+- `Disabled` is a `Prop<bool>`, so it can be a constant or bound to a signal. It sets both
   `disabled` (where the element supports it) and `data-disabled`.
 - Content goes in `Slot`s: `ChildContent` for the main content, named slots (`Trigger`, `Title`)
   for the rest. Use `Slot<T>` when the content depends on an item (`ItemSelect<TItem>`).
@@ -680,15 +812,16 @@ publish it through `data-state` so CSS can reach it from the root.
   at run time; null renders no `dir`.
 - Name events `On<Something>` and give them the value, not the DOM event:
   `Action<string> OnValueChange`, not `Action<DomEvent>`.
-- Keep the state type, the context and helpers `internal`; callers talk to the components only.
+- Keep the state type, the context and helpers `internal`. Callers talk to the components only.
 
-**State for CSS** is published as attributes, described in [State for styling](#state-for-styling).
+State for CSS is published as attributes; see [Publish state for styling](#publish-state-for-styling).
 
-## Compound components
+## Build a compound component
 
-A widget with several parts that the caller arranges (tabs, an accordion, a menu with its items)
-is a set of components that share state through a context. `src/NetWasm.UI.Primitives/Tabs.cs` has
-four: `Tabs` (the root), `TabList`, `Tab` and `TabPanel`. The caller writes the markup between them:
+A compound component is a widget with several parts that the caller arranges, such as tabs, an
+accordion or a menu with its items. It is a set of components that share state through a
+[context](reactivity.md#context-and-stores). `src/NetWasm.UI.Primitives/Tabs.cs` has four: `Tabs`
+(the root), `TabList`, `Tab` and `TabPanel`. The caller writes the markup between them:
 
 ```html
 <Tabs DefaultValue="b" class="tabs">
@@ -752,21 +885,49 @@ OnCleanup(() => state.Unregister(value));
   parts derive `aria-controls` and `aria-labelledby` from the root's id and their `Value`. So
   `Value` ends up in element ids and must be id-safe.
 - **Parts register themselves** in build order, which is document order for static markup.
-  `OnCleanup` unregisters a part that an `@if` or `@foreach` removes. A keyed `@foreach` that
-  moves parts, or an `@if` that adds one between others, leaves the build order behind, so before
-  the arrow keys move, the key handler puts the parts in document order with one call to
-  `Html.DocumentOrder(nodeIds, order)`: it fills `order` with the indices of the node ids in the
-  order they are in the DOM. Call it from event handlers, not while building or in a `Computed`;
-  on a host that cannot tell (the server), it keeps the order given.
+  `OnCleanup` unregisters a part that an `@if` or `@foreach` removes.
+- **Keyboard order follows the DOM.** A keyed `@foreach` that moves parts, or an `@if` that adds
+  one between others, leaves the build order behind. So before the arrow keys move, the key
+  handler puts the parts in document order with one call to `Html.DocumentOrder(nodeIds, order)`:
+  it fills `order` with the indices of the node ids in the order they are in the DOM. Call it from
+  event handlers, not while building or in a `Computed`. On a host that cannot tell (the server),
+  it keeps the order given.
 - **The context is internal.** A context is matched by the object, not the name, so two libraries'
   tabs nested in each other never see each other's state. Put the library in the name anyway: it
   is what the error message shows.
 - **A part outside its root throws** when it calls `Use`: `No value provided for context
   'NetWasm.UI.Primitives.Tabs'`. Say which root a part needs in its doc comment.
 
-## Example: a focus scope
+## Keep focus in a panel
 
-`src/NetWasm.UI.Primitives/FocusScope.cs` keeps focus inside a non-modal panel. It needs no JavaScript:
+`FocusScope` (`src/NetWasm.UI.Primitives/FocusScope.cs`) moves focus into a non-modal panel when
+it mounts and gives it back when the panel goes away. With `Trap`, it also keeps Tab inside:
+
+```razor
+<button type="button" @ref="opener" @onclick="() => open.Value = true">Open panel</button>
+@if (open.Value)
+{
+    <FocusScope Trap="@true" ReturnFocus="@(() => opener)">…</FocusScope>
+}
+```
+
+| Prop | Default | Meaning |
+|---|---|---|
+| `AutoFocus` | `true` | Focus the first tabbable element (or the scope itself) on mount. |
+| `RestoreFocus` | `true` | Give focus back when the scope goes away. |
+| `ReturnFocus` | | The element to give focus back to, typically the button that opened the scope. |
+| `Trap` | `false` | Keep Tab and Shift+Tab inside, wrapping around at the ends. |
+
+**Why `ReturnFocus`.** Safari (WebKit) does not focus a button when it is clicked, so a scope
+opened by a click finds `body` focused and has nothing to give focus back to. Pass the element
+that opened it as `ReturnFocus`. It wins over the element focused before, and when it returns null
+that element is used again. `Dialog`, `Popover`, `Menu` and `Select` give focus back to their
+trigger the same way.
+
+**Leaving focus alone.** With `RestoreFocus="@false"` the scope leaves the focus where it is when
+it goes away. `AnchoredPanel` has the same property.
+
+**How it works.** It needs no JavaScript:
 
 ```csharp
 var previous = 0;
@@ -788,37 +949,37 @@ var root = Div(Style("display:contents"),
 OnDocument("focusin", e => { if (!e.Inside) content.FocusFirst(); }, within: root);
 ```
 
-Safari (WebKit) does not focus a button when it is clicked, so a scope opened by a click finds
-`body` focused and has nothing to give focus back to. Pass the element that opened it as
-`ReturnFocus`; it wins over the element focused before, and when it returns null that element is
-used again. `Dialog`, `Popover`, `Menu` and `Select` give focus back to their trigger the same way.
-With `RestoreFocus="@false"` the scope leaves the focus where it is when it goes away; `AnchoredPanel`
-has the same property.
+For a modal dialog, prefer `<dialog>` and `showModal()`, which do all of this natively.
 
-```razor
-<button type="button" @ref="opener" @onclick="() => open.Value = true">Open panel</button>
-@if (open.Value)
-{
-    <FocusScope Trap="@true" ReturnFocus="@(() => opener)">…</FocusScope>
-}
+## Move focus with the arrow keys
+
+`RovingFocus.Move` returns the index of the item an arrow key should move to. Tabs, menus,
+toolbars, listboxes and accordions share it. `Tab.Build` above uses it to move the selection and
+call `Focus()`:
+
+```csharp
+var to = RovingFocus.Move(e.Key, from, count, vertical, rtl, isDisabled, loop);
+if (to >= 0) { /* focus item `to` */ }
 ```
 
-`RovingFocus.Move(key, from, count, vertical, rtl, isDisabled, loop)` in the same folder is the
-arrow-key logic that tabs, menus, toolbars, listboxes and accordions share;
-`src/NetWasm.UI.Primitives/Tabs.cs` uses it to move the selection and `Focus()`. It skips items
-for which `isDisabled(index)` is true (Home and End go to the first and last enabled item), swaps
-ArrowLeft and ArrowRight when `rtl` and the group is horizontal, and with `loop: false` stops at
-the ends instead of wrapping, as an accordion or a listbox may. It returns -1 when the key does
-not navigate or no enabled item is left, so the caller leaves the event alone. It sees the key without
-its modifiers, so return first when Ctrl, Alt or Meta is held: Alt+ArrowLeft (Cmd+ArrowLeft on a Mac)
-goes back in the browser's history. Tabs and the
-accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the keys `Move`
-navigates with (the group's two arrow keys, Home and End), so those keys don't also scroll the page. With `from` = -1
-(nothing focused yet, as in a menu that just opened) the next key goes to the first enabled item
-and the previous key to the last.
+- It skips items for which `isDisabled(index)` is true. Home and End go to the first and last
+  enabled item.
+- It swaps ArrowLeft and ArrowRight when `rtl` is true and the group is horizontal.
+- With `loop: false`, it stops at the ends instead of wrapping, as an accordion or a listbox may.
+- It returns -1 when the key does not navigate or no enabled item is left, so the caller leaves
+  the event alone.
+- It sees the key without its modifiers, so return first when Ctrl, Alt or Meta is held:
+  Alt+ArrowLeft (Cmd+ArrowLeft on a Mac) goes back in the browser's history.
+- Tabs and the accordion give their keydown listeners `ListenerFlags.PreventDefaultKeys` with the
+  keys `Move` navigates with (the group's two arrow keys, Home and End), so those keys don't also
+  scroll the page.
+- With `from` = -1 (nothing focused yet, as in a menu that just opened), the next key goes to the
+  first enabled item and the previous key to the last.
 
-`Typeahead` is the matching helper for menus, listboxes, selects and comboboxes: keep one per
-group and give it the keys `RovingFocus` does not handle:
+## Jump to an item by typing
+
+`Typeahead` moves to an item by its first letters, for menus, listboxes, selects and comboboxes.
+Keep one per group and give it the keys that `RovingFocus` does not handle:
 
 ```csharp
 var typeahead = new Typeahead();
@@ -834,16 +995,17 @@ OnKeyDown(e =>
 });
 ```
 
-It collects typed characters and finds the next enabled item whose text starts with them,
-ignoring case in any script (as `StringComparison.OrdinalIgnoreCase` does, with no culture) and
-leading white space.
-Typing one letter again (`b`, `b`, `b`) cycles through the items that start with it. The text
-starts over when `Timeout` (500 ms) has passed since the last key; the time comes from
-`Stopwatch`, or pass your own as the last argument (tests do). `Search` is not empty while the
-user is typing, so a menu can treat Space as part of the text then and as "select" otherwise.
-Call `Reset()` when the popup closes.
+- It collects typed characters and finds the next enabled item whose text starts with them,
+  ignoring case in any script (as `StringComparison.OrdinalIgnoreCase` does, with no culture) and
+  leading white space.
+- Typing one letter again (`b`, `b`, `b`) cycles through the items that start with it.
+- The text starts over when `Timeout` (500 ms) has passed since the last key. The time comes from
+  `Stopwatch`, or pass your own as the last argument (tests do).
+- `Search` is not empty while the user is typing, so a menu can treat Space as part of the text
+  then and as "select" otherwise.
+- Call `Reset()` when the popup closes.
 
-## State for styling
+## Publish state for styling
 
 Publish state as attributes, not classes, so every design system can select on the same names:
 
@@ -852,110 +1014,65 @@ Publish state as attributes, not classes, so every design system can select on t
 <div role="menu" data-state="open" data-side="bottom">…</div>
 ```
 
-A design system then styles `[data-state=open]` and `[aria-selected=true]`, and content with
+A design system then styles `[data-state=open]` and `[aria-selected=true]`. Content with
 `AnimateExit` gets `data-state="closed"` while it animates out.
 
-Use the same names across components: `data-state` is `open`/`closed` for things that expand and
-`active`/`inactive` for things that are selected, `data-disabled` is present or absent, and
-`data-orientation` is `horizontal` or `vertical`. Put the attribute on every part a design system
-may style (the `Disclosure` puts `data-state` on its root, trigger and panel), so CSS does not
-need to reach across the tree.
+Use the same names across components:
 
-## Patterns
+- `data-state` is `open`/`closed` for things that expand and `active`/`inactive` for things that
+  are selected;
+- `data-disabled` is present or absent;
+- `data-orientation` is `horizontal` or `vertical`.
+
+Put the attribute on every part a design system may style (the `Disclosure` puts `data-state` on
+its root, trigger and panel), so CSS does not need to reach across the tree.
+
+## Build common widgets
 
 The [WAI-ARIA Authoring Practices](https://www.w3.org/WAI/ARIA/apg/patterns/) describe the roles,
-states and keys of each widget; follow them, and test with a screen reader.
+states and keys of each widget. Follow them, and test with a screen reader.
 
-**Disclosure and accordion.** A `button` with `aria-expanded` and `aria-controls`, and a panel
-that is `hidden` while closed (`src/NetWasm.UI.Primitives/Disclosure.cs`). An accordion is a list of
-disclosures whose root keeps the open value, as `Tabs` does (`src/NetWasm.UI.Primitives/Accordion.cs`):
+### Disclosure and accordion
 
-```razor
-<Accordion DefaultValue="a" Collapsible="@true" class="faq">
-    <AccordionItem Value="a">
-        <AccordionTrigger>Question A</AccordionTrigger>
-        <AccordionContent>Answer A</AccordionContent>
-    </AccordionItem>
-    <AccordionItem Value="b" Disabled="@true">…</AccordionItem>
-</Accordion>
-```
+A disclosure is a `button` with `aria-expanded` and `aria-controls`, and a panel that is `hidden`
+while closed (`src/NetWasm.UI.Primitives/Disclosure.cs`; the
+[tutorial](component-library-tutorial.md#2-write-a-headless-component) walks through it). An
+accordion is a list of disclosures whose root keeps the open value, as `Tabs` does; see
+[Accordion](#accordion).
 
-`Value`/`DefaultValue`/`OnValueChange` keep one item open; `Collapsible` lets it close too.
-`Multiple="@true"` with `Values`/`DefaultValues`/`OnValuesChange` keeps any number open. Each
-trigger is a `button` inside a heading (`HeadingLevel`, default 3) and a tab stop; Up and Down
-(Left and Right with `Vertical="@false"`, swapped by `Dir="rtl"`), Home and End move focus in the
-order the items are shown and skip disabled items without scrolling the page, and Enter and Space toggle. The content is a `role=region` labelled by its
-trigger, `hidden` while closed. Its children sit in an inner `div` that it measures, and it puts
-the height in `--nwui-accordion-content-height` on the region, so CSS can animate the height both
-ways (pad the inner `div`, not the region). An item that is open on load does not animate in: until
-its first measurement, the region has inline `transition-duration: 0s; animation-name: none`:
+### Modal dialog
 
-```css
-.faq [role=region] { overflow: hidden; height: var(--nwui-accordion-content-height);
-    transition: height .2s, display .2s allow-discrete; }
-.faq [role=region][hidden] { height: 0; }
-@starting-style { .faq [role=region]:not([hidden]) { height: 0; } }
-```
+Build on `<dialog>` and `showModal()`. The browser traps focus, closes on Escape, makes the rest
+of the page inert and gives focus back on close. `Dialog` from `NwUi.Primitives` does this; see
+[Dialog and AlertDialog](#dialog-and-alertdialog).
 
-**Modal dialog.** Build on `<dialog>` and `showModal()`: the browser traps focus, closes on
-Escape, makes the rest of the page inert and gives focus back on close. Use `Dialog` from
-`NwUi.Primitives` (`src/NetWasm.UI.Primitives/Dialog.cs`):
+### Popover, menu and listbox
 
-```razor
-<Dialog @bind-Open="EditOpen" OnOpenChange="@(open => Log(open))">
-    <DialogTrigger>Edit profile</DialogTrigger>
-    <DialogContent>
-        <DialogTitle>Edit profile</DialogTitle>
-        <DialogDescription>Change your name.</DialogDescription>
-        <input @bind="Name" />
-        <DialogClose>Done</DialogClose>
-    </DialogContent>
-</Dialog>
-```
+Start from [`Popover`](#popover), or [`Menu`](#menu) for a menu. To build one yourself, show the
+panel in one of two ways:
 
-- `Dialog` keeps the open state: `Open` (a `Signal<bool>` for controlled use) or `DefaultOpen`.
-  `OnOpenChange` fires for user actions only: the trigger, a `DialogClose`, Escape and a backdrop
-  click. Writing the signal yourself doesn't fire it.
-- `DialogContent` is the `<dialog>`, with `aria-modal`, `aria-labelledby` and `aria-describedby`
-  pointing at the `DialogTitle` (`h2`) and `DialogDescription` (`p`) when they exist. It closes on a
-  click on the backdrop, when the press started there too (`CloseOnBackdrop`, default true).
-  The browser focuses its first focusable element; `AutoFocus="false"` focuses the dialog itself.
-  When the trigger opened it, focus goes back to the trigger on close, also in Safari, which
-  doesn't focus a clicked button.
-- `AlertDialog` (`AlertDialogTrigger`, `AlertDialogContent`, `AlertDialogTitle`,
-  `AlertDialogDescription`, `AlertDialogAction`, `AlertDialogCancel`) is for a confirmation that
-  needs an answer: `role="alertdialog"`, the backdrop doesn't close it, and focus starts on the
-  cancel button. Escape still closes it, as a cancel. Put the action's work in its `@onclick`.
-- The root, the trigger and the content set `data-state="open"` or `"closed"`. The content's is set before `close()`, so a
-  style keyed on it applies while the dialog leaves.
-- Exit animations and scroll lock are CSS only, in the design system. The dialog stays in the
-  DOM, so it needs no `AnimateExit`: transition `display` and `overlay` with `allow-discrete` and
-  start from `@starting-style`. Lock the page with `html:has(dialog:modal) { overflow: hidden; }`.
-  `samples/Primitives.Theme/theme.css` does both.
-- The dialog is always modal for now. A sheet or drawer is a `Dialog` styled to slide in from an
-  edge, so there is no separate primitive for it.
-
-**Popover, menu, listbox.** Start from `Popover` [above](#popover), or `Menu` [above](#menu) for a
-menu. To build one yourself:
-
-- The `popover` attribute: the browser puts the panel in the top layer, closes it on Escape and
-  an outside click, and a button with `popovertarget` opens it without any C#. Listen to the
-  panel's `beforetoggle` or `toggle` event (`e.NewState` is `"open"` or `"closed"`) to keep a
-  signal in sync and to call `FocusFirst()` when it opens.
-- A panel you show yourself, through `Portal("body", panel)` so `overflow: hidden` cannot clip it.
-  Then close it yourself: in an effect that runs while it is
-  open, `OnDocument("pointerdown", …, within: panel)` with `e.Inside`, and `OnDocument("keydown", …)`
-  for Escape, which also gives focus back to the trigger. The listeners are removed when the
-  effect runs again or the component goes away.
+- **With the `popover` attribute.** The browser puts the panel in the top layer and closes it on
+  Escape and an outside click, and a button with `popovertarget` opens it without any C#. Listen
+  to the panel's `beforetoggle` or `toggle` event (`e.NewState` is `"open"` or `"closed"`) to keep
+  a signal in sync and to call `FocusFirst()` when it opens.
+- **Yourself,** through `Portal("body", panel)` so `overflow: hidden` cannot clip it. Then close
+  it yourself: in an effect that runs while it is open, use
+  `OnDocument("pointerdown", …, within: panel)` with `e.Inside` for outside clicks, and
+  `OnDocument("keydown", …)` for Escape, which also gives focus back to the trigger. The listeners
+  are removed when the effect runs again or the component goes away.
 
 The items of a menu or listbox use roving focus like `Tab`: one item has `tabindex="0"`, the
-others `-1`, and `RovingFocus.Move` picks the next one, skipping disabled items; `Typeahead` moves
-to an item by its first letters. A menu item has `role="menuitem"`, the
-trigger `aria-haspopup="menu"` and `aria-expanded`. To place the panel yourself, read
-`trigger.GetRect()` and the panel's size when it opens, and again on `scroll` and `resize`, as
-`Popover` does.
+others `-1`. [`RovingFocus.Move`](#move-focus-with-the-arrow-keys) picks the next one, skipping
+disabled items, and [`Typeahead`](#jump-to-an-item-by-typing) moves to an item by its first
+letters. A menu item has `role="menuitem"`, and the trigger has `aria-haspopup="menu"` and
+`aria-expanded`.
 
-**Non-modal panel that keeps focus.** `FocusScope` above.
+To place the panel yourself, read `trigger.GetRect()` and the panel's size when it opens, and
+again on `scroll` and `resize`, as `Popover` does.
+
+### Non-modal panel that keeps focus
+
+Use `FocusScope`; see [Keep focus in a panel](#keep-focus-in-a-panel).
 
 ## Accessibility checklist
 
@@ -987,8 +1104,8 @@ Before a component ships:
 - **`preventDefault` is a flag, not a call.** `ListenerFlags.PreventDefault` (and
   `@onkeydown:preventDefault`) applies to every event the listener gets: the flags are applied
   before the handler runs, and a handler has no `preventDefault` call. A keydown listener with it
-  also blocks Tab and typing; for arrow-key
-  handlers use `ListenerFlags.PreventDefaultKeys` with the keys the handler handles:
+  also blocks Tab and typing. For arrow-key handlers, use `ListenerFlags.PreventDefaultKeys` with
+  the keys the handler handles:
   `On("keydown", OnKey, ListenerFlags.PreventDefaultKeys, "ArrowUp ArrowDown Home End")` (or
   `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"`). The list is fixed when the listener is
   added, so list the keys the handler acts on in every state.
@@ -1000,7 +1117,7 @@ Before a component ships:
   tables, such as `ToLowerInvariant`, `char.IsLetter` and `StringComparison.OrdinalIgnoreCase`;
   see [Keeping the Wasm small](deployment.md#keeping-the-wasm-small).
 
-## Testing
+## Test the components
 
 Test behaviour with [`NwUi.Testing`](testing.md): render a component, click it or fire
 `KeyDown("ArrowDown")`, and check `aria-selected`, `data-state` and `Focused`. For each component,
@@ -1011,8 +1128,7 @@ cover:
 - the keyboard: every key of the pattern, and wrapping at both ends,
 - that `class`, `id` and an `@on…` handler from the tag land on the root.
 
-`tests/NetWasm.UI.Tests/KitTests.cs` does this for the primitives' `Disclosure`, `Accordion`, `Tabs`,
-`Dialog`, `AlertDialog` and the theme's
-`Expander`, and `dotnet new netwasm-ui-lib` creates a test project with the same setup. Test CSS,
-layout, focus trapping by the browser and animations in a browser, as `tests/NetWasm.UI.E2E` does
-with Playwright.
+`tests/NetWasm.UI.Tests/KitTests.cs` does this for the primitives' `Disclosure`, `Accordion`,
+`Tabs`, `Dialog`, `AlertDialog` and the theme's `Expander`, and `dotnet new netwasm-ui-lib`
+creates a test project with the same setup. Test CSS, layout, focus trapping by the browser and
+animations in a browser, as `tests/NetWasm.UI.E2E` does with Playwright.

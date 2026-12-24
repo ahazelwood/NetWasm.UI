@@ -1,14 +1,17 @@
 # Getting started
 
+Create a NetWasm.UI app, run it, and make your first change. It takes about five minutes.
+
 ## Prerequisites
 
-- .NET SDK 10.0.303 or later; .NET 11 works too and is needed for C# 15. `global.json` rolls
-  forward to the latest installed SDK. The `netwasm-ui-hosted` template needs the .NET 11 SDK.
-- The NetWasm SDK is pinned in `global.json` (`"msbuild-sdks": { "NetWasm.Sdk": "0.17.0" }`). It
-  downloads its host tooling on first restore.
+- .NET SDK 10.0.303 or later. .NET 11 works too and is needed for C# 15.
 - A browser listed in [Compatibility](compatibility.md#browsers).
 
-## From the template
+The NetWasm SDK is pinned in the template's `global.json`
+(`"msbuild-sdks": { "NetWasm.Sdk": "0.17.0" }`). It downloads its tooling on the first restore;
+there is no workload to install.
+
+## 1. Create and run the app
 
 ```shell
 dotnet new install NwUi.Templates
@@ -17,121 +20,83 @@ cd MyApp
 dotnet nwui-dev
 ```
 
-`dotnet new` restores the project and the local `nwui-dev` tool. Open http://localhost:8765/.
-The template contains:
+Open http://localhost:8765/. You see a home page and a counter.
+
+This is a browser-only app. For an app with an ASP.NET Core or wasi:http server, or to add a
+client to an app you already have, see [Set up an app](setup.md).
+
+## 2. Make a change
+
+Open `Pages/CounterPage.nwui` and change the button text:
+
+```razor
+<button id="increment" @onclick="() => count.Value++">Add one</button>
+```
+
+Save. The dev server rebuilds and reloads the page in about 3 seconds, and the count keeps its
+value.
+
+## 3. How the app fits together
+
+**`Program.cs`** starts the app. It reads like an ASP.NET Core or Blazor `Program.cs`:
+
+```csharp
+[JSExport("start")]                     // wwwroot/app.mjs calls this
+public static void Start()
+{
+    var builder = NetWasmApp.CreateBuilder();
+    // builder.Services.AddSingleton<CartStore>();   // app-wide services
+    builder.AddRouting();
+
+    var app = builder.Build();
+    app.Mount<App>("#app");             // render App into <div id="app">
+}
+```
+
+**`App.cs`** is the root component: the layout and the routes, in C#:
+
+```csharp
+protected override Node Build() =>
+    Div(
+        Nav(NavLink("/", "active", "Home"), NavLink("/counter", "active", "Counter")),
+        Main(
+            Routes(
+                NotFound,
+                Route("/", () => new HomePage().Render()),
+                Route("/counter", () => new CounterPage().Render()))));
+```
+
+**`Pages/CounterPage.nwui`** is a page written as a template. `count` is a signal: when it
+changes, only the text that reads it updates.
+
+```razor
+<p>Count: <strong>@count</strong></p>
+<button @onclick="() => count.Value++">Click me</button>
+
+@code {
+    private readonly Signal<int> count = new(0);
+}
+```
 
 | File | What it is |
 |---|---|
 | `MyApp.csproj` | A NetWasm page app that references `NwUi.Browser`. |
 | `global.json` | Pins the NetWasm SDK. |
 | `.config/dotnet-tools.json` | The `nwui-dev` dev server. |
-| `Program.cs` | The `[JSExport("start")]` entry point. |
-| `App.cs` | The root component: navigation and routes, written in C#. |
-| `Pages/*.nwui` | Two pages written as templates. |
+| `Program.cs` | The entry point: services, routing and the root component. |
+| `App.cs` | The root component: navigation and routes. |
+| `Pages/*.nwui` | The pages, as templates. |
 | `wwwroot/` | `index.html`, `app.mjs` and `app.css`. Published to the site root. |
-| `AGENTS.md` | Instructions for AI coding agents, with links to the full docs. See [AI coding assistants](ai-assistants.md). |
+| `AGENTS.md` | Instructions for AI coding agents. See [AI coding assistants](ai-assistants.md). |
 
-## The pieces, by hand
+## 4. Publish
 
-To add NetWasm.UI to an existing NetWasm project, you need the same pieces as the template.
-
-**`MyApp.csproj`**
-
-```xml
-<Project Sdk="NetWasm.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net10.0-netwasm</TargetFramework>
-    <OutputType>JsModule</OutputType>
-    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
-    <RootNamespace>MyApp</RootNamespace>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="NwUi.Browser" Version="0.23.0" />
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="wwwroot\**" CopyToPublishDirectory="PreserveNewest" Link="%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
-</Project>
+```shell
+dotnet publish -c Release -o publish
 ```
 
-The packages set up the rest:
-
-- `NwUi.Browser` adds the `nwui.dom` JavaScript module to the app. Set
-  `<NetWasmUIAddDomModule>false</NetWasmUIAddDomModule>` to supply your own module, for example
-  a custom `createDomHost` (see [Embedding](embedding.md)).
-- `NetWasm.UI` feeds every `*.nwui` file to the template compiler. Set
-  `<NetWasmUIEnableTemplates>false</NetWasmUIEnableTemplates>` to turn that off.
-
-**`Program.cs`** – the entry point that JavaScript calls:
-
-```csharp
-using System.Runtime.InteropServices.JavaScript;
-using NetWasm.UI.Browser;
-
-namespace MyApp;
-
-public static partial class Program
-{
-    [JSExport("start")]
-    public static void Start()
-    {
-        var builder = NetWasmApp.CreateBuilder();
-
-        // App-wide services go here, one instance shared by every page:
-        // builder.Services.AddSingleton<CartStore>();
-        builder.AddRouting();
-
-        var app = builder.Build();
-        app.Mount<App>("#app");
-    }
-}
-```
-
-`NetWasmApp.CreateBuilder` creates the app, `AddRouting` installs the browser router and
-`Mount` connects the DOM host and mounts the root component into the element that matches the
-selector. A page without routes or services can call `NetWasmApp.Run<App>()` instead. See
-[Services](services.md#one-app-several-roots-netwasmappcreatebuilder).
-
-**`App.cs`** – the root component:
-
-```csharp
-using NetWasm.UI;
-using NetWasm.UI.Reactive;
-using static NetWasm.UI.Html;
-
-namespace MyApp;
-
-public sealed class App : Component
-{
-    private readonly Signal<int> count = new(0);
-
-    protected override Node Build() =>
-        Main(
-            H1("Hello NetWasm.UI"),
-            Button(OnClick(() => count.Value++), "Clicked ", Text(count), " times"));
-}
-```
-
-**`wwwroot/index.html`** and **`wwwroot/app.mjs`** – the page and the module that starts the app. Use absolute
-URLs so that deep links such as `/todos/3` still find the assets:
-
-```html
-<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8" /><title>MyApp</title></head>
-<body>
-  <div id="app"></div>
-  <script type="module" src="/app.mjs"></script>
-</body>
-</html>
-```
-
-```js
-import { open } from "/browser/MyApp.mjs";
-
-const app = await open();
-app.start();
-```
+`publish/` is a static site: upload it without `*.dll` and `*.pdb` to any host that serves
+`.wasm` files. See [Publishing and size](deployment.md) for hosting, caching and size.
 
 ## Developing
 

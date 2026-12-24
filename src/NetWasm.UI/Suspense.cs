@@ -64,15 +64,12 @@ public sealed class Suspense : Fragment
                 }
 
                 revealed = true;
-                if (fallbackNode is not null)
-                {
-                    fallbackNode.Remove();
-                    fallbackScope!.Dispose();
-                    fallbackNode = null;
-                    fallbackScope = null;
-                }
-
+                fallbackNode?.Remove();
+                var error = fallbackScope?.DisposeAll();
+                fallbackNode = null;
+                fallbackScope = null;
                 Renderer.InsertBefore(anchor.Id, body.Id);
+                error?.Throw();
             });
         });
     }
