@@ -795,7 +795,7 @@ public class RouterKeptPagesTests : RendererTest
 
     // As in an app that keeps no page: another test has turned the code on for good.
     private static void TurnOff() =>
-        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened, KeptHooks.Cleared) = (null, null, null, null, null);
+        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened, KeptHooks.Cleared, KeptHooks.Shown, KeptHooks.Joined) = (null, null, null, null, null, null, null);
 
     [Fact]
     public void Kept_pages_can_be_turned_on_while_a_page_is_shown()
