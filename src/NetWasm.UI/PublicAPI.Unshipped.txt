@@ -1,1 +1,13 @@
 #nullable enable
+NetWasm.UI.DomEvent.PointerId.get -> int
+NetWasm.UI.DomEvent.PointerId.init -> void
+NetWasm.UI.Element.GetSelectionRange() -> NetWasm.UI.SelectionRange?
+NetWasm.UI.Element.ReleasePointerCapture(int pointerId) -> void
+NetWasm.UI.Element.SetPointerCapture(int pointerId) -> void
+NetWasm.UI.Element.SetSelectionRange(int start, int end) -> void
+NetWasm.UI.SelectionRange
+NetWasm.UI.SelectionRange.End.get -> int
+NetWasm.UI.SelectionRange.IsCollapsed.get -> bool
+NetWasm.UI.SelectionRange.SelectionRange() -> void
+NetWasm.UI.SelectionRange.SelectionRange(int start, int end) -> void
+NetWasm.UI.SelectionRange.Start.get -> int

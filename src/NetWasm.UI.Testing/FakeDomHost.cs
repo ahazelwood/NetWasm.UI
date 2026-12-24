@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IScrollToHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IPointerHost, ISelectionHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -33,6 +33,32 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         public double ScrollLeft { get; set; }
 
         public double ScrollTop { get; set; }
+
+        /// <summary>
+        /// A text field's selection. As in a browser, a script that changes the value moves the caret to its end, and one
+        /// that writes the same value again leaves it (Op.SetProperty).
+        /// </summary>
+        public SelectionRange Selection { get; set; }
+
+        /// <summary>The value of a text field: its <c>value</c> property, else its attribute.</summary>
+        public string FieldValue => Properties.TryGetValue("value", out var v) ? (string)v : Attributes.GetValueOrDefault("value", "");
+
+        /// <summary>Whether the browser keeps a selection for this element: a textarea, or an input of a type that has one.</summary>
+        public bool HasSelection => Tag == "textarea" || (Tag == "input" && !TypesWithoutSelection.Contains(Attributes.GetValueOrDefault("type", "text")));
+
+        // By exclusion, as the browser treats a type it doesn't know as text.
+        private static readonly HashSet<string> TypesWithoutSelection = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number",
+            "radio", "range", "reset", "submit", "time", "week",
+        };
+
+        /// <summary>Like <c>setSelectionRange</c>: indexes past the value's end mean its end, and an end before the start is the start.</summary>
+        public void Select(int start, int end)
+        {
+            end = Math.Min(end, FieldValue.Length);
+            Selection = new SelectionRange(Math.Min(start, end), end);
+        }
 
         /// <summary>For a <c>&lt;select multiple&gt;</c>: the values last set with Op.SetSelectedValues, if any.</summary>
         public HashSet<string>? SelectedValues { get; set; }
@@ -169,6 +195,52 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         PreventDefaultCalls++;
         Log.Add(("PreventDefault", ""));
         return true;
+    }
+
+    /// <summary>The <c>pointerId</c> of the event being dispatched (IPointerHost); -1 for an event without one.</summary>
+    public int LivePointerId { get; set; } = -1;
+
+    int IPointerHost.PointerId() => LivePointerId;
+
+    /// <summary>The captured pointers: pointer id → the element that has it (Element.SetPointerCapture).</summary>
+    public Dictionary<int, FakeNode> PointerCaptures { get; } = new();
+
+    /// <summary>
+    /// The pointers whose capture took effect, which a browser does at the pointer's next event. An element removed
+    /// before that never had the capture, so no <c>lostpointercapture</c> tells about it.
+    /// </summary>
+    public HashSet<int> EffectivePointerCaptures { get; } = new();
+
+    SelectionRange? ISelectionHost.GetSelectionRange(int id)
+    {
+        Reads++;
+        return Nodes.TryGetValue(id, out var node) && node.HasSelection ? node.Selection : null;
+    }
+
+    // The DOM methods a component's later reads or events depend on; the others are only logged.
+    private void ApplyCall(FakeNode? node, string method, string[] args)
+    {
+        switch (method)
+        {
+            case "setPointerCapture" when node is not null:
+                PointerCaptures[int.Parse(args[0], CultureInfo.InvariantCulture)] = node;
+                break;
+            case "releasePointerCapture":
+                var pointer = int.Parse(args[0], CultureInfo.InvariantCulture);
+                if (PointerCaptures.TryGetValue(pointer, out var holder) && holder == node)
+                {
+                    PointerCaptures.Remove(pointer);
+                    EffectivePointerCaptures.Remove(pointer);
+                }
+
+                break;
+            case "setSelectionRange" when node is { HasSelection: true }:
+                node.Select(int.Parse(args[0], CultureInfo.InvariantCulture), int.Parse(args[1], CultureInfo.InvariantCulture));
+                break;
+            case "select" when node is { HasSelection: true }:
+                node.Select(0, int.MaxValue);
+                break;
+        }
     }
 
     string[] IEventHost.Strings(int kind) => LiveStrings.TryGetValue(kind, out var v) ? v : Array.Empty<string>();
@@ -555,7 +627,13 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
                     var id = ReadInt(ops, ref pos);
                     var name = ReadString(ops, ref pos);
                     var value = ReadString(ops, ref pos);
+                    var changed = name == "value" && Nodes[id].FieldValue != value;
                     Nodes[id].Properties[name] = value;
+                    if (changed)
+                    {
+                        Nodes[id].Select(value.Length, value.Length);
+                    }
+
                     Log.Add(("SetProperty", $"{id} {name}='{value}'"));
                     break;
                 }
@@ -712,6 +790,7 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
                         args[i] = ReadString(ops, ref pos);
                     }
 
+                    ApplyCall(Nodes.GetValueOrDefault(id), method, args);
                     Log.Add(("Call", $"{id} {method}({string.Join(", ", args)})"));
                     break;
                 }

@@ -1,1 +1,4 @@
 #nullable enable
+NetWasm.UI.Testing.TestElement.Selection.get -> NetWasm.UI.SelectionRange?
+NetWasm.UI.Testing.TestRenderer.PointerCapture(int pointerId) -> NetWasm.UI.Testing.TestElement?
+NetWasm.UI.Testing.TestRenderer.Select(NetWasm.UI.Testing.TestElement! element, int start, int end) -> void

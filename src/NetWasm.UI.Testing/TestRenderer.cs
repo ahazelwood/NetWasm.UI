@@ -114,6 +114,7 @@ public sealed class TestRenderer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(element);
         element.Node.Properties["value"] = value;
+        element.Node.Select(value.Length, value.Length);
         Dispatch(element, new DomEvent("input", value));
     }
 
@@ -153,6 +154,7 @@ public sealed class TestRenderer : IDisposable
             throw new InvalidOperationException($"<{target.Tag}> is no longer in the document.");
         }
 
+        SettlePointerCapture(e);
         Scheduler.Batch(() =>
         {
             var path = new List<FakeDomHost.FakeNode>();
@@ -181,6 +183,72 @@ public sealed class TestRenderer : IDisposable
             DeliverGlobal(GlobalTarget.Document, targeted, target);
             DeliverGlobal(GlobalTarget.Window, targeted, target);
         });
+
+        // As a browser: releasing the pointer ends its capture, and lostpointercapture tells the element that had it, or
+        // the document when a handler of this event removed that element.
+        if (e.Type is "pointerup" or "pointercancel" && dom.PointerCaptures.Remove(e.PointerId, out var holder))
+        {
+            dom.EffectivePointerCaptures.Remove(e.PointerId);
+            var captured = new TestElement(holder, dom.Document);
+            if (captured.IsConnected)
+            {
+                Dispatch(captured, LostPointerCapture(e));
+            }
+            else
+            {
+                DispatchDocument(LostPointerCapture(e));
+            }
+        }
+    }
+
+    private static DomEvent LostPointerCapture(DomEvent e) =>
+        new("lostpointercapture") { PointerId = e.PointerId, PointerType = e.PointerType };
+
+    // What a browser does with a pointer's capture before each of its events: the capture takes effect, or, when its
+    // element was removed, ends. The document hears of that end only if the capture had taken effect.
+    private void SettlePointerCapture(DomEvent e)
+    {
+        if (!dom.PointerCaptures.TryGetValue(e.PointerId, out var holder))
+        {
+            return;
+        }
+
+        if (new TestElement(holder, dom.Document).IsConnected)
+        {
+            dom.EffectivePointerCaptures.Add(e.PointerId);
+            return;
+        }
+
+        dom.PointerCaptures.Remove(e.PointerId);
+        if (dom.EffectivePointerCaptures.Remove(e.PointerId))
+        {
+            DispatchDocument(LostPointerCapture(e));
+        }
+    }
+
+    /// <summary>
+    /// The element that captured pointer <paramref name="pointerId"/> with <c>Element.SetPointerCapture</c>, or null. The
+    /// test still picks the element of each event: <see cref="Dispatch"/> doesn't send a captured pointer's events there
+    /// by itself, but its <c>pointerup</c> or <c>pointercancel</c> ends the capture and fires <c>lostpointercapture</c>.
+    /// </summary>
+    public TestElement? PointerCapture(int pointerId) =>
+        dom.PointerCaptures.TryGetValue(pointerId, out var node) && new TestElement(node, dom.Document) is { IsConnected: true } element ? element : null;
+
+    /// <summary>
+    /// Selects a text field's value from <paramref name="start"/> up to <paramref name="end"/>, or puts the caret there
+    /// when they are the same, as the user would. <see cref="Input"/> leaves the caret at the end, as typing does.
+    /// </summary>
+    public void Select(TestElement element, int start, int end)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(end);
+        if (!element.Node.HasSelection)
+        {
+            throw new InvalidOperationException($"<{element.Tag}> has no selection: only a textarea and text-like inputs do.");
+        }
+
+        element.Node.Select(start, end);
     }
 
     /// <summary>Dispatches <paramref name="e"/> to the document's listeners (<c>Html.OnDocument</c>), as if it targeted the document itself.</summary>

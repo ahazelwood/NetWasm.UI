@@ -583,6 +583,23 @@ public static class Renderer
         return queries;
     }
 
+    /// <summary>
+    /// The host's selection read (see <see cref="ISelectionHost"/>), after flushing the pending ops. Same rules as
+    /// <see cref="Queries"/>. Its own interface, so an app that never reads a selection keeps none of it.
+    /// </summary>
+    internal static ISelectionHost SelectionQueries()
+    {
+        RefuseReadWhileBuilding();
+        if (host is not ISelectionHost queries)
+        {
+            // One short text also for no host at all: this ships in every app that reads a selection.
+            throw new NotSupportedException("The DOM host cannot read selections (ISelectionHost).");
+        }
+
+        Flush();
+        return queries;
+    }
+
     private static void RefuseReadWhileBuilding()
     {
         if (Tracker.Current is not null || Tracker.CurrentOwner is not null)

@@ -63,6 +63,7 @@ public class StaticStateInventoryTests
         ["NetWasmApplication.running"] = "browser only: one NetWasmApplication per Wasm instance; server renders take services from ServerRenderOptions",
 
         // Test infrastructure (NwUi.Testing).
+        ["Testing.FakeDomHost+FakeNode.TypesWithoutSelection"] = "testing: immutable after initialization",
         ["Testing.FakeDomHost+FakeNode.VoidTags"] = "testing: immutable after initialization",
         ["Testing.FakeTemplate.VoidTags"] = "testing: immutable after initialization",
         ["Testing.TestRenderer.Gate"] = "testing: one TestRenderer at a time on the standalone state",

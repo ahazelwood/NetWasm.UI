@@ -520,6 +520,7 @@
     <LiveEventDemo />
     <ScrollDemo />
     <ComputedDemo />
+    <PointerSelectionDemo />
 </main>
 
 @code {

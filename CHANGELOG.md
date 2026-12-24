@@ -8,6 +8,21 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Pointer capture, for sliders, split panes and drag handles that follow one pointer (#227):
+  `DomEvent.PointerId`, `Element.SetPointerCapture(pointerId)` and `ReleasePointerCapture(pointerId)`.
+  `PointerId` is read from the live event, so no listener's payload grows. See "Follow one pointer" in
+  docs/components.md.
+- The selection and caret of text fields, for masked inputs and for chips that Backspace removes only
+  at the start of the field (#227): `Element.GetSelectionRange()`, which gives a `SelectionRange` or
+  null, and `Element.SetSelectionRange(start, end)`. See "Read and move the caret" in
+  docs/components.md.
+- Each of the two has its own small browser module (`nwui.pointer`, `nwui.selection`), bundled only
+  into apps that read a pointer id or a selection. An app that passes its own host to `open()`
+  declares them like the others; see [Embedding](docs/embedding.md).
+- Tests: `TestRenderer.PointerCapture(pointerId)` and `Select(element, start, end)`, and
+  `TestElement.Selection`. `new DomEvent("pointerdown") { PointerId = 1 }` builds an event with a
+  pointer.
+
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on

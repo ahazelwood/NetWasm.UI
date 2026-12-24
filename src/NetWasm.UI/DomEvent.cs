@@ -288,9 +288,11 @@ public readonly struct DomEvent
     /// </summary>
     internal static bool ThrowWhenStale;
 
-    // The host that can answer for the live event, or null. Null without a throw when there was never a live event
+    private Dom.IEventHost? LiveHost(string member) => LiveDomHost(member) as Dom.IEventHost;
+
+    // The host of the live event, or null. Null without a throw when there was never a live event
     // (built in code, server render, tests); "too late" (a later dispatch, or none running) throws in Debug builds.
-    private Dom.IEventHost? LiveHost(string member)
+    private Dom.IDomHost? LiveDomHost(string member)
     {
         if (DispatchId == 0)
         {
@@ -309,7 +311,7 @@ public readonly struct DomEvent
             return null;
         }
 
-        return Dom.Renderer.Host as Dom.IEventHost;
+        return Dom.Renderer.Host;
     }
 
     /// <summary>
@@ -363,6 +365,25 @@ public readonly struct DomEvent
     public string ReadClipboardText(int maxLength) =>
         TextOf(nameof(ReadClipboardText), Dom.EventStrings.Clipboard, CheckMax(maxLength));
 
+    /// <summary>
+    /// <c>event.pointerId</c>: which pointer (the mouse, a finger, a pen) a <c>pointer*</c> event is about, the same from
+    /// its <c>pointerdown</c> to its <c>pointerup</c>. Keep it to follow one pointer and ignore the others, and pass it
+    /// to <see cref="Element.SetPointerCapture"/>. -1 when the event has none; 0 is a real pointer in some browsers. Read
+    /// it during the handler only (see <see cref="PreventDefault"/>); the number itself can be kept.
+    /// </summary>
+    public int PointerId
+    {
+        get => LiveDomHost(nameof(PointerId)) is Dom.IPointerHost host ? host.PointerId() : Input?.Given is { } given ? given.PointerId : NoPointer;
+        init
+        {
+            Input = CopyToGive(Input, out var given);
+            given.PointerId = value;
+        }
+    }
+
+    // The Pointer Events specification reserves -1 for events that no pointing device made.
+    internal const int NoPointer = -1;
+
     // Kinds of given data, for Give.
     private const int GivenStrings = 0;
     private const int GivenTexts = 1;
@@ -376,20 +397,29 @@ public readonly struct DomEvent
         public string[]?[] Strings = new string[]?[2];
         public string?[] Texts = new string?[2];
 
+        public int PointerId = NoPointer;
+
         // A copy to change, so an event copied with `with` never changes the original's values.
         public GivenData Clone() => new()
         {
             Strings = (string[]?[])Strings.Clone(),
             Texts = (string?[])Texts.Clone(),
+            PointerId = PointerId,
         };
     }
 
-    // The input data with one given value set: a new InputData and a new GivenData, as an init must not change data
+    // The input data to set a given value in: a new InputData and a new GivenData, as an init must not change data
     // that an event this one was copied from still shares.
-    private static InputData Give(InputData? input, int what, int kind, object value)
+    private static InputData CopyToGive(InputData? input, out GivenData given)
     {
         var copy = input is { } data ? data.Copy(data.NewState, data.Files) : new InputData();
-        var given = input?.Given?.Clone() ?? new GivenData();
+        copy.Given = given = input?.Given?.Clone() ?? new GivenData();
+        return copy;
+    }
+
+    private static InputData Give(InputData? input, int what, int kind, object value)
+    {
+        var copy = CopyToGive(input, out var given);
         if (what == GivenStrings)
         {
             given.Strings[kind] = (string[])value;
@@ -399,7 +429,6 @@ public readonly struct DomEvent
             given.Texts[kind] = (string)value;
         }
 
-        copy.Given = given;
         return copy;
     }
 
