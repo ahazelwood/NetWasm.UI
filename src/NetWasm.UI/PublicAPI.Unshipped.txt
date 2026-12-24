@@ -32,3 +32,5 @@ static NetWasm.UI.Html.Each<T, TKey>(System.Func<NetWasm.UI.Reactive.SignalList<
 static NetWasm.UI.Html.Each<T, TKey>(NetWasm.UI.Reactive.SignalList<T>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
 NetWasm.UI.Reactive.NotReactiveAttribute
 NetWasm.UI.Reactive.NotReactiveAttribute.NotReactiveAttribute() -> void
+NetWasm.UI.MirrorsPropertiesAttribute
+NetWasm.UI.MirrorsPropertiesAttribute.MirrorsPropertiesAttribute() -> void

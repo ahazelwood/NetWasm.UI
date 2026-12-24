@@ -23,6 +23,7 @@
 | [Server-side rendering](ssr.md) | Rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration, transferred data, the `--fullstack` template (preview) |
 | [Server Functions](server-functions.md) | `NwUi.ServerFunctions` (preview): typed reads called directly in server renders and over HTTP in the browser |
 | [Shared queries](data.md) | `NwUi.Data` (preview): reads shared by several components, transferred from a server render to hydration |
+| [Edit models](reactive-models.md) | `NwUi.Reactive.Models` (preview): `[EditModel(typeof(Dto))]`, a reactive, editable copy of a DTO with change tracking |
 | [Realtime events](realtime.md) | `NwUi.Realtime` (preview): events from the server and other browsers, delivered to `EventChannel<T>`, with audiences, groups and tenant partitions |
 | [Push invalidation](data.md#push-invalidation-from-the-server) | `NwUi.ServerFunctions.Realtime` (preview): other users' commands refresh the queries on screen; edit forms hold their value and show a notice |
 | [Publishing and size](deployment.md) | Release builds, what to deploy, hosting, caching, keeping the Wasm small |

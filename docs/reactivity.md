@@ -134,6 +134,9 @@ public partial class Todo
   taken for it. Only what is marked is implemented there too: a `partial` property of the
   component without `[Reactive]` stays yours to implement.
 
+For a type you can't make `partial` (a DTO from a package, or a contracts project shared with the
+server), [edit models](reactive-models.md) generate a reactive, editable copy with change tracking.
+
 ## Derive a value with Computed
 
 ```csharp
