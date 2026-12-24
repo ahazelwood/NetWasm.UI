@@ -91,11 +91,17 @@ jobs:
 
       - name: Unit tests
         run: |
-          dotnet test tests/NetWasm.UI.Tests
-          dotnet test tests/NetWasm.UI.Data.Tests
-          dotnet test tests/NetWasm.UI.ServerFunctions.Tests
-          dotnet test tests/NetWasm.UI.Realtime.Tests
-          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests
+          coverage=(--settings tests/coverage.runsettings --results-directory "$RUNNER_TEMP/coverage")
+          dotnet test tests/NetWasm.UI.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.Data.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.ServerFunctions.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.Realtime.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests "${coverage[@]}"
+
+      - name: Coverage summary (report only)
+        # No threshold, and a failure here does not fail the job: only the tests above decide.
+        continue-on-error: true
+        run: node tools/coverage-report/coverage-report.mjs "$RUNNER_TEMP/coverage" --markdown "$GITHUB_STEP_SUMMARY"
 
   test:
     # The check that main requires, by this name: the build and the unit tests passed.
@@ -225,6 +231,8 @@ jobs:
   packages-templates:
     # Proves the quickstart: dotnet new netwasm-ui → publish, with its own package cache (no stale 0.1.0).
     needs: pack
+    # Also when the changes job failed: without an `if:`, a failed job before `pack` skips this one too.
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -342,6 +350,7 @@ jobs:
   packages-fullstack:
     # The fullstack templates, and an app that uses the packages outside the repository.
     needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -421,6 +430,7 @@ jobs:
   packages-apps:
     # Apps that SsrBench generates from the templates, changes, publishes and checks.
     needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

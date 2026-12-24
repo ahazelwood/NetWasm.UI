@@ -335,6 +335,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `tests/NetWasm.UI.E2E`       | Playwright browser tests against the samples (Chromium, Firefox, WebKit). |
 | `tools/DevServer`            | `nwui-dev`: Kestrel dev server with Brotli, live reload and an error overlay. |
 | `tools/size-report`          | Brotli/gzip size report and the budget check CI runs.                |
+| `tools/coverage-report`      | Line and branch coverage summary of the unit tests, for CI.          |
 | `tools/vscode-nwui`          | VS Code extension: `.nwui` syntax highlighting.                      |
 | `benchmarks/`                | Comparison with SolidJS, React and Blazor WebAssembly.               |
 
