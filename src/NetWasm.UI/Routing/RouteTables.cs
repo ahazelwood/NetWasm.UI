@@ -12,8 +12,14 @@ namespace NetWasm.UI.Routing;
 /// <remarks>
 /// A link holds the functions one walk of the tables met. Links are merged like the digits of a binary counter: a list
 /// whose rows each add a function and ask for a path then reads a few links per lookup, not one per row.
+/// <para>
+/// A link is worked out like a <see cref="Computed{T}"/>, but one the router no longer uses (see <see cref="Release"/>)
+/// follows its functions only while something follows it. The signals they read often live as long as the app, and would
+/// keep every old link alive. It isn't disposed: a follower that looked a name up before the router got other links has
+/// read only this one, and still has to hear from it.
+/// </para>
 /// </remarks>
-internal sealed class RouteTables
+internal sealed class RouteTables : Computation
 {
     /// <summary>
     /// Not null once a route or outlet has a table function. An object and not a bool: the compiler drops the code behind
@@ -26,16 +32,19 @@ internal sealed class RouteTables
 
     private readonly List<Seen> seen;
 
-    // Null while every function still returns the routes the names were made from; otherwise a new object each time it's
-    // worked out, so whoever follows it runs again after each change until the names are made again.
-    private readonly Computed<object?> change;
+    private readonly Node followers;
+
+    // Whether a function returned other routes, when last worked out, than the names were made from.
+    private bool differs;
+    private bool released;
     private RouteTables? next;
 
     private RouteTables(List<Seen> seen, RouteTables? next)
     {
         this.seen = seen;
         this.next = next;
-        change = Router.Unowned(() => new Computed<object?>(Compare));
+        followers = new Node(this);
+        State = Dirty;
     }
 
     /// <summary>Calls a table function, and notes it when the router's names are being made.</summary>
@@ -82,6 +91,7 @@ internal sealed class RouteTables
             var top = new RouteTables(met, router.Tables);
             while (top.next is { } below && below.seen.Count <= top.seen.Count)
             {
+                below.LetGo();
                 below.seen.AddRange(top.seen);
                 top = new RouteTables(below.seen, below.next);
             }
@@ -98,15 +108,105 @@ internal sealed class RouteTables
         var any = false;
         for (var link = router.Tables; link is not null; link = link.next)
         {
-            any |= link.change.Value is not null;
+            any |= link.Differs();
         }
 
         return any;
     }
 
-    private object? Compare()
+    /// <summary>The router no longer uses its links: it makes new ones with the names, or it was itself replaced.</summary>
+    internal static void Release(Router router)
     {
-        object? found = null;
+        for (var link = router.Tables; link is not null; link = link.next)
+        {
+            link.LetGo();
+        }
+    }
+
+    private void LetGo()
+    {
+        released = true;
+        Unfollow();
+    }
+
+    // Dirty, so that reading it again would work it out again.
+    private void Unfollow()
+    {
+        if (followers.Observers.Count == 0)
+        {
+            ClearSources();
+            State = Dirty;
+        }
+    }
+
+    // As Computed<T>.Value.
+    private bool Differs()
+    {
+        if (Tracker.PendingSettles != 0)
+        {
+            Scheduler.SettleFirst();
+        }
+
+        Update();
+        followers.Track();
+        var result = differs;
+        if (released)
+        {
+            Unfollow();     // a lookup on a router that was replaced
+        }
+
+        return result;
+    }
+
+    private void Update()
+    {
+        if (State == Check)
+        {
+            ResolveCheck();
+        }
+
+        if (State == Clean)
+        {
+            return;
+        }
+
+        var before = differs;
+        ClearSources();
+        var previous = Tracker.Current;
+        Tracker.Current = this;
+        differs = Compare();    // catches what a function throws
+        Tracker.Current = previous;
+        State = Clean;
+
+        // Also when it differed before: whoever follows it runs again after each change until the names are made again.
+        if (before || differs)
+        {
+            followers.NotifyChanged();
+        }
+    }
+
+    internal override void MarkDirty()
+    {
+        var before = State;
+        State = Dirty;
+        if (before == Clean)
+        {
+            followers.NotifyCheck();
+        }
+    }
+
+    internal override void MarkCheck()
+    {
+        if (State == Clean)
+        {
+            State = Check;
+            followers.NotifyCheck();
+        }
+    }
+
+    private bool Compare()
+    {
+        var found = false;
         foreach (var one in seen)
         {
             // No early exit: each function's signals have to be read for the lookup to follow them.
@@ -115,17 +215,17 @@ internal sealed class RouteTables
                 var table = Call(one.Source);
                 if (one.Table is null || !Same(table, one.Table))
                 {
-                    found = this;
+                    found = true;
                 }
             }
             catch (Exception)
             {
                 // Counts as a change. The names are then made again, which calls the function and throws to the caller.
-                found = this;
+                found = true;
             }
         }
 
-        return found is null ? null : new object();
+        return found;
     }
 
     // By element: a function usually makes a new array each time, of the same routes.
@@ -145,6 +245,23 @@ internal sealed class RouteTables
         }
 
         return true;
+    }
+
+    private sealed class Node : SourceNode
+    {
+        private readonly RouteTables owner;
+
+        public Node(RouteTables owner) => this.owner = owner;
+
+        internal override void Refresh() => owner.Update();
+
+        internal override void Unobserved()
+        {
+            if (owner.released)
+            {
+                owner.Unfollow();
+            }
+        }
     }
 
     internal sealed class Seen
