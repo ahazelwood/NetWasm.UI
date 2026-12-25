@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -61,13 +62,12 @@ public sealed class TemplateRow : Effect
 
     // The list gave this row's key a different item: the bindings run for it now, and later events get it.
     // Only for a row that is nothing but bindings and template listeners; a row with setup content is built again.
-    internal void Take(object? item)
+    // An exception reaches the list, which takes the row off the page (see KeyedList.Take). Returns the error of a cleanup
+    // of the old item's run, if App.OnError rethrew one.
+    internal ExceptionDispatchInfo? Take(object? item)
     {
         Item = item;
-
-        // A row that waits on a computed would skip a run in which that computed turns out unchanged.
-        State = Dirty;
-        Run();
+        return RunAfresh();
     }
 
     /// <summary>The row's clone, for content that is applied once when the row is created.</summary>
@@ -262,15 +262,15 @@ internal sealed class RowBindings<T> : RowBindings
     // content is built again. Refresh runs it for every row; a list that reports a change at one index runs it for that row.
     internal void RefreshAt(KeyedList list, int index, T item, Func<int, Node> render)
     {
-        var row = ((RowNode)list.NodeAt(index)).Row;
-        if (KeyedList.SameItem((T)row.Item!, item))
+        // No row: it threw as it was drawn in this change.
+        if (list.NodeAt(index) is not RowNode { Row: var row } || KeyedList.SameItem((T)row.Item!, item))
         {
             return;
         }
 
         if (setup is null)
         {
-            row.Take(item);
+            list.Take(index, row, item);
         }
         else
         {
