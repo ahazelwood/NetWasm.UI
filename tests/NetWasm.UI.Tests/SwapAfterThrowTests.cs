@@ -30,12 +30,9 @@ public class SwapAfterThrowTests : RendererTest
         return P(text);
     }
 
-    // The error ends the update before its ops are sent; the next update would send them.
-    private static void Throws(string message, Action action)
-    {
+    // No flush after it: the page has the update by the time its error comes out.
+    private static void Throws(string message, Action action) =>
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(action).Message);
-        Renderer.Flush();
-    }
 
     [Fact]
     public void When_shows_the_other_branch_and_keeps_toggling()
