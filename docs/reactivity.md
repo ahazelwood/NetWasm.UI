@@ -227,6 +227,9 @@ row that changed, so adding a row to a list of 10,000 costs one row:
   once by key instead, as a plain list is.
 - An item you change in place is not seen, unless it is reactive itself. Call `Touch(index)`, as
   `Signal.Touch()` does for a signal: that row binds or renders again.
+- Keep the type `SignalList<T>` up to the `@foreach` or `Each`, also in a component's parameter. Typed as
+  `IReadOnlyList<T>` (a parameter, or `condition ? signalList : other`), it shows its first items and then
+  doesn't update.
 
 Lists over anything else work as before, and an app that never uses `SignalList` doesn't include it.
 

@@ -23,8 +23,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
   `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
   row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
-  renders a row again after an in-place edit. A change that throws part way makes the next one a
-  full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
+  renders a row again after an in-place edit. A change in which a row throws makes the next one
+  a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
   don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
   of `Each` and `Rows`.
 

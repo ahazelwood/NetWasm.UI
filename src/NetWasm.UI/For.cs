@@ -154,8 +154,8 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
     /// insert builds one row, a removal disposes one, a move moves one node. The list's diff then gets no items, and
     /// <see cref="KeyedList.Replayed"/> tells it the rows are already right. Anything else (the first run, another
     /// SignalList, changes the log no longer holds, a change that doesn't fit, or a change before this one that threw
-    /// part way) gets the SignalList itself, and the usual keyed diff brings the rows in line from whatever state
-    /// they are in.
+    /// part way or skipped a row) gets a copy of the SignalList's items, and the usual keyed diff brings the rows in line
+    /// from whatever state they are in.
     /// </summary>
     private sealed class Replay(Func<SignalList<T>> source) : IChangeSink
     {
@@ -202,7 +202,10 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             // The diff compares only rows on the page, so those that threw above go first; it draws them again.
             keyed.DropSkipped();
 
-            return list;
+            // The diff shows the list as it is now. Changes its rows make while it runs come after this version, and are
+            // replayed when they re-run the effect.
+            seenVersion = log.Version;
+            return list.Snapshot();
         }
 
         private void TouchAll()

@@ -1282,6 +1282,38 @@ public class SignalListTests : RendererTest
     }
 
     [Fact]
+    public void A_cleanup_that_empties_the_log_part_way_through_a_replay_makes_the_rest_a_diff()
+    {
+        var list = new SignalList<int>([1, 2, 3, 4, 5]);
+        var built = new List<int>();
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            built.Add(i);
+            OnCleanup(() =>
+            {
+                if (i == 3)
+                {
+                    list.ReplaceAll([5, 9, 1]);
+                }
+            });
+            return Li(i.ToString());
+        }))), "#app");
+        built.Clear();
+
+        Scheduler.Batch(() =>
+        {
+            list.RemoveAt(2);
+            list.Add(6);
+            list.Add(7);
+        });
+
+        Assert.Equal("5,9,1", Items(Dom.Html));
+        Assert.Equal([9], built);   // 6 and 7 were gone before their turn came
+        list.Add(8);
+        Assert.Equal("5,9,1,8", Items(Dom.Html));
+    }
+
+    [Fact]
     public void A_change_made_as_the_list_is_first_shown_is_applied_after_it()
     {
         var list = new SignalList<int>([1, 2, 3]);

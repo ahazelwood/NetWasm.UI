@@ -138,10 +138,13 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         }
 
         CheckOwner();
+
+        // Copied first, as in ReplaceAll: the collection may be this list, or a query over it.
+        var added = new List<T>(collection);
         Scheduler.BeginBatch();
         try
         {
-            foreach (var item in collection)
+            foreach (var item in added)
             {
                 items.Add(item);
                 Record(ListChangeKind.Insert, items.Count - 1, 0, item);
@@ -180,7 +183,10 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         Record(ListChangeKind.Remove, index, 0, default);
     }
 
-    /// <summary>Removes every item that matches, in one pass and one update. Returns how many were removed.</summary>
+    /// <summary>
+    /// Removes every item that matches, in one pass and one update. Returns how many were removed. When
+    /// <paramref name="match"/> throws, the items it had matched are removed; it must not change the list.
+    /// </summary>
     public int RemoveAll(Predicate<T> match)
     {
         if (match is null)
@@ -190,37 +196,67 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
         CheckOwner();
 
-        // Compact in place, one pass. Each removal is recorded at its index in the list as it is at that moment,
-        // which is the index in the compacted part: kept + 0.
+        // Every item is matched before anything changes: match may read this list, directly or through a Computed, and
+        // that would keep what it saw of a list half way through its removals.
+        var gone = new List<int>();
+        var before = version;
+        try
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                var matches = match(items[i]);
+                if (version != before)
+                {
+                    gone.Clear();
+                    throw new InvalidOperationException("RemoveAll's match changed the list.");
+                }
+
+                if (matches)
+                {
+                    gone.Add(i);
+                }
+            }
+        }
+        finally
+        {
+            RemoveIndexes(gone);
+        }
+
+        return gone.Count;
+    }
+
+    // Compacts in place, one pass. The indexes are in ascending order.
+    private void RemoveIndexes(List<int> gone)
+    {
+        if (gone.Count == 0)
+        {
+            return;
+        }
+
         Scheduler.BeginBatch();
         try
         {
-            var kept = 0;
+            var kept = gone[0];
             var next = 0;
-            var count = items.Count;
-            try
+            for (var i = kept; i < items.Count; i++)
             {
-                for (; next < count; next++)
+                if (next < gone.Count && gone[next] == i)
                 {
-                    var item = items[next];
-                    if (match(item))
-                    {
-                        Record(ListChangeKind.Remove, kept, 0, default);
-                    }
-                    else
-                    {
-                        items[kept++] = item;
-                    }
+                    next++;
+                }
+                else
+                {
+                    items[kept++] = items[i];
                 }
             }
-            finally
-            {
-                // Also when match throws: the removals so far are recorded, so the list must have them too, or its rows
-                // would no longer be its items. What match had not decided on stays.
-                items.RemoveRange(kept, next - kept);
-            }
 
-            return next - kept;
+            items.RemoveRange(kept, items.Count - kept);
+
+            // Each at its index in the list as it is after the removals before it.
+            for (var i = 0; i < gone.Count; i++)
+            {
+                Record(ListChangeKind.Remove, gone[i] - i, 0, default);
+            }
         }
         finally
         {
@@ -354,6 +390,12 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
     void IChangeLog.Track() => Read();
 
+    /// <summary>
+    /// A copy of the items, untracked, for a diff: the rows it builds and disposes run the app's code, which may change
+    /// this list while the diff is still reading it.
+    /// </summary>
+    internal IReadOnlyList<T> Snapshot() => items.ToArray();
+
     bool IChangeLog.Replay(int since, IChangeSink sink)
     {
         if (since < logBase || since > version)
@@ -361,9 +403,18 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
             return false;
         }
 
-        for (var i = since - logBase; i < logCount; i++)
+        // Up to the version it starts at: a row's cleanup or render may change the list again, and the reader, which that
+        // change re-runs, applies it then.
+        var end = version;
+        for (var v = since; v < end; v++)
         {
-            var c = log[i];
+            // Such a change can also drop the log, with what is left of this replay.
+            if (v < logBase)
+            {
+                return false;
+            }
+
+            var c = log[v - logBase];
             var applied = c.Kind switch
             {
                 ListChangeKind.Insert => sink.Insert(c.Index, c.Item),
@@ -500,8 +551,9 @@ internal interface IChangeLog
     void Track();
 
     /// <summary>
-    /// Applies the changes made after <paramref name="since"/> to <paramref name="sink"/>, in order. False when they
-    /// are not all known any more, or the sink refused one: the reader then diffs the whole list.
+    /// Applies the changes made after <paramref name="since"/>, up to <see cref="Version"/> as it is when called, to
+    /// <paramref name="sink"/>, in order. False when they are not all known any more, or the sink refused one: the
+    /// reader then diffs the whole list.
     /// </summary>
     bool Replay(int since, IChangeSink sink);
 }
