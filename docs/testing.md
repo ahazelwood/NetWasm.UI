@@ -137,3 +137,19 @@ The DOM is a model, not a browser:
 
 For what needs a real browser, such as CSS, layout and animations, use end-to-end tests. This
 repository's own end-to-end tests use Playwright, in `tests/NetWasm.UI.E2E`.
+
+## Measure this repository's coverage
+
+Run a unit test project with the settings file, then print the summary. It needs Node, and no
+package or tool to install:
+
+```shell
+dotnet test tests/NetWasm.UI.Tests --settings tests/coverage.runsettings --results-directory TestResults/coverage
+node tools/coverage-report/coverage-report.mjs TestResults/coverage
+```
+
+- The summary has the covered lines and branches of each project in `src/`. The `.cobertura.xml` file
+  in the results directory has every line; editors and report tools can read it.
+- Run the other `tests/*.Tests` projects into the same directory to combine them: a line counts as
+  covered when any of them runs it. Delete the directory before you measure again.
+- Code that only the end-to-end tests run, such as `NetWasm.UI.Browser`, is not in it.
