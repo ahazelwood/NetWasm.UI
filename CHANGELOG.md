@@ -21,6 +21,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
 
+- More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
+  event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
+  `ListenerFlags.ScrollPosition` sends one with every event), `Offset`, `Page`, `WheelDelta`, `Touches`
+  and `ChangedTouches` (`TouchPoint`), `Code` (the physical key, next to `Key`) and `IsTrusted`. Like
+  the drag and clipboard members they work during the handler only, and can be set with `init` on an
+  event built in code. The browser side is a module of its own, `nwui.eventdata`, bundled only into
+  apps that read one of them. In `TestRenderer`, `Scroll` and `ScrollWindow` set what
+  `TargetScroll` reads.
+
 ### Changed
 
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
@@ -123,6 +132,21 @@ See [Compatibility and versioning](docs/compatibility.md).
   no longer keeps the other handlers from running.
   When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
   without `App.OnError`, and no longer from that call.
+
+- Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
+  `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
+  its value before its options had theirs. It also shows the bound option again when options arrive later. That takes the
+  `nwui.binding` browser module, which an app with `@bind` on a select now bundles; other apps don't. See
+  [Bind other controls to a field](docs/forms.md#bind-other-controls-to-a-field).
+- A `<select>` bound with `@bind` or `BindSelect` whose value is empty, and that has no empty option, shows its first
+  enabled option, as HTML does, and writes it to the signal, model or field. It was blank. A value that isn't empty and
+  matches no option is still kept, with the select blank. To start with nothing chosen, add an option with an empty
+  value.
+  Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
+  grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
+- Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
+  option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
+  `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.
 
 ## [0.23.0] - 2026-12-23
 

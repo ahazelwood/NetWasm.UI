@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IScrollHost, IScrollToHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IScrollHost, IScrollToHost, IResizeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -30,6 +30,20 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     string[] IEventHost.Strings(int kind) => EventStringsJs(kind);
 
     string IEventHost.Text(int kind, int maxLength) => EventTextJs(kind, maxLength);
+
+    // The event's position, wheel, touch and key data (eventdata.mjs), apart from the module above so that an app that
+    // only cancels events doesn't carry it (see IEventDataHost).
+    private const string EventDataModule = "nwui.eventdata";
+
+    [JSImport("eventNumbers", EventDataModule)]
+    private static extern double[] EventNumbersJs(int kind);
+
+    [JSImport("eventCode", EventDataModule)]
+    private static extern string EventCodeJs();
+
+    double[] IEventDataHost.Numbers(int kind) => EventNumbersJs(kind);
+
+    string IEventDataHost.Code() => EventCodeJs();
 
     private const string Module = "nwui.dom";
 

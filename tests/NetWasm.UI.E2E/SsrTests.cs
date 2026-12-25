@@ -148,6 +148,97 @@ public abstract class SsrTests : PageTest
         Assert.Empty(warnings);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Bound_selects_show_their_option_from_the_start(bool rendered)
+    {
+        if (rendered)
+        {
+            await using var context = await App.Browser.NewContextAsync(new() { BaseURL = App.BaseUrl, JavaScriptEnabled = false });
+            var page = await context.NewPageAsync();
+            await page.GotoAsync("/selects");
+            await Expect(page.Locator("#fixed")).ToHaveValueAsync("b");
+            await Expect(page.Locator("#rows")).ToHaveValueAsync("b");
+            await OpenSsrAsync("/selects");
+        }
+        else
+        {
+            await OpenSsrAsync("/");
+            await Page.ClickAsync("nav a[href='/selects']");
+        }
+
+        await Expect(Page.Locator("#fixed")).ToHaveValueAsync("b");
+        await Expect(Page.Locator("#rows")).ToHaveValueAsync("b");
+        await Page.ClickAsync("#load");
+        await Expect(Page.Locator("#late")).ToHaveValueAsync("b");
+        await Expect(Page.Locator("#kind")).ToHaveTextAsync("b");
+
+        await Page.SelectOptionAsync("#late", "a");
+        await Expect(Page.Locator("#fixed")).ToHaveValueAsync("a");
+        await Expect(Page.Locator("#rows")).ToHaveValueAsync("a");
+        Assert.Empty(warnings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_select_with_an_empty_value_and_no_empty_option_writes_its_first_enabled_option(bool rendered)
+    {
+        await OpenSsrAsync(rendered ? "/selects" : "/");
+        if (!rendered)
+        {
+            await Page.ClickAsync("nav a[href='/selects']");
+        }
+
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("a");
+        await Expect(Page.Locator("#first")).ToHaveValueAsync("a");
+
+        // Options that arrive later.
+        await Expect(Page.Locator("#first-late-value")).ToHaveTextAsync("");
+        await Page.ClickAsync("#load");
+        await Expect(Page.Locator("#first-late-value")).ToHaveTextAsync("a");
+        await Expect(Page.Locator("#first-late")).ToHaveValueAsync("a");
+
+        // The user's choice, then a value the app clears.
+        await Page.SelectOptionAsync("#first", "b");
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("b");
+        await Page.ClickAsync("#clear");
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("a");
+        await Expect(Page.Locator("#first")).ToHaveValueAsync("a");
+
+        // Everything else keeps its value: one no option has, a placeholder, a list box, a select the app handles.
+        await Expect(Page.Locator("#unknown-value")).ToHaveTextAsync("gone");
+        await Expect(Page.Locator("#unknown")).ToHaveJSPropertyAsync("selectedIndex", -1);
+        await Expect(Page.Locator("#placeholder")).ToHaveJSPropertyAsync("selectedIndex", 0);
+        await Expect(Page.Locator("#list")).ToHaveJSPropertyAsync("selectedIndex", -1);
+        await Expect(Page.Locator("#untouched-value")).ToHaveTextAsync("[] 0");
+
+        // An app that sets it back to empty is asked once.
+        await Expect(Page.Locator("#refused-value")).ToHaveTextAsync("[] 1");
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public async Task A_choice_made_before_the_app_starts_wins_over_an_empty_value()
+    {
+        // Holds the client's .wasm until the user has chosen, so the choice precedes hydration.
+        var release = new TaskCompletionSource();
+        await Page.RouteAsync("**/*.wasm", async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        await Page.GotoAsync("/selects", new() { WaitUntil = WaitUntilState.Commit });
+        await Page.SelectOptionAsync("#first", "b");
+        Assert.False(await Page.EvaluateAsync<bool>("() => document.documentElement.dataset.ready === 'true'"));
+        release.SetResult();
+        await Page.Locator("html[data-ready=true]").WaitForAsync();
+
+        await Expect(Page.Locator("#first-value")).ToHaveTextAsync("b");
+        await Expect(Page.Locator("#first")).ToHaveValueAsync("b");
+    }
+
     [Fact]
     public async Task Edits_focus_and_selection_made_before_the_app_starts_survive_hydration()
     {
