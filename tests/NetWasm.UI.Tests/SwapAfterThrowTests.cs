@@ -440,6 +440,27 @@ public class SwapAfterThrowTests : RendererTest
         new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]     // no OnError: the error comes out of the unmount's own update
+    public void Stopping_throws_the_error_of_a_root_before_one_of_a_stop_callback(bool handler)
+    {
+        var seen = new List<string>();
+        App.OnError = handler ? ex => { seen.Add(ex.Message); throw ex; } : null;
+        var stopped = false;
+        var app = new NetWasmAppBuilder("http://localhost/")
+            .OnStop(() => { stopped = true; throw new InvalidOperationException("stop"); })
+            .Build();
+        app.Mount(new Lambda(() => Leaving("root")));
+
+        Throws("cleanup of root", app.Stop);
+
+        Assert.True(stopped);
+        Assert.False(app.IsRunning);
+        Assert.Equal(handler, seen.Contains("cleanup of root"));
+        new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
+    }
+
     [Fact]
     public void A_failed_start_throws_its_own_error_when_stopping_throws_too()
     {
