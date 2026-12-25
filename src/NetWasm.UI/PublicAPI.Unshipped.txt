@@ -30,3 +30,27 @@ static NetWasm.UI.TemplateRuntime.Rows<T, TKey>(System.Func<NetWasm.UI.Reactive.
 static NetWasm.UI.TemplateRuntime.Rows<T>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, NetWasm.UI.Template! template, int slots, System.Action<NetWasm.UI.TemplateRow!, T>? setup, System.Action<NetWasm.UI.TemplateRow!, T>? bind, System.Action<NetWasm.UI.TemplateRow!, T, int, NetWasm.UI.DomEvent>? events = null) -> NetWasm.UI.For<T, T>!
 static NetWasm.UI.Html.Each<T, TKey>(System.Func<NetWasm.UI.Reactive.SignalList<T>!>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
 static NetWasm.UI.Html.Each<T, TKey>(NetWasm.UI.Reactive.SignalList<T>! items, System.Func<T, TKey>! key, System.Func<T, NetWasm.UI.Node!>! render) -> NetWasm.UI.For<T, TKey>!
+NetWasm.UI.DomEvent.ChangedTouches.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.TouchPoint>!
+NetWasm.UI.DomEvent.ChangedTouches.init -> void
+NetWasm.UI.DomEvent.Code.get -> string!
+NetWasm.UI.DomEvent.Code.init -> void
+NetWasm.UI.DomEvent.IsTrusted.get -> bool
+NetWasm.UI.DomEvent.IsTrusted.init -> void
+NetWasm.UI.DomEvent.Offset.get -> (double X, double Y)
+NetWasm.UI.DomEvent.Offset.init -> void
+NetWasm.UI.DomEvent.Page.get -> (double X, double Y)
+NetWasm.UI.DomEvent.Page.init -> void
+NetWasm.UI.DomEvent.TargetScroll.get -> NetWasm.UI.ScrollPosition
+NetWasm.UI.DomEvent.TargetScroll.init -> void
+NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.TouchPoint>!
+NetWasm.UI.DomEvent.Touches.init -> void
+NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
+NetWasm.UI.DomEvent.WheelDelta.init -> void
+NetWasm.UI.TouchPoint
+NetWasm.UI.TouchPoint.ClientX.get -> double
+NetWasm.UI.TouchPoint.ClientY.get -> double
+NetWasm.UI.TouchPoint.Identifier.get -> int
+NetWasm.UI.TouchPoint.PageX.get -> double
+NetWasm.UI.TouchPoint.PageY.get -> double
+NetWasm.UI.TouchPoint.TouchPoint() -> void
+NetWasm.UI.TouchPoint.TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY) -> void

@@ -28,6 +28,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
   of `Each` and `Rows`.
 
+- More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
+  event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
+  `ListenerFlags.ScrollPosition` sends one with every event), `Offset`, `Page`, `WheelDelta`, `Touches`
+  and `ChangedTouches` (`TouchPoint`), `Code` (the physical key, next to `Key`) and `IsTrusted`. Like
+  the drag and clipboard members they work during the handler only, and can be set with `init` on an
+  event built in code. The browser side is a module of its own, `nwui.eventdata`, bundled only into
+  apps that read one of them. In `TestRenderer`, `Scroll` and `ScrollWindow` set what
+  `TargetScroll` reads.
+
 ### Changed
 
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
@@ -41,6 +50,19 @@ See [Compatibility and versioning](docs/compatibility.md).
   page with a sidebar and table of contents, the home page and live examples are hydrated islands,
   and Ctrl K searches all guides. It also serves `sitemap.xml`, `llms.txt` and `llms-full.txt`.
   The old GitHub Pages address redirects there. See site/README.md.
+- Reading UTF-8 (event values, URLs) is faster for text of two-byte letters: Latin accents, Cyrillic,
+  Greek, Hebrew and Arabic. Such a letter is read with one check of each byte before the general
+  decoder. Per call, in headless Chromium at Oz: Russian 207 → 152 ns for 100 bytes and 19.0 → 12.5 µs
+  for 10,000; Swedish 132 → 127 ns and 8.8 → 8.0 µs. ASCII and Japanese stay within the noise (about
+  ±4%). Counter's `.wasm` grows by 93 B; with Brotli it measured 204 B smaller on one main and 78 B
+  larger on another, which is the compression's own variation. See "What `Utf8` costs in speed" in
+  docs/architecture.md.
+- Templates: `&#0;` and a numeric character reference past the last Unicode code point (`&#x110000;`) are now a
+  template error, NWUI001, at the reference. `&#0;` put a NUL character in the page, and the others were shown as
+  written; browsers show U+FFFD for both. If a template stops compiling, write the code point of the character you
+  meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
+  sign or a space (`&#+65;`) is kept as written, as browsers do. `&#128;` to `&#159;` are now the Windows-1252
+  characters browsers show for them, such as an en dash for `&#150;`; they were invisible control characters.
 
 ### Fixed
 
@@ -66,8 +88,7 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
   component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
   content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
-  new content is now put in place before the error is thrown. An error that `App.OnError` rethrows still ends the update,
-  so the page shows the new content with the next one. A `When` branch or route that failed to build is
+  new content is now put in place before the error is thrown. A `When` branch or route that failed to build is
   disposed at the next change instead of with its parent. `App.Unmount` goes on to the other
   roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
   start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
@@ -112,6 +133,27 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
   bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
   the error ran it again later.
+- An error that escapes an update, because `App.OnError` rethrows it, no longer keeps the update from the page. The
+  page was not updated until a later update. The rest of the update's effects now run, the page gets the changes, the
+  update's `OnMount` callbacks run, and then the first error is thrown. A `Scheduler.Flushed` handler that throws
+  no longer keeps the other handlers from running.
+  When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
+  without `App.OnError`, and no longer from that call.
+
+- Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
+  `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
+  its value before its options had theirs. It also shows the bound option again when options arrive later. That takes the
+  `nwui.binding` browser module, which an app with `@bind` on a select now bundles; other apps don't. See
+  [Bind other controls to a field](docs/forms.md#bind-other-controls-to-a-field).
+- A `<select>` bound with `@bind` or `BindSelect` whose value is empty, and that has no empty option, shows its first
+  enabled option, as HTML does, and writes it to the signal, model or field. It was blank. A value that isn't empty and
+  matches no option is still kept, with the select blank. To start with nothing chosen, add an option with an empty
+  value.
+  Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
+  grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
+- Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
+  option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
+  `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.
 
 ## [0.23.0] - 2026-12-23
 
