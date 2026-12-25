@@ -82,7 +82,7 @@ to every instance. The instances share it.
 
 | Module | Needed for | File (MSBuild property) | Notes |
 |---|---|---|---|
-| `nwui.binding` | Model binding: `BindSelect`, `BindMultiple`, `BindText`, `DomEvent.IsComposing`, `DomEvent.Values` | `binding.mjs` (`$(NetWasmUIBindingModulePath)`) | Without it, bound selects aren't applied again when their options arrive, and events report no composition, selection or contenteditable text. |
+| `nwui.binding` | `@bind` on a `<select>`, and model binding: `BindSelect`, `BindMultiple`, `BindText`, `DomEvent.IsComposing`, `DomEvent.Values` | `binding.mjs` (`$(NetWasmUIBindingModulePath)`) | Without it, bound selects aren't applied again when their options arrive and don't write their first option when their value is empty, and events report no composition, selection or contenteditable text. |
 | `nwui.files` | Reading files: `@bind` on a file input, `DomEvent.Files`, `DropZone` | `files.mjs` (`$(NetWasmUIFilesModulePath)`) | Without it, events report no files. |
 | `nwui.announce` | `RouterOptions.Focus` or `Announce` | `announce.mjs` (`$(NetWasmUIAnnounceModulePath)`) | The instances share its one live region. It looks for the focus target in the whole document, not only inside the app's root. |
 | `nwui.resize` | Observing sizes: `Html.OnResize` (`Accordion` and `AnchoredPanel` use it too) | `resize.mjs` (`$(NetWasmUIResizeModulePath)`) | Loading it plugs it into `dom.mjs`, so import it before the first instance starts. |

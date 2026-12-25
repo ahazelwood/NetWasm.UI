@@ -290,11 +290,10 @@ public class ForTests : RendererTest
 
         var error = Record.Exception(() => items.Value = Keys(next));
 
-        // The error still comes out, after every other row that left was disposed and the list has its new rows. (An
-        // App.OnError that throws ends the update before its output is sent, whatever failed; it waits for the next one.)
+        // The error still comes out, after every other row that left was disposed and the list and the page
+        // have the new rows.
         Assert.Equal("cleanup", error?.Message);
         Assert.Equal(others, string.Join(',', disposed));
-        Renderer.Flush();
         Assert.Equal(next, Items(Dom.Html));
 
         // And the next change works from there.
@@ -452,7 +451,7 @@ public class ForTests : RendererTest
     }
 
     [Fact]
-    public void A_cleanup_that_throws_as_a_failed_change_is_undone_does_not_stop_the_undo()
+    public void The_rows_built_before_and_after_one_that_throws_are_kept()
     {
         App.OnError = ex => throw ex;
         var disposed = new List<int>();
@@ -460,14 +459,14 @@ public class ForTests : RendererTest
         var items = new Signal<IReadOnlyList<int>>(new[] { 1 });
         App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 2 && throws)), "#app");
 
-        // 2, 3 and 4 are built, then 9 throws. 2's cleanup throws too, as the three are taken back.
-        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 1, 2, 3, 4, 9 })?.Message);
-        Assert.Equal([2, 3, 4], disposed);
+        // (An App.OnError that throws ends the update before its output is sent; it waits for the next one.)
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 1, 2, 3, 9, 4 })?.Message);
+        Assert.Empty(disposed);
 
-        // Were 3's key still known, this would report it as a duplicate.
         throws = false;
-        items.Value = new[] { 1, 2, 3, 4 };
-        Assert.Equal("1,2,3,4", Items(Dom.Html));
+        items.Value = new[] { 1, 3, 4 };
+        Assert.Equal([2], disposed);
+        Assert.Equal("1,3,4", Items(Dom.Html));
     }
 
     [Theory]
@@ -541,16 +540,31 @@ public class ForTests : RendererTest
     }
 
     [Fact]
-    public void With_no_error_handler_a_failed_change_throws_the_renders_error_not_a_cleanups()
+    public void With_no_error_handler_a_rows_error_is_thrown_and_the_new_rows_beside_it_are_not_cleaned_up()
     {
         var disposed = new List<int>();
         var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
         App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 5)), "#app");
 
-        // 5 and 7 are built, then 9 throws, and 5's cleanup throws as the two are taken back.
+        // 5's cleanup would throw. Were 5 taken back with the row that throws, its error could hide that row's.
         Assert.Equal("render", Record.Exception(() => items.Value = new[] { 2, 5, 7, 9 })?.Message);
-        Assert.Equal([1, 5, 7], disposed);
-        Assert.Equal("2", Items(Dom.Html));
+        Assert.Equal([1], disposed);
+        Assert.Equal("2,5,7", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void With_no_error_handler_a_change_throws_its_first_error_and_shows_the_other_rows()
+    {
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
+        App.Mount(new Host(() => ListWithThrowingRender(items, disposed, i => i == 5)), "#app");
+
+        items.Value = new[] { 2, 5 };
+
+        // 5 leaves and its cleanup throws, then 9 throws.
+        Assert.Equal("cleanup", Record.Exception(() => items.Value = new[] { 2, 7, 9 })?.Message);
+        Assert.Equal([1, 5], disposed);
+        Assert.Equal("2,7", Items(Dom.Html));
 
         items.Value = new[] { 7, 2, 5 };
         Assert.Equal("7,2,5", Items(Dom.Html));
@@ -597,11 +611,12 @@ public class ForTests : RendererTest
         var errors = new List<string>();
         App.OnError = ex => errors.Add(ex.Message);
         var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
-        App.Mount(new Host(() => ListWithThrowingRender(items, [], i => i == 5)), "#app");
+        App.Mount(new Host(() => ListWithThrowingRender(items, [], i => i == 1)), "#app");
 
         items.Value = new[] { 2, 5, 7, 9 };
 
         Assert.Equal(["cleanup", "render"], errors);
+        Assert.Equal("2,5,7", Items(Dom.Html));
     }
 
     [Fact]
@@ -614,6 +629,29 @@ public class ForTests : RendererTest
 
         Assert.Equal("render", error?.Message);
         Assert.Equal([5], disposed);
+    }
+
+    [Fact]
+    public void A_list_that_fails_as_it_is_first_shown_throws_its_error_when_a_cleanup_changes_the_list()
+    {
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1, 9 });
+
+        var error = Record.Exception(() => App.Mount(new Host(() => Ul(Each(items, i => i, i =>
+        {
+            if (i == 9)
+            {
+                throw new InvalidOperationException("render");
+            }
+
+            OnCleanup(() =>
+            {
+                items.Value = [];
+                Scheduler.Flush();
+            });
+            return Li(i.ToString());
+        }))), "#app"));
+
+        Assert.Equal("render", error?.Message);
     }
 
     [Theory]
@@ -635,6 +673,246 @@ public class ForTests : RendererTest
 
         Assert.Equal("render", Record.Exception(() => items.Value = new[] { (1, "a"), (inPlace ? 2 : 3, "bad") })?.Message);
         Assert.Equal("a", Items(Dom.Html));
+    }
+
+    // A list whose rows throw while their id is in `bad`, and log each try to draw them.
+    private static Node PickyList(Signal<IReadOnlyList<(int Id, string Text)>> items, HashSet<int> bad, List<int> tries) =>
+        Ul(Each(items, i => i.Id, i =>
+        {
+            tries.Add(i.Id);
+            var row = Li(i.Text);
+            if (bad.Contains(i.Id))
+            {
+                throw new InvalidOperationException("bad " + i.Id);
+            }
+
+            return row;
+        }));
+
+    private static (int Id, string Text)[] Rows(string rows) =>
+        rows.Length == 0 ? [] : rows.Split(',').Select(r => (r[0] - '0', r)).ToArray();
+
+    [Theory]
+    [InlineData("1,2,3", "9,1,2,3", "1,2,3")]           // first
+    [InlineData("1,2,3", "1,9,2,3", "1,2,3")]           // between
+    [InlineData("1,2,3", "1,2,3,9", "1,2,3")]           // last
+    [InlineData("1,2,3", "4,9,8,5", "4,5")]             // none stays, two next to each other throw
+    [InlineData("1,2,3", "3,9,4,1,8", "3,4,1")]         // rows leave, move and come
+    [InlineData("1,2,3", "9", "")]                      // nothing left
+    [InlineData("", "9,1,8", "1")]
+    [InlineData("1,2,3", "1b,9,8,2b,3", "1b,2b,3")]     // rows with a new item are placed past the ones that threw
+    [InlineData("1,2", "1b,9", "1b")]
+    public void A_row_that_throws_is_skipped_and_drawn_at_the_next_change(string before, string next, string shown)
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var bad = new HashSet<int> { 8, 9 };
+        var tries = new List<int>();
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(Rows(before));
+        App.Mount(new Host(() => PickyList(items, bad, tries)), "#app");
+        var skipped = Rows(next).Where(r => bad.Contains(r.Id)).Select(r => r.Id).ToArray();
+
+        items.Value = Rows(next);
+        Assert.Equal(shown, Items(Dom.Html));
+        Assert.Equal(skipped.Select(id => "bad " + id), errors);
+
+        // Tried again, and only those.
+        tries.Clear();
+        items.Value = Rows(next);
+        Assert.Equal(shown, Items(Dom.Html));
+        Assert.Equal(skipped, tries);
+
+        bad.Clear();
+        items.Value = Rows(next);
+        Assert.Equal(next, Items(Dom.Html));
+
+        var nodes = Dom.Nodes.Count;
+        tries.Clear();
+        items.Value = Rows(next);
+        Assert.Empty(tries);
+        items.Value = [];
+        Assert.Equal(nodes - (2 * Rows(next).Length), Dom.Nodes.Count);
+    }
+
+    [Fact]
+    public void A_row_that_throws_for_its_new_item_leaves_and_the_rows_after_it_show_theirs()
+    {
+        App.OnError = _ => { };
+        var bad = new HashSet<int> { 1, 2 };
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>([]);
+        App.Mount(new Host(() => PickyList(items, bad, [])), "#app");
+        bad.Clear();
+        items.Value = Rows("1a,2a,3a,4a");
+        var nodes = Dom.Nodes.Count;
+
+        bad.UnionWith([2, 3]);
+        items.Value = Rows("1b,2b,3b,4b");
+        Assert.Equal("1b,4b", Items(Dom.Html));
+        Assert.Equal(nodes - 4, Dom.Nodes.Count);
+
+        // Drawn again although their items did not change since.
+        bad.Clear();
+        items.Value = Rows("1b,2b,3b,4b");
+        Assert.Equal("1b,2b,3b,4b", Items(Dom.Html));
+        Assert.Equal(nodes, Dom.Nodes.Count);
+    }
+
+    [Theory]
+    [InlineData("", "bad 8")]           // no handler: the first is thrown
+    [InlineData("rethrow", "bad 7")]    // the handler has had the others
+    [InlineData("boundary", null)]
+    public void When_several_rows_throw_the_handler_gets_each_error_and_a_boundary_shows_the_first(string kind, string? thrown)
+    {
+        var errors = new List<string>();
+        if (kind == "rethrow")
+        {
+            App.OnError = ex =>
+            {
+                errors.Add(ex.Message);
+                throw ex;
+            };
+        }
+
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(Rows("1"));
+        Node List() => PickyList(items, [7, 8, 9], []);
+        App.Mount(new Host(() => Div(kind == "boundary" ? ErrorBoundary(List, e => Span("failed: " + e.Message)) : List())), "#app");
+
+        Assert.Equal(thrown, Record.Exception(() => items.Value = Rows("8,1,9,2,7"))?.Message);
+
+        Assert.Equal(kind == "rethrow" ? ["bad 8", "bad 9", "bad 7"] : [], errors);
+
+        // (An App.OnError that throws ends the update before its output is sent; it waits for the next one.)
+        App.OnError = null;
+        Renderer.Flush();
+        Assert.Contains(kind == "boundary" ? "failed: bad 8" : "<li>1</li><li>2</li>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_list_that_fails_as_it_is_first_shown_draws_no_row_after_the_one_that_throws()
+    {
+        var tries = new List<int>();
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(Rows("1,9,2,8"));
+
+        App.Mount(new Host(() => Div(ErrorBoundary(() => PickyList(items, [8, 9], tries), e => Span("failed: " + e.Message)))), "#app");
+
+        Assert.Equal([1, 9], tries);
+        Assert.Equal("<div><span>failed: bad 9</span><!----></div>", Dom.Html);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]       // the render throws after it unmounted the app
+    [InlineData(true, false)]       // a row that is rendered again for its new item
+    [InlineData(true, true)]
+    public void A_row_whose_render_unmounts_the_app_ends_the_change(bool inPlace, bool throws)
+    {
+        var tries = new List<int>();
+        var disposed = new List<int>();
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>([]);
+        var nodes = Dom.Nodes.Count;
+        App.Mount(new Host(() => Ul(Each(items, i => i.Id, i =>
+        {
+            tries.Add(i.Id);
+            OnCleanup(() => disposed.Add(i.Id));
+            var row = Li(i.Text);
+            if (i.Text == "5x")
+            {
+                App.Unmount();
+                if (throws)
+                {
+                    throw new InvalidOperationException("render");
+                }
+            }
+
+            return row;
+        }))), "#app");
+        items.Value = Rows(inPlace ? "1,5,2" : "1,2");
+        tries.Clear();
+
+        // 4 is built, then 5's render unmounts the app: 6 is not built.
+        var error = Record.Exception(() => items.Value = Rows(inPlace ? "1b,5x,2b" : "1,4,5x,6"));
+
+        Assert.Equal(throws ? "render" : null, error?.Message);
+        Assert.Equal(inPlace ? [1, 5] : [4, 5], tries);
+        Assert.Equal(inPlace ? [1, 1, 2, 5, 5] : [1, 2, 4, 5], disposed.Order());
+        Assert.Equal(nodes, Dom.Nodes.Count);
+    }
+
+    [Fact]
+    public void An_error_before_a_row_unmounts_the_app_is_still_reported()
+    {
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1 });
+        App.Mount(new Host(() => Ul(Each(items, i => i, i =>
+        {
+            if (i == 9)
+            {
+                throw new InvalidOperationException("render");
+            }
+
+            if (i == 5)
+            {
+                App.Unmount();
+            }
+
+            return Li(i.ToString());
+        }))), "#app");
+
+        Assert.Equal("render", Record.Exception(() => items.Value = new[] { 1, 9, 5 })?.Message);
+    }
+
+    // A list that throws when item `Bad` is read for the `Reads`-th time.
+    private sealed class FailingItems((int Id, string Text)[] rows, int bad, int reads) : IReadOnlyList<(int Id, string Text)>
+    {
+        public int Count => rows.Length;
+
+        public (int Id, string Text) this[int index] =>
+            index == bad && --reads == 0 ? throw new InvalidOperationException("items") : rows[index];
+
+        public IEnumerator<(int Id, string Text)> GetEnumerator() => throw new NotSupportedException();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void A_list_whose_items_fail_after_a_row_threw_is_whole_after_the_next_change()
+    {
+        var bad = new HashSet<int> { 9 };
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>(Rows("1,2"));
+        App.Mount(new Host(() => PickyList(items, bad, [])), "#app");
+
+        // 9 throws. Then item 2 is read a second time, to compare it with the one its row shows.
+        Assert.Equal("items", Record.Exception(() => items.Value = new FailingItems(Rows("9,1,2"), 2, 2))?.Message);
+
+        bad.Clear();
+        items.Value = Rows("1,9,2");
+        Assert.Equal("1,9,2", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Random_changes_with_rows_that_throw_show_every_other_row()
+    {
+        App.OnError = _ => { };
+        var random = new Random(305);
+        var bad = new HashSet<int>();
+        var items = new Signal<IReadOnlyList<(int Id, string Text)>>([]);
+        App.Mount(new Host(() => PickyList(items, bad, [])), "#app");
+        var nodes = Dom.Nodes.Count;
+        var shown = new Dictionary<int, string>();
+        for (var step = 0; step < 500; step++)
+        {
+            bad.Clear();
+            bad.UnionWith(Enumerable.Range(0, 10).Where(_ => random.Next(4) == 0));
+            var next = Enumerable.Range(0, 10).Where(_ => random.Next(3) > 0).OrderBy(_ => random.Next())
+                .Select(id => (id, id + (random.Next(2) == 0 ? "a" : "b"))).ToArray();
+
+            items.Value = next;
+
+            // A row that keeps its item is not drawn, so it stays even while drawing it would throw.
+            shown = next.Where(r => !bad.Contains(r.id) || (shown.TryGetValue(r.id, out var text) && text == r.Item2))
+                .ToDictionary(r => r.id, r => r.Item2);
+            Assert.Equal(string.Join(",", next.Where(r => shown.ContainsKey(r.id)).Select(r => r.Item2)), Items(Dom.Html));
+            Assert.Equal(nodes + (2 * shown.Count), Dom.Nodes.Count);
+        }
     }
 
     [Fact]
