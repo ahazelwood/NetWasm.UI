@@ -753,6 +753,7 @@ public sealed class Router
 
         if (names is null)
         {
+            RouteTables.Release(this);
             Tables = null;
         }
         else if (added is null)
@@ -1083,5 +1084,12 @@ public sealed class Router
         return end == start ? string.Empty : "/" + basePath.Substring(start, end - start);
     }
 
-    private void Dispose() => history.Changed -= OnHistoryChanged;
+    private void Dispose()
+    {
+        history.Changed -= OnHistoryChanged;
+        if (RouteTables.InUse is not null)
+        {
+            RouteTables.Release(this);
+        }
+    }
 }
