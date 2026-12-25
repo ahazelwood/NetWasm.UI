@@ -34,6 +34,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   page with a sidebar and table of contents, the home page and live examples are hydrated islands,
   and Ctrl K searches all guides. It also serves `sitemap.xml`, `llms.txt` and `llms-full.txt`.
   The old GitHub Pages address redirects there. See site/README.md.
+- Reading UTF-8 (event values, URLs) is faster for text of two-byte letters: Latin accents, Cyrillic,
+  Greek, Hebrew and Arabic. Such a letter is read with one check of each byte before the general
+  decoder. Per call, in headless Chromium at Oz: Russian 207 → 152 ns for 100 bytes and 19.0 → 12.5 µs
+  for 10,000; Swedish 132 → 127 ns and 8.8 → 8.0 µs. ASCII and Japanese stay within the noise (about
+  ±4%). Counter's `.wasm` grows by 93 B; with Brotli it measured 204 B smaller on one main and 78 B
+  larger on another, which is the compression's own variation. See "What `Utf8` costs in speed" in
+  docs/architecture.md.
 - Templates: `&#0;` and a numeric character reference past the last Unicode code point (`&#x110000;`) are now a
   template error, NWUI001, at the reference. `&#0;` put a NUL character in the page, and the others were shown as
   written; browsers show U+FFFD for both. If a template stops compiling, write the code point of the character you
