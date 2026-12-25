@@ -72,22 +72,26 @@ public sealed class NetWasmApplication
             return;
         }
 
+        // Kept rather than left to a finally: an error of a stop callback, which comes later, would replace it there.
+        ExceptionDispatchInfo? error = null;
         try
         {
             App.Unmount();
         }
-        finally
+        catch (Exception ex)
         {
-            Release(appScope)?.Throw();
+            error = ExceptionDispatchInfo.Capture(ex);
         }
+
+        Release(appScope, error)?.Throw();
     }
 
     // Runs the stop callbacks and disposes the app scope. A failed start comes here directly: it mounted nothing, and
     // only Stop() reaches App.Unmount, so apps that never call Stop() don't carry the unmount code. A callback that throws
-    // does not keep the others from running or the next app from starting; the first error is returned.
-    private ExceptionDispatchInfo? Release(Scope appScope)
+    // does not keep the others from running or the next app from starting; the first error is returned, which is
+    // the given one if there is one.
+    private ExceptionDispatchInfo? Release(Scope appScope, ExceptionDispatchInfo? error)
     {
-        ExceptionDispatchInfo? error = null;
         var previous = Tracker.CurrentOwner;
         Tracker.CurrentOwner = appScope;
         for (var h = stops; h is not null; h = h.Next)
@@ -130,7 +134,7 @@ public sealed class NetWasmApplication
         {
             stopped = true;
             // The start's own error goes on, also when stopping throws too.
-            _ = Release(appScope);
+            _ = Release(appScope, null);
             throw;
         }
 

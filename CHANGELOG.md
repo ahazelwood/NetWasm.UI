@@ -41,6 +41,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   ±4%). Counter's `.wasm` grows by 93 B; with Brotli it measured 204 B smaller on one main and 78 B
   larger on another, which is the compression's own variation. See "What `Utf8` costs in speed" in
   docs/architecture.md.
+- Templates: `&#0;` and a numeric character reference past the last Unicode code point (`&#x110000;`) are now a
+  template error, NWUI001, at the reference. `&#0;` put a NUL character in the page, and the others were shown as
+  written; browsers show U+FFFD for both. If a template stops compiling, write the code point of the character you
+  meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
+  sign or a space (`&#+65;`) is kept as written, as browsers do. `&#128;` to `&#159;` are now the Windows-1252
+  characters browsers show for them, such as an en dash for `&#150;`; they were invisible control characters.
 
 ### Fixed
 
@@ -53,24 +59,49 @@ See [Compatibility and versioning](docs/compatibility.md).
   one of its own cleanups disposes no longer runs once more. The scheduler's cycle guard now also stops an effect whose
   cleanup throws as it is stopped, and reports the cycle; the effect used to stay alive, with only the cleanup's error
   reported.
+- Keyed lists (`Each`, `@foreach`): a row that throws while the list changes is skipped, and the rest of the list
+  shows its new state. The list tries the row again at its next change. Before, one bad row kept every new row of the
+  change off the page and left the order as it was, each time the list changed. The error is reported as before: to the
+  nearest `ErrorBoundary`, which still replaces the whole list, or else to `App.OnError`, which now gets the error of
+  every row that throws. A template row that throws for its new item leaves the page too, where it used to stay with
+  parts of both items. A row that throws as the list is first shown still fails what is being built around the list.
+- Keyed lists: a row whose render unmounts the app ends the change there. The list used to go on with the change, and
+  the rows built in it were never cleaned up.
+- Keyed lists: when a cleanup of a template row's binding unmounts the app while the list is emptied, the row is no longer
+  cleaned up twice. Two rows of an app mounted after that could get the same nodes.
 - Content whose cleanup throws (when `App.OnError` rethrows the error) is still replaced. `When`/`Show`, a dynamic
   component, an `ErrorBoundary`, a route, `Suspense`, `Lazy` and slot fallback content stopped at the error: the new
   content was never shown, and the next change could fail with `KeyNotFoundException` on the nodes already released. The
-  new content is now put in place before the error is thrown. An error that `App.OnError` rethrows still ends the update,
-  so the page shows the new content with the next one. A `When` branch or route that failed to build is
+  new content is now put in place before the error is thrown. A `When` branch or route that failed to build is
   disposed at the next change instead of with its parent. `App.Unmount` goes on to the other
   roots and `NetWasmApplication.Stop` runs every `OnStop` callback and lets another app start, also when one throws. A
   start that fails throws its own error, and a `Suspense` no longer waits for a disposed `Resource` whose cancellation
   throws.
+- `NetWasmApplication.Stop` throws the first error when the cleanup of a root throws and then an `OnStop` callback does too;
+  it threw the callback's. Counter (Oz): the same raw size.
 - Content that is replaced no longer adds up in memory. Each change of a `When`/`Show`, a dynamic component, a route or an
   `ErrorBoundary` left the emptied scope of the old content registered with the scope around it until that one went, which
   for content at the top of an app is never. A scope now drops the scopes inside it that are gone before it makes room for
   more.
+- Router: the route names kept for `PathFor` and `HasRoute` no longer lose an outlet that a
+  custom outlet's `GetRoutes` shows while its table is read, and no longer fail with a
+  `NullReferenceException` when that read hides or moves an outlet already counted: the names are
+  made again. Apps that don't ask for route names don't change. From the review of #225.
+- Docs: routing.md says that a link written with two slashes, such as `Link("//cdn.example.com/x")`,
+  goes to a path on this site since 0.23.0, where it used to go to another host; for another site, use a
+  plain `<a>` with an absolute `https://` URL. From the review of #231.
+- Docs: headless-libraries.md says which tab is the tab stop of `Tabs` after a keyed `@foreach`
+  moves the tabs while the selected one is disabled. From the review of #185.
 - `createDomHost().dispose()` also removes the host's `popstate` listener from the window, and disposes what a custom
   `history` returned from `onPopState`, once, whether `app.close()` or `dispose()` comes first. For an app that wasn't
   closed with `app.close()`, the listener stayed for the life of the page, called the old app on every back or forward
   step, and kept its memory.
   Counter (Oz, Brotli): `netwasm.page.mjs` +38 B (+133 B raw), `Counter.wasm` unchanged.
+- Templates: `<Lazy piece="…">` makes a component named `Lazy` only where that plain name means the component: in the
+  component's own namespace or one inside it, or with an alias (`@using Lazy = Kit.Lazy`, also a `global using`).
+  Everywhere else it is the built-in lazy view. Which one it was used to depend on whether some template of the app
+  used `@bind-`, and a `Lazy` in another namespace of the project, or in a library, could break the build of an app
+  that uses the built-in tag. From the review of #190.
 - `[Computed]` on a property of a class, struct or record nested in a `.nwui` file's `@code` block is now
   build error `NWUI024`, as on the component's own properties; before, it compiled and never cached. The
   message names the nested type to move to the component's C# file.
@@ -86,6 +117,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a row of a template `@foreach` whose bindings throw as it is first shown no longer leaks. A row with only
   bindings and template listeners kept its cloned nodes and its event slot each time, and a signal it had read before
   the error ran it again later.
+- An error that escapes an update, because `App.OnError` rethrows it, no longer keeps the update from the page. The
+  page was not updated until a later update. The rest of the update's effects now run, the page gets the changes, the
+  update's `OnMount` callbacks run, and then the first error is thrown. A `Scheduler.Flushed` handler that throws
+  no longer keeps the other handlers from running.
+  When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
+  without `App.OnError`, and no longer from that call.
 
 ## [0.23.0] - 2026-12-23
 

@@ -158,11 +158,14 @@ internal sealed class TemplateEmitter
     /// <param name="elementAttributes">Attributes for every element of the template (<c>NwUiElementAttributes</c>); none when null.</param>
     /// <param name="componentProps"><c>Class.Prop</c> for the properties components have, so <c>@bind-open</c> finds <c>Open</c>.</param>
     /// <param name="textSlots"><c>Class.Prop</c> for the slot properties marked <c>[SlotText]</c>; none when null.</param>
-    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null)
+    /// <param name="lazyTypes">What the name <c>Lazy</c> can mean (see <see cref="LazyName"/>); only the built-in view when null.</param>
+    public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null, string? lazyTypes = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
         e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
         e.textSlots = textSlots ?? EmptySet;
+        e.lazyIsComponent = new System.Lazy<bool>(() => LazyName.IsComponent(
+            lazyTypes, ns, file.Usings, genericComponents is not null && genericComponents.TryGetValue("Lazy", out var generic) ? generic.TypeParams.Length : 0));
         return e.EmitFile(file, ns, className);
     }
 
@@ -3502,38 +3505,14 @@ internal sealed class TemplateEmitter
         sb.Append(')');
     }
 
+    // Whether the plain name Lazy means a component in this template. Found at the first <Lazy piece="…"> tag, once.
+    private System.Lazy<bool> lazyIsComponent = null!;
+
     /// <summary>
-    /// Whether a <c>&lt;Lazy&gt;</c> tag is the built-in one: it has a <c>piece</c> attribute, and the project has no
-    /// component named <c>Lazy</c> of its own. A template that used a component of that name before <c>&lt;Lazy&gt;</c>
-    /// was built in keeps it.
+    /// Whether a <c>&lt;Lazy&gt;</c> tag is the built-in one: it has a <c>piece</c> attribute, and the plain name
+    /// <c>Lazy</c>, which a component tag is written with, isn't a component here (see <see cref="LazyName"/>).
     /// </summary>
-    // Null until the first <Lazy> tag: whether the project has a component named Lazy. Computed once per template, so
-    // a template with many <Lazy> tags reads componentProps once rather than once per tag.
-    private bool? projectHasLazyComponent;
-
-    private bool IsBuiltInLazy(TElement el)
-    {
-        if (!el.Attributes.Exists(static a => a.Name == "piece"))
-        {
-            return false;
-        }
-
-        projectHasLazyComponent ??= componentEvents.Contains("Lazy.") || HasLazyProp(componentProps);
-        return !projectHasLazyComponent.Value;
-
-        static bool HasLazyProp(ISet<string> props)
-        {
-            foreach (var prop in props)
-            {
-                if (prop.StartsWith("Lazy.", System.StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
+    private bool IsBuiltInLazy(TElement el) => el.Attributes.Exists(static a => a.Name == "piece") && !lazyIsComponent.Value;
 
     // The rule code splitting has for a piece's name, which names its file.
     private static bool IsPieceName(string name)
@@ -4154,6 +4133,14 @@ internal static class Entities
         ["zwj"] = "\u200d", ["zwnj"] = "\u200c", ["ensp"] = "\u2002", ["emsp"] = "\u2003", ["thinsp"] = "\u2009",
     };
 
+    /// <summary>
+    /// What <c>&amp;#128;</c> to <c>&amp;#159;</c> stand for: old pages write Windows-1252 bytes this way, and the HTML
+    /// spec has browsers show those characters. The five bytes without one stay the control character.
+    /// </summary>
+    private const string Windows1252 =
+        "\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f" +
+        "\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178";
+
     public static string Decode(string text, int start)
     {
         if (text.IndexOf('&') < 0)
@@ -4165,6 +4152,14 @@ internal static class Entities
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
+            if (c == '&' && ReadNumeric(text, i, out var code) is var end && end > 0)
+            {
+                Check(code, text, i, end, start);
+                b.Append(code is >= 0x80 and <= 0x9F ? Windows1252[code - 0x80].ToString() : char.ConvertFromUtf32(code));
+                i = end;
+                continue;
+            }
+
             var semi = c == '&' ? text.IndexOf(';', i + 1) : -1;
             if (semi < 0 || semi - i > 10)
             {
@@ -4173,29 +4168,7 @@ internal static class Entities
             }
 
             var name = text.Substring(i + 1, semi - i - 1);
-            if (name.Length > 1 && name[0] == '#')
-            {
-                var hex = name[1] is 'x' or 'X';
-                if (int.TryParse(hex ? name.Substring(2) : name.Substring(1), hex ? NumberStyles.HexNumber : NumberStyles.Integer, CultureInfo.InvariantCulture, out var code)
-                    && code >= 0 && code <= 0x10FFFF)
-                {
-                    // A surrogate is half of a UTF-16 pair, not a character, so ConvertFromUtf32 throws on it and the
-                    // generator would crash. Usually it is one half of a pair copied from a "\uD83D\uDE00" escape.
-                    if (code is >= 0xD800 and <= 0xDFFF)
-                    {
-                        throw new TemplateException(
-                            "NWUI001",
-                            $"'&{name};' is a UTF-16 surrogate, not a character. Use the character's own code point (e.g. '&#x1F600;', not '&#xD83D;&#xDE00;') or the character itself.",
-                            start + i,
-                            semi - i + 1);
-                    }
-
-                    b.Append(char.ConvertFromUtf32(code));
-                    i = semi;
-                    continue;
-                }
-            }
-            else if (Named.TryGetValue(name, out var value))
+            if (Named.TryGetValue(name, out var value))
             {
                 b.Append(value);
                 i = semi;
@@ -4214,6 +4187,73 @@ internal static class Entities
         }
 
         return b.ToString();
+    }
+
+    /// <summary>
+    /// Reads the numeric reference at <paramref name="at"/>: <c>&amp;#</c>, an optional <c>x</c>, one or more digits and
+    /// a <c>;</c>. Returns the index of the <c>;</c>, or -1 for anything else, which is kept as written.
+    /// </summary>
+    private static int ReadNumeric(string text, int at, out int code)
+    {
+        code = 0;
+        var i = at + 1;
+        if (i >= text.Length || text[i] != '#')
+        {
+            return -1;
+        }
+
+        i++;
+        var hex = i < text.Length && text[i] is 'x' or 'X';
+        if (hex)
+        {
+            i++;
+        }
+
+        var first = i;
+        for (; i < text.Length; i++)
+        {
+            var digit = text[i] switch
+            {
+                >= '0' and <= '9' and var d => d - '0',
+                >= 'a' and <= 'f' and var d when hex => d - 'a' + 10,
+                >= 'A' and <= 'F' and var d when hex => d - 'A' + 10,
+                _ => -1,
+            };
+            if (digit < 0)
+            {
+                break;
+            }
+
+            // Once past the last code point it stays there: any number of digits is read, and code can't overflow.
+            if (code <= 0x10FFFF)
+            {
+                code = code * (hex ? 16 : 10) + digit;
+            }
+        }
+
+        return i > first && i < text.Length && text[i] == ';' ? i : -1;
+    }
+
+    /// <summary>
+    /// Reports a numeric reference that names no character. Browsers show U+FFFD for these; here it is an error, because
+    /// it is a typo, and the page would show a wrong character without any message.
+    /// </summary>
+    private static void Check(int code, string text, int at, int end, int start)
+    {
+        // A surrogate is half of a UTF-16 pair, not a character, so ConvertFromUtf32 throws on it and the
+        // generator would crash. Usually it is one half of a pair copied from a "\uD83D\uDE00" escape.
+        var problem = code switch
+        {
+            0 => "is the NUL character, which HTML doesn't allow. Remove it, or use the code point of the character you meant",
+            >= 0xD800 and <= 0xDFFF => "is a UTF-16 surrogate, not a character. Use the character's own code point (e.g. '&#x1F600;', not '&#xD83D;&#xDE00;') or the character itself",
+            > 0x10FFFF => "is past the last Unicode code point, U+10FFFF. Use the character's own code point (e.g. '&#x1F600;') or the character itself",
+            _ => null,
+        };
+        if (problem is not null)
+        {
+            var length = end - at + 1;
+            throw new TemplateException("NWUI001", $"'{text.Substring(at, length)}' {problem}.", start + at, length);
+        }
     }
 
     private static bool IsEntityName(string name)
