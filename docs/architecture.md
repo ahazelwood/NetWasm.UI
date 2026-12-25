@@ -163,26 +163,33 @@ Chromium, median time per call to read the bytes back as a string):
 
 | Text | `Encoding.UTF8` | `Utf8` | Difference |
 |---|---:|---:|---:|
-| ASCII, 100 bytes | 35 ns | 40 ns | +5 ns |
-| ASCII, 10,000 bytes | 1.7 µs | 2.2 µs | +0.4 µs |
-| Swedish, 100 bytes | 120 ns | 133 ns | +13 ns |
-| Swedish, 10,000 bytes | 9.1 µs | 8.7 µs | −0.4 µs |
-| Japanese, 100 bytes | 163 ns | 208 ns | +45 ns |
-| Japanese, 10,000 bytes | 11.4 µs | 15.7 µs | +4.3 µs |
-| Russian, 100 bytes | 86 ns | 193 ns | +107 ns |
-| Russian, 10,000 bytes | 5.8 µs | 16.4 µs | +10.6 µs |
+| ASCII, 100 bytes | 36 ns | 39 ns | +3 ns |
+| ASCII, 10,000 bytes | 1.7 µs | 2.2 µs | +0.5 µs |
+| Swedish, 100 bytes | 129 ns | 127 ns | −2 ns |
+| Swedish, 10,000 bytes | 9.2 µs | 8.0 µs | −1.2 µs |
+| Japanese, 100 bytes | 167 ns | 212 ns | +45 ns |
+| Japanese, 10,000 bytes | 11.4 µs | 15.2 µs | +3.8 µs |
+| Russian, 100 bytes | 85 ns | 152 ns | +67 ns |
+| Russian, 10,000 bytes | 5.5 µs | 12.5 µs | +7.0 µs |
 
 This read runs once per event value or URL, not per frame. A key press in a 10,000-byte Japanese
-text area costs about 4 µs more, and in Russian, the slowest text measured, about 11 µs, against a
-16,000 µs frame at 60 Hz. A short value costs a few ns to about 0.1 µs. Writing the page doesn't
+text area costs about 4 µs more, and in Russian, the slowest text measured, about 7 µs, against a
+16,000 µs frame at 60 Hz. A short value costs a few ns to about 0.07 µs. Writing the page doesn't
 go through it for ASCII text. So the 7 KB `Utf8` saves is worth more than the time it costs.
 
 Reading 16 ASCII bytes at a time (`Vector128`, .NET builds only) keeps ASCII and mostly-ASCII text
-close to `Encoding.UTF8`; a byte that is not ASCII goes through the byte loop. Russian gains
-least: its letters are two bytes each and its only ASCII is the space between words, so each
-space starts a block that keeps just that one byte, and the letters go through the byte loop.
-Starting a block only when two ASCII bytes follow would help Russian but slow down Swedish, so a
-block starts at any ASCII byte.
+close to `Encoding.UTF8`; a byte that is not ASCII goes through the byte loop. In that loop a
+two-byte letter (Latin accents, Cyrillic, Greek, Hebrew, Arabic) is read with one check of each
+byte, before the general decoder that handles every other sequence. Against the general decoder
+alone, that reads Russian about a third faster (207 → 152 ns for 100 bytes, 2.0 → 1.25 µs for
+1,000, 19.0 → 12.5 µs for 10,000) and Swedish 4–9% faster (132 → 127 ns for 100 bytes,
+8.8 → 8.0 µs for 10,000), and leaves ASCII and Japanese within the noise of the measurement
+(about ±4%).
+
+Russian still gains least from the blocks: its letters are two bytes each and its only ASCII is
+the space between words, so each space starts a block that keeps just that one byte. Starting a
+block only when two ASCII bytes follow would help Russian but slow down Swedish, so a block starts
+at any ASCII byte.
 
 ## Templates
 
