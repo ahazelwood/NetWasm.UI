@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
@@ -474,5 +475,239 @@ public class RouterTableTests : RendererTest
         router.Navigate("/b");
 
         Assert.Same(b, Assert.Single(first!).Route);
+    }
+
+    [Fact]
+    public void Names_follow_a_route_swapped_in_a_layout_that_is_not_shown()
+    {
+        var x = Page("/x", "x");
+        var y = Page("/y", "y");
+        var settings = Route("/settings", () => Div(Routes()), children: () => isAdmin.Value ? [y] : [x]);
+        App.Mount(new Lambda(() => Div(Routes(Page("/a"), settings))), "#app");
+        Assert.True(router.HasRoute("x"));
+
+        isAdmin.Value = true;               // as many routes as before
+        Assert.False(router.HasRoute("x"));
+        Assert.True(router.HasRoute("y"));
+    }
+
+    [Fact]
+    public void Names_follow_a_selector_read_before_the_update()
+    {
+        var id = new Signal<int>(1);
+        var selected = new Selector<int>(id);
+        var a = Page("/a");
+        var admin = Page("/admin", "admin");
+        Mount(() => selected.Is(2) ? [a, admin] : [a]);
+        Assert.False(router.HasRoute("admin"));
+
+        Scheduler.Batch(() =>
+        {
+            id.Value = 2;
+            Assert.True(router.HasRoute("admin"));
+        });
+    }
+
+    [Fact]
+    public void A_computed_that_turns_out_the_same_changes_no_names()
+    {
+        var count = new Signal<int>(0);
+        var many = new Computed<bool>(() => count.Value > 1);
+        var calls = 0;
+        var users = Page("/users", "users");
+        var settings = Route("/settings", () => Div(Routes()), children: () => { calls++; return many.Value ? [users] : []; });
+        App.Mount(new Lambda(() => Div(Routes(Page("/a"), settings))), "#app");
+        var seen = new List<bool>();
+        using var effect = new Effect(() => seen.Add(router.HasRoute("users")));
+
+        var before = calls;
+        count.Value = 1;
+        Assert.Equal(before, calls);
+        count.Value = 2;
+        Assert.Equal([false, true], seen);
+    }
+
+    [Fact]
+    public void A_follower_from_before_a_second_table_still_follows_the_first()
+    {
+        var first = new Signal<bool>(false);
+        var second = new Signal<bool>(false);
+        var rows = new Signal<int>(0);
+        var x = Page("/x", "x");
+        var y = Page("/y", "y");
+        var a = Page("/a");
+
+        // Two functions in the first walk, so the second walk's link isn't merged with it.
+        App.Mount(new Lambda(() => Div(
+            Routes(() => first.Value ? [a, x] : [a]),
+            Routes(() => [a]),
+            Each(() => Enumerable.Range(0, rows.Value).ToArray(), i => i, _ => Div(Routes(() => second.Value ? [a, y] : [a]))))), "#app");
+        var seen = new List<bool>();
+        using var effect = new Effect(() => seen.Add(router.HasRoute("x")));
+        rows.Value = 1;
+        router.HasRoute("y");
+        second.Value = true;
+        Assert.True(router.HasRoute("y"));
+
+        first.Value = true;
+        Assert.True(seen[^1]);
+    }
+
+    [Fact]
+    public void A_follower_from_before_its_link_was_merged_still_follows_it()
+    {
+        var first = new Signal<bool>(false);
+        var rows = new Signal<int>(0);
+        var x = Page("/x", "x");
+        var a = Page("/a");
+        App.Mount(new Lambda(() => Div(
+            Routes(() => first.Value ? [a, x] : [a]),
+            Each(() => Enumerable.Range(0, rows.Value).ToArray(), i => i, _ => Div(Routes(() => [a]))))), "#app");
+        var seen = new List<bool>();
+        using var effect = new Effect(() => seen.Add(router.HasRoute("x")));
+        rows.Value = 1;
+        router.HasRoute("x");               // merges the row's function into a new link
+
+        first.Value = true;
+        Assert.Equal([false, true], seen);
+    }
+
+    [Fact]
+    public void A_follower_and_a_lookup_still_see_a_change_after_the_router_is_reset()
+    {
+        var a = Page("/a");
+        var admin = Page("/admin", "admin");
+        Mount(() => isAdmin.Value ? [a, admin] : [a]);
+        var runs = 0;
+        using var effect = new Effect(() => { runs++; router.HasRoute("admin"); });
+        Router.Reset();
+        isAdmin.Value = true;
+        Assert.Equal(2, runs);
+        App.Unmount();
+
+        var other = Router.Install(new MemoryHistory("/a"));
+        Mount(() => isAdmin.Value ? [a, admin] : [a]);
+        Assert.True(other.HasRoute("admin"));
+        Router.Reset();
+        isAdmin.Value = false;
+        Assert.False(other.HasRoute("admin"));
+    }
+
+    // ---- links between the names and the functions that are no longer used are let go ----
+
+    private const int Changes = 200;
+
+    private readonly List<WeakReference> links = new();
+
+    // In a frame of its own, so no local keeps a link alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Note() => links.Add(new WeakReference(router.Tables));
+
+    private static int Alive(List<WeakReference> all)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        return all.Count(r => r.IsAlive);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Old_links_are_let_go_after_each_change(bool followed)
+    {
+        var users = Page("/users", "users");
+        var settings = Route("/settings", () => Div(Routes()), children: () => isAdmin.Value ? [users] : []);
+        App.Mount(new Lambda(() => Div(Routes(Page("/a"), settings))), "#app");
+        var seen = false;
+        using var effect = followed ? new Effect(() => seen = router.HasRoute("users")) : null;
+        for (var i = 1; i <= Changes; i++)
+        {
+            isAdmin.Value = i % 2 == 1;
+            Assert.Equal(isAdmin.Value, router.HasRoute("users"));
+            Assert.True(!followed || seen == isAdmin.Value);
+            Note();
+        }
+
+        // The one in use, and the one that told the follower of the last change.
+        Assert.InRange(Alive(links), 1, 2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Merged_links_are_let_go(bool followed)
+    {
+        var rows = new Signal<int>(0);
+        var a = Page("/a", "a");
+        App.Mount(new Lambda(() => Div(Each(() => Enumerable.Range(0, rows.Value).ToArray(), i => i, _ =>
+        {
+            if (followed)
+            {
+                _ = new Effect(() => router.HasRoute("a"));
+            }
+
+            return Div(Routes(() => isAdmin.Value ? [] : [a]));
+        }))), "#app");
+        for (var i = 1; i <= Changes; i++)
+        {
+            rows.Value = i;
+            router.HasRoute("a");
+            Note();
+        }
+
+        rows.Value = 1;                     // the followers in the other rows go
+        router.HasRoute("a");
+        Assert.InRange(Alive(links), 0, 2);
+    }
+
+    // As in a server render, whose router goes after each request while the signal belongs to the app.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void UseRouter(List<WeakReference> routers, Route a, Route admin)
+    {
+        var one = Router.Install(new MemoryHistory("/a"));
+        Mount(() => isAdmin.Value ? [a, admin] : [a]);
+        Assert.False(one.HasRoute("admin"));
+        routers.Add(new WeakReference(one));
+        App.Unmount();
+        Router.Reset();
+    }
+
+    [Fact]
+    public void Routers_that_shared_a_signal_are_let_go()
+    {
+        var routers = new List<WeakReference>();
+        var a = Page("/a");
+        var admin = Page("/admin", "admin");
+        for (var i = 0; i < 50; i++)
+        {
+            UseRouter(routers, a, admin);
+        }
+
+        // The last one may still be held by what the next mount replaces.
+        Assert.InRange(Alive(routers), 0, 1);
+        isAdmin.Value = true;
+    }
+
+    [Fact]
+    public async Task A_navigation_whose_page_left_the_table_goes_on_after_the_update()
+    {
+        var during = "";
+        var never = new TaskCompletionSource<bool>();
+        var a = Route("/a", () =>
+        {
+            Lifecycle.OnCleanup(() => during = router.Path.Peek());    // runs after the guard is let go
+            router.BeforeLeave(_ => new ValueTask<bool>(never.Task));
+            return P("A");
+        });
+        var b = Page("/b");
+        Mount(() => isAdmin.Value ? [b] : [a, b]);
+
+        var done = router.NavigateAsync("/b");
+        isAdmin.Value = true;
+
+        Assert.Equal("/a", during);
+        Assert.True(await done);
+        Assert.Equal("/b", router.Path.Value);
     }
 }
