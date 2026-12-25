@@ -87,6 +87,7 @@ to every instance. The instances share it.
 | `nwui.announce` | `RouterOptions.Focus` or `Announce` | `announce.mjs` (`$(NetWasmUIAnnounceModulePath)`) | The instances share its one live region. It looks for the focus target in the whole document, not only inside the app's root. |
 | `nwui.resize` | Observing sizes: `Html.OnResize` (`Accordion` and `AnchoredPanel` use it too) | `resize.mjs` (`$(NetWasmUIResizeModulePath)`) | Loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 | `nwui.events` | Acting on the live event: `DomEvent.PreventDefault()`, `DataTransferTypes`, `DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(maxLength)`, `ReadClipboardText(maxLength)` | `events.mjs` (`$(NetWasmUIEventsModulePath)`) | |
+| `nwui.eventdata` | Reading the live event's `DomEvent.TargetScroll`, `Offset`, `Page`, `WheelDelta`, `Touches`, `ChangedTouches`, `Code` or `IsTrusted` | `eventdata.mjs` (`$(NetWasmUIEventDataModulePath)`) | |
 | `nwui.scroll` | `DomEvent.Scroll`: the scroll position a listener added with `ListenerFlags.ScrollPosition` gets | `scroll.mjs` (`$(NetWasmUIScrollModulePath)`) | Like `nwui.resize`, loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 
 Declare each module the app uses in the `.csproj`, like `nwui.dom` in step 1. Without the
@@ -98,6 +99,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.announce" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.resize" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.events" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.eventdata" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.scroll" HostSupplied="true" />
 ```
 
@@ -109,6 +111,7 @@ import * as files from "/nwui/files.mjs";
 import * as announce from "/nwui/announce.mjs";
 import * as resize from "/nwui/resize.mjs";
 import * as events from "/nwui/events.mjs";
+import * as eventdata from "/nwui/eventdata.mjs";
 import * as scroll from "/nwui/scroll.mjs";
 
 const app = await open({
@@ -119,6 +122,7 @@ const app = await open({
     "nwui.announce": announce,
     "nwui.resize": resize,
     "nwui.events": events,
+    "nwui.eventdata": eventdata,
     "nwui.scroll": scroll,
   },
 });
