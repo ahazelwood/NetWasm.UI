@@ -29,8 +29,12 @@
     if (y.localName === "select" && y.options) {
       const picked = [];
       let changed = false;
-      for (const o of y.options) {
-        if (o.selected !== o.defaultSelected) changed = true;
+      const options = Array.from(y.options);
+      // With no option marked selected, the browser shows the first enabled one of a drop-down: not the user's choice.
+      const marked = y.multiple || y.size > 1 || options.some(o => o.defaultSelected);
+      const first = marked ? null : options.find(o => !o.disabled && !o.parentNode.disabled);
+      for (const o of options) {
+        if (o.selected !== (o.defaultSelected || o === first)) changed = true;
         if (o.selected) picked.push(o);
       }
       if (changed) {
