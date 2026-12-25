@@ -840,6 +840,27 @@ public class ForTests : RendererTest
     }
 
     [Fact]
+    public void Rows_built_before_one_that_unmounts_the_app_are_cleaned_up()
+    {
+        var gone = new List<int>();
+        var items = new Signal<IReadOnlyList<int>>(new[] { 1 });
+        App.Mount(new Host(() => Ul(Each(items, i => i, i =>
+        {
+            if (i == 8)
+            {
+                App.Unmount();
+            }
+
+            OnCleanup(() => gone.Add(i));
+            return Li(i.ToString());
+        }))), "#app");
+
+        items.Value = new[] { 1, 7, 8, 9 };
+
+        Assert.Equal([1, 7, 8], gone.Order());
+    }
+
+    [Fact]
     public void An_error_before_a_row_unmounts_the_app_is_still_reported()
     {
         var items = new Signal<IReadOnlyList<int>>(new[] { 1 });

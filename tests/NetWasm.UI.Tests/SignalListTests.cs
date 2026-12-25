@@ -1171,6 +1171,357 @@ public class SignalListTests : RendererTest
         Assert.Equal("b,a", Items(Dom.Html));
     }
 
+    // --- The list changes while its rows are updated ------------------------------------------------------------
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("move")]
+    [InlineData("insert")]
+    [InlineData("set")]
+    [InlineData("replace all")]
+    public void A_change_made_by_a_cleanup_during_a_replay_is_applied_once(string change)
+    {
+        var list = new SignalList<int>([1, 2, 3, 4, 5]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            OnCleanup(() =>
+            {
+                if (i == 3)
+                {
+                    Change(list, change);
+                }
+            });
+            return Li(i.ToString());
+        }))), "#app");
+
+        list.RemoveAt(2);
+
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+        list.Add(6);
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("move")]
+    [InlineData("insert")]
+    [InlineData("set")]
+    [InlineData("replace all")]
+    public void A_change_made_by_a_render_during_a_replay_is_applied_once(string change)
+    {
+        var list = new SignalList<int>([1, 2, 3, 4, 5]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            if (i == 6)
+            {
+                Change(list, change);
+            }
+
+            return Li(i.ToString());
+        }))), "#app");
+
+        list.Add(6);
+
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+        list.Add(7);
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("move")]
+    [InlineData("insert")]
+    [InlineData("set")]
+    [InlineData("replace all")]
+    public void A_change_made_by_a_cleanup_during_a_diff_is_applied_after_it(string change)
+    {
+        var list = new SignalList<int>([1, 2, 3, 4, 5]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            OnCleanup(() =>
+            {
+                if (i == 3)
+                {
+                    Change(list, change);
+                }
+            });
+            return Li(i.ToString());
+        }))), "#app");
+
+        list.ReplaceAll([1, 2, 4, 5]);
+
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+        list.Add(6);
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("move")]
+    [InlineData("insert")]
+    [InlineData("set")]
+    [InlineData("replace all")]
+    public void A_change_made_by_a_render_during_a_diff_is_applied_after_it(string change)
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            if (i == 6)
+            {
+                Change(list, change);
+            }
+
+            return Li(i.ToString());
+        }))), "#app");
+
+        list.ReplaceAll([6, 7, 8]);
+
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+        list.Add(10);
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_change_made_as_the_list_is_first_shown_is_applied_after_it()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+        {
+            if (i == 1)
+            {
+                list.RemoveAt(2);
+            }
+
+            return Li(i.ToString());
+        }))), "#app");
+        Renderer.Flush();
+
+        Assert.Equal("1,2", Items(Dom.Html));
+        list.Add(4);
+        Assert.Equal("1,2,4", Items(Dom.Html));
+    }
+
+    // Changes the list once more from inside its own update. 9 is a key no test uses otherwise.
+    private static void Change(SignalList<int> list, string change)
+    {
+        switch (change)
+        {
+            case "remove":
+                list.RemoveAt(0);
+                break;
+            case "move":
+                list.Move(0, 2);
+                break;
+            case "insert":
+                list.Insert(1, 9);
+                break;
+            case "set":
+                list[1] = 9;
+                break;
+            default:
+                // Empties the log the replay is reading.
+                list.ReplaceAll([9, 2, 5]);
+                break;
+        }
+    }
+
+    // --- Rows that throw ----------------------------------------------------------------------------------------
+
+    // Mounts a list whose rows throw while their item is in `bad`; every error App.OnError gets is in the result.
+    private List<string> MountBad(SignalList<int> list, HashSet<int> bad)
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+            bad.Contains(i) ? throw new InvalidOperationException("row " + i) : Li(i.ToString())))), "#app");
+        return errors;
+    }
+
+    [Fact]
+    public void A_row_that_throws_in_a_replay_is_skipped_and_the_rest_of_the_change_is_shown()
+    {
+        var list = new SignalList<int>([1, 2]);
+        var bad = new HashSet<int> { 9 };
+        var errors = MountBad(list, bad);
+
+        list.AddRange([9, 3]);
+        Assert.Equal("1,2,3", Items(Dom.Html));
+        Assert.Equal(["row 9"], errors);
+
+        // The next change tries it again, at its place.
+        bad.Clear();
+        list.RemoveAt(0);
+        Assert.Equal("2,9,3", Items(Dom.Html));
+        Assert.Equal(["row 9"], errors);
+    }
+
+    [Fact]
+    public void Changes_after_a_row_that_threw_in_the_same_update_find_their_rows()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+        var bad = new HashSet<int> { 8, 9 };
+        var errors = MountBad(list, bad);
+
+        Scheduler.Batch(() =>
+        {
+            list.Insert(1, 9);      // 1 9 2 3
+            list.Insert(1, 8);      // 1 8 9 2 3
+            list.Move(2, 4);        // 1 8 2 3 9
+            list.Insert(5, 4);      // 1 8 2 3 9 4
+            list.Move(2, 0);        // 2 1 8 3 9 4
+            list.RemoveAt(2);       // 2 1 3 9 4
+            list.Add(5);            // 2 1 3 9 4 5
+        });
+
+        Assert.Equal("2,1,3,4,5", Items(Dom.Html));
+        Assert.Equal(["row 8", "row 9"], errors.Order());
+
+        bad.Clear();
+        list.Add(6);
+        Assert.Equal("2,1,3,9,4,5,6", Items(Dom.Html));
+    }
+
+    [Fact]
+    public void An_index_whose_row_threw_shows_the_item_set_there_later_in_the_same_update()
+    {
+        var list = new SignalList<Item>([new(1, "a")]);
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i =>
+            i.Title == "bad" ? throw new InvalidOperationException("row " + i.Id) : Li(i.Title)))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            list.Add(new(2, "bad"));
+            list[1] = new(2, "b");
+            list.Add(new(3, "bad"));
+            list[2] = new(4, "d");
+        });
+
+        Assert.Equal("a,b,d", Items(Dom.Html));
+        Assert.Equal(["row 2", "row 3"], errors);
+    }
+
+    [Fact]
+    public void An_index_whose_row_threw_is_drawn_again_by_a_touch_later_in_the_same_update()
+    {
+        var item = new SignalRowItem(2, "bad");
+        var list = new SignalList<SignalRowItem>([new(1, "a")]);
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var draws = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i =>
+            i.Id == 2 && draws++ == 0 ? throw new InvalidOperationException("row 2") : Li(i.Title)))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            list.Add(item);
+            item.Title = "b";
+            list.Touch(1);
+        });
+
+        Assert.Equal("a,b", Items(Dom.Html));
+        Assert.Equal(["row 2"], errors);
+    }
+
+    [Fact]
+    public void A_replay_that_goes_on_as_a_diff_after_a_row_threw_still_reports_it()
+    {
+        // The set of a key that is already there stops the replay, and by the end of the update the list is right again.
+        var list = new SignalList<int>([1, 2, 3]);
+        var draws = 0;
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i, i =>
+            i == 9 && draws++ == 0 ? throw new InvalidOperationException("row 9") : Li(i.ToString())))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            list.Add(9);
+            list[0] = 2;
+            list[1] = 1;
+        });
+
+        Assert.Equal("2,1,3,9", Items(Dom.Html));
+        Assert.Equal(["row 9"], errors);
+    }
+
+    [Fact]
+    public void A_replay_that_a_lost_touch_ends_after_a_row_threw_renders_the_rows_there_are()
+    {
+        var list = new SignalList<SignalRowItem>([new(1, "a"), new(2, "b"), new(3, "c")]);
+        var draws = 0;
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i =>
+            i.Id == 9 && draws++ == 0 ? throw new InvalidOperationException("row 9") : Li(i.Title)))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            var (first, second) = (list.Peek(0), list.Peek(1));
+            list.Insert(0, new(9, "i"));
+            list[1] = second;
+            list[2] = first;
+            first.Title = "A";
+            list.Touch(2);
+        });
+
+        Assert.Equal("i,b,A,c", Items(Dom.Html));
+        Assert.Equal(["row 9"], errors);
+    }
+
+    // --- Remove all and add range -------------------------------------------------------------------------------
+
+    [Fact]
+    public void Remove_all_whose_match_reads_the_list_sees_it_whole_and_leaves_no_stale_value()
+    {
+        var list = new SignalList<int>([1, 2, 3, 4]);
+        var sum = new Computed<int>(() => list.Sum());
+        var sums = new List<int>();
+
+        Assert.Equal(1, list.RemoveAll(i =>
+        {
+            sums.Add(sum.Value);
+            return i == 1;
+        }));
+
+        Assert.Equal([10, 10, 10, 10], sums);
+        Assert.Equal(9, sum.Value);
+    }
+
+    [Fact]
+    public void Remove_all_whose_match_changes_the_list_throws_and_removes_nothing()
+    {
+        var list = new SignalList<int>([1, 2, 3]);
+
+        Assert.Throws<InvalidOperationException>(() => list.RemoveAll(i =>
+        {
+            if (i == 2)
+            {
+                list.Add(4);
+            }
+
+            return true;
+        }));
+
+        Assert.Equal([1, 2, 3, 4], list);
+    }
+
+    [Fact]
+    public void A_list_can_add_its_own_items_and_a_query_over_them()
+    {
+        var list = new SignalList<int>([1, 2]);
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = list.Count; });
+
+        list.AddRange(list);
+        list.AddRange(list.Where(i => i == 2));
+        list.AddRange(list.Peek());
+
+        Assert.Equal([1, 2, 1, 2, 2, 2, 1, 2, 1, 2, 2, 2], list);
+        Assert.Equal(4, runs);
+    }
+
     private sealed class NeverEqual : IEqualityComparer<int>
     {
         public bool Equals(int x, int y) => false;
