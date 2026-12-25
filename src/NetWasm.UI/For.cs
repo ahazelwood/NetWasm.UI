@@ -121,14 +121,14 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                     // content was built once, for the old item. (A cleanup can dispose the list: it unmounts the app, say.)
                     for (var i = 0; i < count && !keyed.IsDisposed; i++)
                     {
-                        if (!KeyedList.SameItem((T)keyed.ItemAt(i)!, list[i]))
+                        if (keyed.NodeAt(i) is not null && !KeyedList.SameItem((T)keyed.ItemAt(i)!, list[i]))
                         {
                             keyed.Replace(i, renderAt, itemAt);
                         }
                     }
                 }
 
-                keyed.Rethrow();
+                keyed.Finish();
             });
         });
         scope.DrivenBy(effect);
@@ -172,14 +172,14 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             log.Track();
             var keyed = List.keyed!;
             var same = ReferenceEquals(log, seen);
-            var replay = same && keyed.Replay != KeyedList.Unfinished;
+            var replay = same && keyed.Replay == 0;
             var since = seenVersion;
             seen = log;
             seenVersion = log.Version;
             keyed.Begin();
+            keyed.Replay = KeyedList.Unfinished;
             if (replay && Tracker.Untracked(() => log.Replay(since, this)))
             {
-                keyed.Rethrow();
                 keyed.Replay = KeyedList.Replayed;
                 return Array.Empty<T>();
             }
@@ -190,13 +190,17 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             if (same && log.LastTouch > since)
             {
                 Tracker.Untracked(TouchAll);
-                if (keyed.IsDisposed)
-                {
-                    // A row's cleanup unmounted the app: the list is cleared, and a diff would build rows into it.
-                    keyed.Replay = KeyedList.Replayed;
-                    return Array.Empty<T>();
-                }
             }
+
+            if (keyed.IsDisposed)
+            {
+                // A row's cleanup unmounted the app: the list is cleared, and a diff would build rows into it.
+                keyed.Replay = KeyedList.Replayed;
+                return Array.Empty<T>();
+            }
+
+            // The diff compares only rows on the page, so those that threw above go first; it draws them again.
+            keyed.DropSkipped();
 
             return list;
         }
@@ -210,7 +214,7 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
                 {
                     keyed.Invalidate(keyed.KeyAt(i));
                 }
-                else
+                else if (keyed.NodeAt(i) is not null)
                 {
                     var t = List.keyIsItem ? (T)keyed.KeyAt(i) : (T)keyed.ItemAt(i)!;
                     keyed.Replace(i, _ => List.render(t), Keeps ? _ => t : null);
@@ -223,7 +227,8 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
 
         // IChangeSink: one change, applied to its row. Each returns false, before changing anything, when the change
         // can't be applied as a single-row edit (a key that would appear twice); the caller then diffs. A cleanup
-        // can dispose the list (it unmounts the app, say): what is left then has nothing to apply to.
+        // can dispose the list (it unmounts the app, say): what is left then has nothing to apply to. A row that threw
+        // earlier in the same replay keeps its place without a node (see KeyedList.NodeAt), so the indexes still fit.
         bool IChangeSink.Insert(int index, object? item)
         {
             var keyed = List.keyed!;
@@ -250,18 +255,13 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
 
             var t = (T)item!;
             var k = List.key(t);
-            if (!EqualityComparer<TKey>.Default.Equals((TKey)keyed.KeyAt(index), k))
+            var sameKey = EqualityComparer<TKey>.Default.Equals((TKey)keyed.KeyAt(index), k);
+            if (!sameKey || keyed.NodeAt(index) is null)
             {
                 // Another key at this index: the old row goes and a new one is built. A key already elsewhere is a
-                // duplicate, and the diff reports it before anything changes. The index is in range (its key was just
-                // read), so the removal always fits.
-                if (keyed.Contains(k))
-                {
-                    return false;
-                }
-
-                keyed.RemoveAt(index);
-                return keyed.IsDisposed || keyed.InsertAt(index, k, _ => List.render(t), Keeps ? _ => t : null);
+                // duplicate, and the diff reports it before anything changes. The same key is built again when its row
+                // threw earlier in this change: there is nothing on the page to give the new item to.
+                return (sameKey || !keyed.Contains(k)) && Rebuild(index, k, t);
             }
 
             if (List.rows is { } rows)
@@ -285,6 +285,11 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             }
 
             var t = (T)item!;
+            if (keyed.NodeAt(index) is null)
+            {
+                return Rebuild(index, keyed.KeyAt(index), t);
+            }
+
             if (List.rows is not null)
             {
                 // A template row binds again, in place.
@@ -296,6 +301,15 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
             }
 
             return true;
+        }
+
+        // The row at the index goes and a new one takes its place. The index is in range (its key was just read), so the
+        // removal always fits.
+        private bool Rebuild(int index, object k, T t)
+        {
+            var keyed = List.keyed!;
+            keyed.RemoveAt(index);
+            return keyed.IsDisposed || keyed.InsertAt(index, k, _ => List.render(t), Keeps ? _ => t : null);
         }
     }
 }
@@ -337,6 +351,9 @@ internal sealed class KeyedList : IDisposable
     // The first error of a row disposed in the change under way (see Discard).
     private ExceptionDispatchInfo? error;
 
+    // The last error of a row that threw as it was drawn in the change under way (see Fail).
+    private ExceptionDispatchInfo? failure;
+
     public KeyedList(Element parent, Scope? owner)
     {
         this.owner = owner;
@@ -357,9 +374,19 @@ internal sealed class KeyedList : IDisposable
     /// </summary>
     internal bool StandaloneRows { get; set; }
 
+    /// <summary>
+    /// Set when the first <see cref="Finish"/> ends without an error. Until then a row that throws fails whatever is
+    /// being built around the list, so no other row is drawn after it.
+    /// </summary>
+    internal bool Shown { get; private set; }
+
     internal object KeyAt(int index) => order[index];
 
-    internal Node NodeAt(int index) => slots[at[index]].Node;
+    /// <summary>
+    /// The row at <paramref name="index"/>. Null for a row that threw in the change under way: it keeps its place, with
+    /// an empty slot, until <see cref="Finish"/>, so that rows and items match by index up to then.
+    /// </summary>
+    internal Node? NodeAt(int index) => slots[at[index]].Node;
 
     /// <summary>The item the content at <paramref name="index"/> was rendered for, when the list keeps items.</summary>
     internal object? ItemAt(int index) => slots[at[index]].Item;
@@ -379,7 +406,7 @@ internal sealed class KeyedList : IDisposable
 
     /// <summary>
     /// What a list over a SignalList (see <see cref="For{T, TKey}"/>'s Replay) is doing with these rows; 0 for any other
-    /// list. Apps with no SignalList pay only for this field, a store in Rethrow and a check in Reconcile.
+    /// list. Apps with no SignalList pay only for this field, its stores in Finish and the checks in Reconcile.
     /// </summary>
     internal byte Replay;
 
@@ -387,22 +414,31 @@ internal sealed class KeyedList : IDisposable
     internal const byte Replayed = 1;
 
     /// <summary>
-    /// A change is under way. <see cref="Rethrow"/>, the last step of every change that ran to the end, clears it; still
-    /// set at the next change, the last one threw part way, so the rows may not match the list and the next change is a
+    /// A change is under way. <see cref="Finish"/>, the last step of every change that ran to the end, clears it; still
+    /// set at the next change, the last one ended early, so the rows may not match the list and the next change is a
     /// diff, not a replay.
     /// </summary>
     internal const byte Unfinished = 2;
 
     /// <summary>
-    /// Starts a change of a list over a SignalList. Drops an error kept by a change that a row's render ended (a
-    /// cleanup threw, then a later insert): the render's error was the one to report, and this change's Rethrow would
-    /// throw the old one as its own. Here and not in Reconcile, which a replay that stops part way goes on to: the
-    /// errors that replay kept are this change's, and still have to come out.
+    /// The last change ran to the end but left out a row that threw. The rows are not the list's items any more, so an
+    /// index means another row: the next change is a diff, which draws that row again.
+    /// </summary>
+    internal const byte Skipped = 3;
+
+    /// <summary>
+    /// Starts a change: drops what one that ended before <see cref="Finish"/> left (reading the list's items threw, say).
+    /// A list over a SignalList calls it before it replays, and not again when the replay stops part way and goes on as
+    /// a diff: the errors that replay kept are this change's, and still have to come out.
     /// </summary>
     internal void Begin()
     {
-        Replay = Unfinished;
         error = null;
+        if (failure is not null)
+        {
+            failure = null;
+            DropSkipped();
+        }
     }
 
     internal bool Contains(object key) => entries.ContainsKey(key);
@@ -419,10 +455,16 @@ internal sealed class KeyedList : IDisposable
     public void Dispose()
     {
         IsDisposed = true;
-        error = null; // Left by a change that a row's own render ended, and reported then.
+        error = null; // Left by a change that ended early, and reported then.
         for (var i = count - 1; i >= 0; i--)
         {
-            Discard(slots[at[i]].Owned);
+            DiscardAt(i);
+        }
+
+        // Rows built in a change that is still under way (a row's render unmounts the app, say) are not in the order yet.
+        for (var i = slotCount - 1; i >= 0; i--)
+        {
+            Discard(slots[i].Owned);
         }
 
         ClearSlots();
@@ -448,15 +490,73 @@ internal sealed class KeyedList : IDisposable
         }
     }
 
-    /// <summary>Throws the first error kept since the change began, if any. Whoever calls <see cref="Reconcile"/> or
-    /// <see cref="Replace"/> calls it last, when every row shows its item.</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    internal void Rethrow()
+    // Disposes the row at an index. Its slot is emptied first: a cleanup that disposes the list (it unmounts the app, say)
+    // would find the row there and dispose it again, and its node ids would go to two later rows.
+    private void DiscardAt(int index)
     {
-        Replay = 0;
+        var slot = at[index];
+        var owned = slots[slot].Owned;
+        slots[slot] = default;
+        Discard(owned);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Rethrow()
+    {
         var first = error;
         error = null;
         first?.Throw();
+    }
+
+    /// <summary>
+    /// Ends a change: whoever calls <see cref="Reconcile"/>, <see cref="Replace"/> or <see cref="Take"/> calls it last, when
+    /// every other row shows its item. Forgets the rows that threw, so the next change draws them afresh, and throws
+    /// the error to report, if any. A row's comes before a cleanup's.
+    /// </summary>
+    internal void Finish()
+    {
+        Replay = 0;
+
+        // In a local: a cleanup run by Undo may start another change, which clears the field.
+        if (failure is { } failed)
+        {
+            if (Shown)
+            {
+                DropSkipped();
+                Replay = Skipped;
+            }
+            else
+            {
+                // What is being built around the list fails with it. The rows are disposed here, as nothing else might do it:
+                // with no boundary, a failed App.Mount keeps what it had built until App.Unmount, and they would go on running.
+                ErrorHandling.Undo(this);
+            }
+
+            error = failed;
+            failure = null;
+        }
+
+        Rethrow();
+        Shown = true;
+    }
+
+    // A row threw as it was drawn. The change goes on without it and Finish throws its error. When another row had
+    // thrown already, that one's error is reported here, so that App.OnError gets them all, in order.
+    private void Fail(Exception ex)
+    {
+        var earlier = failure;
+        failure = ExceptionDispatchInfo.Capture(ex);
+        if (earlier is not null)
+        {
+            try
+            {
+                ErrorHandling.Report(earlier.SourceException, owner);
+            }
+            catch (Exception)
+            {
+                // Rethrown by App.OnError, which has had it. The other rows still have to be drawn.
+            }
+        }
     }
 
     // Puts an entry in a free slot (a released one first) and returns the slot.
@@ -556,6 +656,7 @@ internal sealed class KeyedList : IDisposable
         // The key keeps its slot: only what the slot holds changes.
         var slot = at[index];
         var old = slots[slot];
+        slots[slot] = default;
         old.Node.Remove();
         Discard(old.Owned);
         if (IsDisposed)
@@ -563,69 +664,54 @@ internal sealed class KeyedList : IDisposable
             return;
         }
 
-        // try/finally with a flag rather than catch and rethrow: the render's exception passes through untouched.
-        Entry entry = default;
-        var done = false;
-        try
+        var entry = Draw(index, render, item);
+        if (entry.Node is null)
         {
-            entry = Build(index, render, item);
-            done = true;
-        }
-        finally
-        {
-            // A render that disposed the list (by unmounting the app, say) has already cleared it: nothing to drop.
-            if (!done && !IsDisposed)
-            {
-                DropKey(index, slot);
-            }
+            return;
         }
 
         slots[slot] = entry;
-        Renderer.InsertBefore(index + 1 < count ? NodeAt(index + 1).Id : anchor.Id, entry.Node.Id);
+        Renderer.InsertBefore(NextNodeId(index + 1), entry.Node.Id);
     }
 
-    // After a change that failed part way: keeps in the order only the keys that still have their slot, in the same
-    // order. O(n), no allocation.
-    // The rollbacks live in methods of their own: NetWasm compiles Reconcile and Replace more than once (a copy for
-    // lists with no item signal), and code written inline there is paid for in each copy.
-
     /// <summary>
-    /// A new item's render threw part way through a change. The rows that left are already gone (from the page, the
-    /// slots and the keys); the new rows built before it are not on the page yet. Takes those back out, and keeps in
-    /// the order only the rows still on the page, so the next change diffs against what is really there.
+    /// Shows <paramref name="item"/> in the template row at <paramref name="index"/>, in place. A row that throws may show
+    /// parts of both items, so it leaves the page, as one that <see cref="Replace"/> could not render.
     /// </summary>
-    private void TakeBack(object[] newOrder, int start, int built)
+    internal void Take(int index, TemplateRow row, object? item)
     {
-        for (var i = start; i < built; i++)
+        try
         {
-            if (sequence[i - start] < 0 && entries.Remove(newOrder[i]))
-            {
-                var entry = Release(middle[i - start]);
-                entry.Node.Remove();
-                ErrorHandling.Undo(entry.Owned);
-            }
+            // As in Replace, an error from cleaning up after the old item does not cost the row its place.
+            var cleanupError = row.Take(item);
+            error ??= cleanupError;
         }
+        catch (Exception ex)
+        {
+            // A binding that unmounted the app before it threw has disposed the row with the list.
+            if (!IsDisposed)
+            {
+                slots[at[index]] = default;
+                row.Root.Remove();
+                ErrorHandling.Undo(row);
+            }
 
-        DropGone();
+            Fail(ex);
+        }
     }
 
-    /// <summary>
-    /// A row rendered again in place threw. Its old content is already removed and disposed: the key goes too, so the
-    /// list holds only rows on the page and the next change renders this item afresh.
-    /// </summary>
-    private void DropKey(int index, int slot)
-    {
-        entries.Remove(order[index]);
-        Release(slot);
-        DropGone();
-    }
-
-    private void DropGone()
+    // Takes the rows that threw out of the order, so that it holds only rows on the page. O(n), no allocation.
+    internal void DropSkipped()
     {
         var kept = 0;
         for (var i = 0; i < count; i++)
         {
-            if (entries.TryGetValue(order[i], out var slot) && slot == at[i])
+            if (NodeAt(i) is null)
+            {
+                entries.Remove(order[i]);
+                Release(at[i]);
+            }
+            else
             {
                 order[kept] = order[i];
                 at[kept] = at[i];
@@ -635,6 +721,38 @@ internal sealed class KeyedList : IDisposable
 
         Array.Clear(order, kept, count - kept);
         count = kept;
+    }
+
+    // Builds an item's row for the change under way. Empty when the row threw (see Fail), and when its render disposed
+    // the list, by unmounting the app, say: then nothing else would dispose the row.
+    // A method of its own, not inlined: NetWasm compiles Reconcile and Replace more than once (a copy for lists with no
+    // item signal), and code written there is paid for in each copy.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private Entry Draw(int index, Func<int, Node> render, Func<int, object?>? item)
+    {
+        if (failure is not null && !Shown)
+        {
+            return default;
+        }
+
+        Entry entry;
+        try
+        {
+            entry = Build(index, render, item);
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+            return default;
+        }
+
+        if (IsDisposed)
+        {
+            Discard(entry.Owned);
+            return default;
+        }
+
+        return entry;
     }
 
     // Renders an item inside a scope of its own, which the list disposes when the item goes.
@@ -691,14 +809,14 @@ internal sealed class KeyedList : IDisposable
 
     public void Reconcile(object[] newOrder, int newCount, Func<int, Node> render, Func<int, object?>? item)
     {
-        if (Replay == 0)
+        if (Replay == Replayed)
         {
-            error = null; // Left by a change that a row's own render ended.
-        }
-        else if (Replay == Replayed)
-        {
-            Replay = 0;
             return;
+        }
+
+        if (Replay != Unfinished)
+        {
+            Begin();
         }
 
         var oldCount = count;
@@ -708,19 +826,19 @@ internal sealed class KeyedList : IDisposable
         {
             if (oldCount > 1 && !AnimateExit)
             {
-                Renderer.RemoveRange(NodeAt(0).Id, anchor.Id);
+                Renderer.RemoveRange(NodeAt(0)!.Id, anchor.Id);
             }
             else
             {
                 for (var i = 0; i < oldCount; i++)
                 {
-                    Show.Leave(NodeAt(i), AnimateExit);
+                    Show.Leave(NodeAt(i)!, AnimateExit);
                 }
             }
 
             for (var i = 0; i < oldCount; i++)
             {
-                Discard(slots[at[i]].Owned);
+                DiscardAt(i);
             }
 
             ClearSlots();
@@ -760,10 +878,10 @@ internal sealed class KeyedList : IDisposable
                 var first = at[start];
                 var last = at[oldEnd - 1];
                 var firstId = slots[first].Node.Id;
-                Renderer.InsertBefore(length > 2 ? NodeAt(start + 1).Id : firstId, slots[last].Node.Id);
+                Renderer.InsertBefore(length > 2 ? NodeAt(start + 1)!.Id : firstId, slots[last].Node.Id);
                 if (length > 2)
                 {
-                    Renderer.InsertBefore(oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id, firstId);
+                    Renderer.InsertBefore(oldEnd < oldCount ? NodeAt(oldEnd)!.Id : anchor.Id, firstId);
                 }
 
                 at[start] = last;
@@ -829,8 +947,8 @@ internal sealed class KeyedList : IDisposable
             {
                 if (!survives && old > 1 && !AnimateExit)
                 {
-                    var endId = oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id;
-                    Renderer.RemoveRange(NodeAt(start).Id, endId);
+                    var endId = oldEnd < oldCount ? NodeAt(oldEnd)!.Id : anchor.Id;
+                    Renderer.RemoveRange(NodeAt(start)!.Id, endId);
                 }
                 else if (!AnimateExit)
                 {
@@ -838,7 +956,7 @@ internal sealed class KeyedList : IDisposable
                     {
                         if (!survives || !fresh!.ContainsKey(order[i]))
                         {
-                            NodeAt(i).Remove();
+                            NodeAt(i)!.Remove();
                         }
                     }
                 }
@@ -896,34 +1014,25 @@ internal sealed class KeyedList : IDisposable
 
             // Build the new items first, in list order: what they register as they are built (the options of a
             // listbox, say) then comes in the order the items are shown.
-            var built = start;
-            var complete = false;
-            try
+            // A row that throws gets an empty slot (see NodeAt).
+            for (var i = start; i < newEnd; i++)
             {
-                for (; built < newEnd; built++)
+                if (sequence[i - start] < 0)
                 {
-                    if (sequence[built - start] < 0)
+                    var entry = Draw(i, render, item);
+                    if (IsDisposed)
                     {
-                        var slot = Store(Build(built, render, item));
-                        entries[newOrder[built]] = slot;
-                        middle[built - start] = slot;
+                        return;
                     }
-                }
 
-                complete = true;
-            }
-            finally
-            {
-                // try/finally with a flag rather than catch, so the render's exception passes through untouched. (A
-                // render that disposed the list itself, by unmounting the app, say, leaves nothing to take back.)
-                if (!complete && !IsDisposed)
-                {
-                    TakeBack(newOrder, start, built);
+                    var slot = Store(entry);
+                    entries[newOrder[i]] = slot;
+                    middle[i - start] = slot;
                 }
             }
 
             // Walk the middle backwards so the reference node is always already in position.
-            var referenceId = oldEnd < oldCount ? NodeAt(oldEnd).Id : anchor.Id;
+            var referenceId = oldEnd < oldCount ? NodeAt(oldEnd)!.Id : anchor.Id;
             for (var i = newEnd - 1; i >= start; i--)
             {
                 int nodeId;
@@ -937,10 +1046,14 @@ internal sealed class KeyedList : IDisposable
                         Renderer.InsertBefore(referenceId, nodeId);
                     }
                 }
+                else if (slots[middle[i - start]].Node is { } node)
+                {
+                    nodeId = node.Id;
+                    Renderer.InsertBefore(referenceId, nodeId);
+                }
                 else
                 {
-                    nodeId = slots[middle[i - start]].Node.Id;
-                    Renderer.InsertBefore(referenceId, nodeId);
+                    continue;
                 }
 
                 referenceId = nodeId;
@@ -968,12 +1081,11 @@ internal sealed class KeyedList : IDisposable
     // index) instead of a new list to diff. Each costs a lookup and a block copy of the positions after the row, never
     // a comparison of every key. Each returns false, changing nothing, when the edit doesn't fit the list (an index out
     // of range, or a key that is already here); the caller then diffs the whole list instead. As with Reconcile, the
-    // caller calls Rethrow when its edits are done, and checks IsDisposed between them: a row's cleanup can dispose
+    // caller calls Finish when its edits are done, and checks IsDisposed between them: a row's cleanup can dispose
     // the list.
     //
-    // Every row in `order` is on the page, also after a change whose render threw (TakeBack and DropKey keep it so),
-    // so an edit needs no check for rows a failed change left behind, and the row after an index is the one to go
-    // before.
+    // Every row in `order` is on the page once Finish has run. Between edits a row that threw as it was drawn or took a
+    // new item keeps its place without a node, so the edits check for that.
 
     /// <summary>Builds a row for <paramref name="key"/> at <paramref name="index"/>; false if the key is already here.</summary>
     internal bool InsertAt(int index, object key, Func<int, Node> render, Func<int, object?>? item)
@@ -983,14 +1095,10 @@ internal sealed class KeyedList : IDisposable
             return false;
         }
 
-        // Built before anything changes: a row whose render throws is left out, the list stays as it was, and the
-        // error goes to the caller.
-        var entry = Build(index, render, item);
+        // A row that throws gets an empty slot (see NodeAt), so the edits after it still find their rows by index.
+        var entry = Draw(index, render, item);
         if (IsDisposed)
         {
-            // The render unmounted the app without throwing: Dispose has already cleared the list, so the row joins
-            // nothing and nothing else would dispose it.
-            Discard(entry.Owned);
             return true;
         }
 
@@ -1010,7 +1118,11 @@ internal sealed class KeyedList : IDisposable
         order[index] = key;
         at[index] = slot;
         count++;
-        Renderer.InsertBefore(NextNodeId(index + 1), entry.Node.Id);
+        if (entry.Node is not null)
+        {
+            Renderer.InsertBefore(NextNodeId(index + 1), entry.Node.Id);
+        }
+
         return true;
     }
 
@@ -1031,7 +1143,11 @@ internal sealed class KeyedList : IDisposable
         order[--count] = null!;
         entries.Remove(key);
         var entry = Release(slot);
-        Show.Leave(entry.Node, AnimateExit);
+        if (entry.Node is not null)
+        {
+            Show.Leave(entry.Node, AnimateExit);
+        }
+
         Discard(entry.Owned);
         return true;
     }
@@ -1065,14 +1181,25 @@ internal sealed class KeyedList : IDisposable
 
         order[to] = key;
         at[to] = slot;
-        Renderer.InsertBefore(NextNodeId(to + 1), slots[slot].Node.Id);
+        if (slots[slot].Node is { } node)
+        {
+            Renderer.InsertBefore(NextNodeId(to + 1), node.Id);
+        }
+
         return true;
     }
 
-    // The node a row placed at `index - 1` goes before: the next row's, or the anchor after the last row.
+    // The node a row placed at `index - 1` goes before: the next row's, or the anchor after the last row. Rows that threw
+    // have none and are passed over. In a change that draws every row again that is once each, as only the row before
+    // them looks past them.
     private int NextNodeId(int index)
     {
-        return index < count ? NodeAt(index).Id : anchor.Id;
+        while (index < count && NodeAt(index) is null)
+        {
+            index++;
+        }
+
+        return index < count ? NodeAt(index)!.Id : anchor.Id;
     }
 
     private static InvalidOperationException DuplicateKey(object key) =>
