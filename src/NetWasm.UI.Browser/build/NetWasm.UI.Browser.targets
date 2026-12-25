@@ -10,6 +10,7 @@
     <NetWasmUIFilesModulePath>$(MSBuildThisFileDirectory)files.mjs</NetWasmUIFilesModulePath>
     <NetWasmUIAnnounceModulePath>$(MSBuildThisFileDirectory)announce.mjs</NetWasmUIAnnounceModulePath>
     <NetWasmUIEventsModulePath>$(MSBuildThisFileDirectory)events.mjs</NetWasmUIEventsModulePath>
+    <NetWasmUIEventDataModulePath>$(MSBuildThisFileDirectory)eventdata.mjs</NetWasmUIEventDataModulePath>
     <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
     <NetWasmUIScrollToModulePath>$(MSBuildThisFileDirectory)scrollto.mjs</NetWasmUIScrollToModulePath>
     <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
@@ -26,6 +27,9 @@
     <!-- Live event support (DomEvent.PreventDefault() and the members that read the event being handled). The build
          bundles it only into apps that call one of them. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIEventsModulePath)" Module="nwui.events" />
+    <!-- Position, wheel, touch and key data of the event being handled (DomEvent.TargetScroll, Offset, Touches, Code…).
+         The build bundles it only into apps that read one of them. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIEventDataModulePath)" Module="nwui.eventdata" />
     <!-- The scroll position with events (ListenerFlags.ScrollPosition). The build bundles it only into apps that read it. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIScrollModulePath)" Module="nwui.scroll" />
     <!-- Scrolling in code (Element.ScrollTo, ScrollBy, Html.ScrollWindowTo, ScrollWindowBy). The build bundles it only into apps that scroll in code. -->
