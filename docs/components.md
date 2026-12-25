@@ -226,6 +226,13 @@ void OnPaste(DomEvent e)
   drop). `ClipboardTypes` and `ClipboardText` serve paste, copy and cut.
   `ReadDataTransferText(max)` and `ReadClipboardText(max)` cut the text in the browser before it
   crosses.
+- `Offset` (in the event's target) and `Page` are fractional coordinates of mouse and pointer
+  events. `WheelDelta` has the wheel's `X`, `Y` and `Mode` (0 pixels, 1 lines, 2 pages). `Touches`
+  and `ChangedTouches` are lists of `TouchPoint`; on `touchend` the lifted finger is only in
+  `ChangedTouches`.
+- `TargetScroll` is the scroll position of the event's target, as a `ScrollPosition`.
+- `Code` is the physical key (`KeyA` on any layout), next to `Key`, the character it types.
+- `IsTrusted` is `false` for an event that page script dispatched.
 
 These are valid **during the handler only**, like `Files`. After an `await`, or on a copy kept in a
 field, `PreventDefault()` returns `false` and the members return empty values. A Debug build throws
@@ -265,18 +272,44 @@ cancelled shows "no drop", and a drop right after it doesn't land.
   from what `dragover` can read: `DataTransferTypes`, since the browser keeps `DataTransferText`
   empty until the drop.
 
+#### Choose how to read the scroll position
+
+```csharp
+void OnScroll(DomEvent e)
+{
+    if (e.TargetScroll.Remaining < 200) LoadMore();   // near the bottom
+}
+```
+
+- **`TargetScroll`, for a read now and then.** It asks the browser when the handler reads it. All
+  six numbers come in one call, so read it once and keep the result: reading them can force a
+  layout.
+- **`ListenerFlags.ScrollPosition`, for a listener that needs it with every event**, such as a
+  virtual list. The numbers come with the event as `Scroll`, with no call back, and they stay valid
+  after the handler.
+
+`Scroll` is the position of the element the listener is on. `TargetScroll` is that of the event's
+target. For `scroll` events they are the same element, but a `wheel` or `click` that bubbles up from
+a child has the child as its target, so use `ListenerFlags.ScrollPosition` there. For an event on
+the document or window, both give the page's position.
+
 #### Things to keep in mind
 
 - **Pasted and dropped data is untrusted.** It comes from other pages and apps. Render it as text
   (`@expression`, `Text(...)`), never through `Template(html)` or a raw-HTML binding without a
   sanitizer. Check a dropped or pasted URL as [Security](security.md) shows before using it as
-  `href` or `src` (a dropped `javascript:` link arrives as is). Use the capped reads for text that
-  may be large.
-- **Keys.** Cancel only the keys you handle, never Tab or Escape. `PreventDefault()` never cancels
-  a key while an input method composes text, so it can't stop the input method from committing.
+  `href` or `src` (a dropped `javascript:` link arrives as is). Use `IsTrusted` to ignore scripted
+  pastes and drops, and the capped reads for text that may be large.
+- **Keys.** Compare `Key`, ignoring case, for a shortcut named by its letter, and `Code` for one
+  placed by position. Cancel only the keys you handle, never Tab or Escape. `PreventDefault()`
+  never cancels a key while an input method composes text, so it can't stop the input method from
+  committing.
+- **Right to left.** In a `dir="rtl"` element `TargetScroll.Left` is 0 at the start and negative
+  toward the end.
 - **Accessibility.** Give drag and drop a keyboard path too (for example move up and down
-  buttons). Keyboard and assistive-technology activation arrive as a `click` with an empty
-  `PointerType` and often no coordinates, so don't depend on either in `click`.
+  buttons). Cancelling `touchstart` also cancels the click that follows the tap, so do the click's
+  work yourself there. Keyboard and assistive-technology activation arrive as a `click` with an
+  empty `PointerType` and often no coordinates, so don't depend on either in `click`.
 
 ### How events are delegated
 

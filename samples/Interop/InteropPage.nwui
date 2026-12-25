@@ -5,12 +5,21 @@
         <Meter Level="@level" />
     }
     <p>Level: <strong id="level">@level</strong></p>
-    <button id="down" @onclick="() => level.Value--">-1</button>
-    <button id="up" @onclick="() => level.Value++">+1</button>
+    <label>Step
+        <select id="step" @bind="step">
+            <option value="1">One at a time</option>
+            <option value="2">Two at a time</option>
+        </select>
+    </label>
+    <button id="down" @onclick="() => level.Value -= Step">Down</button>
+    <button id="up" @onclick="() => level.Value += Step">Up</button>
     <button id="toggle" @onclick="() => visible.Value = !visible.Value">@(visible.Value ? "Hide" : "Show") meter</button>
 </main>
 
 @code {
     private readonly Signal<int> level = new(3);
     private readonly Signal<bool> visible = new(true);
+    private readonly Signal<string> step = new("1");
+
+    private int Step => step.Value == "2" ? 2 : 1;
 }

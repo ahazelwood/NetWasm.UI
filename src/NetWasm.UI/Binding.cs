@@ -377,23 +377,54 @@ public static class Binding
         Renderer.UseBinding();
         var after = options?.Callback();
         var field = model.Field;
+        void Pick(string picked)
+        {
+            var all = items();
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (key(all[i]) == picked)
+                {
+                    model.Value = all[i];
+                    break;
+                }
+            }
+        }
+
         return WithField(model.Field,
             Value(() => key(model.Value)),
             OnChange(e => Write(() =>
             {
-                var all = items();
-                for (var i = 0; i < all.Count; i++)
-                {
-                    if (key(all[i]) == e.Value)
-                    {
-                        model.Value = all[i];
-                        break;
-                    }
-                }
-
+                Pick(e.Value);
                 field?.MarkTouched();
-            }, after)));
+            }, after)),
+            DefaultOption(value => Write(() => Pick(value), after)));
     }
+
+    /// <summary>
+    /// <c>@bind</c> on a <c>&lt;select&gt;</c> with a string model: <see cref="Bind(Model{string}, BindOptions?)"/>, and an
+    /// empty model gets the first option (see <see cref="DefaultOption"/>).
+    /// </summary>
+    internal static Content[] BindSelect(Model<string> model, BindOptions? options)
+    {
+        Renderer.UseBinding();
+        var after = options?.Callback();
+        return WithDefaultOption(Bind(model, options), value => Write(() => model.Value = value, after));
+    }
+
+    internal static Content[] WithDefaultOption(Content[] binding, Action<string> write)
+    {
+        var content = new Content[binding.Length + 1];
+        Array.Copy(binding, content, binding.Length);
+        content[binding.Length] = DefaultOption(write);
+        return content;
+    }
+
+    /// <summary>
+    /// Writes the value of a select's first enabled option when the bound value is empty and no option is, so the model
+    /// holds what the select shows. binding.mjs sends the event, by this name. The user chose nothing, so
+    /// <paramref name="write"/> doesn't mark a form field touched.
+    /// </summary>
+    private static Listener DefaultOption(Action<string> write) => On("nwui-default-option", e => write(e.Value));
 
     /// <summary>
     /// Two-way binds a <c>&lt;select multiple&gt;</c> to a list of strings: the options whose <c>value</c> is in the
