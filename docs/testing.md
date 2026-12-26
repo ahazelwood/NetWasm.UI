@@ -84,7 +84,7 @@ resources and queries start from the server's values.
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
 | `SetRect(element, rect)` | Set what the element's `GetRect()` returns and notify its `Html.OnResize` observers |
-| `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser |
+| `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser; `DomEvent.TargetScroll` reads it in any listener |
 | `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |
 | `Viewport` | What `Html.Viewport()` returns (1024 × 768 unless set) |
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |

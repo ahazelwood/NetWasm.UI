@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IScrollToHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -158,6 +158,16 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     /// <summary>Texts by kind (NetWasm.UI.Dom.EventStrings): dataTransfer / clipboardData plain text.</summary>
     public Dictionary<int, string> LiveText { get; } = new();
+
+    /// <summary>Number groups by kind (NetWasm.UI.Dom.EventNumbers), laid out as eventdata.mjs returns them.</summary>
+    public Dictionary<int, double[]> LiveNumbers { get; } = new();
+
+    /// <summary>The physical key (KeyboardEvent.code).</summary>
+    public string LiveCode { get; set; } = "";
+
+    double[] IEventDataHost.Numbers(int kind) => LiveNumbers.TryGetValue(kind, out var v) ? v : Array.Empty<double>();
+
+    string IEventDataHost.Code() => LiveCode;
 
     bool IEventHost.PreventDefault()
     {

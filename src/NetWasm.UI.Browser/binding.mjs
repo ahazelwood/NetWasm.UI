@@ -1,6 +1,7 @@
 // Model binding support for NetWasm.UI, the "nwui.binding" module: an event's input data (IME composition, the
 // selection of a <select multiple>, a contenteditable element's text) and the value or selection of a bound <select>,
-// applied again when its options arrive.
+// applied again when its options arrive. A bound <select> whose value is empty and that has no empty option is offered
+// its first enabled option, which a browser shows by default.
 //
 // dom.mjs uses it when it is loaded. The build bundles it only into apps whose code can reach the model binders
 // (BrowserDomHost's IBindingHost, through the import below), so an app that doesn't bind carries none of it, and its
@@ -14,6 +15,15 @@ const IN_COMPOSING = 1, IN_VALUES = 2;
 // choice the user makes replaces them.
 const SELECT_VALUE = Symbol("nwuiSelectValue");
 const SELECTED = Symbol("nwuiSelected");
+
+// The event that offers a bound <select> its first enabled option, whose value it carries as `detail`. Only the select
+// binders listen for it (NetWasm.UI.Binding.DefaultOption), and the value they write comes back in a batch. It isn't an
+// input or change event because the user chose nothing: the app's own handlers don't run, and no field is touched.
+const DEFAULT_OPTION = "nwui-default-option";
+
+// The <select> being offered an option, if any. It gets no other offer until the app has handled this one, so an app
+// that always sets the value back to empty leaves the select blank instead of being asked forever.
+let offered = null;
 
 // Bound selects whose options changed in this batch. No node is looked at until a <select> has been given a value or
 // a selection, so a page without one pays nothing per op.
@@ -32,7 +42,31 @@ function reapply(select) {
   if (SELECTED in select) {
     const set = select[SELECTED];
     for (const o of select.options) o.selected = set.has(o.value);
-  } else if (select.value !== select[SELECT_VALUE]) select.value = select[SELECT_VALUE];
+  } else {
+    if (select.value !== select[SELECT_VALUE]) select.value = select[SELECT_VALUE];
+    // Not now: .NET can't run during a batch, and hydration moves the listeners to the adopted select after this.
+    if (lacksOption(select) && select !== offered) queueMicrotask(() => offer(select));
+  }
+}
+
+// Whether the value is empty and no option has it, in a <select> that shows one option at a time. A list box or a
+// <select multiple> may have nothing selected, as in HTML.
+function lacksOption(select) {
+  return select[SELECT_VALUE] === "" && select.selectedIndex < 0 && !select.multiple && select.size <= 1;
+}
+
+function offer(select) {
+  if (!lacksOption(select)) return;
+  for (const o of select.options) {
+    if (o.disabled || o.parentNode.disabled) continue;
+    offered = select;
+    try {
+      select.dispatchEvent(new CustomEvent(DEFAULT_OPTION, { detail: o.value }));
+    } finally {
+      offered = null;
+    }
+    return;
+  }
 }
 
 function touch(n) {
@@ -46,6 +80,7 @@ globalThis[Symbol.for("nwui.binding")] = {
   // a <select multiple>, or null. dom.mjs writes them after the extended fields, with the files. `reads`
   // is whether dom.mjs read the target's value for this event type.
   input(e, t, reads) {
+    if (e.type === DEFAULT_OPTION) return { value: e.detail, flags: 0, values: null };
     let flags = e.isComposing === true ? IN_COMPOSING : 0, values = null, value;
     if (t && (reads || e.type === "compositionend")) {
       // An editable element's value is its text. li, data, button and others have a value property of their own
@@ -67,9 +102,10 @@ globalThis[Symbol.for("nwui.binding")] = {
     return flags !== 0 || value !== undefined ? { value, flags, values } : null;
   },
 
-  // A batch set a node's "value" property: a <select> keeps it to apply again; anything else may be an option.
+  // A batch set a node's "value" property: a <select> keeps it to apply again, and is looked at when it is now empty;
+  // anything else may be an option.
   value(n, v) {
-    if (n.nodeName === "SELECT") { n[SELECT_VALUE] = v; selects = true; } else touch(n);
+    if (n.nodeName === "SELECT") { n[SELECT_VALUE] = v; selects = true; if (v === "") touched.add(n); } else touch(n);
   },
 
   // A batch added or changed a node that may be (in) a bound select's option.
