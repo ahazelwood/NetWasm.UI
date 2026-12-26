@@ -29,15 +29,15 @@
       <_NwUiClientDir Condition="'$(NetWasmUIClientDir)' == ''">$(_NwUiDefaultClientDir)</_NwUiClientDir>
       <_NwUiClientDir Condition="'$(NetWasmUIClientDir)' != ''">$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(NetWasmUIClientDir)))</_NwUiClientDir>
       <_NwUiServerOutputDir>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(OutDir)))</_NwUiServerOutputDir>
-      <!-- What a folder the project chose has in it, unless it is a client an earlier build published. -->
-      <_NwUiClientDirContent />
-      <_NwUiClientDirContent Condition="'$(_NwUiClientDir)' != '$(_NwUiDefaultClientDir)' and Exists('$(_NwUiClientDir)') and !Exists('$(_NwUiClientDir)browser/deployment.json')">$([System.IO.Directory]::GetFiles($(_NwUiClientDir)))$([System.IO.Directory]::GetDirectories($(_NwUiClientDir)))</_NwUiClientDirContent>
+      <!-- How many files and folders are in a folder the project chose, unless it is a client an earlier build published. -->
+      <_NwUiClientDirContent>0+0</_NwUiClientDirContent>
+      <_NwUiClientDirContent Condition="'$(_NwUiClientDir)' != '$(_NwUiDefaultClientDir)' and Exists('$(_NwUiClientDir)') and !Exists('$(_NwUiClientDir)browser/deployment.json')">$([System.IO.Directory]::GetFiles($(_NwUiClientDir)).Length)+$([System.IO.Directory]::GetDirectories($(_NwUiClientDir)).Length)</_NwUiClientDirContent>
     </PropertyGroup>
     <Error Condition="!Exists('$(_NwUiClientProject)')" Text="NetWasmUIClientProject '$(NetWasmUIClientProject)' does not exist." />
     <!-- The folder is deleted next, so a mistyped path must not reach a project, the server's output or anyone's files. -->
     <Error Condition="$(MSBuildProjectFullPath.StartsWith($(_NwUiClientDir), StringComparison.OrdinalIgnoreCase)) or $(_NwUiClientProject.StartsWith($(_NwUiClientDir), StringComparison.OrdinalIgnoreCase)) or $(_NwUiServerOutputDir.StartsWith($(_NwUiClientDir), StringComparison.OrdinalIgnoreCase))"
            Text="The client can't be built into '$(_NwUiClientDir)': every build empties that folder, and it contains a project or the server's output. Set NetWasmUIClientDir (or NetWasmUIClientFolder) to a folder of its own." />
-    <Error Condition="'$(_NwUiClientDirContent)' != ''"
+    <Error Condition="'$(_NwUiClientDirContent)' != '0+0'"
            Text="NetWasmUIClientDir '$(_NwUiClientDir)' has files in it that aren't a published client, and every build empties that folder. Set it to a folder of its own, or empty the folder first." />
     <!-- Start clean so files from another configuration (whose hashes no longer match deployment.json) or stale hashed
          runtime chunks never survive. -->
