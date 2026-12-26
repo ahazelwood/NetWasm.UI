@@ -4,7 +4,7 @@ Create a NetWasm.UI app, run it, and make your first change. It takes about five
 
 ## Prerequisites
 
-- .NET SDK 10.0.303 or later. .NET 11 works too and is needed for C# 15.
+- .NET SDK 10.0.303 or later ([download](https://dotnet.microsoft.com/download)). .NET 11 works too and is needed for C# 15.
 - A browser listed in [Compatibility](compatibility.md#browsers).
 
 The NetWasm SDK is pinned in the template's `global.json`
