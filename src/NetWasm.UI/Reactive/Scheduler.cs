@@ -473,14 +473,14 @@ public static class Scheduler
                 // of the queue runs at least the outermost one waiting, so this ends.
                 if (WaitingDrivers > 0 && effect.MustWait)
                 {
-                    if (KeptHooks.Hold is null)
+                    if (KeptHooks.InUse is null)
                     {
                         queue.Enqueue(effect);
                         guard--;
                         continue;
                     }
 
-                    var hold = KeptHooks.Hold(effect);
+                    var hold = KeptContent.Hold(effect);
                     if (hold == 0)
                     {
                         queue.Enqueue(effect);

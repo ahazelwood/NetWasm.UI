@@ -350,7 +350,7 @@ public sealed class Router
         }
 
         // Here rather than in Add, which apps whose tables never change and that keep no page have too.
-        if (RouteTables.InUse is not null || KeptHooks.Swap is not null)
+        if (RouteTables.InUse is not null || KeptHooks.Pages is not null)
         {
             return LeaveGuard.Add(Pipeline(), guard, (RouteOutlet)page!);
         }
@@ -367,7 +367,7 @@ public sealed class Router
     public IDisposable BeforeUnload(Func<bool> shouldWarn)
     {
         // Each in a method of its own: a closure is set up as its method starts, before a test there.
-        if (KeptHooks.Attach is not null)
+        if (KeptHooks.InUse is not null)
         {
             return WarnWhileHidden(shouldWarn);
         }
@@ -500,7 +500,7 @@ public sealed class Router
             {
                 if (level.IsLive)
                 {
-                    if (KeptHooks.Swap is not null && rebuild is KeptPages.AllTargets)
+                    if (KeptHooks.Pages is not null && rebuild is KeptPages.AllTargets)
                     {
                         KeptPages.RebuildAll(level);
                         continue;
@@ -524,13 +524,8 @@ public sealed class Router
     /// </summary>
     internal List<RouteOutlet> ReloadTargets(RouteLevel level)
     {
-        var list = new List<RouteOutlet>();
+        var list = KeptHooks.Pages is not null && level == RouteLevel.All ? new KeptPages.AllTargets() : new List<RouteOutlet>();
         AddTargets(FirstRoot, level == RouteLevel.All, list);
-        if (KeptHooks.Swap is not null && level == RouteLevel.All)
-        {
-            return new KeptPages.AllTargets(list);
-        }
-
         return list;
     }
 
@@ -745,7 +740,7 @@ public sealed class Router
         {
             // Not when it is built in a page that is put aside: its names count once that page is shown, and the outlet
             // around it shows another route now, which would give them the wrong path.
-            if (KeptHooks.Swap is not null && level.In is { IsShown: false })
+            if (KeptHooks.Pages is not null && !KeptContent.IsShown(level.Place))
             {
                 return;
             }

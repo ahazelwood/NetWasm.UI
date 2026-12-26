@@ -97,6 +97,7 @@ public sealed class Route
     public Route RunWhileHidden()
     {
         KeptRoute.Of(this).RunsHidden = true;
+        KeptHooks.RunsHidden ??= new object();
         return this;
     }
 
@@ -215,6 +216,17 @@ public sealed class Routes : RouteOutlet
 
     /// <inheritdoc/>
     protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? (table is not null ? table() : parent!.Children!);
+
+    // Only a table function can return other routes later.
+    internal override void FollowTable(KeptStore store)
+    {
+        if (RouteTables.InUse is not null)
+        {
+            base.FollowTable(store);
+        }
+    }
+
+    internal override bool HasRoute(Route route) => RouteTables.InUse is null || base.HasRoute(route);
 
     /// <inheritdoc/>
     protected internal override void Attached()
