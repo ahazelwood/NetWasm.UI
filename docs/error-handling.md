@@ -64,7 +64,7 @@ The fallback gets a `BoundaryError`:
 | An effect, `Text(() => …)`, reactive attribute, `When`/`Each` re-running later | The boundary around where the effect was created |
 | An event handler | The boundary around the element with the listener |
 | An `OnMount` or `OnActivated` callback | The boundary around the component that registered it |
-| A [kept page](routing.md#keep-a-page-while-another-is-shown) or [tab](components.md#keep-tabs-and-wizard-steps) that is put aside, `OnDeactivated` included | A boundary inside it. Without one, it is removed and the error goes to `App.OnError` |
+| A [kept page](routing.md#keep-a-page-while-another-is-shown) or [tab](components.md#keep-tabs-and-wizard-steps) that is put aside, `OnDeactivated` included | A boundary inside it. Without one, the error goes to `App.OnError`, and it is removed with the next change of page or tab |
 | A `RefreshIf` callback | The boundary around the `Routes` or `KeepAlive`. The page or tab is built again |
 | A `SetInterval` tick or an `After` callback | The boundary around the component that started the timer |
 | A `Scheduler.AfterFlush` action | The boundary around the code that asked for it |
