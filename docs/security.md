@@ -41,6 +41,9 @@ Content Security Policy that works.
   }
   ```
 
+- **Use `@onclick`, not `onclick`.** `@onclick="Flip(post)"` runs C#. `onclick="…"` without the
+  `@` is the browser's attribute: its value is JavaScript, which the policy below blocks. Never put
+  data in one (`onclick="@text"`): without that policy, the text runs as a script.
 - **Sanitize raw HTML.** There is no `innerHTML` binding. The community package
   [`NwUi.Contrib.RawHtml`](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml) adds one that
   sanitizes by default; under the policy below, add its `nwui-sanitize` policy to `trusted-types`.
