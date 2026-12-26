@@ -203,6 +203,36 @@ of all of them (like Solid's `createSelector`).
   the rows with the old and the new key. This needs the selector's default comparer, since the list
   finds rows by their keys' own `Equals`.
 
+## Update a long list row by row with SignalList
+
+`SignalList<T>` is a list whose changes are reactive. A keyed `@foreach` over it updates only the
+row that changed, so adding a row to a list of 10,000 costs one row:
+
+```razor
+@foreach (var todo in Todos) {
+    <li @key="todo.Id">@todo.Title</li>
+}
+
+@code {
+    SignalList<Todo> Todos { get; } = new();
+    void Add(Todo todo) => Todos.Add(todo);
+}
+```
+
+- Reading the list (`Count`, the indexer, enumerating) tracks it. Every change re-runs its readers.
+- In C#, `Each(() => list, key, render)` does the same as the `@foreach`.
+- `Add`, `Insert`, `RemoveAt`, `Move` and setting an index each go to their own row: an insert
+  builds one row, a removal disposes one, and a move moves one. No other key is compared.
+- `Sort`, `ReplaceAll`, `Clear`, and more changes in one update than the list has items are compared
+  once by key instead, as a plain list is.
+- An item you change in place is not seen, unless it is reactive itself. Call `Touch(index)`, as
+  `Signal.Touch()` does for a signal: that row binds or renders again.
+- Keep the type `SignalList<T>` up to the `@foreach` or `Each`, also in a component's parameter. Typed as
+  `IReadOnlyList<T>` (a parameter, or `condition ? signalList : other`), it shows its first items and then
+  doesn't update.
+
+Lists over anything else work as before, and an app that never uses `SignalList` doesn't include it.
+
 ## Track a dictionary per key with SignalDictionary
 
 `SignalDictionary<TKey, TValue>` is a dictionary that tracks per key: `settings["theme"]` re-runs
