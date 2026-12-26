@@ -144,6 +144,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   value.
   Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
   grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
+- `NwUi.AspNetCore`: `NetWasmUIClientDir`, the folder the client is built into, can be written without a slash at the
+  end. The build then left the client out of the publish output and still succeeded. A relative path is now relative to
+  the server project; the client used to be published relative to its own project. Every build empties the folder, so the
+  build now stops with an error if the folder contains a project, the server's output or files that aren't a published
+  client. The property is now in [Publishing and size](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin).
 - Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
   option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
   `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.

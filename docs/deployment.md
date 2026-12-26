@@ -311,6 +311,16 @@ to an app you already have. How the pieces behave:
   Debug builds use `NetWasmOptimization=O0` for the client, like `nwui-dev`, so rebuilds stay fast;
   set `NetWasmUIClientOptimization` to change it. `NetWasmUIRestoreClient=false` skips restoring
   the client.
+- **Another build folder.** `NetWasmUIClientDir` sets the folder the client is built into, relative to the server
+  project, instead of `NetWasmUIClientFolder` in the build output. Three things to know:
+  - **It is emptied on every build**, so give it a folder of its own. The build stops with an error, before it deletes
+    anything, if the folder contains a project or the server's output, or has files in it that aren't a client from an
+    earlier build.
+  - **Pass the same folder to `MapNetWasmUI(clientPath)`**, or the server says at startup that the client was not found
+    (or serves an old one). `clientPath` is relative to the server's output directory, not to the project, so a full
+    path is the simplest.
+  - **`dotnet publish` still puts the client in `NetWasmUIClientFolder`** (`client/`), so the deployed server needs that
+    path: `app.MapNetWasmUI(app.Environment.IsDevelopment() ? devClientPath : "client")`.
 - **Client files and pages.** `MapNetWasmUI` serves the client files. It answers other
   extension-less paths with the [prerendered](#prerendering) page for the route (`counter.html`
   for `/counter`), then `shell.html`, `404.html` or `index.html`. Map your API before it.

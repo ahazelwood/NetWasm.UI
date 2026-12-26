@@ -5,6 +5,9 @@
                                 published (it runs in the browser), and dotnet watch would try to hot reload it into
                                 this process. UseNetWasmUIDevServer rebuilds it on change instead.
        NetWasmUIClientFolder    folder in the output and publish directories (default client; MapNetWasmUI's default).
+       NetWasmUIClientDir       where the client is built: a folder of its own, which every build empties. Relative to
+                                this project; default NetWasmUIClientFolder in the output directory. The publish output
+                                still has the client in NetWasmUIClientFolder.
        NetWasmUIClientOptimization  the client's NetWasmOptimization. Default O0 in Debug, like nwui-dev: wasm-opt is
                                 most of a rebuild, so live reload stays fast. Empty in other configurations (the
                                 client's own setting, Oz by default). -->
@@ -19,39 +22,52 @@
        needs) snapshot wwwroot at evaluation time and fail when a build regenerates it. -->
   <Target Name="NetWasmUIPublishClient" AfterTargets="Build" Condition="'$(NetWasmUIClientProject)' != ''">
     <PropertyGroup>
-      <NetWasmUIClientDir Condition="'$(NetWasmUIClientDir)' == ''">$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(OutDir), $(NetWasmUIClientFolder)))</NetWasmUIClientDir>
       <_NwUiClientProject>$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(NetWasmUIClientProject)))</_NwUiClientProject>
+      <_NwUiDefaultClientDir>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(OutDir), $(NetWasmUIClientFolder)))</_NwUiDefaultClientDir>
+      <!-- A full path that ends in a slash: the file patterns below are appended to it, and without the slash they match
+           nothing and the build still succeeds. -->
+      <_NwUiClientDir Condition="'$(NetWasmUIClientDir)' == ''">$(_NwUiDefaultClientDir)</_NwUiClientDir>
+      <_NwUiClientDir Condition="'$(NetWasmUIClientDir)' != ''">$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(NetWasmUIClientDir)))</_NwUiClientDir>
+      <_NwUiServerOutputDir>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(OutDir)))</_NwUiServerOutputDir>
+      <!-- What a folder the project chose has in it, unless it is a client an earlier build published. -->
+      <_NwUiClientDirContent />
+      <_NwUiClientDirContent Condition="'$(_NwUiClientDir)' != '$(_NwUiDefaultClientDir)' and Exists('$(_NwUiClientDir)') and !Exists('$(_NwUiClientDir)browser/deployment.json')">$([System.IO.Directory]::GetFiles($(_NwUiClientDir)))$([System.IO.Directory]::GetDirectories($(_NwUiClientDir)))</_NwUiClientDirContent>
     </PropertyGroup>
     <Error Condition="!Exists('$(_NwUiClientProject)')" Text="NetWasmUIClientProject '$(NetWasmUIClientProject)' does not exist." />
+    <!-- The folder is deleted next, so a mistyped path must not reach a project, the server's output or anyone's files. -->
+    <Error Condition="$(MSBuildProjectFullPath.StartsWith($(_NwUiClientDir), StringComparison.OrdinalIgnoreCase)) or $(_NwUiClientProject.StartsWith($(_NwUiClientDir), StringComparison.OrdinalIgnoreCase)) or $(_NwUiServerOutputDir.StartsWith($(_NwUiClientDir), StringComparison.OrdinalIgnoreCase))"
+           Text="The client can't be built into '$(_NwUiClientDir)': every build empties that folder, and it contains a project or the server's output. Set NetWasmUIClientDir (or NetWasmUIClientFolder) to a folder of its own." />
+    <Error Condition="'$(_NwUiClientDirContent)' != ''"
+           Text="NetWasmUIClientDir '$(_NwUiClientDir)' has files in it that aren't a published client, and every build empties that folder. Set it to a folder of its own, or empty the folder first." />
     <!-- Start clean so files from another configuration (whose hashes no longer match deployment.json) or stale hashed
          runtime chunks never survive. -->
-    <RemoveDir Directories="$(NetWasmUIClientDir)" />
+    <RemoveDir Directories="$(_NwUiClientDir)" />
     <!-- The server's TargetFramework and RuntimeIdentifier are global properties here; the client has its own. A fresh
          session id gives the client's restore its own evaluation. -->
     <MSBuild Projects="$(_NwUiClientProject)" Targets="Restore" RemoveProperties="TargetFramework;RuntimeIdentifier"
              Properties="Configuration=$(Configuration);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())"
              Condition="'$(NetWasmUIRestoreClient)' == 'true'" />
     <MSBuild Projects="$(_NwUiClientProject)" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier"
-             Properties="Configuration=$(Configuration);PublishDir=$(NetWasmUIClientDir)"
+             Properties="Configuration=$(Configuration);PublishDir=$(_NwUiClientDir)"
              Condition="'$(NetWasmUIClientOptimization)' == ''" />
     <MSBuild Projects="$(_NwUiClientProject)" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier"
-             Properties="Configuration=$(Configuration);PublishDir=$(NetWasmUIClientDir);NetWasmOptimization=$(NetWasmUIClientOptimization)"
+             Properties="Configuration=$(Configuration);PublishDir=$(_NwUiClientDir);NetWasmOptimization=$(NetWasmUIClientOptimization)"
              Condition="'$(NetWasmUIClientOptimization)' != ''" />
     <!-- Build artifacts of the client, never downloaded by the browser. -->
     <ItemGroup>
-      <_NwUiClientArtifact Include="$(NetWasmUIClientDir)*.dll;$(NetWasmUIClientDir)*.pdb;$(NetWasmUIClientDir)*.json" />
+      <_NwUiClientArtifact Include="$(_NwUiClientDir)*.dll;$(_NwUiClientDir)*.pdb;$(_NwUiClientDir)*.json" />
     </ItemGroup>
     <Delete Files="@(_NwUiClientArtifact)" />
     <!-- For UseNetWasmUIDevServer, which republishes the client through this target. Not part of the publish output. -->
     <WriteLinesToFile File="$([MSBuild]::NormalizePath($(MSBuildProjectDirectory), $(OutDir), 'netwasmui.dev.txt'))"
-                      Lines="ServerProject=$(MSBuildProjectFullPath);ClientProject=$(_NwUiClientProject);ClientDir=$(NetWasmUIClientDir);Configuration=$(Configuration)"
+                      Lines="ServerProject=$(MSBuildProjectFullPath);ClientProject=$(_NwUiClientProject);ClientDir=$(_NwUiClientDir);Configuration=$(Configuration)"
                       Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
   <Target Name="_NetWasmUIPublishClientFiles" BeforeTargets="ComputeResolvedFilesToPublishList"
           DependsOnTargets="NetWasmUIPublishClient" Condition="'$(NetWasmUIClientProject)' != ''">
     <ItemGroup>
-      <_NwUiClientFile Include="$(NetWasmUIClientDir)**" />
+      <_NwUiClientFile Include="$(_NwUiClientDir)**" />
       <ResolvedFileToPublish Include="@(_NwUiClientFile)"
                              RelativePath="$(NetWasmUIClientFolder)\%(_NwUiClientFile.RecursiveDir)%(_NwUiClientFile.Filename)%(_NwUiClientFile.Extension)"
                              CopyToPublishDirectory="PreserveNewest" />
