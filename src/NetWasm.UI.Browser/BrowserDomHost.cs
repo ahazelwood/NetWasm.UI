@@ -189,23 +189,6 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     [JSImport("useResizeRects", ResizeModule)]
     private static extern void UseResizeRectsJs();
 
-    // What the browser forgets about an element taken out of the document (keep.mjs). Only kept pages reach these calls,
-    // so the build bundles the module into apps that keep some only (see IKeepHost).
-    private const string KeepModule = "nwui.keep";
-
-    [JSImport("keep", KeepModule)]
-    private static extern void KeepJs(JSObject node, int step);
-
-    void IKeepHost.Keep(int id, int step)
-    {
-        // Null for content that was built in this same update: it was never on screen.
-        using var node = NodeById(id);
-        if (node is not null)
-        {
-            KeepJs(node, step);
-        }
-    }
-
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
 
@@ -287,5 +270,26 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     public void Connect()
     {
         subscription ??= SubscribeJs(Renderer.Dispatch);
+    }
+
+    // Last in the class on purpose: the compiler (NetWasm.Sdk 0.17.0) names the callback of an import after the number of its
+    // method, without the library. Methods above SubscribeJs move its number onto that of another library's callback, and
+    // an app that uses both, such as samples/Workers, no longer builds (NW1011).
+
+    // What the browser forgets about an element taken out of the document (keep.mjs). Only kept pages reach these calls,
+    // so the build bundles the module into apps that keep some only (see IKeepHost).
+    private const string KeepModule = "nwui.keep";
+
+    [JSImport("keep", KeepModule)]
+    private static extern void KeepJs(JSObject node, int step);
+
+    void IKeepHost.Keep(int id, int step)
+    {
+        // Null for content that was built in this same update: it was never on screen.
+        using var node = NodeById(id);
+        if (node is not null)
+        {
+            KeepJs(node, step);
+        }
     }
 }
