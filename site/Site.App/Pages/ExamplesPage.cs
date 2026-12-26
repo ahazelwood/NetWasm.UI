@@ -49,9 +49,10 @@ public sealed class ExamplesPage : Component
         return pages;
     }
 
-    // samples/Tsp, published next to the site (/tsp/) by .github/workflows/site.yml. A plain <a>, not Link: it is
-    // another app, so the browser loads it.
+    // samples/Tsp and samples/KeptPages, published next to the site by .github/workflows/site.yml. A plain <a>, not
+    // Link: each is another app, so the browser loads it.
     private const string RouteOptimizer = "/tsp/";
+    private const string KeptPages = "/kept-pages/";
 
     protected override Node Build()
     {
@@ -74,6 +75,7 @@ public sealed class ExamplesPage : Component
                     Attr("aria-label", "Examples"),
                     Link("/examples/", Class(() => Router.Current!.IsActive("/examples", exact: true) ? "active" : null), "Overview"),
                     Spread(NavItems()),
+                    A(Href(KeptPages), "Kept pages ↗"),
                     A(Href(RouteOptimizer), "Route optimizer ↗"),
                     NavLink("/examples/community/", "active", "Community"))),
             Div(Class("examples-main"), Routes(NotFound, routes)));
@@ -93,13 +95,19 @@ public sealed class ExamplesPage : Component
     private static Node Index()
     {
         SiteLinks.SetTitle("Examples");
-        var cards = new Content[Demos.Length + 1];
+        var cards = new Content[Demos.Length + 2];
         for (var i = 0; i < Demos.Length; i++)
         {
             var demo = Demos[i];
             cards[i] = Link("/examples/" + demo.Slug + "/", Class("example-card"), H3(demo.Title), P(demo.Blurb), Span(Class("feature-more"), "Try it →"));
         }
 
+        cards[^2] = A(
+            Href(KeptPages),
+            Class("example-card"),
+            H3("Kept pages"),
+            P("Pages that are just as you left them when you come back: what you typed, how far you scrolled, an open dialog. Three ways to refresh one when its data changed. A separate app."),
+            Span(Class("feature-more"), "Open it ↗"));
         cards[^1] = A(
             Href(RouteOptimizer),
             Class("example-card"),

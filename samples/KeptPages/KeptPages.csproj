@@ -1,4 +1,5 @@
 <Project Sdk="NetWasm.Sdk">
+  <!-- Pages that keep their state. Published to netui.dev/kept-pages/ by .github/workflows/site.yml. -->
   <PropertyGroup>
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <OutputType>JsModule</OutputType>
@@ -20,6 +21,6 @@
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\keep.mjs" Module="nwui.keep" />
-    <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="index.html;app.mjs;kept-pages.css" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
