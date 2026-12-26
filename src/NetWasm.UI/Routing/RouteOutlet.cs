@@ -128,6 +128,7 @@ public abstract class RouteOutlet : Fragment
             }
 
             KeptPages.Enable();
+            KeptHooks.Limits ??= KeptHooks.Pages;
             maxKept = (ushort)Math.Min(value, ushort.MaxValue);
         }
     }
@@ -159,7 +160,7 @@ public abstract class RouteOutlet : Fragment
         if (anchor is not null)
         {
             // Out of the list it joined last time: the outlet around it may still be shown and would count it.
-            if (KeptHooks.Swap is not null && In is { Aside: true })
+            if (KeptHooks.Pages is not null && In is { Hidden: true })
             {
                 Unlink(ref In.FirstInner, this);
             }
@@ -198,11 +199,11 @@ public abstract class RouteOutlet : Fragment
             outer = Outer.remainder ?? Outer.outer;
         }
 
-        if (KeptHooks.Swap is not null)
+        if (KeptHooks.Pages is not null)
         {
             // The page around it may be put aside (a lazy page whose code arrives): then the outlet joins that one.
             effect = null;     // with what it kept
-            if (In is { Aside: true })
+            if (In is { Hidden: true })
             {
                 outer = In.Remainder ?? Outer!.outer;
             }
@@ -210,7 +211,7 @@ public abstract class RouteOutlet : Fragment
 
         Attached();
 
-        if (KeptHooks.Swap is not null && In is { Aside: true })
+        if (KeptHooks.Pages is not null && In is { Hidden: true })
         {
             AddLive(ref In.FirstInner, this);
         }
@@ -247,9 +248,17 @@ public abstract class RouteOutlet : Fragment
 
     /// <summary>
     /// The page this outlet was built in, which may be put aside; null in an app that keeps none. Looked up rather than
-    /// held, so that an outlet is no bigger in an app without kept pages. Asked only once <see cref="KeptHooks.Swap"/> is set.
+    /// held, so that an outlet is no bigger in an app without kept pages. Asked only once <see cref="KeptHooks.Pages"/> is set.
     /// </summary>
-    internal RoutePage? In => RoutePage.Around(owner, Outer);
+    internal KeptPage? In => KeptPage.Around(owner, Outer);
+
+    /// <summary>
+    /// Has kept pages go when their route leaves the table, and <see cref="HasRoute"/> tells whether one is in it. Both
+    /// overridden for a table that can't change, whose app then carries no code for this. Asked only for kept pages.
+    /// </summary>
+    internal virtual void FollowTable(KeptStore store) => KeptPages.Follow(this, store);
+
+    internal virtual bool HasRoute(Route route) => KeptPages.Contains(this, route);
 
     private void Sync()
     {
@@ -307,7 +316,7 @@ public abstract class RouteOutlet : Fragment
 
             // Not in the lists above when its page is put aside. Last, and not a branch of the test above, which would
             // make this method bigger in an app that keeps no page.
-            if (KeptHooks.Swap is not null && level.In is { Aside: true } page)
+            if (KeptHooks.Pages is not null && level.In is { Hidden: true } page)
             {
                 Unlink(ref page.FirstInner, level);
             }
@@ -368,7 +377,7 @@ public abstract class RouteOutlet : Fragment
     /// <summary>Disposes the shown page and builds the shown route's page again.</summary>
     internal void Rebuild()
     {
-        if ((RouteTables.InUse is not null || KeptHooks.Swap is not null) && RebuildLater())
+        if ((RouteTables.InUse is not null || KeptHooks.Pages is not null) && RebuildLater())
         {
             return;
         }
@@ -379,9 +388,9 @@ public abstract class RouteOutlet : Fragment
     /// <summary>True when the outlet is about to match again in this update, which then rebuilds its page.</summary>
     private bool RebuildLater()
     {
-        if (KeptHooks.Swap is not null)
+        if (KeptHooks.Pages is not null && KeptPage.Around(pageScope, this) is { } shown)
         {
-            KeptLevel.Of(this).Discard = true;
+            shown.Goes = true;     // rather than be put aside
         }
 
         if (!effect!.IsWaiting)
@@ -397,9 +406,9 @@ public abstract class RouteOutlet : Fragment
     private void Show()
     {
         ExceptionDispatchInfo? error = null;
-        if (KeptHooks.Swap is not null)
+        if (KeptHooks.Pages is not null)
         {
-            error = KeptHooks.Swap(this);
+            error = KeptPages.Swap(this);
             if (pageScope is not null)
             {
                 // A page put aside earlier is back.
@@ -428,7 +437,11 @@ public abstract class RouteOutlet : Fragment
         remainder = route is not null && route.Pattern.IsPrefix ? new Signal<string>(shownRest) : null;
         pageScope.SetContext(PageKey, this);
         FirstInner = null;
-        KeptHooks.Opened?.Invoke(this);
+        if (KeptHooks.Pages is not null)
+        {
+            KeptPages.Open(this);
+        }
+
         TitleChanged?.Invoke();
         router!.LevelChanged?.Invoke();
 

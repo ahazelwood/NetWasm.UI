@@ -572,7 +572,7 @@ internal sealed class NavigationPipeline
         /// <summary>The page the guard was added in; once that page is replaced, the guard doesn't ask.</summary>
         public Scope? PageScope { get; set; }
 
-        public bool Shown => KeptHooks.Swap is null ? Page!.pageScope == PageScope : KeptPages.IsShown(this);
+        public bool Shown => KeptHooks.Pages is null ? Page!.pageScope == PageScope : KeptPages.IsShown(this);
 
         public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
 

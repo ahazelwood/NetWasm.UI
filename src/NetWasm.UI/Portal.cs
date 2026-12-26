@@ -33,7 +33,7 @@ public sealed class Portal : Component
 
         Renderer.MountPortal(host.Id, Target);
         Html.OnCleanup(host.Remove);
-        if (KeptHooks.Attach is not null)
+        if (KeptHooks.InUse is not null)
         {
             Keep(host);
         }
@@ -42,5 +42,5 @@ public sealed class Portal : Component
     }
 
     // Apart, or the captured variables would be an object in every app with a portal.
-    private void Keep(Element host) => KeptHooks.Attach!(() => Renderer.MountPortal(host.Id, Target), host.Remove);
+    private void Keep(Element host) => KeptContent.Attach(() => Renderer.MountPortal(host.Id, Target), host.Remove);
 }

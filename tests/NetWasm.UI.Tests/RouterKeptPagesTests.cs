@@ -806,7 +806,7 @@ public class RouterKeptPagesTests : RendererTest
 
     // As in an app that keeps no page: another test has turned the code on for good.
     private static void TurnOff() =>
-        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened) = (null, null, null, null);
+        (KeptHooks.InUse, KeptHooks.Pages, KeptHooks.Limits, KeptHooks.RunsHidden, KeptHooks.Checks) = (null, null, null, null, null);
 
     [Fact]
     public void Kept_pages_can_be_turned_on_while_a_page_is_shown()
@@ -852,7 +852,7 @@ public class RouterKeptPagesTests : RendererTest
             Mount(Route("/inbox", () => { OnCleanup(() => Other("/late").KeepAlive()); return P("inbox"); }), Other());
             Go("/other");
             Assert.Contains("other", Dom.Html);
-            Assert.NotNull(KeptHooks.Swap);
+            Assert.NotNull(KeptHooks.Pages);
             Go("/inbox");
             Assert.Contains("inbox", Dom.Html);
         }
@@ -896,7 +896,7 @@ public class RouterKeptPagesTests : RendererTest
             Assert.False(history.UnloadWarning);
             Assert.DoesNotContain("inner off", log);
             Assert.Empty(Dom.KeptCalls);
-            Assert.Null(KeptHooks.Swap);
+            Assert.Null(KeptHooks.Pages);
         }
         finally
         {

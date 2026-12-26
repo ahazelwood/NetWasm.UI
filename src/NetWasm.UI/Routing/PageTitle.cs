@@ -45,7 +45,7 @@ internal sealed class PageTitle : Fragment, IDisposable
         Before = current.LastPageTitle;
         current.LastPageTitle = this;
         Scope.Current?.Register(this);
-        if (KeptHooks.Attach is not null)
+        if (KeptHooks.InUse is not null)
         {
             Keep(Depth);
         }
@@ -60,7 +60,7 @@ internal sealed class PageTitle : Fragment, IDisposable
     // Below any real depth while its page is put aside, so it never wins the title then. Apart, or the captured depth
     // would be an object in every app with a page title.
     private void Keep(int depth) =>
-        KeptHooks.Attach!(() => { Depth = depth; Router.UpdateTitle(); }, () => { Depth = -3; Router.UpdateTitle(); });
+        KeptContent.Attach(() => { Depth = depth; Router.UpdateTitle(); }, () => { Depth = -3; Router.UpdateTitle(); });
 
     public void Dispose()
     {
