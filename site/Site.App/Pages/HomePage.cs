@@ -62,6 +62,7 @@ public sealed class HomePage : Component
             Pipeline(),
             Features(),
             Speed(),
+            BuiltWith(),
             Packages(),
             GetStarted());
     }
@@ -193,9 +194,21 @@ public sealed class HomePage : Component
         return (tenths / 10).ToString() + "." + (tenths % 10).ToString();
     }
 
-    private static Node Packages() =>
+    private static Node BuiltWith() =>
         Section(
             Class("section"),
+            Div(
+                Class("container"),
+                SectionHead(
+                    "Built with NetWasm.UI",
+                    "Component libraries and apps.",
+                    "Styled component kits, data grids and charts, and apps on ASP.NET Core and Cloudflare Workers, built by the community."),
+                Div(Class("example-grid"), Spread(Showcase.Cards(Showcase.Featured))),
+                P(Class("section-more"), A(Href("/examples/community/"), Class("btn"), "Everything built with NetWasm.UI →"))));
+
+    private static Node Packages() =>
+        Section(
+            Class("section section-alt"),
             Div(
                 Class("container"),
                 SectionHead(

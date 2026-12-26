@@ -514,7 +514,7 @@ internal sealed class KeyedList : IDisposable
     /// <summary>
     /// Ends a change: whoever calls <see cref="Reconcile"/>, <see cref="Replace"/> or <see cref="Take"/> calls it last, when
     /// every other row shows its item. Forgets the rows that threw, so the next change draws them afresh, and throws
-    /// the error to report, if any. A row's comes before a cleanup's.
+    /// the error to report, if any. A row's comes before a cleanup's, which then goes to App.OnError only.
     /// </summary>
     internal void Finish()
     {
@@ -535,6 +535,11 @@ internal sealed class KeyedList : IDisposable
                 ErrorHandling.Undo(this);
             }
 
+            if (error is { } cleanup)
+            {
+                ErrorHandling.GiveWay(cleanup.SourceException);
+            }
+
             error = failed;
             failure = null;
         }
@@ -551,14 +556,8 @@ internal sealed class KeyedList : IDisposable
         failure = ExceptionDispatchInfo.Capture(ex);
         if (earlier is not null)
         {
-            try
-            {
-                ErrorHandling.Report(earlier.SourceException, owner);
-            }
-            catch (Exception)
-            {
-                // Rethrown by App.OnError, which has had it. The other rows still have to be drawn.
-            }
+            // The other rows still have to be drawn.
+            ErrorHandling.Tell(earlier.SourceException, owner);
         }
     }
 
