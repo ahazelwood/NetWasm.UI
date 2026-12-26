@@ -124,8 +124,8 @@ compiles them at build time:
 <section>
     <h2>Counter</h2>
     <p>Count: <strong>@count</strong> &middot; doubled: @doubled</p>
-    <button @onclick="() => count.Value++">+1</button>
-    <button disabled="@(count.Value == 0)" @onclick="() => count.Value = 0">Reset</button>
+    <button @onclick="count.Value++">+1</button>
+    <button disabled="@(count.Value == 0)" @onclick="count.Value = 0">Reset</button>
     @if (count.Value >= 10) {
         <p class="hint">That's a lot of clicks!</p>
     }
@@ -143,7 +143,7 @@ Prefer plain properties? `[Reactive]` puts a signal behind a `partial` property,
 any C# class ([Reactive properties](docs/reactivity.md#reactive-properties)):
 
 ```razor
-<button @onclick="() => Count++">Clicked @Count times</button>
+<button @onclick="Count++">Clicked @Count times</button>
 
 @code {
     [Reactive] private partial int Count { get; set; }
