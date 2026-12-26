@@ -131,12 +131,12 @@ public class LiveEventPositionTests : RendererTest
     {
         Dom.LiveNumbers[EventNumbers.Offset] = new[] { 3.25, 4.5 };
         Dom.LiveNumbers[EventNumbers.Page] = new[] { 103.25, 504.5 };
-        var seen = "";
-        var div = Mount(On("pointerdown", e => seen = $"{e.PointerType} {e.Offset} {e.Page} {e.PreventDefault()}"));
+        (string, (double, double), (double, double), bool) seen = default; // values: their text depends on the culture
+        var div = Mount(On("pointerdown", e => seen = (e.PointerType, e.Offset, e.Page, e.PreventDefault())));
 
         Fire(div, new DomEvent("pointerdown") { PointerType = pointerType });
 
-        Assert.Equal($"{pointerType} (3.25, 4.5) (103.25, 504.5) True", seen);
+        Assert.Equal((pointerType, (3.25, 4.5), (103.25, 504.5), true), seen);
     }
 
     [Fact]

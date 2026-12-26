@@ -43,6 +43,18 @@ public sealed class TestElement
     /// <summary>The <c>value</c> property (as <see cref="TestRenderer.Input"/> or <c>@bind</c> set it), else the <c>value</c> attribute.</summary>
     public string? Value => GetProperty("value") as string ?? GetAttribute("value");
 
+    /// <summary>
+    /// A text field's selection, or its caret: where <c>Element.SetSelectionRange</c>, <c>Element.Select</c>, a new value
+    /// or <see cref="TestRenderer.Select"/> left it. Null for an element or input type that has none.
+    /// </summary>
+    public SelectionRange? Selection => Node.HasSelection ? Node.Selection : null;
+
+    /// <summary>
+    /// The part of the page's text selection inside this element, as <c>Element.GetTextSelection</c> gives it: where that
+    /// element's <c>SetTextSelection</c> or <see cref="TestRenderer.SelectText"/> left it. Null when none of it is inside.
+    /// </summary>
+    public SelectionRange? TextSelection => FakeTextSelection.Read(document, Node);
+
     /// <summary>The concatenated text of the element and its descendants (<c>textContent</c>).</summary>
     public string Text
     {
