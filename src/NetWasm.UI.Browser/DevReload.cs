@@ -37,7 +37,7 @@ public static class DevReload
         if (state.Length > 0)
         {
             DevState.Enable(state.Substring(1));
-            subscription = DevConnectJs(Save);
+            subscription = Callbacks.DevConnectJs(Save);
         }
     }
 
@@ -46,8 +46,12 @@ public static class DevReload
     [JSImport("devState", "nwui.dom")]
     private static extern string DevStateJs();
 
-    [JSImport("devConnect", "nwui.dom")]
-    private static extern JSSubscription DevConnectJs(Action<int> save);
+    // Nested for the reason in BrowserDomHost.
+    private static class Callbacks
+    {
+        [JSImport("devConnect", "nwui.dom")]
+        public static extern JSSubscription DevConnectJs(Action<int> save);
+    }
 
     [JSImport("devPut", "nwui.dom")]
     private static extern void DevPutJs(string state);

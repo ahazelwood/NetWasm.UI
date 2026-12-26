@@ -15,8 +15,12 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     [JSImport("navigate", Module)]
     private static extern void NavigateJs(string path, bool replace);
 
-    [JSImport("onPopState", Module)]
-    private static extern JSSubscription OnPopStateJs(Action<string> handler);
+    // Nested for the reason in BrowserDomHost.
+    private static class Callbacks
+    {
+        [JSImport("onPopState", Module)]
+        public static extern JSSubscription OnPopStateJs(Action<string> handler);
+    }
 
     [JSImport("setTitle", Module)]
     private static extern void SetTitleJs(string? title);
@@ -45,7 +49,7 @@ public sealed class BrowserHistory : IHistory, IBrowserHistory
     public BrowserHistory()
     {
         instance = this;
-        subscription ??= OnPopStateJs(OnPopState);
+        subscription ??= Callbacks.OnPopStateJs(OnPopState);
     }
 
     public string Path => CurrentPathJs();
