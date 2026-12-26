@@ -208,14 +208,16 @@ public sealed class TestRenderer : IDisposable
     /// the window's listeners. In one added with <see cref="ListenerFlags.ScrollPosition"/>, <see cref="DomEvent.Scroll"/>
     /// has the new position, the window's height <paramref name="clientHeight"/>, and the page's
     /// <paramref name="scrollHeight"/> (0 when not given: there is no layout to take it from); in any other it is null,
-    /// as in a browser.
+    /// as in a browser. <see cref="DomEvent.TargetScroll"/> reads the same position in every listener.
     /// </summary>
     public void ScrollWindow(double left, double top, double clientHeight, double scrollHeight = 0)
     {
         ThrowIfDisposed();
         dom.WindowScrollLeft = left;
         dom.WindowScrollTop = top;
-        var e = new DomEvent("scroll") { Scroll = new ScrollPosition(left, top, 0, scrollHeight, 0, clientHeight) };
+        var at = new ScrollPosition(left, top, 0, scrollHeight, 0, clientHeight);
+        // TargetScroll is given with the event: these events are not live, so it can't be read from the host.
+        var e = new DomEvent("scroll") { Scroll = at, TargetScroll = at };
         Scheduler.Batch(() => DeliverGlobal(GlobalTarget.Window, e, null));
     }
 
@@ -262,8 +264,8 @@ public sealed class TestRenderer : IDisposable
     /// listeners, stopping where a listener has <c>:stopPropagation</c>. In one added with <see cref="ListenerFlags.ScrollPosition"/>,
     /// <see cref="DomEvent.Scroll"/> has the new position, with the client size from <see cref="SetRect"/>, and the scroll
     /// height given (there is no layout to take it from: 0 when not given); in any other it is null, as in a browser.
-    /// An element that is no longer in the document throws <see cref="InvalidOperationException"/>, as in
-    /// <see cref="Dispatch"/>.
+    /// <see cref="DomEvent.TargetScroll"/> reads the same position in every listener. An element that is no longer in
+    /// the document throws <see cref="InvalidOperationException"/>, as in <see cref="Dispatch"/>.
     /// </summary>
     public void Scroll(TestElement element, double left, double top, double scrollHeight = 0)
     {
@@ -280,11 +282,8 @@ public sealed class TestRenderer : IDisposable
         node.ScrollTop = top;
         // Not GetRect: the host counts the app's reads, and this one is the test's.
         dom.Rects.TryGetValue(node.Id, out var rect);
-        var e = new DomEvent("scroll")
-        {
-            TargetId = node.Id,
-            Scroll = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height),
-        };
+        var at = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height);
+        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at };
         // The path is taken before any listener runs, as a browser fixes an event's path when it dispatches: a capture
         // listener that removes the element (or an ancestor) and flushes doesn't change who hears the rest. Connected,
         // checked above, so the parents lead to the document.
