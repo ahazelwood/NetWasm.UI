@@ -120,7 +120,8 @@ public partial class Todo
   [SignalDictionary](#track-a-dictionary-per-key-with-signaldictionary) show what their readers
   re-run for. The same works for
   `[Reactive]` on a getter-only `SignalList<T>` or `SignalDictionary<TKey, TValue>` property of any
-  class.
+  class. The property can't be nullable (error `NWUI020`): it always has its collection, so empty it
+  with `Clear()`.
 - A collection that can change in place in another type (`List<T>`, `IList<T>`, `Dictionary<,>`, an
   array, a `HashSet<T>` …) is warning `NWUI021`: replacing it is seen, but adding, removing or
   setting items is not. Declare it as `SignalList<T>` or `SignalDictionary<TKey, TValue>`. Read-only
@@ -129,6 +130,9 @@ public partial class Todo
   equal records unequal; a struct's copies would share its signals. Both are error `NWUI020`, as is
   a class (or a class around it) that isn't `partial`, or a property shape that can't be
   implemented (mark it `[NotReactive]` to keep it plain).
+- To send a model as JSON, use a `JsonSerializerContext`: it writes the properties you declared.
+  `JsonSerializer` with reflection writes the generated ones too
+  (`{"Title":"t","TitleSignal":{"Value":"t"}}`).
 - In C# files and in a `.nwui` file's `@code` block, at any depth. In `@code`, collection types are
   recognized by name (`SignalList<T>`, `List<T>` …), so an app type with one of those names is
   taken for it. Only what is marked is implemented there too: a `partial` property of the

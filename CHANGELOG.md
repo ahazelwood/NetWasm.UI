@@ -47,7 +47,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   created behind it, and assigning one copies its items in; `[Reactive]` on a getter-only one of any
   class does the same. Another collection that changes in place (`List<T>`, `IList<T>`, an array …)
   is warning `NWUI021`. Records and structs are error `NWUI020`: records would lose their value
-  equality, and struct copies would share their signals. See
+  equality, and struct copies would share their signals. So is a nullable `SignalList<T>?` property,
+  which always has its list. Properties named with a C# keyword (`@class`) work, also with
+  `[Reactive]` on the property. See
   "Reactive classes" in docs/reactivity.md. Apps that don't use it don't change: the attributes
   aren't kept, and the generated code is only for the classes that have it.
 - `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or

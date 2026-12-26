@@ -48,11 +48,13 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
         var name = property.Name;
 
         // A getter-only SignalList<T> or SignalDictionary<TKey, TValue> (an error before): the collection is created
-        // behind it, as in a [Reactive] class. Anything else keeps its Signal<T> and NameSignal, as it always had.
+        // behind it, as in a [Reactive] class. In such a class a settable one is too: the attribute only repeats what
+        // the class says, and a Signal<T> would start as null. Anything else keeps its Signal<T> and NameSignal, as it
+        // always had.
         var collection = ReactiveCollections.Classify(property.Type);
         var asCollection = collection.Kind is CollectionKind.List or CollectionKind.Dictionary
             && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
-            && syntax.AccessorList is { Accessors.Count: 1 } only && only.Accessors[0].IsKind(SyntaxKind.GetAccessorDeclaration);
+            && (ReactiveMember.IsGetterOnly(syntax) || ReactiveClassGenerator.Has(property.ContainingType, ctx.Attributes[0].AttributeClass));
 
         var shape = asCollection ? null : ReactiveMember.CheckShape(syntax);
         if (shape is not null)
@@ -88,13 +90,13 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
                 return Result.Failed(location, $"[Reactive] property '{name}' is in '{t.Name}', which must be declared partial.");
             }
 
-            var header = new StringBuilder("partial ").Append(t.IsRecord ? "record " : "class ").Append(t.Name);
+            var header = new StringBuilder("partial ").Append(t.IsRecord ? "record " : "class ").Append(ComputedGenerator.Escape(t.Name));
             if (t.TypeParameters.Length > 0)
             {
                 header.Append('<');
                 for (var i = 0; i < t.TypeParameters.Length; i++)
                 {
-                    header.Append(i == 0 ? string.Empty : ", ").Append(t.TypeParameters[i].Name);
+                    header.Append(i == 0 ? string.Empty : ", ").Append(ComputedGenerator.Escape(t.TypeParameters[i].Name));
                 }
 
                 header.Append('>');
@@ -136,7 +138,7 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
         var ns = property.ContainingNamespace;
         if (ns is { IsGlobalNamespace: false })
         {
-            b.Append("namespace ").Append(ns.ToDisplayString()).Append("\n{\n");
+            b.Append("namespace ").Append(ns.ToDisplayString(ComputedGenerator.NamespaceFormat)).Append("\n{\n");
         }
 
         b.Append(declarations);
@@ -258,6 +260,10 @@ internal static class ReactiveMember
         return null;
     }
 
+    /// <summary><c>{ get; }</c>, with or without a body.</summary>
+    public static bool IsGetterOnly(PropertyDeclarationSyntax p) =>
+        p.AccessorList is { Accessors.Count: 1 } list && list.Accessors[0].IsKind(SyntaxKind.GetAccessorDeclaration);
+
     /// <summary>Null if the property can be implemented, otherwise the end of an error message.</summary>
     public static string? CheckShape(PropertyDeclarationSyntax p)
     {
@@ -338,10 +344,10 @@ internal static class ReactiveMember
         var exposed = setModifiers.Length == 0 && getModifiers.Length == 0 ? signal : "global::NetWasm.UI.Reactive.IReadOnlySignal<" + type + ">";
         var b = new StringBuilder();
         b.Append("    private ").Append(s).Append("readonly ").Append(signal).Append(' ').Append(field).Append(" = new(").Append(initial).Append(");\n\n");
-        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(name).Append("\n    {\n");
+        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(ComputedGenerator.Escape(name)).Append("\n    {\n");
         b.Append("        ").Append(getModifiers).Append("get => ").Append(field).Append(".Value;\n");
         b.Append("        ").Append(setModifiers).Append("set => ").Append(field).Append(".Value = value;\n    }\n\n");
-        b.Append("    /// <summary>The signal behind <see cref=\"").Append(name).Append("\"/>.</summary>\n");
+        b.Append("    /// <summary>The signal behind <see cref=\"").Append(ComputedGenerator.Escape(name)).Append("\"/>.</summary>\n");
         b.Append("    ").Append(access).Append(s).Append(exposed).Append(' ').Append(name).Append("Signal => ").Append(field).Append(";\n");
         return b.ToString();
     }

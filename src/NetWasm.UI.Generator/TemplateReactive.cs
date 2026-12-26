@@ -118,7 +118,7 @@ internal static class TemplateReactive
                     throw Error(block, p.Identifier, "NWUI002", "[Reactive] property '" + p.Identifier.ValueText + "' must be in a class or record class, not a " + (type is InterfaceDeclarationSyntax ? "interface" : "struct") + ".");
                 }
 
-                b.Append(Property(block, p, attribute));
+                b.Append(Property(block, p, attribute, reactive));
             }
             else if (reactive && p.Modifiers.Any(SyntaxKind.PartialKeyword) && !IsImplementation(p) && !HasImplementation(type, p))
             {
@@ -129,14 +129,17 @@ internal static class TemplateReactive
         return b.ToString();
     }
 
-    /// <summary>A <c>[Reactive]</c> property, as <see cref="ReactiveGenerator"/> writes it.</summary>
-    private static string Property(Directive block, PropertyDeclarationSyntax p, AttributeSyntax attribute)
+    /// <summary>
+    /// A <c>[Reactive]</c> property, as <see cref="ReactiveGenerator"/> writes it. <paramref name="inReactiveClass"/>: its
+    /// class is <c>[Reactive]</c> too, so a settable signal collection is created as well.
+    /// </summary>
+    private static string Property(Directive block, PropertyDeclarationSyntax p, AttributeSyntax attribute, bool inReactiveClass)
     {
         var name = p.Identifier.ValueText;
         var args = attribute.ArgumentList?.Arguments;
         var collection = Classify(p.Type);
         if (collection.Kind is CollectionKind.List or CollectionKind.Dictionary && p.Modifiers.Any(SyntaxKind.PartialKeyword)
-            && p.AccessorList is { Accessors.Count: 1 } only && only.Accessors[0].IsKind(SyntaxKind.GetAccessorDeclaration))
+            && (inReactiveClass || ReactiveMember.IsGetterOnly(p)))
         {
             if (args is { Count: > 0 })
             {
