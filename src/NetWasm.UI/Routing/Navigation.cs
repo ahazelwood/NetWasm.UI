@@ -130,7 +130,7 @@ internal sealed class NavigationPipeline
         position = ReadPosition();
     }
 
-    public IDisposable Add(Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
+    public Entry Add(Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet? page)
     {
         var entry = new Entry(this, guard, page);
         if (disposed > entries.Count / 2)
@@ -140,11 +140,6 @@ internal sealed class NavigationPipeline
 
         entries.Add(entry);
         Scope.Current?.Register(entry);
-        if (page is not null && (RouteTables.InUse is not null || KeptHooks.Swap is not null))
-        {
-            LeaveGuard.Add(entry, page);
-        }
-
         return entry;
     }
 
@@ -375,7 +370,10 @@ internal sealed class NavigationPipeline
             return; // A newer navigation started, or the browser moved on.
         }
 
-        run.Request.MatchAgain(); // A route table may have changed while the guard waited.
+        if (RouteTables.InUse is not null)
+        {
+            run.Request.MatchAgain(); // A table may have changed while the guard waited.
+        }
 
         // Nobody awaits this method's task, so an exception from here on (a later guard, the commit, a redirect's
         // next hop) would vanish with it. On the synchronous path the same exception reaches the caller; here it
@@ -574,12 +572,9 @@ internal sealed class NavigationPipeline
         /// <summary>The page the guard was added in; once that page is replaced, the guard doesn't ask.</summary>
         public Scope? PageScope { get; set; }
 
-        /// <summary>The same page, in an app that keeps pages; else null.</summary>
-        public RoutePage? In;
+        public bool Shown => KeptHooks.Swap is null ? Page!.pageScope == PageScope : KeptPages.IsShown(this);
 
-        public bool Shown => Page!.pageScope == PageScope && (KeptHooks.Attach is null || In is null || In.IsShown);
-
-        public Func<NavigationRequest, ValueTask<bool>> Guard { get; set; }
+        public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
 
         public RouteOutlet? Page { get; }
 

@@ -67,12 +67,6 @@ public sealed class Route
         RouteTables.Enable();
     }
 
-    /// <summary>How many pages <see cref="KeepAlive"/> keeps, or 0.</summary>
-    internal int Kept { get; private set; }
-
-    /// <summary>Set by <see cref="RunWhileHidden"/>.</summary>
-    internal bool RunsHidden { get; private set; }
-
     /// <summary>
     /// Keeps this route's page when another one is shown: out of the DOM, with its state and scroll position, and shown
     /// again when the path comes back to it. While put aside its effects wait, and each runs at most once when it's
@@ -90,7 +84,7 @@ public sealed class Route
             throw new ArgumentOutOfRangeException(nameof(pages));
         }
 
-        Kept = pages;
+        KeptRoute.Of(this).Pages = pages;
         KeptPages.Enable();
         return this;
     }
@@ -102,7 +96,7 @@ public sealed class Route
     /// <returns>This route.</returns>
     public Route RunWhileHidden()
     {
-        RunsHidden = true;
+        KeptRoute.Of(this).RunsHidden = true;
         return this;
     }
 
@@ -113,7 +107,7 @@ public sealed class Route
         : pattern + "/*";
 
     public RoutePattern Pattern { get; }
-    public Func<RouteParams, Node> Render { get; }
+    public Func<RouteParams, Node> Render { get; internal set; }
 
     /// <summary>
     /// The document title while this route's page is shown, or null. For one from the route's parameters or from

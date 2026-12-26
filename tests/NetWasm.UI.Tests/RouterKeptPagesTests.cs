@@ -750,6 +750,17 @@ public class RouterKeptPagesTests : RendererTest
     }
 
     [Fact]
+    public void A_route_made_with_the_render_of_a_kept_one_is_not_kept()
+    {
+        var inbox = Route("/inbox", () => Logged("inbox")).KeepAlive();
+        Mount(inbox, new Route("/copy", inbox.Render), Other());
+        Go("/other", "/copy", "/other");
+        Assert.Equal(["inbox gone"], log.Where(l => l.EndsWith("gone")));
+        Go("/inbox");
+        Assert.Equal(2, log.Count(l => l == "inbox built"));
+    }
+
+    [Fact]
     public void A_custom_outlet_without_a_limit_keeps_one_page_of_each_route()
     {
         _ = Other().KeepAlive();
@@ -795,7 +806,7 @@ public class RouterKeptPagesTests : RendererTest
 
     // As in an app that keeps no page: another test has turned the code on for good.
     private static void TurnOff() =>
-        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened, KeptHooks.Cleared) = (null, null, null, null, null);
+        (KeptHooks.Attach, KeptHooks.Hold, KeptHooks.Swap, KeptHooks.Opened) = (null, null, null, null);
 
     [Fact]
     public void Kept_pages_can_be_turned_on_while_a_page_is_shown()

@@ -11,33 +11,27 @@ namespace NetWasm.UI.Routing;
 /// </summary>
 internal sealed class LeaveGuard : IDisposable
 {
-    private readonly NavigationPipeline.Entry entry;
     private readonly Func<NavigationRequest, ValueTask<bool>> guard;
+    private readonly Scope page;
     private TaskCompletionSource<bool>? waiting;
 
-    private LeaveGuard(NavigationPipeline.Entry entry)
+    private LeaveGuard(Func<NavigationRequest, ValueTask<bool>> guard, Scope page)
     {
-        this.entry = entry;
-        guard = entry.Guard;
+        this.guard = guard;
+        this.page = page;
     }
 
-    /// <summary>Wraps the guard of <paramref name="entry"/>, which was added in the page <paramref name="page"/> shows.</summary>
-    internal static void Add(NavigationPipeline.Entry entry, RouteOutlet page)
+    /// <summary>Adds <paramref name="guard"/>, wrapped, while the page of <paramref name="outlet"/> is built.</summary>
+    internal static IDisposable Add(NavigationPipeline pipeline, Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet outlet)
     {
-        var waiter = new LeaveGuard(entry);
-        entry.Guard = waiter.Ask;
-        if (KeptHooks.Attach is { } attach)
-        {
-            if (RoutePage.Around(Scope.Current, page) is { } built)
-            {
-                entry.In = built;
-                entry.PageScope = built.Scope;     // it may be put aside, and the outlet show another one
-            }
-
-            attach(static () => { }, waiter.PageGone);
-        }
-
+        // The page being built may be put aside, and the outlet show another one.
+        var page = KeptHooks.Swap is not null && RoutePage.Around(Scope.Current, outlet) is { } built ? built.Scope : outlet.pageScope!;
+        var waiter = new LeaveGuard(guard, page);
+        var entry = pipeline.Add(waiter.Ask, outlet);
+        entry.PageScope = page;
+        KeptHooks.Attach?.Invoke(static () => { }, waiter.PageGone);
         Scope.Current!.Register(waiter);
+        return entry;
     }
 
     private ValueTask<bool> Ask(NavigationRequest request)
@@ -75,7 +69,7 @@ internal sealed class LeaveGuard : IDisposable
     // Disposed with the part of the page the guard was added in, which may go while the page stays: it asks on then.
     public void Dispose()
     {
-        if (entry.PageScope!.IsDisposed)
+        if (page.IsDisposed)
         {
             PageGone();
         }
