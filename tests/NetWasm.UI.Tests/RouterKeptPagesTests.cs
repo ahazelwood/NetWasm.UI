@@ -379,7 +379,8 @@ public class RouterKeptPagesTests : RendererTest
             return Div(new ErrorBoundary(() =>
             {
                 inside = Scope.Current;
-                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                // Work of the boundary's own content, as a handler is; a cleanup's own error has no owner.
+                OnCleanup(() => Lifecycle.Invoke(() => throw new InvalidOperationException("cleanup"), inside));
                 return P("inbox");
             }, _ => P("fallback")));
         }).KeepAlive(), Other());
