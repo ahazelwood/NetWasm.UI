@@ -567,6 +567,17 @@ public class RouterKeptPagesTests : RendererTest
     }
 
     [Fact]
+    public void Names_of_a_page_put_aside_go_also_when_they_were_asked_for_as_it_left()
+    {
+        // The stale page's question makes the names while the layout is still shown.
+        Mount(Route("/inbox", () => { RefreshIf(() => router.HasRoute("users")); return P("inbox"); }).KeepAlive(),
+            Route("/set/*", () => Div(Routes(Route("/users", () => P("users"), name: "users")))).KeepAlive());
+        Go("/set/users", "/inbox");
+        Assert.Contains("inbox", Dom.Html);
+        Assert.False(router.HasRoute("users"));
+    }
+
+    [Fact]
     public void Routes_built_while_the_page_is_hidden_wait_for_it()
     {
         var ready = new Signal<bool>(false);
