@@ -165,8 +165,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   the call does.
 - `NetWasmApp.CreateBuilder()` failed on pages that create their own DOM host (`createDomHost`)
   and pass it to `open()`: the host had no `baseUri`.
-  full diff. See "SignalList" in docs/reactivity.md. Apps that don't use it don't change: the
-  replay is built only by the new `Func<SignalList<T>>` overloads of `Each` and `Rows`.
 - `Router.BeforeUnload` with several apps on one page: each `createDomHost()` now has its own `beforeunload` listener.
   They shared one, so an app that turned its warning off also turned it off for the others. `dispose()` removes it too:
   an app that was not stopped first kept asking until the page was closed.
