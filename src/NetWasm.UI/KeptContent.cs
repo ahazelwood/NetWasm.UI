@@ -554,31 +554,47 @@ internal sealed class KeptContent : SourceNode
     }
 }
 
-// The key and the content of a KeptRegion. Not Func<object?> and Func<object?, Node>: a Func of any class could be used as
-// one of those, so the compiler would join their code to that of every such Func in the app.
-internal delegate object? KeptKey();
-
-internal delegate Node KeptRender(object? key);
-
 /// <summary>Content chosen by a key, kept per key (see <see cref="Html.KeepAlive"/>).</summary>
-internal sealed class KeptRegion : Fragment
+/// <remarks>
+/// The key and its content come from overrides, not from delegates that return an object: such a delegate could call any
+/// function of the app that takes nothing and returns a class, and the compiler would then inline none of those.
+/// </remarks>
+internal sealed class KeptRegion<TKey> : KeptRegion
 {
-    private readonly KeptKey key;
-    private readonly KeptRender render;
+    private readonly Func<TKey> key;
+    private readonly Func<TKey, Node> render;
+
+    public KeptRegion(Func<TKey> key, Func<TKey, Node> render, int limit)
+        : base(limit)
+    {
+        this.key = key;
+        this.render = render;
+    }
+
+    protected override object? Key() => key();
+
+    protected override Node Build(object? key) => render((TKey)key!);
+}
+
+/// <summary>The part of <see cref="KeptRegion{TKey}"/> that is the same for every type of key.</summary>
+internal abstract class KeptRegion : Fragment
+{
     private readonly int limit;
 
-    public KeptRegion(KeptKey key, KeptRender render, int limit)
+    protected KeptRegion(int limit)
     {
         if (limit < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));
         }
 
-        this.key = key;
-        this.render = render;
         this.limit = limit;
         KeptHooks.Tabs = KeptHooks.InUse ??= new object();
     }
+
+    protected abstract object? Key();
+
+    protected abstract Node Build(object? key);
 
     protected override void Apply(Element parent) => new View(this).Show(parent);
 
@@ -602,7 +618,7 @@ internal sealed class KeptRegion : Fragment
 
         private void Sync()
         {
-            next = region.key();
+            next = region.Key();
             if (shown is null || !Equals(next, shown.Tag))
             {
                 effect = (Effect)Tracker.Current!;
@@ -636,6 +652,6 @@ internal sealed class KeptRegion : Fragment
             error?.Throw();
         }
 
-        private Node Build() => region.render(next);
+        private Node Build() => region.Build(next);
     }
 }

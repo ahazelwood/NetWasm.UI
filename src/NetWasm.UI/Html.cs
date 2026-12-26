@@ -458,7 +458,7 @@ public static class Html
     /// <param name="render">Builds the content for a key, the first time it's shown.</param>
     /// <param name="max">The most contents put aside. Past it, the one shown longest ago is disposed.</param>
     public static Fragment KeepAlive<TKey>(Func<TKey> key, Func<TKey, Node> render, int max = 10) =>
-        new KeptRegion(() => key(), k => render((TKey)k!), max);
+        new KeptRegion<TKey>(key, render, max);
 
     /// <summary>Runs when the current component/branch (or effect run) is torn down. See <see cref="Lifecycle.OnCleanup"/>.</summary>
     public static void OnCleanup(Action cleanup) => Lifecycle.OnCleanup(cleanup);
