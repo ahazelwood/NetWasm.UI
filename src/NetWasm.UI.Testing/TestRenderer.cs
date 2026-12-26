@@ -238,8 +238,9 @@ public sealed class TestRenderer : IDisposable
     /// <summary>
     /// Selects a text field's value from <paramref name="start"/> up to <paramref name="end"/>, or puts the caret there
     /// when they are the same, as the user would. <see cref="Input"/> leaves the caret at the end, as typing does.
+    /// <paramref name="backward"/>: from the end to the start.
     /// </summary>
-    public void Select(TestElement element, int start, int end)
+    public void Select(TestElement element, int start, int end, bool backward = false)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -249,7 +250,21 @@ public sealed class TestRenderer : IDisposable
             throw new InvalidOperationException($"<{element.Tag}> has no selection: only a textarea and text-like inputs do.");
         }
 
-        element.Node.Select(start, end);
+        element.Node.Select(start, end, backward);
+    }
+
+    /// <summary>
+    /// Selects the text of an element that isn't a text field, from <paramref name="start"/> up to <paramref name="end"/>,
+    /// as the user would: indexes into all the text inside it. <paramref name="backward"/>: from the end to the start.
+    /// Fires no event; for a component that listens for it, call
+    /// <c>DispatchDocument(new DomEvent("selectionchange"))</c>.
+    /// </summary>
+    public void SelectText(TestElement element, int start, int end, bool backward = false)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(end);
+        FakeTextSelection.Select(dom.Document, element.Node, new SelectionRange(start, end, backward));
     }
 
     /// <summary>Dispatches <paramref name="e"/> to the document's listeners (<c>Html.OnDocument</c>), as if it targeted the document itself.</summary>

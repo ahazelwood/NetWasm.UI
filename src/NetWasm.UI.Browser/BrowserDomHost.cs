@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, IScrollHost, IScrollToHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -81,17 +81,67 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     // bundles the module into apps that read a selection only (see ISelectionHost).
     private const string SelectionModule = "nwui.selection";
 
-    [JSImport("selectionEdge", SelectionModule)]
-    private static extern int SelectionEdgeJs(JSObject element, bool end);
+    [JSImport("readSelection", SelectionModule)]
+    private static extern long ReadSelectionJs(JSObject element);
 
     SelectionRange? ISelectionHost.GetSelectionRange(int id)
     {
         // Through the element's handle, so dom.mjs, which every app carries, needs no read of its own for this.
-        // Two calls that each give a number take less code than one that gives an array.
-        using var element = NodeById(id);
-        return element is not null && SelectionEdgeJs(element, end: false) is >= 0 and var start
-            ? new SelectionRange(start, SelectionEdgeJs(element, end: true)) : null;
+        var element = NodeById(id);
+        if (element is null)
+        {
+            return null;
+        }
+
+        var range = ReadSelectionJs(element);
+
+        // As in HasPointerCapture: the runtime keeps the element until this, and `using` costs more code.
+        element.Dispose();
+        return Unpack(range);
     }
+
+    // The format is described in selection.mjs.
+    private static SelectionRange? Unpack(long range) =>
+        range < 0 ? null : new SelectionRange((int)(range >> 32), (int)((uint)range >> 1), (range & 1) != 0);
+
+    // The page's text selection (textselection.mjs). Only Element.GetTextSelection and SetTextSelection, and
+    // Html.SelectedText reach these calls, so the build bundles the module into apps that use one only (see
+    // ITextSelectionHost).
+    private const string TextSelectionModule = "nwui.textselection";
+
+    [JSImport("readTextSelection", TextSelectionModule)]
+    private static extern long ReadTextSelectionJs(JSObject element);
+
+    [JSImport("selectText", TextSelectionModule)]
+    private static extern void SelectTextJs(JSObject element, int start, int end, bool backward);
+
+    [JSImport("selectedText", TextSelectionModule)]
+    private static extern string SelectedTextJs();
+
+    SelectionRange? ITextSelectionHost.GetTextSelection(int id)
+    {
+        var element = NodeById(id);
+        if (element is null)
+        {
+            return null;
+        }
+
+        var range = ReadTextSelectionJs(element);
+        element.Dispose();
+        return Unpack(range);
+    }
+
+    void ITextSelectionHost.SetTextSelection(int id, SelectionRange range)
+    {
+        var element = NodeById(id);
+        if (element is not null)
+        {
+            SelectTextJs(element, range.Start, range.End, range.IsBackward);
+            element.Dispose();
+        }
+    }
+
+    string ITextSelectionHost.SelectedText() => SelectedTextJs();
 
     private const string Module = "nwui.dom";
 

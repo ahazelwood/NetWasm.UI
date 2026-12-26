@@ -89,6 +89,78 @@ public sealed class CaretTests : PageTest
     }
 
     [Fact]
+    public async Task The_direction_is_read_and_set()
+    {
+        await OpenPrimitivesAsync();
+        var notes = Page.Locator("#sel-notes");
+        await notes.FillAsync("abcdef");
+        await notes.EvaluateAsync("el => el.setSelectionRange(1, 3, 'backward')");
+        await Page.Locator("#sel-read").ClickAsync();
+        await Expect(Log).ToContainTextAsync("notes=1-3<");
+
+        await Page.Locator("#sel-turn").ClickAsync();
+
+        Assert.Equal("1 3 forward", await notes.EvaluateAsync<string>("el => [el.selectionStart, el.selectionEnd, el.selectionDirection].join(' ')"));
+        await Page.Locator("#sel-turn").ClickAsync();
+        Assert.Equal("backward", await notes.EvaluateAsync<string>("el => el.selectionDirection"));
+    }
+
+    // Not with the mouse: pressing a button can change the page's selection.
+    private async Task<string> ReadTextSelectionAsync()
+    {
+        await Page.Locator("#sel-text-read").DispatchEventAsync("click");
+        // From the last entry on: a selection across blocks has line breaks of its own.
+        var log = (await Log.TextContentAsync())!;
+        return log[log.LastIndexOf("quote=", StringComparison.Ordinal)..].TrimEnd();
+    }
+
+    // Selects in the page: from an offset in the text of one element to an offset in the text of another.
+    private Task SelectAsync(string from, int start, string to, int end) => Page.EvaluateAsync(
+        """
+        ([from, start, to, end]) => {
+          const text = selector => document.createTreeWalker(document.querySelector(selector), NodeFilter.SHOW_TEXT).nextNode();
+          getSelection().setBaseAndExtent(text(from), start, text(to), end);
+        }
+        """, new object[] { from, start, to, end });
+
+    [Fact]
+    public async Task The_pages_text_selection_is_read_across_and_beyond_an_element()
+    {
+        await OpenPrimitivesAsync();
+        await Page.EvaluateAsync("() => getSelection().removeAllRanges()");
+        Assert.Equal("quote=none editor=none text=[]", await ReadTextSelectionAsync());
+
+        // "Select any part of this.": from inside the first text into the <b>, then the other way round.
+        await SelectAsync("#sel-quote", 2, "#sel-quote b", 3);
+        Assert.Equal("quote=2-10 editor=none text=[lect any]", await ReadTextSelectionAsync());
+        await SelectAsync("#sel-quote b", 3, "#sel-quote", 2);
+        Assert.Equal("quote=2-10< editor=none text=[lect any]", await ReadTextSelectionAsync());
+
+        // It starts in the quote and ends in the editor: each gives its own part.
+        await SelectAsync("#sel-quote b", 4, "#sel-editor", 4);
+        Assert.StartsWith("quote=11-24 editor=0-4 text=[part of this.", await ReadTextSelectionAsync(), StringComparison.Ordinal);
+
+        // Up to the very start of the element after the quote, as a triple click does in some browsers.
+        await Page.EvaluateAsync("() => getSelection().setBaseAndExtent(document.querySelector('#sel-quote'), 0, document.querySelector('#sel-quote').nextElementSibling, 0)");
+        Assert.StartsWith("quote=0-24 ", await ReadTextSelectionAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Text_is_selected_and_the_caret_of_an_editor_is_moved()
+    {
+        await OpenPrimitivesAsync();
+
+        await Page.Locator("#sel-text-set").DispatchEventAsync("click");
+        Assert.Equal("ct any", await Page.EvaluateAsync<string>("() => getSelection().toString()"));
+        Assert.StartsWith("quote=4-10< ", await ReadTextSelectionAsync(), StringComparison.Ordinal);
+
+        await Page.Locator("#sel-editor-end").DispatchEventAsync("click");
+        await Page.Keyboard.TypeAsync("!");
+        await Expect(Page.Locator("#sel-editor")).ToHaveTextAsync("edit me!");
+        Assert.StartsWith("quote=none editor=8-8 ", await ReadTextSelectionAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Setting_a_selection_on_a_number_field_is_reported_and_the_page_goes_on()
     {
         AllowConsoleError("setSelectionRange() failed");
@@ -106,7 +178,8 @@ public sealed class CaretTests : PageTest
         // The counterpart of CaretBundleTests.
         var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
 
-        Assert.Contains("selectionEdge", page, StringComparison.Ordinal);
+        Assert.Contains("readSelection", page, StringComparison.Ordinal);
+        Assert.Contains("readTextSelection", page, StringComparison.Ordinal);
     }
 }
 
@@ -123,11 +196,12 @@ public sealed class CaretBundleTests : PageTest
         var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
         var interop = await (await Page.APIRequest.GetAsync("/browser/interop.json")).TextAsync();
 
-        Assert.DoesNotContain("selectionEdge", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("readSelection", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("readTextSelection", page, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(interop);
         foreach (var import in json.RootElement.GetProperty("imports").EnumerateArray())
         {
-            Assert.NotEqual("nwui.selection", import.GetProperty("module").GetString());
+            Assert.DoesNotContain(import.GetProperty("module").GetString(), new[] { "nwui.selection", "nwui.textselection" });
         }
     }
 }

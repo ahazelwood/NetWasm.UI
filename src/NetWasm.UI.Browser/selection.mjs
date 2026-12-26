@@ -5,8 +5,11 @@
 // app carries it. It gets the element itself rather than its id: ids belong to one host, and a page's hosts share this
 // module.
 
-// Where the selection starts or ends; -1 for an element that has none: both are undefined on other elements, and null on
-// an input whose type has none (number, email, date, checkbox…).
-export function selectionEdge(element, end) {
-  return (end ? element.selectionEnd : element.selectionStart) ?? -1;
+// Start, end and direction in one number, as each call from .NET costs code there: the start from bit 32, the end from
+// bit 1, and bit 0 set when the selection was made backward. -1 for an element that has none: selectionStart is
+// undefined on other elements, and null on an input whose type has none (number, email, date, checkbox…).
+export function readSelection(element) {
+  const start = element.selectionStart;
+  return start == null ? -1n
+    : BigInt(start) << 32n | BigInt(element.selectionEnd) << 1n | BigInt(element.selectionDirection === "backward");
 }

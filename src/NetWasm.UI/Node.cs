@@ -165,13 +165,27 @@ public sealed class Element : Node
     /// </summary>
     public void SetSelectionRange(int start, int end)
     {
-        // The browser would take a negative number for a huge one, so for the end of the text.
+        RefuseNegative(start, end);
+        Renderer.Call(Id, "setSelectionRange", new[] { Text(start), Text(end) });
+    }
+
+    /// <summary>
+    /// <see cref="SetSelectionRange(int, int)"/> with a direction (<see cref="SelectionRange.IsBackward"/>), for example
+    /// to put back what <see cref="GetSelectionRange"/> gave.
+    /// </summary>
+    public void SetSelectionRange(SelectionRange range)
+    {
+        RefuseNegative(range.Start, range.End);
+        Renderer.Call(Id, "setSelectionRange", new[] { Text(range.Start), Text(range.End), range.IsBackward ? "backward" : "forward" });
+    }
+
+    // The browser would take a negative number for a huge one, so for the end of the text.
+    private static void RefuseNegative(int start, int end)
+    {
         if (start < 0 || end < 0)
         {
             throw new ArgumentOutOfRangeException(start < 0 ? nameof(start) : nameof(end));
         }
-
-        Renderer.Call(Id, "setSelectionRange", new[] { Text(start), Text(end) });
     }
 
     /// <summary>
@@ -259,6 +273,30 @@ public sealed class Element : Node
     /// the DOM host cannot read selections.
     /// </summary>
     public SelectionRange? GetSelectionRange() => Renderer.SelectionQueries().GetSelectionRange(Id);
+
+    /// <summary>
+    /// The part of the page's text selection inside this element, or its caret in a <c>contenteditable</c>, as indexes
+    /// into the element's <c>textContent</c>. Null when none of the selection is inside. A text field keeps its own
+    /// selection (<see cref="GetSelectionRange"/>). The <c>selectionchange</c> event of the document
+    /// (<see cref="Html.OnDocument(string, Action{DomEvent}, Dom.ListenerFlags, Element?)"/>) tells when it changes. Same
+    /// rules as <see cref="GetRect"/>; throws <see cref="NotSupportedException"/> when the DOM host has no text selection.
+    /// </summary>
+    public SelectionRange? GetTextSelection() => Renderer.TextSelectionQueries().GetTextSelection(Id);
+
+    /// <summary>
+    /// Selects this element's text from <paramref name="start"/> up to <paramref name="end"/>, indexes as in
+    /// <see cref="GetTextSelection"/>; the same number twice puts the caret of a <c>contenteditable</c> there. Numbers past
+    /// the end of the text mean its end. The pending DOM updates are applied first; after writing a signal that the
+    /// element shows, call it from <c>Scheduler.AfterFlush</c>. Same rules as <see cref="GetTextSelection"/>.
+    /// </summary>
+    public void SetTextSelection(int start, int end) => SetTextSelection(new SelectionRange(start, end));
+
+    /// <summary><see cref="SetTextSelection(int, int)"/> with a direction (<see cref="SelectionRange.IsBackward"/>).</summary>
+    public void SetTextSelection(SelectionRange range)
+    {
+        RefuseNegative(range.Start, range.End);
+        Renderer.TextSelectionQueries().SetTextSelection(Id, range);
+    }
 
     /// <summary>True when <paramref name="other"/> is this element or inside it. Same rules as <see cref="GetRect"/>.</summary>
     public bool Contains(Element other) => Renderer.Queries().Contains(Id, other.Id);

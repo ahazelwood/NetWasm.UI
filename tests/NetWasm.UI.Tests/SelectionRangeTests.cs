@@ -39,6 +39,22 @@ public class SelectionRangeTests : RendererTest
         Assert.Equal((0, 5), Read(input));
     }
 
+    [Fact]
+    public void The_direction_is_kept_and_a_set_without_one_is_forward()
+    {
+        var input = Mounted(Input(Value("hello")));
+
+        input.SetSelectionRange(new SelectionRange(1, 3, isBackward: true));
+
+        var range = input.GetSelectionRange()!.Value;
+        Assert.Equal((1, 3, true), (range.Start, range.End, range.IsBackward));
+        input.SetSelectionRange(new SelectionRange(1, 3));
+        Assert.False(input.GetSelectionRange()!.Value.IsBackward);
+        input.SetSelectionRange(range);
+        input.SetSelectionRange(1, 3);
+        Assert.False(input.GetSelectionRange()!.Value.IsBackward);
+    }
+
     [Theory]
     [InlineData(99, 99, 5, 5)]
     [InlineData(2, 99, 2, 5)]
@@ -59,6 +75,8 @@ public class SelectionRangeTests : RendererTest
 
         Assert.Equal("start", Assert.Throws<ArgumentOutOfRangeException>(() => input.SetSelectionRange(-1, 0)).ParamName);
         Assert.Equal("end", Assert.Throws<ArgumentOutOfRangeException>(() => input.SetSelectionRange(0, -1)).ParamName);
+        Assert.Throws<ArgumentOutOfRangeException>(() => input.SetSelectionRange(new SelectionRange(-1, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => input.SetTextSelection(0, -1));
     }
 
     [Theory]
@@ -180,6 +198,152 @@ public class SelectionRangeTests : RendererTest
         Assert.Contains("ISelectionHost", Assert.Throws<NotSupportedException>(() => input.GetSelectionRange()).Message);
         input.SetSelectionRange(0, 0);   // an op the host ignores, like the other DOM calls
         Renderer.Flush();
+    }
+}
+
+/// <summary>Element.GetTextSelection, SetTextSelection and Html.SelectedText.</summary>
+public class TextSelectionTests : RendererTest
+{
+    private sealed class Lambda(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    private readonly Element before;
+    private readonly Element bold;
+    private readonly Element quote;
+    private readonly Element after;
+    private readonly Element empty;
+
+    public TextSelectionTests()
+    {
+        // Not in field initializers: those run before the base class sets the renderer up.
+        before = P("before ");
+        bold = new Element("b", "bold");
+        quote = P("some ", bold, " text");
+        after = P(" after");
+        empty = Div();
+        App.Mount(new Lambda(() => Div(before, quote, after, empty)), "#app");
+    }
+
+    private static (int, int, bool)? Read(Element element) =>
+        element.GetTextSelection() is { } range ? (range.Start, range.End, range.IsBackward) : null;
+
+    [Fact]
+    public void Nothing_is_selected_at_first()
+    {
+        Assert.Null(Read(quote));
+        Assert.Equal("", SelectedText());
+    }
+
+    [Fact]
+    public void Each_element_sees_its_own_part()
+    {
+        quote.SetTextSelection(3, 7);
+
+        Assert.Equal((3, 7, false), Read(quote));
+        Assert.Equal((0, 2, false), Read(bold));
+        Assert.Null(Read(before));
+        Assert.Null(Read(after));
+        Assert.Equal("e bo", SelectedText());
+        quote.SetTextSelection(new SelectionRange(6, 8, isBackward: true));
+        Assert.Equal((1, 3, true), Read(bold));
+    }
+
+    [Theory]
+    [InlineData(99, 99, 14, 14)]
+    [InlineData(2, 99, 2, 14)]
+    [InlineData(4, 1, 1, 1)]
+    public void Indexes_are_cut_as_in_a_text_field(int start, int end, int expectedStart, int expectedEnd)
+    {
+        quote.SetTextSelection(start, end);
+
+        Assert.Equal((expectedStart, expectedEnd, false), Read(quote));
+    }
+
+    [Fact]
+    public void A_caret_goes_into_an_element_without_text()
+    {
+        empty.SetTextSelection(3, 3);
+
+        Assert.Equal((0, 0, false), Read(empty));
+        Assert.Null(Read(after));
+    }
+
+    [Fact]
+    public void Refused_while_building_and_on_a_host_without_it()
+    {
+        Assert.Contains("DOM reads", Assert.Throws<InvalidOperationException>(() =>
+            App.Mount(new Lambda(() => Span(SelectedText())), "#app")).Message);
+
+        Renderer.Reset();
+        Renderer.Initialize(new NoReads());
+
+        Assert.Contains("ITextSelectionHost", Assert.Throws<NotSupportedException>(() => quote.GetTextSelection()).Message);
+    }
+
+    private sealed class NoReads : IDomHost
+    {
+        public void ApplyBatch(ReadOnlySpan<byte> ops)
+        {
+        }
+    }
+}
+
+/// <summary>The page's text selection through the public test renderer, with a button that quotes it.</summary>
+public class TextSelectionTestRendererTests
+{
+    private sealed class Quote : Component
+    {
+        public Signal<string> Quoted { get; } = new("");
+
+        public Signal<bool> Shown { get; } = new(true);
+
+        public Element Article { get; private set; } = null!;
+
+        protected override Node Build()
+        {
+            OnDocument("selectionchange", _ => Quoted.Value = Article.GetTextSelection() is { IsCollapsed: false } ? SelectedText() : "");
+            return Div(When(() => Shown.Value, () => Article = P("Read ", new Element("i", "this"))), new Element("q", Text(() => Quoted.Value)));
+        }
+    }
+
+    [Fact]
+    public void A_selection_the_user_makes_is_read()
+    {
+        using var r = TestRenderer.Render(new Quote());
+
+        r.SelectText(r.Find("p"), 3, 7, backward: true);
+        r.DispatchDocument(new DomEvent("selectionchange"));
+
+        Assert.Equal("d th", r.Find("q").Text);
+        var selection = r.Find("i").TextSelection!.Value;
+        Assert.Equal((0, 2, true), (selection.Start, selection.End, selection.IsBackward));
+    }
+
+    [Fact]
+    public void A_removed_element_has_no_selection()
+    {
+        var quote = new Quote();
+        using var r = TestRenderer.Render(quote);
+        r.SelectText(r.Find("p"), 0, 4);
+
+        quote.Shown.Value = false;
+
+        Assert.Null(quote.Article.GetTextSelection());
+        quote.Article.SetTextSelection(0, 1);   // nothing to select in
+        Assert.Null(r.Find("div").TextSelection);
+    }
+
+    [Fact]
+    public void SelectText_checks_its_arguments()
+    {
+        using var r = TestRenderer.Render(new Quote());
+        var p = r.Find("p");
+
+        Assert.Throws<ArgumentNullException>(() => r.SelectText(null!, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => r.SelectText(p, -1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => r.SelectText(p, 0, -1));
     }
 }
 

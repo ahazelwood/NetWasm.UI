@@ -731,14 +731,36 @@ OnInput(e =>
 - Input types without a selection (`number`, `email`, `date`…) and other elements give `null`.
   `SetSelectionRange` on one only logs an error in the console. For a masked number, use
   `type="text"` with `inputmode="numeric"`.
+- `IsBackward` is true when the user selected from the end to the start. `SetSelectionRange(range)`
+  puts a `SelectionRange` back with its direction.
 - `GetSelectionRange` follows the rules of [the other DOM reads](#read-the-dom). It is not tied to
   an event, so it also works after an `await`.
 
+### Read and select text on the page
+
+Text outside fields has one selection for the whole page. `SelectedText()` gives its text, and
+`element.GetTextSelection()` the part inside one element, or `null` when none of it is. For example, a
+"Quote" button that appears when the reader selects part of an article:
+
+```csharp
+OnDocument("selectionchange", _ =>
+    quote.Value = article.GetTextSelection() is { IsCollapsed: false } ? SelectedText() : "");
+```
+
+- The numbers are indexes into the element's `textContent`, across the elements inside it. A line
+  break between blocks or from a `<br>` isn't part of that text.
+- `element.SetTextSelection(start, end)` selects text. In a `contenteditable`, call
+  `element.Focus()` first; the same number twice puts the caret there.
+- Pressing the mouse on a button can clear the selection. Give a toolbar's buttons
+  `On("mousedown", _ => { }, ListenerFlags.PreventDefault)`, so they leave it alone.
+- They follow the rules of [the other DOM reads](#read-the-dom).
+
 ### Read the DOM
 
-`element.GetRect()`, `element.GetText()`, `element.GetSelectionRange()`, `element.Contains(other)`,
-`element.HasFocus()`, `ActiveElementId()` and `Viewport()` read the live DOM synchronously. They
-apply the pending DOM updates first.
+`element.GetRect()`, `element.GetText()`, `element.GetSelectionRange()`,
+`element.GetTextSelection()`, `element.HasPointerCapture(id)`, `element.Contains(other)`,
+`element.HasFocus()`, `SelectedText()`, `ActiveElementId()` and `Viewport()` read the live DOM
+synchronously. They apply the pending DOM updates first.
 
 - `GetText()` is the text a person reads, as typeahead needs it: the `textContent` without the
   text of `aria-hidden="true"` elements in any case (icons, check marks), with each run of white

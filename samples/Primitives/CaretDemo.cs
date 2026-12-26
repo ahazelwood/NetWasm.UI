@@ -8,8 +8,8 @@ namespace Primitives;
 
 /// <summary>
 /// Working with the caret (<see cref="Element.GetSelectionRange"/>, <see cref="Element.SetSelectionRange"/>): chips that
-/// Backspace removes only from the start of the field, and a field that groups digits without losing the caret. The
-/// buttons write what they read into a log the E2E tests read.
+/// Backspace removes only from the start of the field, and a field that groups digits without losing the caret. Also the
+/// selection of the page's own text (<see cref="Element.GetTextSelection"/>, <see cref="SelectedText"/>). The buttons write what they read into a log the E2E tests read.
 /// </summary>
 public sealed class CaretDemo : Component
 {
@@ -26,6 +26,8 @@ public sealed class CaretDemo : Component
         var number = Input(Id("sel-number"), Type("number"), Attr("value", "42"), Attr("aria-label", "A number"));
         var notes = Textarea(Id("sel-notes"), Attr("aria-label", "Notes"));
         var label = Span(Id("sel-chips"), Text(() => chips.Value));
+        var quote = P(Id("sel-quote"), "Select ", new Element("b", "any part"), " of this.");
+        var editor = Div(Id("sel-editor"), Attr("contenteditable", "true"), Attr("role", "textbox"), Attr("aria-label", "Editor"), "edit me");
         return Section(Id("caret-demo"),
             H2("Caret and selection"),
             label,
@@ -48,6 +50,23 @@ public sealed class CaretDemo : Component
                 Log("set number");
             })),
             Button(Id("sel-set-notes"), Type("button"), "Select in the notes", OnClick(() => notes.SetSelectionRange(2, 999))),
+            Button(Id("sel-turn"), Type("button"), "Turn the notes' selection around", OnClick(() =>
+            {
+                if (notes.GetSelectionRange() is { } range)
+                {
+                    notes.SetSelectionRange(new SelectionRange(range.Start, range.End, !range.IsBackward));
+                }
+            })),
+            quote,
+            editor,
+            Button(Id("sel-text-read"), Type("button"), "Read the text selection", OnClick(() =>
+                Log($"quote={Show(quote.GetTextSelection())} editor={Show(editor.GetTextSelection())} text=[{SelectedText()}]"))),
+            Button(Id("sel-text-set"), Type("button"), "Select in the quote", OnClick(() => quote.SetTextSelection(new SelectionRange(4, 10, isBackward: true)))),
+            Button(Id("sel-editor-end"), Type("button"), "Caret to the end of the editor", OnClick(() =>
+            {
+                editor.Focus();
+                editor.SetTextSelection(999, 999);
+            })),
             Pre(Id("caret-log"), Text(() => log.Value)));
     }
 
@@ -96,8 +115,10 @@ public sealed class CaretDemo : Component
         Scheduler.AfterFlush(() => cardInput.SetSelectionRange(at, at));
     }
 
-    private static string Show(Element element) =>
-        element.GetSelectionRange() is { } range ? range.Start + "-" + range.End : "none";
+    private static string Show(Element element) => Show(element.GetSelectionRange());
+
+    private static string Show(SelectionRange? selection) =>
+        selection is { } range ? range.Start + "-" + range.End + (range.IsBackward ? "<" : "") : "none";
 
     private void Log(string line) => log.Value += line + "\n";
 }

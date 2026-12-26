@@ -38,11 +38,17 @@ See [Compatibility and versioning](docs/compatibility.md).
   `new DomEvent("pointerdown") { PointerId = 1 }` builds an event with one. See "Follow one pointer" in
   docs/components.md.
 - The selection and caret of text fields, for masked inputs and for chips that Backspace removes only
-  at the start of the field (#343): `Element.GetSelectionRange()`, which gives a `SelectionRange` or
-  null, and `Element.SetSelectionRange(start, end)`. The read's browser module, `nwui.selection`, is
-  bundled only into apps that read a selection; an app that passes its own host to `open()` declares it.
-  In tests, `TestRenderer.Select(element, start, end)` selects as the user would, and
-  `TestElement.Selection` gives the selection. See "Read and move the caret" in docs/components.md.
+  at the start of the field (#343): `Element.GetSelectionRange()`, which gives a `SelectionRange` (with its
+  direction) or null, and `Element.SetSelectionRange(start, end)` or `(range)`. The read's browser
+  module, `nwui.selection`, is bundled only into apps that read a selection; an app that passes its own
+  host to `open()` declares it. In tests, `TestRenderer.Select(element, start, end)` selects as the user
+  would, and `TestElement.Selection` gives the selection. See "Read and move the caret" in
+  docs/components.md.
+- The selection of the page's own text, for quote buttons and `contenteditable` editors (#343):
+  `Html.SelectedText()`, `Element.GetTextSelection()` and `Element.SetTextSelection(start, end)` or
+  `(range)`, in a browser module of their own, `nwui.textselection`. In tests,
+  `TestRenderer.SelectText(element, start, end)` and `TestElement.TextSelection`. See "Read and select
+  text on the page" in docs/components.md.
 
 ### Changed
 

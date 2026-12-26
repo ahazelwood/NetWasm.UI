@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, IScrollToHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -54,11 +54,14 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         };
 
         /// <summary>Like <c>setSelectionRange</c>: indexes past the value's end mean its end, and an end before the start is the start.</summary>
-        public void Select(int start, int end)
+        public void Select(int start, int end, bool backward = false)
         {
             end = Math.Min(end, FieldValue.Length);
-            Selection = new SelectionRange(Math.Min(start, end), end);
+            Selection = new SelectionRange(Math.Min(start, end), end, backward);
         }
+
+        /// <summary>For the document's node: the page's text selection, if any.</summary>
+        public FakeTextSelection? TextSelection { get; set; }
 
         /// <summary>For a <c>&lt;select multiple&gt;</c>: the values last set with Op.SetSelectedValues, if any.</summary>
         public HashSet<string>? SelectedValues { get; set; }
@@ -233,6 +236,26 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
         return Nodes.TryGetValue(id, out var node) && node.HasSelection ? node.Selection : null;
     }
 
+    SelectionRange? ITextSelectionHost.GetTextSelection(int id)
+    {
+        Reads++;
+        return Nodes.TryGetValue(id, out var node) ? FakeTextSelection.Read(Document, node) : null;
+    }
+
+    void ITextSelectionHost.SetTextSelection(int id, SelectionRange range)
+    {
+        if (Nodes.TryGetValue(id, out var node))
+        {
+            FakeTextSelection.Select(Document, node, range);
+        }
+    }
+
+    string ITextSelectionHost.SelectedText()
+    {
+        Reads++;
+        return FakeTextSelection.Text(Document);
+    }
+
     // The DOM methods a component's later reads or events depend on; the others are only logged.
     private void ApplyCall(FakeNode? node, string method, string[] args)
     {
@@ -251,7 +274,8 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
                 break;
             case "setSelectionRange" when node is { HasSelection: true }:
-                node.Select(int.Parse(args[0], CultureInfo.InvariantCulture), int.Parse(args[1], CultureInfo.InvariantCulture));
+                node.Select(int.Parse(args[0], CultureInfo.InvariantCulture), int.Parse(args[1], CultureInfo.InvariantCulture),
+                    args.Length > 2 && args[2] == "backward");
                 break;
             case "select" when node is { HasSelection: true }:
                 node.Select(0, int.MaxValue);
