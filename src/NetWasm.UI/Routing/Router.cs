@@ -349,6 +349,12 @@ public sealed class Router
             throw new InvalidOperationException("BeforeLeave must be called while building a page rendered by Routes.");
         }
 
+        // Here rather than in Add, which apps whose tables never change have too.
+        if (RouteTables.InUse is not null)
+        {
+            return LeaveGuard.Add(Pipeline(), guard, (RouteOutlet)page!);
+        }
+
         return Pipeline().Add(guard, (RouteOutlet)page!);
     }
 

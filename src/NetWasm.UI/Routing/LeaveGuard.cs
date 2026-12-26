@@ -11,22 +11,23 @@ namespace NetWasm.UI.Routing;
 /// </summary>
 internal sealed class LeaveGuard : IDisposable
 {
-    private readonly NavigationPipeline.Entry entry;
     private readonly Func<NavigationRequest, ValueTask<bool>> guard;
+    private readonly Scope page;
     private TaskCompletionSource<bool>? waiting;
 
-    private LeaveGuard(NavigationPipeline.Entry entry)
+    private LeaveGuard(Func<NavigationRequest, ValueTask<bool>> guard, Scope page)
     {
-        this.entry = entry;
-        guard = entry.Guard;
+        this.guard = guard;
+        this.page = page;
     }
 
-    /// <summary>Wraps the guard of <paramref name="entry"/>, which was added while building a page.</summary>
-    internal static void Add(NavigationPipeline.Entry entry)
+    /// <summary>Adds <paramref name="guard"/>, wrapped, while the page of <paramref name="outlet"/> is built.</summary>
+    internal static IDisposable Add(NavigationPipeline pipeline, Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet outlet)
     {
-        var waiter = new LeaveGuard(entry);
-        entry.Guard = waiter.Ask;
+        var waiter = new LeaveGuard(guard, outlet.pageScope!);
+        var entry = pipeline.Add(waiter.Ask, outlet);
         Scope.Current!.Register(waiter);
+        return entry;
     }
 
     private ValueTask<bool> Ask(NavigationRequest request)
@@ -64,7 +65,7 @@ internal sealed class LeaveGuard : IDisposable
     // Disposed with the part of the page the guard was added in, which may go while the page stays: it asks on then.
     public void Dispose()
     {
-        if (entry.PageScope!.IsDisposed && waiting is { } answer)
+        if (page.IsDisposed && waiting is { } answer)
         {
             // After the update that took the page: going on now would change the path in the middle of it. Does nothing
             // when the guard has answered by then.

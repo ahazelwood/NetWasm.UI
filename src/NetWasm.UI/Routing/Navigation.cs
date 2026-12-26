@@ -140,11 +140,6 @@ internal sealed class NavigationPipeline
 
         entries.Add(entry);
         Scope.Current?.Register(entry);
-        if (page is not null && RouteTables.InUse is not null)
-        {
-            LeaveGuard.Add(entry);
-        }
-
         return entry;
     }
 
@@ -375,7 +370,10 @@ internal sealed class NavigationPipeline
             return; // A newer navigation started, or the browser moved on.
         }
 
-        run.Request.MatchAgain(); // A route table may have changed while the guard waited.
+        if (RouteTables.InUse is not null)
+        {
+            run.Request.MatchAgain(); // A table may have changed while the guard waited.
+        }
 
         // Nobody awaits this method's task, so an exception from here on (a later guard, the commit, a redirect's
         // next hop) would vanish with it. On the synchronous path the same exception reaches the caller; here it
@@ -559,7 +557,7 @@ internal sealed class NavigationPipeline
         public TaskCompletionSource<bool>? Done { get; set; }
     }
 
-    internal sealed class Entry : IDisposable
+    private sealed class Entry : IDisposable
     {
         private NavigationPipeline? owner;
 
@@ -576,7 +574,7 @@ internal sealed class NavigationPipeline
 
         public bool Shown => Page!.pageScope == PageScope;
 
-        public Func<NavigationRequest, ValueTask<bool>> Guard { get; set; }
+        public Func<NavigationRequest, ValueTask<bool>> Guard { get; }
 
         public RouteOutlet? Page { get; }
 
