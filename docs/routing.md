@@ -535,6 +535,10 @@ in both.
 For a page that must stay up to date, such as a chat, add `.RunWhileHidden()`: its effects then keep
 running. They also see `Router.Path` and `Router.Query` change for other pages.
 
+A page that only needs a few values back, such as a filter or a search text, doesn't have to be kept.
+Create the signals for them outside the page, next to `Routes`, and the page reads them each time it's
+built. That adds nothing to the download.
+
 ### Refresh a kept page on return
 
 | The page needs | Do this | What the user typed |
@@ -557,8 +561,8 @@ the previous one. `Reload(RouteLevel.All)` removes them too, and builds the show
 - The browser reloads an `iframe` and stops media and animations when their element leaves the
   document. Boxes inside a shadow root lose their scroll position.
 - A kept layout keeps the page inside it, and shows the one for the new path when it comes back.
-- If a hidden page throws and has no error boundary of its own, it is removed and the error goes to
-  `App.OnError`. The page that is shown stays.
+- If a hidden page throws and has no error boundary of its own, the error goes to `App.OnError` and
+  the page is removed with the next page change. The page that is shown stays.
 - `Reload()` builds the shown page again. A page whose route leaves [a table that
   changes](#change-the-routes-while-the-app-runs) is disposed, also while hidden.
 
