@@ -63,9 +63,16 @@ See [Compatibility and versioning](docs/compatibility.md).
   meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
   sign or a space (`&#+65;`) is kept as written, as browsers do. `&#128;` to `&#159;` are now the Windows-1252
   characters browsers show for them, such as an en dash for `&#150;`; they were invisible control characters.
+- Docs: "Copy and paste text" in docs/components.md shows how to use the clipboard with the `NetWasm.Browser`
+  package (#345).
 
 ### Fixed
 
+- `NetWasmApplication.Stop` throws the error of a singleton's `Dispose`, or of an `OnCleanup` registered in `OnStart`,
+  when no `App.OnError` is set. It returned as if all went well, and the next app in the same Wasm instance threw that
+  error as it was mounted. The same happened after an app whose start failed.
+- `Lazy`: when an `IDisposable` that the fallback gave to `Scope.Register` throws, and the piece also fails to load or to
+  build, the disposable's error is no longer lost. It goes to the console, as it does when the piece loads.
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
   that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
   effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
@@ -151,6 +158,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   value.
   Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
   grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
+- `NwUi.AspNetCore`: `NetWasmUIClientDir`, the folder the client is built into, can be written without a slash at the
+  end. The build then left the client out of the publish output and still succeeded. A relative path is now relative to
+  the server project; the client used to be published relative to its own project. Every build empties the folder, so the
+  build now stops with an error if the folder contains a project, the server's output or files that aren't a published
+  client. The property is now in [Publishing and size](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin).
 - Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
   option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
   `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.
