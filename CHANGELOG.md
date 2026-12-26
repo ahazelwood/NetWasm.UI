@@ -8,6 +8,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
+  `@onclick="() => Flip(post)"`; so do assignments, `count.Value++`, `await` and several statements
+  (`Save(); Close()`). On a declared event the code ignores the event's arguments. A call that
+  returns a handler (`@onclick="MakeHandler(post)"`) still runs at build, for that handler. Other
+  templates compile to the same code as before. See
+  [Code as a handler](docs/templates.md#code-as-a-handler).
 - Route tables that change (#109): `Routes(() => user.Value.IsAdmin ? [home, admin] : [home])` and
   `children: () => …` take a function that is read like any reactive value. When a signal it reads
   changes, the path is matched again; a page whose `Route` is still in the table keeps its state.

@@ -46,13 +46,7 @@ NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetW
 NetWasm.UI.DomEvent.Touches.init -> void
 NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
 NetWasm.UI.DomEvent.WheelDelta.init -> void
-NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> void
-NetWasm.UI.Routing.Route.RunWhileHidden() -> NetWasm.UI.Routing.Route!
-NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int
-NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
-NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
-NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 NetWasm.UI.Routing.Routes.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> void
 NetWasm.UI.TouchPoint
 NetWasm.UI.TouchPoint.ClientX.get -> double
@@ -62,11 +56,40 @@ NetWasm.UI.TouchPoint.PageX.get -> double
 NetWasm.UI.TouchPoint.PageY.get -> double
 NetWasm.UI.TouchPoint.TouchPoint() -> void
 NetWasm.UI.TouchPoint.TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY) -> void
+static NetWasm.UI.TemplateRuntime.Handler(System.Action! run) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Action! run, System.Action? of) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Action!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Action<NetWasm.UI.DomEvent>!>! make) -> System.Action<NetWasm.UI.DomEvent>!
+static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Delegate!>! make) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Handler<T, TResult>(System.Func<TResult>! run, System.Func<T, TResult>? of) -> System.Func<T, TResult>!
+static NetWasm.UI.TemplateRuntime.Handler<T1, T2, T3>(System.Action! run, System.Action<T1, T2, T3>? of) -> System.Action<T1, T2, T3>!
+static NetWasm.UI.TemplateRuntime.Handler<T1, T2, TResult>(System.Func<TResult>! run, System.Func<T1, T2, TResult>? of) -> System.Func<T1, T2, TResult>!
+static NetWasm.UI.TemplateRuntime.Handler<T1, T2>(System.Action! run, System.Action<T1, T2>? of) -> System.Action<T1, T2>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Action! run, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Func<System.Delegate!>! make, T? of) -> T!
+static NetWasm.UI.TemplateRuntime.Handler<T>(System.Func<T>! make, T? of) -> T
+static NetWasm.UI.TemplateRuntime.Handler<TResult>(System.Func<TResult>! run, System.Func<TResult>? of) -> System.Func<TResult>!
+static NetWasm.UI.TemplateRuntime.Run(System.Action! run, System.Action? of) -> System.Action!
+static NetWasm.UI.TemplateRuntime.Run(System.Func<System.Threading.Tasks.ValueTask>! run, System.Func<System.Threading.Tasks.ValueTask>? of) -> System.Func<System.Threading.Tasks.ValueTask>!
+static NetWasm.UI.TemplateRuntime.Run<T, TResult>(System.Func<TResult>! run, System.Func<T, TResult>? of) -> System.Func<T, TResult>!
+static NetWasm.UI.TemplateRuntime.Run<T1, T2, T3>(System.Action! run, System.Action<T1, T2, T3>? of) -> System.Action<T1, T2, T3>!
+static NetWasm.UI.TemplateRuntime.Run<T1, T2, TResult>(System.Func<TResult>! run, System.Func<T1, T2, TResult>? of) -> System.Func<T1, T2, TResult>!
+static NetWasm.UI.TemplateRuntime.Run<T1, T2>(System.Action! run, System.Action<T1, T2>? of) -> System.Action<T1, T2>!
+static NetWasm.UI.TemplateRuntime.Run<T1, T2>(System.Func<System.Threading.Tasks.ValueTask>! run, System.Func<T1, T2, System.Threading.Tasks.ValueTask>? of) -> System.Func<T1, T2, System.Threading.Tasks.ValueTask>!
+static NetWasm.UI.TemplateRuntime.Run<T>(System.Action! run, System.Action<T>? of) -> System.Action<T>!
+static NetWasm.UI.TemplateRuntime.Run<T>(System.Func<System.Threading.Tasks.ValueTask>! run, System.Func<T, System.Threading.Tasks.ValueTask>? of) -> System.Func<T, System.Threading.Tasks.ValueTask>!
+static NetWasm.UI.TemplateRuntime.Run<TResult>(System.Func<TResult>! run, System.Func<TResult>? of) -> System.Func<TResult>!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
+static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!
+NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.Route.RunWhileHidden() -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
+NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
+NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
 static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
 static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
 static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
 static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> NetWasm.UI.Routing.Route!
-static NetWasm.UI.Html.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> NetWasm.UI.Routing.Routes!
 virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool

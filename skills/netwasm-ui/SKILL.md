@@ -53,7 +53,7 @@ path. HTML with Razor-style `@`:
 <section>
     <h2>@Title</h2>
     <p>Count: <strong>@Count</strong> · doubled: @doubled</p>
-    <button @onclick="() => Count++">+1</button>
+    <button @onclick="Count++">+1</button>
     <button disabled="@(Count == 0)" @onclick="Reset">Reset</button>
     @if (Count >= 10) {
         <p class="hint">That's a lot of clicks!</p>
@@ -107,6 +107,9 @@ Rules that cause most mistakes:
 - `@foreach` needs `@key` on its root when items have an identity. Replacing an item with a new
   object under the same key rebuilds rows that contain components or `@bind`; keep the same
   object to keep the row.
+- `@on…` takes a handler (`Save`, `e => OnKey(e)`) or code to run on each event: `Remove(item.Id)`,
+  `Count++`, `await SaveAsync(); Close()`. Write the lambda when the code needs the event. A call that
+  returns an `Action` is called at build, for its handler; end it with `;` to run it per event.
 - Other directives: `@using`, `@namespace`, `@inject IApi Api`, `@ref="field"`,
   `@onclick:preventDefault`, `@onkeydown:preventKeys="ArrowUp ArrowDown"` (prevent only those keys;
   `ListenerFlags.PreventDefaultKeys` in C#), `@* comment *@`, `@@` for a literal `@`. DOM event names match in any
@@ -201,7 +204,7 @@ resource inside the suspended content. Use a source-generated `JsonSerializerCon
 ## Forms
 
 ```razor
-<form novalidate @onsubmit="() => form.Submit(SaveAsync)">
+<form novalidate @onsubmit="form.Submit(SaveAsync)">
     <label for="@email.Id">E-mail</label>
     <input @bind="email" type="email" />
     @render(FieldError(email))

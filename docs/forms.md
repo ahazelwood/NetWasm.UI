@@ -5,7 +5,7 @@ handling. A `Form` holds the fields, each `Field<T>` holds a value and its valid
 `form.Submit` runs your handler only when every field is valid:
 
 ```razor
-<form novalidate @onsubmit="() => form.Submit(SaveAsync)">
+<form novalidate @onsubmit="form.Submit(SaveAsync)">
     <label for="@email.Id">E-mail</label>
     <input @bind="email" type="email" autocomplete="email" />
     @render(FieldError(email))
