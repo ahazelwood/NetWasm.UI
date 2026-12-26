@@ -368,6 +368,32 @@ public class RouterKeptPagesTests : RendererTest
     }
 
     [Fact]
+    public void A_boundary_that_goes_in_a_hidden_page_leaves_its_cleanup_error_to_the_page()
+    {
+        App.OnError = errors.Add;
+        Scope? inside = null;
+        var built = 0;
+        Mount(Route("/inbox", () =>
+        {
+            built++;
+            return Div(new ErrorBoundary(() =>
+            {
+                inside = Scope.Current;
+                OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                return P("inbox");
+            }, _ => P("fallback")));
+        }).KeepAlive(), Other());
+        Go("/other");
+
+        inside!.Dispose();
+
+        Assert.Equal("cleanup", Assert.Single(errors).Message);
+        Go("/inbox");
+        Assert.Equal(2, built);
+        Assert.Contains("inbox", Dom.Html);
+    }
+
+    [Fact]
     public void Cleanup_errors_of_dropped_pages_come_after_the_new_page_is_shown()
     {
         App.OnError = e => { errors.Add(e); throw e; };

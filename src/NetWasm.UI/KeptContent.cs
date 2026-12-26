@@ -448,6 +448,25 @@ internal sealed class KeptContent : SourceNode
         Held.Clear();
     }
 
+    /// <summary>
+    /// Where the search for the boundary of an error starts. Null when the error comes from content that is put aside,
+    /// with no boundary of its own: that content can't be trusted any more, so it goes, and the boundary around it holds
+    /// the content shown now, which did nothing wrong.
+    /// </summary>
+    public static Scope? Failed(Scope? owner)
+    {
+        for (var scope = owner; scope is not null && (scope.ErrorHandler is null || scope.IsDisposed); scope = scope.Parent)
+        {
+            if (scope is { Paused: true, IsDisposed: false })
+            {
+                Of(scope)!.Goes = true;
+                return null;
+            }
+        }
+
+        return owner;
+    }
+
     // ---- effects ----
 
     /// <summary>
