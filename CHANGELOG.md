@@ -50,6 +50,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
+  3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
+  `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
   `builder.Services.AddSingleton`, `builder.AddRouting()`, `app.Mount<App>()`) instead of
   `BrowserApp.Start`, which still works. A new guide, [Set up an app](docs/setup.md), shows each
