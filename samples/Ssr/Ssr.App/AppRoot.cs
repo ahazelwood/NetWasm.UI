@@ -16,6 +16,7 @@ public sealed class AppRoot : Component
                 NavLink("/counter", "active", "Counter"),
                 NavLink("/quotes", "active", "Quotes"),
                 NavLink("/form", "active", "Form"),
+                NavLink("/selects", "active", "Selects"),
                 NavLink("/shared", "active", "Shared"),
                 NavLink("/size", "active", "Size")),
             Main(
@@ -25,6 +26,7 @@ public sealed class AppRoot : Component
                     Route("/counter", () => new CounterPage().Render()),
                     Route("/quotes", () => new QuotesPage().Render(), title: "Quotes"),
                     Route("/form", () => new FormPage().Render()),
+                    Route("/selects", () => new SelectPage().Render()),
                     Route("/shared", () => new SharedPage().Render()),
                     Route("/size", () => new SizePage().Render()))));
 }

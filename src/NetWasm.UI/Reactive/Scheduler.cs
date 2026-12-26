@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -26,6 +25,7 @@ public static class Scheduler
         internal bool DrainingAfterFlush;
         internal bool Settling;
         internal int Drain;
+        internal int Guard;
         internal int WaitingDrivers;
         internal Effect? Running;
         internal Dictionary<object, object?>? Wakes;
@@ -85,6 +85,12 @@ public static class Scheduler
         set => RenderState.Current.Scheduler.Drain = value;
     }
 
+    private static int guard
+    {
+        get => RenderState.Current.Scheduler.Guard;
+        set => RenderState.Current.Scheduler.Guard = value;
+    }
+
     internal static int WaitingDrivers
     {
         get => RenderState.Current.Scheduler.WaitingDrivers;
@@ -128,6 +134,10 @@ public static class Scheduler
     // Numbers each run of FlushCore's drain loop, so an effect can count its own runs in one drain (see Effect.CountRun).
     private static int drain;
 
+    // What the last flush has run so far (see MaxRunsPerFlush). Over the limit once it was stopped, because it did not
+    // settle or because its output failed.
+    private static int guard;
+
     // How many queued effects decide whether other effects stay (see Scope.DrivenBy). While it is 0, the drain loop
     // runs the queue as it is, so an update that changes no branch and no list pays one comparison per effect.
     internal static int WaitingDrivers;
@@ -147,6 +157,9 @@ public static class Scheduler
     // many effects; this one counts per effect and stops a cycle 50 to 100 times sooner, which matters when each run
     // is costly (a keyed list walking 10,000 rows took 5.5 s to reach the old guard).
     private const int MaxRunsPerEffect = 1_000;
+
+    // Every turn of a flush counts towards this one, whatever ran in it, so the flush always ends.
+    private const int MaxRunsPerFlush = 100_000;
 
     // Runs after the limit before the scheduler decides whether the effect is on the cycle: every effect of a cycle
     // runs once per turn of it, so a few turns record who queues whom all the way round.
@@ -311,15 +324,10 @@ public static class Scheduler
             return;
         }
 
+        // Throws nothing: see Try.
         flushDepth++;
-        try
-        {
-            FlushCore();
-        }
-        finally
-        {
-            flushDepth--;
-        }
+        FlushCore();
+        flushDepth--;
 
         if (flushDepth == 0 && depth == 0)
         {
@@ -336,108 +344,49 @@ public static class Scheduler
         // up from that handler's scope, only from their own owner. An effect's first run keeps it (see Scope.ForLookup).
         var handlerOwner = Tracker.HandlerOwner;
         Tracker.HandlerOwner = null;
-        try
+
+        // Effects may enqueue further effects; drain until stable. A Flushed handler may re-enter
+        // (see Flush), in which case effects and output are drained again.
+        guard = 0;
+        ++drain;
+        do
         {
-            // Effects may enqueue further effects; drain until stable. A Flushed handler may re-enter
-            // (see Flush), in which case effects and output are drained again.
-            var guard = 0;
-            var thisDrain = ++drain;
-            do
-            {
-                flushRequested = false;
-                while (queue.Count > 0 || (Tracker.PendingSettles > 0 && !settling))
-                {
-                    if (++guard > 100_000)
-                    {
-                        throw new InvalidOperationException("Reactive update cycle detected.");
-                    }
-
-                    // Inside a settle (a flush it started), the settle's own loop handles the rest.
-                    if (Tracker.PendingSettles > 0 && !settling)
-                    {
-                        SettleFirst();
-                    }
-                    else
-                    {
-                        var effect = queue.Dequeue();
-                        if (!effect.IsScheduled)
-                        {
-                            // Its list ran it already, for a new item (see TemplateRow.Take).
-                            continue;
-                        }
-
-                        // An effect in a branch or a list row whose own effect waits too goes behind that one, which may
-                        // dispose it because what it reads is gone. Not a run, so the guard doesn't count it; each turn
-                        // of the queue runs at least the outermost one waiting, so this ends.
-                        if (WaitingDrivers > 0 && effect.MustWait)
-                        {
-                            queue.Enqueue(effect);
-                            guard--;
-                            continue;
-                        }
-
-                        var runs = effect.CountRun(thisDrain);
-                        if (runs > MaxRunsPerEffect)
-                        {
-                            var recorded = wakes;
-                            if (recorded is null)
-                            {
-                                // Looks like a cycle: record who queues whom for a few turns of it, then decide.
-                                wakes = new Dictionary<object, object?>();
-                            }
-                            else if (runs > MaxRunsPerEffect + RecordRuns)
-                            {
-                                // Stop the effect if it is on the cycle, or the next write to anything it reads
-                                // starts the cycle again (and in Wasm, a second uncaught throw ends the program). An
-                                // effect that only follows the cycle, such as a keyed list or one that copies a value
-                                // into another signal, keeps running and its count starts again, so the page still
-                                // updates afterwards. Stopping one effect of a cycle ends it; if none is found, the
-                                // 100,000-run guard above still ends the drain.
-                                if (OnCycle(effect, recorded))
-                                {
-                                    effect.Unschedule();
-                                    var error = Scope.TryDispose(effect, null);
-
-                                    // To the stopped effect's own boundary, as an error from its run would go; with
-                                    // none, Flush rethrows it once this update has reached the host. Also when a
-                                    // cleanup of the effect threw: the cycle is what has to be fixed.
-                                    ErrorHandling.Report(new InvalidOperationException(CycleMessage), effect.Owner);
-                                    error?.Throw();
-                                    continue;
-                                }
-
-                                effect.ResetRuns();
-                            }
-                        }
-
-                        running = effect;
-                        effect.Run();
-                    }
-                }
-
-                running = null;
-                wakes = null;
-
-                foreach (var handler in flushed.ToArray())
-                {
-                    handler();
-                }
-
-                if (++guard > 100_000)
-                {
-                    throw new InvalidOperationException("Reactive update cycle detected.");
-                }
-            }
-            while (flushRequested || queue.Count > 0 || (Tracker.PendingSettles > 0 && !settling));
-        }
-        finally
-        {
-            flushing = false;
             flushRequested = false;
+
+            // An error that escapes an effect must not keep the output from the host: the page would stay behind
+            // until a later update. The other effects run too, as they do when no handler is set, so one that
+            // throws holds back no other's changes.
+            while (HasQueued && guard <= MaxRunsPerFlush)
+            {
+                Try(RunQueued);
+            }
+
             running = null;
             wakes = null;
-            Tracker.HandlerOwner = handlerOwner;
+
+            // Each handler runs even if one before it threw: the DOM layer's may come after an app's own.
+            var sent = true;
+            foreach (var handler in flushed.ToArray())
+            {
+                sent &= Try(handler);
+            }
+
+            if (++guard > MaxRunsPerFlush)
+            {
+                ErrorHandling.Escaped(new InvalidOperationException("Reactive update cycle detected."));
+            }
+
+            if (!sent)
+            {
+                // The host may not have the update: what waits for it (OnMount) waits for the next flush.
+                guard = MaxRunsPerFlush + 1;
+            }
         }
+        while (guard <= MaxRunsPerFlush && (flushRequested || HasQueued));
+
+        flushing = false;
+        flushRequested = false;
+        Tracker.HandlerOwner = handlerOwner;
 
         // OnMount callbacks: the DOM is up to date now. Each runs in its own batch so its writes
         // flush before the next callback runs. Callbacks queued by those writes are picked up by this
@@ -447,47 +396,125 @@ public static class Scheduler
             return;
         }
 
+        // A callback's own exception is reported by OnMount; one that still escapes (App.OnError rethrew it) does not
+        // stop the callbacks after it. A flush that was stopped, this one or the one that ends a callback's batch, does:
+        // the next callback would only restart its cycle, or work on a page that may not have the update.
         drainingAfterFlush = true;
-        try
+        var mountGuard = 0;
+        while (afterFlush.Count > 0 && guard <= MaxRunsPerFlush)
         {
-            // A callback's own exception is reported by OnMount; one that still escapes comes from an
-            // error handler that rethrew (such as App.OnError). Keep draining so the callbacks
-            // queued after it still run, then rethrow the first one. Errors from the flush that ends each
-            // callback's batch (an update cycle) still stop the loop, since the next callback would only
-            // restart that cycle.
-            ExceptionDispatchInfo? firstError = null;
-            var mountGuard = 0;
-            while (afterFlush.Count > 0)
+            if (++mountGuard > 100_000)
             {
-                if (++mountGuard > 100_000)
-                {
-                    // Drop what is left: those callbacks are the loop. Keeping them would restart it
-                    // on the next flush.
-                    afterFlush.Clear();
-                    throw new InvalidOperationException("OnMount cycle detected.");
-                }
-
-                var callback = afterFlush.Dequeue();
-                BeginBatch();
-                try
-                {
-                    callback();
-                }
-                catch (Exception ex)
-                {
-                    firstError ??= ExceptionDispatchInfo.Capture(ex);
-                }
-                finally
-                {
-                    EndBatch();
-                }
+                // Drop what is left: those callbacks are the loop. Keeping them would restart it
+                // on the next flush.
+                afterFlush.Clear();
+                ErrorHandling.Escaped(new InvalidOperationException("OnMount cycle detected."));
+                break;
             }
 
-            firstError?.Throw();
+            BeginBatch();
+            Try(afterFlush.Dequeue());
+            EndBatch();
         }
-        finally
+
+        drainingAfterFlush = false;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/>; false if it threw. The error is kept until the outermost flush is done, which
+    /// throws the first one. One shared method rather than a try block at each call keeps the Wasm small.
+    /// </summary>
+    private static bool Try(Action action)
+    {
+        try
         {
-            drainingAfterFlush = false;
+            action();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ErrorHandling.Escaped(ex);
+            return false;
+        }
+    }
+
+    // Inside a settle (a flush it started), the settle's own loop handles the computations.
+    private static bool HasQueued => queue.Count > 0 || (Tracker.PendingSettles > 0 && !settling);
+
+    /// <summary>
+    /// Runs the queued effects until none is left or the flush reached its limit. An error that escapes one leaves the
+    /// rest queued; calling this again goes on after it.
+    /// </summary>
+    private static void RunQueued()
+    {
+        while (HasQueued)
+        {
+            if (++guard > MaxRunsPerFlush)
+            {
+                return; // FlushCore reports it
+            }
+
+            // Inside a settle (a flush it started), the settle's own loop handles the rest.
+            if (Tracker.PendingSettles > 0 && !settling)
+            {
+                SettleFirst();
+            }
+            else
+            {
+                var effect = queue.Dequeue();
+                if (!effect.IsScheduled)
+                {
+                    // Its list ran it already, for a new item (see TemplateRow.Take).
+                    continue;
+                }
+
+                // An effect in a branch or a list row whose own effect waits too goes behind that one, which may
+                // dispose it because what it reads is gone. Not a run, so the guard doesn't count it; each turn
+                // of the queue runs at least the outermost one waiting, so this ends.
+                if (WaitingDrivers > 0 && effect.MustWait)
+                {
+                    queue.Enqueue(effect);
+                    guard--;
+                    continue;
+                }
+
+                var runs = effect.CountRun(drain);
+                if (runs > MaxRunsPerEffect)
+                {
+                    var recorded = wakes;
+                    if (recorded is null)
+                    {
+                        // Looks like a cycle: record who queues whom for a few turns of it, then decide.
+                        wakes = new Dictionary<object, object?>();
+                    }
+                    else if (runs > MaxRunsPerEffect + RecordRuns)
+                    {
+                        // Stop the effect if it is on the cycle, or the next write to anything it reads
+                        // starts the cycle again (and in Wasm, a second uncaught throw ends the program). An
+                        // effect that only follows the cycle, such as a keyed list or one that copies a value
+                        // into another signal, keeps running and its count starts again, so the page still
+                        // updates afterwards. Stopping one effect of a cycle ends it; if none is found, the
+                        // 100,000-run guard above still ends the drain.
+                        if (OnCycle(effect, recorded))
+                        {
+                            effect.Unschedule();
+                            var error = Scope.TryDispose(effect, null);
+
+                            // To the stopped effect's own boundary, as an error from its run would go; with
+                            // none, Flush rethrows it once this update has reached the host. Also when a
+                            // cleanup of the effect threw: the cycle is what has to be fixed.
+                            ErrorHandling.Report(new InvalidOperationException(CycleMessage), effect.Owner);
+                            error?.Throw();
+                            continue;
+                        }
+
+                        effect.ResetRuns();
+                    }
+                }
+
+                running = effect;
+                effect.Run();
+            }
         }
     }
 

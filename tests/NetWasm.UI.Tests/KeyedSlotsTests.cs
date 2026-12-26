@@ -304,15 +304,15 @@ public class KeyedSlotsTests : RendererTest
     }
 
     [Fact]
-    public void After_a_new_row_threw_a_row_built_before_it_can_be_listed_again()
+    public void After_a_new_row_threw_a_row_built_before_it_stays_and_can_be_listed_again()
     {
         var t = new Tracking();
         var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3 });
         App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
 
-        // 8 is built, then -1 throws: 8 never reached the page, so it must be cleaned up and its key forgotten.
+        // 8 is built, then -1 throws: only -1 is left out.
         Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 1, 3, 8, -1 });
-        Assert.Equal("1,3", Text(Dom.Html));
+        Assert.Equal("1,3,8", Text(Dom.Html));
 
         items.Value = new[] { 1, 8 };
         Assert.Equal("1,8", Text(Dom.Html));
@@ -429,9 +429,9 @@ public class KeyedSlotsTests : RendererTest
         var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2 });
         App.Mount(new Host(() => Ul(Each(items, x => x, x => IntRow(x, t)))), "#app");
 
-        // [1,2] -> [3,bad,2] -> [1,2] -> [2] -> [2,4]: 1 leaves, 3 is built, then bad throws.
+        // [1,2] -> [3,bad,2] -> [1,2] -> [2] -> [2,4]: 1 leaves, 3 is built and stays, then bad throws.
         Assert.Throws<InvalidOperationException>(() => items.Value = new[] { 3, -1, 2 });
-        Assert.Equal("2", Text(Dom.Html));
+        Assert.Equal("3,2", Text(Dom.Html));
         items.Value = new[] { 1, 2 };
         Assert.Equal("1,2", Text(Dom.Html));
         items.Value = new[] { 2 };

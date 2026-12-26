@@ -54,6 +54,9 @@ public class TemplateRuntimeBindTests : RendererTest
 
     private static DomEvent PickedAll(params string[] values) => new("change", values[0]) { Values = values };
 
+    // What binding.mjs sends a bound select whose value is empty and that has no empty option.
+    private static DomEvent Offered(string value) => new("nwui-default-option", value);
+
     private static IReadOnlyList<T> L<T>(params T[] items) => items;
 
     private static readonly Dictionary<string, Action<TemplateRuntimeBindTests>> Cases = new()
@@ -113,6 +116,10 @@ public class TemplateRuntimeBindTests : RendererTest
         ["BindSelect model bool"] = t => t.Model<bool>(m => R.BindSelect(m), false, Picked("true"), true, "select"),
         ["BindSelect enum signal"] = t => t.Signal<DayOfWeek>(s => R.BindSelect(s), DayOfWeek.Monday, Picked("Friday"), DayOfWeek.Friday, "select"),
         ["BindSelect enum field"] = t => t.Field<DayOfWeek>(f => R.BindSelect(f), DayOfWeek.Monday, Picked("Friday"), DayOfWeek.Friday, "select"),
+        ["BindSelect signal string, offered"] = t => t.Signal<string>(R.BindSelect, "", Offered("b"), "b", "select"),
+        ["BindSelect field string, offered"] = t => t.Field<string>(R.BindSelect, "", Offered("b"), "b", "select"),
+        ["BindSelect model string, offered"] = t => t.Model<string>(m => R.BindSelect(m), "", Offered("b"), "b", "select"),
+        ["BindSelect items, offered"] = t => t.Model<string>(m => Binding.BindSelect(m, () => L("a", "b"), s => s), "", Offered("b"), "b", "select"),
         ["BindSelect enum model"] = t => t.Model<DayOfWeek>(m => R.BindSelect(m), DayOfWeek.Monday, Picked("Friday"), DayOfWeek.Friday, "select"),
 
         // Multiple selects.
@@ -161,4 +168,23 @@ public class TemplateRuntimeBindTests : RendererTest
     [Theory]
     [MemberData(nameof(Names))]
     public void Each_binder_writes_what_its_element_sends(string name) => Cases[name](this);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_offered_option_runs_After_and_leaves_the_field_untouched(bool items)
+    {
+        var field = new Field<string>("");
+        var after = new List<string>();
+        var options = new BindOptions { After = () => after.Add(field.Value) };
+        var select = Mount("select", items
+            ? Binding.BindSelect(field, () => L("a", "b"), s => s, options)
+            : R.BindSelect(field, options));
+
+        Fire(select, Offered("b"));
+
+        Assert.Equal(new[] { "b" }, after);
+        Assert.False(field.Touched);
+        Assert.Equal("b", select.Properties["value"]);
+    }
 }

@@ -248,6 +248,129 @@ public class Utf8Tests
     }
 
     [Fact]
+    public void Words_of_other_chars_between_lone_ASCII_bytes_read_like_Encoding_UTF8()
+    {
+        // After a non-ASCII char, GetString starts a 16-byte block only where two ASCII bytes follow each other, as
+        // between Russian words: words of 1 to 6 chars of each kind, with 1 to 3 ASCII bytes between them, cut at
+        // every length up to 80 bytes and read from a start that is not the array's first byte. The kinds cover the
+        // two- and three-byte shortcuts and the general decoder (E0, ED, four bytes, an invalid byte, a cut-short
+        // sequence).
+        byte[][] letters = [[0xD0, 0xB4], [0xC3, 0xA9], [0xE3, 0x81, 0x82], [0xE0, 0xA4, 0x95], [0xED, 0x9F, 0xBF], [0xF0, 0x9F, 0x98, 0x80], [0x80], [0xE2, 0x82]];
+        foreach (var letter in letters)
+        {
+            for (var word = 1; word <= 6; word++)
+            {
+                for (var gap = 1; gap <= 3; gap++)
+                {
+                    var text = new List<byte>();
+                    while (text.Count < 80)
+                    {
+                        for (var k = 0; k < word; k++)
+                        {
+                            text.AddRange(letter);
+                        }
+
+                        for (var k = 0; k < gap; k++)
+                        {
+                            text.Add((byte)(k == 0 ? ' ' : ','));
+                        }
+                    }
+
+                    for (var count = 0; count <= 80; count++)
+                    {
+                        var bytes = new byte[3 + count + 2];
+                        Array.Fill(bytes, (byte)0xFF); // invalid on both sides of the range, so a read past it shows up
+                        text.CopyTo(0, bytes, 3, count);
+                        if (Utf8.GetString(bytes, 3, count) != Reference.GetString(bytes, 3, count))
+                        {
+                            Assert.Fail($"{Convert.ToHexString(letter)} x{word}, {gap} ASCII between, {count} bytes");
+                        }
+                    }
+                }
+            }
+        }
+
+        // And long text of this kind, past the stack buffer.
+        AssertDecodesLikeReference(Reference.GetBytes(string.Concat(Enumerable.Repeat("Москва — столица России, и не только. ", 40))));
+    }
+
+    [Fact]
+    public void Random_text_of_mixed_sequences_reads_like_Encoding_UTF8()
+    {
+        // Seeded, so a failure repeats: runs of ASCII, valid sequences of each length (the edges of E0, ED, F0 and F4
+        // included), invalid bytes and cut-short sequences in random order, up to 600 bytes (past the stack buffer),
+        // at a start of 0 to 3 bytes into the array.
+        var random = new Random(20261223);
+        for (var round = 0; round < 20000; round++)
+        {
+            var text = new List<byte>();
+            var length = random.Next(4) == 0 ? random.Next(256, 600) : random.Next(0, 80);
+            while (text.Count < length)
+            {
+                AddRandomSequence(random, text);
+            }
+
+            var start = random.Next(4);
+            var bytes = new byte[start + text.Count + 2];
+            Array.Fill(bytes, (byte)0xFF);
+            text.CopyTo(bytes, start);
+            if (Utf8.GetString(bytes, start, text.Count) != Reference.GetString(bytes, start, text.Count))
+            {
+                Assert.Fail($"round {round}: {Convert.ToHexString(bytes, start, text.Count)}");
+            }
+        }
+    }
+
+    // One piece of random UTF-8 text: mostly valid, sometimes not.
+    private static void AddRandomSequence(Random random, List<byte> text)
+    {
+        switch (random.Next(10))
+        {
+            case 0:
+            case 1:
+            case 2:
+                for (var k = random.Next(1, 20); k > 0; k--)
+                {
+                    text.Add((byte)random.Next(0x20, 0x7F));
+                }
+
+                break;
+            case 3:
+                text.Add((byte)(random.Next(2) == 0 ? ' ' : random.Next(0x80)));
+                break;
+            case 4:
+                text.AddRange(Reference.GetBytes(((char)random.Next(0x80, 0x800)).ToString()));
+                break;
+            case 5:
+                // Three bytes, with the edges next to E0's overlong forms and the surrogates (ED A0-BF) more often.
+                int c = random.Next(4) switch
+                {
+                    0 => random.Next(0x800, 0x1000),
+                    1 => random.Next(0xD000, 0xD800),
+                    2 => random.Next(0xE000, 0x10000),
+                    _ => random.Next(0x1000, 0xD000),
+                };
+                text.AddRange(Reference.GetBytes(((char)c).ToString()));
+                break;
+            case 6:
+                text.AddRange(Reference.GetBytes(char.ConvertFromUtf32(random.Next(3) == 0 ? random.Next(0x10000, 0x40000) : random.Next(0x100000, 0x110000))));
+                break;
+            case 7:
+                // A lead byte (or any byte from C0 up) cut short after 0 to 2 continuation bytes.
+                text.Add((byte)random.Next(0xC0, 0x100));
+                for (var k = random.Next(3); k > 0; k--)
+                {
+                    text.Add((byte)random.Next(0x80, 0xC0));
+                }
+
+                break;
+            default:
+                text.Add((byte)random.Next(0x80, 0x100));
+                break;
+        }
+    }
+
+    [Fact]
     public void Long_mostly_ASCII_text_reads_like_Encoding_UTF8()
     {
         // Over the stack buffer's size, with accented letters every few bytes, as in Swedish or German text.
