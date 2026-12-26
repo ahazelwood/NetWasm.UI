@@ -583,6 +583,24 @@ public static class Renderer
         return queries;
     }
 
+    /// <summary>
+    /// The host's pointer capture read (see <see cref="IPointerCaptureHost"/>), after flushing the pending ops, so a
+    /// capture asked for just before counts. Same rules as <see cref="Queries"/>. Its own interface, so an app that never
+    /// asks keeps none of it.
+    /// </summary>
+    internal static IPointerCaptureHost PointerCaptureQueries()
+    {
+        RefuseReadWhileBuilding();
+        if (host is not IPointerCaptureHost queries)
+        {
+            // One short text also for no host at all: this ships in every app that asks.
+            throw new NotSupportedException("The DOM host cannot read pointer captures (IPointerCaptureHost).");
+        }
+
+        Flush();
+        return queries;
+    }
+
     private static void RefuseReadWhileBuilding()
     {
         if (Tracker.Current is not null || Tracker.CurrentOwner is not null)
