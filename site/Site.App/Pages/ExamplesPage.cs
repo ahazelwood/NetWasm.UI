@@ -118,7 +118,7 @@ public sealed class ExamplesPage : Component
             HomePage.SectionHead(
                 "Live examples",
                 "Real components, running in your browser.",
-                "Every example below is a .nwui component compiled into this site's Wasm. The source shown next to it is the actual file, fetched with a Resource inside Suspense."),
+                "Most examples are .nwui components compiled into this site's Wasm. The source shown next to each is the actual file, fetched with a Resource inside Suspense. The ones marked ↗ are separate apps that open on their own page."),
             Div(Class("example-grid"), Spread(cards)),
             Div(Class("community"), Community()));
     }
