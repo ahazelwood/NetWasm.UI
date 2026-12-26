@@ -5,8 +5,8 @@ WebAssembly with [NetWasm](https://www.netwasm.com). Inspired by Solid and Svelt
 Blazor: components build their DOM once, fine-grained signals patch exactly the nodes that
 changed, and every state change crosses the Wasm→JS boundary **at most once**.
 
-**Website and live examples: [netui.dev](https://netui.dev/)**,
-itself a NetWasm.UI app ([source](site/)).
+**Documentation and live examples: [netui.dev](https://netui.dev/)**
+([source](site/): statically generated with NetWasm.UI's server renderer, with the interactive parts as a small NetWasm.UI app).
 
 > **Status: 0.23, an early but usable release.** The packages are on NuGet and the framework is
 > tested in Chromium, Firefox and WebKit. The public API may still change in 0.x releases; every
@@ -330,7 +330,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `samples/Workers`            | `NwUi.Workers`: C# services in Web Workers, one worker and a pool, with progress and cancellation. |
 | `samples/Tsp`                | Route optimizer (traveling salesman) in a pool of Web Workers; also on GitHub Pages at `/tsp/`. |
 | `samples/Hosted`             | ASP.NET Core server with a weather API hosting a prerendered client; uses only the NuGet packages. |
-| `site/`                      | The project website, built with NetWasm.UI and published to GitHub Pages. |
+| `site/`                      | The project website, netui.dev: statically generated with NetWasm.UI's server renderer and published to Azure Static Web Apps. |
 | `templates/`                 | The `dotnet new netwasm-ui`, `netwasm-ui-hosted` and `netwasm-ui-lib` template package. |
 | `tests/NetWasm.UI.Tests`     | xunit tests against an in-memory `FakeDomHost`.                      |
 | `tests/NetWasm.UI.E2E`       | Playwright browser tests against the samples (Chromium, Firefox, WebKit). |
