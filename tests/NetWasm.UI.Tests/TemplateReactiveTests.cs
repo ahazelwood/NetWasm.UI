@@ -177,6 +177,8 @@ public sealed class TemplateReactiveTests : RendererTest
     [InlineData("[Reactive] public partial class C { public partial System.Collections.Generic.IList<int> X { get; } }", "Or mark it [NotReactive]")]
     [InlineData("[Reactive] public partial class C { [NotReactive] public partial int X { get; } }", "[NotReactive] property 'X' must have a get accessor and a set or init accessor")]
     [InlineData("[Reactive] public partial class C { public partial SignalList<int> X { get; init; } }", "Property 'X' of [Reactive] class 'C' cannot have an init accessor")]
+    [InlineData("[Reactive] public partial class C { public partial SignalList<int>? X { get; set; } }", "Property 'X' of [Reactive] class 'C' cannot be nullable")]
+    [InlineData("[Reactive] public partial class C { [Reactive] public partial SignalList<int>? X { get; set; } }", "[Reactive] property 'X' cannot be nullable")]
     [InlineData("[Reactive] public partial class C { [Reactive(1)] public partial SignalList<int> X { get; } }", "[Reactive] collection property 'X' cannot have an initial value")]
     [InlineData("[Reactive] public partial class C { [Reactive] public partial SignalList<int> X { get => null!; } }", "[Reactive] property 'X' must be declared as { get; } or { get; set; } without a body")]
     public void Invalid_reactive_shapes_are_errors_at_the_declaration(string code, string message)
@@ -246,6 +248,24 @@ public sealed class TemplateReactiveTests : RendererTest
         Assert.Contains(field, settable.Source);
         Assert.Contains(".ReplaceAll(value", settable.Source);
         Assert.Contains(field, component.Source);
+
+        // Settable with its own [Reactive]: created in a [Reactive] class, a signal that holds one anywhere else.
+        var marked = Compile("    [Reactive] public partial class C { [Reactive] public partial " + type + " X { get; set; } }");
+        var plainClass = Compile("    public partial class C { [Reactive] public partial " + type + " X { get; set; } }");
+        Assert.Contains(field, marked.Source);
+        Assert.Contains("global::NetWasm.UI.Reactive.Signal<" + type + "> __nwReactive_X", plainClass.Source);
+    }
+
+    [Fact]
+    public void A_property_named_with_a_keyword_keeps_its_at_sign()
+    {
+        var t = Compile("    [Reactive] public partial class C { public partial int @class { get; set; } public partial SignalList<int> @params { get; } [NotReactive] public partial int @event { get; set; } }");
+
+        Assert.Null(t.Diagnostic);
+        Assert.Contains("public partial int @class", t.Source);
+        Assert.Contains("> classSignal =>", t.Source);
+        Assert.Contains("public partial SignalList<int> @params", t.Source);
+        Assert.Contains("public partial int @event", t.Source);
     }
 
     [Theory]
