@@ -139,12 +139,14 @@ public class KeyedEditsTests : RendererTest
     }
 
     [Fact]
-    public void An_insert_whose_render_throws_leaves_the_list_as_it_was()
+    public void An_insert_whose_render_throws_keeps_its_place_until_Finish_which_throws_its_error()
     {
         var m = Mount(Items(1, 2));
 
-        Assert.Throws<InvalidOperationException>(() =>
-            m.Keyed.InsertAt(1, 9, _ => throw new InvalidOperationException("render"), null));
+        Assert.True(m.Keyed.InsertAt(1, 9, _ => throw new InvalidOperationException("render"), null));
+        Assert.Equal(3, m.Keyed.Count);
+        Assert.Null(m.Keyed.NodeAt(1));
+        Assert.Equal("render", Assert.Throws<InvalidOperationException>(m.Keyed.Finish).Message);
         Renderer.Flush();
 
         Assert.Equal("1:0,2:0", Text(Dom.Html));
@@ -341,14 +343,14 @@ public class KeyedEditsTests : RendererTest
     }
 
     [Fact]
-    public void An_insert_whose_render_throws_uses_no_slot_and_a_removal_after_it_works()
+    public void An_insert_whose_render_throws_gives_its_slot_back_and_a_removal_after_it_works()
     {
         var m = Mount(Items(1, 2));
-        var slotCount = Field<int>(m.Keyed, "slotCount");
 
-        Assert.Throws<InvalidOperationException>(() => m.Insert(1, new Item(-1, 0)));
-        Assert.Equal(slotCount, Field<int>(m.Keyed, "slotCount"));
-        Assert.Equal(0, Field<int>(m.Keyed, "freeCount"));
+        Assert.True(m.Insert(1, new Item(-1, 0)));
+        Assert.Equal(3, Field<int>(m.Keyed, "slotCount"));
+        Assert.Throws<InvalidOperationException>(m.Keyed.Finish);
+        Assert.Equal(1, Field<int>(m.Keyed, "freeCount"));
 
         Assert.True(m.Keyed.RemoveAt(1));
         Renderer.Flush();
