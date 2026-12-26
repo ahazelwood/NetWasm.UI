@@ -1,11 +1,11 @@
-// What the browser forgets about an element taken out of the document, for NetWasm.UI's kept pages, the "nwui.keep"
-// module: scroll positions, focus, and which dialogs and popovers were in the top layer.
+// What the browser forgets about an element taken out of the document, for NetWasm.UI's kept pages and tabs, the
+// "nwui.keep" module: scroll positions, focus, and which dialogs and popovers were in the top layer.
 //
-// Only kept pages and content reach it (Route.KeepAlive and Html.KeepAlive, through BrowserDomHost's IKeepHost), so the build bundles it into apps that
-// keep some, and no other app carries it.
+// Only kept pages and content reach it (Route.KeepAlive and Html.KeepAlive, through BrowserDomHost's IKeepHost), so the
+// build bundles it into apps that keep some, and no other app carries it.
 
 const kept = new WeakMap();
-const boxes = new WeakSet(); // elements that have scrolled, so hide() reads only those
+const boxes = new WeakSet(); // elements that have scrolled, so only those are read when a page goes
 
 // The last position of the page that was on screen. A navigation scrolls to the top before .NET swaps the page, and the
 // event for that comes later, so this still holds the old page's position then.
@@ -22,7 +22,9 @@ const all = (page, selector) => { try { return [...page.querySelectorAll(selecto
 const position = e => [e, e.scrollTop, e.scrollLeft];
 const restore = ([e, y, x]) => e.scrollTo({ top: y, left: x, behavior: "instant" });
 
-export function hide(page) {
+// step 0: the page is about to leave the document; 1: it's back; 2: the scroll position around it comes back too.
+export function keep(page, step) {
+  if (step) return show(page, step > 1);
   const around = [];
   for (let e = page.parentElement; e; e = e.parentElement) if (boxes.has(e)) around.push(position(e));
   const focus = doc.activeElement;
@@ -36,7 +38,7 @@ export function hide(page) {
   read(); // the next page starts from where the page is now
 }
 
-export function show(page, whole) {
+function show(page, whole) {
   const s = kept.get(page);
   if (!s || !page.isConnected) return;
   kept.delete(page);

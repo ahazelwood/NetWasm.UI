@@ -84,7 +84,7 @@ public sealed class Route
             throw new ArgumentOutOfRangeException(nameof(pages));
         }
 
-        KeptRoute.Of(this).Pages = pages;
+        MaxKept = (ushort)Math.Min(pages, ushort.MaxValue);
         KeptPages.Enable();
         return this;
     }
@@ -96,7 +96,7 @@ public sealed class Route
     /// <returns>This route.</returns>
     public Route RunWhileHidden()
     {
-        KeptRoute.Of(this).RunsHidden = true;
+        RunsHidden = true;
         KeptHooks.RunsHidden ??= new object();
         return this;
     }
@@ -108,7 +108,7 @@ public sealed class Route
         : pattern + "/*";
 
     public RoutePattern Pattern { get; }
-    public Func<RouteParams, Node> Render { get; internal set; }
+    public Func<RouteParams, Node> Render { get; }
 
     /// <summary>
     /// The document title while this route's page is shown, or null. For one from the route's parameters or from
@@ -136,6 +136,12 @@ public sealed class Route
 
     /// <summary>Set by <see cref="ReloadOnSameLink"/>.</summary>
     internal bool ReloadsOnSameLink { get; private set; }
+
+    /// <summary>Set by <see cref="RunWhileHidden"/>. As the next, it fits beside the bool above: a route is no bigger with it.</summary>
+    internal bool RunsHidden { get; private set; }
+
+    /// <summary>How many of its pages are kept (<see cref="KeepAlive"/>), or 0.</summary>
+    internal ushort MaxKept { get; private set; }
 
     /// <summary>
     /// Makes a navigation (or a link click) to the path already shown rebuild this route's page, as
@@ -218,22 +224,22 @@ public sealed class Routes : RouteOutlet
     protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? (table is not null ? table() : parent!.Children!);
 
     // Only a table function can return other routes later.
-    internal override void FollowTable(KeptStore store)
+    internal override void FollowTable(IReadOnlyList<Route> table, bool stays)
     {
         if (RouteTables.InUse is not null)
         {
-            base.FollowTable(store);
+            base.FollowTable(table, stays);
         }
     }
-
-    internal override bool HasRoute(Route route) => RouteTables.InUse is null || base.HasRoute(route);
 
     /// <inheritdoc/>
     protected internal override void Attached()
     {
         if (routes is null && table is null)
         {
-            parent = Outer?.ShownRoute is { Children: not null } shown
+            // A page put aside (a lazy one whose code arrived) still shows its own route's children.
+            var around = KeptHooks.Pages is not null && KeptContent.In(Outer, Place) is { } page ? page.Route : Outer?.ShownRoute;
+            parent = around is { Children: not null } shown
                 ? shown
                 : throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
         }

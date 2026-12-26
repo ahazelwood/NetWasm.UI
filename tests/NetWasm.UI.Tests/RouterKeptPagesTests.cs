@@ -72,7 +72,7 @@ public class RouterKeptPagesTests : RendererTest
     {
         Mount(Route("/inbox", () => Logged("inbox")).KeepAlive(), Other());
         Go("/other", "/inbox");
-        Assert.Equal(["inbox built", "inbox on", "inbox off", "inbox stopped", "inbox on"], log);
+        Assert.Equal(["inbox built", "inbox on", "inbox stopped", "inbox off", "inbox on"], log);
 
         log.Clear();
         router.Reload();
@@ -151,6 +151,47 @@ public class RouterKeptPagesTests : RendererTest
     }
 
     [Fact]
+    public void RunWhileHidden_also_runs_an_effect_whose_branch_is_checked_in_the_same_update()
+    {
+        var first = new Signal<int>(0);
+        var second = new Signal<int>(0);
+        var seen = new List<int>();
+        Mount(Route("/inbox", () => Div(When(() => second.Value < 5, () => P(Text(() => { seen.Add(first.Value); return ""; }))))).KeepAlive().RunWhileHidden(), Other());
+        Go("/other");
+        Scheduler.Batch(() =>
+        {
+            first.Value = 1;
+            second.Value = 1;
+        });
+        Assert.Equal([0, 1], seen);
+    }
+
+    [Fact]
+    public void A_layout_that_builds_its_children_while_hidden_finds_them_in_its_own_route()
+    {
+        var ready = new Signal<bool>(false);
+        Mount(Route("/set", () => Div(When(() => ready.Value, () => Div(Routes()))), children: [Route("/users", () => Logged("users"))]).KeepAlive().RunWhileHidden(), Other());
+        Go("/set/users", "/other");
+        ready.Value = true;
+        Assert.Contains("users built", log);
+        Go("/set/users");
+        Assert.Contains("<p>users</p>", Dom.Html);
+    }
+
+    [Fact]
+    public void A_question_of_a_page_inside_a_kept_layout_is_not_asked_for_the_layout()
+    {
+        var asked = 0;
+        Mount(Route("/set/*", () => Div(Routes(Route("/a", () => { RefreshIf(() => { asked++; return true; }); return Logged("a"); }).KeepAlive(), Route("/b", () => P("b"))))).KeepAlive(), Other());
+        Go("/set/a", "/other", "/set/a");
+        Assert.Equal(0, asked);
+        Assert.Single(log, "a built");
+        Go("/set/b", "/set/a");
+        Assert.Equal(1, asked);
+        Assert.Equal(2, log.Count(l => l == "a built"));
+    }
+
+    [Fact]
     public void The_unload_warning_goes_when_a_save_finishes_in_a_hidden_page()
     {
         var dirty = new Signal<bool>(true);
@@ -201,9 +242,9 @@ public class RouterKeptPagesTests : RendererTest
         Go("/mail");
         log.Clear();
         Go("/other");
-        Assert.Equal(["home off", "home stopped"], log);
+        Assert.Equal(["home stopped", "home off"], log);
         Go("/mail");
-        Assert.Equal(["home off", "home stopped", "home on"], log);
+        Assert.Equal(["home stopped", "home off", "home on"], log);
         Go("/mail/sent", "/other");
         log.Clear();
         Go("/mail/sent");
@@ -310,8 +351,8 @@ public class RouterKeptPagesTests : RendererTest
 
         Assert.Equal("timer", Assert.Single(errors).Message);
         Assert.Contains("other", Dom.Html);
-        Assert.Equal(["gone"], log);
         Go("/inbox");
+        Assert.Equal(["gone"], log);     // with the next page change, which shows a new one
         Assert.Contains("inbox", Dom.Html);
     }
 
@@ -488,15 +529,18 @@ public class RouterKeptPagesTests : RendererTest
         Go("/other");
         outlet.OnRemove = false;
         Assert.Equal("remove", Assert.Single(errors).Message);
-        Assert.Contains("inbox gone", log);
+
+        // As in an app that keeps no page: the update stops there, and the next navigation goes on from the same page.
+        Go("/a", "/other");
+        Assert.DoesNotContain("inbox gone", log);
         Assert.Contains("other", Dom.Html);
 
         outlet.OnInsert = true;
         Go("/a");
         outlet.OnInsert = false;
         Assert.Equal("insert", errors[1].Message);
-        Assert.Contains("a gone", log);
         Go("/other", "/a");
+        Assert.Single(log, "a built");
         Assert.Contains("<p>a</p>", Dom.Html);
         Assert.Equal(0, Scheduler.WaitingDrivers);
     }

@@ -75,7 +75,7 @@ public class KeptContentTests : RendererTest
         log.Clear();
         Go("/other");
         tab.Value = 1;
-        Assert.Equal(["t2 off", "t2 stopped"], log);
+        Assert.Equal(["t2 stopped", "t2 off"], log);
         Go("/inbox");
         Assert.Contains("<p>t1</p>", Dom.Html);
         Assert.Equal("t1 on", log[^1]);
@@ -159,7 +159,7 @@ public class KeptContentTests : RendererTest
         step.Value = 2;
         step.Value = 1;
         tab.Value = 2;
-        Assert.Equal(["t1 built", "t1 on", "t1 off", "t1 stopped", "t1 built", "t1 on", "t1 off", "t1 stopped", "t1 on", "t1 off", "t1 stopped", "t2 built", "t2 on"], log);
+        Assert.Equal(["t1 built", "t1 on", "t1 stopped", "t1 off", "t1 built", "t1 on", "t1 stopped", "t1 off", "t1 on", "t1 stopped", "t1 off", "t2 built", "t2 on"], log);
     }
 
     [Fact]

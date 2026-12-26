@@ -25,7 +25,7 @@ internal sealed class LeaveGuard : IDisposable
     internal static IDisposable Add(NavigationPipeline pipeline, Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet outlet)
     {
         // The page being built may be put aside, and the outlet show another one.
-        var page = KeptHooks.Pages is not null && KeptPage.Around(Scope.Current, outlet) is { } built ? built.Scope : outlet.pageScope!;
+        var page = KeptHooks.Pages is not null && KeptContent.In(outlet, Scope.Current) is { } built ? built.Scope : outlet.pageScope!;
         var waiter = new LeaveGuard(guard, page);
         var entry = pipeline.Add(waiter.Ask, outlet);
         entry.PageScope = page;

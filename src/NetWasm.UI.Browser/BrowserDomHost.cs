@@ -95,28 +95,16 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     // so the build bundles the module into apps that keep some only (see IKeepHost).
     private const string KeepModule = "nwui.keep";
 
-    [JSImport("hide", KeepModule)]
-    private static extern void HideKeptJs(JSObject node);
+    [JSImport("keep", KeepModule)]
+    private static extern void KeepJs(JSObject node, int step);
 
-    [JSImport("show", KeepModule)]
-    private static extern void ShowKeptJs(JSObject node, bool page);
-
-    void IKeepHost.HideKept(int id)
+    void IKeepHost.Keep(int id, int step)
     {
         // Null for content that was built in this same update: it was never on screen.
         using var node = NodeById(id);
         if (node is not null)
         {
-            HideKeptJs(node);
-        }
-    }
-
-    void IKeepHost.ShowKept(int id, bool page)
-    {
-        using var node = NodeById(id);
-        if (node is not null)
-        {
-            ShowKeptJs(node, page);
+            KeepJs(node, step);
         }
     }
 

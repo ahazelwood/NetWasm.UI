@@ -35,89 +35,151 @@ internal static class KeptHooks
 /// <summary>Implemented by a DOM host that restores scroll positions and focus: the browser host, through its <c>nwui.keep</c> module.</summary>
 internal interface IKeepHost
 {
-    /// <summary>Notes what the browser forgets when the element leaves the document. Called while it's still there.</summary>
-    void HideKept(int id);
-
-    /// <summary>Restores it. <paramref name="page"/>: also the scroll position of the page and of the boxes around the element.</summary>
-    void ShowKept(int id, bool page);
+    /// <summary>
+    /// With <paramref name="step"/> 0, notes what the browser forgets when the element leaves the document: called while
+    /// it's still there. With 1, restores it, and with 2 also the scroll position of the page and of the boxes around it.
+    /// </summary>
+    void Keep(int id, int step);
 }
 
-/// <summary>Something kept content turns off when it's put aside and on again when it's shown.</summary>
-internal abstract class KeptHook
+/// <summary>
+/// Something kept content turns off when it's put aside and on again when it's shown, or a callback for that. It observes
+/// each kept content around it, as an effect observes a signal, but turns at once rather than being queued.
+/// </summary>
+internal class KeptHook : Computation
 {
-    public readonly Scope Scope;
-    public bool On;
+    private readonly KeptContent? content;
+    private readonly Scope scope;
+    private readonly Action? turnOn;
+    private readonly Action? turnOff;
+    private bool on;
 
-    // Its neighbours in the content's list. Not a generic list, whose code the app would carry for this alone.
-    public KeptHook? Before;
-    public KeptHook? After;
-
-    protected KeptHook(Scope scope) => Scope = scope;
-
-    public void Turn(bool on)
+    /// <summary>For <paramref name="content"/>, and disposed with <paramref name="scope"/>; without content, it's always shown.</summary>
+    public KeptHook(Scope scope, KeptContent? content, Action? turnOn, Action? turnOff, bool on)
     {
-        if (On != on && !Scope.IsDisposed)
+        this.scope = scope;
+        this.turnOn = turnOn;
+        this.turnOff = turnOff;
+        this.on = on;
+        this.content = content;
+        for (var c = content; c is not null; c = c.Outer)
         {
-            On = on;
-            Run(on);
+            Link(c);
+        }
+
+        scope.Register(this);
+    }
+
+    /// <summary>Turns when the content was put aside or shown since the last time.</summary>
+    internal override void MarkDirty()
+    {
+        var active = content is null || content.Active;
+        if (active != on && !IsDisposed)
+        {
+            on = active;
+            if (Callback(active) is { } callback)
+            {
+                Lifecycle.Invoke(callback, scope);
+            }
         }
     }
 
-    protected abstract void Run(bool on);
+    protected virtual Action? Callback(bool on) => on ? turnOn : turnOff;
+
+    public override void Dispose()
+    {
+        // One made in an OnActivated callback goes as the content is put aside, and is still to hear of that.
+        if (on)
+        {
+            MarkDirty();
+        }
+
+        base.Dispose();
+    }
 }
 
 /// <summary>
 /// Content that can be put aside, out of the DOM, and shown again with its state: a page of a route with
-/// <see cref="Route.KeepAlive"/>, or the content of a key of <see cref="Html.KeepAlive"/>. While put aside, its effects wait (see
-/// <see cref="Hold"/>) and what <see cref="Html.OnActivated"/> started is stopped. A hook of the kept content around it:
-/// active only while both are shown.
+/// <see cref="Route.KeepAlive"/>, or what <see cref="Html.KeepAlive"/> shows for a key. While put aside, its effects wait (see <see cref="Hold"/>) and what
+/// <see cref="Html.OnActivated"/> started is stopped. Its hooks observe it, and the kept content around it.
 /// </summary>
-internal class KeptContent : KeptHook, IDisposable
+internal sealed class KeptContent : SourceNode
 {
     private static readonly object Key = new();
 
-    private readonly Queue<Effect> held = new();
-    private readonly Pause pause;
-    private KeptHook? firstHook;
-    private KeptHook? lastHook;
-    private int hooks;
-    private int sweepAt = 16;
-    private bool turning;
+#if NWUI_ISOLATED
+    // Per server render (see RenderState).
+    private static ref KeptContent? First => ref RenderState.Current.KeptFirst;
+
+    private static Queue<Effect> Held => RenderState.Current.KeptEffects;
+#else
+    // All content put aside, last shown first, whichever outlet it belongs to: one list needs no code to find the lists.
+    private static KeptContent? First;
+
+    // The effects that wait for content put aside. One queue for all of it: see Sweep.
+    private static readonly Queue<Effect> Held = new();
+#endif
+
+    public readonly Scope Scope;
 
     /// <summary>The kept content around this one.</summary>
     public readonly KeptContent? Outer;
 
-    /// <summary>The key given to <see cref="Html.KeepAlive"/>.</summary>
-    public object? Tag;
+    /// <summary>The outlet or the <see cref="Html.KeepAlive"/> it belongs to.</summary>
+    public readonly object Place;
 
-    /// <summary>The route whose limit it counts for, or null.</summary>
-    public readonly object? Group;
+    /// <summary>The route it's a page of; null for <see cref="Html.KeepAlive"/>.</summary>
+    public readonly Route? Route;
 
-    /// <summary>True when its effects run while it's put aside.</summary>
-    public bool RunsHidden;
+    /// <summary>What it's kept for: the route's parameters, or the key.</summary>
+    public readonly object? Tag;
+
+    /// <summary>The most contents of its route put aside.</summary>
+    public int Limit;
+
+    /// <summary>For the page of a prefix route: the rest of the path, which the outlets in it match.</summary>
+    public Signal<string>? Remainder;
 
     public Node? Node;
-    public bool Hidden;
 
-    /// <summary>It goes, rather than be put aside or shown again: it failed, is being reloaded, or is past a limit.</summary>
-    public bool Goes;
+    private bool goes;
+    private bool wholePage;
+    private KeptContent? next;
 
-    /// <summary>The store it's in while put aside, and the content put aside before it.</summary>
-    public KeptStore? Store;
-    public KeptContent? Next;
-
-    public KeptContent(Scope scope, object? group)
-        : base(scope)
+    public KeptContent(Scope scope, object place, Route? route, object? tag)
     {
-        Group = group;
-        On = true;
-        pause = new Pause(this);
+        Scope = scope;
+        Place = place;
+        Route = route;
+        Tag = tag;
         Outer = Around(scope);
-        Outer?.Add(this);
         scope.SetContext(Key, this);
+    }
 
-        // First in the scope, so disposed last: by then the effects it holds are disposed.
-        scope.Register(this);
+    /// <summary>
+    /// It goes, rather than be put aside or shown again: it failed, is being reloaded, is past a limit, or the place it
+    /// belongs to went. Disposed by the next <see cref="Sweep"/>.
+    /// </summary>
+    public bool Goes
+    {
+        get => goes || Scope.IsDisposed;
+        set => goes = value;
+    }
+
+    /// <summary>The kept content whose scope <paramref name="scope"/> is, or null.</summary>
+    public static KeptContent? Of(Scope? scope) =>
+        scope is not null && scope.TryGetLocalContext(Key, out var found) ? (KeptContent)found! : null;
+
+    /// <summary>The kept content of <paramref name="place"/> that <paramref name="scope"/> is in, or null.</summary>
+    public static KeptContent? In(object? place, Scope? scope)
+    {
+        var content = Around(scope);
+        while (content is not null && content.Place != place)
+        {
+            content = content.Outer;
+        }
+
+        return content;
     }
 
     /// <summary>The innermost kept content <paramref name="scope"/> is in, or null.</summary>
@@ -125,13 +187,13 @@ internal class KeptContent : KeptHook, IDisposable
         scope is not null && scope.TryGetContext(Key, out var found) ? (KeptContent)found! : null;
 
     /// <summary>True while neither it nor any kept content around it is put aside.</summary>
-    private bool Active
+    public bool Active
     {
         get
         {
             for (var content = this; content is not null; content = content.Outer)
             {
-                if (content.Hidden)
+                if (content.Scope.Paused)
                 {
                     return false;
                 }
@@ -155,27 +217,15 @@ internal class KeptContent : KeptHook, IDisposable
         }
 
         // Outside kept content it's shown once, but in a scope of its own all the same: OnCleanup in the callback has
-        // to work in both places.
-        var content = Around(scope);
-        var hook = new Activation(scope, callback);
-        scope.Register(hook);
-        content?.Add(hook);
-
-        // The first time: once the content is in the DOM.
-        Lifecycle.OnMount(() =>
-        {
-            if (content is null || content.Active)
-            {
-                hook.Turn(true);
-            }
-        });
+        // to work in both places. The first time is once the content is in the DOM.
+        Lifecycle.OnMount(new Activation(scope, Around(scope), callback).MarkDirty);
     }
 
     public static void OnDeactivated(Action callback)
     {
         if (Around(Scope.Current) is { } content)
         {
-            content.Add(new Callback(Scope.Current!, null, callback) { On = true });
+            _ = new KeptHook(Scope.Current!, content, null, callback, content.Active);
         }
     }
 
@@ -184,21 +234,17 @@ internal class KeptContent : KeptHook, IDisposable
         if (Around(Scope.Current) is { } content)
         {
             KeptHooks.Checks ??= new object();
-            content.Add(new Check(Scope.Current!, stale));
+            _ = new Check(Scope.Current!, content, stale);
         }
     }
 
     /// <summary>Asked before the content is shown again: whether it has to be built afresh instead.</summary>
-    public bool IsStale(ref ExceptionDispatchInfo? error)
+    private bool IsStale(ref ExceptionDispatchInfo? error)
     {
-        if (KeptHooks.Checks is null)
+        for (var i = 0; i < Observers.Count; i++)
         {
-            return false;
-        }
-
-        for (var hook = firstHook; hook is not null; hook = hook.After)
-        {
-            if (hook is Check { Scope: { IsDisposed: false } } check)
+            // Not those of kept content inside this one, which observe it too.
+            if (Observers.Item(i) is Check check && check.Content == this)
             {
                 try
                 {
@@ -220,228 +266,236 @@ internal class KeptContent : KeptHook, IDisposable
     }
 
     /// <summary>
-    /// For a portal, a page title and a leave guard: runs <paramref name="off"/> when the kept content around
-    /// <paramref name="place"/> is put aside and <paramref name="on"/> when it's shown again. Nothing happens outside kept content.
+    /// For a portal, a page title, a leave guard and an outlet: runs <paramref name="off"/> when the kept content around
+    /// <paramref name="place"/> is put aside and <paramref name="on"/> when it's shown again. Nothing happens outside kept
+    /// content.
     /// </summary>
     public static void Attach(Scope? place, Action? on, Action off)
     {
         if (Around(place) is { } content)
         {
-            var hook = new Callback(Scope.Current!, on, off) { On = true };
-            content.Add(hook);
-            if (!content.Active)
-            {
-                hook.Turn(false);     // built while put aside (a lazy page whose code arrived)
-            }
-        }
-    }
-
-    // ---- outlets in content outside the router ----
-
-    /// <summary>The router whose outlets are in the content, or null when there are none.</summary>
-    public Router? Router;
-
-    /// <summary>
-    /// Called with the place of each outlet that is shown. A page takes its outlets with it when it's put aside; content
-    /// outside the router leaves them in the router's lists, which then has to hear about it.
-    /// </summary>
-    public static void Joined(Scope place, Router router)
-    {
-        for (var content = Around(place); content is not null; content = content.Outer)
-        {
-            content.Router = router;
+            // Off at once when it's built while put aside (a lazy page whose code arrived).
+            new KeptHook(Scope.Current!, content, on, off, on: true).MarkDirty();
         }
     }
 
     // ---- showing and putting aside ----
 
-    /// <summary>Puts the content aside. The caller takes its node out of the DOM after this.</summary>
-    public void Hide()
+    /// <summary>Called with content about to leave the DOM, before it does.</summary>
+    public static void Leaving(Scope? scope, Node node)
     {
-        // From here an error in it must not take the place of the content shown now: see Fail.
-        Scope.ErrorHandler = Fail;
-        if (Node is not null)
+        if (Of(scope) is { Goes: false })
         {
-            (Renderer.Host as IKeepHost)?.HideKept(Node.Id);
+            (Renderer.Host as IKeepHost)?.Keep(node.Id, 0);
         }
-
-        if (Active)
-        {
-            TurnHooks(false);
-        }
-
-        Hidden = true;
-        Scope.DrivenBy(pause);
-        pause.Start();
     }
 
-    /// <summary>Shows the content again. The caller has put its node back in the DOM.</summary>
-    /// <param name="driver">The effect that decides which content is shown.</param>
-    /// <param name="page">Whether the page's scroll position is restored too.</param>
-    public void Show(Effect driver, bool page)
+    /// <summary>
+    /// Takes the content kept for a set of parameters or a key out of the list; null when there is none, or when it's stale and
+    /// goes with the next <see cref="Sweep"/>.
+    /// </summary>
+    public static KeptContent? Take(object place, Route? route, object? tag, ref ExceptionDispatchInfo? error)
     {
-        Hidden = false;
-        Scope.ErrorHandler = null;
-        pause.Unschedule();
-        Scope.DrivenBy(driver);
-        while (held.Count > 0)
+        for (var c = First; c is not null; c = c.next)
         {
-            Scheduler.Enqueue(held.Dequeue());
-        }
-
-        Scheduler.QueueAfterFlush(() =>
-        {
-            // Unless it was put aside again, or went, before the DOM caught up.
-            if (!Active || Scope.IsDisposed)
+            if (c.Place == place && c.Route == route && !c.Goes && Same(c.Tag, tag))
             {
-                return;
-            }
-
-            (Renderer.Host as IKeepHost)?.ShowKept(Node!.Id, page);
-            TurnHooks(true);
-        });
-    }
-
-    // Kept content inside this one, turned as the one around it is.
-    protected override void Run(bool on)
-    {
-        if (!Hidden)
-        {
-            TurnHooks(on);
-        }
-    }
-
-    // Off in reverse order, as a scope disposes.
-    private void TurnHooks(bool on)
-    {
-        turning = true;
-        for (var hook = on ? firstHook : lastHook; hook is not null; hook = on ? hook.After : hook.Before)
-        {
-            hook.Turn(on);
-        }
-
-        turning = false;
-    }
-
-    private void Add(KeptHook hook)
-    {
-        // A list row or a branch in the content can add hooks and go, again and again. Not while TurnHooks walks the list.
-        if (hooks >= sweepAt && !turning)
-        {
-            for (var h = firstHook; h is not null; h = h.After)
-            {
-                if (h.Scope.IsDisposed)
+                // Asked while it's in the list: the question is the app's code and can have kept pages removed.
+                if (KeptHooks.Checks is not null && c.IsStale(ref error))
                 {
-                    hooks--;
-                    if (h.Before is null)
-                    {
-                        firstHook = h.After;
-                    }
-                    else
-                    {
-                        h.Before.After = h.After;
-                    }
+                    c.goes = true;
+                }
 
-                    if (h.After is null)
-                    {
-                        lastHook = h.Before;
-                    }
-                    else
-                    {
-                        h.After.Before = h.Before;
-                    }
+                if (c.Goes)
+                {
+                    return null;
+                }
+
+                ref var at = ref First;
+                while (at != c)
+                {
+                    at = ref at!.next;
+                }
+
+                at = c.next;
+                c.Scope.Paused = false;
+                return c;
+            }
+        }
+
+        return null;
+    }
+
+    // Only a page's tag is RouteParams, which an app without kept pages may not have the code to compare.
+    private static bool Same(object? a, object? b) =>
+        KeptHooks.Pages is not null && a is RouteParams parameters ? parameters.SameAs((RouteParams)b!) : Equals(a, b);
+
+    /// <summary>
+    /// Puts the content of <paramref name="scope"/> aside, or disposes it when it isn't kept or goes, then disposes what
+    /// is past a limit. Its node is out of the DOM; null when it failed to build.
+    /// </summary>
+    public static ExceptionDispatchInfo? Leave(Scope? scope, Node? node, int limit, ExceptionDispatchInfo? error)
+    {
+        if (node is not null && Of(scope) is { Goes: false } content)
+        {
+            content.Node = node;
+
+            // From here its effects wait, and an error in it must not take the place of the content shown now.
+            content.Scope.Paused = true;
+            content.Notify();
+
+            content.next = First;
+            First = content;
+            var ofRoute = content.Limit;
+            for (var c = content; c is not null; c = c.next)
+            {
+                if (c.Place == content.Place && !c.Goes && ((c.Route == content.Route && --ofRoute < 0) || --limit < 0))
+                {
+                    c.goes = true;
                 }
             }
-
-            // At least as many again have to be added before the next walk.
-            sweepAt = Math.Max(16, hooks * 2);
         }
-
-        hooks++;
-        hook.Before = lastHook;
-        if (lastHook is null)
+        else if (scope is not null)
         {
-            firstHook = hook;
-        }
-        else
-        {
-            lastHook.After = hook;
+            error = scope.DisposeAll(error);
         }
 
-        lastHook = hook;
+        return Sweep(error);
     }
 
-    // An error in content that is put aside, with no boundary of its own: the content can't be trusted any more, and
-    // the boundary around it holds the content that is shown now, which did nothing wrong. So it goes.
-    private void Fail(Exception error)
+    /// <summary>Has the pages of the outlet <paramref name="place"/>, or of any, go: those of <paramref name="route"/>, or all.</summary>
+    public static void Mark(object? place, Route? route)
     {
-        if (!Goes)
+        for (var c = First; c is not null; c = c.next)
         {
-            Goes = true;
-            void Drop() => Store?.Drop(null)?.Throw();     // no store: dropped already
-            if (Scheduler.Updating)
+            c.goes |= c.Route is not null && (place is null || c.Place == place) && (route is null || c.Route == route);
+        }
+    }
+
+    /// <summary>Has the contents of <paramref name="place"/> go whose route isn't in <paramref name="table"/>, <paramref name="shown"/> too.</summary>
+    public static void MarkMissing(object place, IReadOnlyList<Route> table, KeptContent? shown)
+    {
+        if (First is null && shown is null)
+        {
+            return;
+        }
+
+        // Not a HashSet: every app has this Dictionary already (a scope's contexts), and a HashSet is code of its own.
+        var known = new Dictionary<object, object?>();
+        for (var i = 0; i < table.Count; i++)
+        {
+            known[table[i]] = null;
+        }
+
+        for (var c = First; c is not null; c = c.next)
+        {
+            c.goes |= c.Place == place && !known.TryGetValue(c.Route!, out _);
+        }
+
+        if (shown is not null)
+        {
+            shown.goes |= !known.TryGetValue(shown.Route!, out _);
+        }
+    }
+
+    /// <summary>Disposes the contents put aside that go, then lets the effects held for any of them try again.</summary>
+    public static ExceptionDispatchInfo? Sweep(ExceptionDispatchInfo? error)
+    {
+        // All of them are out of the list before the first is disposed: a cleanup can change it.
+        KeptContent? gone = null;
+        ref var at = ref First;
+        while (at is { } c)
+        {
+            if (c.Goes)
             {
-                Scheduler.QueueAfterFlush(Drop);     // the effect that threw is still running
+                at = c.next;
+                c.next = gone;
+                gone = c;
             }
             else
             {
-                Drop();
+                at = ref c.next;
             }
         }
 
-        ErrorHandling.Report(error, null);
+        for (; gone is not null; gone = gone.next)
+        {
+            error = gone.Scope.DisposeAll(error);
+        }
+
+        // One in content that is shown again now runs, and the scheduler holds the others again: a short look at each,
+        // once for a page change. A queue for each content would be more code than that is worth.
+        while (Held.Count > 0)
+        {
+            Scheduler.Enqueue(Held.Dequeue());
+        }
+
+        return error;
     }
 
-    public void Dispose()
+    /// <summary>Has the content turned on once the DOM shows it. The caller has put its node back.</summary>
+    /// <param name="wholePage">Whether the page's scroll position is restored too.</param>
+    public void Show(bool wholePage)
     {
-        pause.Unschedule();
-        while (held.Count > 0)
+        this.wholePage = wholePage;
+        Scheduler.QueueAfterFlush(Shown);
+    }
+
+    private void Shown()
+    {
+        // Unless it was put aside again, or went, before the DOM caught up.
+        if (Active && !Scope.IsDisposed)
         {
-            held.Dequeue().Unschedule();
+            (Renderer.Host as IKeepHost)?.Keep(Node!.Id, wholePage ? 2 : 1);
+            Notify();
         }
+    }
+
+    /// <summary>Clears all state. Intended for tests.</summary>
+    internal static void Reset()
+    {
+        First = null;
+        Held.Clear();
     }
 
     // ---- effects ----
 
-    /// <summary>Keeps the effects of content that is put aside waiting: it counts as an effect that is about to run and decides whether they stay. It is never queued, so it never runs.</summary>
-    internal sealed class Pause : Effect
-    {
-        public readonly KeptContent Content;
-
-        public Pause(KeptContent content)
-            : base(register: false) => Content = content;
-
-        public void Start() => StartWaiting();
-    }
-
-    /// <summary>What the scheduler does with an effect that has to wait: 0 puts it back in the queue, 1 nothing (held here), 2 runs it.</summary>
+    /// <summary>
+    /// What the scheduler does with an effect in a scope that is put aside, or whose own effect waits: 0 puts it back in
+    /// the queue, 1 nothing (held here), 2 runs it.
+    /// </summary>
     public static int Hold(Effect effect)
     {
-        var behind = false;     // an effect inside the kept content decides about it, and waits
+        var what = WaitsFor(effect);
+        if (what == 1)
+        {
+            Held.Enqueue(effect);
+        }
+
+        return what;
+    }
+
+    private static int WaitsFor(Effect effect)
+    {
         for (var scope = effect.Owner; scope is not null; scope = scope.Parent)
         {
-            if (scope.WaitingDriver is not { } driver)
+            if (scope.Paused)
             {
-                continue;
+                // An outlet in it waits also in a page that runs: the path it would follow is another page's.
+                if (!(effect is Router.UnloadEffect
+                    || (KeptHooks.RunsHidden is not null && Of(scope)!.Route is { RunsHidden: true } && effect.action?.Target is not RouteOutlet)))
+                {
+                    return 1;
+                }
             }
-
-            if (driver is not Pause { Content: { } content })
+            else if (scope.WaitingDriver is { } driver)
             {
-                behind = true;
-            }
-            else if (behind || !(effect is Router.UnloadEffect
-                || (KeptHooks.RunsHidden is not null && content.RunsHidden && effect.action?.Target is not (RouteOutlet or KeptStore))))
-            {
-                content.held.Enqueue(effect);
-                return 1;
-            }
-            else
-            {
-                behind = false;
+                // It may go with what that one decides, so it waits where that one does.
+                return WaitsFor(driver) & 1;
             }
         }
 
-        return behind ? 0 : 2;
+        return 2;
     }
 
     // ---- hooks ----
@@ -449,180 +503,59 @@ internal class KeptContent : KeptHook, IDisposable
     /// <summary>A question for when the content comes back (see <see cref="IsStale"/>); nothing to turn.</summary>
     private sealed class Check : KeptHook
     {
+        public readonly KeptContent Content;
         public readonly Func<bool> Stale;
 
-        public Check(Scope scope, Func<bool> stale)
-            : base(scope) => Stale = stale;
-
-        protected override void Run(bool on)
+        public Check(Scope scope, KeptContent content, Func<bool> stale)
+            : base(scope, content, null, null, on: true)
         {
-        }
-    }
-
-    private sealed class Callback : KeptHook
-    {
-        private readonly Action? on;
-        private readonly Action off;
-
-        public Callback(Scope scope, Action? on, Action off)
-            : base(scope)
-        {
-            this.on = on;
-            this.off = off;
-        }
-
-        protected override void Run(bool active)
-        {
-            if ((active ? on : off) is { } action)
-            {
-                Lifecycle.Invoke(action, Scope);
-            }
+            Content = content;
+            Stale = stale;
         }
     }
 
     /// <summary>An OnActivated callback: what it starts belongs to a scope of its own, disposed when the content is put aside.</summary>
-    private sealed class Activation : KeptHook, IDisposable
+    private sealed class Activation : KeptHook
     {
+        private readonly Scope scope;
         private readonly Action<bool> callback;
         private Scope? active;
         private bool returning;
 
-        public Activation(Scope scope, Action<bool> callback)
-            : base(scope) => this.callback = callback;
+        public Activation(Scope scope, KeptContent? content, Action<bool> callback)
+            : base(scope, content, null, null, on: false)
+        {
+            this.scope = scope;
+            this.callback = callback;
+        }
 
-        protected override void Run(bool on) => Lifecycle.Invoke(on ? Start : Dispose, Scope);
+        protected override Action? Callback(bool on) => on ? Start : Stop;
 
         // Detached: a page shown again and again would otherwise collect its old scopes.
         private void Start()
         {
             var before = returning;
             returning = true;
-            (active = Scope.Detached(Scope)).Run(() => callback(before));
+            (active = Scope.Detached(scope)).Run(() => callback(before));
         }
 
-        public void Dispose()
+        private void Stop()
         {
-            var scope = active;
+            var started = active;
             active = null;
-            scope?.Dispose();
+            started?.Dispose();
         }
-    }
-}
 
-/// <summary>
-/// The content an outlet or an <see cref="Html.KeepAlive"/> has put aside, last shown first. That of an outlet is held by
-/// the outlet's effect, whose action it wraps, so that an outlet is no bigger in an app that keeps no page. Goes with that effect when the outlet is shown in a new place.
-/// </summary>
-internal sealed class KeptStore
-{
-    private readonly Action? action;
-
-    public KeptStore(Action? action) => this.action = action;
-
-    public KeptContent? First;
-
-    /// <summary>What the outlet behind <paramref name="effect"/> has put aside; null when it never did, and for other effects.</summary>
-    public static KeptStore? Of(Effect? effect) => effect?.action?.Target as KeptStore;
-
-    /// <summary>The store of a shown outlet, made the first time it puts a page aside.</summary>
-    public static KeptStore For(RouteOutlet level)
-    {
-        var effect = level.effect!;
-        if (Of(effect) is { } found)
+        public override void Dispose()
         {
-            return found;
+            base.Dispose();
+            Stop();
         }
-
-        var store = new KeptStore(effect.action);
-        effect.action = store.Run;
-        level.FollowTable(store);
-        return store;
-    }
-
-    private void Run() => action!();
-
-    /// <summary>Adds <paramref name="content"/>, then disposes the content shown longest ago past either limit.</summary>
-    public ExceptionDispatchInfo? Add(KeptContent content, int groupLimit, int limit, ExceptionDispatchInfo? error)
-    {
-        content.Store = this;
-        content.Next = First;
-        First = content;
-        for (var c = First; c is not null; c = c.Next)
-        {
-            if (c.Goes)
-            {
-                continue;
-            }
-
-            var counts = c.Group == content.Group ? 1 : 0;
-            if (limit == 0 || groupLimit < counts)
-            {
-                c.Goes = true;
-            }
-            else
-            {
-                limit--;
-                groupLimit -= counts;
-            }
-        }
-
-        return Drop(error);
-    }
-
-    public void Remove(KeptContent content)
-    {
-        ref var at = ref First;
-        while (at != content)
-        {
-            at = ref at!.Next;
-        }
-
-        at = content.Next;
-        content.Store = null;
-        content.Next = null;
-    }
-
-    /// <summary>Takes out and disposes the contents that go (see <see cref="KeptContent.Goes"/>), last shown first.</summary>
-    public ExceptionDispatchInfo? Drop(ExceptionDispatchInfo? error)
-    {
-        // All of them are out before the first is disposed: a cleanup can change this list.
-        KeptContent? gone = null;
-        KeptContent? lastGone = null;
-        ref var at = ref First;
-        while (at is { } c)
-        {
-            if (!c.Goes)
-            {
-                at = ref c.Next;
-                continue;
-            }
-
-            at = c.Next;
-            c.Store = null;
-            c.Next = null;
-            if (lastGone is null)
-            {
-                gone = c;
-            }
-            else
-            {
-                lastGone.Next = c;
-            }
-
-            lastGone = c;
-        }
-
-        for (; gone is not null; gone = gone.Next)
-        {
-            error = gone.Scope.DisposeAll(error);
-        }
-
-        return error;
     }
 }
 
 // The key and the content of a KeptRegion. Not Func<object?> and Func<object?, Node>: a Func of any class could be used as
-// one of those, so the compiler has to join their code to that of every such Func in the app, which makes it far bigger.
+// one of those, so the compiler would join their code to that of every such Func in the app.
 internal delegate object? KeptKey();
 
 internal delegate Node KeptRender(object? key);
@@ -647,71 +580,62 @@ internal sealed class KeptRegion : Fragment
         KeptHooks.Tabs = KeptHooks.InUse ??= new object();
     }
 
-    protected override void Apply(Element parent)
+    protected override void Apply(Element parent) => new View(this).Show(parent);
+
+    // One for each place it's shown in, with what closures would hold.
+    private sealed class View
     {
-        var owner = Scope.Current;
-        var anchor = new Anchor();
-        Renderer.AppendChild(parent.Id, anchor.Id);
-        var store = new KeptStore(null);
-        KeptContent? shown = null;
-        _ = new Effect(() =>
+        private readonly KeptRegion region;
+        private readonly Scope? owner = Scope.Current;
+        private readonly Anchor anchor = new();
+        private KeptContent? shown;
+        private Effect? effect;
+        private object? next;
+
+        public View(KeptRegion region) => this.region = region;
+
+        public void Show(Element parent)
         {
-            var next = key();
-            if (shown is not null && Equals(next, shown.Tag))
+            Renderer.AppendChild(parent.Id, anchor.Id);
+            _ = new Effect(Sync);
+        }
+
+        private void Sync()
+        {
+            next = region.key();
+            if (shown is null || !Equals(next, shown.Tag))
             {
-                return;
+                effect = (Effect)Tracker.Current!;
+                Tracker.Untracked(Swap);
+            }
+        }
+
+        private void Swap()
+        {
+            // Null when it failed to build.
+            if (shown?.Node is { } node)
+            {
+                KeptContent.Leaving(shown.Scope, node);
+                node.Remove();
             }
 
-            var self = (Effect)Tracker.Current!;
-            Tracker.Untracked(() =>
+            ExceptionDispatchInfo? error = null;
+            var back = KeptContent.Take(this, null, next, ref error);
+            error = KeptContent.Leave(shown?.Scope, shown?.Node, region.limit, error);
+            shown = back;
+            if (back is null)
             {
-                ExceptionDispatchInfo? error = null;
-                var back = store.First;
-                while (back is not null && (back.Goes || !Equals(back.Tag, next)))
-                {
-                    back = back.Next;
-                }
+                var scope = new Scope(owner);
+                scope.DrivenBy(effect!);
+                shown = new KeptContent(scope, this, null, next) { Limit = int.MaxValue };
+                shown.Node = scope.Run(Build);
+            }
 
-                if (back is not null)
-                {
-                    store.Remove(back);
-                    if (back.IsStale(ref error))
-                    {
-                        error = back.Scope.DisposeAll(error);
-                        back = null;
-                    }
-                }
+            Renderer.InsertBefore(anchor.Id, shown!.Node!.Id);
+            back?.Show(wholePage: false);
+            error?.Throw();
+        }
 
-                if (shown is { Node: { } node } old)
-                {
-                    old.Hide();
-                    node.Remove();
-                    old.Router?.OutletsChanged();
-                    error = store.Add(old, int.MaxValue, limit, error);
-                }
-                else
-                {
-                    error = shown?.Scope.DisposeAll(error);     // it failed to build
-                }
-
-                shown = back;
-                if (back is not null)
-                {
-                    Renderer.InsertBefore(anchor.Id, back.Node!.Id);
-                    back.Show(self, page: false);
-                    back.Router?.OutletsChanged();
-                }
-                else
-                {
-                    var scope = new Scope(owner);
-                    scope.DrivenBy(self);
-                    shown = new KeptContent(scope, null) { Tag = next };
-                    shown.Node = scope.Run(() => render(next));
-                    Renderer.InsertBefore(anchor.Id, shown.Node.Id);
-                }
-
-                error?.Throw();
-            });
-        });
+        private Node Build() => region.render(next);
     }
 }
