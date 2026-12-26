@@ -37,6 +37,7 @@ public sealed class PointerDemo : Component
                 When(() => shown.Value, Thumb)),
             new Element("output", Id("ptr-value"), Text(() => position.Value.ToString())),
             Button(Id("ptr-remove"), Type("button"), "Remove the thumb", OnClick(() => shown.Value = false)),
+            Button(Id("ptr-has"), Type("button"), "Does the thumb hold it?", OnClick(() => Log("holds=" + thumb.HasPointerCapture(lastPointer)))),
             Button(Id("ptr-late"), Type("button"), "Read the pointer after an await", On("pointerdown", OnLate)),
             Button(Id("ptr-stale"), Type("button"), "Capture a pointer that is gone", OnClick(() => thumb.SetPointerCapture(lastPointer + 1000))),
             Button(Id("ptr-click"), Type("button"), "Which pointer clicked?", OnClick(e => Log("click pointer=" + (e.PointerId == -1 ? "none" : "some")))),

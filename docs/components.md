@@ -690,6 +690,8 @@ thumb = Div(Style("touch-action: none"),
   down, with an error in the console.
 - The browser ends the capture on `pointerup` and `pointercancel`. `lostpointercapture` comes however
   it ends, so clean up there. `ReleasePointerCapture` ends it sooner, for example on Escape.
+- `thumb.HasPointerCapture(id)` tells whether an element holds a pointer, for code that doesn't keep
+  track of the drag itself. It follows the rules of [the other DOM reads](#read-the-dom).
 - When the element can be removed during a drag, end the drag from the document too: listen with
   `OnDocument` for `lostpointercapture`, `pointerup` and `pointercancel`. The first goes to the document
   when the element is gone. A capture takes effect only at the pointer's next event, and when the
