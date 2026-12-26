@@ -30,12 +30,9 @@ public class SwapAfterThrowTests : RendererTest
         return P(text);
     }
 
-    // The error ends the update before its ops are sent; the next update would send them.
-    private static void Throws(string message, Action action)
-    {
+    // No flush after it: the page has the update by the time its error comes out.
+    private static void Throws(string message, Action action) =>
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(action).Message);
-        Renderer.Flush();
-    }
 
     [Fact]
     public void When_shows_the_other_branch_and_keeps_toggling()
@@ -437,6 +434,27 @@ public class SwapAfterThrowTests : RendererTest
         Assert.Equal("scope", log[^1]);
         Assert.Equal(log.First(l => l is "two" or "three"), error.Message);
         Assert.False(app.IsRunning);
+        new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]     // no OnError: the error comes out of the unmount's own update
+    public void Stopping_throws_the_error_of_a_root_before_one_of_a_stop_callback(bool handler)
+    {
+        var seen = new List<string>();
+        App.OnError = handler ? ex => { seen.Add(ex.Message); throw ex; } : null;
+        var stopped = false;
+        var app = new NetWasmAppBuilder("http://localhost/")
+            .OnStop(() => { stopped = true; throw new InvalidOperationException("stop"); })
+            .Build();
+        app.Mount(new Lambda(() => Leaving("root")));
+
+        Throws("cleanup of root", app.Stop);
+
+        Assert.True(stopped);
+        Assert.False(app.IsRunning);
+        Assert.Equal(handler, seen.Contains("cleanup of root"));
         new NetWasmAppBuilder("http://localhost/").Build().Mount(new Lambda(() => P("b"))).Stop();
     }
 

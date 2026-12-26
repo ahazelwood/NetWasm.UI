@@ -290,11 +290,10 @@ public class ForTests : RendererTest
 
         var error = Record.Exception(() => items.Value = Keys(next));
 
-        // The error still comes out, after every other row that left was disposed and the list has its new rows. (An
-        // App.OnError that throws ends the update before its output is sent, whatever failed; it waits for the next one.)
+        // The error still comes out, after every other row that left was disposed and the list and the page
+        // have the new rows.
         Assert.Equal("cleanup", error?.Message);
         Assert.Equal(others, string.Join(',', disposed));
-        Renderer.Flush();
         Assert.Equal(next, Items(Dom.Html));
 
         // And the next change works from there.

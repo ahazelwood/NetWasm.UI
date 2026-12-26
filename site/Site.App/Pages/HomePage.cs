@@ -84,8 +84,7 @@ public sealed class HomePage : Component
                     Div(
                         Class("cta"),
                         A(Href(SiteLinks.Doc("getting-started")), Class("btn btn-primary btn-lg"), "Get started"),
-                        A(Href("/examples/"), Class("btn btn-lg"), "Live examples →")),
-                    new SizeBadge().Render()),
+                        A(Href("/examples/"), Class("btn btn-lg"), "Live examples →"))),
                 new HeroCounter().Render()));
 
     private static Node Stats() =>
@@ -206,19 +205,39 @@ public sealed class HomePage : Component
                 Div(
                     Class("table-wrap"),
                     Table(
-                        Class("table"),
+                        Class("table pkg-table"),
                         Thead(Tr(Th("Package"), Th("What it is"))),
                         Tbody(
-                            Package("NwUi.Browser", "The package an app references: the browser host and the DOM module. Brings in NwUi."),
+                            Group("Start here"),
+                            Package("NwUi.Browser", "The package a browser app references: the browser host and the DOM module. Brings in NwUi."),
                             Package("NwUi", "The core: signals, components, router, forms and the .nwui template compiler."),
-                            Package("NwUi.Templates", "dotnet new netwasm-ui."),
-                            Package("NwUi.DevServer", "dotnet nwui-dev: publishes, serves with Brotli and SPA fallback, and live-reloads in ~3 s, keeping signal and form state.")))),
+                            Package("NwUi.Templates", "dotnet new netwasm-ui, netwasm-ui-hosted (client, server and shared library) and netwasm-ui-lib."),
+                            Package("NwUi.DevServer", "dotnet nwui-dev: publishes, serves with Brotli and SPA fallback, and live-reloads in ~3 s, keeping signal and form state."),
+                            Group("Server"),
+                            Package("NwUi.AspNetCore", "Hosts the app in ASP.NET Core on the same origin: builds the client into the server, serves its pages and live-reloads in development."),
+                            Package("NwUi.Server", "Preview: server-side rendering to HTML, in ASP.NET Core or a NetWasm wasi:http service, for the browser to hydrate."),
+                            Package("NwUi.ServerFunctions", "Typed server functions: one contract interface, called directly while server rendering and over HTTP from the browser."),
+                            Package("NwUi.ServerFunctions.AspNetCore", "ASP.NET Core side of server functions: guards that validate and authorize every call, and the HTTP endpoints."),
+                            Package("NwUi.ServerFunctions.Server", "Server functions for any host, including a NetWasm wasi:http service under wasmtime serve."),
+                            Group("Data and realtime"),
+                            Package("NwUi.Data", "Shared reactive queries: one load per key, and server-rendered results handed to the hydrating browser."),
+                            Package("NwUi.Realtime", "Realtime events over one shared Server-Sent Events connection, to all clients, a user, a group or a tenant."),
+                            Package("NwUi.Realtime.AspNetCore", "ASP.NET Core side of realtime events: the event stream, the publisher and a pluggable bus between server nodes."),
+                            Package("NwUi.ServerFunctions.Realtime", "Server-pushed query invalidation: when a command changes data, other open apps refetch the queries it affects."),
+                            Package("NwUi.ServerFunctions.Realtime.AspNetCore", "ASP.NET Core side of query invalidation, also from background jobs and webhooks."),
+                            Group("More"),
+                            Package("NwUi.Primitives", "Headless components: disclosure, tabs, popover, focus scope, roving focus and typeahead. Behaviour, keyboard and ARIA without styles."),
+                            Package("NwUi.Workers", "Typed C# Web Workers: share an interface, implement it in a worker project, inject it in the app."),
+                            Package("NwUi.Testing", "Preview: renders components into an in-memory DOM for fast unit tests on .NET, without a browser.")))),
                 P(
                     Class("fine-print"),
                     "Requires the .NET SDK 10.0.3xx or 11 and a browser with Wasm exception handling (Chrome/Edge 137+, Firefox 131+, Safari 18.4+). ",
                     "NetWasm.UI is MIT. The NetWasm compiler uses the ",
                     SiteLinks.External("https://github.com/zion-sati/NetWasm", "NetWasm Community License"),
                     "; the apps you build can use any license.")));
+
+    private static Node Group(string name) =>
+        Tr(Class("table-group"), Th(Attr("colspan", "2"), Attr("scope", "colgroup"), name));
 
     private static Node Package(string id, string text) =>
         Tr(Td(SiteLinks.External("https://www.nuget.org/packages/" + id, Html.Code(id))), Td(text));
