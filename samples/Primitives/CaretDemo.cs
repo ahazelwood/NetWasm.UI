@@ -27,6 +27,7 @@ public sealed class CaretDemo : Component
         var notes = Textarea(Id("sel-notes"), Attr("aria-label", "Notes"));
         var label = Span(Id("sel-chips"), Text(() => chips.Value));
         var quote = P(Id("sel-quote"), "Select ", new Element("b", "any part"), " of this.");
+        var next = P(Id("sel-next"), "The next paragraph.");
         var editor = Div(Id("sel-editor"), Attr("contenteditable", "true"), Attr("role", "textbox"), Attr("aria-label", "Editor"), "edit me");
         return Section(Id("caret-demo"),
             H2("Caret and selection"),
@@ -58,9 +59,10 @@ public sealed class CaretDemo : Component
                 }
             })),
             quote,
+            next,
             editor,
             Button(Id("sel-text-read"), Type("button"), "Read the text selection", OnClick(() =>
-                Log($"quote={Show(quote.GetTextSelection())} editor={Show(editor.GetTextSelection())} text=[{SelectedText()}]"))),
+                Log($"quote={Show(quote.GetTextSelection())} next={Show(next.GetTextSelection())} editor={Show(editor.GetTextSelection())} text=[{SelectedText()}]"))),
             Button(Id("sel-text-set"), Type("button"), "Select in the quote", OnClick(() => quote.SetTextSelection(new SelectionRange(4, 10, isBackward: true)))),
             Button(Id("sel-editor-end"), Type("button"), "Caret to the end of the editor", OnClick(() =>
             {

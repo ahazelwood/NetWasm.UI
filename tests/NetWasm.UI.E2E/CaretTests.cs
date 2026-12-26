@@ -128,17 +128,18 @@ public sealed class CaretTests : PageTest
     {
         await OpenPrimitivesAsync();
         await Page.EvaluateAsync("() => getSelection().removeAllRanges()");
-        Assert.Equal("quote=none editor=none text=[]", await ReadTextSelectionAsync());
+        Assert.Equal("quote=none next=none editor=none text=[]", await ReadTextSelectionAsync());
 
         // "Select any part of this.": from inside the first text into the <b>, then the other way round.
         await SelectAsync("#sel-quote", 2, "#sel-quote b", 3);
-        Assert.Equal("quote=2-10 editor=none text=[lect any]", await ReadTextSelectionAsync());
+        Assert.Equal("quote=2-10 next=none editor=none text=[lect any]", await ReadTextSelectionAsync());
         await SelectAsync("#sel-quote b", 3, "#sel-quote", 2);
-        Assert.Equal("quote=2-10< editor=none text=[lect any]", await ReadTextSelectionAsync());
+        Assert.Equal("quote=2-10< next=none editor=none text=[lect any]", await ReadTextSelectionAsync());
 
-        // It starts in the quote and ends in the editor: each gives its own part.
-        await SelectAsync("#sel-quote b", 4, "#sel-editor", 4);
-        Assert.StartsWith("quote=11-24 editor=0-4 text=[part of this.", await ReadTextSelectionAsync(), StringComparison.Ordinal);
+        // It starts in the quote and ends in the next paragraph: each gives its own part. Not in the editor: WebKit cuts a
+        // selection from outside an editable element off before it.
+        await SelectAsync("#sel-quote b", 4, "#sel-next", 4);
+        Assert.StartsWith("quote=11-24 next=0-4 editor=none text=[part of this.", await ReadTextSelectionAsync(), StringComparison.Ordinal);
 
         // Up to the very start of the element after the quote, as a triple click does in some browsers.
         await Page.EvaluateAsync("() => getSelection().setBaseAndExtent(document.querySelector('#sel-quote'), 0, document.querySelector('#sel-quote').nextElementSibling, 0)");
@@ -157,7 +158,7 @@ public sealed class CaretTests : PageTest
         await Page.Locator("#sel-editor-end").DispatchEventAsync("click");
         await Page.Keyboard.TypeAsync("!");
         await Expect(Page.Locator("#sel-editor")).ToHaveTextAsync("edit me!");
-        Assert.StartsWith("quote=none editor=8-8 ", await ReadTextSelectionAsync(), StringComparison.Ordinal);
+        Assert.StartsWith("quote=none next=none editor=8-8 ", await ReadTextSelectionAsync(), StringComparison.Ordinal);
     }
 
     [Fact]
