@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using NetWasm.UI.Dom;
 using NetWasm.UI.Reactive;
 
@@ -154,6 +155,80 @@ public sealed class Element : Node
     /// <summary>Selects the text of an <c>&lt;input&gt;</c> or <c>&lt;textarea&gt;</c>.</summary>
     public void Select() => Renderer.Call(Id, "select", Array.Empty<string>());
 
+    /// <summary>
+    /// Selects the text of an <c>&lt;input&gt;</c> or <c>&lt;textarea&gt;</c> from <paramref name="start"/> up to
+    /// <paramref name="end"/> (<c>setSelectionRange</c>); the same number twice puts the caret there. The numbers are
+    /// indexes into the value, as in <see cref="SelectionRange"/>; ones past its end mean its end. It is applied in order
+    /// with the other DOM updates, so after a signal that the field shows has been written, call it once the new value is
+    /// there: <c>Scheduler.AfterFlush(() => input.SetSelectionRange(at, at))</c>. An input whose type has no selection
+    /// (<c>number</c>, <c>email</c>…) is left as it is, with an error in the browser's console.
+    /// </summary>
+    public void SetSelectionRange(int start, int end)
+    {
+        RefuseNegative(start, end);
+        Renderer.Call(Id, "setSelectionRange", new[] { Text(start), Text(end) });
+    }
+
+    /// <summary>
+    /// <see cref="SetSelectionRange(int, int)"/> with a direction (<see cref="SelectionRange.IsBackward"/>), for example
+    /// to put back what <see cref="GetSelectionRange"/> gave.
+    /// </summary>
+    public void SetSelectionRange(SelectionRange range)
+    {
+        RefuseNegative(range.Start, range.End);
+        Renderer.Call(Id, "setSelectionRange", new[] { Text(range.Start), Text(range.End), range.IsBackward ? "backward" : "forward" });
+    }
+
+    // The browser would take a negative number for a huge one, so for the end of the text.
+    private static void RefuseNegative(int start, int end)
+    {
+        if (start < 0 || end < 0)
+        {
+            throw new ArgumentOutOfRangeException(start < 0 ? nameof(start) : nameof(end));
+        }
+    }
+
+    /// <summary>
+    /// Sends the events of pointer <paramref name="pointerId"/> (<see cref="DomEvent.PointerId"/>) to this element until
+    /// the pointer is released, wherever it moves (<c>setPointerCapture</c>): for a slider, a split pane or a drag
+    /// handle. Call it in the <c>pointerdown</c> handler, before any <c>await</c>. The browser ends the capture itself on
+    /// <c>pointerup</c> and <c>pointercancel</c>, and fires <c>lostpointercapture</c> however it ends, so end the drag
+    /// there. When the element is removed meanwhile, that event goes to the document; when the element goes before the
+    /// pointer's next event, which is when the capture takes effect, some browsers don't send it at all. So where the
+    /// element can go during a drag, listen for <c>pointerup</c> and <c>pointercancel</c> on the document too. Does
+    /// nothing for -1 (no pointer).
+    /// </summary>
+    public void SetPointerCapture(int pointerId) => CallWithPointer("setPointerCapture", pointerId);
+
+    /// <summary>
+    /// Ends the capture of <see cref="SetPointerCapture"/> before the pointer is released (<c>releasePointerCapture</c>),
+    /// for example when Escape cancels a drag. Not needed on <c>pointerup</c>. Does nothing when this element doesn't
+    /// hold the pointer, and for -1.
+    /// </summary>
+    public void ReleasePointerCapture(int pointerId) => CallWithPointer("releasePointerCapture", pointerId);
+
+    /// <summary>
+    /// Whether this element holds pointer <paramref name="pointerId"/> (<c>hasPointerCapture</c>): true from
+    /// <see cref="SetPointerCapture"/> until the capture ends. For code that didn't start the drag itself, such as a
+    /// handler shared by several handles. False for -1 (no pointer). Same rules as <see cref="GetRect"/>; throws
+    /// <see cref="NotSupportedException"/> when the DOM host cannot read pointer captures.
+    /// </summary>
+    public bool HasPointerCapture(int pointerId) =>
+        Renderer.PointerCaptureQueries().HasPointerCapture(Id, pointerId);
+
+    private void CallWithPointer(string method, int pointerId)
+    {
+        // An event without a pointer gives -1 (a click from the keyboard): nothing to capture, and not a mistake that
+        // belongs in the console.
+        if (pointerId != DomEvent.NoPointer)
+        {
+            Renderer.Call(Id, method, new[] { Text(pointerId) });
+        }
+    }
+
+    // A call's arguments are strings; the browser converts them to the numbers these methods take.
+    private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);
+
     /// <summary><c>scrollIntoView({ block })</c>; <paramref name="block"/> is <c>start</c>, <c>center</c>, <c>end</c> or <c>nearest</c>.</summary>
     public void ScrollIntoView(string block = "nearest") => Renderer.Call(Id, "scrollIntoView", new[] { block });
 
@@ -188,6 +263,40 @@ public sealed class Element : Node
     /// <see cref="NotSupportedException"/> when the DOM host cannot read text (see <see cref="IDomTextQueries"/>).
     /// </summary>
     public string GetText() => Renderer.TextQueries().GetText(Id);
+
+    /// <summary>
+    /// The selection of an <c>&lt;input&gt;</c> or <c>&lt;textarea&gt;</c>, or its caret
+    /// (<c>selectionStart</c>/<c>selectionEnd</c>). Null for any other element, and for an input whose type has no
+    /// selection (<c>number</c>, <c>email</c>, <c>date</c>…). To act only at the start of the field:
+    /// <c>if (input.GetSelectionRange() is { Start: 0, End: 0 })</c>. In a <c>keydown</c> handler it is the selection
+    /// before the key does anything. Same rules as <see cref="GetRect"/>; throws <see cref="NotSupportedException"/> when
+    /// the DOM host cannot read selections.
+    /// </summary>
+    public SelectionRange? GetSelectionRange() => Renderer.SelectionQueries().GetSelectionRange(Id);
+
+    /// <summary>
+    /// The part of the page's text selection inside this element, or its caret in a <c>contenteditable</c>, as indexes
+    /// into the element's <c>textContent</c>. Null when none of the selection is inside. A text field keeps its own
+    /// selection (<see cref="GetSelectionRange"/>). The <c>selectionchange</c> event of the document
+    /// (<see cref="Html.OnDocument(string, Action{DomEvent}, Dom.ListenerFlags, Element?)"/>) tells when it changes. Same
+    /// rules as <see cref="GetRect"/>; throws <see cref="NotSupportedException"/> when the DOM host has no text selection.
+    /// </summary>
+    public SelectionRange? GetTextSelection() => Renderer.TextSelectionQueries().GetTextSelection(Id);
+
+    /// <summary>
+    /// Selects this element's text from <paramref name="start"/> up to <paramref name="end"/>, indexes as in
+    /// <see cref="GetTextSelection"/>; the same number twice puts the caret of a <c>contenteditable</c> there. Numbers past
+    /// the end of the text mean its end. The pending DOM updates are applied first; after writing a signal that the
+    /// element shows, call it from <c>Scheduler.AfterFlush</c>. Same rules as <see cref="GetTextSelection"/>.
+    /// </summary>
+    public void SetTextSelection(int start, int end) => SetTextSelection(new SelectionRange(start, end));
+
+    /// <summary><see cref="SetTextSelection(int, int)"/> with a direction (<see cref="SelectionRange.IsBackward"/>).</summary>
+    public void SetTextSelection(SelectionRange range)
+    {
+        RefuseNegative(range.Start, range.End);
+        Renderer.TextSelectionQueries().SetTextSelection(Id, range);
+    }
 
     /// <summary>True when <paramref name="other"/> is this element or inside it. Same rules as <see cref="GetRect"/>.</summary>
     public bool Contains(Element other) => Renderer.Queries().Contains(Id, other.Id);

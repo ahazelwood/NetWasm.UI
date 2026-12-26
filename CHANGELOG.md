@@ -55,9 +55,32 @@ See [Compatibility and versioning](docs/compatibility.md).
   event built in code. The browser side is a module of its own, `nwui.eventdata`, bundled only into
   apps that read one of them. In `TestRenderer`, `Scroll` and `ScrollWindow` set what
   `TargetScroll` reads.
+- Pointer capture, for sliders, split panes and drag handles that follow one pointer (#342):
+  `DomEvent.PointerId`, `Element.SetPointerCapture(pointerId)`, `ReleasePointerCapture(pointerId)`
+  and `HasPointerCapture(pointerId)`. `PointerId` is read from the live event, so no listener's payload grows, and its browser module,
+  `nwui.pointer`, is bundled only into apps that read it; `HasPointerCapture` has its own too,
+  `nwui.capture`. An app that passes its own host to `open()` declares them like the others; see [Embedding](docs/embedding.md). In tests,
+  `TestRenderer.PointerCapture(pointerId)` gives the element that has the pointer, and
+  `new DomEvent("pointerdown") { PointerId = 1 }` builds an event with one. See "Follow one pointer" in
+  docs/components.md.
+- The selection and caret of text fields, for masked inputs and for chips that Backspace removes only
+  at the start of the field (#343): `Element.GetSelectionRange()`, which gives a `SelectionRange` (with its
+  direction) or null, and `Element.SetSelectionRange(start, end)` or `(range)`. The read's browser
+  module, `nwui.selection`, is bundled only into apps that read a selection; an app that passes its own
+  host to `open()` declares it. In tests, `TestRenderer.Select(element, start, end)` selects as the user
+  would, and `TestElement.Selection` gives the selection. See "Read and move the caret" in
+  docs/components.md.
+- The selection of the page's own text, for quote buttons and `contenteditable` editors (#343):
+  `Html.SelectedText()`, `Element.GetTextSelection()` and `Element.SetTextSelection(start, end)` or
+  `(range)`, in a browser module of their own, `nwui.textselection`. In tests,
+  `TestRenderer.SelectText(element, start, end)` and `TestElement.TextSelection`. See "Read and select
+  text on the page" in docs/components.md.
 
 ### Changed
 
+- The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
+  3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
+  `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
   `builder.Services.AddSingleton`, `builder.AddRouting()`, `app.Mount<App>()`) instead of
   `BrowserApp.Start`, which still works. A new guide, [Set up an app](docs/setup.md), shows each

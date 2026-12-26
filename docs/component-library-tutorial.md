@@ -206,7 +206,7 @@ caller's attributes end up on the root. Test the look in a browser instead; see
     <PackageReference Include="NwUi.Testing" Version="0.23.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MyUi\MyUi.csproj" />

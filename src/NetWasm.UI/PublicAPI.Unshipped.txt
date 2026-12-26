@@ -40,12 +40,30 @@ NetWasm.UI.DomEvent.Offset.get -> (double X, double Y)
 NetWasm.UI.DomEvent.Offset.init -> void
 NetWasm.UI.DomEvent.Page.get -> (double X, double Y)
 NetWasm.UI.DomEvent.Page.init -> void
+NetWasm.UI.DomEvent.PointerId.get -> int
+NetWasm.UI.DomEvent.PointerId.init -> void
 NetWasm.UI.DomEvent.TargetScroll.get -> NetWasm.UI.ScrollPosition
 NetWasm.UI.DomEvent.TargetScroll.init -> void
 NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetWasm.UI.TouchPoint>!
 NetWasm.UI.DomEvent.Touches.init -> void
 NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
 NetWasm.UI.DomEvent.WheelDelta.init -> void
+NetWasm.UI.Element.GetSelectionRange() -> NetWasm.UI.SelectionRange?
+NetWasm.UI.Element.GetTextSelection() -> NetWasm.UI.SelectionRange?
+NetWasm.UI.Element.HasPointerCapture(int pointerId) -> bool
+NetWasm.UI.Element.ReleasePointerCapture(int pointerId) -> void
+NetWasm.UI.Element.SetPointerCapture(int pointerId) -> void
+NetWasm.UI.Element.SetSelectionRange(NetWasm.UI.SelectionRange range) -> void
+NetWasm.UI.Element.SetSelectionRange(int start, int end) -> void
+NetWasm.UI.Element.SetTextSelection(NetWasm.UI.SelectionRange range) -> void
+NetWasm.UI.Element.SetTextSelection(int start, int end) -> void
+NetWasm.UI.SelectionRange
+NetWasm.UI.SelectionRange.End.get -> int
+NetWasm.UI.SelectionRange.IsBackward.get -> bool
+NetWasm.UI.SelectionRange.IsCollapsed.get -> bool
+NetWasm.UI.SelectionRange.SelectionRange() -> void
+NetWasm.UI.SelectionRange.SelectionRange(int start, int end, bool isBackward = false) -> void
+NetWasm.UI.SelectionRange.Start.get -> int
 NetWasm.UI.Routing.Route.Route(string! pattern, System.Func<NetWasm.UI.Routing.RouteParams!, NetWasm.UI.Node!>! render, System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! children, string? name = null, string? title = null, object? meta = null) -> void
 NetWasm.UI.Routing.Routes.Routes(System.Func<System.Collections.Generic.IReadOnlyList<NetWasm.UI.Routing.Route!>!>! routes, System.Func<NetWasm.UI.Node!>? notFound = null) -> void
 NetWasm.UI.TouchPoint
@@ -56,6 +74,7 @@ NetWasm.UI.TouchPoint.PageX.get -> double
 NetWasm.UI.TouchPoint.PageY.get -> double
 NetWasm.UI.TouchPoint.TouchPoint() -> void
 NetWasm.UI.TouchPoint.TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY) -> void
+static NetWasm.UI.Html.SelectedText() -> string!
 static NetWasm.UI.TemplateRuntime.Handler(System.Action! run) -> System.Action!
 static NetWasm.UI.TemplateRuntime.Handler(System.Action! run, System.Action? of) -> System.Action!
 static NetWasm.UI.TemplateRuntime.Handler(System.Func<System.Action!>! make) -> System.Action!
