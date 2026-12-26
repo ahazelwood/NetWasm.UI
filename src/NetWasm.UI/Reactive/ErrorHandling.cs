@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 
 namespace NetWasm.UI.Reactive;
 
@@ -105,6 +106,12 @@ internal static class ErrorHandling
         undoError = null;
     }
 
+    /// <summary>
+    /// Keeps an error that escaped part of an update, as one nothing handled is kept: the update still reaches the host,
+    /// then the first one is thrown. Mostly one that <see cref="App.OnError"/> rethrew.
+    /// </summary>
+    internal static void Escaped(Exception error) => pending ??= error;
+
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
     internal static void ThrowPending()
     {
@@ -113,7 +120,9 @@ internal static class ErrorHandling
         {
             pending = null;
             undoError = null;
-            throw error;
+
+            // Keeps the trace of where it was thrown.
+            ExceptionDispatchInfo.Capture(error).Throw();
         }
     }
 
