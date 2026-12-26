@@ -81,12 +81,17 @@ internal sealed class DocMarkdown
             if (link.Url is { } url)
             {
                 link.Url = RewriteLink(repoPath, url, link.IsImage, ids, anchored, errors);
+                if (!link.IsImage)
+                {
+                    OpenExternalInNewTab(link, link.Url);
+                }
             }
         }
 
         foreach (var link in document.Descendants<AutolinkInline>())
         {
             link.Url = RewriteLink(repoPath, link.Url, image: false, ids, anchored, errors);
+            OpenExternalInNewTab(link, link.Url);
         }
 
         var writer = new StringWriter();
@@ -173,6 +178,16 @@ internal sealed class DocMarkdown
     /// <c>/changelog/</c>, and a file or folder the site does not publish its page on GitHub. Missing files and
     /// headings are errors.
     /// </summary>
+    private static void OpenExternalInNewTab(Inline link, string? url)
+    {
+        if (url is not null && url.Contains("://", StringComparison.Ordinal) && !url.StartsWith(SiteLinks.Origin, StringComparison.Ordinal))
+        {
+            var attributes = link.GetAttributes();
+            attributes.AddPropertyIfNotExist("target", "_blank");
+            attributes.AddPropertyIfNotExist("rel", "noopener");
+        }
+    }
+
     internal string RewriteLink(string repoPath, string url, bool image, HashSet<string> ids, List<string> anchored, List<string> errors)
     {
         if (url.Length == 0 || url.Contains("://", StringComparison.Ordinal) || url.StartsWith("mailto:", StringComparison.Ordinal))
