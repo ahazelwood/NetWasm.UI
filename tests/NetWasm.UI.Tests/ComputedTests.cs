@@ -324,13 +324,21 @@ public sealed class ComputedTests : RendererTest
         _ = order.Total;
         _ = order.Total;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 10_000; i++)
+        // The lowest of a few rounds: the runtime itself sometimes allocates a few bytes on the thread in the middle of
+        // one, for example when it promotes a method to a higher tier. A read that allocates does so in every round.
+        var lowest = long.MaxValue;
+        for (var round = 0; round < 3; round++)
         {
-            _ = order.Total;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 10_000; i++)
+            {
+                _ = order.Total;
+            }
+
+            lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, lowest);
         Assert.Equal(1, order.Runs);
     }
 

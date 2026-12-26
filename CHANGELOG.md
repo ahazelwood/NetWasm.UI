@@ -8,6 +8,17 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
+  `@onclick="() => Flip(post)"`; so do assignments, `count.Value++`, `await` and several statements
+  (`Save(); Close()`). On a declared event the code ignores the event's arguments. A call that
+  returns a handler (`@onclick="MakeHandler(post)"`) still runs at build, for that handler. Other
+  templates compile to the same code as before. See
+  [Code as a handler](docs/templates.md#code-as-a-handler).
+- Route tables that change (#109): `Routes(() => user.Value.IsAdmin ? [home, admin] : [home])` and
+  `children: () => …` take a function that is read like any reactive value. When a signal it reads
+  changes, the path is matched again; a page whose `Route` is still in the table keeps its state.
+  `PathFor`, `HasRoute` and `nav.ToMatch` follow the function. See "Change the routes while the app
+  runs" in docs/routing.md.
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on
@@ -20,6 +31,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
+  `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
+  row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
+  renders a row again after an in-place edit. A change in which a row throws makes the next one
+  a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
+  don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
+  of `Each` and `Rows`.
 
 - More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
   event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
@@ -52,6 +70,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
+  3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
+  `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
   `builder.Services.AddSingleton`, `builder.AddRouting()`, `app.Mount<App>()`) instead of
   `BrowserApp.Start`, which still works. A new guide, [Set up an app](docs/setup.md), shows each
@@ -81,6 +102,13 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Keyed lists (`Each`, `@foreach`): when an `IDisposable` that a row gave to `Scope.Register` throws, and a row throws as
+  it is drawn in the same change, the disposable's error now goes to `App.OnError` too. It was lost.
+- `NetWasmApplication.Stop` throws the error of a singleton's `Dispose`, or of an `OnCleanup` registered in `OnStart`,
+  when no `App.OnError` is set. It returned as if all went well, and the next app in the same Wasm instance threw that
+  error as it was mounted. The same happened after an app whose start failed.
+- `Lazy`: when an `IDisposable` that the fallback gave to `Scope.Register` throws, and the piece also fails to load or to
+  build, the disposable's error is no longer lost. It goes to the console, as it does when the piece loads.
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
   that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
   effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
@@ -166,6 +194,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   value.
   Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
   grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
+- `NwUi.AspNetCore`: `NetWasmUIClientDir`, the folder the client is built into, can be written without a slash at the
+  end. The build then left the client out of the publish output and still succeeded. A relative path is now relative to
+  the server project; the client used to be published relative to its own project. Every build empties the folder, so the
+  build now stops with an error if the folder contains a project, the server's output or files that aren't a published
+  client. The property is now in [Publishing and size](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin).
 - Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
   option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
   `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.

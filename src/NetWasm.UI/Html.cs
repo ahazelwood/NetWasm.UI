@@ -334,6 +334,19 @@ public static class Html
         where TKey : notnull =>
         new(() => items.Value, key, render);
 
+    /// <summary>
+    /// Over a <see cref="SignalList{T}"/>: its changes are applied to their rows one at a time (an insert builds one
+    /// row, a removal disposes one, a move moves one), instead of a diff of every key.
+    /// </summary>
+    public static For<T, TKey> Each<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        For<T, TKey>.Replaying(items, key, render, null, keyIsItem: false);
+
+    /// <inheritdoc cref="Each{T, TKey}(Func{SignalList{T}}, Func{T, TKey}, Func{T, Node})"/>
+    public static For<T, TKey> Each<T, TKey>(SignalList<T> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        For<T, TKey>.Replaying(() => items, key, render, null, keyIsItem: false);
+
     // ---- context & lifecycle ----
 
     /// <summary>Provides <paramref name="value"/> to everything built after this call in the current component and its descendants.</summary>
@@ -620,6 +633,16 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
         new(pattern, _ => render(), name, title, meta, children);
 
+    /// <summary>A route whose nested routes can change; see <see cref="Routing.Route"/>.</summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null) =>
+        new(pattern, render, children, name, title, meta);
+
+    /// <summary>A route whose nested routes can change; see <see cref="Routing.Route"/>.</summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static Routing.Route Route(string pattern, Func<Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null) =>
+        new(pattern, _ => render(), children, name, title, meta);
+
     /// <summary>
     /// Sets the document title while it's in the page, over the title of the page's route and of the layouts around
     /// it; when it goes, the title goes back. For a title from the route's parameters
@@ -660,6 +683,13 @@ public static class Html
     /// shown anywhere else.
     /// </summary>
     public static Routing.Routes Routes(Func<Node>? notFound) => Routing.Routes.ChildrenOfCurrent(notFound);
+
+    /// <summary>
+    /// Renders the first matching route of a table that can change; <paramref name="notFound"/> when none matches. See
+    /// <see cref="Routing.Routes"/>.
+    /// </summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static Routing.Routes Routes(Func<IReadOnlyList<Routing.Route>> routes, Func<Node>? notFound = null) => new(routes, notFound);
 
     /// <summary>Spreads a content array (e.g. from <see cref="Bind(Signal{string})"/>) into an element.</summary>
     public static Content Spread(params Content[] content) => Content.Of(new SpreadContent(content));
