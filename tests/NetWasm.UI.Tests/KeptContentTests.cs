@@ -314,6 +314,30 @@ public class KeptContentTests : RendererTest
         Assert.Contains("two", Dom.Html);
     }
 
+    private enum Step
+    {
+        First,
+        Last,
+    }
+
+    [Fact]
+    public void A_key_can_be_an_enum_or_null()
+    {
+        var step = new Signal<Step>(Step.First);
+        var name = new Signal<string?>(null);
+        App.Mount(new Lambda(() => Div(
+            KeepAlive(() => step.Value, s => Logged(s == Step.First ? "first" : "last")),
+            KeepAlive(() => name.Value, n => Logged(n ?? "none")))), "#app");
+        step.Value = Step.Last;
+        step.Value = Step.First;
+        name.Value = "one";
+        name.Value = null;
+        Assert.Single(log, "first built");
+        Assert.Single(log, "none built");
+        Assert.Contains("<p>first</p>", Dom.Html);
+        Assert.Contains("<p>none</p>", Dom.Html);
+    }
+
     [Fact]
     public void RemoveKeptPages_leaves_hidden_tabs_alone()
     {

@@ -328,7 +328,7 @@ internal sealed class KeptContent : SourceNode
 
     // Only a page's tag is RouteParams, which an app without kept pages may not have the code to compare.
     private static bool Same(object? a, object? b) =>
-        KeptHooks.Pages is not null && a is RouteParams parameters ? parameters.SameAs((RouteParams)b!) : Equals(a, b);
+        KeptHooks.Pages is not null && a is RouteParams parameters ? parameters.SameAs((RouteParams)b!) : ((KeptKey)a!).Is((KeptKey)b!);
 
     /// <summary>
     /// Puts the content of <paramref name="scope"/> aside, or disposes it when it isn't kept or goes, then disposes what
@@ -590,9 +590,26 @@ internal sealed class KeptRegion<TKey> : KeptRegion
         this.render = render;
     }
 
-    protected override object? Key() => key();
+    protected override KeptKey Key() => new KeptKey<TKey>(key());
 
-    protected override Node Build(object? key) => render((TKey)key!);
+    protected override Node Build(KeptKey key) => render(((KeptKey<TKey>)key).Value);
+}
+
+/// <summary>What an <see cref="Html.KeepAlive"/> keeps a content for.</summary>
+/// <remarks>Not the key itself as an object: an enum stored so has the compiler keep the code that formats enums, about 5 KB.</remarks>
+internal abstract class KeptKey
+{
+    public abstract bool Is(KeptKey other);
+}
+
+/// <inheritdoc/>
+internal sealed class KeptKey<TKey> : KeptKey
+{
+    public readonly TKey Value;
+
+    public KeptKey(TKey value) => Value = value;
+
+    public override bool Is(KeptKey other) => EqualityComparer<TKey>.Default.Equals(Value, ((KeptKey<TKey>)other).Value);
 }
 
 /// <summary>The part of <see cref="KeptRegion{TKey}"/> that is the same for every type of key.</summary>
@@ -611,9 +628,9 @@ internal abstract class KeptRegion : Fragment
         KeptHooks.Tabs = KeptHooks.InUse ??= new object();
     }
 
-    protected abstract object? Key();
+    protected abstract KeptKey Key();
 
-    protected abstract Node Build(object? key);
+    protected abstract Node Build(KeptKey key);
 
     protected override void Apply(Element parent) => new View(this).Show(parent);
 
@@ -625,7 +642,7 @@ internal abstract class KeptRegion : Fragment
         private readonly Anchor anchor = new();
         private KeptContent? shown;
         private Effect? effect;
-        private object? next;
+        private KeptKey? next;
 
         public View(KeptRegion region) => this.region = region;
 
@@ -638,7 +655,7 @@ internal abstract class KeptRegion : Fragment
         private void Sync()
         {
             next = region.Key();
-            if (shown is null || !Equals(next, shown.Tag))
+            if (shown is null || !next.Is((KeptKey)shown.Tag!))
             {
                 effect = (Effect)Tracker.Current!;
                 Tracker.Untracked(Swap);
@@ -671,6 +688,6 @@ internal abstract class KeptRegion : Fragment
             error?.Throw();
         }
 
-        private Node Build() => region.Build(next);
+        private Node Build() => region.Build(next!);
     }
 }
