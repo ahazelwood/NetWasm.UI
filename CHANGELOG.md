@@ -68,6 +68,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Keyed lists (`Each`, `@foreach`): when an `IDisposable` that a row gave to `Scope.Register` throws, and a row throws as
+  it is drawn in the same change, the disposable's error now goes to `App.OnError` too. It was lost.
 - `NetWasmApplication.Stop` throws the error of a singleton's `Dispose`, or of an `OnCleanup` registered in `OnStart`,
   when no `App.OnError` is set. It returned as if all went well, and the next app in the same Wasm instance threw that
   error as it was mounted. The same happened after an app whose start failed.
