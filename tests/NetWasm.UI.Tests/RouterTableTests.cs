@@ -663,29 +663,28 @@ public class RouterTableTests : RendererTest
 
     // As in a server render, whose router goes after each request while the signal belongs to the app.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void UseRouter(List<WeakReference> routers, Route a, Route admin)
+    private void UseRouter(Route a, Route admin)
     {
         var one = Router.Install(new MemoryHistory("/a"));
         Mount(() => isAdmin.Value ? [a, admin] : [a]);
         Assert.False(one.HasRoute("admin"));
-        routers.Add(new WeakReference(one));
+        links.Add(new WeakReference(one.Tables));
         App.Unmount();
         Router.Reset();
     }
 
     [Fact]
-    public void Routers_that_shared_a_signal_are_let_go()
+    public void Links_of_routers_that_shared_a_signal_are_let_go()
     {
-        var routers = new List<WeakReference>();
         var a = Page("/a");
         var admin = Page("/admin", "admin");
         for (var i = 0; i < 50; i++)
         {
-            UseRouter(routers, a, admin);
+            UseRouter(a, admin);
         }
 
         // The last one may still be held by what the next mount replaces.
-        Assert.InRange(Alive(routers), 0, 1);
+        Assert.InRange(Alive(links), 0, 1);
         isAdmin.Value = true;
     }
 
