@@ -110,6 +110,15 @@ internal static class ErrorHandling
         Undoing = previous;
     }
 
+    /// <summary>The error no update has thrown yet, if any. Forgets it, and any other.</summary>
+    internal static Exception? TakePending()
+    {
+        var error = pending ?? undoError;
+        pending = null;
+        undoError = null;
+        return error;
+    }
+
     /// <summary>
     /// Reports a cleanup's error whose place another one takes, as while <see cref="Undoing"/>. It comes from a disposable
     /// given to <see cref="Scope.Register"/>, which nobody has heard of yet, unless <see cref="App.OnError"/> rethrew it.
@@ -147,12 +156,8 @@ internal static class ErrorHandling
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
     internal static void ThrowPending()
     {
-        var error = pending ?? undoError;
-        if (error is not null)
+        if (TakePending() is { } error)
         {
-            pending = null;
-            undoError = null;
-
             // Keeps the trace of where it was thrown.
             ExceptionDispatchInfo.Capture(error).Throw();
         }
