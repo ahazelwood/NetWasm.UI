@@ -282,6 +282,34 @@ public class RouterKeptPagesTests : RendererTest
     }
 
     [Fact]
+    public void ReloadAll_drops_the_kept_pages_of_each_outermost_Routes()
+    {
+        App.Mount(new Lambda(() => Div(
+            Routes(Route("/inbox", () => Logged("inbox")).KeepAlive(), Other()),
+            Routes(Route("/inbox", () => Logged("aside")).KeepAlive(), Other()))), "#app");
+        Go("/other");
+        router.Reload(RouteLevel.All);
+        Assert.Single(log, "inbox gone");
+        Assert.Single(log, "aside gone");
+    }
+
+    [Fact]
+    public void Routes_whose_place_is_going_no_longer_count()
+    {
+        var shown = new Signal<bool>(true);
+        var whileGoing = -1;
+        App.Mount(new Lambda(() => Div(When(() => shown.Value, () =>
+        {
+            var node = Div(Routes(Route("/inbox", () => P("inbox"))));
+            OnCleanup(() => whileGoing = router.ReloadTargets(RouteLevel.All).Count);
+            return node;
+        }))), "#app");
+        Assert.Single(router.ReloadTargets(RouteLevel.All));
+        shown.Value = false;
+        Assert.Equal(0, whileGoing);
+    }
+
+    [Fact]
     public void A_page_whose_route_leaves_the_table_is_dropped_hidden_or_shown()
     {
         var admin = new Signal<bool>(true);
