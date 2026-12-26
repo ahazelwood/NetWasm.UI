@@ -14,7 +14,7 @@
 | [Building a headless library](headless-libraries.md) | Layering, API conventions, compound components, dialog and menu patterns, an accessibility checklist |
 | [Testing](testing.md) | Rendering components in unit tests with `NwUi.Testing` (preview) |
 | [Error handling](error-handling.md) | `ErrorBoundary`, `App.OnError`, where exceptions go |
-| [Routing](routing.md) | `Routes`, `Route`, `Link`, `NavLink`, route parameters, nested routes, base path |
+| [Routing](routing.md) | `Routes`, `Route`, `Link`, `NavLink`, route parameters, nested routes, routes that change, kept pages, base path |
 | [Lazy routes and views](code-splitting.md) | `LazyPage`, `Lazy`, `<Lazy>` and preloading with NetWasm code splitting: pages and views whose code loads when first shown |
 | [Web Workers](workers.md) | `NwUi.Workers` (preview): C# services in Web Workers, pools, cancellation, progress and streams |
 | [JavaScript interop](js-interop.md) | `[JSImport]`, `[JSExport]`, Promises, callbacks, wrapping JS libraries in components |
