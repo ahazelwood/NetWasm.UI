@@ -63,16 +63,14 @@ internal static class ErrorHandling
 
     internal static void Report(Exception error, Scope? owner)
     {
+        // Before the loop and not in it: a second way out of the loop would be code in every app.
+        if (KeptHooks.InUse is not null && !Undoing)
+        {
+            owner = KeptContent.Failed(owner);
+        }
+
         for (var s = Undoing ? null : owner; s is not null; s = s.Parent)
         {
-            // Content that is put aside, with no boundary of its own: it can't be trusted any more, so it goes. The
-            // boundary around it holds the content shown now, which did nothing wrong.
-            if (KeptHooks.InUse is not null && s is { Paused: true, IsDisposed: false })
-            {
-                KeptContent.Of(s)!.Goes = true;
-                break;
-            }
-
             if (s.ErrorHandler is { } handler && !s.IsDisposed)
             {
                 handler(error);
