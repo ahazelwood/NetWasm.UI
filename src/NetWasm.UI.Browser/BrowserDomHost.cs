@@ -209,15 +209,8 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     [JSImport("applyBatch", Module)]
     private static extern void ApplyBatchJs(ReadOnlySpan<byte> ops);
 
-    // Imports that take a callback are in a nested class, here and in BrowserHistory and DevReload. The compiler
-    // (NetWasm.Sdk 0.17.0) names such a callback after its method's number in the library, without the library, so two
-    // libraries with the same number don't build in one app (NW1011). Methods of nested classes are numbered after all
-    // others, so a method added to this library can't move these onto the number of the one in NetWasm.UI.Workers.
-    private static class Callbacks
-    {
-        [JSImport("subscribe", Module)]
-        public static extern JSSubscription SubscribeJs(Action<int, byte[]> dispatch);
-    }
+    [JSImport("subscribe", Module)]
+    private static extern JSSubscription SubscribeJs(Action<int, byte[]> dispatch);
 
     [JSImport("getRect", Module)]
     private static extern double[] GetRectJs(int id);
@@ -293,6 +286,6 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     /// <summary>Routes DOM events from JS into <see cref="Renderer.Dispatch(int, byte[])"/>.</summary>
     public void Connect()
     {
-        subscription ??= Callbacks.SubscribeJs(Renderer.Dispatch);
+        subscription ??= SubscribeJs(Renderer.Dispatch);
     }
 }
