@@ -86,7 +86,7 @@ internal static class KeptPages
     {
         for (var content = KeptContent.Around(guard.PageScope); content is not null; content = content.Outer)
         {
-            if (content is { Route: not null, Scope: { Paused: true } })
+            if (content.Route is not null && content.Scope.Paused)
             {
                 return false;
             }

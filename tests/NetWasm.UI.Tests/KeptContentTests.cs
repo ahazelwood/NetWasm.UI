@@ -293,6 +293,40 @@ public class KeptContentTests : RendererTest
     }
 
     [Fact]
+    public async Task A_leave_guard_of_a_page_in_a_hidden_tab_asks_when_the_page_around_the_tab_is_left()
+    {
+        var asked = 0;
+        var tab = new Signal<string>("one");
+        Mount(Route("/set/*", () => Div(KeepAlive(() => tab.Value, name => Div(Routes(Route("/x", () =>
+        {
+            if (name == "one")
+            {
+                router.BeforeLeave(_ => { asked++; return new ValueTask<bool>(false); });
+            }
+
+            return P(name);
+        })))))).KeepAlive(), Other());
+        Go("/set/x");
+        tab.Value = "two";
+
+        Assert.False(await router.NavigateAsync("/other"));
+        Assert.Equal(1, asked);
+        Assert.Contains("two", Dom.Html);
+    }
+
+    [Fact]
+    public void RemoveKeptPages_leaves_hidden_tabs_alone()
+    {
+        var tab = new Signal<string>("one");
+        Mount(Route("/inbox", () => Div(KeepAlive(() => tab.Value, Logged))).KeepAlive(), Other());
+        tab.Value = "two";
+        router.RemoveKeptPages();
+        tab.Value = "one";
+        Assert.Single(log, "one built");
+        Assert.DoesNotContain("one gone", log);
+    }
+
+    [Fact]
     public void The_tag_keeps_the_content_of_each_key()
     {
         var host = new KeepAliveHost();
