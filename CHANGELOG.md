@@ -20,6 +20,13 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
+  `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
+  row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
+  renders a row again after an in-place edit. A change in which a row throws makes the next one
+  a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
+  don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
+  of `Each` and `Rows`.
 
 - More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
   event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;

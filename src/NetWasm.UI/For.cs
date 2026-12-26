@@ -133,6 +133,188 @@ public sealed class For<T, TKey> : Fragment, IRowKeys<TKey>
         });
         scope.DrivenBy(effect);
     }
+
+    /// <summary>
+    /// A list over a <see cref="SignalList{T}"/>: the list's changes are applied to their rows one at a time (see
+    /// <see cref="Replay"/>). Built only by the <c>Func&lt;SignalList&lt;T&gt;&gt;</c> overloads, so an app that never
+    /// uses a SignalList compiles none of it, and a list over anything else runs exactly the code it ran before.
+    /// </summary>
+    internal static For<T, TKey> Replaying(Func<SignalList<T>> source, Func<T, TKey> key, Func<T, Node> render,
+        RowBindings<T>? rows, bool keyIsItem)
+    {
+        var replay = new Replay(source);
+        var list = rows is null ? new For<T, TKey>(replay.Items, key, render, keyIsItem) : new For<T, TKey>(replay.Items, key, rows, keyIsItem);
+        replay.List = list;
+        return list;
+    }
+
+    /// <summary>
+    /// The items a replaying list reads (see <see cref="Replaying"/>). When the SignalList is the one the rows last
+    /// showed, and the change that showed it ran to the end, its changes since are applied to their rows here: an
+    /// insert builds one row, a removal disposes one, a move moves one node. The list's diff then gets no items, and
+    /// <see cref="KeyedList.Replayed"/> tells it the rows are already right. Anything else (the first run, another
+    /// SignalList, changes the log no longer holds, a change that doesn't fit, or a change before this one that threw
+    /// part way or skipped a row) gets a copy of the SignalList's items, and the usual keyed diff brings the rows in line
+    /// from whatever state they are in.
+    /// </summary>
+    private sealed class Replay(Func<SignalList<T>> source) : IChangeSink
+    {
+        internal For<T, TKey> List = null!;
+        // The SignalList the rows were last brought in line with, and its version then.
+        private IChangeLog? seen;
+        private int seenVersion;
+
+        internal IReadOnlyList<T> Items()
+        {
+            var list = source();
+            // Tracked here, in the list's effect, so it re-runs on each change of the SignalList.
+            IChangeLog log = list;
+            log.Track();
+            var keyed = List.keyed!;
+            var same = ReferenceEquals(log, seen);
+            var replay = same && keyed.Replay == 0;
+            var since = seenVersion;
+            seen = log;
+            seenVersion = log.Version;
+            keyed.Begin();
+            keyed.Replay = KeyedList.Unfinished;
+            if (replay && Tracker.Untracked(() => log.Replay(since, this)))
+            {
+                keyed.Replay = KeyedList.Replayed;
+                return Array.Empty<T>();
+            }
+
+            // A Touch(index) not applied above (the log no longer holds it, or a change before it didn't fit): the
+            // diff keeps rows whose item is the same object, so every row binds or renders again first. This costs as
+            // much as the diff, which falling back already made O(n).
+            if (same && log.LastTouch > since)
+            {
+                Tracker.Untracked(TouchAll);
+            }
+
+            if (keyed.IsDisposed)
+            {
+                // A row's cleanup unmounted the app: the list is cleared, and a diff would build rows into it.
+                keyed.Replay = KeyedList.Replayed;
+                return Array.Empty<T>();
+            }
+
+            // The diff compares only rows on the page, so those that threw above go first; it draws them again.
+            keyed.DropSkipped();
+
+            // The diff shows the list as it is now. Changes its rows make while it runs come after this version, and are
+            // replayed when they re-run the effect.
+            seenVersion = log.Version;
+            return list.Snapshot();
+        }
+
+        private void TouchAll()
+        {
+            var keyed = List.keyed!;
+            for (var i = 0; i < keyed.Count && !keyed.IsDisposed; i++)
+            {
+                if (List.rows is not null)
+                {
+                    keyed.Invalidate(keyed.KeyAt(i));
+                }
+                else if (keyed.NodeAt(i) is not null)
+                {
+                    var t = List.keyIsItem ? (T)keyed.KeyAt(i) : (T)keyed.ItemAt(i)!;
+                    keyed.Replace(i, _ => List.render(t), Keeps ? _ => t : null);
+                }
+            }
+        }
+
+        // Whether the list keeps each row's item, to render a key again when its item changes.
+        private bool Keeps => !List.keyIsItem && List.rows is null;
+
+        // IChangeSink: one change, applied to its row. Each returns false, before changing anything, when the change
+        // can't be applied as a single-row edit (a key that would appear twice); the caller then diffs. A cleanup
+        // can dispose the list (it unmounts the app, say): what is left then has nothing to apply to. A row that threw
+        // earlier in the same replay keeps its place without a node (see KeyedList.NodeAt), so the indexes still fit.
+        bool IChangeSink.Insert(int index, object? item)
+        {
+            var keyed = List.keyed!;
+            if (keyed.IsDisposed)
+            {
+                return true;
+            }
+
+            var t = (T)item!;
+            return keyed.InsertAt(index, List.key(t), _ => List.render(t), Keeps ? _ => t : null);
+        }
+
+        bool IChangeSink.Remove(int index) => List.keyed!.IsDisposed || List.keyed!.RemoveAt(index);
+
+        bool IChangeSink.Move(int from, int to) => List.keyed!.IsDisposed || List.keyed!.MoveTo(from, to);
+
+        bool IChangeSink.Set(int index, object? item)
+        {
+            var keyed = List.keyed!;
+            if (keyed.IsDisposed)
+            {
+                return true;
+            }
+
+            var t = (T)item!;
+            var k = List.key(t);
+            var sameKey = EqualityComparer<TKey>.Default.Equals((TKey)keyed.KeyAt(index), k);
+            if (!sameKey || keyed.NodeAt(index) is null)
+            {
+                // Another key at this index: the old row goes and a new one is built. A key already elsewhere is a
+                // duplicate, and the diff reports it before anything changes. The same key is built again when its row
+                // threw earlier in this change: there is nothing on the page to give the new item to.
+                return (sameKey || !keyed.Contains(k)) && Rebuild(index, k, t);
+            }
+
+            if (List.rows is { } rows)
+            {
+                rows.RefreshAt(keyed, index, t, _ => List.render(t));
+            }
+            else if (Keeps && !KeyedList.SameItem((T)keyed.ItemAt(index)!, t))
+            {
+                keyed.Replace(index, _ => List.render(t), _ => t);
+            }
+
+            return true;
+        }
+
+        bool IChangeSink.Refresh(int index, object? item)
+        {
+            var keyed = List.keyed!;
+            if (keyed.IsDisposed)
+            {
+                return true;
+            }
+
+            var t = (T)item!;
+            if (keyed.NodeAt(index) is null)
+            {
+                return Rebuild(index, keyed.KeyAt(index), t);
+            }
+
+            if (List.rows is not null)
+            {
+                // A template row binds again, in place.
+                keyed.Invalidate(keyed.KeyAt(index));
+            }
+            else
+            {
+                keyed.Replace(index, _ => List.render(t), Keeps ? _ => t : null);
+            }
+
+            return true;
+        }
+
+        // The row at the index goes and a new one takes its place. The index is in range (its key was just read), so the
+        // removal always fits.
+        private bool Rebuild(int index, object k, T t)
+        {
+            var keyed = List.keyed!;
+            keyed.RemoveAt(index);
+            return keyed.IsDisposed || keyed.InsertAt(index, k, _ => List.render(t), Keeps ? _ => t : null);
+        }
+    }
 }
 
 /// <summary>The non-generic part of <see cref="For{T, TKey}"/>: diffs boxed keys and moves DOM nodes.</summary>
@@ -225,6 +407,45 @@ internal sealed class KeyedList : IDisposable
 
     internal bool IsDisposed { get; private set; }
 
+    /// <summary>
+    /// What a list over a SignalList (see <see cref="For{T, TKey}"/>'s Replay) is doing with these rows; 0 for any other
+    /// list. Apps with no SignalList pay only for this field, its stores in Finish and the checks in Reconcile.
+    /// </summary>
+    internal byte Replay;
+
+    /// <summary>The changes were applied row by row: the diff that follows, of no items, leaves the rows as they are.</summary>
+    internal const byte Replayed = 1;
+
+    /// <summary>
+    /// A change is under way. <see cref="Finish"/>, the last step of every change that ran to the end, clears it; still
+    /// set at the next change, the last one ended early, so the rows may not match the list and the next change is a
+    /// diff, not a replay.
+    /// </summary>
+    internal const byte Unfinished = 2;
+
+    /// <summary>
+    /// The last change ran to the end but left out a row that threw. The rows are not the list's items any more, so an
+    /// index means another row: the next change is a diff, which draws that row again.
+    /// </summary>
+    internal const byte Skipped = 3;
+
+    /// <summary>
+    /// Starts a change: drops what one that ended before <see cref="Finish"/> left (reading the list's items threw, say).
+    /// A list over a SignalList calls it before it replays, and not again when the replay stops part way and goes on as
+    /// a diff: the errors that replay kept are this change's, and still have to come out.
+    /// </summary>
+    internal void Begin()
+    {
+        error = null;
+        if (failure is not null)
+        {
+            failure = null;
+            DropSkipped();
+        }
+    }
+
+    internal bool Contains(object key) => entries.ContainsKey(key);
+
     // The row with this key, if any, binds again (see IRowKeys).
     internal void Invalidate(object key)
     {
@@ -297,12 +518,15 @@ internal sealed class KeyedList : IDisposable
     /// </summary>
     internal void Finish()
     {
+        Replay = 0;
+
         // In a local: a cleanup run by Undo may start another change, which clears the field.
         if (failure is { } failed)
         {
             if (Shown)
             {
                 DropSkipped();
+                Replay = Skipped;
             }
             else
             {
@@ -480,7 +704,7 @@ internal sealed class KeyedList : IDisposable
     }
 
     // Takes the rows that threw out of the order, so that it holds only rows on the page. O(n), no allocation.
-    private void DropSkipped()
+    internal void DropSkipped()
     {
         var kept = 0;
         for (var i = 0; i < count; i++)
@@ -588,12 +812,14 @@ internal sealed class KeyedList : IDisposable
 
     public void Reconcile(object[] newOrder, int newCount, Func<int, Node> render, Func<int, object?>? item)
     {
-        // Left by a change that ended before Finish: reading the list's items threw, say.
-        error = null;
-        if (failure is not null)
+        if (Replay == Replayed)
         {
-            failure = null;
-            DropSkipped();
+            return;
+        }
+
+        if (Replay != Unfinished)
+        {
+            Begin();
         }
 
         var oldCount = count;
@@ -861,8 +1087,8 @@ internal sealed class KeyedList : IDisposable
     // caller calls Finish when its edits are done, and checks IsDisposed between them: a row's cleanup can dispose
     // the list.
     //
-    // Every row in `order` is on the page once Finish has run. Between edits a row that threw as it took a new item
-    // (RowBindings.RefreshAt) keeps its place without a node, so the edits check for that.
+    // Every row in `order` is on the page once Finish has run. Between edits a row that threw as it was drawn or took a
+    // new item keeps its place without a node, so the edits check for that.
 
     /// <summary>Builds a row for <paramref name="key"/> at <paramref name="index"/>; false if the key is already here.</summary>
     internal bool InsertAt(int index, object key, Func<int, Node> render, Func<int, object?>? item)
@@ -872,14 +1098,10 @@ internal sealed class KeyedList : IDisposable
             return false;
         }
 
-        // Built before anything changes: a row whose render throws is left out, the list stays as it was, and the
-        // error goes to the caller.
-        var entry = Build(index, render, item);
+        // A row that throws gets an empty slot (see NodeAt), so the edits after it still find their rows by index.
+        var entry = Draw(index, render, item);
         if (IsDisposed)
         {
-            // The render unmounted the app without throwing: Dispose has already cleared the list, so the row joins
-            // nothing and nothing else would dispose it.
-            Discard(entry.Owned);
             return true;
         }
 
@@ -899,7 +1121,11 @@ internal sealed class KeyedList : IDisposable
         order[index] = key;
         at[index] = slot;
         count++;
-        Renderer.InsertBefore(NextNodeId(index + 1), entry.Node.Id);
+        if (entry.Node is not null)
+        {
+            Renderer.InsertBefore(NextNodeId(index + 1), entry.Node.Id);
+        }
+
         return true;
     }
 
