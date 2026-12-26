@@ -43,14 +43,20 @@ internal static class KeptPages
         // Before the shown page is put aside, or its limit could push the wanted one out.
         ExceptionDispatchInfo? error = null;
         var back = level.ShownRoute is { } route ? KeptContent.Take(level, route, level.ShownParams!, ref error) : null;
+        var kept = KeptContent.Of(level.pageScope);
         error = KeptContent.Leave(level.pageScope, level.page,
             KeptHooks.Limits is not null && level.MaxKeptPages is > 0 and var max ? max : int.MaxValue, error);
         level.page = back?.Node;
         level.pageScope = back?.Scope;
         level.remainder = back?.Remainder;
 
-        // Told again, now that other outlets are shown: a RefreshIf or a cleanup above can have asked for a route name.
-        level.Router.OutletChanged(level);
+        // Told again when the outlets in a page came or went without being built or disposed: a RefreshIf or a cleanup
+        // above can have asked for a route name. Not otherwise, or each new outlet would have every name made again.
+        if (back is not null || kept is not null)
+        {
+            level.Router.OutletChanged(level);
+        }
+
         if (back is not null)
         {
             level.InsertPage(back.Node!);
