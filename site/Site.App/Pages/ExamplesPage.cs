@@ -40,7 +40,7 @@ public sealed class ExamplesPage : Component
     {
         var pages = new (string, string)[Demos.Length + 2];
         pages[0] = ("/examples/", "Live NetWasm.UI examples with their source: counter, todos, form validation, async search, components and attribute splatting, running as C# compiled to WebAssembly.");
-        pages[1] = ("/examples/community/", "Apps and libraries built with NetWasm.UI.");
+        pages[1] = ("/examples/community/", "Component libraries, apps and packages built with NetWasm.UI: NetWasm.UI Kit, Cloudflare Workers .NET samples and more.");
         for (var i = 0; i < Demos.Length; i++)
         {
             pages[i + 2] = ("/examples/" + Demos[i].Slug + "/", Demos[i].Title + " example: " + Demos[i].Blurb);
@@ -77,7 +77,7 @@ public sealed class ExamplesPage : Component
                     Spread(NavItems()),
                     A(Href(KeptPages), "Kept pages ↗"),
                     A(Href(RouteOptimizer), "Route optimizer ↗"),
-                    NavLink("/examples/community/", "active", "Community"))),
+                    NavLink("/examples/community/", "active", "Built with NetWasm.UI"))),
             Div(Class("examples-main"), Routes(NotFound, routes)));
     }
 
@@ -133,46 +133,14 @@ public sealed class ExamplesPage : Component
         Div(
             HomePage.SectionHead(
                 "Built with NetWasm.UI",
-                "Component libraries and apps from the community.",
-                "People are building components on NetWasm.UI and putting its performance to the test. These projects live in their own repositories. Built something? Open a pull request and add it to the README."),
-            Div(
-                Class("example-grid"),
-                CommunityItem(
-                    "Dnet.NetWasm",
-                    "The Datalnet component library, with Dnet.Blazor's look, tokens and themes ported natively to signals, including the BlgGrid data grid.",
-                    "https://github.com/ValdtechSSO/DnetNetWasmUI",
-                    "https://www.datalnet.com/netwasm/BlGrid?theme=liquid-glass&lang=en"),
-                CommunityItem(
-                    "BlaizioNw",
-                    "77 components, a chart for 10 million points, a data grid for 1 million rows and a scheduler.",
-                    "https://github.com/james-j-li/blaizio-netwasm",
-                    "https://james-j-li.github.io/blaizio-netwasm/"),
-                CommunityItem(
-                    "NetWasm.UI.Magic",
-                    "A NetWasm.UI client hosted in ASP.NET Core that calls the server with MagicOnion over gRPC-Web and MessagePack.",
-                    "https://github.com/matengo/NetWasm.UI.Magic",
-                    null),
-                CommunityItem(
-                    "NwUi.Contrib.RawHtml",
-                    "Raw HTML, sanitized by default: Html.Raw(html) in place and Html.InnerHtml(html) as an element's content, with allowlist policies, prerendering and Trusted Types support. A community package.",
-                    "https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml",
-                    "https://ahazelwood.github.io/NetWasm.UI.Contrib.RawHtml/"),
-                CommunityItem(
-                    "NwUi.Contrib.Styles",
-                    "Scoped component styles: a .nwui.css or .nwui.scss file next to a component, its classes renamed for that component and exposed as C# constants. Opt-in companions for full Sass and for older browsers. A community package.",
-                    "https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles",
-                    "https://ahazelwood.github.io/NetWasm.UI.Contrib.Styles/")));
-
-    private static Node CommunityItem(string title, string text, string repo, string? demo) =>
-        Div(
-            Class("example-card"),
-            H3(title),
-            P(text),
-            P(
-                Class("community-links"),
-                SiteLinks.External(repo, Class("feature-more"), "Source ↗"),
-                demo is null ? Text("") : SiteLinks.External(demo, Class("feature-more"), "Live demo ↗")));
-
+                "Component libraries, apps and packages.",
+                "People are building components and apps on NetWasm.UI and putting its performance to the test. These projects live in their own repositories. Built something? Open a pull request and add it to the README."),
+            H3(Class("showcase-group"), "Component libraries"),
+            Div(Class("example-grid"), Spread(Showcase.Cards(Showcase.ComponentLibraries))),
+            H3(Class("showcase-group"), "Apps and samples"),
+            Div(Class("example-grid"), Spread(Showcase.Cards(Showcase.AppsAndSamples))),
+            H3(Class("showcase-group"), "Community packages"),
+            Div(Class("example-grid"), Spread(Showcase.Cards(Showcase.Packages))));
     private static Node ShowDemo(Demo demo)
     {
         SiteLinks.SetTitle(demo.Title + " example");

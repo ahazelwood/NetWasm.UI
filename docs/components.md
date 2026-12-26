@@ -693,11 +693,102 @@ So an "Edit" button that hides itself and listens for a click outside the editor
 listener. Each call returns an `IDisposable`: dispose it to remove the listener sooner, for
 example when a popover opened by a click closes again.
 
+### Follow one pointer
+
+A slider, a split pane or a drag handle follows the pointer that pressed it, also when it leaves the
+element. Capture that pointer on `pointerdown`:
+
+```csharp
+int? drag = null;
+Element thumb = null!;
+thumb = Div(Style("touch-action: none"),
+    On("pointerdown", e =>
+    {
+        if (drag is not null || e.Button != 0) return;   // a second finger doesn't take over
+        drag = e.PointerId;
+        thumb.SetPointerCapture(e.PointerId);
+    }),
+    On("pointermove", e => { if (e.PointerId == drag) MoveTo(e.ClientX); }),
+    On("lostpointercapture", e => { if (e.PointerId == drag) drag = null; }));
+```
+
+- `e.PointerId` tells the pointers apart. It is -1 for an event without a pointer; 0 is a real one.
+  Read it during the handler only, like the other live members. The number itself can be kept.
+- `SetPointerCapture` must come before any `await`. The browser refuses a pointer that is no longer
+  down, with an error in the console.
+- The browser ends the capture on `pointerup` and `pointercancel`. `lostpointercapture` comes however
+  it ends, so clean up there. `ReleasePointerCapture` ends it sooner, for example on Escape.
+- `thumb.HasPointerCapture(id)` tells whether an element holds a pointer, for code that doesn't keep
+  track of the drag itself. It follows the rules of [the other DOM reads](#read-the-dom).
+- When the element can be removed during a drag, end the drag from the document too: listen with
+  `OnDocument` for `lostpointercapture`, `pointerup` and `pointercancel`. The first goes to the document
+  when the element is gone. A capture takes effect only at the pointer's next event, and when the
+  element goes before that, Chromium and Firefox don't send `lostpointercapture` at all (WebKit does).
+- Without `touch-action: none` (or `pan-y`, for a horizontal slider), a finger scrolls the page and
+  the browser cancels the pointer.
+
+### Read and move the caret
+
+`input.GetSelectionRange()` gives the selection of an `<input>` or `<textarea>` (`Start` and `End`,
+the same number for a caret), and `SetSelectionRange(start, end)` changes it. For example, Backspace
+removes the last chip only when there is nothing before the caret:
+
+```csharp
+OnKeyDown(e =>
+{
+    if (e.Key == "Backspace" && input.GetSelectionRange() is { Start: 0, End: 0 }) RemoveLastChip();
+})
+```
+
+A new value moves the caret to its end. A masked field that formats what the user types puts it back
+once the new value is in the field:
+
+```csharp
+OnInput(e =>
+{
+    if (e.IsComposing) return;                          // an input method is still at work
+    var caret = input.GetSelectionRange()?.Start ?? e.Value.Length;
+    var (text, at) = Format(e.Value, caret);
+    masked.Value = e.Value;                             // what the field holds now, so a rejected
+    masked.Value = text;                                // character is taken out again too
+    Scheduler.AfterFlush(() => input.SetSelectionRange(at, at));
+})
+```
+
+- The numbers are indexes into the C# string.
+- Input types without a selection (`number`, `email`, `date`…) and other elements give `null`.
+  `SetSelectionRange` on one only logs an error in the console. For a masked number, use
+  `type="text"` with `inputmode="numeric"`.
+- `IsBackward` is true when the user selected from the end to the start. `SetSelectionRange(range)`
+  puts a `SelectionRange` back with its direction.
+- `GetSelectionRange` follows the rules of [the other DOM reads](#read-the-dom). It is not tied to
+  an event, so it also works after an `await`.
+
+### Read and select text on the page
+
+Text outside fields has one selection for the whole page. `SelectedText()` gives its text, and
+`element.GetTextSelection()` the part inside one element, or `null` when none of it is. For example, a
+"Quote" button that appears when the reader selects part of an article:
+
+```csharp
+OnDocument("selectionchange", _ =>
+    quote.Value = article.GetTextSelection() is { IsCollapsed: false } ? SelectedText() : "");
+```
+
+- The numbers are indexes into the element's `textContent`, across the elements inside it. A line
+  break between blocks or from a `<br>` isn't part of that text.
+- `element.SetTextSelection(start, end)` selects text. In a `contenteditable`, call
+  `element.Focus()` first; the same number twice puts the caret there.
+- Pressing the mouse on a button can clear the selection. Give a toolbar's buttons
+  `On("mousedown", _ => { }, ListenerFlags.PreventDefault)`, so they leave it alone.
+- They follow the rules of [the other DOM reads](#read-the-dom).
+
 ### Read the DOM
 
-`element.GetRect()`, `element.GetText()`, `element.Contains(other)`, `element.HasFocus()`,
-`ActiveElementId()` and `Viewport()` read the live DOM synchronously. They apply the pending DOM
-updates first.
+`element.GetRect()`, `element.GetText()`, `element.GetSelectionRange()`,
+`element.GetTextSelection()`, `element.HasPointerCapture(id)`, `element.Contains(other)`,
+`element.HasFocus()`, `SelectedText()`, `ActiveElementId()` and `Viewport()` read the live DOM
+synchronously. They apply the pending DOM updates first.
 
 - `GetText()` is the text a person reads, as typeahead needs it: the `textContent` without the
   text of `aria-hidden="true"` elements in any case (icons, check marks), with each run of white

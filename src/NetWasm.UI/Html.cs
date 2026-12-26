@@ -570,6 +570,13 @@ public static class Html
         Renderer.DocumentOrder(nodeIds, order);
     }
 
+    /// <summary>
+    /// The text the user selected on the page (<c>getSelection().toString()</c>), for a "quote" or "share" button; empty
+    /// when there is none. For text in a field, use <see cref="Element.GetSelectionRange"/>: browsers differ on whether
+    /// it is included here. Same rules as <see cref="Element.GetTextSelection"/>.
+    /// </summary>
+    public static string SelectedText() => Renderer.TextSelectionQueries().SelectedText();
+
     /// <summary>The viewport size (<c>innerWidth</c>, <c>innerHeight</c>). Same rules as <see cref="Element.GetRect"/>.</summary>
     public static Rect Viewport() => Renderer.Queries().Viewport();
 
