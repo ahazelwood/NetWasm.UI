@@ -324,6 +324,38 @@ public class CycleGuardTests : RendererTest
     }
 
     [Fact]
+    public void An_effect_that_a_Flushed_handler_wakes_over_and_over_is_not_stopped()
+    {
+        // The handler writes after the effects of a turn are done, so no effect woke this one. Taking the effect that
+        // ran last for the one that did would put it on a cycle with itself.
+        var n = new Signal<int>(0);
+        var runs = 0;
+        _ = new Effect(() => { runs++; _ = n.Value; });
+        void CountUp()
+        {
+            if (n.Peek() is > 0 and < 1_100)
+            {
+                n.Value = n.Peek() + 1;
+            }
+        }
+
+        Scheduler.Flushed += CountUp;
+        try
+        {
+            n.Value = 1;
+        }
+        finally
+        {
+            Scheduler.Flushed -= CountUp;
+        }
+
+        Assert.Equal(1_100, n.Value);
+        Assert.Equal(1_101, runs); // the first run, then one for each value
+        n.Value = 5_000;
+        Assert.Equal(1_102, runs);
+    }
+
+    [Fact]
     public void Effects_unrelated_to_the_cycle_keep_running()
     {
         var source = new Signal<int>(0);

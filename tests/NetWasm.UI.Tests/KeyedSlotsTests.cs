@@ -211,7 +211,8 @@ public class KeyedSlotsTests : RendererTest
     }
     // A row whose render throws: the change stops part way, after the rows that left were already cleaned up.
     private static Node RowOrThrow(Item x, Tracking t) =>
-        x.Id < 0 ? throw new InvalidOperationException("row " + x.Id) : Row(x, t);
+        // Invariant: some cultures (sv-SE) write a negative number with another minus sign.
+        x.Id < 0 ? throw new InvalidOperationException(FormattableString.Invariant($"row {x.Id}")) : Row(x, t);
 
     [Fact]
     public void A_row_that_throws_while_others_leave_lets_the_error_boundary_show_its_fallback()

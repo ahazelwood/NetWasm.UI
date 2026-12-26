@@ -36,6 +36,12 @@ internal static class ErrorHandling
         get => RenderState.Current.GlobalErrorHandler;
         set => RenderState.Current.GlobalErrorHandler = value;
     }
+
+    private static Exception? told
+    {
+        get => RenderState.Current.ToldError;
+        set => RenderState.Current.ToldError = value;
+    }
 #else
     private static Exception? pending;
 
@@ -50,6 +56,9 @@ internal static class ErrorHandling
     internal static bool Undoing;
 
     internal static Action<Exception>? Global;
+
+    // The last error App.OnError was given, so that GiveWay doesn't give it that one again.
+    private static Exception? told;
 #endif
 
     internal static void Report(Exception error, Scope? owner)
@@ -65,6 +74,7 @@ internal static class ErrorHandling
 
         if (Global is { } global)
         {
+            told = error;
             global(error);
             return;
         }
@@ -80,8 +90,8 @@ internal static class ErrorHandling
     }
 
     /// <summary>
-    /// Disposes what a render that threw had built: see <see cref="Undoing"/>. An error that comes out of it was rethrown
-    /// by <see cref="App.OnError"/>, which has had it, and goes no further: the render's is on its way out.
+    /// Disposes what a render that threw had built: see <see cref="Undoing"/>. The render's error is on its way out, so
+    /// one that comes out of this gives way to it.
     /// </summary>
     internal static void Undo(IDisposable? owned)
     {
@@ -91,12 +101,50 @@ internal static class ErrorHandling
         {
             owned?.Dispose();
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            GiveWay(ex);
         }
 
         // No finally, as nothing gets past the catch: it would only add code to every app with a list.
         Undoing = previous;
+    }
+
+    /// <summary>The error no update has thrown yet, if any. Forgets it, and any other.</summary>
+    internal static Exception? TakePending()
+    {
+        var error = pending ?? undoError;
+        pending = null;
+        undoError = null;
+        return error;
+    }
+
+    /// <summary>
+    /// Reports a cleanup's error whose place another one takes, as while <see cref="Undoing"/>. It comes from a disposable
+    /// given to <see cref="Scope.Register"/>, which nobody has heard of yet, unless <see cref="App.OnError"/> rethrew it.
+    /// </summary>
+    internal static void GiveWay(Exception error)
+    {
+        if (Global is null)
+        {
+            undoError ??= error;
+        }
+        else if (!ReferenceEquals(error, told))
+        {
+            Tell(error, null);
+        }
+    }
+
+    /// <summary>Reports an error where there is more to do: one that <see cref="App.OnError"/> rethrows goes no further.</summary>
+    internal static void Tell(Exception error, Scope? owner)
+    {
+        try
+        {
+            Report(error, owner);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     /// <summary>
@@ -108,12 +156,8 @@ internal static class ErrorHandling
     /// <summary>Rethrows the first unhandled error, if any. Called when the outermost flush is done.</summary>
     internal static void ThrowPending()
     {
-        var error = pending ?? undoError;
-        if (error is not null)
+        if (TakePending() is { } error)
         {
-            pending = null;
-            undoError = null;
-
             // Keeps the trace of where it was thrown.
             ExceptionDispatchInfo.Capture(error).Throw();
         }
@@ -172,6 +216,7 @@ internal static class ErrorHandling
     {
         pending = null;
         undoError = null;
+        told = null;
         Undoing = false;
         Global = null;
     }

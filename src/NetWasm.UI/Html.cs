@@ -531,6 +531,13 @@ public static class Html
         Renderer.DocumentOrder(nodeIds, order);
     }
 
+    /// <summary>
+    /// The text the user selected on the page (<c>getSelection().toString()</c>), for a "quote" or "share" button; empty
+    /// when there is none. For text in a field, use <see cref="Element.GetSelectionRange"/>: browsers differ on whether
+    /// it is included here. Same rules as <see cref="Element.GetTextSelection"/>.
+    /// </summary>
+    public static string SelectedText() => Renderer.TextSelectionQueries().SelectedText();
+
     /// <summary>The viewport size (<c>innerWidth</c>, <c>innerHeight</c>). Same rules as <see cref="Element.GetRect"/>.</summary>
     public static Rect Viewport() => Renderer.Queries().Viewport();
 
@@ -626,6 +633,16 @@ public static class Html
     public static Routing.Route Route(string pattern, Func<Node> render, string? name = null, string? title = null, object? meta = null, IReadOnlyList<Routing.Route>? children = null) =>
         new(pattern, _ => render(), name, title, meta, children);
 
+    /// <summary>A route whose nested routes can change; see <see cref="Routing.Route"/>.</summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static Routing.Route Route(string pattern, Func<Routing.RouteParams, Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null) =>
+        new(pattern, render, children, name, title, meta);
+
+    /// <summary>A route whose nested routes can change; see <see cref="Routing.Route"/>.</summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static Routing.Route Route(string pattern, Func<Node> render, Func<IReadOnlyList<Routing.Route>> children, string? name = null, string? title = null, object? meta = null) =>
+        new(pattern, _ => render(), children, name, title, meta);
+
     /// <summary>
     /// Sets the document title while it's in the page, over the title of the page's route and of the layouts around
     /// it; when it goes, the title goes back. For a title from the route's parameters
@@ -666,6 +683,13 @@ public static class Html
     /// shown anywhere else.
     /// </summary>
     public static Routing.Routes Routes(Func<Node>? notFound) => Routing.Routes.ChildrenOfCurrent(notFound);
+
+    /// <summary>
+    /// Renders the first matching route of a table that can change; <paramref name="notFound"/> when none matches. See
+    /// <see cref="Routing.Routes"/>.
+    /// </summary>
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
+    public static Routing.Routes Routes(Func<IReadOnlyList<Routing.Route>> routes, Func<Node>? notFound = null) => new(routes, notFound);
 
     /// <summary>Spreads a content array (e.g. from <see cref="Bind(Signal{string})"/>) into an element.</summary>
     public static Content Spread(params Content[] content) => Content.Of(new SpreadContent(content));
