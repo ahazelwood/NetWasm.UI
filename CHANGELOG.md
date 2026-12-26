@@ -56,6 +56,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
   sign or a space (`&#+65;`) is kept as written, as browsers do. `&#128;` to `&#159;` are now the Windows-1252
   characters browsers show for them, such as an en dash for `&#150;`; they were invisible control characters.
+- Docs: "Copy and paste text" in docs/components.md shows how to use the clipboard with the `NetWasm.Browser`
+  package (#345).
 
 ### Fixed
 
