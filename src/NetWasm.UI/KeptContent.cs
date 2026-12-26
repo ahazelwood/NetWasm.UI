@@ -621,14 +621,20 @@ internal sealed class KeptStore
     }
 }
 
+// The key and the content of a KeptRegion. Not Func<object?> and Func<object?, Node>: a Func of any class could be used as
+// one of those, so the compiler has to join their code to that of every such Func in the app, which makes it far bigger.
+internal delegate object? KeptKey();
+
+internal delegate Node KeptRender(object? key);
+
 /// <summary>Content chosen by a key, kept per key (see <see cref="Html.KeepAlive"/>).</summary>
 internal sealed class KeptRegion : Fragment
 {
-    private readonly Func<object?> key;
-    private readonly Func<object?, Node> render;
+    private readonly KeptKey key;
+    private readonly KeptRender render;
     private readonly int limit;
 
-    public KeptRegion(Func<object?> key, Func<object?, Node> render, int limit)
+    public KeptRegion(KeptKey key, KeptRender render, int limit)
     {
         if (limit < 1)
         {
