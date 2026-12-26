@@ -71,6 +71,11 @@ The fallback gets a `BoundaryError`:
 | The fallback itself | The next boundary out |
 | The initial `app.Mount` with no boundary | `App.OnError` |
 
+A row of a list (`Each`, `@foreach`) that throws while the list changes, with no boundary around the list, is left
+out: the other rows show the new list, the error goes to `App.OnError`, and the list tries the row again at its next
+change. To show something in the row's place, put an `ErrorBoundary` inside the row. A row that throws as the list is
+first shown fails what is being built around the list, as any content does.
+
 DOM changes made before the exception are still applied. For example, an event handler that
 updates a signal and then throws still updates the page.
 
@@ -94,6 +99,8 @@ app.Mount<AppRoot>("#app");
 Here `errorMessage` is a `Signal<string?>` that the app shows, for example in a banner.
 
 - `OnError` is a single `Action<Exception>`, not an event. Setting it replaces the previous handler.
+- An `OnError` that throws while effects re-run does not cut the update short: the other effects
+  still run, the DOM gets the changes, and then the first exception that escaped an effect comes out.
 - Without a hook, the first unhandled error is rethrown after the update has been flushed to the
   DOM. The page stays consistent and the error shows up in the browser console.
 - An async `@bind:after` (`BindOptions.AfterAsync`) that fails after its handler has returned has

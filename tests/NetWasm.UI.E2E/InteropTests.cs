@@ -39,6 +39,17 @@ public sealed class InteropTests : PageTest
     }
 
     [Fact]
+    public async Task A_bound_select_shows_its_option_from_the_start()
+    {
+        await OpenInteropAsync();
+        await Expect(Page.Locator("#step")).ToHaveValueAsync("1");
+
+        await Page.SelectOptionAsync("#step", "2");
+        await Page.ClickAsync("#up");
+        await Expect(Page.Locator("#level")).ToHaveTextAsync("5");
+    }
+
+    [Fact]
     public async Task Library_callbacks_write_the_signal()
     {
         await OpenInteropAsync();

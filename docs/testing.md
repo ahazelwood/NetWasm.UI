@@ -84,7 +84,7 @@ resources and queries start from the server's values.
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
 | `SetRect(element, rect)` | Set what the element's `GetRect()` returns and notify its `Html.OnResize` observers |
-| `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser |
+| `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser; `DomEvent.TargetScroll` reads it in any listener |
 | `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |
 | `Viewport` | What `Html.Viewport()` returns (1024 × 768 unless set) |
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
@@ -137,3 +137,19 @@ The DOM is a model, not a browser:
 
 For what needs a real browser, such as CSS, layout and animations, use end-to-end tests. This
 repository's own end-to-end tests use Playwright, in `tests/NetWasm.UI.E2E`.
+
+## Measure this repository's coverage
+
+Run a unit test project with the settings file, then print the summary. It needs Node, and no
+package or tool to install:
+
+```shell
+dotnet test tests/NetWasm.UI.Tests --settings tests/coverage.runsettings --results-directory TestResults/coverage
+node tools/coverage-report/coverage-report.mjs TestResults/coverage
+```
+
+- The summary has the covered lines and branches of each project in `src/`. The `.cobertura.xml` file
+  in the results directory has every line; editors and report tools can read it.
+- Run the other `tests/*.Tests` projects into the same directory to combine them: a line counts as
+  covered when any of them runs it. Delete the directory before you measure again.
+- Code that only the end-to-end tests run, such as `NetWasm.UI.Browser`, is not in it.

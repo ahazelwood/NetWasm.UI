@@ -37,10 +37,6 @@ public partial class Editor : global::NetWasm.UI.Component
 #line 5 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Forms/Editor.nwui"
                                           body
 #line hidden
-))).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 8 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Forms/Editor.nwui"
-                       kind
-#line hidden
 ))).With(3, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 9 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Forms/Editor.nwui"
                                Kinds
@@ -57,7 +53,11 @@ public partial class Editor : global::NetWasm.UI.Component
 #line 10 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Forms/Editor.nwui"
                                              k
 #line hidden
-);  })).With(4, global::NetWasm.UI.Html.Attr("type", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
+);  })).With(3, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.BindSelect(
+#line 8 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Forms/Editor.nwui"
+                       kind
+#line hidden
+))).With(4, global::NetWasm.UI.Html.Attr("type", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 14 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Forms/Editor.nwui"
                   inputType
 #line hidden

@@ -29,12 +29,6 @@ internal sealed class GeneratorHost(string demosDir) : ISiteHost
         return Task.FromResult(File.ReadAllText(Path.Combine(demosDir, name)).Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
-    public int PageBytes() => 0;
-
-    public int WasmBytes() => 0;
-
-    public bool ReducedMotion() => false;
-
     public void SetTitle(string title) => Title = title;
 
     public void Navigate(string url)

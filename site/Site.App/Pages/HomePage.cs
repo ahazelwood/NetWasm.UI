@@ -84,8 +84,7 @@ public sealed class HomePage : Component
                     Div(
                         Class("cta"),
                         A(Href(SiteLinks.Doc("getting-started")), Class("btn btn-primary btn-lg"), "Get started"),
-                        A(Href("/examples/"), Class("btn btn-lg"), "Live examples →")),
-                    new SizeBadge().Render()),
+                        A(Href("/examples/"), Class("btn btn-lg"), "Live examples →"))),
                 new HeroCounter().Render()));
 
     private static Node Stats() =>
