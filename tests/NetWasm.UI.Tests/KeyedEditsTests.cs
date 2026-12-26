@@ -221,7 +221,7 @@ public class KeyedEditsTests : RendererTest
     }
 
     [Fact]
-    public void A_cleanup_that_throws_is_kept_for_the_callers_Rethrow_and_the_list_stays_whole()
+    public void A_cleanup_that_throws_is_kept_for_the_callers_Finish_and_the_list_stays_whole()
     {
         App.OnError = ex => throw ex;
         var items = new Signal<IReadOnlyList<int>>(new[] { 1, 2, 3, 4 });
@@ -246,10 +246,10 @@ public class KeyedEditsTests : RendererTest
         Assert.Equal("1,4", Text(Dom.Html));
         Assert.Equal(2, keyed.Count);
 
-        // The caller's Rethrow throws the first error once.
-        var error = Record.Exception(keyed.Rethrow);
+        // The caller's Finish throws the first error once.
+        var error = Record.Exception(keyed.Finish);
         Assert.Equal("cleanup 2", error?.Message);
-        keyed.Rethrow();
+        keyed.Finish();
 
         // And a diff works from there.
         items.Value = new[] { 4, 5 };
@@ -277,7 +277,7 @@ public class KeyedEditsTests : RendererTest
         var keyed = Field<KeyedList>(list!, "keyed");
 
         Assert.True(keyed.RemoveAt(1));
-        keyed.Rethrow();
+        keyed.Finish();
 
         Assert.True(keyed.IsDisposed);
         Assert.Equal(0, keyed.Count);
@@ -296,7 +296,7 @@ public class KeyedEditsTests : RendererTest
             App.Unmount();
             return node;
         }, null));
-        m.Keyed.Rethrow();
+        m.Keyed.Finish();
 
         Assert.True(m.Keyed.IsDisposed);
         Assert.Equal(0, m.Keyed.Count);
@@ -305,31 +305,31 @@ public class KeyedEditsTests : RendererTest
         Assert.Equal(3, m.Tracking.Cleaned);
     }
 
-    // ---- After a diff whose render threw part way: the list holds only the rows on the page, and edits carry on ----
+    // ---- After a diff in which a row threw: the list holds only the rows on the page, and edits carry on ----
 
     [Fact]
     public void Edits_after_a_change_whose_new_row_throws_work_on_the_rows_the_page_shows()
     {
         var m = Mount(Items(1, 2, 3));
-        // [1, 2, 3] becomes [1, 3, 8, -1]: row 2 leaves, row 8 is built in the slot it left, then row -1 throws. Row 8
-        // is taken back, so the list is [1, 3], as the page shows it, and that slot is free again.
+        // [1, 2, 3] becomes [1, 3, 8, -1]: row 2 leaves, row 8 is built in the slot it left, then row -1 throws and is
+        // skipped. The list is [1, 3, 8], as the page shows it, and the slot row -1 had is free again.
         Assert.Throws<InvalidOperationException>(() =>
             m.Items.Value = new[] { m.Items.Peek()[0], m.Items.Peek()[2], new Item(8, 0), new Item(-1, 0) });
         Renderer.Flush();
-        Assert.Equal("1:0,3:0", Text(Dom.Html));
-        Assert.Equal(2, m.Keyed.Count);
+        Assert.Equal("1:0,3:0,8:0", Text(Dom.Html));
+        Assert.Equal(3, m.Keyed.Count);
 
         // The first insert takes that slot; the key that left can come back as a new row.
         Assert.True(m.Insert(1, new Item(9, 0)));
         Assert.True(m.Insert(0, new Item(2, 1)));
         Renderer.Flush();
-        Assert.Equal("2:1,1:0,9:0,3:0", Text(Dom.Html));
+        Assert.Equal("2:1,1:0,9:0,3:0,8:0", Text(Dom.Html));
 
         Assert.True(m.Keyed.MoveTo(0, 3));
         Assert.True(m.Keyed.RemoveAt(1));
         Renderer.Flush();
-        Assert.Equal("1:0,3:0,2:1", Text(Dom.Html));
-        Assert.Equal([1, 3, 2], Enumerable.Range(0, m.Keyed.Count).Select(i => (int)m.Keyed.KeyAt(i)));
+        Assert.Equal("1:0,3:0,2:1,8:0", Text(Dom.Html));
+        Assert.Equal([1, 3, 2, 8], Enumerable.Range(0, m.Keyed.Count).Select(i => (int)m.Keyed.KeyAt(i)));
         Assert.Equal(m.Keyed.Count, m.Tracking.Live.Count);
 
         // A diff carries on from there, and every row built is cleaned up once.
@@ -516,6 +516,7 @@ public class KeyedEditsTests : RendererTest
 
     private static Template RowTemplate() => new("<li><!--$--></li>");
 
+    // A row labelled "bad" throws as it is bound.
     private (Signal<IReadOnlyList<Labelled>> Items, KeyedList Keyed, RowBindings<Labelled> Rows, List<int> Setups) MountRows(bool withSetup)
     {
         var setups = new List<int>();
@@ -524,7 +525,7 @@ public class KeyedEditsTests : RendererTest
         App.Mount(new Host(() => Ul(list = TemplateRuntime.Rows(() => (IReadOnlySignal<IReadOnlyList<Labelled>>)items,
             x => x.Id, RowTemplate(), 2,
             withSetup ? (row, x) => setups.Add(x.Id) : null,
-            (row, x) => row.Text(1, 1, x.Label)))), "#app");
+            (row, x) => row.Text(1, 1, x.Label != "bad" ? x.Label : throw new InvalidOperationException("bad row"))))), "#app");
         return (items, Field<KeyedList>(list!, "keyed"), Field<RowBindings<Labelled>>(list!, "rows"), setups);
     }
 
@@ -572,5 +573,37 @@ public class KeyedEditsTests : RendererTest
         Assert.Same(node, keyed.NodeAt(0));
         Assert.Empty(setups);
         Assert.Empty(Dom.Log);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Edits_after_a_row_threw_for_its_new_item_pass_over_the_place_it_keeps_until_Finish(bool withSetup)
+    {
+        var errors = new List<string>();
+        App.OnError = ex => errors.Add(ex.Message);
+        var (items, keyed, rows, _) = MountRows(withSetup);
+        void Refresh(int index, Labelled item) => rows.RefreshAt(keyed, index, item, _ => rows.Render(item));
+        void Insert(int index, Labelled item) => Assert.True(keyed.InsertAt(index, item.Id, _ => rows.Render(item), null));
+
+        Refresh(1, new Labelled(2, "bad"));
+        Refresh(1, new Labelled(2, "B"));               // it has no row to show it in
+        Insert(1, new Labelled(3, "c"));                // goes before it: [1, 3, (2)]
+        Assert.True(keyed.MoveTo(2, 0));                // [(2), 1, 3]
+        Assert.True(keyed.MoveTo(2, 1));                // [(2), 3, 1]
+        Renderer.Flush();
+        Assert.Equal("c,a", Text(Dom.Html));
+
+        Refresh(2, new Labelled(1, "bad"));             // [(2), 3, (1)]
+        Assert.True(keyed.RemoveAt(2));                 // [(2), 3]
+        // The first error went to the handler when the second row threw; Finish throws the last.
+        Assert.Equal(["bad row"], errors);
+        Assert.Equal("bad row", Record.Exception(keyed.Finish)?.Message);
+        Renderer.Flush();
+        Assert.Equal("c", Text(Dom.Html));
+        Assert.Equal(1, keyed.Count);
+
+        items.Value = new[] { new Labelled(1, "x"), new Labelled(2, "y"), new Labelled(3, "z") };
+        Assert.Equal("x,y,z", Text(Dom.Html));
     }
 }

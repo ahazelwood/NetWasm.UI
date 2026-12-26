@@ -1,7 +1,8 @@
 # netui.dev
 
 The NetWasm.UI website: the guides in [`docs/`](../docs/), the changelog, live examples and
-benchmarks. It is built with NetWasm.UI itself.
+benchmarks. It is a static site generated with NetWasm.UI's server renderer, not a typical
+NetWasm.UI app.
 
 ## How it works
 

@@ -224,69 +224,80 @@ internal static partial class Utf8
             i++;
             if (cp >= 0x80)
             {
-                // The WHATWG decoder: the lead byte sets how many continuation bytes follow and the range the first of
-                // them must be in (which rules out overlong forms, surrogates and code points past U+10FFFF).
-                int need, lower = 0x80, upper = 0xBF;
-                if (cp is >= 0xC2 and <= 0xDF)
+                if (cp is >= 0xC2 and <= 0xDF && i < end && (bytes[i] & 0xC0) == 0x80)
                 {
-                    need = 1;
-                    cp &= 0x1F;
-                }
-                else if (cp is >= 0xE0 and <= 0xEF)
-                {
-                    need = 2;
-                    if (cp == 0xE0)
-                    {
-                        lower = 0xA0;
-                    }
-                    else if (cp == 0xED)
-                    {
-                        upper = 0x9F;
-                    }
-
-                    cp &= 0x0F;
-                }
-                else if (cp is >= 0xF0 and <= 0xF4)
-                {
-                    need = 3;
-                    if (cp == 0xF0)
-                    {
-                        lower = 0x90;
-                    }
-                    else if (cp == 0xF4)
-                    {
-                        upper = 0x8F;
-                    }
-
-                    cp &= 0x07;
+                    // A two-byte letter (Latin accents, Cyrillic, Greek, Hebrew, Arabic) and its continuation byte:
+                    // the general decoder below reads the same char, but one check of each byte reads Russian text
+                    // about a third faster (docs/architecture.md, "What Utf8 costs in speed").
+                    cp = ((cp & 0x1F) << 6) | (bytes[i++] & 0x3F);
                 }
                 else
                 {
-                    // Not a lead byte: one U+FFFD.
-                    need = 0;
-                    cp = Replacement;
-                }
+                    // The WHATWG decoder: the lead byte sets how many continuation bytes follow and the range the
+                    // first of them must be in (which rules out overlong forms, surrogates and code points past
+                    // U+10FFFF).
+                    int need, lower = 0x80, upper = 0xBF;
+                    if (cp is >= 0xC2 and <= 0xDF)
+                    {
+                        need = 1;
+                        cp &= 0x1F;
+                    }
+                    else if (cp is >= 0xE0 and <= 0xEF)
+                    {
+                        need = 2;
+                        if (cp == 0xE0)
+                        {
+                            lower = 0xA0;
+                        }
+                        else if (cp == 0xED)
+                        {
+                            upper = 0x9F;
+                        }
 
-                var read = 0;
-                while (read < need && i < end && bytes[i] >= lower && bytes[i] <= upper)
-                {
-                    cp = (cp << 6) | (bytes[i++] & 0x3F);
-                    lower = 0x80;
-                    upper = 0xBF;
-                    read++;
-                }
+                        cp &= 0x0F;
+                    }
+                    else if (cp is >= 0xF0 and <= 0xF4)
+                    {
+                        need = 3;
+                        if (cp == 0xF0)
+                        {
+                            lower = 0x90;
+                        }
+                        else if (cp == 0xF4)
+                        {
+                            upper = 0x8F;
+                        }
 
-                if (read < need)
-                {
-                    // A sequence cut short: one U+FFFD for what was read, and the byte that broke it is read again
-                    // as the start of the next sequence.
-                    cp = Replacement;
-                }
-                else if (cp >= 0x10000)
-                {
-                    cp -= 0x10000;
-                    chars[n++] = (char)(0xD800 + (cp >> 10));
-                    cp = 0xDC00 + (cp & 0x3FF);
+                        cp &= 0x07;
+                    }
+                    else
+                    {
+                        // Not a lead byte: one U+FFFD.
+                        need = 0;
+                        cp = Replacement;
+                    }
+
+                    var read = 0;
+                    while (read < need && i < end && bytes[i] >= lower && bytes[i] <= upper)
+                    {
+                        cp = (cp << 6) | (bytes[i++] & 0x3F);
+                        lower = 0x80;
+                        upper = 0xBF;
+                        read++;
+                    }
+
+                    if (read < need)
+                    {
+                        // A sequence cut short: one U+FFFD for what was read, and the byte that broke it is read
+                        // again as the start of the next sequence.
+                        cp = Replacement;
+                    }
+                    else if (cp >= 0x10000)
+                    {
+                        cp -= 0x10000;
+                        chars[n++] = (char)(0xD800 + (cp >> 10));
+                        cp = 0xDC00 + (cp & 0x3FF);
+                    }
                 }
             }
 

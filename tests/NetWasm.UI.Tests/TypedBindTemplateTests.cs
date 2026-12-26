@@ -391,7 +391,7 @@ public class TypedBindTemplateTests : RendererTest
     [Fact]
     public void Without_model_binding_bind_emits_the_Html_binder_as_before()
     {
-        foreach (var markup in new[] { "<input @bind=\"x\" />", "<input type=\"number\" @bind=\"x\" />", "<select @bind=\"x\"></select>" })
+        foreach (var markup in new[] { "<input @bind=\"x\" />", "<input type=\"number\" @bind=\"x\" />", "<select multiple @bind=\"x\"></select>" })
         {
             var r = TemplateCompiler.Compile("C:\\p\\T.nwui", markup, "App", "C:\\p\\");
 
