@@ -285,7 +285,7 @@ public class LazyTests : RendererTest
 
         // The first line of each: a stack trace may follow.
         var written = error.ToString().Split('\n').Where(l => l.StartsWith("Unhandled exception: ")).Select(l => l.Trim().Split(": ")[^1]);
-        Assert.Equal(failure == "" ? ["waiting error"] : ["piece error", "waiting error"], written);
+        Assert.Equal(failure == "" ? ["waiting error"] : ["waiting error", "piece error"], written);
         Assert.Equal(rethrows && failure != "" ? ["piece error"] : [], seen);
 
         // (An App.OnError that throws ends the update before its output is sent.)
