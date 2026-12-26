@@ -332,14 +332,8 @@ internal sealed class KeyedList : IDisposable
         failure = ExceptionDispatchInfo.Capture(ex);
         if (earlier is not null)
         {
-            try
-            {
-                ErrorHandling.Report(earlier.SourceException, owner);
-            }
-            catch (Exception)
-            {
-                // Rethrown by App.OnError, which has had it. The other rows still have to be drawn.
-            }
+            // The other rows still have to be drawn.
+            ErrorHandling.Tell(earlier.SourceException, owner);
         }
     }
 

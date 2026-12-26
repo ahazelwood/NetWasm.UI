@@ -104,7 +104,7 @@ internal sealed class RenderState
     internal Exception? PendingError;
     internal Exception? UndoError;
     internal bool Undoing;
-    internal Exception? RethrownError;
+    internal Exception? ToldError;
     internal Action<Exception>? GlobalErrorHandler;
 
     // Where ErrorHandling.Unobserved sends this render's errors, called with UnobservedErrorTarget: the host's logger
@@ -289,7 +289,7 @@ internal sealed class RenderState
         PendingError = null;
         UndoError = null;
         Undoing = false;
-        RethrownError = null;
+        ToldError = null;
         GlobalErrorHandler = null;
         UnobservedError = null;
         UnobservedErrorTarget = null;

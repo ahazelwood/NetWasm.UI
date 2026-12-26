@@ -37,10 +37,10 @@ internal static class ErrorHandling
         set => RenderState.Current.GlobalErrorHandler = value;
     }
 
-    private static Exception? rethrown
+    private static Exception? told
     {
-        get => RenderState.Current.RethrownError;
-        set => RenderState.Current.RethrownError = value;
+        get => RenderState.Current.ToldError;
+        set => RenderState.Current.ToldError = value;
     }
 #else
     private static Exception? pending;
@@ -57,8 +57,8 @@ internal static class ErrorHandling
 
     internal static Action<Exception>? Global;
 
-    // The last error App.OnError was given and did not return from, so that GiveWay doesn't give it that one again.
-    private static Exception? rethrown;
+    // The last error App.OnError was given, so that GiveWay doesn't give it that one again.
+    private static Exception? told;
 #endif
 
     internal static void Report(Exception error, Scope? owner)
@@ -74,9 +74,8 @@ internal static class ErrorHandling
 
         if (Global is { } global)
         {
-            rethrown = error;
+            told = error;
             global(error);
-            rethrown = null;
             return;
         }
 
@@ -117,23 +116,26 @@ internal static class ErrorHandling
     /// </summary>
     internal static void GiveWay(Exception error)
     {
-        if (ReferenceEquals(error, rethrown))
+        if (Global is null)
         {
-            return;
+            undoError ??= error;
         }
+        else if (!ReferenceEquals(error, told))
+        {
+            Tell(error, null);
+        }
+    }
 
-        var previous = Undoing;
-        Undoing = true;
+    /// <summary>Reports an error where there is more to do: one that <see cref="App.OnError"/> rethrows goes no further.</summary>
+    internal static void Tell(Exception error, Scope? owner)
+    {
         try
         {
-            Report(error, null);
+            Report(error, owner);
         }
         catch (Exception)
         {
-            // Rethrown by App.OnError, which has had it now.
         }
-
-        Undoing = previous;
     }
 
     /// <summary>
@@ -209,7 +211,7 @@ internal static class ErrorHandling
     {
         pending = null;
         undoError = null;
-        rethrown = null;
+        told = null;
         Undoing = false;
         Global = null;
     }
