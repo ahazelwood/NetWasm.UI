@@ -644,7 +644,7 @@ public class RouterTableTests : RendererTest
         {
             if (followed)
             {
-                _ = new Effect(() => router.HasRoute("a"));
+                new Effect(() => router.HasRoute("a"));
             }
 
             return Div(Routes(() => isAdmin.Value ? [] : [a]));
