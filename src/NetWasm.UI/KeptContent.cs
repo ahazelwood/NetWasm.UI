@@ -39,37 +39,68 @@ internal interface IKeepHost
     void Keep(int id, int step);
 }
 
-/// <summary>Something kept content turns off when it's put aside and on again when it's shown.</summary>
-internal abstract class KeptHook
+/// <summary>
+/// Something kept content turns off when it's put aside and on again when it's shown, or a callback for that. It observes
+/// each kept content around it, as an effect observes a signal, but turns at once rather than being queued.
+/// </summary>
+internal class KeptHook : Computation
 {
-    public readonly Scope Scope;
-    public bool On;
+    private readonly KeptContent? content;
+    private readonly Scope scope;
+    private readonly Action? turnOn;
+    private readonly Action? turnOff;
+    private bool on;
 
-    // Its neighbours in the content's list. Not a generic list, whose code the app would carry for this alone.
-    public KeptHook? Before;
-    public KeptHook? After;
-
-    protected KeptHook(Scope scope) => Scope = scope;
-
-    public void Turn(bool on)
+    /// <summary>For the kept content <paramref name="scope"/> is in; without any, it's always shown.</summary>
+    public KeptHook(Scope scope, Action? turnOn, Action? turnOff, bool on)
     {
-        if (On != on && !Scope.IsDisposed)
+        this.scope = scope;
+        this.turnOn = turnOn;
+        this.turnOff = turnOff;
+        this.on = on;
+        content = KeptContent.Around(scope);
+        for (var c = content; c is not null; c = c.Outer)
         {
-            On = on;
-            Run(on);
+            Link(c);
+        }
+
+        scope.Register(this);
+    }
+
+    /// <summary>Turns when the content was put aside or shown since the last time.</summary>
+    internal override void MarkDirty()
+    {
+        var active = content is null || content.Active;
+        if (active != on && !IsDisposed)
+        {
+            on = active;
+            if (Callback(active) is { } callback)
+            {
+                Lifecycle.Invoke(callback, scope);
+            }
         }
     }
 
-    protected abstract void Run(bool on);
+    protected virtual Action? Callback(bool on) => on ? turnOn : turnOff;
+
+    public override void Dispose()
+    {
+        // One made in an OnActivated callback goes as the content is put aside, and is still to hear of that.
+        if (on)
+        {
+            MarkDirty();
+        }
+
+        base.Dispose();
+    }
 }
 
 /// <summary>
 /// The content of a page that can be put aside, out of the DOM, and shown again with its state (see
 /// <see cref="Route.KeepAlive"/>). While put aside, its effects wait (see <see cref="Hold"/>) and what
-/// <see cref="Html.OnActivated"/> started is stopped. A hook of the kept content around it: active only while both are
-/// shown.
+/// <see cref="Html.OnActivated"/> started is stopped. Its hooks observe it, and the kept content around it.
 /// </summary>
-internal sealed class KeptContent : KeptHook
+internal sealed class KeptContent : SourceNode
 {
     private static readonly object Key = new();
 
@@ -86,11 +117,7 @@ internal sealed class KeptContent : KeptHook
     private static readonly Queue<Effect> Held = new();
 #endif
 
-    private KeptHook? firstHook;
-    private KeptHook? lastHook;
-    private int hooks;
-    private int sweepAt = 16;
-    private bool turning;
+    public readonly Scope Scope;
 
     /// <summary>The kept content around this one.</summary>
     public readonly KeptContent? Outer;
@@ -115,14 +142,12 @@ internal sealed class KeptContent : KeptHook
     private KeptContent? next;
 
     public KeptContent(Scope scope, object place, Route route, RouteParams parameters)
-        : base(scope)
     {
+        Scope = scope;
         Place = place;
         Route = route;
         Params = parameters;
-        On = true;
         Outer = Around(scope);
-        Outer?.Add(this);
         scope.SetContext(Key, this);
     }
 
@@ -157,7 +182,7 @@ internal sealed class KeptContent : KeptHook
         scope is not null && scope.TryGetContext(Key, out var found) ? (KeptContent)found! : null;
 
     /// <summary>True while neither it nor any kept content around it is put aside.</summary>
-    private bool Active
+    public bool Active
     {
         get
         {
@@ -187,27 +212,15 @@ internal sealed class KeptContent : KeptHook
         }
 
         // Outside kept content it's shown once, but in a scope of its own all the same: OnCleanup in the callback has
-        // to work in both places.
-        var content = Around(scope);
-        var hook = new Activation(scope, callback);
-        scope.Register(hook);
-        content?.Add(hook);
-
-        // The first time: once the content is in the DOM.
-        Lifecycle.OnMount(() =>
-        {
-            if (content is null || content.Active)
-            {
-                hook.Turn(true);
-            }
-        });
+        // to work in both places. The first time is once the content is in the DOM.
+        Lifecycle.OnMount(new Activation(scope, callback).MarkDirty);
     }
 
     public static void OnDeactivated(Action callback)
     {
         if (Around(Scope.Current) is { } content)
         {
-            content.Add(new Callback(Scope.Current!, null, callback) { On = true });
+            _ = new KeptHook(Scope.Current!, null, callback, content.Active);
         }
     }
 
@@ -216,16 +229,17 @@ internal sealed class KeptContent : KeptHook
         if (Around(Scope.Current) is { } content)
         {
             KeptHooks.Checks ??= new object();
-            content.Add(new Check(Scope.Current!, stale));
+            _ = new Check(Scope.Current!, content, stale);
         }
     }
 
     /// <summary>Asked before the content is shown again: whether it has to be built afresh instead.</summary>
     private bool IsStale(ref ExceptionDispatchInfo? error)
     {
-        for (var hook = firstHook; hook is not null; hook = hook.After)
+        for (var i = 0; i < Observers.Count; i++)
         {
-            if (hook is Check { Scope: { IsDisposed: false } } check)
+            // Not those of kept content inside this one, which observe it too.
+            if (Observers.Item(i) is Check check && check.Content == this)
             {
                 try
                 {
@@ -252,14 +266,10 @@ internal sealed class KeptContent : KeptHook
     /// </summary>
     public static void Attach(Action? on, Action off)
     {
-        if (Around(Scope.Current) is { } content)
+        if (Around(Scope.Current) is not null)
         {
-            var hook = new Callback(Scope.Current!, on, off) { On = true };
-            content.Add(hook);
-            if (!content.Active)
-            {
-                hook.Turn(false);     // built while put aside (a lazy page whose code arrived)
-            }
+            // Off at once when it's built while put aside (a lazy page whose code arrived).
+            new KeptHook(Scope.Current!, on, off, on: true).MarkDirty();
         }
     }
 
@@ -321,12 +331,8 @@ internal sealed class KeptContent : KeptHook
             content.Node = node;
 
             // From here its effects wait, and an error in it must not take the place of the content shown now.
-            var active = content.Active;
             content.Scope.Paused = true;
-            if (active)
-            {
-                content.TurnHooks(false);
-            }
+            content.Notify();
 
             content.next = First;
             First = content;
@@ -431,77 +437,8 @@ internal sealed class KeptContent : KeptHook
         if (Active && !Scope.IsDisposed)
         {
             (Renderer.Host as IKeepHost)?.Keep(Node!.Id, wholePage ? 2 : 1);
-            TurnHooks(true);
+            Notify();
         }
-    }
-
-    // Kept content inside this one, turned as the one around it is.
-    protected override void Run(bool on)
-    {
-        if (!Scope.Paused)
-        {
-            TurnHooks(on);
-        }
-    }
-
-    // Off in reverse order, as a scope disposes.
-    private void TurnHooks(bool on)
-    {
-        turning = true;
-        for (var hook = on ? firstHook : lastHook; hook is not null; hook = on ? hook.After : hook.Before)
-        {
-            hook.Turn(on);
-        }
-
-        turning = false;
-    }
-
-    private void Add(KeptHook hook)
-    {
-        // A list row or a branch in the content can add hooks and go, again and again. Not while TurnHooks walks the list.
-        if (hooks >= sweepAt && !turning)
-        {
-            for (var h = firstHook; h is not null; h = h.After)
-            {
-                if (h.Scope.IsDisposed)
-                {
-                    hooks--;
-                    if (h.Before is null)
-                    {
-                        firstHook = h.After;
-                    }
-                    else
-                    {
-                        h.Before.After = h.After;
-                    }
-
-                    if (h.After is null)
-                    {
-                        lastHook = h.Before;
-                    }
-                    else
-                    {
-                        h.After.Before = h.Before;
-                    }
-                }
-            }
-
-            // At least as many again have to be added before the next walk.
-            sweepAt = Math.Max(16, hooks * 2);
-        }
-
-        hooks++;
-        hook.Before = lastHook;
-        if (lastHook is null)
-        {
-            firstHook = hook;
-        }
-        else
-        {
-            lastHook.After = hook;
-        }
-
-        lastHook = hook;
     }
 
     /// <summary>Clears all state. Intended for tests.</summary>
@@ -556,62 +493,53 @@ internal sealed class KeptContent : KeptHook
     /// <summary>A question for when the content comes back (see <see cref="IsStale"/>); nothing to turn.</summary>
     private sealed class Check : KeptHook
     {
+        public readonly KeptContent Content;
         public readonly Func<bool> Stale;
 
-        public Check(Scope scope, Func<bool> stale)
-            : base(scope) => Stale = stale;
-
-        protected override void Run(bool on)
+        public Check(Scope scope, KeptContent content, Func<bool> stale)
+            : base(scope, null, null, on: true)
         {
-        }
-    }
-
-    private sealed class Callback : KeptHook
-    {
-        private readonly Action? on;
-        private readonly Action off;
-
-        public Callback(Scope scope, Action? on, Action off)
-            : base(scope)
-        {
-            this.on = on;
-            this.off = off;
-        }
-
-        protected override void Run(bool active)
-        {
-            if ((active ? on : off) is { } action)
-            {
-                Lifecycle.Invoke(action, Scope);
-            }
+            Content = content;
+            Stale = stale;
         }
     }
 
     /// <summary>An OnActivated callback: what it starts belongs to a scope of its own, disposed when the content is put aside.</summary>
-    private sealed class Activation : KeptHook, IDisposable
+    private sealed class Activation : KeptHook
     {
+        private readonly Scope scope;
         private readonly Action<bool> callback;
         private Scope? active;
         private bool returning;
 
         public Activation(Scope scope, Action<bool> callback)
-            : base(scope) => this.callback = callback;
+            : base(scope, null, null, on: false)
+        {
+            this.scope = scope;
+            this.callback = callback;
+        }
 
-        protected override void Run(bool on) => Lifecycle.Invoke(on ? Start : Dispose, Scope);
+        protected override Action? Callback(bool on) => on ? Start : Stop;
 
         // Detached: a page shown again and again would otherwise collect its old scopes.
         private void Start()
         {
             var before = returning;
             returning = true;
-            (active = Scope.Detached(Scope)).Run(() => callback(before));
+            (active = Scope.Detached(scope)).Run(() => callback(before));
         }
 
-        public void Dispose()
+        private void Stop()
         {
-            var scope = active;
+            var started = active;
             active = null;
-            scope?.Dispose();
+            started?.Dispose();
+        }
+
+        public override void Dispose()
+        {
+            base.Dispose();
+            Stop();
         }
     }
 }
