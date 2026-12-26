@@ -83,6 +83,7 @@ resources and queries start from the server's values.
 | `Click`, `Input`, `Change`, `KeyDown`, `Focus` | Fire the usual events. `Input` and `Change` also set the element's `value` |
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
+| `PointerCapture(pointerId)` | The element that captured the pointer with `SetPointerCapture`, or `null`. A dispatched `pointerup` or `pointercancel` with that `PointerId` ends the capture and fires `lostpointercapture`, and an element that was removed loses it as in a browser. You still choose the element of each event |
 | `SetRect(element, rect)` | Set what the element's `GetRect()` returns and notify its `Html.OnResize` observers |
 | `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser; `DomEvent.TargetScroll` reads it in any listener |
 | `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |

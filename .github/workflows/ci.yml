@@ -169,9 +169,9 @@ jobs:
           # other class, so a new one always runs. Keep classes on the same sample together, and move them between the
           # parts here if one gets much slower than the others.
           PART_1: >-
-            ComponentContractTests CycleGuardTests EventNameTests FocusMoveTests LiveEventTests ModelBindingTests PortalTests
-            PreventKeysTests PrimitivesTests RadioBindTests ScrollTests SlotFallbackTests TemplateInferenceTests
-            TemplateLanguageTests TimerTests
+            ComponentContractTests CycleGuardTests EventNameTests FocusMoveTests LiveEventTests ModelBindingTests
+            PointerCaptureTests PortalTests PreventKeysTests PrimitivesTests RadioBindTests ScrollTests SlotFallbackTests
+            TemplateInferenceTests TemplateLanguageTests TimerTests
           PART_2: AspNetCoreSsrTests LiveOrdersTests RealtimeTests TspTests WasiRenderTests WasiSsrTests
         run: |
           case $PART in 1) classes=$PART_1 ;; 2) classes=$PART_2 ;; *) classes="$PART_1 $PART_2" ;; esac
