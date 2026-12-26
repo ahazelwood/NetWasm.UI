@@ -30,6 +30,8 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\eventdata.mjs" Module="nwui.eventdata" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\pointer.mjs" Module="nwui.pointer" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capture.mjs" Module="nwui.capture" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\selection.mjs" Module="nwui.selection" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\textselection.mjs" Module="nwui.textselection" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />

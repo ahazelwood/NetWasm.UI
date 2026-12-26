@@ -114,6 +114,7 @@ public sealed class TestRenderer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(element);
         element.Node.Properties["value"] = value;
+        element.Node.Select(value.Length, value.Length);
         Dispatch(element, new DomEvent("input", value));
     }
 
@@ -233,6 +234,38 @@ public sealed class TestRenderer : IDisposable
     /// </summary>
     public TestElement? PointerCapture(int pointerId) =>
         dom.PointerCaptures.TryGetValue(pointerId, out var node) && new TestElement(node, dom.Document) is { IsConnected: true } element ? element : null;
+
+    /// <summary>
+    /// Selects a text field's value from <paramref name="start"/> up to <paramref name="end"/>, or puts the caret there
+    /// when they are the same, as the user would. <see cref="Input"/> leaves the caret at the end, as typing does.
+    /// <paramref name="backward"/>: from the end to the start.
+    /// </summary>
+    public void Select(TestElement element, int start, int end, bool backward = false)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(end);
+        if (!element.Node.HasSelection)
+        {
+            throw new InvalidOperationException($"<{element.Tag}> has no selection: only a textarea and text-like inputs do.");
+        }
+
+        element.Node.Select(start, end, backward);
+    }
+
+    /// <summary>
+    /// Selects the text of an element that isn't a text field, from <paramref name="start"/> up to <paramref name="end"/>,
+    /// as the user would: indexes into all the text inside it. <paramref name="backward"/>: from the end to the start.
+    /// Fires no event; for a component that listens for it, call
+    /// <c>DispatchDocument(new DomEvent("selectionchange"))</c>.
+    /// </summary>
+    public void SelectText(TestElement element, int start, int end, bool backward = false)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfNegative(end);
+        FakeTextSelection.Select(dom.Document, element.Node, new SelectionRange(start, end, backward));
+    }
 
     /// <summary>Dispatches <paramref name="e"/> to the document's listeners (<c>Html.OnDocument</c>), as if it targeted the document itself.</summary>
     public void DispatchDocument(DomEvent e)
