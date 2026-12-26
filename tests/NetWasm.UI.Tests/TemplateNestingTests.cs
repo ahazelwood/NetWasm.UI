@@ -328,7 +328,7 @@ public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
         var text = Nested(kind, levels, code: false);
 
         AssertCompiles(text);
-        Assert.Empty(OnThread(1024 * 1024, () => CompileGenerated(text)));
+        Assert.Empty(CompileGenerated(text));
     }
 
     [Theory]
@@ -393,7 +393,7 @@ public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
 
         var atBoth = Wrap("div", Foreach(MaxCode) + Repeat("<div>", fill), Repeat("</div>", fill) + EndForeach(MaxCode));
         AssertCompiles(atBoth);
-        Assert.Empty(OnThread(1024 * 1024, () => CompileGenerated(atBoth)));
+        Assert.Empty(CompileGenerated(atBoth));
 
         // One more plain element: the total limit, at that element.
         var totalOver = Wrap("div", Foreach(MaxCode) + Repeat("<div>", fill + 1), Repeat("</div>", fill + 1) + EndForeach(MaxCode));
@@ -422,12 +422,12 @@ public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("style")]
     public void Other_elements_whose_content_is_built_in_code_count_only_towards_the_total_limit(string tag)
     {
-        // Like <template>, their children are added in code, but that code doesn't nest: the generated C# at the
-        // total limit compiles.
+        // Like <template>, their children are added in code, but each level nests the generated C# by one call, not a
+        // lambda: at the total limit it still compiles.
         var text = Wrap("div", Repeat($"<{tag}>", MaxTotal - 2), Repeat($"</{tag}>", MaxTotal - 2)).Replace("<b>x</b>", "x");
 
         AssertCompiles(text);
-        Assert.Empty(OnThread(1024 * 1024, () => CompileGenerated(text)));
+        Assert.Empty(CompileGenerated(text));
     }
 
     [Fact]
@@ -735,25 +735,32 @@ public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
     // C# compiler binds each once.
     [Theory]
     [MemberData(nameof(CodeConstructs))]
-    public void Generated_code_at_the_code_limit_compiles_on_a_1_MB_stack(string kind)
+    public void Generated_code_at_the_code_limit_compiles(string kind)
     {
         // The code limit keeps the generated C# within what the C# compiler can bind: deeper
         // components get CS8078 and deeper @if blocks overflow the compiler's own stack.
-        var errors = OnThread(1024 * 1024, () => CompileGenerated(Nested(kind, MaxCode, code: true)));
-
-        Assert.Empty(errors);
+        Assert.Empty(CompileGenerated(Nested(kind, MaxCode, code: true)));
     }
 
     [Theory]
     [MemberData(nameof(PlainConstructs))]
-    public void Generated_code_at_the_total_limit_compiles_on_a_1_MB_stack(string kind)
+    public void Generated_code_at_the_total_limit_compiles(string kind)
     {
-        var errors = OnThread(1024 * 1024, () => CompileGenerated(Nested(kind, MaxTotal, code: false)));
-
-        Assert.Empty(errors);
+        Assert.Empty(CompileGenerated(Nested(kind, MaxTotal, code: false)));
     }
 
-    private static List<Diagnostic> CompileGenerated(string deep)
+    // Measured at the limits on Windows x64: a compiler with optimized code, as the SDK's precompiled one, uses up to
+    // 0.8 MB of stack, which fits a 1 MB thread. The compiler package used here is compiled by the JIT, and until that
+    // has optimized it the same templates use up to 1.3 MB. Twice 1 MB covers the larger frames.
+    private const int CompilerStack = 2 * 1024 * 1024;
+
+    /// <summary>The C# compiler's errors for the code generated from <paramref name="deep"/>.</summary>
+    /// <remarks>
+    /// Not a concurrent build: the compiler would bind the deep method on a thread-pool thread, whose 1.5 MB is close to
+    /// what the deepest templates use here, and the raw-text ones sometimes got CS8078 in a full run. This way all of it
+    /// runs on the one thread, with the stack given here.
+    /// </remarks>
+    private static List<Diagnostic> CompileGenerated(string deep) => OnThread(CompilerStack, () =>
     {
         var refs = new List<MetadataReference>();
         foreach (var path in ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator))
@@ -762,7 +769,7 @@ public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
         }
 
         refs.Add(MetadataReference.CreateFromFile(typeof(Component).Assembly.Location));
-        var compilation = CSharpCompilation.Create("T", Array.Empty<SyntaxTree>(), refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create("T", Array.Empty<SyntaxTree>(), refs, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, concurrentBuild: false));
         var driver = CSharpGeneratorDriver.Create(
             new[] { new TemplateGenerator().AsSourceGenerator() },
             new[]
@@ -774,7 +781,7 @@ public class TemplateNestingTests(Xunit.Abstractions.ITestOutputHelper output)
 
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var genDiagnostics);
         return genDiagnostics.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-    }
+    });
 
     private sealed class InMemoryText(string path, string text) : AdditionalText
     {

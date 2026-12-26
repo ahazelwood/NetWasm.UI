@@ -700,6 +700,41 @@ public sealed class Router
 
     private Dictionary<string, NamedRoute> Names()
     {
+        if (names is not null && added is not null)
+        {
+            var done = false;
+            try
+            {
+                Tracker.Untracked(() =>
+                {
+                    // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too. Taken off
+                    // the queue before its table is read, since a GetRoutes override can show an outlet (queued in front,
+                    // and read next) or drop the names (which empties the queue). Each is queued once, when first counted,
+                    // so this ends.
+                    while (names is { } found && added is { } level)
+                    {
+                        added = level.NextAdded;
+                        level.NextAdded = null;
+                        if (level.IsLive)
+                        {
+                            AddTable(level, ParentsOf(level), found);
+                        }
+                    }
+                });
+                done = true;
+            }
+            finally
+            {
+                // A GetRoutes that throws leaves its outlet counted but its names missing: the next lookup walks every
+                // table again.
+                if (!done)
+                {
+                    names = null;
+                }
+            }
+        }
+
+        // Also when reading a queued table dropped the names: a GetRoutes override changed an outlet already counted.
         if (names is null)
         {
             outletChanged ??= OnOutletChanged;
@@ -710,22 +745,6 @@ public sealed class Router
                 AddTables(FirstRoot, null, found);
                 return found;
             });
-        }
-        else if (added is not null)
-        {
-            // Each outlet's own table only: an outlet inside it was shown after it, so it is queued too.
-            var found = names;
-            Tracker.Untracked(() =>
-            {
-                for (var level = added; level is not null; level = level.NextAdded)
-                {
-                    if (level.IsLive)
-                    {
-                        AddTable(level, ParentsOf(level), found);
-                    }
-                }
-            });
-            ClearAdded();
         }
 
         return names;

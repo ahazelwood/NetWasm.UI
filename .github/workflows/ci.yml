@@ -59,6 +59,9 @@ jobs:
         working-directory: tools/vscode-nwui
         run: npm ci && npm test && npm run package
 
+      - name: Test progress reader's own tests
+        run: node --test tools/e2e-progress/test/progress.test.mjs
+
       - uses: actions/upload-artifact@v7
         with:
           name: vscode-nwui
@@ -91,11 +94,17 @@ jobs:
 
       - name: Unit tests
         run: |
-          dotnet test tests/NetWasm.UI.Tests
-          dotnet test tests/NetWasm.UI.Data.Tests
-          dotnet test tests/NetWasm.UI.ServerFunctions.Tests
-          dotnet test tests/NetWasm.UI.Realtime.Tests
-          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests
+          coverage=(--settings tests/coverage.runsettings --results-directory "$RUNNER_TEMP/coverage")
+          dotnet test tests/NetWasm.UI.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.Data.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.ServerFunctions.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.Realtime.Tests "${coverage[@]}"
+          dotnet test tests/NetWasm.UI.ServerFunctions.Realtime.Tests "${coverage[@]}"
+
+      - name: Coverage summary (report only)
+        # No threshold, and a failure here does not fail the job: only the tests above decide.
+        continue-on-error: true
+        run: node tools/coverage-report/coverage-report.mjs "$RUNNER_TEMP/coverage" --markdown "$GITHUB_STEP_SUMMARY"
 
   test:
     # The check that main requires, by this name: the build and the unit tests passed.
@@ -155,6 +164,7 @@ jobs:
       - name: E2E tests (${{ matrix.browser }}, part ${{ matrix.part }})
         env:
           PART: ${{ matrix.part }}
+          E2E_LABEL: ${{ matrix.browser }}, part ${{ matrix.part }}
           # Part 1: the classes on samples/Primitives. Part 2: the samples with their own server, and Tsp. Part 3 is every
           # other class, so a new one always runs. Keep classes on the same sample together, and move them between the
           # parts here if one gets much slower than the others.
@@ -173,7 +183,7 @@ jobs:
               filter+="${filter:+&}FullyQualifiedName!~.$class."
             fi
           done
-          dotnet test tests/NetWasm.UI.E2E --no-build --filter "$filter" --logger "console;verbosity=normal" # each test's time
+          node tools/e2e-progress/e2e.mjs --no-build --filter "$filter"
 
   e2e-browsers:
     # The checks that main requires, by these names. Each needs every e2e job, Chromium's too.
@@ -225,6 +235,8 @@ jobs:
   packages-templates:
     # Proves the quickstart: dotnet new netwasm-ui → publish, with its own package cache (no stale 0.1.0).
     needs: pack
+    # Also when the changes job failed: without an `if:`, a failed job before `pack` skips this one too.
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -342,6 +354,7 @@ jobs:
   packages-fullstack:
     # The fullstack templates, and an app that uses the packages outside the repository.
     needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -421,6 +434,7 @@ jobs:
   packages-apps:
     # Apps that SsrBench generates from the templates, changes, publishes and checks.
     needs: pack
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

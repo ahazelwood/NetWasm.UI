@@ -622,15 +622,14 @@ public partial class TemplateTests : RendererTest
     }
 
     [Theory]
-    [InlineData("<div><Lazy piece=\"help\"><p></p></Lazy></div>", "Lazy.", null)]              // a .nwui component named Lazy
-    [InlineData("<div><Lazy piece=\"help\"><p></p></Lazy></div>", "Lazy.|Lazy.Close", null)]
-    [InlineData("<div><Lazy piece=\"help\"><p></p></Lazy></div>", null, "Lazy.Piece")]         // a C# component named Lazy
-    [InlineData("<div><Lazy Piece=\"help\"><p></p></Lazy></div>", null, null)]                 // no piece attribute
-    [InlineData("<div><Lazy Delay=\"3\" /></div>", null, null)]
-    [InlineData("<div><Lazy><p></p></Lazy></div>", null, null)]
-    public void A_component_named_Lazy_keeps_working(string template, string? componentEvents, string? componentProps)
+    [InlineData("<div><Lazy piece=\"help\"><p></p></Lazy></div>", "+App.Lazy`0")]                 // a component named Lazy in the template's namespace
+    [InlineData("<div><Lazy piece=\"help\"><p></p></Lazy></div>", "-App.Lazy`0|+App.Lazy`0")]     // ... with a code-behind
+    [InlineData("<div><Lazy Piece=\"help\"><p></p></Lazy></div>", null)]                          // no piece attribute
+    [InlineData("<div><Lazy Delay=\"3\" /></div>", null)]
+    [InlineData("<div><Lazy><p></p></Lazy></div>", null)]
+    public void A_component_named_Lazy_keeps_working(string template, string? lazyTypes)
     {
-        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", template, "App", "C:\\p\\", componentEvents: componentEvents, componentProps: componentProps);
+        var result = TemplateCompiler.Compile("C:\\p\\Host.nwui", template, "App", "C:\\p\\", lazyTypes: lazyTypes);
 
         Assert.Null(result.Diagnostic);
         Assert.DoesNotContain("Html.Lazy(", result.Source);

@@ -3,6 +3,27 @@ using System.Collections.Generic;
 
 namespace NetWasm.UI;
 
+/// <summary>One touch point (<see cref="DomEvent.Touches"/>), in CSS pixels.</summary>
+public readonly struct TouchPoint
+{
+    public TouchPoint(int identifier, double clientX, double clientY, double pageX, double pageY)
+    {
+        Identifier = identifier;
+        ClientX = clientX;
+        ClientY = clientY;
+        PageX = pageX;
+        PageY = pageY;
+    }
+
+    /// <summary><c>identifier</c>: stays the same for one finger from touchstart to touchend.</summary>
+    public int Identifier { get; }
+
+    public double ClientX { get; }
+    public double ClientY { get; }
+    public double PageX { get; }
+    public double PageY { get; }
+}
+
 /// <summary>Modifier keys held while an event fired.</summary>
 [Flags]
 public enum EventModifiers : byte
@@ -288,9 +309,11 @@ public readonly struct DomEvent
     /// </summary>
     internal static bool ThrowWhenStale;
 
-    // The host that can answer for the live event, or null. Null without a throw when there was never a live event
+    private Dom.IEventHost? LiveHost(string member) => LiveDomHost(member) as Dom.IEventHost;
+
+    // The host of the live event, or null. Null without a throw when there was never a live event
     // (built in code, server render, tests); "too late" (a later dispatch, or none running) throws in Debug builds.
-    private Dom.IEventHost? LiveHost(string member)
+    private Dom.IDomHost? LiveDomHost(string member)
     {
         if (DispatchId == 0)
         {
@@ -309,7 +332,7 @@ public readonly struct DomEvent
             return null;
         }
 
-        return Dom.Renderer.Host as Dom.IEventHost;
+        return Dom.Renderer.Host;
     }
 
     /// <summary>
@@ -363,9 +386,97 @@ public readonly struct DomEvent
     public string ReadClipboardText(int maxLength) =>
         TextOf(nameof(ReadClipboardText), Dom.EventStrings.Clipboard, CheckMax(maxLength));
 
+    /// <summary>
+    /// <c>event.code</c> of a keyboard event: the physical key (<c>KeyA</c>, <c>Digit1</c>), the same on
+    /// every layout. Use it for shortcuts placed by position; use <see cref="Key"/> for the character typed.
+    /// </summary>
+    public string Code
+    {
+        get => LiveDomHost(nameof(Code)) is Dom.IEventDataHost host ? host.Code() : Input?.Given?.Code ?? string.Empty;
+        init => Input = Give(Input, GivenCode, 0, value ?? string.Empty);
+    }
+
+    /// <summary>
+    /// <c>event.isTrusted</c>: true for an event the user or the browser caused, false for one page script dispatched
+    /// (a scripted paste or drop can carry any data). False when there's no live event.
+    /// </summary>
+    public bool IsTrusted
+    {
+        get => Numbers(nameof(IsTrusted), Dom.EventNumbers.Trusted) is { Length: > 0 } n && n[0] != 0;
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Trusted, new[] { value ? 1.0 : 0.0 });
+    }
+
+    /// <summary>
+    /// The scroll position of the event's target (<c>event.target</c>; the page when that is the document or window),
+    /// read from the live event when the handler asks, all six numbers in one call (reading them forces a layout). For
+    /// a decision on every scroll event, <see cref="Dom.ListenerFlags.ScrollPosition"/> sends the position with the event
+    /// instead (<see cref="Scroll"/>), of the element the listener is on. The two are the same element for a
+    /// <c>scroll</c> event, but not for one that bubbles up from a child, such as <c>wheel</c>.
+    /// </summary>
+    public ScrollPosition TargetScroll
+    {
+        get
+        {
+            var n = Numbers(nameof(TargetScroll), Dom.EventNumbers.TargetScroll);
+            return n.Length < 6
+                ? default
+                : new ScrollPosition(left: n[0], top: n[1], scrollWidth: n[2], scrollHeight: n[3], clientWidth: n[4], clientHeight: n[5]);
+        }
+
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.TargetScroll,
+            new[] { value.Left, value.Top, value.ScrollWidth, value.ScrollHeight, value.ClientWidth, value.ClientHeight });
+    }
+
+    /// <summary>
+    /// <c>offsetX</c>/<c>offsetY</c> of a mouse or pointer event: the position in the event's target, fractional under zoom.
+    /// </summary>
+    public (double X, double Y) Offset
+    {
+        get => Pair(nameof(Offset), Dom.EventNumbers.Offset);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Offset, new[] { value.X, value.Y });
+    }
+
+    /// <summary><c>pageX</c>/<c>pageY</c> of a mouse or pointer event: the position in the page, with what is scrolled out of view.</summary>
+    public (double X, double Y) Page
+    {
+        get => Pair(nameof(Page), Dom.EventNumbers.Page);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Page, new[] { value.X, value.Y });
+    }
+
+    /// <summary><c>deltaX</c>, <c>deltaY</c> and <c>deltaMode</c> (0 pixels, 1 lines, 2 pages) of a wheel event.</summary>
+    public (double X, double Y, int Mode) WheelDelta
+    {
+        get
+        {
+            var n = Numbers(nameof(WheelDelta), Dom.EventNumbers.Wheel);
+            return n.Length < 3 ? default : (n[0], n[1], (int)n[2]);
+        }
+
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Wheel, new[] { value.X, value.Y, value.Mode });
+    }
+
+    /// <summary><c>touches</c> of a touch event: every point on the surface.</summary>
+    public IReadOnlyList<TouchPoint> Touches
+    {
+        get => TouchList(nameof(Touches), Dom.EventNumbers.Touches);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.Touches, Flatten(value));
+    }
+
+    /// <summary>
+    /// <c>changedTouches</c> of a touch event: the points this event is about. On <c>touchend</c> the lifted finger is
+    /// here only, no longer in <see cref="Touches"/>.
+    /// </summary>
+    public IReadOnlyList<TouchPoint> ChangedTouches
+    {
+        get => TouchList(nameof(ChangedTouches), Dom.EventNumbers.ChangedTouches);
+        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.ChangedTouches, Flatten(value));
+    }
+
     // Kinds of given data, for Give.
     private const int GivenStrings = 0;
     private const int GivenTexts = 1;
+    private const int GivenNumbers = 2;
+    private const int GivenCode = 3;
 
     // Values an event built in code was given with init (the live members answer with them when there's no live event).
     // Kept in the input data, like Files, so the struct doesn't grow; arrays indexed by the host's kinds, so there's
@@ -376,11 +487,17 @@ public readonly struct DomEvent
         public string[]?[] Strings = new string[]?[2];
         public string?[] Texts = new string?[2];
 
+        // One slot per Dom.EventNumbers kind, laid out as the host returns them.
+        public double[]?[] Numbers = new double[]?[Dom.EventNumbers.Count];
+        public string? Code;
+
         // A copy to change, so an event copied with `with` never changes the original's values.
         public GivenData Clone() => new()
         {
             Strings = (string[]?[])Strings.Clone(),
             Texts = (string?[])Texts.Clone(),
+            Numbers = (double[]?[])Numbers.Clone(),
+            Code = Code,
         };
     }
 
@@ -390,13 +507,20 @@ public readonly struct DomEvent
     {
         var copy = input is { } data ? data.Copy(data.NewState, data.Files) : new InputData();
         var given = input?.Given?.Clone() ?? new GivenData();
-        if (what == GivenStrings)
+        switch (what)
         {
-            given.Strings[kind] = (string[])value;
-        }
-        else
-        {
-            given.Texts[kind] = (string)value;
+            case GivenStrings:
+                given.Strings[kind] = (string[])value;
+                break;
+            case GivenTexts:
+                given.Texts[kind] = (string)value;
+                break;
+            case GivenNumbers:
+                given.Numbers[kind] = (double[])value;
+                break;
+            default:
+                given.Code = (string)value;
+                break;
         }
 
         copy.Given = given;
@@ -412,6 +536,23 @@ public readonly struct DomEvent
         }
 
         return array;
+    }
+
+    private static double[] Flatten(IReadOnlyList<TouchPoint>? points)
+    {
+        // The layout the host returns, so given and live points are read by the same code (TouchList).
+        var n = new double[(points?.Count ?? 0) * Dom.EventNumbers.TouchStride];
+        for (var j = 0; j < n.Length; j += Dom.EventNumbers.TouchStride)
+        {
+            var p = points![j / Dom.EventNumbers.TouchStride];
+            n[j] = p.Identifier;
+            n[j + 1] = p.ClientX;
+            n[j + 2] = p.ClientY;
+            n[j + 3] = p.PageX;
+            n[j + 4] = p.PageY;
+        }
+
+        return n;
     }
 
     private static int CheckMax(int maxLength) =>
@@ -430,6 +571,34 @@ public readonly struct DomEvent
 
         var given = Input?.Given?.Texts[kind] ?? string.Empty;
         return maxLength >= 0 && given.Length > maxLength ? given.Substring(0, maxLength) : given;
+    }
+
+    private double[] Numbers(string member, int kind) =>
+        LiveDomHost(member) is Dom.IEventDataHost host ? host.Numbers(kind) : Input?.Given?.Numbers[kind] ?? Array.Empty<double>();
+
+    private (double X, double Y) Pair(string member, int kind)
+    {
+        var n = Numbers(member, kind);
+        return n.Length < 2 ? default : (n[0], n[1]);
+    }
+
+    private IReadOnlyList<TouchPoint> TouchList(string member, int kind)
+    {
+        // One host call returns every point at a fixed stride, instead of a call per point.
+        var n = Numbers(member, kind);
+        if (n.Length == 0)
+        {
+            return Array.Empty<TouchPoint>();
+        }
+
+        var points = new TouchPoint[n.Length / Dom.EventNumbers.TouchStride];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var j = i * Dom.EventNumbers.TouchStride;
+            points[i] = new TouchPoint((int)n[j], n[j + 1], n[j + 2], n[j + 3], n[j + 4]);
+        }
+
+        return points;
     }
 
     /// <summary>

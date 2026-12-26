@@ -178,9 +178,9 @@ var app = builder.Build();
 app.Mount<App>("#app");
 ```
 
-Use the builder in new code. `BrowserApp.Start(root, services)` is the older form; it is still
-needed for `AddWorker`/`AddWorkerPool` (NwUi.Workers). Per-subtree services:
-`Provide(new Services().AddLazy<T>())`.
+Use the builder in new code. Web Workers (NwUi.Workers) register on it too:
+`builder.Services.AddWorker<T>()` or `AddWorkerPool<T>()`. `BrowserApp.Start(root, services)` is
+the older form; it still works. Per-subtree services: `Provide(new Services().AddLazy<T>())`.
 
 Resolve with `Inject<T>()` while building, `@inject IWeatherApi Api` in a template, or a
 component constructor parameter. There is no reflection-based container.

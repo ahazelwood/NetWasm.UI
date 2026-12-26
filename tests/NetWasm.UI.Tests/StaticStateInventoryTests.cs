@@ -98,6 +98,8 @@ public class StaticStateInventoryTests
 
     private static IEnumerable<FieldInfo> Fields() =>
         Assemblies.SelectMany(a => a.GetTypes())
+            // The code coverage collector adds a type of its own, with static fields, to each assembly it measures.
+            .Where(t => t.Namespace?.StartsWith("Microsoft.CodeCoverage", StringComparison.Ordinal) != true)
             .Where(t => !t.IsDefined(typeof(CompilerGeneratedAttribute)) && !t.Name.StartsWith('<'))
             .SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .Where(f => !f.IsLiteral);

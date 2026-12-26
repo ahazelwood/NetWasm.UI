@@ -14,14 +14,6 @@ public interface ISiteHost
     /// <summary>Reads a file published with the site, by its path from the site root (<c>source/CounterDemo.nwui.txt</c>).</summary>
     Task<string> FetchText(string path);
 
-    /// <summary>The compressed bytes this page downloaded (browser only, from <c>OnMount</c>).</summary>
-    int PageBytes();
-
-    /// <summary>The compressed bytes of the .wasm this page downloaded (browser only, from <c>OnMount</c>).</summary>
-    int WasmBytes();
-
-    bool ReducedMotion();
-
     /// <summary>Sets the document title.</summary>
     void SetTitle(string title);
 
