@@ -4,7 +4,7 @@
 |---|---|
 | [Getting started](getting-started.md) | Prerequisites, the `dotnet new` template, the dev server |
 | [Set up an app](setup.md) | Client only, ASP.NET Core server, wasi:http server, adding a client to an existing ASP.NET Core app |
-| [Components and the C# API](components.md) | `Component`, elements, attributes, events, binding, `When`/`Each`, props and slots |
+| [Components and the C# API](components.md) | `Component`, elements, attributes, events, binding, `When`/`Each`, tabs that keep their state, props and slots |
 | [Templates (`.nwui`)](templates.md) | The Razor-like template syntax, the source generator and editor support |
 | [Reactivity](reactivity.md) | `Signal`, `[Reactive]` properties, `Computed`, `Effect`, `Selector`, batching, scopes, context, events (`EventChannel`) and lifecycle |
 | [Services and DI](services.md) | `Services`, `Inject<T>()`, `@inject`, scoped and lazy services |
@@ -14,7 +14,7 @@
 | [Building a headless library](headless-libraries.md) | Layering, API conventions, compound components, dialog and menu patterns, an accessibility checklist |
 | [Testing](testing.md) | Rendering components in unit tests with `NwUi.Testing` (preview) |
 | [Error handling](error-handling.md) | `ErrorBoundary`, `App.OnError`, where exceptions go |
-| [Routing](routing.md) | `Routes`, `Route`, `Link`, `NavLink`, route parameters, nested routes, base path |
+| [Routing](routing.md) | `Routes`, `Route`, `Link`, `NavLink`, route parameters, nested routes, routes that change, kept pages, base path |
 | [Lazy routes and views](code-splitting.md) | `LazyPage`, `Lazy`, `<Lazy>` and preloading with NetWasm code splitting: pages and views whose code loads when first shown |
 | [Web Workers](workers.md) | `NwUi.Workers` (preview): C# services in Web Workers, pools, cancellation, progress and streams |
 | [JavaScript interop](js-interop.md) | `[JSImport]`, `[JSExport]`, Promises, callbacks, wrapping JS libraries in components |
