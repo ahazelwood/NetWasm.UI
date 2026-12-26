@@ -11,8 +11,7 @@ namespace NetWasm.UI.Reactive;
 /// </summary>
 public class Effect : Computation
 {
-    // Wrapped by kept pages (see KeptStore), which so need no field of their own in every outlet.
-    internal Action? action;
+    internal readonly Action? action;
     private readonly Scope? owner;
     private List<Action>? cleanups;
     private bool scheduled;
@@ -302,16 +301,6 @@ public class Effect : Computation
         if (drivesScope)
         {
             Scheduler.WaitingDrivers--;
-        }
-    }
-
-    /// <summary>Counts as waiting to run, without being in the queue, until <see cref="Unschedule"/>.</summary>
-    private protected void StartWaiting()
-    {
-        if (!scheduled)
-        {
-            scheduled = true;
-            Scheduler.WaitingDrivers++;
         }
     }
 

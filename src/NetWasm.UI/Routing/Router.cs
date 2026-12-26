@@ -489,7 +489,7 @@ public sealed class Router
     /// <paramref name="route"/>, for example after its data was edited on another page, or all of them, for example when
     /// signing out. The page shown now stays; use <see cref="Reload"/> for that one.
     /// </summary>
-    public void RemoveKeptPages(Route? route = null) => KeptPages.Remove(this, route);
+    public void RemoveKeptPages(Route? route = null) => KeptPages.Remove(route);
 
     /// <summary>Commits a reload: rebuilds <paramref name="rebuild"/> and scrolls to the top.</summary>
     private void Rebuild(NavigationRequest request, List<RouteOutlet> rebuild)
@@ -502,8 +502,7 @@ public sealed class Router
                 {
                     if (KeptHooks.Pages is not null && rebuild is KeptPages.AllTargets)
                     {
-                        KeptPages.RebuildAll(level);
-                        continue;
+                        KeptContent.Mark(level, null);
                     }
 
                     level.Rebuild();
@@ -729,13 +728,6 @@ public sealed class Router
         }
         else if (names is not null)
         {
-            // Not when it is built in a page that is put aside: its names count once that page is shown, and the outlet
-            // around it shows another route now, which would give them the wrong path.
-            if (KeptHooks.Pages is not null && !KeptContent.IsShown(level.Place))
-            {
-                return;
-            }
-
             // Its first match: it only adds names, so the next lookup adds its table rather than walk every table.
             level.Counted = true;
             level.NextAdded = added;

@@ -471,7 +471,7 @@ public static class Scheduler
                 // An effect in a branch or a list row whose own effect waits too goes behind that one, which may
                 // dispose it because what it reads is gone. Not a run, so the guard doesn't count it; each turn
                 // of the queue runs at least the outermost one waiting, so this ends.
-                if (WaitingDrivers > 0 && effect.MustWait)
+                if ((WaitingDrivers > 0 || KeptHooks.InUse is not null) && effect.MustWait)
                 {
                     if (KeptHooks.InUse is null)
                     {
@@ -572,6 +572,7 @@ public static class Scheduler
         running = null;
         wakes = null;
         WaitingDrivers = 0;
+        KeptContent.Reset();
         flushed.Clear();
         ErrorHandling.Reset();
     }

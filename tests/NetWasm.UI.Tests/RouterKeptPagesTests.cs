@@ -310,8 +310,8 @@ public class RouterKeptPagesTests : RendererTest
 
         Assert.Equal("timer", Assert.Single(errors).Message);
         Assert.Contains("other", Dom.Html);
-        Assert.Equal(["gone"], log);
         Go("/inbox");
+        Assert.Equal(["gone"], log);     // with the next page change, which shows a new one
         Assert.Contains("inbox", Dom.Html);
     }
 
@@ -488,15 +488,18 @@ public class RouterKeptPagesTests : RendererTest
         Go("/other");
         outlet.OnRemove = false;
         Assert.Equal("remove", Assert.Single(errors).Message);
-        Assert.Contains("inbox gone", log);
+
+        // As in an app that keeps no page: the update stops there, and the next navigation goes on from the same page.
+        Go("/a", "/other");
+        Assert.DoesNotContain("inbox gone", log);
         Assert.Contains("other", Dom.Html);
 
         outlet.OnInsert = true;
         Go("/a");
         outlet.OnInsert = false;
         Assert.Equal("insert", errors[1].Message);
-        Assert.Contains("a gone", log);
         Go("/other", "/a");
+        Assert.Single(log, "a built");
         Assert.Contains("<p>a</p>", Dom.Html);
         Assert.Equal(0, Scheduler.WaitingDrivers);
     }
