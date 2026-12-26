@@ -30,6 +30,30 @@ public class ContextTests : RendererTest
     }
 
     [Fact]
+    public void An_event_handler_still_finds_its_provider_after_a_flush()
+    {
+        // Effects that a flush runs again must not look from the handler's scope, so the flush clears it meanwhile.
+        var count = new Signal<int>(0);
+        var seen = new List<string>();
+        App.Mount(new Lambda(() =>
+        {
+            Provide(Theme, "dark");
+            return Button(Text(() => count.Value.ToString()), OnClick(() =>
+            {
+                seen.Add(Use(Theme));
+                count.Value++;
+                Scheduler.Flush();
+                seen.Add(Use(Theme));
+            }));
+        }), "#app");
+
+        Fire(Dom.Query("button")!, "click");
+
+        Assert.Equal("<button>1</button>", Dom.Html);
+        Assert.Equal(["dark", "dark"], seen);
+    }
+
+    [Fact]
     public void Descendant_components_see_nearest_provider()
     {
         App.Mount(new Lambda(() =>

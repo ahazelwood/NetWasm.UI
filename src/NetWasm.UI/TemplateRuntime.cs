@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Threading.Tasks;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 
@@ -209,6 +210,14 @@ public static class TemplateRuntime
         new(() => items().Value, key, render);
 
     /// <summary>
+    /// <c>@foreach (var x in list)</c> over a <see cref="SignalList{T}"/>: its changes are applied to their rows one at
+    /// a time, instead of a diff of every key.
+    /// </summary>
+    public static For<T, TKey> Each<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Func<T, Node> render)
+        where TKey : notnull =>
+        For<T, TKey>.Replaying(items, key, render, null, keyIsItem: false);
+
+    /// <summary>
     /// A keyed list whose rows are clones of <paramref name="template"/>; what the template compiler emits for a
     /// <c>@foreach</c> over an element. Three functions of the row fill it in, so a row needs no closure, delegate,
     /// effect or listener per binding: <paramref name="setup"/> runs once when the row is created, for content
@@ -238,6 +247,16 @@ public static class TemplateRuntime
         return Rows(() => signal.Value, key, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: false);
     }
 
+    /// <inheritdoc cref="Rows{T, TKey}(Func{IReadOnlyList{T}}, Func{T, TKey}, Template, int, Action{TemplateRow, T}?, Action{TemplateRow, T}?, Action{TemplateRow, T, int, DomEvent}?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static For<T, TKey> Rows<T, TKey>(Func<SignalList<T>> items, Func<T, TKey> key, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where TKey : notnull
+    {
+        var rows = new RowBindings<T>(template, slots, setup, bind, events);
+        return For<T, TKey>.Replaying(items, key, rows.Render, rows, keyIsItem: false);
+    }
+
     /// <summary>Without <c>@key</c> the items themselves are the keys.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static For<T, T> Rows<T>(Func<IReadOnlyList<T>> items, Template template, int slots,
@@ -255,6 +274,16 @@ public static class TemplateRuntime
         return Rows(() => signal.Value, static item => item, new RowBindings<T>(template, slots, setup, bind, events), keyIsItem: true);
     }
 
+    /// <inheritdoc cref="Rows{T}(Func{IReadOnlyList{T}}, Template, int, Action{TemplateRow, T}?, Action{TemplateRow, T}?, Action{TemplateRow, T, int, DomEvent}?)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static For<T, T> Rows<T>(Func<SignalList<T>> items, Template template, int slots,
+        Action<TemplateRow, T>? setup, Action<TemplateRow, T>? bind, Action<TemplateRow, T, int, DomEvent>? events = null)
+        where T : notnull
+    {
+        var rows = new RowBindings<T>(template, slots, setup, bind, events);
+        return For<T, T>.Replaying(items, static item => item, rows.Render, rows, keyIsItem: true);
+    }
+
     private static For<T, TKey> Rows<T, TKey>(Func<IReadOnlyList<T>> items, Func<T, TKey> key, RowBindings<T> rows, bool keyIsItem)
         where TKey : notnull =>
         new(items, key, rows, keyIsItem);
@@ -267,6 +296,117 @@ public static class TemplateRuntime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Invoke(Action<DomEvent> handler, DomEvent e) => handler(e);
 
+    // ---- @on… given code to run ----
+    // The generator emits @onclick="Flip(post)" as Handler(() => Flip(post)). A call that returns a handler is a value
+    // of the attribute too (@onclick="MakeHandler(post)"), and only the call's type tells the two apart: C# prefers an
+    // overload that takes the returned value over one that drops it.
+
+    private const string NotAHandler = "This value is a delegate that is not a handler for this event, so it would never run. "
+        + "To run the code on each event and drop the delegate, end the value with ';'.";
+
+    /// <summary><c>@onclick="Flip(post)"</c>: the call runs on each event, and its result is dropped.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action Handler(Action run) => run;
+
+    /// <summary><c>@onclick="MakeHandler(post)"</c>: the call runs now, and the handler it returns on each event.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action Handler(Func<Action> make) => make();
+
+    /// <inheritdoc cref="Handler(Func{Action})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> Handler(Func<Action<DomEvent>> make) => make();
+
+    /// <summary>A build error: without it, a delegate of another type would be dropped without a word.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(NotAHandler, error: true)]
+    public static Action Handler(Func<Delegate> make) => throw new NotSupportedException(NotAHandler);
+
+    // The same for a component's event, whose delegate type comes from `of`: always null, of the property's type.
+
+    /// <summary><c>@onpick="MakeHandler(post)"</c> on a component's event: the call runs now and returns the handler.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static T Handler<T>(Func<T> make, T? of)
+        where T : Delegate? => make();
+
+    /// <inheritdoc cref="Handler(Func{Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(NotAHandler, error: true)]
+    public static T Handler<T>(Func<Delegate> make, T? of)
+        where T : Delegate => throw new NotSupportedException(NotAHandler);
+
+    /// <summary><c>@onpick="Flip(post)"</c> on a component's event: the call runs on each event, without the event's arguments.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action Handler(Action run, Action? of) => run;
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T> Handler<T>(Action run, Action<T>? of) => _ => run();
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T1, T2> Handler<T1, T2>(Action run, Action<T1, T2>? of) => (_, _) => run();
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T1, T2, T3> Handler<T1, T2, T3>(Action run, Action<T1, T2, T3>? of) => (_, _, _) => run();
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<TResult> Handler<TResult>(Func<TResult> run, Func<TResult>? of) => run;
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T, TResult> Handler<T, TResult>(Func<TResult> run, Func<T, TResult>? of) => _ => run();
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T1, T2, TResult> Handler<T1, T2, TResult>(Func<TResult> run, Func<T1, T2, TResult>? of) => (_, _) => run();
+
+    /// <summary>
+    /// Statements on a component's event, <c>@onpick="Save(); Close()"</c>. Apart from <c>Handler</c>, whose overload
+    /// for a call that returns the handler would also take statements that always throw.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action Run(Action run, Action? of) => run;
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T> Run<T>(Action run, Action<T>? of) => _ => run();
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T1, T2> Run<T1, T2>(Action run, Action<T1, T2>? of) => (_, _) => run();
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T1, T2, T3> Run<T1, T2, T3>(Action run, Action<T1, T2, T3>? of) => (_, _, _) => run();
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<TResult> Run<TResult>(Func<TResult> run, Func<TResult>? of) => run;
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T, TResult> Run<T, TResult>(Func<TResult> run, Func<T, TResult>? of) => _ => run();
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T1, T2, TResult> Run<T1, T2, TResult>(Func<TResult> run, Func<T1, T2, TResult>? of) => (_, _) => run();
+
+    // 'await' on an event that returns a ValueTask: an async lambda is taken for a Task unless the parameter says otherwise.
+
+    /// <summary><c>@onsave="await SaveAsync()"</c> on a component's event that returns a <see cref="ValueTask"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<ValueTask> Run(Func<ValueTask> run, Func<ValueTask>? of) => run;
+
+    /// <inheritdoc cref="Run(Func{ValueTask}, Func{ValueTask})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T, ValueTask> Run<T>(Func<ValueTask> run, Func<T, ValueTask>? of) => _ => run();
+
+    /// <inheritdoc cref="Run(Func{ValueTask}, Func{ValueTask})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T1, T2, ValueTask> Run<T1, T2>(Func<ValueTask> run, Func<T1, T2, ValueTask>? of) => (_, _) => run();
+
     /// <summary>Without <c>@key</c> the items themselves are the keys.</summary>
     public static For<T, T> Each<T>(Func<IReadOnlyList<T>> items, Func<T, Node> render)
         where T : notnull =>
@@ -275,6 +415,11 @@ public static class TemplateRuntime
     public static For<T, T> Each<T>(Func<IReadOnlySignal<IReadOnlyList<T>>> items, Func<T, Node> render)
         where T : notnull =>
         new(() => items().Value, static x => x, render, keyIsItem: true);
+
+    /// <summary>Without <c>@key</c>, over a <see cref="SignalList{T}"/>: see <see cref="Each{T, TKey}(Func{SignalList{T}}, Func{T, TKey}, Func{T, Node})"/>.</summary>
+    public static For<T, T> Each<T>(Func<SignalList<T>> items, Func<T, Node> render)
+        where T : notnull =>
+        For<T, T>.Replaying(items, static x => x, render, null, keyIsItem: true);
 
     // ---- @bind ----
     // The generator emits Bind, BindCheckbox, BindRadio, BindSelect, BindMultiple, BindDate, BindTime, BindMonth,

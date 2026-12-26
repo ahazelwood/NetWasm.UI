@@ -1,0 +1,12 @@
+@* A keyed @foreach over a SignalList of plain items: template rows, replayed change by change. *@
+@using NetWasm.UI.Reactive
+<ul>
+    @foreach (var row in Rows) {
+        <li @key="row.Id">@row.Title</li>
+    }
+</ul>
+
+@code {
+    // Settable so a test can give it a list with its own comparer.
+    public SignalList<SignalRowItem> Rows { get; set; } = new();
+}

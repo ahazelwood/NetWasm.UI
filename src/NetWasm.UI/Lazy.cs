@@ -96,7 +96,12 @@ public sealed class Lazy : Fragment
             Scheduler.Batch(() =>
             {
                 fallbackNode?.Remove();
-                var cleanupError = fallbackScope?.DisposeAll();
+                if (fallbackScope?.DisposeAll() is { } cleanupError)
+                {
+                    // Not thrown: an error of the piece would take its place.
+                    ErrorHandling.Unobserved(cleanupError.SourceException);
+                }
+
                 if (error is not null)
                 {
                     ErrorHandling.Report(error, owner);
@@ -112,8 +117,6 @@ public sealed class Lazy : Fragment
                         ErrorHandling.Report(ex, owner);
                     }
                 }
-
-                cleanupError?.Throw();
             });
         }
         catch (Exception unhandled)
