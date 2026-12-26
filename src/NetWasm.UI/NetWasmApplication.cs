@@ -152,7 +152,7 @@ public sealed class NetWasmApplication
             if (!Scheduler.Updating)
             {
                 // One a cleanup left for the end of an update (see Stop) would come out of the next app's first one.
-                ErrorHandling.DropPending();
+                _ = ErrorHandling.TakePending();
             }
 
             throw;
