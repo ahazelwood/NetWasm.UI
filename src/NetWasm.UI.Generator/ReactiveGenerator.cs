@@ -47,7 +47,14 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
         var location = syntax.Identifier.GetLocation();
         var name = property.Name;
 
-        var shape = ReactiveMember.CheckShape(syntax);
+        // A getter-only SignalList<T> or SignalDictionary<TKey, TValue> (an error before): the collection is created
+        // behind it, as in a [Reactive] class. Anything else keeps its Signal<T> and NameSignal, as it always had.
+        var collection = ReactiveCollections.Classify(property.Type);
+        var asCollection = collection.Kind is CollectionKind.List or CollectionKind.Dictionary
+            && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
+            && syntax.AccessorList is { Accessors.Count: 1 } only && only.Accessors[0].IsKind(SyntaxKind.GetAccessorDeclaration);
+
+        var shape = asCollection ? null : ReactiveMember.CheckShape(syntax);
         if (shape is not null)
         {
             return Result.Failed(location, $"[Reactive] property '{name}' {shape}");
@@ -99,6 +106,11 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
 
         var initial = "default!";
         var attribute = ctx.Attributes[0];
+        if (asCollection && attribute.ConstructorArguments.Length == 1)
+        {
+            return Result.Failed(location, $"[Reactive] collection property '{name}' cannot have an initial value; it starts empty. Add items in the constructor.");
+        }
+
         if (attribute.ConstructorArguments.Length == 1)
         {
             var arg = attribute.ConstructorArguments[0];
@@ -128,7 +140,21 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
         }
 
         b.Append(declarations);
-        b.Append(ReactiveMember.Emit(syntax, property.Type.ToDisplayString(TypeFormat), initial));
+        if (asCollection)
+        {
+            var emitted = ReactiveCollections.EmitCollection(syntax, property.Type.ToDisplayString(TypeFormat), collection);
+            if (emitted.Error is not null)
+            {
+                return Result.Failed(location, $"[Reactive] property '{name}' {emitted.Error}");
+            }
+
+            b.Append(emitted.Source);
+        }
+        else
+        {
+            b.Append(ReactiveMember.Emit(syntax, property.Type.ToDisplayString(TypeFormat), initial));
+        }
+
         for (var i = 0; i < depth; i++)
         {
             b.Append("}\n");
