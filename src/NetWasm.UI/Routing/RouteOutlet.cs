@@ -29,12 +29,6 @@ public abstract class RouteOutlet : Fragment
     /// <summary>Set by the first <see cref="Route"/> with a title; called before a page is built.</summary>
     internal static Action? TitleChanged;
 
-    /// <summary>What this outlet keeps, or null. Used only once <see cref="KeptHooks.Swap"/> is set.</summary>
-    internal KeptLevel? Keeps;
-
-    /// <summary>The page this outlet was built in, which may be put aside. Set only once <see cref="KeptHooks.Swap"/> is.</summary>
-    internal RoutePage? In;
-
     private Router? router;
     private Scope? owner;
     private IReadOnlySignal<string>? outer;
@@ -44,6 +38,9 @@ public abstract class RouteOutlet : Fragment
     private Anchor? anchor;
     private string shownRest = string.Empty;
     private bool hasShown;
+
+    // Small enough for the padding after the bools: an outlet is no bigger with it.
+    private ushort maxKept;
 
     /// <summary>
     /// The first outlet built in this one's page, or null; follow <see cref="Next"/> for the others, in build order.
@@ -67,7 +64,10 @@ public abstract class RouteOutlet : Fragment
     internal bool Counted;
 
     /// <summary>False once the component or page that built this outlet is gone, and while it is in content put aside by <see cref="Html.KeepAlive"/>.</summary>
-    internal bool IsLive => owner is null || (!owner.IsDisposed && (KeptHooks.Shown is null || KeptHooks.Shown(owner)));
+    internal bool IsLive => KeptHooks.Shown is null ? owner is null || !owner.IsDisposed : IsLiveAndShown();
+
+    // Apart, so the test above stays as small as it was in an app that keeps no content.
+    private bool IsLiveAndShown() => owner is null || (!owner.IsDisposed && KeptHooks.Shown!(owner));
 
     /// <summary>The outlet whose page this one is nested in, or null at the top level. Set when this outlet is rendered.</summary>
     public RouteOutlet? Outer { get; private set; }
@@ -114,7 +114,7 @@ public abstract class RouteOutlet : Fragment
     /// default, when the route has <see cref="Route.KeepAlive"/>. Asked only once a route has it or
     /// <see cref="MaxKeptPages"/> is set.
     /// </summary>
-    protected internal virtual bool ShouldKeep(Route route) => route.Kept > 0;
+    protected internal virtual bool ShouldKeep(Route route) => KeptRoute.Find(route) is { Pages: > 0 };
 
     /// <summary>
     /// The most pages this outlet keeps out of the DOM, across its routes; 0 for no limit but the routes' own. Setting
@@ -122,7 +122,7 @@ public abstract class RouteOutlet : Fragment
     /// </summary>
     protected internal int MaxKeptPages
     {
-        get => Keeps?.Max ?? 0;
+        get => maxKept;
         set
         {
             if (value < 1)
@@ -131,7 +131,7 @@ public abstract class RouteOutlet : Fragment
             }
 
             KeptPages.Enable();
-            (Keeps ??= new KeptLevel()).Max = value;
+            maxKept = (ushort)Math.Min(value, ushort.MaxValue);
         }
     }
 
@@ -204,8 +204,7 @@ public abstract class RouteOutlet : Fragment
         if (KeptHooks.Swap is not null)
         {
             // The page around it may be put aside (a lazy page whose code arrives): then the outlet joins that one.
-            Keeps?.Restart();
-            In = RoutePage.Around(owner, Outer);
+            effect = null;     // with what it kept
             if (In is { Aside: true })
             {
                 outer = In.Remainder ?? Outer!.outer;
@@ -236,8 +235,7 @@ public abstract class RouteOutlet : Fragment
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);
 
-        // Only an app that keeps pages has to tell an outlet's effect from others (see KeptContent.Hold).
-        _ = KeptHooks.Swap is null ? new Effect(Sync) : new OutletEffect(Sync);
+        _ = new Effect(Sync);
     }
 
     /// <summary>
@@ -254,14 +252,11 @@ public abstract class RouteOutlet : Fragment
     internal Scope? Place => owner;
     internal Router Router => router!;
 
-    /// <summary>Waits while its page is put aside, also when the page's other effects run: the path belongs to the page shown now.</summary>
-    internal sealed class OutletEffect : Effect
-    {
-        public OutletEffect(Action action)
-            : base(action)
-        {
-        }
-    }
+    /// <summary>
+    /// The page this outlet was built in, which may be put aside; null in an app that keeps none. Looked up rather than
+    /// held, so that an outlet is no bigger in an app without kept pages. Asked only once <see cref="KeptHooks.Swap"/> is set.
+    /// </summary>
+    internal RoutePage? In => RoutePage.Around(owner, Outer);
 
     private void Sync()
     {
@@ -269,12 +264,7 @@ public abstract class RouteOutlet : Fragment
         var path = outer is null ? router!.Path.Value : outer.Value;
 
         // The table can change with the signals it reads, and the shown route decides the parents of nested tables.
-        // Not when it is built in a page that is put aside: its names count once that page is shown, and the outlet around
-        // it shows another route now, which would give them the wrong path.
-        if (KeptHooks.Swap is null || In is null || In.IsShown)
-        {
-            router!.OutletChanged(this);
-        }
+        router!.OutletChanged(this);
 
         var route = Match(GetRoutes(), path, out var parameters, out var rest);
         shownRest = rest;
@@ -309,11 +299,7 @@ public abstract class RouteOutlet : Fragment
         public void Dispose()
         {
             var router = level.router!;
-            if (KeptHooks.Swap is not null && level.In is { Aside: true })
-            {
-                Unlink(ref level.In.FirstInner, level);
-            }
-            else if (level.Outer is null)
+            if (level.Outer is null)
             {
                 Unlink(ref router.FirstRoot, level);
             }
@@ -325,6 +311,13 @@ public abstract class RouteOutlet : Fragment
             router.OutletChanged(level);
             router.LevelChanged?.Invoke();
             TitleChanged?.Invoke();
+
+            // Not in the lists above when its page is put aside. Last, and not a branch of the test above, which would
+            // make this method bigger in an app that keeps no page.
+            if (KeptHooks.Swap is not null && level.In is { Aside: true } page)
+            {
+                Unlink(ref page.FirstInner, level);
+            }
         }
     }
 
@@ -395,7 +388,7 @@ public abstract class RouteOutlet : Fragment
     {
         if (KeptHooks.Swap is not null)
         {
-            (Keeps ??= new KeptLevel()).Discard = true;
+            KeptLevel.Of(this).Discard = true;
         }
 
         if (!effect!.IsWaiting)

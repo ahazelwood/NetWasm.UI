@@ -15,27 +15,26 @@ internal static class KeptPages
     {
         KeptHooks.Swap ??= Swap;
         KeptHooks.Opened ??= Opened;
-        KeptHooks.Cleared ??= Clear;
         KeptContent.Enable();
     }
 
     private static void Opened(RouteOutlet level)
     {
         var page = new RoutePage(level);
-        (level.Keeps ??= new KeptLevel()).Current = page;
+        KeptLevel.Of(level).Current = page;
         if (page.Route is { } route && level.ShouldKeep(route))
         {
-            page.Kept = new KeptContent(page.Scope, page, route, route.RunsHidden);
+            page.Kept = new KeptContent(page.Scope, page, route, KeptRoute.Find(route) is { RunsHidden: true });
         }
     }
 
     private static ExceptionDispatchInfo? Swap(RouteOutlet level)
     {
         ExceptionDispatchInfo? error = null;
-        var keeps = level.Keeps ??= new KeptLevel();
+        var keeps = KeptLevel.Of(level);
 
         // Found before the shown page is put aside, or its limit could push the wanted one out.
-        var back = Find(level, ref error);
+        var back = FindBack(level, keeps, ref error);
         if (keeps.Current is { Kept: { } kept } old && old.Scope == level.pageScope && level.page is { } node
             && !keeps.Discard && Contains(level.GetRoutes(), old.Route!))
         {
@@ -46,7 +45,7 @@ internal static class KeptPages
                 level.RemovePage(node);
                 old.Take();
                 keeps.Store ??= Follow(level);
-                error = keeps.Store.Add(kept, Limit(keeps, old.Route!), keeps.Max > 0 ? keeps.Max : int.MaxValue, error);
+                error = keeps.Store.Add(kept, Limit(level, old.Route!), level.MaxKeptPages is > 0 and var max ? max : int.MaxValue, error);
             }
             catch (Exception ex)
             {
@@ -104,13 +103,13 @@ internal static class KeptPages
         return error;
     }
 
-    private static int Limit(KeptLevel keeps, Route route) =>
-        route.Kept > 0 ? route.Kept : keeps.Max > 0 ? int.MaxValue : 1;
+    private static int Limit(RouteOutlet level, Route route) =>
+        KeptRoute.Find(route) is { Pages: > 0 and var pages } ? pages : level.MaxKeptPages > 0 ? int.MaxValue : 1;
 
     /// <summary>Takes the page kept for what is matched now out of the store; null when there is none, or it is stale and has gone.</summary>
-    private static KeptContent? Find(RouteOutlet level, ref ExceptionDispatchInfo? error)
+    private static KeptContent? FindBack(RouteOutlet level, KeptLevel keeps, ref ExceptionDispatchInfo? error)
     {
-        if (level.Keeps!.Store is { } store && level.ShownRoute is { } route)
+        if (keeps.Store is { } store && level.ShownRoute is { } route)
         {
             for (var c = store.First; c is not null; c = c.Next)
             {
@@ -131,7 +130,25 @@ internal static class KeptPages
         return null;
     }
 
-    private static ExceptionDispatchInfo? Clear(RouteOutlet level) => level.Keeps?.Store?.Drop(static _ => true, null);
+    /// <summary>The outlets of a <c>Reload(RouteLevel.All)</c>, whose kept pages go too once that reload commits.</summary>
+    internal sealed class AllTargets : List<RouteOutlet>
+    {
+        public AllTargets(List<RouteOutlet> targets)
+            : base(targets)
+        {
+        }
+    }
+
+    public static void RebuildAll(RouteOutlet level)
+    {
+        var error = KeptLevel.Of(level.effect)?.Store?.Drop(static _ => true, null);
+        level.Rebuild();
+        error?.Throw();
+    }
+
+    /// <summary>True while the page <paramref name="guard"/> was added in is shown, and each page around it.</summary>
+    public static bool IsShown(NavigationPipeline.Entry guard) =>
+        guard.Page!.pageScope == guard.PageScope && RoutePage.Around(guard.PageScope, guard.Page) is null or { IsShown: true };
 
     /// <summary>Disposes the pages put aside, of <paramref name="route"/> or of all routes, in every outlet of <paramref name="router"/>.</summary>
     public static void Remove(Router router, Route? route) =>
@@ -142,7 +159,7 @@ internal static class KeptPages
         for (var level = first; level is not null; level = level.Next)
         {
             error = Remove(level.FirstInner, route, error);
-            if (level.Keeps?.Store is { } store)
+            if (KeptLevel.Of(level.effect)?.Store is { } store)
             {
                 error = store.Drop(c => route is null || c.Group == route, error);
                 for (var c = store.First; c is not null; c = c.Next)

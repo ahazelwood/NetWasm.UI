@@ -11,7 +11,8 @@ namespace NetWasm.UI.Reactive;
 /// </summary>
 public class Effect : Computation
 {
-    private readonly Action? action;
+    // Wrapped by kept pages (see KeptLevel), which so need no field of their own in every outlet.
+    internal Action? action;
     private readonly Scope? owner;
     private List<Action>? cleanups;
     private bool scheduled;

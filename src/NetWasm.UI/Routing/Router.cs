@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using NetWasm.UI.Reactive;
 
@@ -312,11 +311,6 @@ public sealed class Router
     public void Reload(RouteLevel level = RouteLevel.Page)
     {
         var targets = ReloadTargets(level);
-        if (KeptHooks.Cleared is not null)
-        {
-            reloadAll = level == RouteLevel.All ? targets : null;
-        }
-
         if (start is not null)
         {
             // Reached only from here, so an app with guards that never reloads doesn't keep the rebuild code.
@@ -355,6 +349,12 @@ public sealed class Router
             throw new InvalidOperationException("BeforeLeave must be called while building a page rendered by Routes.");
         }
 
+        // Here rather than in Add, which apps whose tables never change and that keep no page have too.
+        if (RouteTables.InUse is not null || KeptHooks.Swap is not null)
+        {
+            return LeaveGuard.Add(Pipeline(), guard, (RouteOutlet)page!);
+        }
+
         return Pipeline().Add(guard, (RouteOutlet)page!);
     }
 
@@ -366,13 +366,35 @@ public sealed class Router
     /// <returns>Disposing it removes the warning. Added while building, it is also removed with the component.</returns>
     public IDisposable BeforeUnload(Func<bool> shouldWarn)
     {
+        // Each in a method of its own: a closure is set up as its method starts, before a test there.
+        if (KeptHooks.Attach is not null)
+        {
+            return WarnWhileHidden(shouldWarn);
+        }
+
+        return Warn(shouldWarn);
+    }
+
+    private IDisposable Warn(Func<bool> shouldWarn)
+    {
         var warning = new UnloadWarning(this);
-        Action check = () =>
+        return new Effect(() =>
         {
             warning.Set(shouldWarn());
             Lifecycle.OnCleanup(warning.Clear);
-        };
-        return KeptHooks.Attach is null ? new Effect(check) : new UnloadEffect(check);
+        });
+    }
+
+    // The same check in an effect that also runs while its page is put aside. Written out again: shared, it would be a
+    // delegate more in every app that asks before unloading.
+    private IDisposable WarnWhileHidden(Func<bool> shouldWarn)
+    {
+        var warning = new UnloadWarning(this);
+        return new UnloadEffect(() =>
+        {
+            warning.Set(shouldWarn());
+            Lifecycle.OnCleanup(warning.Clear);
+        });
     }
 
     /// <summary>Also runs while its page is put aside: a save that finishes there has to take the warning away.</summary>
@@ -469,9 +491,6 @@ public sealed class Router
     /// </summary>
     public void RemoveKeptPages(Route? route = null) => KeptPages.Remove(this, route);
 
-    // The targets of the last Reload(RouteLevel.All): their kept pages go too, once that reload commits.
-    private List<RouteOutlet>? reloadAll;
-
     /// <summary>Commits a reload: rebuilds <paramref name="rebuild"/> and scrolls to the top.</summary>
     private void Rebuild(NavigationRequest request, List<RouteOutlet> rebuild)
     {
@@ -481,9 +500,13 @@ public sealed class Router
             {
                 if (level.IsLive)
                 {
-                    var error = KeptHooks.Cleared is not null && rebuild == reloadAll ? KeptHooks.Cleared(level) : null;
+                    if (KeptHooks.Swap is not null && rebuild is KeptPages.AllTargets)
+                    {
+                        KeptPages.RebuildAll(level);
+                        continue;
+                    }
+
                     level.Rebuild();
-                    error?.Throw();
                 }
             }
         });
@@ -503,6 +526,11 @@ public sealed class Router
     {
         var list = new List<RouteOutlet>();
         AddTargets(FirstRoot, level == RouteLevel.All, list);
+        if (KeptHooks.Swap is not null && level == RouteLevel.All)
+        {
+            return new KeptPages.AllTargets(list);
+        }
+
         return list;
     }
 
@@ -715,6 +743,13 @@ public sealed class Router
         }
         else if (names is not null)
         {
+            // Not when it is built in a page that is put aside: its names count once that page is shown, and the outlet
+            // around it shows another route now, which would give them the wrong path.
+            if (KeptHooks.Swap is not null && level.In is { IsShown: false })
+            {
+                return;
+            }
+
             // Its first match: it only adds names, so the next lookup adds its table rather than walk every table.
             level.Counted = true;
             level.NextAdded = added;

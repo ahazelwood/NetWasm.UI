@@ -37,9 +37,6 @@ internal static class KeptHooks
 
     /// <summary>Set with <see cref="Swap"/>: called with a new page's scope in place, before the page is built.</summary>
     internal static Action<RouteOutlet>? Opened;
-
-    /// <summary>Set with <see cref="Swap"/>: disposes the pages an outlet put aside.</summary>
-    internal static Func<RouteOutlet, ExceptionDispatchInfo?>? Cleared;
 }
 
 /// <summary>Implemented by a DOM host that restores scroll positions and focus: the browser host, through its <c>nwui.keep</c> module.</summary>
@@ -374,7 +371,7 @@ internal sealed class KeptContent : IDisposable
             {
                 behind = true;
             }
-            else if (behind || !(effect is Router.UnloadEffect || (content.RunsHidden && effect is not RouteOutlet.OutletEffect)))
+            else if (behind || !(effect is Router.UnloadEffect || (content.RunsHidden && KeptLevel.Of(effect) is null)))
             {
                 content.held.Enqueue(effect);
                 return 1;

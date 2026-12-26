@@ -1,29 +1,84 @@
+using System;
 using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI.Routing;
 
-/// <summary>What an outlet keeps besides the page it shows. Exists only in an app that keeps pages.</summary>
+/// <summary>
+/// What <see cref="Routing.Route.KeepAlive"/> and <see cref="Routing.Route.RunWhileHidden"/> set. Held by the route's
+/// <see cref="Route.Render"/>, which it wraps, so that a route is no bigger in an app that keeps no page.
+/// </summary>
+internal sealed class KeptRoute
+{
+    private readonly Route route;
+    private readonly Func<RouteParams, Node> render;
+
+    /// <summary>How many pages the route keeps, or 0.</summary>
+    public int Pages;
+
+    /// <summary>The effects of its pages run while they're put aside.</summary>
+    public bool RunsHidden;
+
+    private KeptRoute(Route route)
+    {
+        this.route = route;
+        render = route.Render;
+    }
+
+    // Another route can be made with this one's Render, and keeps nothing by that.
+    public static KeptRoute? Find(Route route) => route.Render.Target is KeptRoute kept && kept.route == route ? kept : null;
+
+    public static KeptRoute Of(Route route)
+    {
+        if (Find(route) is { } found)
+        {
+            return found;
+        }
+
+        var kept = new KeptRoute(route);
+        route.Render = kept.Build;
+        return kept;
+    }
+
+    private Node Build(RouteParams parameters) => render(parameters);
+}
+
+/// <summary>
+/// What an outlet keeps besides the page it shows. Held by the outlet's effect, whose action it wraps, so that an outlet
+/// is no bigger in an app that keeps no page. Goes with that effect when the outlet is shown in a new place.
+/// </summary>
 internal sealed class KeptLevel
 {
+    private readonly Action sync;
+
     /// <summary>The pages put aside, or null.</summary>
     public KeptStore? Store;
 
     /// <summary>The page shown now.</summary>
     public RoutePage? Current;
 
-    /// <summary>The outlet's own limit (<see cref="RouteOutlet.MaxKeptPages"/>), or 0.</summary>
-    public int Max;
-
     /// <summary>True when the shown page is being reloaded: it goes, rather than be put aside.</summary>
     public bool Discard;
 
-    /// <summary>The outlet is shown in a new place; the pages went with the old one.</summary>
-    public void Restart()
+    private KeptLevel(Action sync) => this.sync = sync;
+
+    /// <summary>What the outlet behind <paramref name="effect"/> keeps; null for any other effect.</summary>
+    public static KeptLevel? Of(Effect? effect) => effect?.action?.Target as KeptLevel;
+
+    /// <summary>What a shown outlet keeps: called once its effect runs.</summary>
+    public static KeptLevel Of(RouteOutlet level)
     {
-        Store = null;
-        Current = null;
-        Discard = false;
+        var effect = level.effect!;
+        if (Of(effect) is { } found)
+        {
+            return found;
+        }
+
+        var keeps = new KeptLevel(effect.action!);
+        effect.action = keeps.Sync;
+        return keeps;
     }
+
+    private void Sync() => sync();
 }
 
 /// <summary>
@@ -90,7 +145,7 @@ internal sealed class RoutePage
         Level.pageScope = null;
         Level.remainder = null;
         Level.FirstInner = null;
-        Level.Keeps!.Current = null;
+        KeptLevel.Of(Level).Current = null;
     }
 
     /// <summary>Gives the page back to the outlet.</summary>
@@ -100,7 +155,7 @@ internal sealed class RoutePage
         Level.pageScope = Scope;
         Level.remainder = Remainder;
         Level.FirstInner = FirstInner;
-        Level.Keeps!.Current = this;
+        KeptLevel.Of(Level).Current = this;
         Aside = false;
         Node = null;
         Remainder = null;
