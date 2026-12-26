@@ -233,10 +233,12 @@ dotnet run --project samples/Ssr/Ssr.AspNetCore          # server rendering and 
 
 ## Built with NetWasm.UI
 
-Projects from the community that build components on NetWasm.UI or try out its performance:
+Component libraries and apps built on NetWasm.UI:
 
 | Project | What | Links |
 |---|---|---|
+| **NetWasm.UI Kit** | Styled, accessible components inspired by shadcn/ui. Add the ones you need with a CLI and own the code: C#, Tailwind CSS, no Node | [Repo](https://github.com/matengo/NetWasm.UI.Kit) · [Demo](https://matengo.github.io/NetWasm.UI.Kit/) |
+| **Cloudflare Workers .NET samples** | Cloudflare Workers in C# with [SharpFlare](https://github.com/sebastienros/SharpFlare): KV, R2, queues, cron, the Cache API and a Durable Object over WebSockets, with a NetWasm.UI client served by the same worker | [Demo](https://netwasm-poc.mailpost.workers.dev/) |
 | **Dnet.NetWasm** | The Datalnet component library (Dnet.Blazor's look, tokens and themes) ported natively to signals, including the `BlgGrid` data grid | [Repo](https://github.com/ValdtechSSO/DnetNetWasmUI) · [Demo](https://www.datalnet.com/netwasm/BlGrid?theme=liquid-glass&lang=en) |
 | **BlaizioNw** | 77 components, a chart for 10 million points, a data grid for 1 million rows and a scheduler | [Repo](https://github.com/james-j-li/blaizio-netwasm) · [Demo](https://james-j-li.github.io/blaizio-netwasm/) |
 | **NetWasm.UI.Magic** | A NetWasm.UI client hosted in ASP.NET Core that calls the server with [MagicOnion](https://github.com/Cysharp/MagicOnion) over gRPC-Web and MessagePack | [Repo](https://github.com/matengo/NetWasm.UI.Magic) |
