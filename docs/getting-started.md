@@ -8,7 +8,7 @@ Create a NetWasm.UI app, run it, and make your first change. It takes about five
 - A browser listed in [Compatibility](compatibility.md#browsers).
 
 The NetWasm SDK is pinned in the template's `global.json`
-(`"msbuild-sdks": { "NetWasm.Sdk": "0.17.0" }`). It downloads its tooling on the first restore;
+(`"msbuild-sdks": { "NetWasm.Sdk": "0.18.0" }`). It downloads its tooling on the first restore;
 there is no workload to install.
 
 ## 1. Create and run the app

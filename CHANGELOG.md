@@ -30,8 +30,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   apps that read one of them. In `TestRenderer`, `Scroll` and `ScrollWindow` set what
   `TargetScroll` reads.
 
+### Security
+
+- NetWasm.Sdk 0.18.0 (was 0.17.0) fixes nine vulnerabilities in the NetWasm compiler and runtime, six of them rated
+  High. The code they are in is compiled into your app, so **rebuild
+  and publish your apps again** with the new SDK; updating the NwUi packages is not enough. See NetWasm's
+  [security advisories](https://github.com/zion-sati/NetWasm/security/advisories).
+
 ### Changed
 
+- The repository, the `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted build with
+  NetWasm.Sdk 0.18.0 (was 0.17.0). The Counter sample's Wasm (Release, `Oz`) shrinks from 321,236 to 304,878 bytes raw
+  (86,859 to 84,364 Brotli); the SDK's runtime JavaScript grows by about 150 B Brotli. In Chrome, the reactive
+  benchmarks run 7 to 15 % faster, and the table benchmarks and startup measured the same within the noise. The size
+  budget is lowered to match.
+  **Upgrading:** set `"NetWasm.Sdk": "0.18.0"` under `msbuild-sdks` in your `global.json`, and change
+  `<NetWasmTypeNames>false</NetWasmTypeNames>` to `ExceptionTypeNamesOnly`, its new name: `false` still builds, with
+  warning `NWSDK118`. See [Compatibility](docs/compatibility.md).
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
   `builder.Services.AddSingleton`, `builder.AddRouting()`, `app.Mount<App>()`) instead of
   `BrowserApp.Start`, which still works. A new guide, [Set up an app](docs/setup.md), shows each
