@@ -472,11 +472,27 @@ public readonly struct DomEvent
         init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.ChangedTouches, Flatten(value));
     }
 
+    /// <summary>
+    /// <c>event.pointerId</c>: which pointer (the mouse, a finger, a pen) a <c>pointer*</c> event is about, the same from
+    /// its <c>pointerdown</c> to its <c>pointerup</c>. Keep it to follow one pointer and ignore the others, and pass it
+    /// to <see cref="Element.SetPointerCapture"/>. -1 when the event has none; 0 is a real pointer in some browsers. Read
+    /// it during the handler only (see <see cref="PreventDefault"/>); the number itself can be kept.
+    /// </summary>
+    public int PointerId
+    {
+        get => LiveDomHost(nameof(PointerId)) is Dom.IPointerHost host ? host.PointerId() : Input?.Given?.PointerId ?? NoPointer;
+        init => Input = Give(Input, GivenPointer, 0, value);
+    }
+
+    // The Pointer Events specification reserves -1 for events that no pointing device made.
+    internal const int NoPointer = -1;
+
     // Kinds of given data, for Give.
     private const int GivenStrings = 0;
     private const int GivenTexts = 1;
     private const int GivenNumbers = 2;
     private const int GivenCode = 3;
+    private const int GivenPointer = 4;
 
     // Values an event built in code was given with init (the live members answer with them when there's no live event).
     // Kept in the input data, like Files, so the struct doesn't grow; arrays indexed by the host's kinds, so there's
@@ -490,6 +506,7 @@ public readonly struct DomEvent
         // One slot per Dom.EventNumbers kind, laid out as the host returns them.
         public double[]?[] Numbers = new double[]?[Dom.EventNumbers.Count];
         public string? Code;
+        public int PointerId = NoPointer;
 
         // A copy to change, so an event copied with `with` never changes the original's values.
         public GivenData Clone() => new()
@@ -498,6 +515,7 @@ public readonly struct DomEvent
             Texts = (string?[])Texts.Clone(),
             Numbers = (double[]?[])Numbers.Clone(),
             Code = Code,
+            PointerId = PointerId,
         };
     }
 
@@ -517,6 +535,9 @@ public readonly struct DomEvent
                 break;
             case GivenNumbers:
                 given.Numbers[kind] = (double[])value;
+                break;
+            case GivenPointer:
+                given.PointerId = (int)value;
                 break;
             default:
                 given.Code = (string)value;

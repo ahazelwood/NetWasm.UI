@@ -13,6 +13,8 @@ export function create(selector, max) {
 
 export function setValue(meter, value) { meter.setValue(value); }
 
+export function setTitle(text) { document.title = text; }
+
 export function destroy(meter) { meter.destroy(); }
 
 // A callback: exactly one delegate parameter and a { dispose() } result (JSSubscription in C#).

@@ -60,6 +60,9 @@ cache `browser/*.wasm`, because NetWasm file names do not change between builds.
 - **`NWUI005` next to `CS0246` at a tag.** A tag that starts with an upper-case letter is a
   component, and no component of that name exists. Write an HTML element in lower case (`<div>`),
   or use the component name the error suggests.
+- **`CS0619` at an `@on…` attribute.** The value returns a delegate that isn't a handler for that
+  event. Return an `Action` or `Action<DomEvent>`, or the type of the component's event; or end the
+  value with `;` to run it on each event. See [Code as a handler](templates.md#code-as-a-handler).
 - **`CS0246` alone at a tag.** Check the component's name and the `@using` for its namespace.
 - **`NWUI010`.** A type passed to `builder.Services.AddSingleton<TService, TImplementation>()` (or
   `Services.AddLazy<TService, TImplementation>()`) cannot be constructed: it is abstract, has a
@@ -88,8 +91,9 @@ cache `browser/*.wasm`, because NetWasm file names do not change between builds.
   A host function used as `JSSubscription` must return an object with a `dispose()` method. See
   [JavaScript interop](js-interop.md#pitfalls).
 - **`NWSDK108` for `nwui.dom`, `nwui.binding`, `nwui.files`, `nwui.announce`, `nwui.resize`,
-  `nwui.events` or `nwui.scroll`.** The app sets `NetWasmUIAddDomModule=false` and
-  passes its own host to `open()`. Declare the modules with
+  `nwui.events`, `nwui.pointer`, `nwui.capture`, `nwui.selection`, `nwui.textselection` or
+  `nwui.scroll`.** The app sets `NetWasmUIAddDomModule=false` and passes its own host to `open()`.
+  Declare the modules with
   `<NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" />`; see
   [Embedding](embedding.md).
 - **`nwui.dom` is missing at run time.** The `NwUi.Browser` package adds `dom.mjs` to apps with

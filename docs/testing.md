@@ -47,7 +47,7 @@ The test project is a plain `net10.0` project:
     <PackageReference Include="NwUi.Testing" Version="..." />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
 </Project>
 ```
@@ -83,6 +83,9 @@ resources and queries start from the server's values.
 | `Click`, `Input`, `Change`, `KeyDown`, `Focus` | Fire the usual events. `Input` and `Change` also set the element's `value` |
 | `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
+| `PointerCapture(pointerId)` | The element that captured the pointer with `SetPointerCapture`, or `null`. A dispatched `pointerup` or `pointercancel` with that `PointerId` ends the capture and fires `lostpointercapture`, and an element that was removed loses it as in a browser. You still choose the element of each event |
+| `Select(element, start, end, backward)` | Select a text field's text or move its caret, as the user would. `Input` leaves the caret at the end |
+| `SelectText(element, start, end, backward)` | Select the text of any other element, as the user would. It fires no event: dispatch `selectionchange` with `DispatchDocument` for a component that listens for it |
 | `SetRect(element, rect)` | Set what the element's `GetRect()` returns and notify its `Html.OnResize` observers |
 | `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser; `DomEvent.TargetScroll` reads it in any listener |
 | `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |
@@ -90,7 +93,7 @@ resources and queries start from the server's values.
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
 
 `Find` returns a `TestElement`. It has `Tag`, `NamespaceUri`, `Text`, `Html`, `Value`,
-`Attributes`, `GetAttribute`, `HasAttribute`, `GetProperty`, `ScrollLeft`, `ScrollTop`, `Children`,
+`Selection`, `TextSelection`, `Attributes`, `GetAttribute`, `HasAttribute`, `GetProperty`, `ScrollLeft`, `ScrollTop`, `Children`,
 `Parent`, `IsConnected`, and its own `Find` and `FindAll`. Two elements are equal when they wrap the same node, so
 `Assert.Equal(r.Find("#a"), r.Focused)` works.
 
