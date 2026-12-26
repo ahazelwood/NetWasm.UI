@@ -208,6 +208,67 @@ public class PointerCaptureTests : RendererTest
     }
 }
 
+/// <summary>Element.HasPointerCapture.</summary>
+public class HasPointerCaptureTests : RendererTest
+{
+    private sealed class Lambda(Func<Node> build) : Component
+    {
+        protected override Node Build() => build();
+    }
+
+    [Fact]
+    public void True_for_the_element_and_pointer_of_the_capture_only()
+    {
+        var (thumb, other) = (Span(), Span());
+        App.Mount(new Lambda(() => Div(thumb, other)), "#app");
+        Assert.False(thumb.HasPointerCapture(1));
+
+        thumb.SetPointerCapture(1);
+
+        Assert.True(thumb.HasPointerCapture(1));   // the pending call is sent first
+        Assert.False(thumb.HasPointerCapture(2));
+        Assert.False(thumb.HasPointerCapture(-1));
+        Assert.False(other.HasPointerCapture(1));
+        thumb.ReleasePointerCapture(1);
+        Assert.False(thumb.HasPointerCapture(1));
+    }
+
+    [Fact]
+    public void A_removed_element_holds_nothing()
+    {
+        var shown = new Reactive.Signal<bool>(true);
+        Element thumb = null!;
+        App.Mount(new Lambda(() => Div(When(() => shown.Value, () => thumb = Span()))), "#app");
+        thumb.SetPointerCapture(1);
+        Assert.True(thumb.HasPointerCapture(1));
+
+        shown.Value = false;
+
+        Assert.False(thumb.HasPointerCapture(1));
+    }
+
+    private sealed class NoReads : IDomHost
+    {
+        public void ApplyBatch(ReadOnlySpan<byte> ops)
+        {
+        }
+    }
+
+    [Fact]
+    public void Refused_while_building_and_on_a_host_that_cannot_tell()
+    {
+        var thumb = Span();
+        App.Mount(new Lambda(() => thumb), "#app");
+        Assert.Contains("DOM reads", Assert.Throws<InvalidOperationException>(() =>
+            App.Mount(new Lambda(() => Span(thumb.HasPointerCapture(1).ToString())), "#app")).Message);
+
+        Renderer.Reset();
+        Renderer.Initialize(new NoReads());
+
+        Assert.Contains("IPointerCaptureHost", Assert.Throws<NotSupportedException>(() => thumb.HasPointerCapture(1)).Message);
+    }
+}
+
 /// <summary>The same through the public test renderer, with a slider as a component library writes it.</summary>
 public class PointerCaptureTestRendererTests
 {

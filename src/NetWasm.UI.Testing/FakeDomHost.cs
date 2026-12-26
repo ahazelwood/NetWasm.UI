@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IScrollToHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, IScrollToHost
 {
     public sealed class FakeNode
     {
@@ -194,6 +194,12 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
     /// before that never had the capture, so no <c>lostpointercapture</c> tells about it (as in Chromium and Firefox).
     /// </summary>
     public HashSet<int> EffectivePointerCaptures { get; } = new();
+
+    bool IPointerCaptureHost.HasPointerCapture(int id, int pointerId)
+    {
+        Reads++;
+        return PointerCaptures.TryGetValue(pointerId, out var holder) && Nodes.TryGetValue(id, out var node) && holder == node;
+    }
 
     // The DOM methods a component's later events depend on; the others are only logged.
     private void ApplyCall(FakeNode? node, string method, string[] args)

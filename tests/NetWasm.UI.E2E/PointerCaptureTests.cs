@@ -152,6 +152,22 @@ public sealed class PointerCaptureTests : PageTest
     }
 
     [Fact]
+    public async Task HasPointerCapture_tells_whether_the_element_holds_the_pointer()
+    {
+        await OpenPrimitivesAsync();
+        await PressThumbAsync();
+
+        // Not with the mouse, which is held down on the thumb.
+        await Page.Locator("#ptr-has").DispatchEventAsync("click");
+        await Expect(Log).ToContainTextAsync("holds=True");
+        await Page.Mouse.UpAsync();
+        await Expect(Log).ToContainTextAsync("lost at thumb");
+
+        await Page.Locator("#ptr-has").ClickAsync();
+        await Expect(Log).ToContainTextAsync("holds=False");
+    }
+
+    [Fact]
     public async Task The_pointer_is_read_during_the_handler_only()
     {
         await OpenPrimitivesAsync();
@@ -180,6 +196,7 @@ public sealed class PointerCaptureTests : PageTest
         var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
 
         Assert.Contains("eventPointerId", page, StringComparison.Ordinal);
+        Assert.Contains("hasPointerCapture", page, StringComparison.Ordinal);
     }
 }
 
@@ -197,10 +214,11 @@ public sealed class PointerCaptureBundleTests : PageTest
         var interop = await (await Page.APIRequest.GetAsync("/browser/interop.json")).TextAsync();
 
         Assert.DoesNotContain("eventPointerId", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("hasPointerCapture", page, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(interop);
         foreach (var import in json.RootElement.GetProperty("imports").EnumerateArray())
         {
-            Assert.NotEqual("nwui.pointer", import.GetProperty("module").GetString());
+            Assert.DoesNotContain(import.GetProperty("module").GetString(), new[] { "nwui.pointer", "nwui.capture" });
         }
     }
 }

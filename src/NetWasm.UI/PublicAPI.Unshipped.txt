@@ -17,6 +17,7 @@ NetWasm.UI.DomEvent.Touches.get -> System.Collections.Generic.IReadOnlyList<NetW
 NetWasm.UI.DomEvent.Touches.init -> void
 NetWasm.UI.DomEvent.WheelDelta.get -> (double X, double Y, int Mode)
 NetWasm.UI.DomEvent.WheelDelta.init -> void
+NetWasm.UI.Element.HasPointerCapture(int pointerId) -> bool
 NetWasm.UI.Element.ReleasePointerCapture(int pointerId) -> void
 NetWasm.UI.Element.SetPointerCapture(int pointerId) -> void
 NetWasm.UI.TouchPoint

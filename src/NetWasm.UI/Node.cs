@@ -174,6 +174,15 @@ public sealed class Element : Node
     /// </summary>
     public void ReleasePointerCapture(int pointerId) => CallWithPointer("releasePointerCapture", pointerId);
 
+    /// <summary>
+    /// Whether this element holds pointer <paramref name="pointerId"/> (<c>hasPointerCapture</c>): true from
+    /// <see cref="SetPointerCapture"/> until the capture ends. For code that didn't start the drag itself, such as a
+    /// handler shared by several handles. False for -1 (no pointer). Same rules as <see cref="GetRect"/>; throws
+    /// <see cref="NotSupportedException"/> when the DOM host cannot read pointer captures.
+    /// </summary>
+    public bool HasPointerCapture(int pointerId) =>
+        Renderer.PointerCaptureQueries().HasPointerCapture(Id, pointerId);
+
     private void CallWithPointer(string method, int pointerId)
     {
         // An event without a pointer gives -1 (a click from the keyboard): nothing to capture, and not a mistake that

@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IScrollHost, IScrollToHost, IResizeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, IScrollHost, IScrollToHost, IResizeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -53,6 +53,29 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     private static extern int EventPointerIdJs();
 
     int IPointerHost.PointerId() => EventPointerIdJs();
+
+    // Whether an element holds a pointer (capture.mjs). Only Element.HasPointerCapture reaches this call, so the build
+    // bundles the module into apps that ask only (see IPointerCaptureHost).
+    private const string CaptureModule = "nwui.capture";
+
+    [JSImport("hasPointerCapture", CaptureModule)]
+    private static extern bool HasPointerCaptureJs(JSObject element, int pointerId);
+
+    bool IPointerCaptureHost.HasPointerCapture(int id, int pointerId)
+    {
+        var element = NodeById(id);
+        if (element is null)
+        {
+            return false;
+        }
+
+        var has = HasPointerCaptureJs(element, pointerId);
+
+        // The runtime keeps the element until this. Not `using`: its exception region is a large part of this method's
+        // code, and only a read that throws, which this one doesn't, would need it.
+        element.Dispose();
+        return has;
+    }
 
     private const string Module = "nwui.dom";
 
