@@ -252,14 +252,44 @@ public class HandlerCodeTests : RendererTest
         TemplateRuntime.Run(Hit, (Action<string, int>?)null)("x", 1);
         Assert.Equal(7, TemplateRuntime.Run(Value, (Func<int>?)null)());
         Assert.Equal(7, TemplateRuntime.Run(Value, (Func<string, int>?)null)("x"));
-        Assert.Equal(7, log.Count(l => l == "hit"));
-        Assert.Equal(4, log.Count(l => l == "value"));
+        TemplateRuntime.Handler((Action)Hit, (Action<string, int, bool>?)null)("x", 1, true);
+        Assert.Equal(7, TemplateRuntime.Handler((Func<int>)Value, (Func<string, bool, int>?)null)("x", true));
+        TemplateRuntime.Run(Hit, (Action<string, int, bool>?)null)("x", 1, true);
+        Assert.Equal(7, TemplateRuntime.Run(Value, (Func<string, bool, int>?)null)("x", true));
+        Assert.Equal(9, log.Count(l => l == "hit"));
+        Assert.Equal(6, log.Count(l => l == "value"));
 
         // A call that returns a handler gives that very delegate, null included.
         Action own = Hit;
         Assert.Same(own, TemplateRuntime.Handler(() => own));
         Assert.Same(own, TemplateRuntime.Handler(() => own, (Action?)null));
         Assert.Null(TemplateRuntime.Handler(() => (Action)null!));
+    }
+
+    [Fact]
+    public async Task Awaiting_code_on_an_event_that_returns_a_ValueTask_completes_with_it()
+    {
+        var done = new TaskCompletionSource();
+        var saved = 0;
+        var results = new[]
+        {
+            TemplateRuntime.Run(async () => { await done.Task; saved++; }, (Func<ValueTask>?)null)(),
+            TemplateRuntime.Run(async () => { await done.Task; saved++; }, (Func<string, ValueTask>?)null)("x"),
+            TemplateRuntime.Run(async () => { await done.Task; saved++; }, (Func<string, int, ValueTask>?)null)("x", 1),
+        };
+
+        Assert.All(results, r => Assert.False(r.IsCompleted));
+        done.SetResult();
+        foreach (var result in results)
+        {
+            await result;
+        }
+
+        Assert.Equal(3, saved);
+
+        // A failure reaches the component that raised the event.
+        var failed = TemplateRuntime.Run(async () => { await Task.Yield(); throw new InvalidOperationException("no"); }, (Func<ValueTask>?)null)();
+        Assert.Equal("no", (await Assert.ThrowsAsync<InvalidOperationException>(async () => await failed)).Message);
     }
 
     [Fact]
@@ -404,12 +434,12 @@ public class HandlerCodeTests : RendererTest
     public void An_event_set_twice_is_an_error(string template) => Assert.NotEmpty(Compile(template));
 
     [Theory]
-    [InlineData("@onmany=\"Add(1)\"")]                       // more arguments than code is given an overload for
-    [InlineData("@onvalue=\"await TaskAsync()\"")]           // a Task where the event wants a ValueTask
+    [InlineData("@onfour=\"Add(1)\"")]                       // more arguments than code is given an overload for
+    [InlineData("@onanswer=\"await AskAsync()\"")]           // a Task where the event wants a ValueTask<bool>
     public void Events_of_other_shapes_need_a_lambda(string attribute)
     {
         Assert.NotEmpty(Compile("<Shapes " + attribute + " />"));
-        Assert.Empty(Compile("<Shapes @onmany=\"(a, b, c) => Add(1)\" @onvalue=\"async () => await TaskAsync()\" />", DiagnosticSeverity.Warning));
+        Assert.Empty(Compile("<Shapes @onfour=\"(a, b, c, d) => Add(1)\" @onanswer=\"async () => await AskAsync()\" />", DiagnosticSeverity.Warning));
     }
 
     [Theory]
@@ -466,6 +496,13 @@ public class HandlerCodeTests : RendererTest
     [InlineData("<Link href=\"/a\" @onclick=\"Add(1)\">a</Link>")]
     [InlineData("<p><input @bind=\"Name\" @onchange=\"Add(1)\" /><Ev @onpick=\"Add(1)\" /></p>")]
     [InlineData("<Ev @onpick=\"MaybeText()\" />")]
+    [InlineData("<Shapes @onmany=\"Add(1)\" @onmove=\"IsOne(N)\" />")]
+    [InlineData("<Shapes @onmany=\"Add(1); N++\" @onmove=\"Add(1); return IsOne(N);\" />")]
+    [InlineData("<Shapes @onmany=\"await TaskAsync()\" @onmove=\"throw new System.Exception()\" />")]
+    [InlineData("<Shapes @onmany=\"MakeMany()\" />")]
+    [InlineData("<Shapes @onvalue=\"await TaskAsync()\" @onvalueof=\"await TaskAsync(); N++\" @onvalueoftwo=\"await TaskAsync()\" />")]
+    [InlineData("<Shapes @onvalue=\"ValueAsync()\" @onvalueof=\"return ValueAsync();\" @onvalueoftwo=\"Add(1); return ValueAsync();\" />")]
+    [InlineData("<Shapes @ontask=\"await TaskAsync()\" @ontaskof=\"await TaskAsync(); N++\" />")]
     [InlineData("<Ev @onpick=\"Kept = null\" @onclick=\"Saved = null\" />")]
     public void Compiles_without_errors_or_warnings(string template) => Assert.Empty(Compile(template, DiagnosticSeverity.Warning));
 
@@ -485,6 +522,9 @@ public class HandlerCodeTests : RendererTest
           System.Action<string>? Kept = null;
           System.Action? Saved = null;
           System.Threading.Tasks.Task TaskAsync() => System.Threading.Tasks.Task.CompletedTask;
+          System.Threading.Tasks.ValueTask ValueAsync() => default;
+          System.Threading.Tasks.Task<bool> AskAsync() => System.Threading.Tasks.Task.FromResult(true);
+          System.Action<int, int, int> MakeMany() => (a, b, c) => { };
           NetWasm.UI.Reactive.Signal<string> Name = new("");
           object? Uses => (object?)Kept ?? Saved;
         }
@@ -508,7 +548,14 @@ public class HandlerCodeTests : RendererTest
 
         public class Shapes : NetWasm.UI.Component {
           public System.Action<int, int, int>? OnMany { get; set; }
+          public System.Action<int, int, int, int>? OnFour { get; set; }
+          public System.Func<int, int, bool>? OnMove { get; set; }
           public System.Func<System.Threading.Tasks.ValueTask>? OnValue { get; set; }
+          public System.Func<int, System.Threading.Tasks.ValueTask>? OnValueOf { get; set; }
+          public System.Func<int, int, System.Threading.Tasks.ValueTask>? OnValueOfTwo { get; set; }
+          public System.Func<System.Threading.Tasks.ValueTask<bool>>? OnAnswer { get; set; }
+          public System.Func<System.Threading.Tasks.Task>? OnTask { get; set; }
+          public System.Func<int, System.Threading.Tasks.Task>? OnTaskOf { get; set; }
           protected override NetWasm.UI.Node Build() => NetWasm.UI.Html.Text("s");
         }
 

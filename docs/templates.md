@@ -393,8 +393,8 @@ would:
 - These need the lambda:
   - an event property without a public `get`, and an `init`-only event on an
     [inferred generic tag](#type-inference)
-  - a declared event with more arguments than `Action<T1, T2>` or `Func<T, TResult>` has
-  - an `await` on a declared event that returns a `ValueTask`
+  - a declared event with more arguments than `Action<T1, T2, T3>` or `Func<T1, T2, TResult>` has
+  - an `await` on a declared event that returns a `ValueTask<T>`
   - a call that returns `dynamic`
 
 `@` is what makes it C#. `onclick="…"` without it is the browser's own attribute and its value is

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Threading.Tasks;
 using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 
@@ -319,11 +320,19 @@ public static class TemplateRuntime
 
     /// <inheritdoc cref="Handler(Action, Action)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T1, T2, T3> Handler<T1, T2, T3>(Action run, Action<T1, T2, T3>? of) => (_, _, _) => run();
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static Func<TResult> Handler<TResult>(Func<TResult> run, Func<TResult>? of) => run;
 
     /// <inheritdoc cref="Handler(Action, Action)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Func<T, TResult> Handler<T, TResult>(Func<TResult> run, Func<T, TResult>? of) => _ => run();
+
+    /// <inheritdoc cref="Handler(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T1, T2, TResult> Handler<T1, T2, TResult>(Func<TResult> run, Func<T1, T2, TResult>? of) => (_, _) => run();
 
     /// <summary>
     /// Statements on a component's event, <c>@onpick="Save(); Close()"</c>. Apart from <c>Handler</c>, whose overload
@@ -342,11 +351,33 @@ public static class TemplateRuntime
 
     /// <inheritdoc cref="Run(Action, Action)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T1, T2, T3> Run<T1, T2, T3>(Action run, Action<T1, T2, T3>? of) => (_, _, _) => run();
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static Func<TResult> Run<TResult>(Func<TResult> run, Func<TResult>? of) => run;
 
     /// <inheritdoc cref="Run(Action, Action)"/>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Func<T, TResult> Run<T, TResult>(Func<TResult> run, Func<T, TResult>? of) => _ => run();
+
+    /// <inheritdoc cref="Run(Action, Action)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T1, T2, TResult> Run<T1, T2, TResult>(Func<TResult> run, Func<T1, T2, TResult>? of) => (_, _) => run();
+
+    // 'await' on an event that returns a ValueTask: an async lambda is taken for a Task unless the parameter says otherwise.
+
+    /// <summary><c>@onsave="await SaveAsync()"</c> on a component's event that returns a <see cref="ValueTask"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<ValueTask> Run(Func<ValueTask> run, Func<ValueTask>? of) => run;
+
+    /// <inheritdoc cref="Run(Func{ValueTask}, Func{ValueTask})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T, ValueTask> Run<T>(Func<ValueTask> run, Func<T, ValueTask>? of) => _ => run();
+
+    /// <inheritdoc cref="Run(Func{ValueTask}, Func{ValueTask})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T1, T2, ValueTask> Run<T1, T2>(Func<ValueTask> run, Func<T1, T2, ValueTask>? of) => (_, _) => run();
 
     /// <summary>Without <c>@key</c> the items themselves are the keys.</summary>
     public static For<T, T> Each<T>(Func<IReadOnlyList<T>> items, Func<T, Node> render)
