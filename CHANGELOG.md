@@ -89,8 +89,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   `TestRenderer.SelectText(element, start, end)` and `TestElement.TextSelection`. See "Read and select
   text on the page" in docs/components.md.
 
+### Security
+
+- NetWasm.Sdk 0.18.1 (was 0.17.0) fixes nine vulnerabilities in the NetWasm compiler and runtime, six of them rated
+  High. The code they are in is compiled into your app, so **rebuild
+  and publish your apps again** with the new SDK; updating the NwUi packages is not enough. See NetWasm's
+  [security advisories](https://github.com/zion-sati/NetWasm/security/advisories).
+
 ### Changed
 
+- The repository, the `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted build with
+  NetWasm.Sdk 0.18.1 (was 0.17.0). The Counter sample's Wasm (Release, `Oz`) shrinks from 321,361 to 305,003 bytes raw
+  (86,926 to 84,260 Brotli); the SDK's runtime JavaScript grows by about 150 B Brotli. In Chrome, the reactive
+  benchmarks run 7 to 15 % faster, and the table benchmarks and startup measured the same within the noise. The size
+  budget is lowered to match.
+  **Upgrading:** set `"NetWasm.Sdk": "0.18.1"` under `msbuild-sdks` in your `global.json`, and change
+  `<NetWasmTypeNames>false</NetWasmTypeNames>` to `ExceptionTypeNamesOnly`, its new name: `false` still builds, with
+  warning `NWSDK118`. See [Compatibility](docs/compatibility.md).
 - The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
   3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
   `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.

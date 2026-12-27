@@ -6,8 +6,8 @@
     <!-- NetWasmGC: faster allocation and collection than the default Compact collector, for about 1.6 KB more
          download (Brotli). Remove this line to keep Compact. -->
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
-    <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- Names of exception types only, for error messages: the app reads no other type names. -->
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>NetWasmBench</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

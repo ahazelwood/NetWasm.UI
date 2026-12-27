@@ -3,7 +3,7 @@
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <OutputType>JsModule</OutputType>
     <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>LazyRouting</RootNamespace>
     <!-- Code splitting: each Lazy, LazyPage and <Lazy> piece goes into LazyRouting.<piece>.lazy.wasm, fetched when it's
          first shown. Publish with -p:NetWasmCodeSplitting=false to compare with one module. -->

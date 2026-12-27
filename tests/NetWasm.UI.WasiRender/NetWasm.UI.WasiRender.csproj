@@ -6,7 +6,7 @@
     <OutputType>Component</OutputType>
     <NetWasmWorld>service</NetWasmWorld>
     <RootNamespace>NetWasm.UI.WasiRender</RootNamespace>
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <NetWasmStructuredDiagnostics>false</NetWasmStructuredDiagnostics>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
