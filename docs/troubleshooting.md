@@ -51,6 +51,11 @@ cache `browser/*.wasm`, because NetWasm file names do not change between builds.
 - **`Use(context)` returned nothing.** It was called inside a `Computed` or after an `await`, where
   there is no scope to look in. Call it while building and keep the result.
 
+## `DateTime.Now` or `DateTime.Today` is wrong
+
+They are in UTC in the browser, not in the user's time zone, and `ToLocalTime()` changes nothing.
+See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-time-zone).
+
 ## Build errors
 
 ### Template and service errors
