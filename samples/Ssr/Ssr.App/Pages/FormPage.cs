@@ -25,6 +25,7 @@ public sealed class FormPage : Component
     private readonly Signal<IReadOnlyList<string>> toppings = new(new[] { "cheese", "olives" });
     private readonly Signal<string> note = new("first line\nsecond line");
     private readonly Signal<BrowserFile?> photo = new(null);
+    private readonly Signal<string> edits = new("");
 
     protected override Node Build() =>
         Section(
@@ -44,5 +45,16 @@ public sealed class FormPage : Component
             Label("Photo ", Input(Id("photo"), Attr("type", "file"), Spread(BindFile(photo)))),
             P(Id("photo-name"), Text(() => photo.Value?.Name ?? "none")),
             P(Id("echo"), Text(() =>
-                $"{name.Value}|{subscribe.Value}|{size.Value}|{string.Join(",", toppings.Value)}|{note.Value.Replace("\n", "/")}")));
+                $"{name.Value}|{subscribe.Value}|{size.Value}|{string.Join(",", toppings.Value)}|{note.Value.Replace("\n", "/")}")),
+            // Not bound: each lists its events, so an event that no edit caused shows.
+            Unbound("checkbox"),
+            Unbound("radio"),
+            Unbound("range"),
+            Unbound("color"),
+            P(Id("edits"), Text(() => edits.Value)));
+
+    private Element Unbound(string type) =>
+        Input(Id("own-" + type), Attr("type", type), Attr("aria-label", type),
+            OnInput(e => edits.Value += $"{type} input {e.Value};"),
+            OnChange(e => edits.Value += $"{type} change {e.Value};"));
 }
