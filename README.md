@@ -124,8 +124,8 @@ compiles them at build time:
 <section>
     <h2>Counter</h2>
     <p>Count: <strong>@count</strong> &middot; doubled: @doubled</p>
-    <button @onclick="() => count.Value++">+1</button>
-    <button disabled="@(count.Value == 0)" @onclick="() => count.Value = 0">Reset</button>
+    <button @onclick="count.Value++">+1</button>
+    <button disabled="@(count.Value == 0)" @onclick="count.Value = 0">Reset</button>
     @if (count.Value >= 10) {
         <p class="hint">That's a lot of clicks!</p>
     }
@@ -143,7 +143,7 @@ Prefer plain properties? `[Reactive]` puts a signal behind a `partial` property,
 any C# class ([Reactive properties](docs/reactivity.md#reactive-properties)):
 
 ```razor
-<button @onclick="() => Count++">Clicked @Count times</button>
+<button @onclick="Count++">Clicked @Count times</button>
 
 @code {
     [Reactive] private partial int Count { get; set; }
@@ -198,7 +198,7 @@ public sealed class CounterView : Component
 | | |
 |---|---|
 | .NET SDK | 10.0.3xx or 11.0.x (C# 15 needs 11). The NetWasm SDK is resolved from `global.json`. |
-| NetWasm.Sdk | 0.18.0, target framework `net10.0-netwasm` |
+| NetWasm.Sdk | 0.18.1, target framework `net10.0-netwasm` |
 | Browsers | Chrome/Edge 137+, Firefox 131+, Safari 18.4+ (needed for Wasm exception handling with `exnref`) |
 
 **Licensing.** NetWasm.UI is MIT. The NetWasm compiler and tools use the
@@ -233,10 +233,12 @@ dotnet run --project samples/Ssr/Ssr.AspNetCore          # server rendering and 
 
 ## Built with NetWasm.UI
 
-Projects from the community that build components on NetWasm.UI or try out its performance:
+Component libraries and apps built on NetWasm.UI:
 
 | Project | What | Links |
 |---|---|---|
+| **NetWasm.UI Kit** | Styled, accessible components inspired by shadcn/ui. Add the ones you need with a CLI and own the code: C#, Tailwind CSS, no Node | [Repo](https://github.com/matengo/NetWasm.UI.Kit) · [Demo](https://matengo.github.io/NetWasm.UI.Kit/) |
+| **Cloudflare Workers .NET samples** | Cloudflare Workers in C# with [SharpFlare](https://github.com/sebastienros/SharpFlare): KV, R2, queues, cron, the Cache API and a Durable Object over WebSockets, with a NetWasm.UI client served by the same worker | [Demo](https://netwasm-poc.mailpost.workers.dev/) |
 | **Dnet.NetWasm** | The Datalnet component library (Dnet.Blazor's look, tokens and themes) ported natively to signals, including the `BlgGrid` data grid | [Repo](https://github.com/ValdtechSSO/DnetNetWasmUI) · [Demo](https://www.datalnet.com/netwasm/BlGrid?theme=liquid-glass&lang=en) |
 | **BlaizioNw** | 77 components, a chart for 10 million points, a data grid for 1 million rows and a scheduler | [Repo](https://github.com/james-j-li/blaizio-netwasm) · [Demo](https://james-j-li.github.io/blaizio-netwasm/) |
 | **NetWasm.UI.Magic** | A NetWasm.UI client hosted in ASP.NET Core that calls the server with [MagicOnion](https://github.com/Cysharp/MagicOnion) over gRPC-Web and MessagePack | [Repo](https://github.com/matengo/NetWasm.UI.Magic) |
@@ -248,6 +250,7 @@ own releases:
 |---|---|---|
 | [`NwUi.Contrib.RawHtml`](https://www.nuget.org/packages/NwUi.Contrib.RawHtml) | Raw HTML, sanitized by default: `Html.Raw(html)` in place and `Html.InnerHtml(html)` as an element's content, with allowlist policies, prerendering and Trusted Types support | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml/blob/main/docs/raw-html.md) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.RawHtml/) |
 | [`NwUi.Contrib.Styles`](https://www.nuget.org/packages/NwUi.Contrib.Styles) | Scoped component styles: a `Card.nwui.css` or `Card.nwui.scss` next to a component, its classes renamed for that component and exposed as C# constants. Build time only. Opt-in companions: `NwUi.Contrib.Styles.Sass` (full Sass with Dart Sass) and `NwUi.Contrib.Styles.Targets` (Lightning CSS for older browsers) | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles#readme) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.Styles/) |
+| [`NwUi.Contrib.Virtualization`](https://www.nuget.org/packages/NwUi.Contrib.Virtualization) | Virtual lists, grids and masonry for thousands of items: only what is in view is rendered, items can have any size, and what the user is reading stays in place while items load, resize or are added above it. Paged data, load-more, sticky group headers and tables | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization/blob/main/docs/guide.md) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.Virtualization/) |
 
 Built something with NetWasm.UI? Open a pull request that adds it here.
 

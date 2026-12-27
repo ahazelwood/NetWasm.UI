@@ -327,64 +327,25 @@ internal sealed class TemplateEmitter
         }
 
         header.Append("\n#line default\n");
+        var holder = new StringBuilder(className);
+        if (file.TypeParams.Count > 0)
+        {
+            holder.Append('<');
+            for (var i = 0; i < file.TypeParams.Count; i++)
+            {
+                holder.Append(i == 0 ? string.Empty : ", ").Append(file.TypeParams[i].Name.Code);
+            }
+
+            holder.Append('>');
+        }
+
         foreach (var block in file.CodeBlocks)
         {
-            EmitReactive(block, header);
+            TemplateReactive.Emit(block, header, warnings, holder.ToString());
         }
 
         header.Append("}\n");
         return header.ToString();
-    }
-
-    /// <summary>Implements the <c>[Reactive] partial</c> properties of a <c>@code</c> block (see <see cref="ReactiveMember"/>).</summary>
-    private static void EmitReactive(Directive block, StringBuilder target)
-    {
-        const string Prefix = "class __C {";
-        var tree = CSharpSyntaxTree.ParseText(Prefix + block.Code + "\n}");
-        var component = tree.GetRoot().ChildNodes().First();
-        foreach (var node in tree.GetRoot().DescendantNodes())
-        {
-            if (node is not PropertyDeclarationSyntax p)
-            {
-                continue;
-            }
-
-            // [Computed] in @code isn't implemented yet (ComputedGenerator reads C# files, and a generator doesn't see
-            // another's output): an expression body would compile and silently never cache, and the partial form would
-            // stop at a bare CS9248. Say so, and where it works. A type nested in the block is in the same output, so its
-            // properties are checked too (compared by node, since a nested type may itself be named __C).
-            if (ReactiveMember.Find(p, "Computed") is not null)
-            {
-                var name = p.Identifier.ValueText;
-                var where = p.Parent != component && p.Parent is BaseTypeDeclarationSyntax nested
-                    ? "declare '" + nested.Identifier.ValueText + "' in the component's C# file instead, as a partial class"
-                    : "declare it in the component's C# file (a partial class)";
-                throw new TemplateException(
-                    "NWUI024", "[Computed] property '" + name + "' isn't supported in @code yet: " + where + ", with its formula in a Compute" + name + "() method.",
-                    block.Start + p.Identifier.SpanStart - Prefix.Length, p.Identifier.Span.Length);
-            }
-
-            if (p.Parent != component)
-            {
-                continue;
-            }
-
-            if (ReactiveMember.Find(p) is not { } attribute)
-            {
-                continue;
-            }
-
-            var problem = ReactiveMember.CheckShape(p);
-            if (problem is not null)
-            {
-                throw new TemplateException(
-                    "NWUI002", "[Reactive] property '" + p.Identifier.ValueText + "' " + problem, block.Start + p.Identifier.SpanStart - Prefix.Length, p.Identifier.Span.Length);
-            }
-
-            var args = attribute.ArgumentList?.Arguments;
-            var initial = args is { Count: 1 } ? args.Value[0].Expression.ToString() : "default!";
-            target.Append('\n').Append(ReactiveMember.Emit(p, p.Type.ToString(), initial));
-        }
     }
 
     // ---- nodes ----
@@ -762,7 +723,7 @@ internal sealed class TemplateEmitter
                 row.Events.Add(() =>
                 {
                     sb.Append("case ").Append(slot.ToString(CultureInfo.InvariantCulture)).Append(": ").Append(R).Append("Invoke(");
-                    User(handler.Code!);
+                    EmitHandler(handler);
                     sb.Append(", __nwEvent); break; ");
                 });
             }
@@ -1894,7 +1855,7 @@ internal sealed class TemplateEmitter
         {
             Sep();
             sb.Append(H).Append("On(").Append(Literal(evt)).Append(", ");
-            User(a.Code!);
+            EmitHandler(a);
             sb.Append(", (global::NetWasm.UI.Dom.ListenerFlags)").Append(flags.ToString(CultureInfo.InvariantCulture));
             if (keys is not null)
             {
@@ -1903,6 +1864,48 @@ internal sealed class TemplateEmitter
 
             sb.Append(')');
         }
+    }
+
+    // A DOM event's handler: the value as written, or a lambda that runs it (HandlerCode).
+    private void EmitHandler(TAttribute a)
+    {
+        if (HandlerCode.Of(a.Code!.Code) is not { } run)
+        {
+            User(a.Code);
+            return;
+        }
+
+        if (run.MayReturnHandler)
+        {
+            BeginHandler(a, "Handler");
+        }
+
+        sb.Append(run.Prefix);
+        User(a.Code);
+        sb.Append(run.Suffix);
+        if (run.MayReturnHandler)
+        {
+            sb.Append(')');
+        }
+    }
+
+    // As EmitHandler, for the event property of a component. The second argument is null, and has the property's type:
+    // it tells C# which delegate to make, and that the event's own arguments are ignored.
+    private void EmitEventHandler(TAttribute a, HandlerCode run, string component, string property)
+    {
+        BeginHandler(a, run.MayReturnHandler ? "Handler" : "Run");
+        sb.Append(run.Prefix);
+        User(a.Code!);
+        sb.Append(run.Suffix).Append(", false ? ").Append(component);
+        User(new Directive(property, a.Start), ".", string.Empty, sb);
+        sb.Append(": null)");
+    }
+
+    // The call is mapped to the attribute, so an error about the kind of handler points there.
+    private void BeginHandler(TAttribute a, string method)
+    {
+        User(new Directive(R + method, a.Start));
+        sb.Append('(');
     }
 
     // Each event's handler and listener flags, in the order the events first appear.
@@ -2165,9 +2168,38 @@ internal sealed class TemplateEmitter
                 : a.Name;
         }
 
+        // Events given code to run. An inferred tag sets them late: the type of the property, which the handler is made
+        // for, is known only once the component exists. One that can't be set late keeps its value as written.
+        // So does one that the tag sets twice, which is an error for C# to report.
+        Dictionary<string, HandlerCode>? runs = null;
+        var set = new HashSet<string>(inferred?.Select(static i => i.Prop) ?? Enumerable.Empty<string>(), System.StringComparer.Ordinal);
+        foreach (var a in el.Attributes)
+        {
+            if (RestProp(a) is not { } restProp || restProp == "Attributes")
+            {
+                continue;
+            }
+
+            if (!set.Add(restProp))
+            {
+                runs?.Remove(restProp);
+                continue;
+            }
+
+            if (a.Code is not null && a.IsDirective && a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3
+                && DeclaredEvent(el.Tag, EventOf(a)) is { } evt && !IsWriteOnlyEvent(el.Tag, evt)
+                && (inferred is null || !generic!.InitOnly.Contains("On" + evt))
+                && HandlerCode.Of(a.Code.Code) is { } run)
+            {
+                (runs ??= new(System.StringComparer.Ordinal))["On" + evt] = run;
+            }
+        }
+
+        bool SetLate(string prop) => !generic!.Settable.ContainsKey(prop) || (runs is not null && runs.ContainsKey(prop));
+
         // Whether this pass emits the property: an explicit tag has one pass; an inferred tag passes the properties
         // with a known type to the method first, then sets the others late.
-        bool InPass(string prop) => inferred is null || generic!.Settable.ContainsKey(prop) != late;
+        bool InPass(string prop) => inferred is null || SetLate(prop) == late;
 
         void Assign(Directive name)
         {
@@ -2256,7 +2288,15 @@ internal sealed class TemplateEmitter
                         }
 
                         Assign(new Directive("On" + declared, a.Start));
-                        User(a.Code);
+                        if (runs is not null && runs.TryGetValue("On" + declared, out var run))
+                        {
+                            EmitEventHandler(a, run, late ? "__nwC" : "default(" + el.Tag + typeArgs + ")!", "On" + declared);
+                        }
+                        else
+                        {
+                            User(a.Code);
+                        }
+
                         EndAssign();
                         continue;
                     }
@@ -2413,7 +2453,7 @@ internal sealed class TemplateEmitter
             var hasLate = slots.Exists(slot => !generic!.Settable.ContainsKey(slot.Name));
             foreach (var a in el.Attributes)
             {
-                hasLate |= RestProp(a) is { } p && !generic!.Settable.ContainsKey(p);
+                hasLate |= RestProp(a) is { } p && SetLate(p);
             }
 
             if (hasLate)
@@ -2959,6 +2999,19 @@ internal sealed class TemplateEmitter
     // Component simple name → the events it declares (names without "On"); built on first use.
     private Dictionary<string, List<string>>? eventsByComponent;
 
+    /// <summary>Ends the name of an event in <c>componentEvents</c> whose property a parent can set but not read.</summary>
+    internal const string WriteOnlyEvent = "!";
+
+    // Filled with eventsByComponent.
+    private readonly HashSet<string> writeOnlyEvents = new(System.StringComparer.Ordinal);
+
+    // Code to run needs the property's type, which only an expression that reads the property gives.
+    private bool IsWriteOnlyEvent(string tag, string evt)
+    {
+        EventsByComponent();
+        return writeOnlyEvents.Contains(tag.Substring(tag.LastIndexOf('.') + 1) + "." + evt);
+    }
+
     private Dictionary<string, List<string>> EventsByComponent()
     {
         if (eventsByComponent is null)
@@ -2980,7 +3033,14 @@ internal sealed class TemplateEmitter
 
                 if (dot + 1 < entry.Length)
                 {
-                    list.Add(entry.Substring(dot + 1));
+                    var name = entry.Substring(dot + 1);
+                    if (name.EndsWith(WriteOnlyEvent, System.StringComparison.Ordinal))
+                    {
+                        name = name.Substring(0, name.Length - WriteOnlyEvent.Length);
+                        writeOnlyEvents.Add(component + "." + name);
+                    }
+
+                    list.Add(name);
                 }
             }
         }

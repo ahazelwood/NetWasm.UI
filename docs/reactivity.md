@@ -87,6 +87,57 @@ restricted than the property (`private set`), `NameSignal` is an `IReadOnlySigna
 - It needs C# 13 or later (the default with the .NET 10 and 11 SDKs). The attribute is not kept in
   the compiled app.
 
+### Reactive classes
+
+`[Reactive]` on a `partial` class makes every `partial` property of it reactive, as if each had
+`[Reactive]`. A model of several levels is then reactive all the way down, and each binding
+re-runs only for the property it reads:
+
+```csharp
+[Reactive]
+public partial class Todo
+{
+    public partial string Title { get; set; }
+    public partial bool Done { get; set; }
+    public partial Address Home { get; set; }          // another [Reactive] class: tracked per property
+    public partial SignalList<string> Tags { get; }    // created for you; adding and removing is seen
+    [Reactive(5)] public partial int Priority { get; set; }
+    [NotReactive] public partial string? Draft { get; set; }   // a plain field: not tracked
+    [Computed] public partial int TagCount { get; }
+    private int ComputeTagCount() => Tags.Count;
+
+    public void Toggle() => Done = !Done;              // methods write through the setters
+}
+```
+
+- Each property gets its `NameSignal`, as with `[Reactive]` on the property. A property with its own
+  `[Reactive]` (for an initial value) or `[Computed]` keeps that; `[NotReactive]` keeps one plain.
+  Properties that aren't `partial`, or that you implement yourself, are left alone.
+- A property typed `SignalList<T>` or `SignalDictionary<TKey, TValue>` gets one created behind it
+  (`{ get; }`, or `{ get; set; }` where assigning copies the items into the same collection, so the
+  loops and readers that hold it stay subscribed).
+  [SignalList](#update-a-long-list-row-by-row-with-signallist) and
+  [SignalDictionary](#track-a-dictionary-per-key-with-signaldictionary) show what their readers
+  re-run for. The same works for
+  `[Reactive]` on a getter-only `SignalList<T>` or `SignalDictionary<TKey, TValue>` property of any
+  class. The property can't be nullable (error `NWUI020`): it always has its collection, so empty it
+  with `Clear()`.
+- A collection that can change in place in another type (`List<T>`, `IList<T>`, `Dictionary<,>`, an
+  array, a `HashSet<T>` …) is warning `NWUI021`: replacing it is seen, but adding, removing or
+  setting items is not. Declare it as `SignalList<T>` or `SignalDictionary<TKey, TValue>`. Read-only
+  types (`IReadOnlyList<T>`, `IEnumerable<T>` …) are plain signals, replaced whole.
+- Classes only. A record compares by value, and the signals behind its properties would make two
+  equal records unequal; a struct's copies would share its signals. Both are error `NWUI020`, as is
+  a class (or a class around it) that isn't `partial`, or a property shape that can't be
+  implemented (mark it `[NotReactive]` to keep it plain).
+- To send a model as JSON, use a `JsonSerializerContext`: it writes the properties you declared.
+  `JsonSerializer` with reflection writes the generated ones too
+  (`{"Title":"t","TitleSignal":{"Value":"t"}}`).
+- In C# files and in a `.nwui` file's `@code` block, at any depth. In `@code`, collection types are
+  recognized by name (`SignalList<T>`, `List<T>` …), so an app type with one of those names is
+  taken for it. Only what is marked is implemented there too: a `partial` property of the
+  component without `[Reactive]` stays yours to implement.
+
 ## Derive a value with Computed
 
 ```csharp
@@ -129,9 +180,10 @@ cache allocates nothing.
   or `new`.
 - A plain expression property (`public int DoneCount => …`) is already reactive, recomputed on each
   read. Use `[Computed]` for a value that is costly or read in many places.
-- It works in C# files. In a `.nwui` file's `@code` block it isn't supported yet, also on a type
-  nested in the block (build error `NWUI024`): declare the property (or the nested type, as a
-  partial class) in the component's partial C# file.
+- It works in C# files and in a `.nwui` file's `@code` block, in the same form, on the component
+  or on a class declared in the block at any depth. In `@code` the `ComputeX()` method must be in
+  the same declaration as the property (the template compiler looks for it there); other shapes
+  are build error `NWUI024` there too.
 
 In a component, the cache belongs to the component and is disposed with it. So a `[Computed]` that
 reads an app store or a context value doesn't keep the component alive after it is removed. Read
@@ -202,6 +254,36 @@ of all of them (like Solid's `createSelector`).
   `@key="row.Id"`), the selector keeps nothing per row: when the selection moves, the list re-runs
   the rows with the old and the new key. This needs the selector's default comparer, since the list
   finds rows by their keys' own `Equals`.
+
+## Update a long list row by row with SignalList
+
+`SignalList<T>` is a list whose changes are reactive. A keyed `@foreach` over it updates only the
+row that changed, so adding a row to a list of 10,000 costs one row:
+
+```razor
+@foreach (var todo in Todos) {
+    <li @key="todo.Id">@todo.Title</li>
+}
+
+@code {
+    SignalList<Todo> Todos { get; } = new();
+    void Add(Todo todo) => Todos.Add(todo);
+}
+```
+
+- Reading the list (`Count`, the indexer, enumerating) tracks it. Every change re-runs its readers.
+- In C#, `Each(() => list, key, render)` does the same as the `@foreach`.
+- `Add`, `Insert`, `RemoveAt`, `Move` and setting an index each go to their own row: an insert
+  builds one row, a removal disposes one, and a move moves one. No other key is compared.
+- `Sort`, `ReplaceAll`, `Clear`, and more changes in one update than the list has items are compared
+  once by key instead, as a plain list is.
+- An item you change in place is not seen, unless it is reactive itself. Call `Touch(index)`, as
+  `Signal.Touch()` does for a signal: that row binds or renders again.
+- Keep the type `SignalList<T>` up to the `@foreach` or `Each`, also in a component's parameter. Typed as
+  `IReadOnlyList<T>` (a parameter, or `condition ? signalList : other`), it shows its first items and then
+  doesn't update.
+
+Lists over anything else work as before, and an app that never uses `SignalList` doesn't include it.
 
 ## Track a dictionary per key with SignalDictionary
 

@@ -189,6 +189,24 @@ public class RenderIsolationTests
     }
 
     [Fact]
+    public void A_signal_list_used_by_another_render_throws_before_reading_or_writing()
+    {
+        var list = new SignalList<int>([1]);
+        var a = new RenderState();
+        InRender(a, () => list.Add(2));
+
+        InRender(new RenderState(), () =>
+        {
+            AssertCrossRender(() => _ = list.Count);
+            AssertCrossRender(() => list.Add(3));
+            AssertCrossRender(() => list.Peek());
+        });
+
+        Assert.Equal(2, list.Peek().Count);
+        InRender(a, () => Assert.Equal(2, list[1]));
+    }
+
+    [Fact]
     public void A_signal_created_in_a_render_belongs_to_it()
     {
         var a = new RenderState();

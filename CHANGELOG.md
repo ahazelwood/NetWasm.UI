@@ -8,6 +8,17 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
+  `@onclick="() => Flip(post)"`; so do assignments, `count.Value++`, `await` and several statements
+  (`Save(); Close()`). On a declared event the code ignores the event's arguments. A call that
+  returns a handler (`@onclick="MakeHandler(post)"`) still runs at build, for that handler. Other
+  templates compile to the same code as before. See
+  [Code as a handler](docs/templates.md#code-as-a-handler).
+- Route tables that change (#109): `Routes(() => user.Value.IsAdmin ? [home, admin] : [home])` and
+  `children: () => …` take a function that is read like any reactive value. When a signal it reads
+  changes, the path is matched again; a page whose `Route` is still in the table keeps its state.
+  `PathFor`, `HasRoute` and `nav.ToMatch` follow the function. See "Change the routes while the app
+  runs" in docs/routing.md.
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on
@@ -20,6 +31,34 @@ See [Compatibility and versioning](docs/compatibility.md).
   switch, so an app that doesn't set it is unchanged (Counter is byte-for-byte the same). An app that doesn't
   otherwise use `Encoding.UTF8` should leave it off: turning it on adds `Encoding.UTF8` (about 7 KB Brotli in
   Counter). See "Keeping the Wasm small" in docs/deployment.md.
+- `@code` blocks of `.nwui` files take what C# files take: `[Reactive]` classes declared in the
+  block at any depth (with `[NotReactive]`, `SignalList<T>` and `SignalDictionary<TKey, TValue>`
+  properties and warning `NWUI021`), `[Reactive]` properties of any class in the block, a
+  getter-only `[Reactive] SignalList<T>` on the component, and `[Computed]` properties, with their
+  `ComputeX()` formula in the same declaration (until now `[Computed]` in `@code` was error
+  `NWUI024`, on the component and on types nested in the block). Only what is marked: a `partial` property without
+  `[Reactive]` stays the component's to implement, so a code-behind file that implements one
+  still compiles. The errors are `NWUI002` and `NWUI024`, now reported under those ids (`NWUI024`
+  in a template was reported as `NWUI001`). Templates that use none of it generate the same code.
+- `[Reactive]` classes: `[Reactive]` on a `partial` class makes every `partial` property of it
+  reactive, so a model is reactive all the way down and each binding re-runs only for what it
+  reads. `[NotReactive]` keeps a property plain; `[Reactive(value)]` and `[Computed]` on a property
+  keep their meaning. A property typed `SignalList<T>` or `SignalDictionary<TKey, TValue>` gets one
+  created behind it, and assigning one copies its items in; `[Reactive]` on a getter-only one of any
+  class does the same. Another collection that changes in place (`List<T>`, `IList<T>`, an array …)
+  is warning `NWUI021`. Records and structs are error `NWUI020`: records would lose their value
+  equality, and struct copies would share their signals. So is a nullable `SignalList<T>?` property,
+  which always has its list. Properties named with a C# keyword (`@class`) work, also with
+  `[Reactive]` on the property. See
+  "Reactive classes" in docs/reactivity.md. Apps that don't use it don't change: the attributes
+  aren't kept, and the generated code is only for the classes that have it.
+- `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
+  `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
+  row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
+  renders a row again after an in-place edit. A change in which a row throws makes the next one
+  a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
+  don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
+  of `Each` and `Rows`.
 
 - More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
   event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
@@ -29,10 +68,30 @@ See [Compatibility and versioning](docs/compatibility.md).
   event built in code. The browser side is a module of its own, `nwui.eventdata`, bundled only into
   apps that read one of them. In `TestRenderer`, `Scroll` and `ScrollWindow` set what
   `TargetScroll` reads.
+- Pointer capture, for sliders, split panes and drag handles that follow one pointer (#342):
+  `DomEvent.PointerId`, `Element.SetPointerCapture(pointerId)`, `ReleasePointerCapture(pointerId)`
+  and `HasPointerCapture(pointerId)`. `PointerId` is read from the live event, so no listener's payload grows, and its browser module,
+  `nwui.pointer`, is bundled only into apps that read it; `HasPointerCapture` has its own too,
+  `nwui.capture`. An app that passes its own host to `open()` declares them like the others; see [Embedding](docs/embedding.md). In tests,
+  `TestRenderer.PointerCapture(pointerId)` gives the element that has the pointer, and
+  `new DomEvent("pointerdown") { PointerId = 1 }` builds an event with one. See "Follow one pointer" in
+  docs/components.md.
+- The selection and caret of text fields, for masked inputs and for chips that Backspace removes only
+  at the start of the field (#343): `Element.GetSelectionRange()`, which gives a `SelectionRange` (with its
+  direction) or null, and `Element.SetSelectionRange(start, end)` or `(range)`. The read's browser
+  module, `nwui.selection`, is bundled only into apps that read a selection; an app that passes its own
+  host to `open()` declares it. In tests, `TestRenderer.Select(element, start, end)` selects as the user
+  would, and `TestElement.Selection` gives the selection. See "Read and move the caret" in
+  docs/components.md.
+- The selection of the page's own text, for quote buttons and `contenteditable` editors (#343):
+  `Html.SelectedText()`, `Element.GetTextSelection()` and `Element.SetTextSelection(start, end)` or
+  `(range)`, in a browser module of their own, `nwui.textselection`. In tests,
+  `TestRenderer.SelectText(element, start, end)` and `TestElement.TextSelection`. See "Read and select
+  text on the page" in docs/components.md.
 
 ### Security
 
-- NetWasm.Sdk 0.18.0 (was 0.17.0) fixes nine vulnerabilities in the NetWasm compiler and runtime, six of them rated
+- NetWasm.Sdk 0.18.1 (was 0.17.0) fixes nine vulnerabilities in the NetWasm compiler and runtime, six of them rated
   High. The code they are in is compiled into your app, so **rebuild
   and publish your apps again** with the new SDK; updating the NwUi packages is not enough. See NetWasm's
   [security advisories](https://github.com/zion-sati/NetWasm/security/advisories).
@@ -40,13 +99,16 @@ See [Compatibility and versioning](docs/compatibility.md).
 ### Changed
 
 - The repository, the `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted build with
-  NetWasm.Sdk 0.18.0 (was 0.17.0). The Counter sample's Wasm (Release, `Oz`) shrinks from 321,236 to 304,878 bytes raw
-  (86,859 to 84,364 Brotli); the SDK's runtime JavaScript grows by about 150 B Brotli. In Chrome, the reactive
+  NetWasm.Sdk 0.18.1 (was 0.17.0). The Counter sample's Wasm (Release, `Oz`) shrinks from 321,361 to 305,003 bytes raw
+  (86,926 to 84,260 Brotli); the SDK's runtime JavaScript grows by about 150 B Brotli. In Chrome, the reactive
   benchmarks run 7 to 15 % faster, and the table benchmarks and startup measured the same within the noise. The size
   budget is lowered to match.
-  **Upgrading:** set `"NetWasm.Sdk": "0.18.0"` under `msbuild-sdks` in your `global.json`, and change
+  **Upgrading:** set `"NetWasm.Sdk": "0.18.1"` under `msbuild-sdks` in your `global.json`, and change
   `<NetWasmTypeNames>false</NetWasmTypeNames>` to `ExceptionTypeNamesOnly`, its new name: `false` still builds, with
   warning `NWSDK118`. See [Compatibility](docs/compatibility.md).
+- The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
+  3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
+  `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.
 - The docs and samples start apps with the builder (`NetWasmApp.CreateBuilder()`,
   `builder.Services.AddSingleton`, `builder.AddRouting()`, `app.Mount<App>()`) instead of
   `BrowserApp.Start`, which still works. A new guide, [Set up an app](docs/setup.md), shows each
@@ -71,9 +133,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   meant, or the character itself. A reference can now have any number of leading zeros (`&#x0001F600;`), and one with a
   sign or a space (`&#+65;`) is kept as written, as browsers do. `&#128;` to `&#159;` are now the Windows-1252
   characters browsers show for them, such as an en dash for `&#150;`; they were invisible control characters.
+- Docs: "Copy and paste text" in docs/components.md shows how to use the clipboard with the `NetWasm.Browser`
+  package (#345).
 
 ### Fixed
 
+- Keyed lists (`Each`, `@foreach`): when an `IDisposable` that a row gave to `Scope.Register` throws, and a row throws as
+  it is drawn in the same change, the disposable's error now goes to `App.OnError` too. It was lost.
+- `NetWasmApplication.Stop` throws the error of a singleton's `Dispose`, or of an `OnCleanup` registered in `OnStart`,
+  when no `App.OnError` is set. It returned as if all went well, and the next app in the same Wasm instance threw that
+  error as it was mounted. The same happened after an app whose start failed.
+- `Lazy`: when an `IDisposable` that the fallback gave to `Scope.Register` throws, and the piece also fails to load or to
+  build, the disposable's error is no longer lost. It goes to the console, as it does when the piece loads.
 - Scopes and effects dispose everything they own when a cleanup throws. When its error was rethrown (by an `App.OnError`
   that throws) or an `IDisposable` given to `Scope.Register` threw, the scope of the component or branch stopped there: the
   effects and listeners it had not disposed yet stayed alive for good, and an effect whose own cleanup threw skipped its
@@ -159,6 +230,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   value.
   Oz, Brotli: Counter +5 B (raw size unchanged). The Interop sample with one bound select, which had no other binding,
   grows by 915 B (2,752 B raw) with this and the fix above, most of it the browser module.
+- `NwUi.AspNetCore`: `NetWasmUIClientDir`, the folder the client is built into, can be written without a slash at the
+  end. The build then left the client out of the publish output and still succeeded. A relative path is now relative to
+  the server project; the client used to be published relative to its own project. Every build empties the folder, so the
+  build now stops with an error if the folder contains a project, the server's output or files that aren't a published
+  client. The property is now in [Publishing and size](docs/deployment.md#aspnet-core-with-an-api-on-the-same-origin).
 - Hydration: a `<select>` whose value matches none of its options keeps that value. The server's HTML can't mark an
   option as selected then, so the browser shows the first one, and hydration took that for the user's choice: it sent
   `input` and `change` events, which wrote the option to the bound signal and ran the app's own handlers.

@@ -233,6 +233,7 @@ internal static class TemplateCompiler
     /// The event name (without <c>On</c>) of a property that a parent's <c>@on…</c> can set: public, not static,
     /// named <c>On</c> + an upper-case letter, of type <c>Action</c>, <c>Action&lt;…&gt;</c> or <c>Func&lt;…&gt;</c>
     /// (optionally nullable or qualified), with a <c>set</c> or <c>init</c> the parent can use. Null otherwise.
+    /// Ends in <see cref="TemplateEmitter.WriteOnlyEvent"/> when the parent can't read the property.
     /// </summary>
     /// <remarks>
     /// A name that is a DOM event in any case (<c>OnClick</c>) is not an event: <c>@onclick</c> on a component tag
@@ -264,8 +265,24 @@ internal static class TemplateCompiler
             _ => null,
         };
         return delegateName is "Action" || (delegateName is "Func" && simple is GenericNameSyntax)
-            ? name.Substring(2)
+            ? name.Substring(2) + (HasReadableGetter(property) ? string.Empty : TemplateEmitter.WriteOnlyEvent)
             : null;
+    }
+
+    // A 'get' accessor that a parent in this project can use; the counterpart of HasPublicSetter.
+    private static bool HasReadableGetter(PropertyDeclarationSyntax property)
+    {
+        foreach (var accessor in property.AccessorList!.Accessors)
+        {
+            if (accessor.IsKind(SyntaxKind.GetAccessorDeclaration))
+            {
+                var isProtected = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.ProtectedKeyword));
+                var isInternal = accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.InternalKeyword));
+                return !accessor.Modifiers.Any(static m => m.IsKind(SyntaxKind.PrivateKeyword)) && (!isProtected || isInternal);
+            }
+        }
+
+        return false;
     }
 
     // A 'set' or 'init' accessor that a parent in this project can use: public (no modifier), 'internal' or
@@ -1004,6 +1021,9 @@ internal static class TemplateCompiler
             "NWUI002" => StructureError,
             "NWUI003" => UnsupportedError,
             "NWUI004" => UndeclaredEventWarning,
+            // The @code forms of the C# generators' diagnostics keep their ids (TemplateReactive).
+            "NWUI021" => ReactiveClassGenerator.MutableCollection,
+            "NWUI024" => ComputedGenerator.ComputedError,
             _ => ParseError,
         };
         return Diagnostic.Create(descriptor, Location.Create(t.Path, d.Span, d.Lines), d.Message);

@@ -9,7 +9,7 @@ Use the NetWasm.Sdk version in the row of your NetWasm.UI version:
 
 | NetWasm.UI | NetWasm.Sdk | Target framework | .NET SDK |
 |---|---|---|---|
-| 0.24.x | 0.18.0 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
+| 0.24.x | 0.18.1 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
 | 0.23.x | 0.17.0 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
 | 0.22.x | 0.17.0 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
 | 0.21.x | 0.16.1 | `net10.0-netwasm` | 10.0.3xx or 11.0.x |
@@ -34,7 +34,7 @@ The NetWasm.Sdk version is set in `global.json`, under `msbuild-sdks`:
 ```json
 {
   "msbuild-sdks": {
-    "NetWasm.Sdk": "0.18.0"
+    "NetWasm.Sdk": "0.18.1"
   }
 }
 ```
@@ -49,7 +49,7 @@ NetWasm.Sdk 0.15 replaces the `netwasm0.1` target framework with `net10.0-netwas
 platform target framework, like `net10.0-android`. NetWasm.UI 0.16 and later are built for it.
 Move an app in one change:
 
-1. **Pin the SDK.** In `global.json`, set `"msbuild-sdks": { "NetWasm.Sdk": "0.18.0" }`.
+1. **Pin the SDK.** In `global.json`, set `"msbuild-sdks": { "NetWasm.Sdk": "0.18.1" }`.
 2. **Change the target framework.** In every app, worker and library project that targets
    `netwasm0.1`, change `<TargetFramework>netwasm0.1</TargetFramework>` to
    `<TargetFramework>net10.0-netwasm</TargetFramework>`. Replace `netwasm0.1` with

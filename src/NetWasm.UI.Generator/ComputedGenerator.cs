@@ -143,8 +143,8 @@ public sealed class ComputedGenerator : IIncrementalGenerator
     }
 
     // The declarations of the type and the types it's nested in, outermost first, each opened with '{'; the name of the
-    // first one that isn't partial instead, since the generated part couldn't join it.
-    private static string Headers(INamedTypeSymbol type, CancellationToken ct, out int depth, out string? notPartial)
+    // first one that isn't partial instead, since the generated part couldn't join it. Shared with ReactiveClassGenerator.
+    internal static string Headers(INamedTypeSymbol type, CancellationToken ct, out int depth, out string? notPartial)
     {
         var declarations = new StringBuilder();
         depth = 0;
@@ -188,10 +188,10 @@ public sealed class ComputedGenerator : IIncrementalGenerator
     }
 
     // A name as C# source: a keyword used as a name (a property 'class', a type 'event') needs its '@'.
-    private static string Escape(string name) =>
+    internal static string Escape(string name) =>
         SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
 
-    private static readonly SymbolDisplayFormat NamespaceFormat = new(
+    internal static readonly SymbolDisplayFormat NamespaceFormat = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);

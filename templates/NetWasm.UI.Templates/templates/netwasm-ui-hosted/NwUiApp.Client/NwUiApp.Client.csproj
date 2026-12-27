@@ -21,7 +21,7 @@
     <PackageReference Include="NwUi.ServerFunctions" Version="0.23.0" />
 <!--#else -->
     <!-- The browser's fetch (IFetchClient) for WeatherApi: much smaller in the Wasm than HttpClient. -->
-    <PackageReference Include="NetWasm.Browser" Version="0.18.0" />
+    <PackageReference Include="NetWasm.Browser" Version="0.18.1" />
 <!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>

@@ -224,7 +224,7 @@ finds the NetWasm SDK too:
 
 ```json
 {
-  "msbuild-sdks": { "NetWasm.Sdk": "0.18.0" }
+  "msbuild-sdks": { "NetWasm.Sdk": "0.18.1" }
 }
 ```
 
