@@ -56,9 +56,15 @@ public static class Showcase
         "https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles",
         "https://ahazelwood.github.io/NetWasm.UI.Contrib.Styles/");
 
+    public static readonly Project Virtualization = new(
+        "NwUi.Contrib.Virtualization",
+        "Virtual lists, grids and masonry for thousands of items: only what is in view is rendered, items can have any size, and what the user is reading stays in place while items load, resize or are added above it.",
+        "https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization",
+        "https://ahazelwood.github.io/NetWasm.UI.Contrib.Virtualization/");
+
     public static readonly Project[] ComponentLibraries = [Kit, Dnet, Blaizio];
     public static readonly Project[] AppsAndSamples = [CloudflareWorkers, Magic];
-    public static readonly Project[] Packages = [RawHtml, Styles];
+    public static readonly Project[] Packages = [RawHtml, Styles, Virtualization];
 
     /// <summary>The projects the home page features.</summary>
     public static readonly Project[] Featured = [Kit, CloudflareWorkers, Dnet, Blaizio];
