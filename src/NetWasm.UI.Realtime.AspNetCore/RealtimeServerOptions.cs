@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace NetWasm.UI.Realtime;
 
@@ -69,7 +72,9 @@ public sealed class RealtimeServerOptions
 
     internal Dictionary<Type, RealtimePublishRule> Rules { get; } = new();
 
-    internal IRealtimeBus? Bus { get; private set; }
+    internal Action<IServiceCollection>? AddBus { get; private set; }
+
+    internal Func<IServiceProvider, IRealtimeBus>? Bus { get; private set; }
 
     internal IRealtimeServerTransport? Transport { get; private set; }
 
@@ -157,10 +162,25 @@ public sealed class RealtimeServerOptions
     }
 
     /// <summary>The backplane that carries events between server nodes; in memory (one node) by default.</summary>
-    /// <param name="bus">The bus.</param>
+    /// <param name="bus">The bus; the app does not dispose it.</param>
     public RealtimeServerOptions UseBus(IRealtimeBus bus)
     {
-        Bus = bus ?? throw new ArgumentNullException(nameof(bus));
+        ArgumentNullException.ThrowIfNull(bus);
+        AddBus = null;
+        Bus = _ => bus;
+        return this;
+    }
+
+    /// <summary>
+    /// The backplane that carries events between server nodes, as a singleton the app's services create: its constructor
+    /// can ask for a connection or a logger, and the app disposes it.
+    /// </summary>
+    /// <typeparam name="TBus">The bus; registered unless the app has registered it already.</typeparam>
+    public RealtimeServerOptions UseBus<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TBus>()
+        where TBus : class, IRealtimeBus
+    {
+        AddBus = static services => services.TryAddSingleton<TBus>();
+        Bus = static services => services.GetRequiredService<TBus>();
         return this;
     }
 
@@ -173,6 +193,7 @@ public sealed class RealtimeServerOptions
 
     /// <summary>Another transport, which maps its own endpoints under <see cref="Path"/>.</summary>
     /// <param name="transport">The transport.</param>
+    [Experimental("NWUIEXP001")]
     public RealtimeServerOptions UseTransport(IRealtimeServerTransport transport)
     {
         Transport = transport ?? throw new ArgumentNullException(nameof(transport));

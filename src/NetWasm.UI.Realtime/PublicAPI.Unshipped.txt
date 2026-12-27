@@ -1,1 +1,33 @@
 #nullable enable
+*REMOVED*NetWasm.UI.Realtime.IRealtimeReceiver
+*REMOVED*NetWasm.UI.Realtime.IRealtimeReceiver.OnConnected(string! connectionId) -> void
+*REMOVED*NetWasm.UI.Realtime.IRealtimeReceiver.OnMessage(string! envelope) -> void
+*REMOVED*NetWasm.UI.Realtime.IRealtimeTransport
+*REMOVED*NetWasm.UI.Realtime.IRealtimeTransport.Connect(string! url, NetWasm.UI.ServerFunctions.ServerFormat format, NetWasm.UI.Realtime.IRealtimeReceiver! receiver) -> void
+*REMOVED*NetWasm.UI.Realtime.IRealtimeTransport.Disconnect() -> void
+*REMOVED*NetWasm.UI.Realtime.IRealtimeTransport.PublishAsync(string! url, NetWasm.UI.Realtime.RealtimePublication! publication, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+*REMOVED*NetWasm.UI.Realtime.RealtimeOptions.Transport.get -> NetWasm.UI.Realtime.IRealtimeTransport?
+*REMOVED*NetWasm.UI.Realtime.RealtimeOptions.UseTransport(NetWasm.UI.Realtime.IRealtimeTransport! transport) -> NetWasm.UI.Realtime.RealtimeOptions!
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication.ConnectionId.get -> string?
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication.EventId.get -> string!
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication.Payload.get -> byte[]!
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication.Signature.get -> string!
+*REMOVED*NetWasm.UI.Realtime.RealtimePublication.To.get -> NetWasm.UI.Realtime.Audience
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeReceiver
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeReceiver.OnConnected(string! connectionId) -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeReceiver.OnMessage(string! envelope) -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport.Connect(string! url, NetWasm.UI.ServerFunctions.ServerFormat format, NetWasm.UI.Realtime.IRealtimeReceiver! receiver) -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport.Disconnect() -> void
+[NWUIEXP001]NetWasm.UI.Realtime.IRealtimeTransport.PublishAsync(string! url, NetWasm.UI.Realtime.RealtimePublication! publication, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimeOptions.Transport.get -> NetWasm.UI.Realtime.IRealtimeTransport?
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimeOptions.UseTransport(NetWasm.UI.Realtime.IRealtimeTransport! transport) -> NetWasm.UI.Realtime.RealtimeOptions!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.ConnectionId.get -> string?
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.EventId.get -> string!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.Format.get -> NetWasm.UI.ServerFunctions.ServerFormat
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.Payload.get -> byte[]!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.Signature.get -> string!
+[NWUIEXP001]NetWasm.UI.Realtime.RealtimePublication.To.get -> NetWasm.UI.Realtime.Audience
