@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>NetWasm.UI.Realtime</RootNamespace>
+    <PackageId>NwUi.Realtime.Redis</PackageId>
+    <Description>Redis backplane for NetWasm.UI realtime events: UseRedis carries every published event to all server nodes, over Redis pub/sub.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;redis;realtime;pubsub;backplane</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The latest 2.x as the minimum: apps on 2.x and 3.x can both use this package. -->
+    <PackageReference Include="StackExchange.Redis" Version="2.13.26" />
+    <!-- Public API only, so later versions work too (no ExactVersion). -->
+    <ProjectReference Include="..\NetWasm.UI.Realtime.AspNetCore\NetWasm.UI.Realtime.AspNetCore.csproj" PrivateAssets="none" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\NetWasm.UI.ServerFunctions.Redis\RedisConnection.cs" Link="RedisConnection.cs" />
+  </ItemGroup>
+</Project>

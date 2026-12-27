@@ -10,8 +10,9 @@ namespace NetWasm.UI.ServerFunctions;
 /// <summary>
 /// A server contract registered with <c>AddServerService</c> or <see cref="ServerFunctionHost"/>: its operations, who may
 /// call them and its filters. The generated guard and endpoints use it to authorize, filter, report failures and write
-/// responses.
+/// responses. Not for direct use: its members may change in any version.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class ServerServiceRegistration
 {
     private readonly ServerFunctionRegistry registry;

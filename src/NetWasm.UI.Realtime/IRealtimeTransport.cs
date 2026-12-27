@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using NetWasm.UI.ServerFunctions;
@@ -15,6 +16,7 @@ namespace NetWasm.UI.Realtime;
 /// transport reconnects by itself after a drop and calls <see cref="IRealtimeReceiver.OnConnected"/> again each time the
 /// connection is (re)established.
 /// </remarks>
+[Experimental("NWUIEXP001")]
 public interface IRealtimeTransport : IDisposable
 {
     /// <summary>Opens the connection to <paramref name="url"/>, asking for events in <paramref name="format"/>, and reports to <paramref name="receiver"/>.</summary>
@@ -35,6 +37,7 @@ public interface IRealtimeTransport : IDisposable
 }
 
 /// <summary>What an <see cref="IRealtimeTransport"/> reports: implemented by <see cref="RealtimeClient"/>.</summary>
+[Experimental("NWUIEXP001")]
 public interface IRealtimeReceiver
 {
     /// <summary>The connection is (re)established; the server named it <paramref name="connectionId"/>.</summary>
@@ -47,6 +50,7 @@ public interface IRealtimeReceiver
 }
 
 /// <summary>An event the app publishes, encoded: what an <see cref="IRealtimeTransport"/> sends.</summary>
+[Experimental("NWUIEXP001")]
 public sealed class RealtimePublication
 {
     internal RealtimePublication(string eventId, string signature, ServerFormat format, byte[] payload, Audience to, string? connectionId)

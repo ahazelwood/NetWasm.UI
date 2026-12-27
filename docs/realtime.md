@@ -549,14 +549,98 @@ await realtime.PublishAsync(new InvoicePaid(id), Audience.Group("admins"));
 
 Events published on one node must reach connections on the others. `IRealtimeBus` is the
 backplane: every publish goes through it, and each node delivers it to its own connections. The
-default, `InMemoryRealtimeBus`, serves one node. For more, implement `IRealtimeBus` over Redis,
-a message broker or your database, and register it with `o.UseBus(bus)`. A bus carries
-`RealtimeMessage`: the event ID and signature, the partition, the audience, the connection to
-skip, and the event in MessagePack. It must carry all of them.
+default, `InMemoryRealtimeBus`, serves one node. For more, use [Redis](#redis) or
+[your own bus](#your-own-bus) over a message broker or your database.
+
+Delivery is at most once: messages published while a node has lost its broker don't reach that
+node's connections. When the broker is back, the node closes its connections. The apps reconnect and
+get `RealtimeReconnected`, so what they [reload then](#reconnecting) is up to date again. During the
+outage they show the data they have.
+
+If the broker is down when a node starts, the app starts anyway and logs an error. It tries again for
+each browser app that connects; those get a 500 until it works, and keep reconnecting. While the
+broker is down, `PublishAsync` throws.
 
 Group membership lives on the node that holds the connection, so add connections to groups in
 `OnConnected` or from a request handled by that node (or use `AddUser`, which applies on every
 node the user connects to later).
+
+### Redis
+
+Add `NwUi.Realtime.Redis` to the server, on every node:
+
+```csharp
+builder.Services.AddSingleton<IConnectionMultiplexer>(
+    ConnectionMultiplexer.Connect("redis:6379,abortConnect=false"));
+builder.Services.AddRealtime(o => o.RequireAuthorization().UseRedis());
+```
+
+| Call | Connection |
+|---|---|
+| `o.UseRedis()` | The `IConnectionMultiplexer` the app has registered. Use this when something else in the app uses Redis too, such as the [idempotency store](server-functions.md#redis): they share one connection |
+| `o.UseRedis("redis:6379")` | Its own, from a StackExchange.Redis configuration string |
+
+- **Give each app its own prefix when several share a Redis server:**
+  `o.UseRedis(r => r.ChannelPrefix = "shop:")`. The default is `nwui:`, which makes the channel
+  `nwui:realtime`. Apps with the same prefix receive each other's events. A separate database number
+  doesn't help: Redis channels ignore it.
+- Events use pub/sub only. Nothing is stored in Redis.
+- **Keep the server private.** Whoever can publish to the channel can send events to your users, in
+  any partition.
+- `UseRedis()` needs StackExchange.Redis 2.13.26 or later; 3.x works too.
+- With several multiplexers in the app, pick one:
+  `o.UseBus(sp => new RedisRealtimeBus(sp.GetRequiredKeyedService<IConnectionMultiplexer>("events")))`.
+
+### Your own bus
+
+Implement `IRealtimeBus`:
+
+```csharp
+public interface IRealtimeBus
+{
+    // Sends the message to every node, this one included.
+    ValueTask PublishAsync(RealtimeMessage message, CancellationToken cancellationToken);
+
+    // Calls handler with every message any node publishes, until the result is disposed.
+    // Calls missed when messages may have been lost and new ones arrive again.
+    ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken);
+}
+```
+
+A message travels between nodes as bytes. `message.ToBytes()` makes them, and
+`RealtimeMessage.TryParse(bytes, out var message)` reads them. The bytes are versioned; don't read or
+change them. `TryParse` returns `false` for bytes from an NwUi version this node can't read, as may
+happen during a rolling deployment: skip the message.
+
+```csharp
+// Sending
+await broker.SendAsync("nwui", message.ToBytes(), cancellationToken);
+
+// Receiving
+if (RealtimeMessage.TryParse(bytes, out var message))
+{
+    handler(message);
+}
+```
+
+- Complete `SubscribeAsync` only when the subscription is in place, so no later message is missed.
+- Call `handler` with one message at a time, in the order they were published, to keep events in
+  order. It doesn't wait for the connections, and may be called from any thread.
+- Reconnecting to the broker is the bus's job. Call `missed` **after** each interruption, once the
+  subscription is back: it closes the node's connections, so the apps reload. Without it they keep
+  showing old data, and nothing tells them. A bus on a broker that replays what a node missed never
+  calls it.
+- `Partition` and `Audience` are public, for a bus that wants a topic per tenant.
+
+Register the bus with one of:
+
+| Call | The bus is |
+|---|---|
+| `o.UseBus<MyBus>()` | A singleton the container creates, with its constructor's services, and disposes |
+| `o.UseBus(sp => new MyBus(...))` | A singleton your delegate creates; the container disposes it |
+| `o.UseBus(bus)` | Your instance; you dispose it |
+
+Each node subscribes once, when the app starts, if the app calls `MapRealtime()`.
 
 ## Transports
 
@@ -566,7 +650,11 @@ reconnects in the browser.
 
 The transport is pluggable: `IRealtimeTransport` in the browser (`o.UseTransport(...)`) and
 `IRealtimeServerTransport` on the server. The wire envelope, the audiences, the partitions and the
-channels don't depend on it. A SignalR transport (`NwUi.Realtime.SignalR`) is planned. It will
+channels don't depend on it. These two interfaces, and the types only a transport uses
+(`RealtimeHub`, `IRealtimeReceiver`, `RealtimePublication`), are experimental until a second
+transport has proven them: using them is build error `NWUIEXP001`, which you turn off with
+`<NoWarn>$(NoWarn);NWUIEXP001</NoWarn>`, and they may change in any release. Everything else in this
+guide works without them. A SignalR transport (`NwUi.Realtime.SignalR`) is planned. It will
 plug in with the same `AddRealtime` options, without changes to event types or components.
 
 ## Diagnostics

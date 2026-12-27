@@ -16,10 +16,13 @@ See [Start from the template](docs/ssr.md#start-from-the-template). All parts ar
   ([Concurrent renders](docs/ssr.md#concurrent-renders)).
 - Give the client an app builder, app-wide services and opt-in routing
   ([Services](docs/services.md)).
-- Generate a browser client and ASP.NET Core endpoints from a shared C# contract
-  ([Server Functions](docs/server-functions.md)).
-- Share active data reads and reuse the server result during hydration
-  ([Shared queries](docs/data.md)).
+- Generate a browser client and ASP.NET Core endpoints from a shared C# contract: queries, commands
+  and streams, in JSON or MessagePack ([Server Functions](docs/server-functions.md)).
+- Share active data reads, reuse the server result during hydration and load reads again after a
+  command ([Shared queries](docs/data.md)).
+- Send events between servers and browsers ([Realtime events](docs/realtime.md)), and refresh other
+  users' queries when data changes
+  ([Push invalidation](docs/data.md#push-invalidation-from-the-server)).
 - Bring these together in the optional `--fullstack` hosted template, checked end to end in CI.
   The existing client, prerendering, SSR and NetWasm server options keep working.
 
@@ -29,7 +32,7 @@ The remaining step is feedback on the preview before the APIs are called stable.
 
 ## Next
 
-- Connect typed write operations to forms, field errors and refreshing affected data.
+- Connect [commands](docs/server-functions.md) to forms and field errors.
 - Generate typed page links on top of the [router](docs/routing.md). Coordinate with the
   [routing design](https://github.com/matengo/NetWasm.UI/issues/109).
 - Prefetch data on navigation intent. Keep this distinct from

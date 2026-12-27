@@ -341,10 +341,11 @@ public sealed class ServerClient : IDisposable
 
     /// <summary>
     /// Calls <paramref name="operation"/>, a query, at <paramref name="path"/> (its route with the arguments filled in,
-    /// relative to <see cref="BaseUri"/>) and reads the result with <paramref name="codec"/>. Called by generated proxies.
+    /// relative to <see cref="BaseUri"/>) and reads the result with <paramref name="codec"/>. Called by generated proxies, not for direct use.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed; <see cref="ServerFunctionException.Error"/> says why.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public Task<TResult> GetAsync<TResult>(ServerOperation<TResult> operation, ServerCodec<TResult> codec, string path, CancellationToken cancellationToken)
     {
         if (codec is null)
@@ -361,10 +362,11 @@ public sealed class ServerClient : IDisposable
     /// reading the result with <paramref name="codec"/>, which also sets the format of the request and its errors (for
     /// <see cref="ServerVoid"/>, answered with 204, <see cref="JsonVoidCodec"/> or <see cref="MessagePackVoidCodec"/>).
     /// <paramref name="idempotencyKey"/> (from <see cref="NewIdempotencyKey"/> for an idempotent command, otherwise
-    /// <c>null</c>) is sent with every try. The call runs through the client's <see cref="Filters"/>. Called by generated proxies.
+    /// <c>null</c>) is sent with every try. The call runs through the client's <see cref="Filters"/>. Called by generated proxies, not for direct use.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed; <see cref="ServerFunctionException.Error"/> says why.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public Task<TResult> SendAsync<TArguments, TResult>(
         ServerOperation<TResult> operation,
         ServerCodec<TResult> codec,
@@ -409,7 +411,7 @@ public sealed class ServerClient : IDisposable
     /// item has arrived (<c>next</c> returns with <see cref="ServerRequestContext.HasResult"/> set), so a retry filter tries
     /// again only before that; the items are then read outside the filters. Stopping the enumeration (or canceling <paramref name="cancellationToken"/>)
     /// aborts the request.
-    /// Called by generated proxies.
+    /// Called by generated proxies, not for direct use.
     /// </summary>
     /// <exception cref="ServerFunctionException">The call failed, before or during the stream; <see cref="ServerFunctionException.Error"/> says why.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>

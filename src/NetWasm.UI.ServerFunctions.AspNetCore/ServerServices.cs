@@ -39,7 +39,7 @@ public static class ServerServices
         var registry = Registry(services);
         var registration = registry.Register(contract, configure, operations, createGuard, addService: null);
         services.AddHttpContextAccessor();
-        services.TryAddSingleton<IServerIdempotencyStore>(static _ => new MemoryServerIdempotencyStore());
+        services.TryAddSingleton<IServerIdempotencyStore>(static _ => new InMemoryServerIdempotencyStore());
         if (!registration.AllowsAnonymous && !registration.HasAuthorizeCallback)
         {
             services.AddAuthorizationCore();

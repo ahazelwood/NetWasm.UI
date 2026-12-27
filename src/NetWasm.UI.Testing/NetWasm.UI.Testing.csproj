@@ -8,7 +8,7 @@
     <PackageTags>$(PackageTags);testing</PackageTags>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" ExactVersion="true" SetTargetFramework="TargetFramework=net10.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- The repo's tests use the in-memory host (FakeDomHost) directly; it stays internal because it mirrors the op protocol. -->
