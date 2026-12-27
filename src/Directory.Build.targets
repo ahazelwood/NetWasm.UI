@@ -1,0 +1,15 @@
+<Project>
+  <!-- A ProjectReference packs as a minimum version (>= x.y.z). Packages that use each other's internals, or that generated
+       code calls, only work in the same version: ExactVersion="true" on the reference packs it as [x.y.z]. -->
+  <Target Name="NwUiPackExactVersions" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_NwUiExactReference Include="@(ProjectReference->WithMetadataValue('ExactVersion', 'true')->'%(FullPath)')" />
+      <_NwUiMinimumVersion Include="@(_ProjectReferencesWithVersions)" Exclude="@(_NwUiExactReference)" />
+      <_NwUiExactVersion Include="@(_ProjectReferencesWithVersions)" Exclude="@(_NwUiMinimumVersion)" />
+      <_ProjectReferencesWithVersions Remove="@(_NwUiExactVersion)" />
+      <_ProjectReferencesWithVersions Include="@(_NwUiExactVersion)" ProjectVersion="[%(_NwUiExactVersion.ProjectVersion)]" />
+    </ItemGroup>
+    <Error Condition="'@(_NwUiExactReference->Count())' != '@(_NwUiExactVersion->Count())'"
+           Text="A reference with ExactVersion=&quot;true&quot; was not packed as an exact version: @(_NwUiExactReference)." />
+  </Target>
+</Project>

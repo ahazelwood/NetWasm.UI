@@ -222,9 +222,153 @@ public sealed class RealtimeServerTests
 
         var message = Assert.Single(bus.Messages);
         Assert.Equal(("a", Audience.Group("g"), Order), (message.Partition, message.Audience, message.EventId));
-        var copy = new RealtimeMessage(message.EventId, message.Signature, message.Partition, Audience.All, null, message.Payload);
+        await app.Publisher.InPartition("a").PublishAsync(new OrderUpdated(2, "y"));
+        Assert.True(RealtimeMessage.TryParse(bus.Messages[1].ToBytes(), out var copy));
         bus.Raise(copy);
-        Assert.StartsWith(Order + """|{"id":1""", await a.NextEventAsync(app.Hub));
+        Assert.StartsWith(Order + """|{"id":2""", await a.NextEventAsync(app.Hub));
+    }
+
+    [Fact]
+    public async Task A_message_survives_the_trip_through_bytes()
+    {
+        var bus = new RecordingBus();
+        await using var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(bus));
+        var type = app.Hub.Find(typeof(OrderUpdated))!;
+
+        foreach (var (partition, audience, skip) in new (string?, Audience, string?)[]
+        {
+            (null, Audience.All, null),
+            ("acme", Audience.User("ada:å 1"), "ABC"),
+            ("", Audience.Group("room/201"), null),
+        })
+        {
+            var sent = new RealtimeMessage(type, new OrderUpdated(1, "x"), partition, audience, skip);
+            Assert.True(RealtimeMessage.TryParse(sent.ToBytes(), out var received));
+            Assert.Equal(
+                (sent.EventId, sent.Signature, partition, audience, skip, Convert.ToHexString(sent.Payload)),
+                (received.EventId, received.Signature, received.Partition, received.Audience, received.ExcludeConnection, Convert.ToHexString(received.Payload)));
+        }
+    }
+
+    [Fact]
+    public async Task Messages_of_other_versions_are_read_or_skipped()
+    {
+        var bus = new RecordingBus();
+        await using var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(bus));
+        await app.Publisher.PublishAsync(new OrderUpdated(1, "x"));
+        var data = bus.Messages[0].ToBytes();
+        Assert.Equal([0x97, 1], data[..2]);
+
+        // A later node appended an element: still readable.
+        byte[] longer = [0x98, .. data[1..], 0xa1, (byte)'x'];
+        Assert.True(RealtimeMessage.TryParse(longer, out var message));
+        Assert.Equal(Order, message.EventId);
+
+        byte[] nextVersion = [0x97, 2, .. data[2..]];
+        Assert.False(RealtimeMessage.TryParse(nextVersion, out _));
+        Assert.False(RealtimeMessage.TryParse(data.AsSpan(0, data.Length - 1), out _));
+        Assert.False(RealtimeMessage.TryParse([.. data, 0], out _));
+        Assert.False(RealtimeMessage.TryParse("hello"u8, out _));
+        Assert.False(RealtimeMessage.TryParse([], out _));
+    }
+
+    [Fact]
+    public async Task The_app_creates_subscribes_and_disposes_a_registered_bus()
+    {
+        ServiceBus bus;
+        await using (var app = await TestApp.StartAsync(static o => o.AllowAnonymous().UseBus<ServiceBus>()))
+        {
+            bus = app.Services<ServiceBus>();
+            Assert.Same(bus, app.Hub.Bus);
+            Assert.Equal(1, bus.Subscriptions);
+            using (await app.ConnectAsync())
+            {
+                Assert.Equal(1, bus.Subscriptions);
+            }
+
+            await app.App.StopAsync();
+            Assert.Equal(0, bus.Subscriptions);
+            Assert.False(bus.Disposed);
+        }
+
+        Assert.True(bus.Disposed);
+    }
+
+    [Fact]
+    public async Task A_bus_that_is_down_at_startup_is_tried_again_when_an_app_connects()
+    {
+        var bus = new RecordingBus { Down = true };
+        await using var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(bus));
+        await Assert.ThrowsAsync<IOException>(() => app.ConnectAsync());
+
+        bus.Down = false;
+        using var stream = await app.ConnectAsync();
+        await app.Publisher.PublishAsync(new OrderUpdated(3, "x"));
+        bus.Raise(bus.Messages[0]);
+        Assert.StartsWith(Order + """|{"id":3""", await stream.NextEventAsync(app.Hub));
+    }
+
+    [Fact]
+    public async Task A_bus_that_missed_messages_closes_the_streams_so_the_apps_refetch()
+    {
+        var bus = new RecordingBus();
+        await using var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(bus));
+        using var stream = await app.ConnectAsync();
+
+        bus.Missed!();
+        await Assert.ThrowsAsync<EndOfStreamException>(() => stream.NextAsync());
+
+        using var again = await app.ConnectAsync();
+        await app.Publisher.PublishAsync(new OrderUpdated(4, "x"));
+        bus.Raise(bus.Messages[0]);
+        Assert.StartsWith(Order + """|{"id":4""", await again.NextEventAsync(app.Hub));
+    }
+
+    [Fact]
+    public async Task The_app_disposes_a_bus_that_a_delegate_creates()
+    {
+        ServiceBus? bus = null;
+        await using (var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(sp => bus = new ServiceBus(sp.GetRequiredService<ILogger<ServiceBus>>()))))
+        {
+            Assert.Same(bus, app.Hub.Bus);
+            Assert.Equal(1, bus!.Subscriptions);
+        }
+
+        Assert.True(bus.Disposed);
+    }
+
+    private sealed class ServiceBus(ILogger<ServiceBus> logger) : IRealtimeBus, IAsyncDisposable, IDisposable
+    {
+        public ILogger Logger => logger;
+
+        public int Subscriptions { get; private set; }
+
+        public bool Disposed { get; private set; }
+
+        public ValueTask PublishAsync(RealtimeMessage message, CancellationToken cancellationToken) => default;
+
+        public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken)
+        {
+            Subscriptions++;
+            return new(new Unsubscribe(() => Subscriptions--));
+        }
+
+        public void Dispose() => Disposed = true;
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return default;
+        }
+    }
+
+    private sealed class Unsubscribe(Action dispose) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            dispose();
+            return default;
+        }
     }
 
     private sealed class RecordingBus : IRealtimeBus
@@ -239,18 +383,23 @@ public sealed class RealtimeServerTests
             return default;
         }
 
-        public IDisposable Subscribe(Action<RealtimeMessage> handler)
+        public bool Down { get; set; }
+
+        public Action? Missed { get; private set; }
+
+        public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken)
         {
+            if (Down)
+            {
+                throw new IOException("down");
+            }
+
             this.handler = handler;
-            return new Unsubscribe(() => this.handler = null);
+            Missed = missed;
+            return new(new Unsubscribe(() => this.handler = null));
         }
 
         public void Raise(RealtimeMessage message) => handler!(message);
-
-        private sealed class Unsubscribe(Action dispose) : IDisposable
-        {
-            public void Dispose() => dispose();
-        }
     }
 }
 

@@ -12,7 +12,7 @@
     <DefineConstants>$(DefineConstants);NETWASM</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" ExactVersion="true" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NetWasm.UI.Tests" />

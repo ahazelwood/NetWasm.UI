@@ -14,7 +14,7 @@ namespace NetWasm.UI.ServerFunctions;
 /// </summary>
 public sealed class ServerCallContext
 {
-    private Dictionary<object, object?>? items;
+    private Dictionary<string, object?>? items;
     private object? result;
 
     internal ServerCallContext(ServerCallOrigin origin, ServerOperation operation, CancellationToken cancellationToken, bool isHttp)
@@ -44,8 +44,8 @@ public sealed class ServerCallContext
     /// <summary>Whether the call came over HTTP (<c>true</c>) or in-process, from server-rendered components (<c>false</c>).</summary>
     public bool IsHttp { get; }
 
-    /// <summary>State that filters share during this call.</summary>
-    public IDictionary<object, object?> Items => items ??= [];
+    /// <summary>State that filters share during this call, by name.</summary>
+    public IDictionary<string, object?> Items => items ??= new(StringComparer.Ordinal);
 
     /// <summary>
     /// The call's result. After <c>next</c> returns it holds what the implementation returned, which a filter may replace;

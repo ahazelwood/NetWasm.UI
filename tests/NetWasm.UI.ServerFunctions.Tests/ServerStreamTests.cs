@@ -347,7 +347,7 @@ public sealed class ServerStreamTests
     }
 
     private static readonly ServerOperation<IAsyncEnumerable<string>> Words =
-        new("t.words", "/api/fn/t.words", ServerMethod.Get, idempotent: true, transfer: false, "t.words@1", [], resultNullable: false, invalidates: null, retries: -1, stream: true);
+        new("t.words", "/api/fn/t.words", ServerMethod.Get, "t.words@1", []) { Idempotent = true, IsStream = true };
 
     private static IAsyncEnumerable<string> Stream(ServerClient client, bool messagePack) =>
         client.StreamAsync(Words, messagePack ? new StringPack() : ServerCodec.Json<string>(ApiJson.Default), "api/fn/t.words", None);

@@ -16,6 +16,52 @@ See [Compatibility and versioning](docs/compatibility.md).
   `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
   `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
   `samples/KeptPages`.
+- `NwUi.ServerFunctions.Redis` (preview): `services.AddRedisIdempotencyStore()` keeps idempotency keys
+  and responses in Redis, so a retried command runs once also when the retry reaches another server
+  instance. See "Redis" in docs/server-functions.md.
+- `NwUi.Realtime.Redis` (preview): `o.UseRedis()` carries realtime events, and pushed query
+  invalidations, between server nodes over Redis pub/sub. See "Redis" in docs/realtime.md.
+- Realtime: a backplane can report that it lost messages (`missed` in `IRealtimeBus.SubscribeAsync`).
+  The node then closes its connections, so the apps reconnect, get `RealtimeReconnected` and reload.
+  They used to keep showing old data.
+- Realtime: `o.UseBus<TBus>()` and `o.UseBus(sp => ...)` register a backplane that the container
+  disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
+  versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
+  server nodes" in docs/realtime.md.
+
+### Changed
+
+- **Breaking (preview): Server Functions.**
+  - Rebuild projects that declare contracts: the generated code calls a new `ServerOperation<T>`
+    constructor, with `init` properties instead of a row of flags. Hand-written code that created
+    operations changes the same way.
+  - `MemoryServerIdempotencyStore` is renamed `InMemoryServerIdempotencyStore`.
+  - `IServerIdempotencyStore.TryBeginAsync` returns a `ServerIdempotencyClaim`
+    (`Claimed(token)` or `Existing(entry)`) instead of an entry or `null`, and `CompleteAsync` and
+    `ReleaseAsync` take the token. A store ignores a token that isn't the key's current one, so a
+    command that outlives its claim can't end the claim of its retry. See "The idempotency store" in
+    docs/server-functions.md.
+  - `ServerCallContext.Items` is an `IDictionary<string, object?>`; it had `object` keys.
+  - Members that only generated code calls are hidden from IntelliSense and may change in any release.
+- **Breaking (preview): Realtime.**
+  - `IRealtimeBus.Subscribe(handler)` is `SubscribeAsync(handler, missed, cancellationToken)` and
+    returns an `IAsyncDisposable`. The subscription is made when the app starts, not at the first connection. A
+    bus that fails then is logged, and tried again when a browser app connects.
+  - `RealtimeMessage` has no public constructor, `Signature`, `ExcludeConnection` or `Payload`: use
+    `ToBytes()` and `TryParse()`.
+  - The transport interfaces (`IRealtimeTransport`, `IRealtimeServerTransport`, `UseTransport`,
+    `RealtimeHub` and what belongs to them) are experimental: using them is error `NWUIEXP001` until
+    you suppress it. Apps on the default transport don't use them. A custom server transport also
+    implements the new `RealtimeConnection.Close()`.
+- Packages that use each other's internals (such as `NwUi.Browser` and `NwUi`) now require exactly
+  the same version, instead of that version or later. Mixed versions are reported by restore
+  (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
+  docs/compatibility.md.
+
+### Fixed
+
+- Server Functions: an idempotent command that ran longer than its key was kept could delete or
+  overwrite the claim of its own retry, so a third try ran the command again.
 
 ## [0.24.0] - 2026-12-27
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -65,7 +66,8 @@ public interface IRealtimeContext
 /// The node's realtime state: the event types, the open connections, groups and partitions. Transports attach their
 /// connections to it and hand it client publishes; apps use <see cref="IRealtimePublisher"/> and <see cref="IRealtimeGroups"/> instead.
 /// </summary>
-public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext, IDisposable
+[Experimental("NWUIEXP001")]
+public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
 {
     /// <summary>The request header with the app's connection ID.</summary>
     public const string ConnectionHeader = "NwUi-Realtime-Connection";
@@ -77,14 +79,16 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext, IDisposable
     private readonly IHttpContextAccessor? accessor;
     private readonly ConcurrentDictionary<string, RealtimeConnection> connections = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PartitionState> partitions = new(StringComparer.Ordinal);
-    private IDisposable? subscription;
+    private readonly SemaphoreSlim subscribing = new(1, 1);
+    private IAsyncDisposable? subscription;
+    private bool stopped;
 
-    internal RealtimeHub(RealtimeServerOptions options, RealtimeEventType[] types, IHttpContextAccessor? accessor)
+    internal RealtimeHub(RealtimeServerOptions options, RealtimeEventType[] types, IRealtimeBus bus, IHttpContextAccessor? accessor)
     {
         Options = options;
         this.types = types;
         this.accessor = accessor;
-        Bus = options.Bus ?? new InMemoryRealtimeBus();
+        Bus = bus;
     }
 
     /// <summary>The options.</summary>
@@ -140,7 +144,7 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext, IDisposable
             throw new ArgumentNullException(nameof(connection));
         }
 
-        EnsureSubscribed();
+        await EnsureSubscribedAsync(context.RequestAborted).ConfigureAwait(false);
         if (!connections.TryAdd(connection.Id, connection))
         {
             throw new InvalidOperationException("A connection with this ID is attached already.");
@@ -385,8 +389,8 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext, IDisposable
     public bool Contains(string connectionId, string group) =>
         connections.TryGetValue(connectionId, out var connection) && connection.InGroup(group);
 
-    /// <summary>Stops listening to the bus.</summary>
-    public void Dispose() => Interlocked.Exchange(ref subscription, null)?.Dispose();
+    // Set by MapRealtime: only a node with connections listens to the bus.
+    internal bool Mapped { get; set; }
 
     internal RealtimeEventType? Find(Type type)
     {
@@ -421,17 +425,50 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext, IDisposable
     internal static string? ConnectionIdOf(HttpContext context) =>
         context.Request.Headers[ConnectionHeader].ToString() is { Length: > 0 } id ? id : null;
 
-    internal void EnsureSubscribed()
+    internal async ValueTask EnsureSubscribedAsync(CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref subscription) is not null)
         {
             return;
         }
 
-        var created = Bus.Subscribe(Deliver);
-        if (Interlocked.CompareExchange(ref subscription, created, null) is not null)
+        await subscribing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            created.Dispose();
+            if (subscription is null && !stopped)
+            {
+                Volatile.Write(ref subscription, await Bus.SubscribeAsync(Deliver, CloseConnections, cancellationToken).ConfigureAwait(false));
+            }
+        }
+        finally
+        {
+            subscribing.Release();
+        }
+    }
+
+    internal async Task UnsubscribeAsync(CancellationToken cancellationToken)
+    {
+        await subscribing.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            stopped = true;
+            if (Interlocked.Exchange(ref subscription, null) is { } current)
+            {
+                await current.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            subscribing.Release();
+        }
+    }
+
+    // The bus may have lost messages: the apps reconnect and refetch.
+    internal void CloseConnections()
+    {
+        foreach (var connection in connections.Values)
+        {
+            connection.Close();
         }
     }
 
@@ -476,9 +513,19 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext, IDisposable
                 continue;
             }
 
-            var envelope = connection.Format == ServerFormat.MessagePack
-                ? messagePack ??= message.Envelope(known, ServerFormat.MessagePack)
-                : json ??= message.Envelope(known, ServerFormat.Json);
+            string? envelope;
+            try
+            {
+                envelope = connection.Format == ServerFormat.MessagePack
+                    ? messagePack ??= message.Envelope(known, ServerFormat.MessagePack)
+                    : json ??= message.Envelope(known, ServerFormat.Json);
+            }
+            catch (FormatException)
+            {
+                // A damaged payload from another node must not end the bus's subscription.
+                return;
+            }
+
             if (envelope is null)
             {
                 return;
