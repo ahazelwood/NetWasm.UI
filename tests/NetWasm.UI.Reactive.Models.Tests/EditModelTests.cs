@@ -32,6 +32,18 @@ public sealed class CustomerDto
     public CustomerDto? Referrer { get; set; }
 }
 
+// Names a JSON API gives: C# keywords, and names the generated code uses for its own parameters and variables.
+public sealed record KeywordDto(
+    string @class, List<int> @event, Dictionary<string, int> @new, LineDto? @object, List<LineDto> @params, Dictionary<string, LineDto> @case,
+    string source, int depth, List<int> list, List<LineDto> items, Dictionary<string, int> map, Dictionary<string, LineDto> gone, int i, string s, int x,
+    LineDto? mine, LineDto? theirs, string other, string key, string pair, string existing, string accepted, string changed, string result, string model)
+{
+    public string? @string { get; set; }
+}
+
+[EditModel(typeof(KeywordDto))]
+public partial class KeywordEdit;
+
 [EditModel(typeof(AddressDto))]
 public partial class AddressEdit;
 
@@ -170,6 +182,164 @@ public sealed class EditModelTests
         order.Apply(Order());   // a null item replaced by an edit model again
         Assert.Equal("a", order.Lines[0].Sku);
         Assert.Equal(9, order.Extras["x"].Qty);
+    }
+
+    [Fact]
+    public void An_effect_that_applies_a_source_does_not_track_the_edit_model_it_fills()
+    {
+        var source = new Signal<OrderDto>(Order());
+        var order = new OrderEdit();
+        var runs = 0;
+        _ = new Effect(() =>
+        {
+            runs++;
+            order.Apply(source.Value);
+        });
+
+        // One edit for each kind of member: tracked, any of these would run the effect again and be overwritten.
+        order.Status = "typed";
+        order.Lines.Add(LineEdit.From(new LineDto("c", 3)));
+        order.Lines[0].Qty = 8;
+        order.Notes.Add("urgent");
+        order.Tags["more"] = "1";
+        order.Extras["z"] = LineEdit.From(new LineDto("z", 1));
+        order.Ship!.City = "Bergen";
+        order.Ship = null;
+
+        Assert.Equal(1, runs);
+        Assert.Equal("typed", order.Status);
+        Assert.Equal(3, order.Lines.Count);
+        Assert.Equal(8, order.Lines[0].Qty);
+        Assert.Equal(["fragile", "urgent"], order.Notes);
+        Assert.Equal("1", order.Tags["more"]);
+        Assert.Equal(2, order.Extras.Count);
+        Assert.Null(order.Ship);
+
+        source.Value = Order("shipped");   // the effect still follows its source
+        Assert.Equal(2, runs);
+        Assert.Equal("shipped", order.Status);
+        Assert.Equal(2, order.Lines.Count);
+        Assert.Equal("Oslo", order.Ship!.City);
+    }
+
+    [Fact]
+    public void From_in_an_effect_runs_once_and_in_a_computed_keeps_what_was_typed()
+    {
+        var source = new Signal<OrderDto>(Order());
+        OrderEdit? made = null;
+        var runs = 0;
+        _ = new Effect(() =>
+        {
+            // Bounded, so that an effect that never settles fails the test instead of hanging it.
+            if (++runs <= 5)
+            {
+                made = OrderEdit.From(source.Value);
+            }
+        });
+        Assert.Equal(1, runs);
+        made!.Lines[0].Qty = 5;
+        made.Ship = null;
+        Assert.Equal(1, runs);
+
+        var computed = new Computed<OrderEdit>(() => OrderEdit.From(source.Value));
+        var order = computed.Value;
+        order.Status = "typed";
+        order.Lines[1].Qty = 6;
+        Assert.Same(order, computed.Value);
+        Assert.Equal("typed", computed.Value.Status);
+        Assert.True(order.IsDirty);
+
+        source.Value = Order("shipped");
+        Assert.Equal(2, runs);
+        Assert.NotSame(order, computed.Value);
+        Assert.Equal("shipped", computed.Value.Status);
+    }
+
+    [Fact]
+    public void An_effect_that_accepts_or_reverts_does_not_do_it_again_for_later_edits()
+    {
+        var order = OrderEdit.From(Order());
+        var saves = new Signal<int>(0);
+        var cancels = new Signal<int>(0);
+        _ = new Effect(() =>
+        {
+            if (saves.Value > 0)
+            {
+                order.AcceptChanges();
+            }
+        });
+        _ = new Effect(() =>
+        {
+            if (cancels.Value > 0)
+            {
+                order.RevertChanges();
+            }
+        });
+
+        order.Status = "paid";
+        saves.Value++;
+        Assert.False(order.IsDirty);
+
+        order.Status = "typed after the save";
+        order.Lines[0].Qty = 9;
+        Assert.Equal(["Status", "Lines"], order.ChangedMembers);
+
+        cancels.Value++;
+        Assert.False(order.IsDirty);
+        Assert.Equal("paid", order.Status);
+
+        order.Lines.RemoveAt(0);
+        Assert.Equal(["Lines"], order.ChangedMembers);
+    }
+
+    [Fact]
+    public void To_dto_stays_tracked()
+    {
+        var order = OrderEdit.From(Order());
+        var json = new Computed<string>(() => order.ToDto().Status + order.ToDto().Lines[0].Qty);
+        Assert.Equal("new1", json.Value);
+
+        order.Status = "paid";
+        order.Lines[0].Qty = 2;
+        Assert.Equal("paid2", json.Value);
+    }
+
+    [Fact]
+    public void Properties_named_like_a_keyword_or_a_variable_of_the_generated_code_are_copied()
+    {
+        LineDto Line(string sku) => new(sku, 1);
+        var dto = new KeywordDto(
+            "class", [1], new() { ["new"] = 2 }, Line("object"), [Line("params")], new() { ["case"] = Line("case") },
+            "source", 3, [4], [Line("items")], new() { ["map"] = 5 }, new() { ["gone"] = Line("gone") }, 6, "s", 7,
+            Line("mine"), Line("theirs"), "other", "key", "pair", "existing", "accepted", "changed", "result", "model") { @string = "string" };
+
+        var edit = KeywordEdit.From(dto);
+        Assert.False(edit.IsDirty);
+        Assert.Equal("class", edit.@class);
+        Assert.Same(edit.classSignal, edit.classSignal);
+
+        edit.@class = "changed";
+        edit.source = "changed";
+        edit.items[0].Qty = 9;
+        edit.@object = null;
+        Assert.Equal(["class", "object", "source", "items"], edit.ChangedMembers);
+
+        var back = edit.ToDto();
+        Assert.Equal("changed", back.source);
+        Assert.Equal(9, back.items[0].Qty);
+        Assert.Null(back.@object);
+
+        edit.Apply(dto);
+        Assert.False(edit.IsDirty);
+        back = edit.ToDto();
+        Assert.Equal(("class", "source", 3, 6, "s", 7), (back.@class, back.source, back.depth, back.i, back.s, back.x));
+        Assert.Equal(("other", "key", "pair", "existing"), (back.other, back.key, back.pair, back.existing));
+        Assert.Equal(("accepted", "changed", "result", "model", "string"), (back.accepted, back.changed, back.result, back.model, back.@string));
+        Assert.Equal([1], back.@event);
+        Assert.Equal([4], back.list);
+        Assert.Equal((2, 5), (back.@new["new"], back.map["map"]));
+        Assert.Equal(("params", "case", "items", "gone"), (back.@params[0].Sku, back.@case["case"].Sku, back.items[0].Sku, back.gone["gone"].Sku));
+        Assert.Equal((Line("object"), Line("mine"), Line("theirs")), (back.@object, back.mine, back.theirs));
     }
 
     [Fact]
