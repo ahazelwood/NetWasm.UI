@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Templates/ binds edit model properties, which needs model binding. -->
+    <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.12.0" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Reactive.Models\NetWasm.UI.Reactive.Models.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Testing\NetWasm.UI.Testing.csproj" />
+    <!-- Runs on this project (the edit models in the tests) and is driven directly by the generator tests. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Reactive.Models.Generator\NetWasm.UI.Reactive.Models.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+    <!-- The .nwui generator, for Templates/ (a package reference brings it; a project reference doesn't). -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="Templates\**\*.nwui" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
+  </ItemGroup>
+</Project>

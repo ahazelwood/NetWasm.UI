@@ -1,0 +1,4 @@
+#nullable enable
+NetWasm.UI.Reactive.Models.EditModelAttribute
+NetWasm.UI.Reactive.Models.EditModelAttribute.EditModelAttribute(System.Type! source) -> void
+NetWasm.UI.Reactive.Models.EditModelAttribute.Source.get -> System.Type!
