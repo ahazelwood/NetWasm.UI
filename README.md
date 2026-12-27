@@ -8,7 +8,7 @@ changed, and every state change crosses the Wasm→JS boundary **at most once**.
 **Documentation and live examples: [netui.dev](https://netui.dev/)**
 ([source](site/): statically generated with NetWasm.UI's server renderer, with the interactive parts as a small NetWasm.UI app).
 
-> **Status: 0.23, an early but usable release.** The packages are on NuGet and the framework is
+> **Status: 0.24, an early but usable release.** The packages are on NuGet and the framework is
 > tested in Chromium, Firefox and WebKit. The public API may still change in 0.x releases; every
 > change is listed in the [CHANGELOG](CHANGELOG.md). See
 > [Compatibility and versioning](docs/compatibility.md).
@@ -198,7 +198,7 @@ public sealed class CounterView : Component
 | | |
 |---|---|
 | .NET SDK | 10.0.3xx or 11.0.x (C# 15 needs 11). The NetWasm SDK is resolved from `global.json`. |
-| NetWasm.Sdk | 0.17.0, target framework `net10.0-netwasm` |
+| NetWasm.Sdk | 0.18.1, target framework `net10.0-netwasm` |
 | Browsers | Chrome/Edge 137+, Firefox 131+, Safari 18.4+ (needed for Wasm exception handling with `exnref`) |
 
 **Licensing.** NetWasm.UI is MIT. The NetWasm compiler and tools use the
