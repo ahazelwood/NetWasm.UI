@@ -235,6 +235,7 @@ public sealed class HomePage : Component
                             Package("NwUi.ServerFunctions.Server", "Server functions for any host, including a NetWasm wasi:http service under wasmtime serve."),
                             Group("Data and realtime"),
                             Package("NwUi.Data", "Shared reactive queries: one load per key, and server-rendered results handed to the hydrating browser."),
+                            Package("NwUi.Reactive.Models", "Preview: edit models, a reactive, editable copy of a DTO that knows what changed and builds the DTO back."),
                             Package("NwUi.Realtime", "Realtime events over one shared Server-Sent Events connection, to all clients, a user, a group or a tenant."),
                             Package("NwUi.Realtime.AspNetCore", "ASP.NET Core side of realtime events: the event stream, the publisher and a pluggable bus between server nodes."),
                             Package("NwUi.Realtime.Redis", "Carries realtime events between server nodes over Redis pub/sub."),

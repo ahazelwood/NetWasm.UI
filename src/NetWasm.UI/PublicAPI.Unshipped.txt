@@ -1,4 +1,6 @@
 #nullable enable
+NetWasm.UI.MirrorsPropertiesAttribute
+NetWasm.UI.MirrorsPropertiesAttribute.MirrorsPropertiesAttribute() -> void
 NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.Route.RunWhileHidden() -> NetWasm.UI.Routing.Route!
 NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int

@@ -1,0 +1,23 @@
+<Project Sdk="NetWasm.Sdk">
+  <PropertyGroup>
+    <!-- net10.0 for server renders, net10.0-netwasm for browser apps, netstandard2.1 for shared component libraries. -->
+    <TargetFrameworks>net10.0-netwasm;net10.0;netstandard2.1</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <RootNamespace>NetWasm.UI.Reactive.Models</RootNamespace>
+    <PackageId>NwUi.Reactive.Models</PackageId>
+    <Description>Edit models for NetWasm.UI: [EditModel(typeof(Dto))] generates a reactive, editable copy of a type you don't own (a DTO from an API client or a shared contracts project), with From, Apply, ToDto and change tracking (IsDirty, ChangedMembers, AcceptChanges, RevertChanges). Includes the source generator.</Description>
+    <PackageTags>$(PackageTags);forms;dto;change-tracking</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" />
+  </ItemGroup>
+
+  <!-- The edit model source generator ships in this package (analyzers/dotnet/cs). -->
+  <ItemGroup>
+    <ProjectReference Include="..\NetWasm.UI.Reactive.Models.Generator\NetWasm.UI.Reactive.Models.Generator.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <None Include="..\NetWasm.UI.Reactive.Models.Generator\bin\$(Configuration)\netstandard2.0\NetWasm.UI.Reactive.Models.Generator.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+</Project>
