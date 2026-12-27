@@ -818,6 +818,9 @@ public interface IServerIdempotencyStore
 }
 ```
 
+`IDistributedCache` can't be used for this: it has no way to set a key only if it is missing, or to change
+it only if the token matches, so two servers could both run the command.
+
 A store must do four things:
 
 1. **Claim atomically.** Of several requests with a new key, one gets it: `SET key value NX` in Redis,
