@@ -47,7 +47,16 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
         var location = syntax.Identifier.GetLocation();
         var name = property.Name;
 
-        var shape = ReactiveMember.CheckShape(syntax);
+        // A getter-only SignalList<T> or SignalDictionary<TKey, TValue> (an error before): the collection is created
+        // behind it, as in a [Reactive] class. In such a class a settable one is too: the attribute only repeats what
+        // the class says, and a Signal<T> would start as null. Anything else keeps its Signal<T> and NameSignal, as it
+        // always had.
+        var collection = ReactiveCollections.Classify(property.Type);
+        var asCollection = collection.Kind is CollectionKind.List or CollectionKind.Dictionary
+            && syntax.Modifiers.Any(SyntaxKind.PartialKeyword)
+            && (ReactiveMember.IsGetterOnly(syntax) || ReactiveClassGenerator.Has(property.ContainingType, ctx.Attributes[0].AttributeClass));
+
+        var shape = asCollection ? null : ReactiveMember.CheckShape(syntax);
         if (shape is not null)
         {
             return Result.Failed(location, $"[Reactive] property '{name}' {shape}");
@@ -81,13 +90,13 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
                 return Result.Failed(location, $"[Reactive] property '{name}' is in '{t.Name}', which must be declared partial.");
             }
 
-            var header = new StringBuilder("partial ").Append(t.IsRecord ? "record " : "class ").Append(t.Name);
+            var header = new StringBuilder("partial ").Append(t.IsRecord ? "record " : "class ").Append(ComputedGenerator.Escape(t.Name));
             if (t.TypeParameters.Length > 0)
             {
                 header.Append('<');
                 for (var i = 0; i < t.TypeParameters.Length; i++)
                 {
-                    header.Append(i == 0 ? string.Empty : ", ").Append(t.TypeParameters[i].Name);
+                    header.Append(i == 0 ? string.Empty : ", ").Append(ComputedGenerator.Escape(t.TypeParameters[i].Name));
                 }
 
                 header.Append('>');
@@ -99,6 +108,11 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
 
         var initial = "default!";
         var attribute = ctx.Attributes[0];
+        if (asCollection && attribute.ConstructorArguments.Length == 1)
+        {
+            return Result.Failed(location, $"[Reactive] collection property '{name}' cannot have an initial value; it starts empty. Add items in the constructor.");
+        }
+
         if (attribute.ConstructorArguments.Length == 1)
         {
             var arg = attribute.ConstructorArguments[0];
@@ -124,11 +138,25 @@ public sealed class ReactiveGenerator : IIncrementalGenerator
         var ns = property.ContainingNamespace;
         if (ns is { IsGlobalNamespace: false })
         {
-            b.Append("namespace ").Append(ns.ToDisplayString()).Append("\n{\n");
+            b.Append("namespace ").Append(ns.ToDisplayString(ComputedGenerator.NamespaceFormat)).Append("\n{\n");
         }
 
         b.Append(declarations);
-        b.Append(ReactiveMember.Emit(syntax, property.Type.ToDisplayString(TypeFormat), initial));
+        if (asCollection)
+        {
+            var emitted = ReactiveCollections.EmitCollection(syntax, property.Type.ToDisplayString(TypeFormat), collection);
+            if (emitted.Error is not null)
+            {
+                return Result.Failed(location, $"[Reactive] property '{name}' {emitted.Error}");
+            }
+
+            b.Append(emitted.Source);
+        }
+        else
+        {
+            b.Append(ReactiveMember.Emit(syntax, property.Type.ToDisplayString(TypeFormat), initial));
+        }
+
         for (var i = 0; i < depth; i++)
         {
             b.Append("}\n");
@@ -232,6 +260,10 @@ internal static class ReactiveMember
         return null;
     }
 
+    /// <summary><c>{ get; }</c>, with or without a body.</summary>
+    public static bool IsGetterOnly(PropertyDeclarationSyntax p) =>
+        p.AccessorList is { Accessors.Count: 1 } list && list.Accessors[0].IsKind(SyntaxKind.GetAccessorDeclaration);
+
     /// <summary>Null if the property can be implemented, otherwise the end of an error message.</summary>
     public static string? CheckShape(PropertyDeclarationSyntax p)
     {
@@ -312,10 +344,10 @@ internal static class ReactiveMember
         var exposed = setModifiers.Length == 0 && getModifiers.Length == 0 ? signal : "global::NetWasm.UI.Reactive.IReadOnlySignal<" + type + ">";
         var b = new StringBuilder();
         b.Append("    private ").Append(s).Append("readonly ").Append(signal).Append(' ').Append(field).Append(" = new(").Append(initial).Append(");\n\n");
-        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(name).Append("\n    {\n");
+        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(ComputedGenerator.Escape(name)).Append("\n    {\n");
         b.Append("        ").Append(getModifiers).Append("get => ").Append(field).Append(".Value;\n");
         b.Append("        ").Append(setModifiers).Append("set => ").Append(field).Append(".Value = value;\n    }\n\n");
-        b.Append("    /// <summary>The signal behind <see cref=\"").Append(name).Append("\"/>.</summary>\n");
+        b.Append("    /// <summary>The signal behind <see cref=\"").Append(ComputedGenerator.Escape(name)).Append("\"/>.</summary>\n");
         b.Append("    ").Append(access).Append(s).Append(exposed).Append(' ').Append(name).Append("Signal => ").Append(field).Append(";\n");
         return b.ToString();
     }
