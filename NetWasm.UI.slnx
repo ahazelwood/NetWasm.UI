@@ -58,11 +58,13 @@
     <Project Path="src/NetWasm.UI.Data/NetWasm.UI.Data.csproj" />
     <Project Path="src/NetWasm.UI.Realtime/NetWasm.UI.Realtime.csproj" />
     <Project Path="src/NetWasm.UI.Realtime.AspNetCore/NetWasm.UI.Realtime.AspNetCore.csproj" />
+    <Project Path="src/NetWasm.UI.Realtime.Redis/NetWasm.UI.Realtime.Redis.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions/NetWasm.UI.ServerFunctions.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.AspNetCore/NetWasm.UI.ServerFunctions.AspNetCore.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.Generator/NetWasm.UI.ServerFunctions.Generator.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.Realtime/NetWasm.UI.ServerFunctions.Realtime.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.Realtime.AspNetCore/NetWasm.UI.ServerFunctions.Realtime.AspNetCore.csproj" />
+    <Project Path="src/NetWasm.UI.ServerFunctions.Redis/NetWasm.UI.ServerFunctions.Redis.csproj" />
     <Project Path="src/NetWasm.UI.ServerFunctions.Server/NetWasm.UI.ServerFunctions.Server.csproj" />
     <Project Path="src/NetWasm.UI.Testing/NetWasm.UI.Testing.csproj" />
     <Project Path="src/NetWasm.UI.Workers/NetWasm.UI.Workers.csproj" />
@@ -76,6 +78,7 @@
     <Project Path="tests/NetWasm.UI.Data.Tests/NetWasm.UI.Data.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.E2E/NetWasm.UI.E2E.csproj" />
     <Project Path="tests/NetWasm.UI.Realtime.Tests/NetWasm.UI.Realtime.Tests.csproj" />
+    <Project Path="tests/NetWasm.UI.Redis.Tests/NetWasm.UI.Redis.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.ServerFunctions.Realtime.Tests/NetWasm.UI.ServerFunctions.Realtime.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.ServerFunctions.Tests/NetWasm.UI.ServerFunctions.Tests.csproj" />
     <Project Path="tests/NetWasm.UI.Tests/NetWasm.UI.Tests.csproj" />

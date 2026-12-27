@@ -308,6 +308,35 @@ public sealed class RealtimeServerTests
         Assert.StartsWith(Order + """|{"id":3""", await stream.NextEventAsync(app.Hub));
     }
 
+    [Fact]
+    public async Task A_bus_that_missed_messages_closes_the_streams_so_the_apps_refetch()
+    {
+        var bus = new RecordingBus();
+        await using var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(bus));
+        using var stream = await app.ConnectAsync();
+
+        bus.Missed!();
+        await Assert.ThrowsAsync<EndOfStreamException>(() => stream.NextAsync());
+
+        using var again = await app.ConnectAsync();
+        await app.Publisher.PublishAsync(new OrderUpdated(4, "x"));
+        bus.Raise(bus.Messages[0]);
+        Assert.StartsWith(Order + """|{"id":4""", await again.NextEventAsync(app.Hub));
+    }
+
+    [Fact]
+    public async Task The_app_disposes_a_bus_that_a_delegate_creates()
+    {
+        ServiceBus? bus = null;
+        await using (var app = await TestApp.StartAsync(o => o.AllowAnonymous().UseBus(sp => bus = new ServiceBus(sp.GetRequiredService<ILogger<ServiceBus>>()))))
+        {
+            Assert.Same(bus, app.Hub.Bus);
+            Assert.Equal(1, bus!.Subscriptions);
+        }
+
+        Assert.True(bus.Disposed);
+    }
+
     private sealed class ServiceBus(ILogger<ServiceBus> logger) : IRealtimeBus, IAsyncDisposable, IDisposable
     {
         public ILogger Logger => logger;
@@ -318,7 +347,7 @@ public sealed class RealtimeServerTests
 
         public ValueTask PublishAsync(RealtimeMessage message, CancellationToken cancellationToken) => default;
 
-        public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, CancellationToken cancellationToken)
+        public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken)
         {
             Subscriptions++;
             return new(new Unsubscribe(() => Subscriptions--));
@@ -356,7 +385,9 @@ public sealed class RealtimeServerTests
 
         public bool Down { get; set; }
 
-        public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, CancellationToken cancellationToken)
+        public Action? Missed { get; private set; }
+
+        public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken)
         {
             if (Down)
             {
@@ -364,6 +395,7 @@ public sealed class RealtimeServerTests
             }
 
             this.handler = handler;
+            Missed = missed;
             return new(new Unsubscribe(() => this.handler = null));
         }
 

@@ -96,9 +96,10 @@ the work; the rest is yours.
 - **Mark a command idempotent only if running it twice is safe.** `PUT` and `DELETE` are
   idempotent by default and retried. Use `POST` for anything that appends, charges or sends.
 - **Plan the idempotency store.** The default keeps keys and stored responses in memory, for 10
-  minutes, per server instance. Stored responses hold the caller's result, so a distributed store
-  you plug in (`IServerIdempotencyStore`) must be as private as the data itself and expire
-  entries. It must also check the claim's token before it completes or releases a key; see
+  minutes, per server instance. Stored responses hold the caller's result, so a shared store
+  ([Redis](server-functions.md#redis) or your own `IServerIdempotencyStore`) must be as private as
+  the data itself. Your own must also expire entries, and check the claim's token before it
+  completes or releases a key; see
   [the idempotency store](server-functions.md#the-idempotency-store). With several instances and the
   memory store, a retry that reaches another instance runs the command again. Anonymous callers share one scope: a key is random, but don't rely on it as a
   secret.

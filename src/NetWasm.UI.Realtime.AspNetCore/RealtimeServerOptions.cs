@@ -184,6 +184,19 @@ public sealed class RealtimeServerOptions
         return this;
     }
 
+    /// <summary>
+    /// The backplane that carries events between server nodes, created by <paramref name="create"/> from the app's
+    /// services when it is first needed. The app disposes it.
+    /// </summary>
+    /// <param name="create">Creates the bus. Called once.</param>
+    public RealtimeServerOptions UseBus(Func<IServiceProvider, IRealtimeBus> create)
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        AddBus = services => services.TryAddSingleton(sp => new BusOwner(create(sp)));
+        Bus = static services => services.GetRequiredService<BusOwner>().Bus;
+        return this;
+    }
+
     /// <summary>Server-Sent Events with POST publishes (the default).</summary>
     public RealtimeServerOptions UseSse()
     {
@@ -198,6 +211,35 @@ public sealed class RealtimeServerOptions
     {
         Transport = transport ?? throw new ArgumentNullException(nameof(transport));
         return this;
+    }
+
+    // Makes the container dispose a bus that a delegate created, without registering the bus as a service.
+    private sealed class BusOwner(IRealtimeBus bus) : IAsyncDisposable, IDisposable
+    {
+        public IRealtimeBus Bus => bus;
+
+        public void Dispose()
+        {
+            if (bus is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+            else if (bus is IAsyncDisposable asyncDisposable)
+            {
+                asyncDisposable.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (bus is IAsyncDisposable asyncDisposable)
+            {
+                return asyncDisposable.DisposeAsync();
+            }
+
+            (bus as IDisposable)?.Dispose();
+            return default;
+        }
     }
 
     private static string? DefaultUserId(ClaimsPrincipal user) =>

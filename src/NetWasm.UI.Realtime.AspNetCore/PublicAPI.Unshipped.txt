@@ -27,9 +27,10 @@
 *REMOVED*abstract NetWasm.UI.Realtime.RealtimeConnection.TrySend(string! envelope) -> bool
 *REMOVED*const NetWasm.UI.Realtime.RealtimeHub.ConnectionHeader = "NwUi-Realtime-Connection" -> string!
 *REMOVED*static NetWasm.UI.Realtime.RealtimeHub.NewConnectionId() -> string!
-NetWasm.UI.Realtime.IRealtimeBus.SubscribeAsync(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.IAsyncDisposable!>
-NetWasm.UI.Realtime.InMemoryRealtimeBus.SubscribeAsync(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.IAsyncDisposable!>
+NetWasm.UI.Realtime.IRealtimeBus.SubscribeAsync(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler, System.Action! missed, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.IAsyncDisposable!>
+NetWasm.UI.Realtime.InMemoryRealtimeBus.SubscribeAsync(System.Action<NetWasm.UI.Realtime.RealtimeMessage!>! handler, System.Action! missed, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<System.IAsyncDisposable!>
 NetWasm.UI.Realtime.RealtimeMessage.ToBytes() -> byte[]!
+NetWasm.UI.Realtime.RealtimeServerOptions.UseBus(System.Func<System.IServiceProvider!, NetWasm.UI.Realtime.IRealtimeBus!>! create) -> NetWasm.UI.Realtime.RealtimeServerOptions!
 NetWasm.UI.Realtime.RealtimeServerOptions.UseBus<TBus>() -> NetWasm.UI.Realtime.RealtimeServerOptions!
 [NWUIEXP001]NetWasm.UI.Realtime.IRealtimeServerTransport
 [NWUIEXP001]NetWasm.UI.Realtime.IRealtimeServerTransport.Map(Microsoft.AspNetCore.Routing.RouteGroupBuilder! group, NetWasm.UI.Realtime.RealtimeHub! hub) -> void
@@ -49,6 +50,7 @@ NetWasm.UI.Realtime.RealtimeServerOptions.UseBus<TBus>() -> NetWasm.UI.Realtime.
 [NWUIEXP001]NetWasm.UI.Realtime.RealtimeHub.TryGetPartition(Microsoft.AspNetCore.Http.HttpContext! context, out string? partition) -> bool
 [NWUIEXP001]NetWasm.UI.Realtime.RealtimeHub.UserIdOf(Microsoft.AspNetCore.Http.HttpContext! context) -> string?
 [NWUIEXP001]NetWasm.UI.Realtime.RealtimeServerOptions.UseTransport(NetWasm.UI.Realtime.IRealtimeServerTransport! transport) -> NetWasm.UI.Realtime.RealtimeServerOptions!
+[NWUIEXP001]abstract NetWasm.UI.Realtime.RealtimeConnection.Close() -> void
 [NWUIEXP001]abstract NetWasm.UI.Realtime.RealtimeConnection.TrySend(string! envelope) -> bool
 [NWUIEXP001]const NetWasm.UI.Realtime.RealtimeHub.ConnectionHeader = "NwUi-Realtime-Connection" -> string!
 [NWUIEXP001]static NetWasm.UI.Realtime.RealtimeHub.NewConnectionId() -> string!

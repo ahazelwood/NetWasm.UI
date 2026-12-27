@@ -31,8 +31,13 @@ public interface IRealtimeBus
     /// Delivers a message to this node's connections. It does not wait for them, and may be called from any thread; call
     /// it with one message at a time, in the order they were published, to keep events in order.
     /// </param>
+    /// <param name="missed">
+    /// Call it when messages may have been lost, such as after an outage of the broker, once the subscription works again.
+    /// It closes this node's connections; their apps reconnect and refetch, as after any drop. Without it they would show
+    /// old data until something else refetches it.
+    /// </param>
     /// <param name="cancellationToken">Cancels the attempt to subscribe, not the subscription.</param>
-    ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, CancellationToken cancellationToken);
+    ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken);
 }
 
 /// <summary>The default <see cref="IRealtimeBus"/>: one server node, no serialization.</summary>
@@ -57,7 +62,7 @@ public sealed class InMemoryRealtimeBus : IRealtimeBus
     }
 
     /// <inheritdoc/>
-    public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, CancellationToken cancellationToken)
+    public ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, Action missed, CancellationToken cancellationToken)
     {
         if (handler is null)
         {
@@ -278,6 +283,13 @@ public abstract class RealtimeConnection
     /// <param name="envelope">The envelope.</param>
     [Experimental("NWUIEXP001")]
     public abstract bool TrySend(string envelope);
+
+    /// <summary>
+    /// Closes the connection, without waiting, because it may have missed events: the app reconnects and gets
+    /// <c>RealtimeReconnected</c>. Called again or after it closed, it does nothing.
+    /// </summary>
+    [Experimental("NWUIEXP001")]
+    public abstract void Close();
 
     internal bool InGroup(string group)
     {

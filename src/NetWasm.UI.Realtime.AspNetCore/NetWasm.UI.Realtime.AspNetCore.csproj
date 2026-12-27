@@ -14,5 +14,6 @@
     <!-- PrivateAssets="none": the generator and its props reach the server project through this package. -->
     <ProjectReference Include="..\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" ExactVersion="true" PrivateAssets="none" SetTargetFramework="TargetFramework=net10.0" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime.Tests" />
+    <InternalsVisibleTo Include="NetWasm.UI.Redis.Tests" />
   </ItemGroup>
 </Project>

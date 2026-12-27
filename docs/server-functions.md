@@ -766,8 +766,42 @@ remembered (the command still runs) until old ones expire.
 The memory store works for **one server instance**. Behind a load balancer, a retry can reach
 another instance that has never seen the key and runs the command again. `wasmtime serve` runs a
 static `ServerFunctionHost` once per instance (it creates instances as requests come in), so there,
-too, the memory store dedupes only retries that reach the same instance. For several instances,
-implement `IServerIdempotencyStore` on a shared store (Redis, a database table):
+too, the memory store dedupes only retries that reach the same instance. For several instances, use
+[Redis](#redis) or [your own store](#your-own-store).
+
+A store that throws from `TryBeginAsync`, for example because it is unreachable, fails the call
+(`Failed`) before the command runs. So while a shared store is down, idempotent commands fail;
+queries and other commands work.
+
+#### Redis
+
+Add `NwUi.ServerFunctions.Redis` to an ASP.NET Core server, on every instance:
+
+```csharp
+builder.Services.AddSingleton<IConnectionMultiplexer>(
+    ConnectionMultiplexer.Connect("redis:6379,abortConnect=false"));
+builder.Services.AddRedisIdempotencyStore();
+```
+
+`AddRedisIdempotencyStore()` uses the `IConnectionMultiplexer` the app has registered, so it can share
+one connection with [realtime events](realtime.md#redis). `AddRedisIdempotencyStore("redis:6379")`
+opens its own. Call it before or after `AddServerService`.
+
+| Option | Default | |
+|---|---|---|
+| `TimeToLive` | 10 minutes | How long a response is kept for retries, and how long a running command holds its key. Make it longer than your slowest command |
+| `KeyPrefix` | `nwui:` | Starts every key. Give apps that share a Redis server different prefixes |
+
+- **Stored responses are not encrypted.** They hold what the command returned to its user, so treat
+  the Redis server as you treat your database. User IDs and client keys are stored as a hash only.
+- **Use a Redis that doesn't evict keys early.** With an `allkeys-*` eviction policy, or after a
+  failover that lost the latest writes, a retry can run its command again.
+- It needs StackExchange.Redis 2.13.26 or later; 3.x works too. Redis Cluster works: each call
+  uses one key.
+
+#### Your own store
+
+Implement `IServerIdempotencyStore`, for example on a database table:
 
 ```csharp
 public interface IServerIdempotencyStore
@@ -799,8 +833,6 @@ A store must do four things:
 The token is for a command that outlives its claim. The claim expires, a retry claims the key again,
 and then the first request ends. Without the token it would delete or overwrite the retry's claim,
 and a third try could run the command once more.
-
-A store that throws from `TryBeginAsync` fails the call (`Failed`) before the command runs.
 
 ## Client filters
 
@@ -1668,8 +1700,8 @@ only the types a contract returns in that context.
 
 - A [stream](#streaming) is retried only before its first item, and a lost connection after that is
   not resumed: call again. Commands can't stream, and `NwUi.Data` has no stream helper yet.
-- The default idempotency store is in memory, so commands are deduped per server instance only. Use a
-  shared [`IServerIdempotencyStore`](#the-idempotency-store) for several instances.
+- The default idempotency store is in memory, so commands are deduped per server instance only. Use
+  [Redis](#redis) or your own shared store for several instances.
 - `Retry-After` is read in seconds; the HTTP-date form is ignored (the computed backoff is used).
 - The client cache has no size limit: keep `CacheTime` short for keys with many values. HTTP caching
   has no `Last-Modified`, `s-maxage` or `stale-while-revalidate`, and the ETag is computed after the

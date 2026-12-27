@@ -1,0 +1,17 @@
+#nullable enable
+Microsoft.Extensions.DependencyInjection.RedisIdempotencyServiceCollectionExtensions
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions.KeyPrefix.get -> string!
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions.KeyPrefix.set -> void
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions.RedisServerIdempotencyOptions() -> void
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions.TimeToLive.get -> System.TimeSpan
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions.TimeToLive.set -> void
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore.CompleteAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, string! token, NetWasm.UI.ServerFunctions.ServerStoredResponse! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore.Dispose() -> void
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore.DisposeAsync() -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore.RedisServerIdempotencyStore(StackExchange.Redis.IConnectionMultiplexer! connection, NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions? options = null) -> void
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore.ReleaseAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, string! token, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+NetWasm.UI.ServerFunctions.RedisServerIdempotencyStore.TryBeginAsync(NetWasm.UI.ServerFunctions.ServerIdempotencyKey key, long fingerprint, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<NetWasm.UI.ServerFunctions.ServerIdempotencyClaim>
+static Microsoft.Extensions.DependencyInjection.RedisIdempotencyServiceCollectionExtensions.AddRedisIdempotencyStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Microsoft.Extensions.DependencyInjection.RedisIdempotencyServiceCollectionExtensions.AddRedisIdempotencyStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! configuration, System.Action<NetWasm.UI.ServerFunctions.RedisServerIdempotencyOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

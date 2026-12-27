@@ -93,7 +93,7 @@ internal sealed class SseRealtimeServerTransport : IRealtimeServerTransport
 
                 if (!ready)
                 {
-                    // The buffer overflowed: closing makes the app reconnect, and refetch on RealtimeReconnected.
+                    // The buffer overflowed, or the bus missed messages: closing makes the app reconnect, and refetch on RealtimeReconnected.
                     return;
                 }
 
@@ -162,8 +162,10 @@ internal sealed class SseRealtimeServerTransport : IRealtimeServerTransport
                 return true;
             }
 
-            channel.Writer.TryComplete();
+            Close();
             return false;
         }
+
+        public override void Close() => channel.Writer.TryComplete();
     }
 }

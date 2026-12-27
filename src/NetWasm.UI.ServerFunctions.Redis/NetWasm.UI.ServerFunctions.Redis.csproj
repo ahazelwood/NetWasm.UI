@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>NetWasm.UI.ServerFunctions</RootNamespace>
+    <PackageId>NwUi.ServerFunctions.Redis</PackageId>
+    <Description>Redis for NetWasm.UI Server Functions: AddRedisIdempotencyStore keeps idempotency keys and responses in Redis, so a command the browser retries runs once even when the retry reaches another server instance.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;redis;rpc;idempotency</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- The latest 2.x as the minimum: apps on 2.x and 3.x can both use this package. -->
+    <PackageReference Include="StackExchange.Redis" Version="2.13.26" />
+    <!-- Public API only, so later versions work too (no ExactVersion). -->
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions.AspNetCore\NetWasm.UI.ServerFunctions.AspNetCore.csproj" PrivateAssets="none" />
+  </ItemGroup>
+</Project>

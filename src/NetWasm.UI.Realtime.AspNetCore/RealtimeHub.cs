@@ -437,7 +437,7 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
         {
             if (subscription is null && !stopped)
             {
-                Volatile.Write(ref subscription, await Bus.SubscribeAsync(Deliver, cancellationToken).ConfigureAwait(false));
+                Volatile.Write(ref subscription, await Bus.SubscribeAsync(Deliver, CloseConnections, cancellationToken).ConfigureAwait(false));
             }
         }
         finally
@@ -460,6 +460,15 @@ public sealed class RealtimeHub : IRealtimeGroups, IRealtimeContext
         finally
         {
             subscribing.Release();
+        }
+    }
+
+    // The bus may have lost messages: the apps reconnect and refetch.
+    internal void CloseConnections()
+    {
+        foreach (var connection in connections.Values)
+        {
+            connection.Close();
         }
     }
 

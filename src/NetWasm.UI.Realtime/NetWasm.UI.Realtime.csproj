@@ -16,6 +16,7 @@
     <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" ExactVersion="true" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime.AspNetCore" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime.Tests" />
+    <InternalsVisibleTo Include="NetWasm.UI.Redis.Tests" />
   </ItemGroup>
   <!-- The Server-Sent Events transport is browser-only: the .NET build (server rendering, tests) has none. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
