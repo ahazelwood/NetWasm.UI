@@ -213,6 +213,54 @@ public sealed class EditModelGeneratorTests
     }
 
     [Fact]
+    public void A_constructor_parameter_named_like_a_property_that_is_not_public_does_not_count()
+    {
+        // The other edit model is there as well: an exception in the generator would leave the project with none.
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public sealed class Login
+            {
+                public Login(string name, string password) { Name = name; Password = password; }
+                public string Name { get; }
+                internal string Password { get; }
+            }
+            public sealed class Other { public int A { get; set; } }
+            [EditModel(typeof(Login))] public partial class LoginEdit;
+            [EditModel(typeof(Other))] public partial class OtherEdit;
+            public static class Use { public static string M(Login l, Other o) => LoginEdit.From(l).Name + OtherEdit.From(o).ToDto().A; }
+            """);
+        var warning = Assert.Single(d);
+        Assert.Equal("NWUI023", warning.Id);
+        Assert.Contains("'Login' has no public constructor whose parameters are its properties", warning.GetMessage());
+    }
+
+    [Fact]
+    public void A_constructor_parameter_takes_the_property_of_exactly_its_name_first()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public sealed class Dto { public Dto(string id) { this.id = id; } public int Id { get; set; } public string id { get; } }
+            [EditModel(typeof(Dto))] public partial class DtoEdit;
+            public static class Use { public static string M(DtoEdit e) => e.ToDto().id; }
+            """);
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void An_abstract_source_cannot_be_rebuilt()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public abstract class Shape { public Shape() { } public string Name { get; set; } = ""; }
+            [EditModel(typeof(Shape))] public partial class ShapeEdit;
+            public static class Use { public static string M(Shape s) => ShapeEdit.From(s).Name; }
+            """);
+        var warning = Assert.Single(d);
+        Assert.Equal("NWUI023", warning.Id);
+        Assert.Contains("'ShapeEdit' can't rebuild 'Shape': 'Shape' is abstract", warning.GetMessage());
+    }
+
+    [Fact]
     public void A_constructor_taking_the_type_itself_builds_a_property_of_that_type()
     {
         // A node's parent: a property of the source's own type, set through the constructor like any other.

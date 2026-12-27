@@ -41,6 +41,21 @@ public sealed record KeywordDto(
     public string? @string { get; set; }
 }
 
+// Equal by id, as entity classes often are.
+public sealed class EntityDto
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public override bool Equals(object? obj) => obj is EntityDto other && other.Id == Id;
+
+    public override int GetHashCode() => Id;
+}
+
+[EditModel(typeof(EntityDto))]
+public partial class EntityEdit;
+
 [EditModel(typeof(KeywordDto))]
 public partial class KeywordEdit;
 
@@ -396,6 +411,52 @@ public sealed class EditModelTests
         Assert.False(dirty[0]);
         Assert.Contains(true, dirty);
         Assert.False(dirty[^1]);
+    }
+
+    [Fact]
+    public void Changes_are_accepted_also_when_the_source_compares_equal_by_id()
+    {
+        var edit = EntityEdit.From(new EntityDto { Id = 1, Name = "old" });
+        var dirty = new List<bool>();
+        _ = new Effect(() => dirty.Add(edit.IsDirty));
+
+        edit.Name = "saved";
+        edit.AcceptChanges();
+        Assert.False(edit.IsDirty);
+        Assert.Equal([false, true, false], dirty);
+
+        edit.Name = "typed after the save";
+        edit.RevertChanges();
+        Assert.Equal("saved", edit.Name);
+    }
+
+    [Fact]
+    public void An_effect_that_accepts_and_reads_whether_the_model_is_dirty_settles()
+    {
+        var edit = EntityEdit.From(new EntityDto { Id = 1 });
+        var runs = 0;
+        _ = new Effect(() =>
+        {
+            Assert.True(++runs < 20, "the effect doesn't settle");
+            edit.AcceptChanges();
+            _ = edit.IsDirty;
+        });
+        Assert.InRange(runs, 1, 2);
+    }
+
+    [Fact]
+    public void An_entry_whose_key_changes_case_is_replaced_also_when_the_source_ignores_case()
+    {
+        static OrderDto With(string key) => Order() with
+        {
+            Extras = new Dictionary<string, LineDto>(StringComparer.OrdinalIgnoreCase) { [key] = new LineDto("x", 9) },
+        };
+        var order = OrderEdit.From(With("Blue"));
+
+        order.Apply(With("blue"));
+
+        Assert.Equal(["blue"], order.Extras.Keys);
+        Assert.Equal("blue", Assert.Single(order.ToDto().Extras).Key);
     }
 
     [Fact]

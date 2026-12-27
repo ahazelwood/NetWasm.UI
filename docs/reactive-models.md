@@ -57,11 +57,12 @@ if (order.IsDirty)
 | `RevertChanges()` | Puts the accepted values back (a cancel button). |
 
 The comparison is deep: editing an item inside a list is a change, and replacing a nested edit model with an equal
-one is not.
+one is not. Changes are tracked by the model you called `From` on: `order.IsDirty` includes its lines, but
+`order.Lines[0].IsDirty` is always false, because a nested edit model has no accepted values of its own.
 
 `ToDto()` needs a way to build the source. It uses the public constructor whose parameters are the source's
 properties (by name, in any case, with the same type), taking the one with the most of them, plus public setters for
-the rest. When there is none, warning `NWUI023` says why, and only `From` and `Apply` are generated. Change tracking
+the rest. When there is none, or the source is abstract, warning `NWUI023` says why, and only `From` and `Apply` are generated. Change tracking
 compares against a built source, so `IsDirty`, `ChangedMembers`, `AcceptChanges` and `RevertChanges` are left out too.
 
 `From`, `Apply`, `AcceptChanges` and `RevertChanges` are not tracked: an effect that calls them doesn't run again

@@ -84,6 +84,16 @@ public class MirroredBindTests
     }
 
     [Fact]
+    public void A_chain_with_a_null_forgiving_operator_is_followed_too()
+    {
+        var r = Compile("<div><input type=\"number\" @bind=\"Edit.Customer!.Discount\" /></div>" + Code);
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Assign(()=>Edit.Customer!.Discount,__nwuiValue=>Edit.Customer!.Discount=__nwuiValue)", r.Source);
+    }
+
+    [Fact]
     public void A_generated_member_the_source_does_not_have_is_passed_as_it_is()
     {
         var r = Compile("<div><input @bind=\"Edit.StatusSignal\" /></div>" + Code);
