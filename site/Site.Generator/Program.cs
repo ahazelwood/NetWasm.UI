@@ -15,7 +15,7 @@ namespace Site.Generator;
 /// <summary>
 /// Builds https://netui.dev into a folder of static files: every page is rendered here with NwUi.Server, docs pages
 /// from docs/*.md, and the interactive islands (home, examples) hydrated by the client in the browser.
-/// <code>dotnet run --project site/Site.Generator -- [--client DIR] [--out DIR] [--tsp DIR] [--serve [PORT]]</code>
+/// <code>dotnet run --project site/Site.Generator -- [--client DIR] [--out DIR] [--tsp DIR] [--kept-pages DIR] [--serve [PORT]]</code>
 /// </summary>
 internal static class Program
 {
@@ -24,6 +24,7 @@ internal static class Program
         var root = FindRepoRoot();
         string? client = null;
         string? tsp = null;
+        string? keptPages = null;
         var outDir = Path.Combine(root, "site", "dist");
         int? port = null;
         for (var i = 0; i < args.Length; i++)
@@ -39,6 +40,9 @@ internal static class Program
                 case "--tsp":
                     tsp = Path.GetFullPath(args[++i]);
                     break;
+                case "--kept-pages":
+                    keptPages = Path.GetFullPath(args[++i]);
+                    break;
                 case "--serve":
                     port = i + 1 < args.Length && int.TryParse(args[i + 1], out var p) ? p : 8080;
                     if (i + 1 < args.Length && int.TryParse(args[i + 1], out _))
@@ -48,7 +52,7 @@ internal static class Program
 
                     break;
                 default:
-                    Console.Error.WriteLine("Unknown argument " + args[i] + ". Use --client DIR, --out DIR, --tsp DIR, --serve [PORT].");
+                    Console.Error.WriteLine("Unknown argument " + args[i] + ". Use --client DIR, --out DIR, --tsp DIR, --kept-pages DIR, --serve [PORT].");
                     return 2;
             }
         }
@@ -61,7 +65,7 @@ internal static class Program
         }
 
         var watch = Stopwatch.StartNew();
-        var errors = await new SiteBuilder(root, client, outDir, tsp).BuildAsync();
+        var errors = await new SiteBuilder(root, client, outDir, tsp, keptPages).BuildAsync();
         if (errors.Count > 0)
         {
             foreach (var error in errors)
@@ -104,7 +108,7 @@ internal static class Program
 }
 
 /// <summary>Renders and writes every page and file of the site.</summary>
-internal sealed class SiteBuilder(string root, string client, string outDir, string? tsp)
+internal sealed class SiteBuilder(string root, string client, string outDir, string? tsp, string? keptPages)
 {
     private readonly List<string> errors = [];
     private readonly List<(string Url, string Page, string Heading, string Text)> search = [];
@@ -380,7 +384,12 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
         PageWriter.CopyDirectory(Path.Combine(root, "docs", "images"), Path.Combine(outDir, "docs", "images"));
         if (tsp is not null)
         {
-            WriteTsp();
+            WriteApp(tsp, "tsp", "samples/Tsp");
+        }
+
+        if (keptPages is not null)
+        {
+            WriteApp(keptPages, "kept-pages", "samples/KeptPages", "stock", "report", "change", "chat", "long", "admin");
         }
 
         WriteSearchIndex();
@@ -390,17 +399,25 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
         File.Copy(Path.Combine(root, "site", "staticwebapp.config.json"), Path.Combine(outDir, "staticwebapp.config.json"), overwrite: true);
     }
 
-    private void WriteTsp()
+    /// <summary>Copies the published <paramref name="sample"/> to <paramref name="folder"/>.</summary>
+    /// <param name="published">The sample's publish folder.</param>
+    /// <param name="folder">Where it goes, from the site root.</param>
+    /// <param name="sample">The sample, for error messages.</param>
+    /// <param name="pages">
+    /// The app's own addresses. Each gets a copy of index.html, so a page can be reloaded or opened from a link: the
+    /// site is static files and answers any other address with 404.html.
+    /// </param>
+    private void WriteApp(string published, string folder, string sample, params string[] pages)
     {
-        var target = Path.Combine(outDir, "tsp");
-        foreach (var file in Directory.GetFiles(tsp!, "*", SearchOption.AllDirectories))
+        var target = Path.Combine(outDir, folder);
+        foreach (var file in Directory.GetFiles(published, "*", SearchOption.AllDirectories))
         {
             if (file.EndsWith(".dll", StringComparison.Ordinal) || file.EndsWith(".pdb", StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var to = Path.Combine(target, Path.GetRelativePath(tsp!, file));
+            var to = Path.Combine(target, Path.GetRelativePath(published, file));
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(file, to, overwrite: true);
         }
@@ -410,10 +427,16 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
         const string baseHref = "<base href=\"/\" />";
         if (!html.Contains(baseHref, StringComparison.Ordinal))
         {
-            errors.Add("samples/Tsp: index.html has no " + baseHref);
+            errors.Add(sample + ": index.html has no " + baseHref);
         }
 
-        File.WriteAllText(index, html.Replace(baseHref, "<base href=\"/tsp/\" />", StringComparison.Ordinal));
+        html = html.Replace(baseHref, "<base href=\"/" + folder + "/\" />", StringComparison.Ordinal);
+        File.WriteAllText(index, html);
+        foreach (var page in pages)
+        {
+            Directory.CreateDirectory(Path.Combine(target, page));
+            File.WriteAllText(Path.Combine(target, page, "index.html"), html);
+        }
     }
 
     private void WriteSearchIndex()

@@ -63,7 +63,9 @@ The fallback gets a `BoundaryError`:
 | While building the content (components, `Build`, templates) | The enclosing boundary |
 | An effect, `Text(() => …)`, reactive attribute, `When`/`Each` re-running later | The boundary around where the effect was created |
 | An event handler | The boundary around the element with the listener |
-| An `OnMount` callback | The boundary around the component that registered it |
+| An `OnMount` or `OnActivated` callback | The boundary around the component that registered it |
+| A [kept page](routing.md#keep-a-page-while-another-is-shown) that is put aside, `OnDeactivated` included | A boundary inside that page. Without one, the error goes to `App.OnError`, and the page is removed with the next page change |
+| A `RefreshIf` callback | The boundary around the `Routes`. The page is built again |
 | A `SetInterval` tick or an `After` callback | The boundary around the component that started the timer |
 | A `Scheduler.AfterFlush` action | The boundary around the code that asked for it |
 | An effect's cleanup (`OnCleanup` inside an effect) | The boundary around where the effect was created; the next one out when that boundary goes away with the effect |

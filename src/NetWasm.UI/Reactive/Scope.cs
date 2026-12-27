@@ -23,6 +23,9 @@ public sealed class Scope : IDisposable
     // A component's or list row's scope: see LifetimeOwner.
     private bool ownsHandlerWork;
 
+    /// <summary>The content is put aside (see <see cref="KeptContent"/>): its effects wait, and its errors are its own.</summary>
+    internal bool Paused;
+
     /// <summary>Creates a scope owned by the current owner, if any.</summary>
     public Scope()
         : this(Tracker.CurrentOwner)
@@ -170,6 +173,9 @@ public sealed class Scope : IDisposable
         effect.Drive();
     }
 
+    /// <summary>The effect that decides whether this scope stays, while it waits to run; otherwise null.</summary>
+    internal Effect? WaitingDriver => driver is { IsWaiting: true } ? driver : null;
+
     /// <summary>
     /// Whether an effect that decides if this scope, or one around it, stays is waiting to run. Only asked while
     /// some such effect waits (see <see cref="Scheduler"/>).
@@ -180,7 +186,7 @@ public sealed class Scope : IDisposable
         {
             for (var s = this; s is not null; s = s.Parent)
             {
-                if (s.driver is { IsWaiting: true })
+                if ((KeptHooks.InUse is not null && s.Paused) || s.driver is { IsWaiting: true })
                 {
                     return true;
                 }

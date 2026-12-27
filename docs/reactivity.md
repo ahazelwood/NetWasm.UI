@@ -377,7 +377,7 @@ var count = Use(AppState.Context).Count;
 ```
 
 Pages are rebuilt on navigation. Keep state that should survive in a store
-(see `samples/Counter/AppState.cs`).
+(see `samples/Counter/AppState.cs`), or [keep the page](routing.md#keep-a-page-while-another-is-shown).
 
 For services looked up by type (API clients, stores shared app-wide), `Services` and `Inject<T>()`
 are the shorter form of the same mechanism. See [Services and DI](services.md).
@@ -500,6 +500,9 @@ protected override Node Build()
 - `OnMount` runs once, in its own batch, after the host applied the DOM ops. It is skipped if its
   scope was disposed first.
 - `OnCleanup` runs when the owning scope is disposed (or, inside an `Effect`, before each re-run).
+- In a [kept page](routing.md#keep-a-page-while-another-is-shown), `OnActivated` runs each time the page
+  is shown and `OnDeactivated` each time it is put aside. `OnMount` and `OnCleanup` still run once.
+  Anywhere else `OnActivated` runs once, as `OnMount` does, and `OnDeactivated` never.
 
 ### Run work once per update with AfterFlush
 

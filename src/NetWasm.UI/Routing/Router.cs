@@ -349,6 +349,12 @@ public sealed class Router
             throw new InvalidOperationException("BeforeLeave must be called while building a page rendered by Routes.");
         }
 
+        // Here rather than in Add, which apps whose tables never change and that keep no page have too.
+        if (RouteTables.InUse is not null || KeptHooks.Pages is not null)
+        {
+            return LeaveGuard.Add(Pipeline(), guard, (RouteOutlet)page!);
+        }
+
         return Pipeline().Add(guard, (RouteOutlet)page!);
     }
 
@@ -360,12 +366,44 @@ public sealed class Router
     /// <returns>Disposing it removes the warning. Added while building, it is also removed with the component.</returns>
     public IDisposable BeforeUnload(Func<bool> shouldWarn)
     {
+        // Each in a method of its own: a closure is set up as its method starts, before a test there.
+        if (KeptHooks.InUse is not null)
+        {
+            return WarnWhileHidden(shouldWarn);
+        }
+
+        return Warn(shouldWarn);
+    }
+
+    private IDisposable Warn(Func<bool> shouldWarn)
+    {
         var warning = new UnloadWarning(this);
         return new Effect(() =>
         {
             warning.Set(shouldWarn());
             Lifecycle.OnCleanup(warning.Clear);
         });
+    }
+
+    // The same check in an effect that also runs while its page is put aside. Written out again: shared, it would be a
+    // delegate more in every app that asks before unloading.
+    private IDisposable WarnWhileHidden(Func<bool> shouldWarn)
+    {
+        var warning = new UnloadWarning(this);
+        return new UnloadEffect(() =>
+        {
+            warning.Set(shouldWarn());
+            Lifecycle.OnCleanup(warning.Clear);
+        });
+    }
+
+    /// <summary>Also runs while its page is put aside: a save that finishes there has to take the warning away.</summary>
+    internal sealed class UnloadEffect : Effect
+    {
+        public UnloadEffect(Action action)
+            : base(action)
+        {
+        }
     }
 
     /// <summary>
@@ -446,6 +484,13 @@ public sealed class Router
         path.Value = request.To;
     }
 
+    /// <summary>
+    /// Disposes pages that <see cref="Route.KeepAlive"/> put aside, so the next visit builds them again: those of
+    /// <paramref name="route"/>, for example after its data was edited on another page, or all of them, for example when
+    /// signing out. The page shown now stays; use <see cref="Reload"/> for that one.
+    /// </summary>
+    public void RemoveKeptPages(Route? route = null) => KeptPages.Remove(route);
+
     /// <summary>Commits a reload: rebuilds <paramref name="rebuild"/> and scrolls to the top.</summary>
     private void Rebuild(NavigationRequest request, List<RouteOutlet> rebuild)
     {
@@ -455,6 +500,11 @@ public sealed class Router
             {
                 if (level.IsLive)
                 {
+                    if (KeptHooks.Pages is not null && rebuild is KeptPages.AllTargets)
+                    {
+                        KeptContent.Mark(level, null);
+                    }
+
                     level.Rebuild();
                 }
             }
@@ -473,7 +523,7 @@ public sealed class Router
     /// </summary>
     internal List<RouteOutlet> ReloadTargets(RouteLevel level)
     {
-        var list = new List<RouteOutlet>();
+        var list = KeptHooks.Pages is not null && level == RouteLevel.All ? new KeptPages.AllTargets() : new List<RouteOutlet>();
         AddTargets(FirstRoot, level == RouteLevel.All, list);
         return list;
     }

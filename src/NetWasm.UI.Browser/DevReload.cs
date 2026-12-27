@@ -37,7 +37,7 @@ public static class DevReload
         if (state.Length > 0)
         {
             DevState.Enable(state.Substring(1));
-            subscription = DevConnectJs(Save);
+            subscription = Callbacks.DevConnectJs(Save);
         }
     }
 
@@ -46,8 +46,14 @@ public static class DevReload
     [JSImport("devState", "nwui.dom")]
     private static extern string DevStateJs();
 
-    [JSImport("devConnect", "nwui.dom")]
-    private static extern JSSubscription DevConnectJs(Action<int> save);
+    // In a nested class, whose methods are numbered after all others in the library. The compiler (NetWasm.Sdk 0.17.0) names
+    // the callback of an import after its method's number, without the library, so two libraries with the same number don't
+    // build in one app (NW1011). Among the other methods, this one had the number of the callback in NetWasm.UI.Workers.
+    private static class Callbacks
+    {
+        [JSImport("devConnect", "nwui.dom")]
+        public static extern JSSubscription DevConnectJs(Action<int> save);
+    }
 
     [JSImport("devPut", "nwui.dom")]
     private static extern void DevPutJs(string state);

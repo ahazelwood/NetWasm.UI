@@ -223,6 +223,7 @@ dotnet run --project tools/DevServer -- samples/Fetch     # fetch (NetWasm.Brows
 dotnet run --project tools/DevServer -- samples/Widgets   # several apps on one page
 dotnet run --project tools/DevServer -- samples/Interop   # a JS library wrapped in a component
 dotnet run --project tools/DevServer -- samples/Primitives # every primitive, generic item select, table and model binding
+dotnet run --project tools/DevServer -- samples/KeptPages # pages that keep their state while another is shown
 dotnet run --project tools/DevServer -- samples/Workers   # C# services in Web Workers: one worker and a pool
 dotnet run --project tools/DevServer -- samples/Tsp       # route optimizer in a pool of Web Workers
 pwsh site/build.ps1 -Serve                                # the project website, netui.dev
@@ -324,6 +325,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.ServerFunctions.Realtime.AspNetCore` | `NwUi.ServerFunctions.Realtime.AspNetCore`: the server filter that pushes command invalidations, and `IServerInvalidator`. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |
 | `samples/Counter`            | Demo app: counter, todos, routing, nested routes, forms and `/components`. |
+| `samples/KeptPages`          | Pages that keep their state while another page is shown, three ways to refresh them on return, and a route table that changes; also at [netui.dev/kept-pages/](https://netui.dev/kept-pages/). |
 | `samples/LazyRouting`        | Lazy routes and views with NetWasm code splitting: `LazyPage`, `<Lazy>`, preloading on hover, retry after a failed load. |
 | `samples/Fetch`              | `fetch` (NetWasm.Browser) + `System.Text.Json` with `Resource` and `Suspense`. |
 | `samples/Realtime`           | Realtime chat with `NwUi.Realtime`: an ASP.NET Core server, a browser app and shared event types. |

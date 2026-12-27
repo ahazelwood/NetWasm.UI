@@ -5,28 +5,37 @@ using NetWasm.UI.Reactive;
 namespace NetWasm.UI.Routing;
 
 /// <summary>
-/// A leave guard in an app whose route tables change. There a page can go without a navigation while its guard waits for
-/// an answer: its dialog goes with it, so the answer may never come. Nothing is left to lose then, and the navigation
-/// goes on. Other apps have none of this.
+/// A guard in an app whose tables change or that keeps pages. There a page can go without a navigation while its guard
+/// waits for an answer: its dialog goes with it, so the answer may never come. Nothing is left to lose then, and the
+/// navigation goes on. Other apps have none of this.
 /// </summary>
 internal sealed class LeaveGuard : IDisposable
 {
-    private readonly NavigationPipeline.Entry entry;
     private readonly Func<NavigationRequest, ValueTask<bool>> guard;
+    private readonly Scope page;
     private TaskCompletionSource<bool>? waiting;
 
-    private LeaveGuard(NavigationPipeline.Entry entry)
+    private LeaveGuard(Func<NavigationRequest, ValueTask<bool>> guard, Scope page)
     {
-        this.entry = entry;
-        guard = entry.Guard;
+        this.guard = guard;
+        this.page = page;
     }
 
-    /// <summary>Wraps the guard of <paramref name="entry"/>, which was added while building a page.</summary>
-    internal static void Add(NavigationPipeline.Entry entry)
+    /// <summary>Adds <paramref name="guard"/>, wrapped, while the page of <paramref name="outlet"/> is built.</summary>
+    internal static IDisposable Add(NavigationPipeline pipeline, Func<NavigationRequest, ValueTask<bool>> guard, RouteOutlet outlet)
     {
-        var waiter = new LeaveGuard(entry);
-        entry.Guard = waiter.Ask;
+        // The page being built may be put aside, and the outlet show another one.
+        var page = KeptHooks.Pages is not null && KeptContent.In(outlet, Scope.Current) is { } built ? built.Scope : outlet.pageScope!;
+        var waiter = new LeaveGuard(guard, page);
+        var entry = pipeline.Add(waiter.Ask, outlet);
+        entry.PageScope = page;
+        if (KeptHooks.InUse is not null)
+        {
+            KeptContent.Attach(null, waiter.PageGone);
+        }
+
         Scope.Current!.Register(waiter);
+        return entry;
     }
 
     private ValueTask<bool> Ask(NavigationRequest request)
@@ -64,7 +73,15 @@ internal sealed class LeaveGuard : IDisposable
     // Disposed with the part of the page the guard was added in, which may go while the page stays: it asks on then.
     public void Dispose()
     {
-        if (entry.PageScope!.IsDisposed && waiting is { } answer)
+        if (page.IsDisposed)
+        {
+            PageGone();
+        }
+    }
+
+    private void PageGone()
+    {
+        if (waiting is { } answer)
         {
             // After the update that took the page: going on now would change the path in the middle of it. Does nothing
             // when the guard has answered by then.
