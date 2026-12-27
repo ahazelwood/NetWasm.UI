@@ -11,6 +11,7 @@
     <Project Path="samples/Counter/Counter.csproj" />
     <Project Path="samples/Fetch/Fetch.csproj" />
     <Project Path="samples/Interop/Interop.csproj" />
+    <Project Path="samples/KeptPages/KeptPages.csproj" />
     <Project Path="samples/Primitives/Primitives.csproj" />
     <Project Path="samples/Primitives.Theme/Primitives.Theme.csproj" />
     <Project Path="samples/LazyRouting/LazyRouting.csproj" />

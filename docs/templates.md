@@ -573,7 +573,8 @@ template generic, and a `Slot<T>` property is a slot that receives a value:
 
 - **Type arguments** are given as attributes (`TItem="Fruit"`; the literal text is the C# type),
   or left out to be inferred; see [Type inference](#type-inference). Generic components written
-  in C# (`class Table<T> : Component`) work the same way.
+  in C# (`class Table<T> : Component`) work the same way, and so do public ones from a referenced
+  project or package. If your project has a component with the same name, a tag means yours.
 - **`context="name"`** names the slot's parameter inside the `<template>`. Without `context`, the
   property must be a plain `Slot`.
 - **`@render(Option, item)`** renders the slot with an argument. In C#, use `Option?.With(item)`.

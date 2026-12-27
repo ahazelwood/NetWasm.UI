@@ -8,6 +8,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
+  of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
+  most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell
+  a page that it is shown or put aside; `RefreshIf` and `Router.RemoveKeptPages` have it built again;
+  `Routes.KeepAtMost` limits the pages of one `Routes`, and `RouteOutlet.ShouldKeep` and
+  `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
+  `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
+  `samples/KeptPages`.
 - `NwUi.ServerFunctions.Redis` (preview): `services.AddRedisIdempotencyStore()` keeps idempotency keys
   and responses in Redis, so a retried command runs once also when the retry reaches another server
   instance. See "Redis" in docs/server-functions.md.
@@ -52,6 +60,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: a generic component from a referenced project or package (`<DataTable Items="@rows" />`)
+  works, with type arguments given as attributes or inferred. It used to be compiled without them,
+  which gave CS0305 (#364).
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
