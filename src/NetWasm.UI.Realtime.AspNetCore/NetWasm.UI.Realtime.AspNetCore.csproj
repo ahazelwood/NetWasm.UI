@@ -6,11 +6,14 @@
     <PackageId>NwUi.Realtime.AspNetCore</PackageId>
     <Description>ASP.NET Core side of NetWasm.UI realtime events: AddRealtime and MapRealtime serve one Server-Sent Events stream per browser app, IRealtimePublisher sends IRealtimeEvent DTOs to all clients, a user, a group or a tenant partition, and a pluggable IRealtimeBus carries them between server nodes.</Description>
     <PackageTags>$(PackageTags);aspnetcore;realtime;pubsub;sse</PackageTags>
+    <!-- The transport seam is experimental for others, not for this project. -->
+    <NoWarn>$(NoWarn);NWUIEXP001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- PrivateAssets="none": the generator and its props reach the server project through this package. -->
-    <ProjectReference Include="..\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" PrivateAssets="none" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" ExactVersion="true" PrivateAssets="none" SetTargetFramework="TargetFramework=net10.0" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime.Tests" />
+    <InternalsVisibleTo Include="NetWasm.UI.Redis.Tests" />
   </ItemGroup>
 </Project>

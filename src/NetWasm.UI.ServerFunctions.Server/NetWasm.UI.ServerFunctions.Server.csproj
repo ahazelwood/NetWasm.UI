@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- PrivateAssets="none": the generator and its props reach the server project through this package. -->
-    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" ExactVersion="true" PrivateAssets="none" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.AspNetCore" />

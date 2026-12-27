@@ -41,7 +41,9 @@ public static class RealtimeServiceCollectionExtensions
         configure(options);
         services.AddHttpContextAccessor();
         services.TryAddSingleton(options);
-        services.TryAddSingleton(sp => new RealtimeHub(options, types, sp.GetService<IHttpContextAccessor>()));
+        options.AddBus?.Invoke(services);
+        services.TryAddSingleton(sp => new RealtimeHub(options, types, options.Bus?.Invoke(sp) ?? new InMemoryRealtimeBus(), sp.GetService<IHttpContextAccessor>()));
+        services.AddHostedService<RealtimeBusListener>();
         services.TryAddSingleton<IRealtimeGroups>(sp => sp.GetRequiredService<RealtimeHub>());
         services.TryAddSingleton<IRealtimeContext>(sp => sp.GetRequiredService<RealtimeHub>());
         services.TryAddSingleton<IRealtimePublisher>(sp => new RealtimePublisher(sp.GetRequiredService<RealtimeHub>(), sp.GetService<IHttpContextAccessor>()));

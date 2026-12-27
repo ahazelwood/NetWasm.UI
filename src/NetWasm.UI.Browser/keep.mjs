@@ -25,6 +25,9 @@ const restore = ([e, y, x]) => e.scrollTo({ top: y, left: x, behavior: "instant"
 // step 0: the page is about to leave the document; 1: it's back; 2: the scroll position around it comes back too.
 export function keep(page, step) {
   if (step) return show(page, step > 1);
+  // Left again in the update that was bringing it back (a redirect): it hasn't been in the document since, so what was
+  // noted when it left the first time still holds. There is nothing to read now.
+  if (!page.isConnected) return;
   const around = [];
   for (let e = page.parentElement; e; e = e.parentElement) if (boxes.has(e)) around.push(position(e));
   const focus = doc.activeElement;
@@ -37,12 +40,22 @@ export function keep(page, step) {
     delete p.hidePopover;
     p.hidePopover();
   };
+  // An effect can also open a dialog again that was open as the page left. The browser refuses that for one that is
+  // marked open but no longer modal.
+  const dialogs = all(page, "dialog:modal");
+  for (const d of dialogs) d.showModal = () => {
+    if (!d.isConnected) d.open = true; // shown when the page is back
+    else {
+      delete d.showModal;
+      d.open = false;
+      d.showModal();
+    }
+  };
   kept.set(page, {
     top, left, around,
     inside: [page, ...page.querySelectorAll("*")].filter(e => boxes.has(e)).map(position),
     focus: page.contains(focus) ? focus : null,
-    dialogs: all(page, "dialog:modal"),
-    popovers,
+    dialogs, popovers,
   });
   read(); // the next page starts from where the page is now
 }
@@ -52,10 +65,13 @@ function show(page, whole) {
   if (!s || !page.isConnected) return;
   kept.delete(page);
   // Not one the app has closed since, or taken out of the page.
-  for (const d of s.dialogs) if (d.open && d.isConnected) {
-    // Still marked open, but no longer modal once it has left the document.
-    d.open = false;
-    d.showModal();
+  for (const d of s.dialogs) {
+    delete d.showModal;
+    if (d.open && d.isConnected && !d.matches(":modal")) {
+      // Still marked open, but no longer modal once it has left the document.
+      d.open = false;
+      d.showModal();
+    }
   }
   for (const p of s.popovers) {
     delete p.hidePopover;

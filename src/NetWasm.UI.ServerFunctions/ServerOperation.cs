@@ -16,18 +16,13 @@ public abstract class ServerOperation
 
     private static readonly string[] NoInvalidations = [];
 
-
-    private protected ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, string[]? invalidates, int retries)
+    private protected ServerOperation(string id, string route, ServerMethod method, string signature, ServerParameter[] parameters)
     {
         Id = id ?? throw new ArgumentNullException(nameof(id));
         Route = route ?? throw new ArgumentNullException(nameof(route));
         Method = method;
-        Idempotent = idempotent;
-        Transfer = transfer;
         Signature = signature ?? throw new ArgumentNullException(nameof(signature));
         Parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
-        Invalidates = invalidates ?? NoInvalidations;
-        Retries = retries < 0 ? null : retries;
         foreach (var parameter in parameters)
         {
             HasBody |= parameter.InBody;
@@ -52,27 +47,27 @@ public abstract class ServerOperation
     /// The browser retries only these operations, and sends an idempotent command with an
     /// <see cref="IdempotencyKeyHeader"/> so the server runs it once.
     /// </summary>
-    public bool Idempotent { get; }
+    public bool Idempotent { get; init; }
 
     /// <summary>
     /// How many times the browser sends a failed call again (<see cref="QueryAttribute.Retries"/>,
     /// <see cref="CommandAttribute.Retries"/>), or <c>null</c> for the <see cref="ServerRetryFilter.MaxRetries"/> of the
     /// client. Only <see cref="Idempotent"/> operations are retried.
     /// </summary>
-    public int? Retries { get; }
+    public int? Retries { get; init; }
 
     /// <summary>
     /// Whether this is a streaming query: the contract method returns <see cref="IAsyncEnumerable{T}"/>, the server sends
     /// each item as it is produced and the browser reads them as they arrive. The type argument of
     /// <see cref="ServerOperation{TResult}"/> is then <c>IAsyncEnumerable&lt;TItem&gt;</c>.
     /// </summary>
-    public bool IsStream => ReferenceEquals(Invalidates, StreamMarker.Invalidates);
+    public bool IsStream { get; init; }
 
     /// <summary>The HTTP header that carries the idempotency key of an <see cref="Idempotent"/> command.</summary>
     public const string IdempotencyKeyHeader = "NwUi-Idempotency-Key";
 
     /// <summary>Whether a successful result may be sent with a server-rendered page (<see cref="QueryAttribute.Transfer"/>).</summary>
-    public bool Transfer { get; }
+    public bool Transfer { get; init; }
 
     /// <summary>
     /// <see cref="Id"/> and a hash of the contract this was built from: method, route, argument names and types, and the
@@ -85,7 +80,7 @@ public abstract class ServerOperation
     /// The <see cref="Id"/>s of the queries a successful call makes stale (<see cref="InvalidatesAttribute"/>), resolved at
     /// build time; empty for a query.
     /// </summary>
-    public IReadOnlyList<string> Invalidates { get; }
+    public IReadOnlyList<string> Invalidates { get; init; } = NoInvalidations;
 
     /// <summary>Whether the request has a body: a command with arguments that are not in the route.</summary>
     public bool HasBody { get; }
@@ -104,19 +99,18 @@ public abstract class ServerOperation
 /// <typeparam name="TResult">The result type.</typeparam>
 public sealed class ServerOperation<TResult> : ServerOperation
 {
-    /// <summary>Called by generated code.</summary>
-    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries = -1)
-        : base(id, route, method, idempotent, transfer, signature, parameters, invalidates, retries) => ResultNullable = resultNullable;
-
-    /// <summary>Called by generated code for a <see cref="ServerOperation.IsStream">streaming query</see> when <paramref name="stream"/> is <c>true</c>.</summary>
-    public ServerOperation(string id, string route, ServerMethod method, bool idempotent, bool transfer, string signature, ServerParameter[] parameters, bool resultNullable, string[]? invalidates, int retries, bool stream)
-        : base(id, route, method, idempotent, transfer, signature, parameters, stream ? StreamMarker.Invalidates : invalidates, retries) => ResultNullable = resultNullable;
+    /// <summary>Creates an operation. Called by generated code, not for direct use: its parameters may change in any version.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public ServerOperation(string id, string route, ServerMethod method, string signature, ServerParameter[] parameters)
+        : base(id, route, method, signature, parameters)
+    {
+    }
 
     /// <inheritdoc/>
     public override Type ResultType => typeof(TResult);
 
     /// <summary>Whether the contract declares the result (the item of a stream) nullable; otherwise a <c>null</c> response is invalid.</summary>
-    public bool ResultNullable { get; }
+    public bool ResultNullable { get; init; }
 }
 
 /// <summary>The type of a <see cref="ServerParameter"/>.</summary>
@@ -174,7 +168,8 @@ public readonly struct ServerVoid
 /// </summary>
 public sealed class ServerParameter
 {
-    /// <summary>Called by generated code.</summary>
+    /// <summary>Creates an argument. Called by generated code, not for direct use: its parameters may change in any version.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public ServerParameter(string name, ServerParameterType type, bool nullable, bool inPath, long? minimum = null, long? maximum = null, int minLength = 0, int maxLength = -1, bool required = false, bool inBody = false)
     {
         Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -221,6 +216,7 @@ public sealed class ServerParameter
 
     /// <summary>Checks a number against <see cref="Minimum"/>, <see cref="Maximum"/>, <see cref="IsNullable"/> and <see cref="Required"/>.</summary>
     /// <exception cref="ServerFunctionException"><see cref="ServerFunctionError.InvalidArgument"/>.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public void Validate(long? value)
     {
         if (value is null)
@@ -241,6 +237,7 @@ public sealed class ServerParameter
 
     /// <summary>Checks a string against <see cref="IsNullable"/>, <see cref="Required"/>, <see cref="MinLength"/> and <see cref="MaxLength"/>.</summary>
     /// <exception cref="ServerFunctionException"><see cref="ServerFunctionError.InvalidArgument"/>.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public void Validate(string? value)
     {
         if (value is null)
@@ -274,6 +271,7 @@ public sealed class ServerParameter
     /// of a collection against <see cref="MinLength"/> and <see cref="MaxLength"/>.
     /// </summary>
     /// <exception cref="ServerFunctionException"><see cref="ServerFunctionError.InvalidArgument"/>.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public void Validate(object? value)
     {
         if (value is string text)
@@ -325,12 +323,4 @@ public sealed class ServerParameter
 
         return true;
     }
-}
-
-// The Invalidates of a streaming query (queries invalidate nothing), so ServerOperation.IsStream needs no field: operations
-// that don't stream are as small as before. A type of its own, so an app without streams has neither it nor its static
-// constructor; a new array, not [], which is the Invalidates of other operations.
-internal static class StreamMarker
-{
-    internal static readonly string[] Invalidates = new string[0];
 }

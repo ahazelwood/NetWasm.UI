@@ -13,8 +13,8 @@ public sealed class ServerRetryTests
     private static readonly CancellationToken None = CancellationToken.None;
     private static readonly ServerOperation<WeatherForecast[]> Forecast = WeatherApiOperations.GetForecastAsync;
     private static readonly ServerCodec<WeatherForecast[]> ForecastCodec = ServerCodec.Json<WeatherForecast[]>(ApiJson.Default);
-    private static readonly ServerOperation<ServerVoid> Save = new("t.save", "/api/fn/t.save", ServerMethod.Put, idempotent: true, transfer: false, "t.save@1", [], resultNullable: false, invalidates: null);
-    private static readonly ServerOperation<ServerVoid> Send = new("t.send", "/api/fn/t.send", ServerMethod.Post, idempotent: false, transfer: false, "t.send@1", [], resultNullable: false, invalidates: null);
+    private static readonly ServerOperation<ServerVoid> Save = new("t.save", "/api/fn/t.save", ServerMethod.Put, "t.save@1", []) { Idempotent = true };
+    private static readonly ServerOperation<ServerVoid> Send = new("t.send", "/api/fn/t.send", ServerMethod.Post, "t.send@1", []);
 
     [Fact]
     public async Task A_query_is_retried_twice_on_unavailable_with_growing_jittered_delays()
@@ -105,8 +105,8 @@ public sealed class ServerRetryTests
     [Fact]
     public async Task The_operation_retries_override_the_filter_and_zero_disables_them()
     {
-        var none = new ServerOperation<WeatherForecast[]>("t.get", "/api/fn/t.get", ServerMethod.Get, true, false, Forecast.Signature, [], false, null, retries: 0);
-        var five = new ServerOperation<WeatherForecast[]>("t.get", "/api/fn/t.get", ServerMethod.Get, true, false, Forecast.Signature, [], false, null, retries: 5);
+        var none = new ServerOperation<WeatherForecast[]>("t.get", "/api/fn/t.get", ServerMethod.Get, Forecast.Signature, []) { Idempotent = true, Retries = 0 };
+        var five = new ServerOperation<WeatherForecast[]>("t.get", "/api/fn/t.get", ServerMethod.Get, Forecast.Signature, []) { Idempotent = true, Retries = 5 };
         Assert.Equal(0, none.Retries);
         Assert.Null(Forecast.Retries);
 
@@ -314,7 +314,7 @@ public sealed class ServerRetryTests
         var host = wasi ? Host(new NotesApi(calls)) : null;
         using var http = wasi ? new HttpClient(new HostHandler(host!, null)) : server!.Http();
         var store = wasi ? host!.IdempotencyStore! : server!.App.Services.GetRequiredService<IServerIdempotencyStore>();
-        Assert.IsType<MemoryServerIdempotencyStore>(store);
+        Assert.IsType<InMemoryServerIdempotencyStore>(store);
         int Updates() => (wasi ? calls : server!.Calls)[nameof(INotesApi.UpdateAsync)];
 
         var (status, body, response) = await PutNote(http, "k1", "Oat milk");
@@ -419,31 +419,60 @@ public sealed class ServerRetryTests
     public async Task The_memory_store_forgets_responses_after_their_time_to_live_and_stops_tracking_when_full()
     {
         var now = 0L;
-        var store = new MemoryServerIdempotencyStore(TimeSpan.FromSeconds(10), maxEntries: 2) { Clock = () => now };
+        var store = new InMemoryServerIdempotencyStore(TimeSpan.FromSeconds(10), maxEntries: 2) { Clock = () => now };
         var a = new ServerIdempotencyKey("u", "op", "a");
         var response = new ServerStoredResponse(200, "application/json", new byte[] { 1 });
 
-        Assert.Null(await store.TryBeginAsync(a, 7, None));
-        Assert.Null((await store.TryBeginAsync(a, 7, None))!.Response);
-        await store.CompleteAsync(a, response, None);
+        var token = await Claim(a);
+        Assert.Null((await store.TryBeginAsync(a, 7, None)).Entry!.Response);
+        await store.CompleteAsync(a, token, response, None);
         now = 9_999;
-        var entry = await store.TryBeginAsync(a, 7, None);
+        var entry = (await store.TryBeginAsync(a, 7, None)).Entry;
         Assert.Same(response, entry!.Response);
         Assert.Equal(7, entry.Fingerprint);
 
         now = 10_000;
-        Assert.Null(await store.TryBeginAsync(a, 7, None));
-        await store.ReleaseAsync(a, None);
+        await store.ReleaseAsync(a, await Claim(a), None);
         Assert.Equal(0, store.Count);
 
-        Assert.Null(await store.TryBeginAsync(new("u", "op", "1"), 1, None));
-        Assert.Null(await store.TryBeginAsync(new("u", "op", "2"), 1, None));
-        Assert.Null(await store.TryBeginAsync(new("u", "op", "3"), 1, None));
+        await Claim(new("u", "op", "1"));
+        await Claim(new("u", "op", "2"));
+        await Claim(new("u", "op", "3"));
         Assert.Equal(2, store.Count);
-        Assert.Null(await store.TryBeginAsync(new("u", "op", "3"), 1, None));
+        await Claim(new("u", "op", "3"));
 
         Assert.NotEqual(new ServerIdempotencyKey("u", "op", "1"), new ServerIdempotencyKey("v", "op", "1"));
         Assert.NotEqual(new ServerIdempotencyKey("u", "op", "1"), new ServerIdempotencyKey("u", "op2", "1"));
+
+        async Task<string> Claim(ServerIdempotencyKey key)
+        {
+            var claim = await store.TryBeginAsync(key, 7, None);
+            Assert.Null(claim.Entry);
+            return claim.Token!;
+        }
+    }
+
+    [Fact]
+    public async Task A_request_that_outlives_its_claim_does_not_touch_the_next_ones()
+    {
+        var now = 0L;
+        var store = new InMemoryServerIdempotencyStore(TimeSpan.FromSeconds(10)) { Clock = () => now };
+        var key = new ServerIdempotencyKey("u", "op", "a");
+        var late = new ServerStoredResponse(200, null, default);
+        var current = new ServerStoredResponse(200, null, default);
+
+        var first = (await store.TryBeginAsync(key, 7, None)).Token!;
+        now = 10_000;
+        var second = (await store.TryBeginAsync(key, 7, None)).Token!;
+        Assert.NotEqual(first, second);
+
+        await store.ReleaseAsync(key, first, None);
+        await store.CompleteAsync(key, first, late, None);
+        Assert.Null((await store.TryBeginAsync(key, 7, None)).Entry!.Response);
+
+        await store.CompleteAsync(key, second, current, None);
+        await store.ReleaseAsync(key, first, None);
+        Assert.Same(current, (await store.TryBeginAsync(key, 7, None)).Entry!.Response);
     }
 
     private static Task<WeatherForecast[]> Get(ServerClient client) => client.GetAsync(Forecast, ForecastCodec, "api/weatherforecast", None);

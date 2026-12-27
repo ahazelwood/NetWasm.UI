@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);NWUIEXP001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.0" />
+    <!-- -p:TestRedisClientVersion=3.6.0 runs the tests with a later client than the packages' minimum. -->
+    <PackageReference Include="StackExchange.Redis" Version="$(TestRedisClientVersion)" Condition="'$(TestRedisClientVersion)' != ''" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The realtime test app: event types, header authentication and a stream reader. -->
+    <Compile Include="..\NetWasm.UI.Realtime.Tests\TestApp.cs" Link="RealtimeTestApp.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.Redis\NetWasm.UI.ServerFunctions.Redis.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Realtime.Redis\NetWasm.UI.Realtime.Redis.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.ServerFunctions.Generator\NetWasm.UI.ServerFunctions.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

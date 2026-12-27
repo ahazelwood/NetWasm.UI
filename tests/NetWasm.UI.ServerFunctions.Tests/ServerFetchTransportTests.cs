@@ -12,9 +12,9 @@ public sealed class ServerFetchTransportTests
     private static readonly ServerOperation<WeatherForecast[]> Forecast = WeatherApiOperations.GetForecastAsync;
     private static readonly ServerCodec<WeatherForecast[]> ForecastCodec = ServerCodec.Json<WeatherForecast[]>(ApiJson.Default);
     private static readonly ServerOperation<ServerVoid> Save =
-        new("t.save", "/api/fn/t.save", ServerMethod.Put, idempotent: true, transfer: false, "t.save@1", [], resultNullable: false, invalidates: null);
+        new("t.save", "/api/fn/t.save", ServerMethod.Put, "t.save@1", []) { Idempotent = true };
     private static readonly ServerOperation<IAsyncEnumerable<string>> Words =
-        new("t.words", "/api/fn/t.words", ServerMethod.Get, idempotent: true, transfer: false, "t.words@1", [], resultNullable: false, invalidates: null, retries: -1, stream: true);
+        new("t.words", "/api/fn/t.words", ServerMethod.Get, "t.words@1", []) { Idempotent = true, IsStream = true };
 
     [Fact]
     public async Task A_command_is_sent_with_its_method_URL_headers_and_body_and_the_browser_defaults_for_cache_and_credentials()

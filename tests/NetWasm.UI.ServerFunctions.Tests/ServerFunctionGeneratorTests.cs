@@ -238,9 +238,9 @@ public sealed class ServerFunctionGeneratorTests
             """);
 
         Assert.Empty(diagnostics);
-        Assert.Contains(", 0);", generated);
-        Assert.Contains(", 5);", generated);
-        Assert.Contains(", 1);", generated);
+        Assert.Contains("{ Idempotent = true, Retries = 0 };", generated);
+        Assert.Contains("Retries = 5 };", generated);
+        Assert.Contains("Retries = 1 };", generated);
     }
 
     [Theory]

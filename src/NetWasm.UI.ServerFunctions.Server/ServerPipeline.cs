@@ -225,6 +225,7 @@ internal sealed class ServerEndpoint<TResult>(
         var response = exchange;
         IServerIdempotencyStore? store = null;
         ServerIdempotencyKey scope = default;
+        var token = string.Empty;
         var registration = Registration;
         var operation = Operation;
         var cacheControl = CacheControl;
@@ -288,8 +289,8 @@ internal sealed class ServerEndpoint<TResult>(
 
                 var claimed = new ServerIdempotencyKey(ServerIdempotency.UserOf(call.User), operation.Id, key);
                 var fingerprint = ServerIdempotency.Fingerprint(exchange, operation, body.Span);
-                var entry = await idempotency.TryBeginAsync(claimed, fingerprint, exchange.Aborted).ConfigureAwait(false);
-                if (entry is not null)
+                var claim = await idempotency.TryBeginAsync(claimed, fingerprint, exchange.Aborted).ConfigureAwait(false);
+                if (claim.Entry is { } entry)
                 {
                     if (entry.Fingerprint != fingerprint)
                     {
@@ -309,6 +310,7 @@ internal sealed class ServerEndpoint<TResult>(
                 }
 
                 // The response is recorded, stored, and only then sent: a repeat that arrives meanwhile gets InProgress.
+                token = claim.Token ?? throw new InvalidOperationException("The idempotency store returned neither a claim nor an entry.");
                 store = idempotency;
                 scope = claimed;
                 exchange = new RecordingExchange(exchange, fingerprint);
@@ -369,7 +371,7 @@ internal sealed class ServerEndpoint<TResult>(
         {
             if (store is not null && exchange is RecordingExchange recorded)
             {
-                await recorded.EndAsync(store, scope, response, registration.Registry.Host, operation).ConfigureAwait(false);
+                await recorded.EndAsync(store, scope, token, response, registration.Registry.Host, operation).ConfigureAwait(false);
             }
         }
     }
@@ -557,18 +559,18 @@ internal sealed class RecordingExchange(IServerExchange inner, long fingerprint)
     }
 
     // Stores a response below 500 or releases the key (a server error or an aborted request may run again), then sends it.
-    public async ValueTask EndAsync(IServerIdempotencyStore store, ServerIdempotencyKey key, IServerExchange response, IServerHost host, ServerOperation operation)
+    public async ValueTask EndAsync(IServerIdempotencyStore store, ServerIdempotencyKey key, string token, IServerExchange response, IServerHost host, ServerOperation operation)
     {
         var keep = completed && status < 500;
         try
         {
             if (keep)
             {
-                await store.CompleteAsync(key, new ServerStoredResponse(status, contentType, body.WrittenMemory.ToArray()), CancellationToken.None).ConfigureAwait(false);
+                await store.CompleteAsync(key, token, new ServerStoredResponse(status, contentType, body.WrittenMemory.ToArray()), CancellationToken.None).ConfigureAwait(false);
             }
             else
             {
-                await store.ReleaseAsync(key, CancellationToken.None).ConfigureAwait(false);
+                await store.ReleaseAsync(key, token, CancellationToken.None).ConfigureAwait(false);
             }
         }
         catch (Exception e)

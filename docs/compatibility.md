@@ -130,3 +130,13 @@ Use `createDomHost` and the documented options instead.
 
 Every `NwUi` package, the templates and the `NwUi.DevServer` tool are released with the same
 version number. Upgrade all NetWasm.UI packages and tools at the same time.
+
+Packages that use each other's internals require the exact same version: `NwUi.Browser`,
+`NwUi.Testing` and `NwUi.Server` that of `NwUi`, for example, and the ASP.NET Core packages that of
+the packages they build on. If versions are mixed, restore reports it:
+
+- warning `NU1608` when your project itself references a version another package doesn't accept;
+- error `NU1107` when two packages require different versions.
+
+Fix both by giving every `NwUi` package the same version. To make the warning fail the build, add
+`<WarningsAsErrors>$(WarningsAsErrors);NU1608</WarningsAsErrors>`.

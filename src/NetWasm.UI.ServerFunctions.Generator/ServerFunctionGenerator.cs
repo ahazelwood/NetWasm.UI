@@ -488,8 +488,7 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
             b.Append(indent).Append("    public static readonly ").Append(Sf).Append("ServerOperation<").Append(OperationType(op)).Append("> ").Append(op.Method)
                 .Append(" = new ").Append(Sf).Append("ServerOperation<").Append(OperationType(op)).Append(">(\n");
             b.Append(indent).Append("        ").Append(Literal(op.Id)).Append(", ").Append(Literal(op.Route)).Append(", ")
-                .Append(Sf).Append("ServerMethod.").Append(op.Http).Append(", ").Append(Bool(op.Idempotent)).Append(", ")
-                .Append(Bool(op.Transfer)).Append(", ").Append(Literal(op.Signature)).Append(",\n");
+                .Append(Sf).Append("ServerMethod.").Append(op.Http).Append(", ").Append(Literal(op.Signature)).Append(",\n");
             b.Append(indent).Append("        ");
             if (op.Params.Count == 0)
             {
@@ -513,28 +512,45 @@ public sealed class ServerFunctionGenerator : IIncrementalGenerator
                 b.Append(indent).Append("        }");
             }
 
-            b.Append(",\n");
-            b.Append(indent).Append("        ").Append(Bool(op.ResultNullable)).Append(", ");
-            if (op.Invalidates.Count == 0)
+            // Only what differs from the default: a property that is left out costs the browser nothing.
+            var properties = new List<string>();
+            if (op.Idempotent)
             {
-                b.Append("null");
+                properties.Add("Idempotent = true");
             }
-            else
+
+            if (op.Transfer)
             {
-                b.Append("new string[] { ").Append(string.Join(", ", op.Invalidates.Select(Literal))).Append(" }");
+                properties.Add("Transfer = true");
             }
 
             if (op.Stream)
             {
-                // A separate constructor, so operations that don't stream pass no stream argument.
-                b.Append(", ").Append(op.Retries >= 0 ? op.Retries : -1).Append(", true");
-            }
-            else if (op.Retries >= 0)
-            {
-                b.Append(", ").Append(op.Retries);
+                properties.Add("IsStream = true");
             }
 
-            b.Append(");\n\n");
+            if (op.ResultNullable)
+            {
+                properties.Add("ResultNullable = true");
+            }
+
+            if (op.Retries >= 0)
+            {
+                properties.Add("Retries = " + op.Retries);
+            }
+
+            if (op.Invalidates.Count > 0)
+            {
+                properties.Add("Invalidates = new string[] { " + string.Join(", ", op.Invalidates.Select(Literal)) + " }");
+            }
+
+            b.Append(')');
+            if (properties.Count > 0)
+            {
+                b.Append(" { ").Append(string.Join(", ", properties)).Append(" }");
+            }
+
+            b.Append(";\n\n");
         }
 
         b.Append(indent).Append("}\n");
