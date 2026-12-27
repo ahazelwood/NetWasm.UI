@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\NetWasm.UI.Realtime\NetWasm.UI.Realtime.csproj" />
-    <ProjectReference Include="..\NetWasm.UI.Data\NetWasm.UI.Data.csproj" />
+    <ProjectReference Include="..\NetWasm.UI.Data\NetWasm.UI.Data.csproj" ExactVersion="true" />
     <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Realtime.AspNetCore" />
     <InternalsVisibleTo Include="NetWasm.UI.ServerFunctions.Realtime.Tests" />
   </ItemGroup>

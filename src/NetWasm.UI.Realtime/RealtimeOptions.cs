@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using NetWasm.UI.ServerFunctions;
 
 namespace NetWasm.UI.Realtime;
@@ -58,6 +59,7 @@ public sealed class RealtimeOptions
     }
 
     /// <summary>The transport; <c>null</c> for the default, Server-Sent Events (<see cref="UseSse"/>).</summary>
+    [Experimental("NWUIEXP001")]
     public IRealtimeTransport? Transport { get; private set; }
 
     /// <summary>JSON, with codecs the source generator writes (the default).</summary>
@@ -92,6 +94,7 @@ public sealed class RealtimeOptions
 
     /// <summary>Another transport, such as a test double; the app disposes it when it stops.</summary>
     /// <param name="transport">The transport.</param>
+    [Experimental("NWUIEXP001")]
     public RealtimeOptions UseTransport(IRealtimeTransport transport)
     {
         Transport = transport ?? throw new ArgumentNullException(nameof(transport));

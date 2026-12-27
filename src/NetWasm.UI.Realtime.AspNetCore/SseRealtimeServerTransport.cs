@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -19,6 +20,7 @@ namespace NetWasm.UI.Realtime;
 /// their connections to the <see cref="RealtimeHub"/>. Server-Sent Events with POST publishes is the default; another
 /// transport (WebSockets, SignalR) plugs in with <c>UseTransport</c>, along with its client side.
 /// </summary>
+[Experimental("NWUIEXP001")]
 public interface IRealtimeServerTransport
 {
     /// <summary>Maps the transport's endpoints on <paramref name="group"/>, which has the path and authorization.</summary>
@@ -91,7 +93,7 @@ internal sealed class SseRealtimeServerTransport : IRealtimeServerTransport
 
                 if (!ready)
                 {
-                    // The buffer overflowed: closing makes the app reconnect, and refetch on RealtimeReconnected.
+                    // The buffer overflowed, or the bus missed messages: closing makes the app reconnect, and refetch on RealtimeReconnected.
                     return;
                 }
 
@@ -160,8 +162,10 @@ internal sealed class SseRealtimeServerTransport : IRealtimeServerTransport
                 return true;
             }
 
-            channel.Writer.TryComplete();
+            Close();
             return false;
         }
+
+        public override void Close() => channel.Writer.TryComplete();
     }
 }

@@ -21,7 +21,7 @@
 | [Libraries and packages](libraries.md) | NuGet and .NET Standard packages, what fails at run time, your own component libraries, size |
 | [Embedding](embedding.md) | Several apps on one page, `createDomHost` options |
 | [Server-side rendering](ssr.md) | Rendering per request in ASP.NET Core or a NetWasm wasi:http server, hydration, transferred data, the `--fullstack` template (preview) |
-| [Server Functions](server-functions.md) | `NwUi.ServerFunctions` (preview): typed reads called directly in server renders and over HTTP in the browser |
+| [Server Functions](server-functions.md) | `NwUi.ServerFunctions` (preview): typed queries, commands and streams, called directly in server renders and over HTTP in the browser |
 | [Shared queries](data.md) | `NwUi.Data` (preview): reads shared by several components, transferred from a server render to hydration |
 | [Realtime events](realtime.md) | `NwUi.Realtime` (preview): events from the server and other browsers, delivered to `EventChannel<T>`, with audiences, groups and tenant partitions |
 | [Push invalidation](data.md#push-invalidation-from-the-server) | `NwUi.ServerFunctions.Realtime` (preview): other users' commands refresh the queries on screen; edit forms hold their value and show a notice |

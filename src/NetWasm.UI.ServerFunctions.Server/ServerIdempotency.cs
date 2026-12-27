@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -8,37 +9,75 @@ namespace NetWasm.UI.ServerFunctions;
 /// <summary>
 /// Remembers the responses of idempotent commands by their idempotency key, so a command the browser sends again (a retry
 /// after a lost response) runs once and the repeat gets the first response. The default is
-/// <see cref="MemoryServerIdempotencyStore"/>; implement this for a store shared by several server instances.
+/// <see cref="InMemoryServerIdempotencyStore"/>; implement this for a store shared by several server instances.
 /// </summary>
 /// <remarks>
 /// Keys are scoped by user and operation (<see cref="ServerIdempotencyKey"/>), so one user cannot read another's response.
 /// The pipeline calls <see cref="TryBeginAsync"/> once the caller is authorized, then exactly one of
 /// <see cref="CompleteAsync"/> (a response below 500) and <see cref="ReleaseAsync"/> (a server error, an exception or an
-/// aborted request: the next try runs the command again).
+/// aborted request: the next try runs the command again), with the token of its claim. A command can outlive its claim:
+/// the claim expires, a repeat claims the key again, and the first command ends after that. A store must therefore
+/// ignore a <see cref="CompleteAsync"/> or <see cref="ReleaseAsync"/> whose token is not the key's current one, comparing
+/// and changing the key in one atomic step.
 /// </remarks>
 public interface IServerIdempotencyStore
 {
     /// <summary>
     /// Claims <paramref name="key"/> for a request with <paramref name="fingerprint"/> (a hash of its arguments), or
     /// returns what the store holds for it: a running request (no <see cref="ServerIdempotencyEntry.Response"/>) or a
-    /// finished one.
+    /// finished one. Atomic: of several requests with a new key, one claims it.
     /// </summary>
     /// <param name="key">The scoped key.</param>
     /// <param name="fingerprint">A hash of the request's arguments.</param>
     /// <param name="cancellationToken">Canceled when the request is aborted.</param>
-    /// <returns><c>null</c> when this request claimed the key and runs the command; the existing entry otherwise.</returns>
-    ValueTask<ServerIdempotencyEntry?> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
+    /// <returns><see cref="ServerIdempotencyClaim.Claimed"/> when this request runs the command; <see cref="ServerIdempotencyClaim.Existing"/> otherwise.</returns>
+    ValueTask<ServerIdempotencyClaim> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
 
-    /// <summary>Stores the response of the request that claimed <paramref name="key"/>, to replay to its repeats.</summary>
+    /// <summary>
+    /// Stores the response of the request that claimed <paramref name="key"/>, to replay to its repeats. Does nothing
+    /// when <paramref name="token"/> is not the key's current claim.
+    /// </summary>
     /// <param name="key">The scoped key.</param>
+    /// <param name="token">The <see cref="ServerIdempotencyClaim.Token"/> that <see cref="TryBeginAsync"/> gave this request.</param>
     /// <param name="response">The response.</param>
-    /// <param name="cancellationToken">Canceled when the request is aborted.</param>
-    ValueTask CompleteAsync(ServerIdempotencyKey key, ServerStoredResponse response, CancellationToken cancellationToken);
-
-    /// <summary>Forgets <paramref name="key"/>, whose request failed, so the next try runs the command.</summary>
-    /// <param name="key">The scoped key.</param>
     /// <param name="cancellationToken">Not canceled by an aborted request.</param>
-    ValueTask ReleaseAsync(ServerIdempotencyKey key, CancellationToken cancellationToken);
+    ValueTask CompleteAsync(ServerIdempotencyKey key, string token, ServerStoredResponse response, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Forgets <paramref name="key"/>, whose request failed, so the next try runs the command. Does nothing when
+    /// <paramref name="token"/> is not the key's current claim.
+    /// </summary>
+    /// <param name="key">The scoped key.</param>
+    /// <param name="token">The <see cref="ServerIdempotencyClaim.Token"/> that <see cref="TryBeginAsync"/> gave this request.</param>
+    /// <param name="cancellationToken">Not canceled by an aborted request.</param>
+    ValueTask ReleaseAsync(ServerIdempotencyKey key, string token, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// What <see cref="IServerIdempotencyStore.TryBeginAsync"/> found: this request claimed the key (<see cref="Token"/> is
+/// set), or another one had (<see cref="Entry"/> is set).
+/// </summary>
+public readonly struct ServerIdempotencyClaim
+{
+    private ServerIdempotencyClaim(string? token, ServerIdempotencyEntry? entry)
+    {
+        Token = token;
+        Entry = entry;
+    }
+
+    /// <summary>Identifies this claim among all claims of its key; <c>null</c> when another request holds the key.</summary>
+    public string? Token { get; }
+
+    /// <summary>What the store holds for the key; <c>null</c> when this request claimed it.</summary>
+    public ServerIdempotencyEntry? Entry { get; }
+
+    /// <summary>This request claimed the key and runs the command.</summary>
+    /// <param name="token">A value no other claim of the key has, on any server instance.</param>
+    public static ServerIdempotencyClaim Claimed(string token) => new(token ?? throw new ArgumentNullException(nameof(token)), null);
+
+    /// <summary>Another request claimed the key: it runs, or has finished.</summary>
+    /// <param name="entry">What the store holds.</param>
+    public static ServerIdempotencyClaim Existing(ServerIdempotencyEntry entry) => new(null, entry ?? throw new ArgumentNullException(nameof(entry)));
 }
 
 /// <summary>An idempotency key scoped to the user and operation it was sent for.</summary>
@@ -132,17 +171,18 @@ public sealed class ServerStoredResponse
 /// Expired entries are removed when a key is claimed, at most once per tenth of the time to live. When it holds
 /// <c>maxEntries</c> keys it stops tracking new ones until some expire: those commands still run, but a repeat runs again.
 /// </remarks>
-public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
+public sealed class InMemoryServerIdempotencyStore : IServerIdempotencyStore
 {
     private readonly Dictionary<ServerIdempotencyKey, Slot> slots = new();
     private readonly long timeToLive;
     private readonly int maxEntries;
     private long nextSweep;
+    private long claims;
 
     /// <summary>Creates an empty store.</summary>
     /// <param name="timeToLive">How long a response is kept for repeats: 10 minutes when <c>null</c>.</param>
     /// <param name="maxEntries">The most keys the store holds: 10,000.</param>
-    public MemoryServerIdempotencyStore(TimeSpan? timeToLive = null, int maxEntries = 10_000)
+    public InMemoryServerIdempotencyStore(TimeSpan? timeToLive = null, int maxEntries = 10_000)
     {
         var ttl = timeToLive ?? TimeSpan.FromMinutes(10);
         if (ttl <= TimeSpan.Zero)
@@ -175,7 +215,7 @@ public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
     internal Func<long> Clock { get; set; } = static () => Environment.TickCount64;
 
     /// <inheritdoc/>
-    public ValueTask<ServerIdempotencyEntry?> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken)
+    public ValueTask<ServerIdempotencyClaim> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken)
     {
         var now = Clock();
         lock (slots)
@@ -184,7 +224,7 @@ public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
             {
                 if (slot.Expires > now)
                 {
-                    return new(new ServerIdempotencyEntry(slot.Fingerprint, slot.Response));
+                    return new(ServerIdempotencyClaim.Existing(new ServerIdempotencyEntry(slot.Fingerprint, slot.Response)));
                 }
 
                 slots.Remove(key);
@@ -195,18 +235,19 @@ public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
                 Sweep(now);
             }
 
+            var token = (++claims).ToString(CultureInfo.InvariantCulture);
             if (slots.Count < maxEntries)
             {
-                // A running request holds its key until it ends (Complete or Release), or for the time to live if it never does.
-                slots[key] = new Slot { Fingerprint = fingerprint, Expires = now + timeToLive };
+                // A running request holds its key until it ends (Complete or Release), or for the time to live if it runs longer.
+                slots[key] = new Slot { Token = token, Fingerprint = fingerprint, Expires = now + timeToLive };
             }
-        }
 
-        return new((ServerIdempotencyEntry?)null);
+            return new(ServerIdempotencyClaim.Claimed(token));
+        }
     }
 
     /// <inheritdoc/>
-    public ValueTask CompleteAsync(ServerIdempotencyKey key, ServerStoredResponse response, CancellationToken cancellationToken)
+    public ValueTask CompleteAsync(ServerIdempotencyKey key, string token, ServerStoredResponse response, CancellationToken cancellationToken)
     {
         if (response is null)
         {
@@ -216,7 +257,7 @@ public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
         var now = Clock();
         lock (slots)
         {
-            if (slots.TryGetValue(key, out var slot))
+            if (slots.TryGetValue(key, out var slot) && slot.Token == token)
             {
                 slot.Response = response;
                 slot.Expires = now + timeToLive;
@@ -227,11 +268,14 @@ public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
     }
 
     /// <inheritdoc/>
-    public ValueTask ReleaseAsync(ServerIdempotencyKey key, CancellationToken cancellationToken)
+    public ValueTask ReleaseAsync(ServerIdempotencyKey key, string token, CancellationToken cancellationToken)
     {
         lock (slots)
         {
-            slots.Remove(key);
+            if (slots.TryGetValue(key, out var slot) && slot.Token == token)
+            {
+                slots.Remove(key);
+            }
         }
 
         return default;
@@ -260,6 +304,7 @@ public sealed class MemoryServerIdempotencyStore : IServerIdempotencyStore
 
     private sealed class Slot
     {
+        public required string Token;
         public long Fingerprint;
         public ServerStoredResponse? Response;
         public long Expires;
