@@ -6,8 +6,8 @@
     <!-- NetWasmGC: faster allocation and collection than the default Compact collector, for about 1.6 KB more
          download (Brotli). Remove this line to keep Compact. -->
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
-    <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- Names of exception types only, for error messages: the app reads no other type names. -->
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>Fetch</RootNamespace>
     <!-- System.Text.Json makes the default Oz wasm-opt pass very slow; keep Debug builds fast. -->
     <NetWasmOptimization Condition="'$(NetWasmOptimization)' == '' and '$(Configuration)' == 'Debug'">O1</NetWasmOptimization>
@@ -19,7 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The browser's fetch (IFetchClient): much smaller in the Wasm than HttpClient. -->
-    <PackageReference Include="NetWasm.Browser" Version="0.17.0" />
+    <PackageReference Include="NetWasm.Browser" Version="0.18.1" />
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
     <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"

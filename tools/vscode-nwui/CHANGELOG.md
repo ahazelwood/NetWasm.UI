@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0
+
+- Version aligned with NwUi 0.24.0; no grammar changes.
+
 ## 0.23.0
 
 - README: how to get C# IntelliSense in `.nwui` files with SharpLsp. No grammar changes.

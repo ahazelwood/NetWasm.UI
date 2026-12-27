@@ -8,6 +8,19 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
+  of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
+  most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell
+  a page that it is shown or put aside; `RefreshIf` and `Router.RemoveKeptPages` have it built again;
+  `Routes.KeepAtMost` limits the pages of one `Routes`, and `RouteOutlet.ShouldKeep` and
+  `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
+  `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
+  `samples/KeptPages`.
+
+## [0.24.0] - 2026-12-27
+
+### Added
+
 - Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
   `@onclick="() => Flip(post)"`; so do assignments, `count.Value++`, `await` and several statements
   (`Save(); Close()`). On a declared event the code ignores the event's arguments. A call that
@@ -19,14 +32,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   changes, the path is matched again; a page whose `Route` is still in the table keeps its state.
   `PathFor`, `HasRoute` and `nav.ToMatch` follow the function. See "Change the routes while the app
   runs" in docs/routing.md.
-- Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
-  of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
-  most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell
-  a page that it is shown or put aside; `RefreshIf` and `Router.RemoveKeptPages` have it built again;
-  `Routes.KeepAtMost` limits the pages of one `Routes`, and `RouteOutlet.ShouldKeep` and
-  `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
-  `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
-  `samples/KeptPages`.
 - `AddWorker<T>()` and `AddWorkerPool<T>()` on the builder's services (#233):
   `builder.Services.AddWorker<ISolver>()` after `NetWasmApp.CreateBuilder()` registers the worker
   as an app singleton, which `app.Stop()` disposes, terminating its workers. The overloads on
@@ -67,7 +72,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
   don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
   of `Each` and `Rows`.
-
 - More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
   event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
   `ListenerFlags.ScrollPosition` sends one with every event), `Offset`, `Page`, `WheelDelta`, `Touches`
@@ -97,8 +101,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   `TestRenderer.SelectText(element, start, end)` and `TestElement.TextSelection`. See "Read and select
   text on the page" in docs/components.md.
 
+### Security
+
+- NetWasm.Sdk 0.18.1 (was 0.17.0) fixes nine vulnerabilities in the NetWasm compiler and runtime, six of them rated
+  High. The code they are in is compiled into your app, so **rebuild
+  and publish your apps again** with the new SDK; updating the NwUi packages is not enough. See NetWasm's
+  [security advisories](https://github.com/zion-sati/NetWasm/security/advisories).
+
 ### Changed
 
+- The repository, the `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted build with
+  NetWasm.Sdk 0.18.1 (was 0.17.0). The Counter sample's Wasm (Release, `Oz`) shrinks from 321,361 to 305,003 bytes raw
+  (86,926 to 84,260 Brotli); the SDK's runtime JavaScript grows by about 150 B Brotli. In Chrome, the reactive
+  benchmarks run 7 to 15 % faster, and the table benchmarks and startup measured the same within the noise. The size
+  budget is lowered to match.
+  **Upgrading:** set `"NetWasm.Sdk": "0.18.1"` under `msbuild-sdks` in your `global.json`, and change
+  `<NetWasmTypeNames>false</NetWasmTypeNames>` to `ExceptionTypeNamesOnly`, its new name: `false` still builds, with
+  warning `NWSDK118`. See [Compatibility](docs/compatibility.md).
 - The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
   3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
   `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.
@@ -211,7 +230,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   no longer keeps the other handlers from running.
   When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
   without `App.OnError`, and no longer from that call.
-
 - Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
   `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
   its value before its options had theirs. It also shows the bound option again when options arrive later. That takes the
