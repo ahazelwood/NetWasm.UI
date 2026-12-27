@@ -8,7 +8,7 @@ changed, and every state change crosses the Wasm→JS boundary **at most once**.
 **Documentation and live examples: [netui.dev](https://netui.dev/)**
 ([source](site/): statically generated with NetWasm.UI's server renderer, with the interactive parts as a small NetWasm.UI app).
 
-> **Status: 0.23, an early but usable release.** The packages are on NuGet and the framework is
+> **Status: 0.24, an early but usable release.** The packages are on NuGet and the framework is
 > tested in Chromium, Firefox and WebKit. The public API may still change in 0.x releases; every
 > change is listed in the [CHANGELOG](CHANGELOG.md). See
 > [Compatibility and versioning](docs/compatibility.md).
@@ -199,7 +199,7 @@ public sealed class CounterView : Component
 | | |
 |---|---|
 | .NET SDK | 10.0.3xx or 11.0.x (C# 15 needs 11). The NetWasm SDK is resolved from `global.json`. |
-| NetWasm.Sdk | 0.17.0, target framework `net10.0-netwasm` |
+| NetWasm.Sdk | 0.18.1, target framework `net10.0-netwasm` |
 | Browsers | Chrome/Edge 137+, Firefox 131+, Safari 18.4+ (needed for Wasm exception handling with `exnref`) |
 
 **Licensing.** NetWasm.UI is MIT. The NetWasm compiler and tools use the
@@ -251,6 +251,7 @@ own releases:
 |---|---|---|
 | [`NwUi.Contrib.RawHtml`](https://www.nuget.org/packages/NwUi.Contrib.RawHtml) | Raw HTML, sanitized by default: `Html.Raw(html)` in place and `Html.InnerHtml(html)` as an element's content, with allowlist policies, prerendering and Trusted Types support | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml/blob/main/docs/raw-html.md) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.RawHtml/) |
 | [`NwUi.Contrib.Styles`](https://www.nuget.org/packages/NwUi.Contrib.Styles) | Scoped component styles: a `Card.nwui.css` or `Card.nwui.scss` next to a component, its classes renamed for that component and exposed as C# constants. Build time only. Opt-in companions: `NwUi.Contrib.Styles.Sass` (full Sass with Dart Sass) and `NwUi.Contrib.Styles.Targets` (Lightning CSS for older browsers) | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles#readme) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.Styles/) |
+| [`NwUi.Contrib.Virtualization`](https://www.nuget.org/packages/NwUi.Contrib.Virtualization) | Virtual lists, grids and masonry for thousands of items: only what is in view is rendered, items can have any size, and what the user is reading stays in place while items load, resize or are added above it. Paged data, load-more, sticky group headers and tables | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization/blob/main/docs/guide.md) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.Virtualization/) |
 
 Built something with NetWasm.UI? Open a pull request that adds it here.
 

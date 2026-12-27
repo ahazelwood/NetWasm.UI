@@ -7,21 +7,21 @@
     <!-- NetWasmGC: faster allocation and collection than the default Compact collector, for about 1.6 KB more
          download (Brotli). Remove this line to keep Compact. -->
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
-    <!-- No type-names sidecar: the app does not read type names, so Release skips that download. -->
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- Names of exception types only, for error messages: the app reads no other type names. -->
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>NwUiApp.Client</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- NetWasm.UI, its browser host and the .nwui source generator. -->
-    <PackageReference Include="NwUi.Browser" Version="0.23.0" />
+    <PackageReference Include="NwUi.Browser" Version="0.24.0" />
 <!--#if (fullstack) -->
     <!-- The generated IWeatherApi client (AddServerClient in Program.cs), which calls the server with the browser's fetch. -->
-    <PackageReference Include="NwUi.ServerFunctions" Version="0.23.0" />
+    <PackageReference Include="NwUi.ServerFunctions" Version="0.24.0" />
 <!--#else -->
     <!-- The browser's fetch (IFetchClient) for WeatherApi: much smaller in the Wasm than HttpClient. -->
-    <PackageReference Include="NetWasm.Browser" Version="0.17.0" />
+    <PackageReference Include="NetWasm.Browser" Version="0.18.1" />
 <!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>

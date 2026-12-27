@@ -8,6 +8,23 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Added
 
+- Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
+  public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
+  `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
+  and change tracking: `IsDirty`, `ChangedMembers`, `AcceptChanges()` and `RevertChanges()`.
+  Nested types with an edit model of their own, lists and dictionaries are copied deeply. Errors
+  are `NWUI022`; a source `ToDto()` can't build is warning `NWUI023`. See
+  [Edit models](docs/reactive-models.md).
+- `[MirrorsProperties]`: with model binding on, `@bind` binds a property another source generator
+  adds (`@bind="order.Status"` on an edit model), which the template generator can't see. Put on an
+  attribute class whose first argument is a type, it says that classes carrying the attribute get a
+  settable property for each public property of that type; a bound member chain is typed from it.
+  Apps that don't use such an attribute don't change.
+
+## [0.24.0] - 2026-12-27
+
+### Added
+
 - Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
   `@onclick="() => Flip(post)"`; so do assignments, `count.Value++`, `await` and several statements
   (`Save(); Close()`). On a declared event the code ignores the event's arguments. A call that
@@ -52,18 +69,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   `[Reactive]` on the property. See
   "Reactive classes" in docs/reactivity.md. Apps that don't use it don't change: the attributes
   aren't kept, and the generated code is only for the classes that have it.
-- Edit models, in the new `NwUi.Reactive.Models` package (preview): `[EditModel(typeof(OrderDto))]
-  public partial class OrderEdit;` generates a reactive, editable copy of a type you don't own, with
-  `From`, `Apply` (writes only what differs, so a refresh re-renders only what changed), `ToDto()`
-  and change tracking: `IsDirty`, `ChangedMembers`, `AcceptChanges()` and `RevertChanges()`.
-  Nested types with an edit model of their own, lists and dictionaries are copied deeply. Errors
-  are `NWUI022`; a source `ToDto()` can't build is warning `NWUI023`. See
-  [Edit models](docs/reactive-models.md).
-- `[MirrorsProperties]`: with model binding on, `@bind` binds a property another source generator
-  adds (`@bind="order.Status"` on an edit model), which the template generator can't see. Put on an
-  attribute class whose first argument is a type, it says that classes carrying the attribute get a
-  settable property for each public property of that type; a bound member chain is typed from it.
-  Apps that don't use such an attribute don't change.
 - `SignalList<T>`: a list whose changes are reactive. A keyed `@foreach` over it, or
   `Html.Each(() => list, key, render)`, applies each change to its own row (an insert builds one
   row, a removal disposes one, a move moves one) instead of comparing every key; `Touch(index)`
@@ -71,7 +76,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
   don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
   of `Each` and `Rows`.
-
 - More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
   event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
   `ListenerFlags.ScrollPosition` sends one with every event), `Offset`, `Page`, `WheelDelta`, `Touches`
@@ -101,8 +105,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   `TestRenderer.SelectText(element, start, end)` and `TestElement.TextSelection`. See "Read and select
   text on the page" in docs/components.md.
 
+### Security
+
+- NetWasm.Sdk 0.18.1 (was 0.17.0) fixes nine vulnerabilities in the NetWasm compiler and runtime, six of them rated
+  High. The code they are in is compiled into your app, so **rebuild
+  and publish your apps again** with the new SDK; updating the NwUi packages is not enough. See NetWasm's
+  [security advisories](https://github.com/zion-sati/NetWasm/security/advisories).
+
 ### Changed
 
+- The repository, the `netwasm-ui` and `netwasm-ui-hosted` templates (all variants) and samples/Hosted build with
+  NetWasm.Sdk 0.18.1 (was 0.17.0). The Counter sample's Wasm (Release, `Oz`) shrinks from 321,361 to 305,003 bytes raw
+  (86,926 to 84,260 Brotli); the SDK's runtime JavaScript grows by about 150 B Brotli. In Chrome, the reactive
+  benchmarks run 7 to 15 % faster, and the table benchmarks and startup measured the same within the noise. The size
+  budget is lowered to match.
+  **Upgrading:** set `"NetWasm.Sdk": "0.18.1"` under `msbuild-sdks` in your `global.json`, and change
+  `<NetWasmTypeNames>false</NetWasmTypeNames>` to `ExceptionTypeNamesOnly`, its new name: `false` still builds, with
+  warning `NWSDK118`. See [Compatibility](docs/compatibility.md).
 - The `netwasm-ui-lib` template, and the test project the docs show, use `xunit.runner.visualstudio` 3.1.5 instead of
   3.1.1. With 3.1.1, `dotnet test` could rarely fail after every test had passed, with a `NullReferenceException` in
   `PortableSymbolReader.Dispose`. In a project you already have, raise the version in its `.csproj`.
@@ -215,7 +234,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   no longer keeps the other handlers from running.
   When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
   without `App.OnError`, and no longer from that call.
-
 - Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
   `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
   its value before its options had theirs. It also shows the bound option again when options arrive later. That takes the
