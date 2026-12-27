@@ -154,7 +154,23 @@ jobs:
       - name: Build E2E tests
         run: dotnet build tests/NetWasm.UI.E2E
 
+      # WebKit needs 140 MB of Ubuntu packages from a server that is sometimes very slow. They depend on the runner image
+      # (what it already has) and on the Playwright version.
+      - name: Name the runner image
+        if: matrix.browser == 'webkit'
+        id: image
+        run: echo "name=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        if: matrix.browser == 'webkit'
+        with:
+          path: ~/webkit-packages
+          key: webkit-packages-${{ steps.image.outputs.name }}-${{ hashFiles('tests/NetWasm.UI.E2E/*.csproj') }}
+          restore-keys: webkit-packages-
+
       - name: Install ${{ matrix.browser }} for Playwright
+        env:
+          DEB_CACHE: /home/runner/webkit-packages
         run: bash .github/scripts/install-browser.sh tests/NetWasm.UI.E2E/bin/Debug/net10.0 ${{ matrix.browser }}
 
       - name: Install wasmtime (samples/Ssr's wasi:http server)
