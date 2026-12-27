@@ -101,7 +101,7 @@ internal class KeptHook : Computation
 /// <summary>
 /// Content that can be put aside, out of the DOM, and shown again with its state: a page of a route with
 /// <see cref="Route.KeepAlive"/>, or what <see cref="Html.KeepAlive"/> shows for a key. While put aside, its effects wait (see <see cref="Hold"/>) and what
-/// <see cref="Html.OnActivated"/> started is stopped. Its hooks observe it, and the kept content around it.
+/// <see cref="Html.OnActivated(Action)"/> started is stopped. Its hooks observe it, and the kept content around it.
 /// </summary>
 internal sealed class KeptContent : SourceNode
 {
@@ -446,8 +446,15 @@ internal sealed class KeptContent : SourceNode
         // Unless it was put aside again, or went, before the DOM caught up.
         if (Active && !Scope.IsDisposed)
         {
-            (Renderer.Host as IKeepHost)?.Keep(Node!.Id, wholePage ? 2 : 1);
-            Notify();
+            try
+            {
+                (Renderer.Host as IKeepHost)?.Keep(Node!.Id, wholePage ? 2 : 1);
+            }
+            finally
+            {
+                // Also when the browser part fails: the content is shown, and its OnActivated has to run.
+                Notify();
+            }
         }
     }
 

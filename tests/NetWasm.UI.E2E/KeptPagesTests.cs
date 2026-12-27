@@ -81,6 +81,84 @@ public sealed class KeptPagesTests : PageTest
         await Page.WaitForFunctionAsync("n => Number(document.querySelector('#ticks').textContent) > n + 2", ticks);
     }
 
+    private const string OnTop = "() => [...document.querySelectorAll(':is(dialog:modal, :popover-open)')].map(e => e.id).join()";
+
+    // Opens one of the dialogs of /dialogs, leaves with a button in it, and comes back.
+    private async Task OpenLeaveAndReturnAsync(string id, string button, string? wait = null)
+    {
+        await Page.Locator("#open-" + id).ClickAsync();
+        await Page.WaitForFunctionAsync("id => (" + OnTop + ")() === id", id);
+        await Page.Locator("#" + id + button).ClickAsync();
+        await Expect(Page.Locator("#price")).ToBeVisibleAsync();
+        if (wait is not null)
+        {
+            await Expect(Page.Locator("#log")).ToContainTextAsync(wait);
+        }
+
+        await Page.GoBackAsync();
+
+        // Written by OnActivated, which runs once the browser part has restored the page.
+        await Expect(Page.Locator("#state")).ToContainTextAsync("Times you came back to it: ");
+    }
+
+    // An effect that opens and closes a <dialog> or a popover, and a <dialog> that is in the page only while it's open.
+    [Theory]
+    [InlineData("modal", "-close-go", null)]
+    [InlineData("popover", "-close-go", null)]
+    [InlineData("made", "-close-go", null)]
+    [InlineData("modal", "-go-close", "Dialogs: closed while put aside")]
+    [InlineData("popover", "-go-close", "Dialogs: closed while put aside")]
+    [InlineData("made", "-go-close", "Dialogs: closed while put aside")]
+    public async Task What_the_app_closed_as_or_after_the_page_left_stays_closed(string id, string button, string? wait)
+    {
+        await OpenAsync("/dialogs");
+        await OpenLeaveAndReturnAsync(id, button, wait);
+        Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
+        await Expect(Page.Locator("#" + id)).ToBeHiddenAsync();
+
+        // The page works as before: it isn't blocked, and the same one opens and closes.
+        await Page.Locator("#open-" + id).ClickAsync();
+        await Expect(Page.Locator("#" + id)).ToBeVisibleAsync();
+        await Page.Locator("#" + id + "-close").ClickAsync();
+        await Expect(Page.Locator("#" + id)).ToBeHiddenAsync();
+    }
+
+    [Theory]
+    [InlineData("modal")]
+    [InlineData("popover")]
+    [InlineData("made")]
+    public async Task What_is_still_open_comes_back_on_top_and_can_be_closed(string id)
+    {
+        await OpenAsync("/dialogs");
+        await OpenLeaveAndReturnAsync(id, "-go");
+        Assert.Equal(id, await Page.EvaluateAsync<string>(OnTop));
+        await Page.Locator("#" + id + "-close").ClickAsync();
+        await Expect(Page.Locator("#" + id)).ToBeHiddenAsync();
+        Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
+    }
+
+    [Fact]
+    public async Task A_dialog_closed_as_its_tab_goes_stays_closed()
+    {
+        await OpenAsync("/tabs");
+        await Page.Locator("#tab-one").FillAsync("note");
+        await Page.Locator("#open-one").ClickAsync();
+        await Page.WaitForFunctionAsync("() => (" + OnTop + ")() === 'dialog-one'");
+        await Page.Locator("#close-one").ClickAsync();
+        await Expect(Page.Locator("#tab-two")).ToBeVisibleAsync();
+        Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
+
+        // This click also shows that nothing blocks the page.
+        await Page.Locator("#show-one").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveValueAsync("note");
+        await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
+        await Expect(Page.Locator("#dialog-one")).ToBeHiddenAsync();
+
+        await Page.Locator("#open-one").ClickAsync();
+        await Expect(Page.Locator("#dialog-one")).ToBeVisibleAsync();
+    }
+
     [Fact]
     public async Task The_timer_stands_still_while_hidden()
     {
@@ -119,6 +197,7 @@ public sealed class KeptPagesTests : PageTest
     [InlineData("/chat", true, "kept when you leave")]
     [InlineData("/long", true, "kept when you leave")]
     [InlineData("/tabs", false, "not kept when you leave")]
+    [InlineData("/dialogs", true, "kept when you leave")]
     [InlineData("/change", false, "not kept when you leave")]
     public async Task The_marks_say_whether_a_page_is_kept(string path, bool kept, string mark)
     {

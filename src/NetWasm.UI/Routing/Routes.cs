@@ -70,7 +70,7 @@ public sealed class Route
     /// <summary>
     /// Keeps this route's page when another one is shown: out of the DOM, with its state and scroll position, and shown
     /// again when the path comes back to it. While put aside its effects wait, and each runs at most once when it's
-    /// shown again. <see cref="Html.OnActivated"/> and <see cref="Html.OnDeactivated"/> tell a page about it.
+    /// shown again. <see cref="Html.OnActivated(Action)"/> and <see cref="Html.OnDeactivated"/> tell a page about it.
     /// </summary>
     /// <param name="pages">
     /// The most pages put aside, not counting the one shown: one per set of parameters. Past it, the page shown longest

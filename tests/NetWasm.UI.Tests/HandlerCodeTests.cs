@@ -270,12 +270,12 @@ public class HandlerCodeTests : RendererTest
     public async Task Awaiting_code_on_an_event_that_returns_a_ValueTask_completes_with_it()
     {
         var done = new TaskCompletionSource();
-        var saved = 0;
+        var saved = 0; // counted with Interlocked: the three may continue at the same time, on different threads
         var results = new[]
         {
-            TemplateRuntime.Run(async () => { await done.Task; saved++; }, (Func<ValueTask>?)null)(),
-            TemplateRuntime.Run(async () => { await done.Task; saved++; }, (Func<string, ValueTask>?)null)("x"),
-            TemplateRuntime.Run(async () => { await done.Task; saved++; }, (Func<string, int, ValueTask>?)null)("x", 1),
+            TemplateRuntime.Run(async () => { await done.Task; Interlocked.Increment(ref saved); }, (Func<ValueTask>?)null)(),
+            TemplateRuntime.Run(async () => { await done.Task; Interlocked.Increment(ref saved); }, (Func<string, ValueTask>?)null)("x"),
+            TemplateRuntime.Run(async () => { await done.Task; Interlocked.Increment(ref saved); }, (Func<string, int, ValueTask>?)null)("x", 1),
         };
 
         Assert.All(results, r => Assert.False(r.IsCompleted));

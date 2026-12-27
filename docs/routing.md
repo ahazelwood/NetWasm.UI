@@ -557,7 +557,8 @@ the previous one. `Reload(RouteLevel.All)` removes them too, and builds the show
   page, not while it is hidden. A `BeforeUnload` warning stays on, since the unsaved work is still
   there.
 - The page gets its scroll position back, unless the path has a `#fragment`. Boxes that scroll, open
-  modal dialogs and popovers come back too, and so does the focus if nothing else has it.
+  modal dialogs and popovers come back too, and so does the focus if nothing else has it. A dialog or
+  popover that was closed as the user left, or while the page was hidden, stays closed.
 - The browser reloads an `iframe` and stops media and animations when their element leaves the
   document. Boxes inside a shadow root lose their scroll position.
 - A kept layout keeps the page inside it, and shows the one for the new path when it comes back.

@@ -28,12 +28,21 @@ export function keep(page, step) {
   const around = [];
   for (let e = page.parentElement; e; e = e.parentElement) if (boxes.has(e)) around.push(position(e));
   const focus = doc.activeElement;
+  // This runs before the update's changes reach the page, so one of these can be closed in the same update, or by an
+  // effect that waited until the page is back. A dialog then loses its open attribute. A popover keeps no mark once it
+  // is out of the document, so hidePopover() takes it off the list.
+  const popovers = new Set(all(page, ":popover-open"));
+  for (const p of popovers) p.hidePopover = () => {
+    popovers.delete(p);
+    delete p.hidePopover;
+    p.hidePopover();
+  };
   kept.set(page, {
     top, left, around,
     inside: [page, ...page.querySelectorAll("*")].filter(e => boxes.has(e)).map(position),
     focus: page.contains(focus) ? focus : null,
     dialogs: all(page, "dialog:modal"),
-    popovers: all(page, ":popover-open"),
+    popovers,
   });
   read(); // the next page starts from where the page is now
 }
@@ -42,12 +51,16 @@ function show(page, whole) {
   const s = kept.get(page);
   if (!s || !page.isConnected) return;
   kept.delete(page);
-  for (const d of s.dialogs) {
+  // Not one the app has closed since, or taken out of the page.
+  for (const d of s.dialogs) if (d.open && d.isConnected) {
     // Still marked open, but no longer modal once it has left the document.
     d.open = false;
     d.showModal();
   }
-  for (const p of s.popovers) p.showPopover();
+  for (const p of s.popovers) {
+    delete p.hidePopover;
+    if (p.isConnected) p.showPopover();
+  }
   s.inside.forEach(restore);
   if (whole) {
     s.around.forEach(restore);
