@@ -6,6 +6,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-27
+
 ### Added
 
 - Templates: an `@on…` value can be code to run. `@onclick="Flip(post)"` means
@@ -59,7 +61,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   a full diff. See "Update a long list row by row with SignalList" in docs/reactivity.md. Apps that
   don't use it don't include it: the replay is built only by the new `Func<SignalList<T>>` overloads
   of `Each` and `Rows`.
-
 - More of the live event (#227): a handler can read position, scroll, wheel, touch and key data of the
   event it handles. `DomEvent.TargetScroll` (a `ScrollPosition`, read when asked;
   `ListenerFlags.ScrollPosition` sends one with every event), `Offset`, `Page`, `WheelDelta`, `Touches`
@@ -218,7 +219,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   no longer keeps the other handlers from running.
   When a handler calls `Scheduler.Flush()` itself, such an error now comes out when the event is done, as one does
   without `App.OnError`, and no longer from that call.
-
 - Templates: a `<select>` with `@bind` or a bound `value` shows the option that matches from the start, also without
   `NetWasmUIModelBinding`. It came up blank unless the option's text was the same as its value, because the select got
   its value before its options had theirs. It also shows the bound option again when options arrive later. That takes the
