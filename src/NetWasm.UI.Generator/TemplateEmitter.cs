@@ -39,6 +39,9 @@ internal sealed class TemplateEmitter
     private readonly ISet<string> componentProps;
     private readonly List<TemplateException> warnings;
     private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
+
+    // Names the template's own usings give (@using Table = Kit.Table<string>).
+    private readonly HashSet<string> aliases = new(System.StringComparer.Ordinal);
     // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
     private readonly List<string> factories = new();
 
@@ -162,6 +165,15 @@ internal sealed class TemplateEmitter
     public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null, string? lazyTypes = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
+        foreach (var u in file.Usings)
+        {
+            var equals = u.Code.IndexOf('=');
+            if (equals > 0)
+            {
+                e.aliases.Add(u.Code.Substring(0, equals).Trim());
+            }
+        }
+
         e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
         e.textSlots = textSlots ?? EmptySet;
         e.lazyIsComponent = new System.Lazy<bool>(() => LazyName.IsComponent(
@@ -2108,6 +2120,17 @@ internal sealed class TemplateEmitter
             return;
         }
 
+        // Without a lowercase 'key' it is a component of that name, which an app may have had before this tag.
+        if (el.Tag == "KeepAlive" && el.Attributes.Exists(static a => a.Name == "key"))
+        {
+            if (nodePosition)
+            {
+                throw Structure("<KeepAlive> cannot be the only content of a template or block; wrap it in an element.", el.Start, el.Tag.Length + 1);
+            }
+
+            EmitKeepAlive(el);
+            return;
+        }
 
         if (el.Tag == "DynamicComponent")
         {
@@ -2317,7 +2340,7 @@ internal sealed class TemplateEmitter
                 }
 
                 Assign(new Directive(a.Name, a.Start));
-                if (IsReactiveProp(el.Tag, a.Name))
+                if (IsReactiveProp(el.Tag, a.Name) || (generic is not null && generic.Props.TryGetValue(a.Name, out var info) && info.Reactive))
                 {
                     EmitReactivePropValue(a);
                 }
@@ -3111,6 +3134,12 @@ internal sealed class TemplateEmitter
         }
 
         var names = generic.TypeParams;
+        if ((generic.SharesName || aliases.Contains(el.Tag)) && !HasAnyTypeArgument(el, names))
+        {
+            generic = null;
+            return string.Empty;
+        }
+
         var result = new StringBuilder("<");
         for (var i = 0; i < names.Length; i++)
         {
@@ -3581,6 +3610,78 @@ internal sealed class TemplateEmitter
             sb.Append(".Fallback(() => ");
             EmitNode(fallbackBody, nodePosition: true);
             sb.Append(')');
+        }
+
+        sb.Append(')');
+    }
+
+    /// <summary>
+    /// <c>&lt;KeepAlive key="@tab" context="name" max="5"&gt;…&lt;/KeepAlive&gt;</c> becomes
+    /// <c>Html.KeepAlive(() =&gt; tab, name =&gt; content, 5)</c>; <c>context</c> and <c>max</c> are optional.
+    /// </summary>
+    private void EmitKeepAlive(TElement el)
+    {
+        Segment? key = null;
+        Segment? max = null;
+        Directive? context = null;
+        foreach (var a in el.Attributes)
+        {
+            if (a.Name is not ("key" or "max" or "context"))
+            {
+                throw Unsupported($"'{a.Name}' is not supported on <KeepAlive>; it takes only key, context and max.", a.Start, a.Name.Length);
+            }
+
+            var value = a.HasValue && a.Segments.Count == 1 ? a.Segments[0] : null;
+            if (a.Name == "key")
+            {
+                key = value is { IsCode: true } ? value : throw Structure("<KeepAlive> needs key=\"@expression\": the value that chooses the content.", a.Start, a.Name.Length);
+            }
+            else if (a.Name == "max")
+            {
+                max = value is not null && (value.IsCode || int.TryParse(value.Text, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                    ? value
+                    : throw Structure("'max' on <KeepAlive> must be a whole number or an @expression.", a.Start, a.Name.Length);
+            }
+            else
+            {
+                var name = value is { IsCode: false } ? value.Text.Trim() : string.Empty;
+                if (name.Length == 0 || !CSharpScanner.IsIdentStart(name[0]) || CSharpScanner.ScanIdent(name, 0) != name.Length)
+                {
+                    throw Parse("'context' must name the key for the content, e.g. context=\"tab\".", a.Start, a.Name.Length);
+                }
+
+                context = new Directive(name, value!.Start);
+            }
+        }
+
+        var body = SingleRoot(el.Children, "<KeepAlive> content", el.Start)
+            ?? throw Structure("<KeepAlive> must contain exactly one root node.", el.Start, el.Tag.Length + 1);
+
+        sb.Append(H).Append("KeepAlive(() => ");
+        User(key!);
+        sb.Append(", ");
+        if (context is null)
+        {
+            sb.Append("__key");
+        }
+        else
+        {
+            User(context);
+        }
+
+        sb.Append(" => ");
+        EmitNode(body, nodePosition: true);
+        if (max is not null)
+        {
+            sb.Append(", ");
+            if (max.IsCode)
+            {
+                User(max);
+            }
+            else
+            {
+                sb.Append(max.Text);
+            }
         }
 
         sb.Append(')');

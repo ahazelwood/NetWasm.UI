@@ -11,7 +11,7 @@ namespace NetWasm.UI.Reactive;
 /// </summary>
 public class Effect : Computation
 {
-    private readonly Action? action;
+    internal readonly Action? action;
     private readonly Scope? owner;
     private List<Action>? cleanups;
     private bool scheduled;

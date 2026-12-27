@@ -140,7 +140,7 @@ internal sealed partial class PageWriter
             .Append("<meta property=\"og:url\" content=\"").Append(canonical).Append("\">\n")
             .Append("<meta name=\"twitter:card\" content=\"summary\">\n")
             .Append("<link rel=\"alternate\" type=\"text/plain\" title=\"llms.txt\" href=\"/llms.txt\">\n")
-            .Append("<script type=\"speculationrules\">{\"prerender\":[{\"where\":{\"and\":[{\"href_matches\":\"/*\"},{\"not\":{\"href_matches\":[\"/tsp/*\",\"/_app/*\",\"/*.txt\",\"/*.xml\"]}}]},\"eagerness\":\"moderate\"}]}</script>\n");
+            .Append("<script type=\"speculationrules\">{\"prerender\":[{\"where\":{\"and\":[{\"href_matches\":\"/*\"},{\"not\":{\"href_matches\":[\"/tsp/*\",\"/kept-pages/*\",\"/_app/*\",\"/*.txt\",\"/*.xml\"]}}]},\"eagerness\":\"moderate\"}]}</script>\n");
         if (page.JsonLd is { } jsonLd)
         {
             sb.Append("<script type=\"application/ld+json\">").Append(ScriptSafe(jsonLd)).Append("</script>\n");

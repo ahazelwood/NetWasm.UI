@@ -267,6 +267,15 @@ public sealed class RoutingServerFixture : AppServerFixture
     }
 }
 
+/// <summary>Serves <c>samples/KeptPages</c>: pages that keep their state, and a route table that changes.</summary>
+public sealed class KeptPagesServerFixture : AppServerFixture
+{
+    public KeptPagesServerFixture()
+        : base("KeptPages")
+    {
+    }
+}
+
 /// <summary>Serves <c>samples/LazyRouting</c>: lazy routes and views, built with NetWasm code splitting.</summary>
 public sealed class LazyRoutingServerFixture : AppServerFixture
 {
@@ -445,7 +454,7 @@ public sealed class WasiRenderCollection : ICollectionFixture<WasiRenderServerFi
 }
 
 [CollectionDefinition(Name)]
-public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
+public sealed class AppCollection : ICollectionFixture<AppServerFixture>, ICollectionFixture<WidgetsServerFixture>, ICollectionFixture<FetchServerFixture>, ICollectionFixture<InteropServerFixture>, ICollectionFixture<PrimitivesServerFixture>, ICollectionFixture<RoutingServerFixture>, ICollectionFixture<KeptPagesServerFixture>, ICollectionFixture<LazyRoutingServerFixture>, ICollectionFixture<AppBuilderServerFixture>, ICollectionFixture<WorkersServerFixture>, ICollectionFixture<TspServerFixture>
 {
     public const string Name = "app";
 }

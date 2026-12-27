@@ -120,6 +120,8 @@ internal sealed class RenderState
     internal Action<Scope?>? Reran;
     internal int NextId;
     internal Router? Router;
+    internal KeptContent? KeptFirst;
+    internal readonly Queue<Effect> KeptEffects = new();
 
     // RenderLocal values (UI environment state of component libraries), created on first use.
     private Dictionary<object, object>? locals;
@@ -286,6 +288,8 @@ internal sealed class RenderState
         }
 
         Mounted.Clear();
+        KeptFirst = null;
+        KeptEffects.Clear();
         PendingError = null;
         UndoError = null;
         Undoing = false;

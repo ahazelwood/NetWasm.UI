@@ -1,3 +1,15 @@
 #nullable enable
 NetWasm.UI.MirrorsPropertiesAttribute
 NetWasm.UI.MirrorsPropertiesAttribute.MirrorsPropertiesAttribute() -> void
+NetWasm.UI.Routing.Route.KeepAlive(int pages = 1) -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.Route.RunWhileHidden() -> NetWasm.UI.Routing.Route!
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.get -> int
+NetWasm.UI.Routing.RouteOutlet.MaxKeptPages.set -> void
+NetWasm.UI.Routing.Router.RemoveKeptPages(NetWasm.UI.Routing.Route? route = null) -> void
+NetWasm.UI.Routing.Routes.KeepAtMost(int pages) -> NetWasm.UI.Routing.Routes!
+static NetWasm.UI.Html.OnActivated(System.Action! callback) -> void
+static NetWasm.UI.Html.OnActivated(System.Action<bool>! callback) -> void
+static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
+static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
+virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool
+static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!

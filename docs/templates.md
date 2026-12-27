@@ -113,6 +113,7 @@ Each row shows template syntax and the C# it compiles to.
 | `<ErrorBoundary>…<template slot="Fallback" context="error">…</template></ErrorBoundary>` | `Html.ErrorBoundary(() => …, (BoundaryError error) => …)`; see [Error handling](error-handling.md) |
 | `<Suspense>…<template slot="Fallback">…</template></Suspense>` | `Html.Suspense(() => …, () => …)`; the content must have exactly one root node, and the `<Suspense>` cannot be the only content of a template or block. See [Async data](async.md) |
 | `<Lazy piece="help">…<template slot="Fallback">…</template></Lazy>` | `Html.Lazy("help", () => …).Fallback(() => …)`: with code splitting, the content's code goes into the piece `help`, fetched the first time it's shown. `piece` must be a constant name, the content must have exactly one root node, the `Fallback` slot is optional, and the `<Lazy>` cannot be the only content of a template or block. A component of your own named `Lazy` still wins. See [Lazy routes and views](code-splitting.md) |
+| `<KeepAlive key="@tab" context="name" max="5">…</KeepAlive>` | `Html.KeepAlive(() => tab, name => …, 5)`: keeps the content of each key; see [Keep tabs and wizard steps](components.md#keep-tabs-and-wizard-steps). A component of yours named `KeepAlive` is used when the tag has no `key` |
 
 ### Code and declarations
 
@@ -573,7 +574,8 @@ template generic, and a `Slot<T>` property is a slot that receives a value:
 
 - **Type arguments** are given as attributes (`TItem="Fruit"`; the literal text is the C# type),
   or left out to be inferred; see [Type inference](#type-inference). Generic components written
-  in C# (`class Table<T> : Component`) work the same way.
+  in C# (`class Table<T> : Component`) work the same way, and so do public ones from a referenced
+  project or package. If your project has a component with the same name, a tag means yours.
 - **`context="name"`** names the slot's parameter inside the `<template>`. Without `context`, the
   property must be a plain `Slot`.
 - **`@render(Option, item)`** renders the slot with an argument. In C#, use `Option?.With(item)`.

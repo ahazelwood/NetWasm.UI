@@ -20,6 +20,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   attribute class whose first argument is a type, it says that classes carrying the attribute get a
   settable property for each public property of that type; a bound member chain is typed from it.
   Apps that don't use such an attribute don't change.
+- Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
+  of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
+  most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell
+  a page that it is shown or put aside; `RefreshIf` and `Router.RemoveKeptPages` have it built again;
+  `Routes.KeepAtMost` limits the pages of one `Routes`, and `RouteOutlet.ShouldKeep` and
+  `MaxKeptPages` are for custom outlets. An app that supplies its own browser modules needs the new
+  `nwui.keep` (docs/embedding.md). See "Keep a page while another is shown" in docs/routing.md, and
+  `samples/KeptPages`.
+- `KeepAlive(() => tab.Value, name => …)` keeps content outside the router, such as tabs or the steps
+  of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
+  context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
+  steps" in docs/components.md.
 - `NwUi.ServerFunctions.Redis` (preview): `services.AddRedisIdempotencyStore()` keeps idempotency keys
   and responses in Redis, so a retried command runs once also when the retry reaches another server
   instance. See "Redis" in docs/server-functions.md.
@@ -64,8 +76,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: a generic component from a referenced project or package (`<DataTable Items="@rows" />`)
+  works, with type arguments given as attributes or inferred. It used to be compiled without them,
+  which gave CS0305 (#364).
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
+- Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
+  SHA-256 fallback, which only runs outside secure contexts (about 1 KB Brotli in every app), and
+  the modules for Web Workers. Publish again to update `index.html`.
 
 ## [0.24.0] - 2026-12-27
 
