@@ -754,39 +754,88 @@ Calls from a server render run in the process, have no key, and are not deduped.
 
 ### The idempotency store
 
-The server keeps keys in an `IServerIdempotencyStore`. The default, `MemoryServerIdempotencyStore`,
+The server keeps keys in an `IServerIdempotencyStore`. The default, `InMemoryServerIdempotencyStore`,
 keeps them in memory for 10 minutes and at most 10,000 at a time; when it is full, new keys are not
 remembered (the command still runs) until old ones expire.
 
 | Host | Default | Change it |
 |---|---|---|
-| ASP.NET Core | A singleton `MemoryServerIdempotencyStore`, added by `AddServerService` | `builder.Services.AddSingleton<IServerIdempotencyStore>(new MemoryServerIdempotencyStore(TimeSpan.FromMinutes(30)))`, registered before or after `AddServerService` |
-| `ServerFunctionHost` | `host.IdempotencyStore = new MemoryServerIdempotencyStore()` | Set `IdempotencyStore` before the first request; `null` turns deduplication off |
+| ASP.NET Core | A singleton `InMemoryServerIdempotencyStore`, added by `AddServerService` | `builder.Services.AddSingleton<IServerIdempotencyStore>(new InMemoryServerIdempotencyStore(TimeSpan.FromMinutes(30)))`, registered before or after `AddServerService` |
+| `ServerFunctionHost` | `host.IdempotencyStore = new InMemoryServerIdempotencyStore()` | Set `IdempotencyStore` before the first request; `null` turns deduplication off |
 
 The memory store works for **one server instance**. Behind a load balancer, a retry can reach
 another instance that has never seen the key and runs the command again. `wasmtime serve` runs a
 static `ServerFunctionHost` once per instance (it creates instances as requests come in), so there,
-too, the memory store dedupes only retries that reach the same instance. For several instances,
-implement `IServerIdempotencyStore` on a shared store (Redis, a database table):
+too, the memory store dedupes only retries that reach the same instance. For several instances, use
+[Redis](#redis) or [your own store](#your-own-store).
+
+A store that throws from `TryBeginAsync`, for example because it is unreachable, fails the call
+(`Failed`) before the command runs. So while a shared store is down, idempotent commands fail;
+queries and other commands work.
+
+#### Redis
+
+Add `NwUi.ServerFunctions.Redis` to an ASP.NET Core server, on every instance:
+
+```csharp
+builder.Services.AddSingleton<IConnectionMultiplexer>(
+    ConnectionMultiplexer.Connect("redis:6379,abortConnect=false"));
+builder.Services.AddRedisIdempotencyStore();
+```
+
+`AddRedisIdempotencyStore()` uses the `IConnectionMultiplexer` the app has registered, so it can share
+one connection with [realtime events](realtime.md#redis). `AddRedisIdempotencyStore("redis:6379")`
+opens its own. Call it before or after `AddServerService`.
+
+| Option | Default | |
+|---|---|---|
+| `TimeToLive` | 10 minutes | How long a response is kept for retries, and how long a running command holds its key. Make it longer than your slowest command |
+| `KeyPrefix` | `nwui:` | Starts every key. Give apps that share a Redis server different prefixes |
+
+- **Stored responses are not encrypted.** They hold what the command returned to its user, so treat
+  the Redis server as you treat your database. User IDs and client keys are stored as a hash only.
+- **Use a Redis that doesn't evict keys early.** With an `allkeys-*` eviction policy, or after a
+  failover that lost the latest writes, a retry can run its command again.
+- It needs StackExchange.Redis 2.13.26 or later; 3.x works too. Redis Cluster works: each call
+  uses one key.
+
+#### Your own store
+
+Implement `IServerIdempotencyStore`, for example on a database table:
 
 ```csharp
 public interface IServerIdempotencyStore
 {
-    // Claims the key for this request and returns null, or returns the entry another request made:
-    // its Response is null while that request is still running.
-    ValueTask<ServerIdempotencyEntry?> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
+    // Claims the key for this request: ServerIdempotencyClaim.Claimed(token). If another request has it:
+    // ServerIdempotencyClaim.Existing(entry), whose Response is null while that request is still running.
+    ValueTask<ServerIdempotencyClaim> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
 
-    // Stores the response of the request that claimed the key.
-    ValueTask CompleteAsync(ServerIdempotencyKey key, ServerStoredResponse response, CancellationToken cancellationToken);
+    // Stores the response of the request that claimed the key, if token is still the key's claim.
+    ValueTask CompleteAsync(ServerIdempotencyKey key, string token, ServerStoredResponse response, CancellationToken cancellationToken);
 
-    // Forgets the key: the request failed (5xx) or was cancelled, so a retry runs the command again.
-    ValueTask ReleaseAsync(ServerIdempotencyKey key, CancellationToken cancellationToken);
+    // Forgets the key, if token is still its claim: the request failed (5xx) or was cancelled, so a retry runs the command again.
+    ValueTask ReleaseAsync(ServerIdempotencyKey key, string token, CancellationToken cancellationToken);
 }
 ```
 
-`TryBeginAsync` must claim atomically (`SET key value NX` in Redis, an `INSERT` that fails on a
-duplicate in SQL). Give claimed keys an expiry, so a server that crashes mid-request doesn't hold
-them forever. A store that throws fails the call (`Failed`) before the command runs.
+`IDistributedCache` can't be used for this: it has no way to set a key only if it is missing, or to change
+it only if the token matches, so two servers could both run the command.
+
+A store must do four things:
+
+1. **Claim atomically.** Of several requests with a new key, one gets it: `SET key value NX` in Redis,
+   an `INSERT` that fails on a duplicate in SQL.
+2. **Give each claim its own token**, unique across all servers, such as
+   `Guid.NewGuid().ToString("N")`, and store it with the key.
+3. **Expire claims**, so a server that crashes mid-request doesn't hold the key forever. Use a time
+   longer than your slowest command.
+4. **Compare the token and change the key in one atomic step** in `CompleteAsync` and
+   `ReleaseAsync`, and do nothing when the token isn't the current one: a Lua script in Redis,
+   `UPDATE … WHERE Key = @key AND Token = @token` in SQL.
+
+The token is for a command that outlives its claim. The claim expires, a retry claims the key again,
+and then the first request ends. Without the token it would delete or overwrite the retry's claim,
+and a third try could run the command once more.
 
 ## Client filters
 
@@ -851,8 +900,8 @@ the [server filters](#server-filters).
 
 ## Use it in components
 
-When the shared project also references `NwUi.Data`, the generator adds helpers to each contract, in a
-static `…Queries` class next to it (`INotesApi` → `NotesApiQueries`). The `Async` suffix is dropped
+When the project that declares the contract also references `NwUi.Data`, the generator adds helpers to
+each contract, in a static `…Queries` class next to it (`INotesApi` → `NotesApiQueries`). The `Async` suffix is dropped
 from their names:
 
 | Helper | For | Returns |
@@ -1523,7 +1572,18 @@ or the `MapFallback` endpoint if the app has one).
   `ContractMismatch` ("Reload the page") instead of reading unrelated data. Queries called without
   the header, by `curl` or an existing `HttpClient`, are served as before; commands always need it.
 
-## Migrating from the previous preview
+## Migrating from 0.24
+
+- **Rebuild contract projects.** The generated code calls a new `ServerOperation<T>` constructor, so a
+  contract library built with 0.24 fails with a `MissingMethodException` until it is built again.
+- **`MemoryServerIdempotencyStore` is `InMemoryServerIdempotencyStore`**, like `InMemoryRealtimeBus`.
+- **A custom `IServerIdempotencyStore`** returns a `ServerIdempotencyClaim` from `TryBeginAsync` and
+  gets its token back in `CompleteAsync` and `ReleaseAsync`. See
+  [what a store must do](#the-idempotency-store).
+- **`ServerCallContext.Items` has `string` keys.** Replace an `object` key with a string that is
+  unique to your filter, such as `"MyApp.Tenant"`.
+
+## Migrating from 0.22
 
 - **A method without an attribute is a command (`POST`).** It used to be a build error (`NWUI201`), so
   existing contracts that compile are unchanged: every method there has `[Query]`.
@@ -1643,8 +1703,8 @@ only the types a contract returns in that context.
 
 - A [stream](#streaming) is retried only before its first item, and a lost connection after that is
   not resumed: call again. Commands can't stream, and `NwUi.Data` has no stream helper yet.
-- The default idempotency store is in memory, so commands are deduped per server instance only. Use a
-  shared [`IServerIdempotencyStore`](#the-idempotency-store) for several instances.
+- The default idempotency store is in memory, so commands are deduped per server instance only. Use
+  [Redis](#redis) or your own shared store for several instances.
 - `Retry-After` is read in seconds; the HTTP-date form is ignored (the computed backoff is used).
 - The client cache has no size limit: keep `CacheTime` short for keys with many values. HTTP caching
   has no `Last-Modified`, `s-maxage` or `stale-while-revalidate`, and the ETag is computed after the

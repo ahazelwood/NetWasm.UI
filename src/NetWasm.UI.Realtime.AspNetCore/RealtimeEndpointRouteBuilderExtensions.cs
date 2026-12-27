@@ -38,7 +38,7 @@ public static class RealtimeEndpointRouteBuilderExtensions
         }
 
         (options.Transport ?? SseRealtimeServerTransport.Instance).Map(group, hub);
-        hub.EnsureSubscribed();
+        hub.Mapped = true;
         return group;
     }
 }
