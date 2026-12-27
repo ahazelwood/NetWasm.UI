@@ -550,9 +550,54 @@ await realtime.PublishAsync(new InvoicePaid(id), Audience.Group("admins"));
 Events published on one node must reach connections on the others. `IRealtimeBus` is the
 backplane: every publish goes through it, and each node delivers it to its own connections. The
 default, `InMemoryRealtimeBus`, serves one node. For more, implement `IRealtimeBus` over Redis,
-a message broker or your database, and register it with `o.UseBus(bus)`. A bus carries
-`RealtimeMessage`: the event ID and signature, the partition, the audience, the connection to
-skip, and the event in MessagePack. It must carry all of them.
+a message broker or your database:
+
+```csharp
+public interface IRealtimeBus
+{
+    // Sends the message to every node, this one included.
+    ValueTask PublishAsync(RealtimeMessage message, CancellationToken cancellationToken);
+
+    // Calls handler with every message any node publishes, until the result is disposed.
+    ValueTask<IAsyncDisposable> SubscribeAsync(Action<RealtimeMessage> handler, CancellationToken cancellationToken);
+}
+```
+
+A message travels between nodes as bytes. `message.ToBytes()` makes them, and
+`RealtimeMessage.TryParse(bytes, out var message)` reads them. The bytes are versioned; don't read or
+change them. `TryParse` returns `false` for bytes from an NwUi version this node can't read, as may
+happen during a rolling deployment: skip the message.
+
+```csharp
+// Sending
+await broker.SendAsync("nwui", message.ToBytes(), cancellationToken);
+
+// Receiving
+if (RealtimeMessage.TryParse(bytes, out var message))
+{
+    handler(message);
+}
+```
+
+- Complete `SubscribeAsync` only when the subscription is in place, so no later message is missed.
+- Call `handler` with one message at a time, in the order they were published, to keep events in
+  order. It doesn't wait for the connections, and may be called from any thread.
+- `Partition` and `Audience` are public, for a bus that wants a topic per tenant.
+
+Register the bus with one of:
+
+| Call | The bus is |
+|---|---|
+| `o.UseBus<MyBus>()` | A singleton the container creates, with its constructor's services, and disposes |
+| `o.UseBus(bus)` | Your instance; you dispose it |
+
+Each node subscribes once, when the app starts, if the app calls `MapRealtime()`. If the broker is
+down then, the app starts anyway and logs an error. It tries again for each browser app that
+connects; those get a 500 until it works, and keep reconnecting. After that, reconnecting to the
+broker is the bus's job. A publish that fails in the bus throws from `PublishAsync`.
+
+Delivery is at most once: messages published while a node has lost its broker don't reach that
+node's connections.
 
 Group membership lives on the node that holds the connection, so add connections to groups in
 `OnConnected` or from a request handled by that node (or use `AddUser`, which applies on every
@@ -566,7 +611,11 @@ reconnects in the browser.
 
 The transport is pluggable: `IRealtimeTransport` in the browser (`o.UseTransport(...)`) and
 `IRealtimeServerTransport` on the server. The wire envelope, the audiences, the partitions and the
-channels don't depend on it. A SignalR transport (`NwUi.Realtime.SignalR`) is planned. It will
+channels don't depend on it. These two interfaces, and the types only a transport uses
+(`RealtimeHub`, `IRealtimeReceiver`, `RealtimePublication`), are experimental until a second
+transport has proven them: using them is build error `NWUIEXP001`, which you turn off with
+`<NoWarn>$(NoWarn);NWUIEXP001</NoWarn>`, and they may change in any release. Everything else in this
+guide works without them. A SignalR transport (`NwUi.Realtime.SignalR`) is planned. It will
 plug in with the same `AddRealtime` options, without changes to event types or components.
 
 ## Diagnostics

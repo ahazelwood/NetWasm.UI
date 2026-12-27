@@ -754,14 +754,14 @@ Calls from a server render run in the process, have no key, and are not deduped.
 
 ### The idempotency store
 
-The server keeps keys in an `IServerIdempotencyStore`. The default, `MemoryServerIdempotencyStore`,
+The server keeps keys in an `IServerIdempotencyStore`. The default, `InMemoryServerIdempotencyStore`,
 keeps them in memory for 10 minutes and at most 10,000 at a time; when it is full, new keys are not
 remembered (the command still runs) until old ones expire.
 
 | Host | Default | Change it |
 |---|---|---|
-| ASP.NET Core | A singleton `MemoryServerIdempotencyStore`, added by `AddServerService` | `builder.Services.AddSingleton<IServerIdempotencyStore>(new MemoryServerIdempotencyStore(TimeSpan.FromMinutes(30)))`, registered before or after `AddServerService` |
-| `ServerFunctionHost` | `host.IdempotencyStore = new MemoryServerIdempotencyStore()` | Set `IdempotencyStore` before the first request; `null` turns deduplication off |
+| ASP.NET Core | A singleton `InMemoryServerIdempotencyStore`, added by `AddServerService` | `builder.Services.AddSingleton<IServerIdempotencyStore>(new InMemoryServerIdempotencyStore(TimeSpan.FromMinutes(30)))`, registered before or after `AddServerService` |
+| `ServerFunctionHost` | `host.IdempotencyStore = new InMemoryServerIdempotencyStore()` | Set `IdempotencyStore` before the first request; `null` turns deduplication off |
 
 The memory store works for **one server instance**. Behind a load balancer, a retry can reach
 another instance that has never seen the key and runs the command again. `wasmtime serve` runs a
@@ -772,21 +772,35 @@ implement `IServerIdempotencyStore` on a shared store (Redis, a database table):
 ```csharp
 public interface IServerIdempotencyStore
 {
-    // Claims the key for this request and returns null, or returns the entry another request made:
-    // its Response is null while that request is still running.
-    ValueTask<ServerIdempotencyEntry?> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
+    // Claims the key for this request: ServerIdempotencyClaim.Claimed(token). If another request has it:
+    // ServerIdempotencyClaim.Existing(entry), whose Response is null while that request is still running.
+    ValueTask<ServerIdempotencyClaim> TryBeginAsync(ServerIdempotencyKey key, long fingerprint, CancellationToken cancellationToken);
 
-    // Stores the response of the request that claimed the key.
-    ValueTask CompleteAsync(ServerIdempotencyKey key, ServerStoredResponse response, CancellationToken cancellationToken);
+    // Stores the response of the request that claimed the key, if token is still the key's claim.
+    ValueTask CompleteAsync(ServerIdempotencyKey key, string token, ServerStoredResponse response, CancellationToken cancellationToken);
 
-    // Forgets the key: the request failed (5xx) or was cancelled, so a retry runs the command again.
-    ValueTask ReleaseAsync(ServerIdempotencyKey key, CancellationToken cancellationToken);
+    // Forgets the key, if token is still its claim: the request failed (5xx) or was cancelled, so a retry runs the command again.
+    ValueTask ReleaseAsync(ServerIdempotencyKey key, string token, CancellationToken cancellationToken);
 }
 ```
 
-`TryBeginAsync` must claim atomically (`SET key value NX` in Redis, an `INSERT` that fails on a
-duplicate in SQL). Give claimed keys an expiry, so a server that crashes mid-request doesn't hold
-them forever. A store that throws fails the call (`Failed`) before the command runs.
+A store must do four things:
+
+1. **Claim atomically.** Of several requests with a new key, one gets it: `SET key value NX` in Redis,
+   an `INSERT` that fails on a duplicate in SQL.
+2. **Give each claim its own token**, unique across all servers, such as
+   `Guid.NewGuid().ToString("N")`, and store it with the key.
+3. **Expire claims**, so a server that crashes mid-request doesn't hold the key forever. Use a time
+   longer than your slowest command.
+4. **Compare the token and change the key in one atomic step** in `CompleteAsync` and
+   `ReleaseAsync`, and do nothing when the token isn't the current one: a Lua script in Redis,
+   `UPDATE … WHERE Key = @key AND Token = @token` in SQL.
+
+The token is for a command that outlives its claim. The claim expires, a retry claims the key again,
+and then the first request ends. Without the token it would delete or overwrite the retry's claim,
+and a third try could run the command once more.
+
+A store that throws from `TryBeginAsync` fails the call (`Failed`) before the command runs.
 
 ## Client filters
 
@@ -851,8 +865,8 @@ the [server filters](#server-filters).
 
 ## Use it in components
 
-When the shared project also references `NwUi.Data`, the generator adds helpers to each contract, in a
-static `…Queries` class next to it (`INotesApi` → `NotesApiQueries`). The `Async` suffix is dropped
+When the project that declares the contract also references `NwUi.Data`, the generator adds helpers to
+each contract, in a static `…Queries` class next to it (`INotesApi` → `NotesApiQueries`). The `Async` suffix is dropped
 from their names:
 
 | Helper | For | Returns |
@@ -1523,7 +1537,18 @@ or the `MapFallback` endpoint if the app has one).
   `ContractMismatch` ("Reload the page") instead of reading unrelated data. Queries called without
   the header, by `curl` or an existing `HttpClient`, are served as before; commands always need it.
 
-## Migrating from the previous preview
+## Migrating from 0.24
+
+- **Rebuild contract projects.** The generated code calls a new `ServerOperation<T>` constructor, so a
+  contract library built with 0.24 fails with a `MissingMethodException` until it is built again.
+- **`MemoryServerIdempotencyStore` is `InMemoryServerIdempotencyStore`**, like `InMemoryRealtimeBus`.
+- **A custom `IServerIdempotencyStore`** returns a `ServerIdempotencyClaim` from `TryBeginAsync` and
+  gets its token back in `CompleteAsync` and `ReleaseAsync`. See
+  [what a store must do](#the-idempotency-store).
+- **`ServerCallContext.Items` has `string` keys.** Replace an `object` key with a string that is
+  unique to your filter, such as `"MyApp.Tenant"`.
+
+## Migrating from 0.22
 
 - **A method without an attribute is a command (`POST`).** It used to be a build error (`NWUI201`), so
   existing contracts that compile are unchanged: every method there has `[Query]`.

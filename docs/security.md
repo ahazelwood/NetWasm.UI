@@ -98,8 +98,9 @@ the work; the rest is yours.
 - **Plan the idempotency store.** The default keeps keys and stored responses in memory, for 10
   minutes, per server instance. Stored responses hold the caller's result, so a distributed store
   you plug in (`IServerIdempotencyStore`) must be as private as the data itself and expire
-  entries. With several instances and the memory store, a retry that reaches another instance runs
-  the command again. Anonymous callers share one scope: a key is random, but don't rely on it as a
+  entries. It must also check the claim's token before it completes or releases a key; see
+  [the idempotency store](server-functions.md#the-idempotency-store). With several instances and the
+  memory store, a retry that reaches another instance runs the command again. Anonymous callers share one scope: a key is random, but don't rely on it as a
   secret.
 - **Keep side effects out of queries.** A `[Query]` is a `GET`: browsers, proxies and the client
   may call it again or ahead of time, and it has no CSRF check. Anything that changes data is a

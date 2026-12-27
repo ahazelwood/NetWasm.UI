@@ -6,6 +6,46 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Added
+
+- Realtime: `o.UseBus<TBus>()` registers a backplane that the container creates and disposes, and
+  `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into versioned bytes and
+  back, so a bus over Redis or a message broker no longer needs a format of its own. See "Several
+  server nodes" in docs/realtime.md.
+
+### Changed
+
+- **Breaking (preview): Server Functions.**
+  - Rebuild projects that declare contracts: the generated code calls a new `ServerOperation<T>`
+    constructor, with `init` properties instead of a row of flags. Hand-written code that created
+    operations changes the same way.
+  - `MemoryServerIdempotencyStore` is renamed `InMemoryServerIdempotencyStore`.
+  - `IServerIdempotencyStore.TryBeginAsync` returns a `ServerIdempotencyClaim`
+    (`Claimed(token)` or `Existing(entry)`) instead of an entry or `null`, and `CompleteAsync` and
+    `ReleaseAsync` take the token. A store ignores a token that isn't the key's current one, so a
+    command that outlives its claim can't end the claim of its retry. See "The idempotency store" in
+    docs/server-functions.md.
+  - `ServerCallContext.Items` is an `IDictionary<string, object?>`; it had `object` keys.
+  - Members that only generated code calls are hidden from IntelliSense and may change in any release.
+- **Breaking (preview): Realtime.**
+  - `IRealtimeBus.Subscribe(handler)` is `SubscribeAsync(handler, cancellationToken)` and returns an
+    `IAsyncDisposable`. The subscription is made when the app starts, not at the first connection. A
+    bus that fails then is logged, and tried again when a browser app connects.
+  - `RealtimeMessage` has no public constructor, `Signature`, `ExcludeConnection` or `Payload`: use
+    `ToBytes()` and `TryParse()`.
+  - The transport interfaces (`IRealtimeTransport`, `IRealtimeServerTransport`, `UseTransport`,
+    `RealtimeHub` and what belongs to them) are experimental: using them is error `NWUIEXP001` until
+    you suppress it. Apps on the default transport don't use them.
+- Packages that use each other's internals (such as `NwUi.Browser` and `NwUi`) now require exactly
+  the same version, instead of that version or later. Mixed versions are reported by restore
+  (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
+  docs/compatibility.md.
+
+### Fixed
+
+- Server Functions: an idempotent command that ran longer than its key was kept could delete or
+  overwrite the claim of its own retry, so a third try ran the command again.
+
 ## [0.24.0] - 2026-12-27
 
 ### Added
