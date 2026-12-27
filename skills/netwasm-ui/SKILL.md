@@ -250,6 +250,10 @@ position. Its effects wait until it is shown again; `.RunWhileHidden()` lets the
 aside. `RefreshIf(() => stale)` builds it again on return. Call `Router.Current!.RemoveKeptPages()` when a
 user signs out. See `docs/routing.md`.
 
+Tabs and wizard steps that keep their state: `KeepAlive(() => tab.Value, name => TabPage(name), max: 5)`, or
+`<KeepAlive key="@tab.Value" context="name" max="5">…</KeepAlive>` with one root node inside. The same callbacks
+work in them.
+
 Lazy routes and views (with `<NetWasmCodeSplitting>true</NetWasmCodeSplitting>`): a page or view whose code is a
 piece, fetched when first shown.
 

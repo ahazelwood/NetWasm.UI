@@ -19,6 +19,9 @@ internal static class KeptHooks
     /// <summary>Not null once a page is kept, by <see cref="Route.KeepAlive"/> or <see cref="RouteOutlet.MaxKeptPages"/>.</summary>
     internal static object? Pages;
 
+    /// <summary>Not null once there is an <see cref="Html.KeepAlive"/>.</summary>
+    internal static object? Tabs;
+
     /// <summary>Not null once <see cref="RouteOutlet.MaxKeptPages"/> is set.</summary>
     internal static object? Limits;
 
@@ -51,14 +54,14 @@ internal class KeptHook : Computation
     private readonly Action? turnOff;
     private bool on;
 
-    /// <summary>For the kept content <paramref name="scope"/> is in; without any, it's always shown.</summary>
-    public KeptHook(Scope scope, Action? turnOn, Action? turnOff, bool on)
+    /// <summary>For <paramref name="content"/>, and disposed with <paramref name="scope"/>; without content, it's always shown.</summary>
+    public KeptHook(Scope scope, KeptContent? content, Action? turnOn, Action? turnOff, bool on)
     {
         this.scope = scope;
         this.turnOn = turnOn;
         this.turnOff = turnOff;
         this.on = on;
-        content = KeptContent.Around(scope);
+        this.content = content;
         for (var c = content; c is not null; c = c.Outer)
         {
             Link(c);
@@ -96,8 +99,8 @@ internal class KeptHook : Computation
 }
 
 /// <summary>
-/// The content of a page that can be put aside, out of the DOM, and shown again with its state (see
-/// <see cref="Route.KeepAlive"/>). While put aside, its effects wait (see <see cref="Hold"/>) and what
+/// Content that can be put aside, out of the DOM, and shown again with its state: a page of a route with
+/// <see cref="Route.KeepAlive"/>, or what <see cref="Html.KeepAlive"/> shows for a key. While put aside, its effects wait (see <see cref="Hold"/>) and what
 /// <see cref="Html.OnActivated(Action)"/> started is stopped. Its hooks observe it, and the kept content around it.
 /// </summary>
 internal sealed class KeptContent : SourceNode
@@ -122,12 +125,14 @@ internal sealed class KeptContent : SourceNode
     /// <summary>The kept content around this one.</summary>
     public readonly KeptContent? Outer;
 
-    /// <summary>The outlet it belongs to.</summary>
+    /// <summary>The outlet or the <see cref="Html.KeepAlive"/> it belongs to.</summary>
     public readonly object Place;
 
-    /// <summary>The route it's a page of, whose <see cref="Limit"/> it counts for, and that route's parameters.</summary>
-    public readonly Route Route;
-    public readonly RouteParams Params;
+    /// <summary>The route it's a page of; null for <see cref="Html.KeepAlive"/>.</summary>
+    public readonly Route? Route;
+
+    /// <summary>What it's kept for: the route's parameters, or the key.</summary>
+    public readonly object? Tag;
 
     /// <summary>The most contents of its route put aside.</summary>
     public int Limit;
@@ -141,12 +146,12 @@ internal sealed class KeptContent : SourceNode
     private bool wholePage;
     private KeptContent? next;
 
-    public KeptContent(Scope scope, object place, Route route, RouteParams parameters)
+    public KeptContent(Scope scope, object place, Route? route, object? tag)
     {
         Scope = scope;
         Place = place;
         Route = route;
-        Params = parameters;
+        Tag = tag;
         Outer = Around(scope);
         scope.SetContext(Key, this);
     }
@@ -213,14 +218,14 @@ internal sealed class KeptContent : SourceNode
 
         // Outside kept content it's shown once, but in a scope of its own all the same: OnCleanup in the callback has
         // to work in both places. The first time is once the content is in the DOM.
-        Lifecycle.OnMount(new Activation(scope, callback).MarkDirty);
+        Lifecycle.OnMount(new Activation(scope, Around(scope), callback).MarkDirty);
     }
 
     public static void OnDeactivated(Action callback)
     {
         if (Around(Scope.Current) is { } content)
         {
-            _ = new KeptHook(Scope.Current!, null, callback, content.Active);
+            _ = new KeptHook(Scope.Current!, content, null, callback, content.Active);
         }
     }
 
@@ -261,15 +266,16 @@ internal sealed class KeptContent : SourceNode
     }
 
     /// <summary>
-    /// For a portal, a page title and a leave guard: runs <paramref name="off"/> when the content being built is put aside
-    /// and <paramref name="on"/> when it's shown again. Nothing happens outside kept content.
+    /// For a portal, a page title, a leave guard and an outlet: runs <paramref name="off"/> when the kept content around
+    /// <paramref name="place"/> is put aside and <paramref name="on"/> when it's shown again. Nothing happens outside kept
+    /// content.
     /// </summary>
-    public static void Attach(Action? on, Action off)
+    public static void Attach(Scope? place, Action? on, Action off)
     {
-        if (Around(Scope.Current) is not null)
+        if (Around(place) is { } content)
         {
             // Off at once when it's built while put aside (a lazy page whose code arrived).
-            new KeptHook(Scope.Current!, on, off, on: true).MarkDirty();
+            new KeptHook(Scope.Current!, content, on, off, on: true).MarkDirty();
         }
     }
 
@@ -285,14 +291,14 @@ internal sealed class KeptContent : SourceNode
     }
 
     /// <summary>
-    /// Takes the content kept for a set of parameters out of the list; null when there is none, or when it's stale and
+    /// Takes the content kept for a set of parameters or a key out of the list; null when there is none, or when it's stale and
     /// goes with the next <see cref="Sweep"/>.
     /// </summary>
-    public static KeptContent? Take(object place, Route route, RouteParams parameters, ref ExceptionDispatchInfo? error)
+    public static KeptContent? Take(object place, Route? route, object? tag, ref ExceptionDispatchInfo? error)
     {
         for (var c = First; c is not null; c = c.next)
         {
-            if (c.Place == place && c.Route == route && !c.Goes && c.Params.SameAs(parameters))
+            if (c.Place == place && c.Route == route && !c.Goes && Same(c.Tag, tag))
             {
                 // Asked while it's in the list: the question is the app's code and can have kept pages removed.
                 if (KeptHooks.Checks is not null && c.IsStale(ref error))
@@ -319,6 +325,10 @@ internal sealed class KeptContent : SourceNode
 
         return null;
     }
+
+    // Only a page's tag is RouteParams, which an app without kept pages may not have the code to compare.
+    private static bool Same(object? a, object? b) =>
+        KeptHooks.Pages is not null && a is RouteParams parameters ? parameters.SameAs((RouteParams)b!) : ((KeptKey)a!).Is((KeptKey)b!);
 
     /// <summary>
     /// Puts the content of <paramref name="scope"/> aside, or disposes it when it isn't kept or goes, then disposes what
@@ -353,12 +363,12 @@ internal sealed class KeptContent : SourceNode
         return Sweep(error);
     }
 
-    /// <summary>Has the contents of <paramref name="place"/>, or of any, go: those of <paramref name="route"/>, or all.</summary>
+    /// <summary>Has the pages of the outlet <paramref name="place"/>, or of any, go: those of <paramref name="route"/>, or all.</summary>
     public static void Mark(object? place, Route? route)
     {
         for (var c = First; c is not null; c = c.next)
         {
-            c.goes |= (place is null || c.Place == place) && (route is null || c.Route == route);
+            c.goes |= c.Route is not null && (place is null || c.Place == place) && (route is null || c.Route == route);
         }
     }
 
@@ -379,12 +389,12 @@ internal sealed class KeptContent : SourceNode
 
         for (var c = First; c is not null; c = c.next)
         {
-            c.goes |= c.Place == place && !known.TryGetValue(c.Route, out _);
+            c.goes |= c.Place == place && !known.TryGetValue(c.Route!, out _);
         }
 
         if (shown is not null)
         {
-            shown.goes |= !known.TryGetValue(shown.Route, out _);
+            shown.goes |= !known.TryGetValue(shown.Route!, out _);
         }
     }
 
@@ -499,7 +509,7 @@ internal sealed class KeptContent : SourceNode
             {
                 // An outlet in it waits also in a page that runs: the path it would follow is another page's.
                 if (!(effect is Router.UnloadEffect
-                    || (KeptHooks.RunsHidden is not null && Of(scope)!.Route.RunsHidden && effect.action?.Target is not RouteOutlet)))
+                    || (KeptHooks.RunsHidden is not null && Of(scope)!.Route is { RunsHidden: true } && effect.action?.Target is not RouteOutlet)))
                 {
                     return 1;
                 }
@@ -523,7 +533,7 @@ internal sealed class KeptContent : SourceNode
         public readonly Func<bool> Stale;
 
         public Check(Scope scope, KeptContent content, Func<bool> stale)
-            : base(scope, null, null, on: true)
+            : base(scope, content, null, null, on: true)
         {
             Content = content;
             Stale = stale;
@@ -538,8 +548,8 @@ internal sealed class KeptContent : SourceNode
         private Scope? active;
         private bool returning;
 
-        public Activation(Scope scope, Action<bool> callback)
-            : base(scope, null, null, on: false)
+        public Activation(Scope scope, KeptContent? content, Action<bool> callback)
+            : base(scope, content, null, null, on: false)
         {
             this.scope = scope;
             this.callback = callback;
@@ -567,5 +577,124 @@ internal sealed class KeptContent : SourceNode
             base.Dispose();
             Stop();
         }
+    }
+}
+
+/// <summary>Content chosen by a key, kept per key (see <see cref="Html.KeepAlive"/>).</summary>
+/// <remarks>
+/// The key and its content come from overrides, not from delegates that return an object: such a delegate could call any
+/// function of the app that takes nothing and returns a class, and the compiler would then inline none of those.
+/// </remarks>
+internal sealed class KeptRegion<TKey> : KeptRegion
+{
+    private readonly Func<TKey> key;
+    private readonly Func<TKey, Node> render;
+
+    public KeptRegion(Func<TKey> key, Func<TKey, Node> render, int limit)
+        : base(limit)
+    {
+        this.key = key;
+        this.render = render;
+    }
+
+    protected override KeptKey Key() => new KeptKey<TKey>(key());
+
+    protected override Node Build(KeptKey key) => render(((KeptKey<TKey>)key).Value);
+}
+
+/// <summary>What an <see cref="Html.KeepAlive"/> keeps a content for.</summary>
+/// <remarks>Not the key itself as an object: an enum stored so has the compiler keep the code that formats enums, about 5 KB.</remarks>
+internal abstract class KeptKey
+{
+    public abstract bool Is(KeptKey other);
+}
+
+/// <inheritdoc/>
+internal sealed class KeptKey<TKey> : KeptKey
+{
+    public readonly TKey Value;
+
+    public KeptKey(TKey value) => Value = value;
+
+    public override bool Is(KeptKey other) => EqualityComparer<TKey>.Default.Equals(Value, ((KeptKey<TKey>)other).Value);
+}
+
+/// <summary>The part of <see cref="KeptRegion{TKey}"/> that is the same for every type of key.</summary>
+internal abstract class KeptRegion : Fragment
+{
+    private readonly int limit;
+
+    protected KeptRegion(int limit)
+    {
+        if (limit < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit));
+        }
+
+        this.limit = limit;
+        KeptHooks.Tabs = KeptHooks.InUse ??= new object();
+    }
+
+    protected abstract KeptKey Key();
+
+    protected abstract Node Build(KeptKey key);
+
+    protected override void Apply(Element parent) => new View(this).Show(parent);
+
+    // One for each place it's shown in, with what closures would hold.
+    private sealed class View
+    {
+        private readonly KeptRegion region;
+        private readonly Scope? owner = Scope.Current;
+        private readonly Anchor anchor = new();
+        private KeptContent? shown;
+        private Effect? effect;
+        private KeptKey? next;
+
+        public View(KeptRegion region) => this.region = region;
+
+        public void Show(Element parent)
+        {
+            Renderer.AppendChild(parent.Id, anchor.Id);
+            _ = new Effect(Sync);
+        }
+
+        private void Sync()
+        {
+            next = region.Key();
+            if (shown is null || !next.Is((KeptKey)shown.Tag!))
+            {
+                effect = (Effect)Tracker.Current!;
+                Tracker.Untracked(Swap);
+            }
+        }
+
+        private void Swap()
+        {
+            // Null when it failed to build.
+            if (shown?.Node is { } node)
+            {
+                KeptContent.Leaving(shown.Scope, node);
+                node.Remove();
+            }
+
+            ExceptionDispatchInfo? error = null;
+            var back = KeptContent.Take(this, null, next, ref error);
+            error = KeptContent.Leave(shown?.Scope, shown?.Node, region.limit, error);
+            shown = back;
+            if (back is null)
+            {
+                var scope = new Scope(owner);
+                scope.DrivenBy(effect!);
+                shown = new KeptContent(scope, this, null, next) { Limit = int.MaxValue };
+                shown.Node = scope.Run(Build);
+            }
+
+            Renderer.InsertBefore(anchor.Id, shown!.Node!.Id);
+            back?.Show(wholePage: false);
+            error?.Throw();
+        }
+
+        private Node Build() => region.Build(next!);
     }
 }

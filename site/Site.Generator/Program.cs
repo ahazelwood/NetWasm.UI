@@ -389,7 +389,7 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
 
         if (keptPages is not null)
         {
-            WriteApp(keptPages, "kept-pages", "samples/KeptPages", "stock", "report", "change", "chat", "long", "admin");
+            WriteApp(keptPages, "kept-pages", "samples/KeptPages", "stock", "report", "change", "chat", "tabs", "long", "admin");
         }
 
         WriteSearchIndex();

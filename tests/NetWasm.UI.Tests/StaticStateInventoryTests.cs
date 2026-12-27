@@ -37,6 +37,7 @@ public class StaticStateInventoryTests
         ["KeptContent.Key"] = "immutable: context key",
         ["KeptHooks.InUse"] = "process-wide: only ever a marker that something is kept",
         ["KeptHooks.Pages"] = "process-wide: only ever a marker that some page is kept",
+        ["KeptHooks.Tabs"] = "process-wide: only ever a marker that there is an Html.KeepAlive",
         ["KeptHooks.Limits"] = "process-wide: only ever a marker that some outlet limits its kept pages",
         ["KeptHooks.RunsHidden"] = "process-wide: only ever a marker that some route's pages run while put aside",
         ["KeptHooks.Checks"] = "process-wide: only ever a marker that some content asks to be refreshed",

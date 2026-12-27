@@ -1,5 +1,6 @@
 using System;
 using NetWasm.UI.Dom;
+using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI;
 
@@ -42,5 +43,5 @@ public sealed class Portal : Component
     }
 
     // Apart, or the captured variables would be an object in every app with a portal.
-    private void Keep(Element host) => KeptContent.Attach(() => Renderer.MountPortal(host.Id, Target), host.Remove);
+    private void Keep(Element host) => KeptContent.Attach(Scope.Current, () => Renderer.MountPortal(host.Id, Target), host.Remove);
 }

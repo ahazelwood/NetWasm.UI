@@ -4,7 +4,7 @@
 |---|---|
 | [Getting started](getting-started.md) | Prerequisites, the `dotnet new` template, the dev server |
 | [Set up an app](setup.md) | Client only, ASP.NET Core server, wasi:http server, adding a client to an existing ASP.NET Core app |
-| [Components and the C# API](components.md) | `Component`, elements, attributes, events, binding, `When`/`Each`, props and slots |
+| [Components and the C# API](components.md) | `Component`, elements, attributes, events, binding, `When`/`Each`, tabs that keep their state, props and slots |
 | [Templates (`.nwui`)](templates.md) | The Razor-like template syntax, the source generator and editor support |
 | [Reactivity](reactivity.md) | `Signal`, `[Reactive]` properties, `Computed`, `Effect`, `Selector`, batching, scopes, context, events (`EventChannel`) and lifecycle |
 | [Services and DI](services.md) | `Services`, `Inject<T>()`, `@inject`, scoped and lazy services |

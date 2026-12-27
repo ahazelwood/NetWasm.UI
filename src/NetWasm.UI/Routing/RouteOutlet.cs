@@ -216,6 +216,11 @@ public abstract class RouteOutlet : Fragment
         }
 
         owner?.Register(new Gone(this));
+        if (KeptHooks.Tabs is not null)
+        {
+            // No outlet matches again when a tab is put aside or shown, and other tables count then.
+            KeptContent.Attach(owner, router.OutletsChanged, router.OutletsChanged);
+        }
 
         anchor = new Anchor();
         Renderer.AppendChild(parent.Id, anchor.Id);

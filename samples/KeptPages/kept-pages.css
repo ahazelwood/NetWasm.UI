@@ -39,6 +39,7 @@ aside ul { min-height: 14rem; margin: 1rem 0; padding-left: 1.25rem; }
 .steps { margin: 1.5rem 0; padding: 0 1.25rem .25rem; }
 .steps h2 { margin: 1rem 0 0; font-size: 1.15rem; }
 .steps li { margin: .4rem 0; }
+button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
 #box { height: 8rem; overflow: auto; padding: 0 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-alt); }
 dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }

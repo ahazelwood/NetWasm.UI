@@ -78,9 +78,22 @@ internal static class KeptPages
     {
     }
 
-    /// <summary>True while the page <paramref name="guard"/> was added in is shown, and each page around it.</summary>
-    public static bool IsShown(NavigationPipeline.Entry guard) =>
-        guard.Page!.pageScope == guard.PageScope && KeptContent.IsShown(guard.PageScope);
+    /// <summary>
+    /// True while the page <paramref name="guard"/> was added in is shown, and each page around it. A hidden tab around
+    /// it doesn't count: what the user typed there is still in the page.
+    /// </summary>
+    public static bool IsShown(NavigationPipeline.Entry guard)
+    {
+        for (var content = KeptContent.Around(guard.PageScope); content is not null; content = content.Outer)
+        {
+            if (content.Route is not null && content.Scope.Paused)
+            {
+                return false;
+            }
+        }
+
+        return guard.Page!.pageScope == guard.PageScope;
+    }
 
     /// <summary>Disposes the pages put aside, of <paramref name="route"/> or of all routes.</summary>
     public static void Remove(Route? route) =>

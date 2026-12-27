@@ -182,6 +182,28 @@ public sealed class KeptPagesTests : PageTest
         Assert.Equal("300 false false false", await KeepAsync("dialog.showModal(); dialog.close(); enter(); keep(page, 1);"));
 
     [Fact]
+    public async Task A_dialog_closed_as_its_tab_goes_stays_closed()
+    {
+        await OpenAsync("/tabs");
+        await Page.Locator("#tab-one").FillAsync("note");
+        await Page.Locator("#open-one").ClickAsync();
+        await Page.WaitForFunctionAsync("() => (" + OnTop + ")() === 'dialog-one'");
+        await Page.Locator("#close-one").ClickAsync();
+        await Expect(Page.Locator("#tab-two")).ToBeVisibleAsync();
+        Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
+
+        // This click also shows that nothing blocks the page.
+        await Page.Locator("#show-one").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveValueAsync("note");
+        await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+        Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
+        await Expect(Page.Locator("#dialog-one")).ToBeHiddenAsync();
+
+        await Page.Locator("#open-one").ClickAsync();
+        await Expect(Page.Locator("#dialog-one")).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task The_timer_stands_still_while_hidden()
     {
         await OpenAsync("/long");
@@ -196,12 +218,29 @@ public sealed class KeptPagesTests : PageTest
         Assert.InRange(back - int.Parse(hidden), 0, 8);
     }
 
+    [Fact]
+    public async Task Tabs_keep_what_was_typed_until_the_page_goes()
+    {
+        await OpenAsync("/tabs");
+        await Page.Locator("#tab-one").FillAsync("typed");
+        await Page.Locator("#show-two").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveCountAsync(0);
+        await Page.Locator("#show-one").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveValueAsync("typed");
+
+        await Nav("/").ClickAsync();
+        await Expect(Page.Locator("#page")).ToHaveTextAsync("Orders");
+        await Nav("/tabs").ClickAsync();
+        await Expect(Page.Locator("#tab-one")).ToHaveValueAsync("");
+    }
+
     [Theory]
     [InlineData("/", true, "kept when you leave")]
     [InlineData("/stock", true, "kept when you leave")]
     [InlineData("/report", true, "kept until the price changes")]
     [InlineData("/chat", true, "kept when you leave")]
     [InlineData("/long", true, "kept when you leave")]
+    [InlineData("/tabs", false, "not kept when you leave")]
     [InlineData("/dialogs", true, "kept when you leave")]
     [InlineData("/change", false, "not kept when you leave")]
     public async Task The_marks_say_whether_a_page_is_kept(string path, bool kept, string mark)

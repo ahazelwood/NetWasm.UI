@@ -718,6 +718,15 @@ public sealed class Router
     /// </summary>
     internal void OutletChanged(RouteOutlet level) => outletChanged?.Invoke(level);
 
+    /// <summary>Called when a tab with outlets in it is put aside or shown again (<see cref="Html.KeepAlive"/>): other tables count then.</summary>
+    internal void OutletsChanged()
+    {
+        names = null;
+        ClearAdded();
+        LevelChanged?.Invoke();
+        RouteOutlet.TitleChanged?.Invoke();
+    }
+
     private void OnOutletChanged(RouteOutlet level)
     {
         if (level.Counted)

@@ -93,7 +93,7 @@ to every instance. The instances share it.
 | `nwui.selection` | `Element.GetSelectionRange()` | `selection.mjs` (`$(NetWasmUISelectionModulePath)`) | |
 | `nwui.textselection` | `Element.GetTextSelection()`, `Element.SetTextSelection(…)`, `Html.SelectedText()` | `textselection.mjs` (`$(NetWasmUITextSelectionModulePath)`) | |
 | `nwui.scroll` | `DomEvent.Scroll`: the scroll position a listener added with `ListenerFlags.ScrollPosition` gets | `scroll.mjs` (`$(NetWasmUIScrollModulePath)`) | Like `nwui.resize`, loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
-| `nwui.keep` | Kept pages: `Route.KeepAlive` | `keep.mjs` (`$(NetWasmUIKeepModulePath)`) | It restores the scroll position of the whole window, not only of the app's root. |
+| `nwui.keep` | Kept pages and content: `Route.KeepAlive`, `Html.KeepAlive` | `keep.mjs` (`$(NetWasmUIKeepModulePath)`) | It restores the scroll position of the whole window, not only of the app's root. |
 
 Declare each module the app uses in the `.csproj`, like `nwui.dom` in step 1. Without the
 declaration, the build stops with `NWSDK108`:

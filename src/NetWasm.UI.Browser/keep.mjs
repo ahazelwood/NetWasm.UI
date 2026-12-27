@@ -1,8 +1,8 @@
-// What the browser forgets about an element taken out of the document, for NetWasm.UI's kept pages, the "nwui.keep"
-// module: scroll positions, focus, and which dialogs and popovers were in the top layer.
+// What the browser forgets about an element taken out of the document, for NetWasm.UI's kept pages and tabs, the
+// "nwui.keep" module: scroll positions, focus, and which dialogs and popovers were in the top layer.
 //
-// Only kept pages reach it (Route.KeepAlive, through BrowserDomHost's IKeepHost), so the build bundles it into apps that
-// keep some, and no other app carries it.
+// Only kept pages and content reach it (Route.KeepAlive and Html.KeepAlive, through BrowserDomHost's IKeepHost), so the
+// build bundles it into apps that keep some, and no other app carries it.
 
 const kept = new WeakMap();
 const boxes = new WeakSet(); // elements that have scrolled, so only those are read when a page goes

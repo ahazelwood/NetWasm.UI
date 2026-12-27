@@ -334,7 +334,7 @@ hydration.
 - `OnInit` and `OnCleanup` run.
 - `OnMount` callbacks do not run: there is no DOM. That makes `OnMount` the place to start timers,
   observers and JS interop.
-- `OnActivated` and `OnDeactivated` callbacks do not run either, and no page is kept between requests.
+- `OnActivated` and `OnDeactivated` callbacks do not run either, and nothing is kept between requests.
 - Event handlers are not called. They are attached when the client hydrates.
 - Timers from `Html.After` and `Html.SetInterval` do not fire.
 

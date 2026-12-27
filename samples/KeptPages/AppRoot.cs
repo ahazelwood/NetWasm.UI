@@ -33,6 +33,7 @@ public sealed class AppRoot : Component
         Route stock = Route("/stock", Stock).KeepAlive();
         Route report = Route("/report", Report).KeepAlive();
         Route chat = Route("/chat", Chat).KeepAlive().RunWhileHidden();
+        Route tabs = Route("/tabs", Tabs);
         Route longPage = Route("/long", LongPage).KeepAlive();
         Route dialogs = Route("/dialogs", Dialogs).KeepAlive();
         Route change = Route("/change", Change);
@@ -46,6 +47,7 @@ public sealed class AppRoot : Component
                     NavItem("/report", "Report", kept: true),
                     NavItem("/change", "Change the price", kept: false),
                     NavItem("/chat", "Chat", kept: true),
+                    NavItem("/tabs", "Tabs", kept: false),
                     NavItem("/long", "Long page", kept: true),
                     NavItem("/dialogs", "Dialogs", kept: true),
                     When(() => admin.Value, () => NavItem("/admin", "Admin page", kept: false))),
@@ -55,8 +57,8 @@ public sealed class AppRoot : Component
                 Class("columns"),
                 Main(Routes(
                     () => admin.Value
-                        ? [orders, stock, report, chat, longPage, dialogs, change, adminPage]
-                        : [orders, stock, report, chat, longPage, dialogs, change],
+                        ? [orders, stock, report, chat, tabs, longPage, dialogs, change, adminPage]
+                        : [orders, stock, report, chat, tabs, longPage, dialogs, change],
                     () => Section(
                         H1(Id("missing"), "Not found"),
                         P("There is no page at this address. The admin page exists only while the box at the top is ticked.")))),
@@ -159,6 +161,52 @@ public sealed class AppRoot : Component
             Steps(
                 Li("Open ", Link("/", "Orders"), " and wait a few seconds."),
                 Li("Come back. Both numbers went up and are still the same: this page missed nothing while you were away.")));
+    }
+
+    // Not a kept page: its tabs keep their own content while the page is shown.
+    private Node Tabs()
+    {
+        var tab = new Signal<string>("one");
+        Node Choice(string name) => Button(
+            Type("button"), Id("show-" + name), Attr("aria-pressed", () => tab.Value == name ? "true" : "false"), OnClick(() => tab.Value = name), "Tab " + name);
+        return Page(
+            "Tabs",
+            NotKept,
+            "Each tab keeps its text while you are on this page. The page itself is not kept, so leaving it clears both tabs.",
+            P(Choice("one"), " ", Choice("two")),
+            KeepAlive(() => tab.Value, name => TabContent(name, tab)),
+            Steps(
+                Li("Type something in tab one."),
+                Li("Click Tab two, then Tab one. Your text is still there."),
+                Li("Open the dialog of tab one and follow its button to tab two. Back in tab one, the dialog is closed."),
+                Li("Open ", Link("/", "Orders"), " and come back. Your text is gone, because this page is not kept.")));
+    }
+
+    // The dialog's button closes it and shows the other tab in one update. It stays closed when its tab comes back.
+    private static Node TabContent(string name, Signal<string> tab)
+    {
+        var open = new Signal<bool>(false);
+        var other = name == "one" ? "two" : "one";
+        var dialog = new Element("dialog", Id("dialog-" + name), Button(Type("button"), Id("close-" + name), OnClick(() =>
+        {
+            open.Value = false;
+            tab.Value = other;
+        }), "Close and show tab " + other));
+        _ = new Effect(() =>
+        {
+            if (open.Value)
+            {
+                dialog.ShowModal();
+            }
+            else
+            {
+                dialog.Close();
+            }
+        });
+        return Div(
+            P(Label("Text in tab " + name + ": ", Input(Id("tab-" + name), Placeholder("Type anything")))),
+            P(Button(Type("button"), Id("open-" + name), OnClick(() => open.Value = true), "Open the dialog of tab " + name)),
+            dialog);
     }
 
     // What the browser forgets about a page that leaves the document, and gets back here.

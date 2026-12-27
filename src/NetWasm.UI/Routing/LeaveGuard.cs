@@ -31,7 +31,8 @@ internal sealed class LeaveGuard : IDisposable
         entry.PageScope = page;
         if (KeptHooks.InUse is not null)
         {
-            KeptContent.Attach(null, waiter.PageGone);
+            // The page, not a tab in it that is put aside: the page stays then, and so does what the guard asks about.
+            KeptContent.Attach(page, null, waiter.PageGone);
         }
 
         Scope.Current!.Register(waiter);
