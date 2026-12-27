@@ -52,6 +52,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: a generic component from a referenced project or package (`<DataTable Items="@rows" />`)
+  works, with type arguments given as attributes or inferred. It used to be compiled without them,
+  which gave CS0305 (#364).
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the

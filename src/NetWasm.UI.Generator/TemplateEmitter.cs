@@ -39,6 +39,9 @@ internal sealed class TemplateEmitter
     private readonly ISet<string> componentProps;
     private readonly List<TemplateException> warnings;
     private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
+
+    // Names the template's own usings give (@using Table = Kit.Table<string>).
+    private readonly HashSet<string> aliases = new(System.StringComparer.Ordinal);
     // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
     private readonly List<string> factories = new();
 
@@ -162,6 +165,15 @@ internal sealed class TemplateEmitter
     public static string Emit(TemplateFile file, string text, string path, string? ns, string className, ISet<string>? reactiveProps = null, IReadOnlyDictionary<string, string[]>? injectedConstructors = null, IReadOnlyDictionary<string, GenericComponent>? genericComponents = null, ISet<string>? componentEvents = null, List<TemplateException>? warnings = null, BindSettings? binding = null, ISet<string>? componentProps = null, IReadOnlyList<ElementAttribute>? elementAttributes = null, ISet<string>? textSlots = null, string? lazyTypes = null)
     {
         var e = new TemplateEmitter(text, path, reactiveProps ?? new HashSet<string>(), injectedConstructors, genericComponents, componentEvents, warnings, binding ?? BindSettings.Off, componentProps);
+        foreach (var u in file.Usings)
+        {
+            var equals = u.Code.IndexOf('=');
+            if (equals > 0)
+            {
+                e.aliases.Add(u.Code.Substring(0, equals).Trim());
+            }
+        }
+
         e.elementAttributes = elementAttributes ?? System.Array.Empty<ElementAttribute>();
         e.textSlots = textSlots ?? EmptySet;
         e.lazyIsComponent = new System.Lazy<bool>(() => LazyName.IsComponent(
@@ -2317,7 +2329,7 @@ internal sealed class TemplateEmitter
                 }
 
                 Assign(new Directive(a.Name, a.Start));
-                if (IsReactiveProp(el.Tag, a.Name))
+                if (IsReactiveProp(el.Tag, a.Name) || (generic is not null && generic.Props.TryGetValue(a.Name, out var info) && info.Reactive))
                 {
                     EmitReactivePropValue(a);
                 }
@@ -3111,6 +3123,12 @@ internal sealed class TemplateEmitter
         }
 
         var names = generic.TypeParams;
+        if ((generic.SharesName || aliases.Contains(el.Tag)) && !HasAnyTypeArgument(el, names))
+        {
+            generic = null;
+            return string.Empty;
+        }
+
         var result = new StringBuilder("<");
         for (var i = 0; i < names.Length; i++)
         {
