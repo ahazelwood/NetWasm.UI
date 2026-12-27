@@ -137,6 +137,50 @@ public sealed class KeptPagesTests : PageTest
         Assert.Equal("", await Page.EvaluateAsync<string>(OnTop));
     }
 
+    // keep.mjs itself, on a page with a box scrolled to 300 and an open <dialog>: the page leaves the document, steps run
+    // while it's out or as it comes back, and what is then shown is reported.
+    private async Task<string> KeepAsync(string steps)
+    {
+        await OpenAsync("/change");
+        var script = await File.ReadAllTextAsync(Path.Combine(AppServerFixture.FindRepoRoot(), "src", "NetWasm.UI.Browser", "keep.mjs"));
+        await Page.RouteAsync("**/__test/keep.mjs", route => route.FulfillAsync(new() { Body = script, ContentType = "text/javascript" }));
+        return await Page.EvaluateAsync<string>($$"""
+            async () => {
+              const { keep } = await import("/__test/keep.mjs");
+              const page = document.createElement("div");
+              page.innerHTML = '<div class="b" style="height:100px;overflow:auto"><div style="height:1000px"></div></div><dialog>Hello</dialog>';
+              const box = page.querySelector(".b"), dialog = page.querySelector("dialog");
+              const enter = () => document.body.append(page);
+              const leave = () => { keep(page, 0); page.remove(); };
+              enter();
+              dialog.showModal();
+              box.scrollTop = 300;
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // the scroll event
+              leave();
+              {{steps}}
+              return box.scrollTop + " " + dialog.open + " " + dialog.matches(":modal") + " " + Object.hasOwn(dialog, "showModal");
+            }
+            """);
+    }
+
+    [Fact]
+    public async Task A_page_left_again_before_it_is_back_in_the_document_keeps_its_scroll_position_and_dialog() =>
+        Assert.Equal("300 true true false", await KeepAsync("keep(page, 0); enter(); keep(page, 1);"));
+
+    [Theory]
+    // An effect opens it once more as the page comes back.
+    [InlineData("enter(); dialog.showModal(); keep(page, 1);")]
+    // Closed while the page was away, and opened again as it comes back.
+    [InlineData("dialog.close(); enter(); dialog.showModal(); keep(page, 1);")]
+    // Both while the page was away, on a page that runs while hidden.
+    [InlineData("dialog.close(); dialog.showModal(); enter(); keep(page, 1);")]
+    public async Task A_dialog_that_is_opened_again_is_shown_once_more(string steps) =>
+        Assert.Equal("300 true true false", await KeepAsync(steps));
+
+    [Fact]
+    public async Task A_dialog_closed_after_it_was_opened_again_stays_closed() =>
+        Assert.Equal("300 false false false", await KeepAsync("dialog.showModal(); dialog.close(); enter(); keep(page, 1);"));
+
     [Fact]
     public async Task The_timer_stands_still_while_hidden()
     {
