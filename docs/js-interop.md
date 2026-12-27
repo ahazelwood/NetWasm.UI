@@ -56,6 +56,52 @@ guide. The examples come from `samples/Interop`, which CI builds and tests.
   with only primitive parameters and a primitive result compiles to a direct Wasm call.
 - An error thrown in JS arrives in C# as a `JSException`.
 
+## Show times in the user's time zone
+
+In the browser, .NET's local time zone is UTC. `DateTime.Now`, `DateTime.Today` and `ToLocalTime()`
+give UTC, so near midnight `Today` can be another day than the user's. Ask the browser for the
+offset instead:
+
+```js
+// clock.mjs
+export function offsetMinutes(unixMilliseconds) {
+  return -new Date(unixMilliseconds).getTimezoneOffset();
+}
+```
+
+```xml
+<NetWasmJavaScriptModule Include="clock.mjs" Module="app.clock" />
+```
+
+```csharp
+using System;
+using System.Runtime.InteropServices.JavaScript;
+
+internal static class UserClock
+{
+    /// <summary>The user's current date and time.</summary>
+    public static DateTime Now => FromUtc(DateTime.UtcNow);
+
+    /// <summary>A UTC time in the user's time zone.</summary>
+    public static DateTime FromUtc(DateTime utc)
+    {
+        var milliseconds = (utc - DateTime.UnixEpoch).TotalMilliseconds;
+        return DateTime.SpecifyKind(utc.AddMinutes(OffsetMinutes(milliseconds)), DateTimeKind.Unspecified);
+    }
+
+    [JSImport("offsetMinutes", "app.clock")]
+    private static extern int OffsetMinutes(double unixMilliseconds);
+}
+```
+
+`UserClock.Now.Date` is the user's today, and `UserClock.FromUtc(order.CreatedUtc)` shows a stored
+time.
+
+- The offset is for the time you convert, not for now, so daylight saving time is right.
+- Store and send UTC. Convert only what you show.
+- A [prerendered](deployment.md#prerendering) or [server-rendered](ssr.md) page is not made in the
+  user's browser, so it can't know the time zone. Show local times there after mount.
+
 ## Await a JavaScript promise
 
 An import that returns `Task` or `Task<T>` awaits a JS `Promise`. Use a plain `[JSImport]`, not

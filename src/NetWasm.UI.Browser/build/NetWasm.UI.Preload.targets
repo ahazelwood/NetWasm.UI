@@ -27,8 +27,13 @@
       <!-- The runtime reads the type symbols at startup, after the module chain: without a hint they cost one more
            round-trip on the critical path. -->
       <_NwUiFetchPreload Include="$(PublishDir)browser\*.wasm.type-symbols" />
-      <!-- netwasm.runtime.worker.*.mjs only runs inside Web Workers, so the page never loads it. -->
-      <_NwUiModulePreload Include="$(PublishDir)browser\*.mjs" Exclude="$(PublishDir)browser\*.raw-adapter.mjs;$(PublishDir)browser\netwasm.runtime.worker.*.mjs" />
+      <!-- Of the runtime chunks, only those the page loads at startup. NetWasm.Sdk lists them in _NetWasmPageRuntimeFile;
+           the others run in Web Workers, or load when first needed (the SHA-256 fallback outside secure contexts).
+           An SDK without the list gets every chunk but the workers' entry. -->
+      <_NwUiOtherRuntimeChunk Include="$(PublishDir)browser\netwasm.runtime.worker.*.mjs" />
+      <_NwUiOtherRuntimeChunk Include="$(PublishDir)browser\netwasm.runtime.*.mjs" Condition="'@(_NetWasmPageRuntimeFile)' != ''"
+                              Exclude="@(_NetWasmPageRuntimeFile->'$(PublishDir)browser\%(RelativePath)')" />
+      <_NwUiModulePreload Include="$(PublishDir)browser\*.mjs" Exclude="$(PublishDir)browser\*.raw-adapter.mjs;@(_NwUiOtherRuntimeChunk)" />
     </ItemGroup>
     <PropertyGroup Condition="'$(_NwUiHtml)' != ''">
       <_NwUiLinks>@(_NwUiFetchPreload->'&lt;link rel="preload" as="fetch" crossorigin href="$(NetWasmUIPreloadUrlPrefix)browser/%(Filename)%(Extension)" /&gt;', '%0A  ')</_NwUiLinks>
