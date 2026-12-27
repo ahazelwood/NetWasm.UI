@@ -158,6 +158,13 @@ every case.
 At a release, the `Unshipped` lines move to `PublicAPI.Shipped.txt`. Removing or changing a
 shipped member is a breaking change; list it in the CHANGELOG.
 
+### References between packages
+
+A `ProjectReference` becomes a minimum version in the package. If the project uses `internal` members
+of the other one (`InternalsVisibleTo`), or public members that are hidden or may change in any
+version, add `ExactVersion="true"` to the reference. The package then requires exactly the version it
+was built with (`src/Directory.Build.targets`).
+
 ### Packages and the template locally
 
 ```powershell

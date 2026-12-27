@@ -7,10 +7,13 @@
     <PackageId>NwUi.Realtime</PackageId>
     <Description>Realtime events for NetWasm.UI: the server publishes plain DTOs (IRealtimeEvent) to all clients, a user, a group or a tenant, and components subscribe to them like local events with EventChannel&lt;T&gt;. One shared Server-Sent Events connection, generated codecs, tenant partitions. The ASP.NET Core side is NwUi.Realtime.AspNetCore.</Description>
     <PackageTags>$(PackageTags);realtime;pubsub;sse;events</PackageTags>
+    <!-- The transport seam is experimental for others, not for this project. -->
+    <NoWarn>$(NoWarn);NWUIEXP001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- The codec runtime and the source generator (analyzers/dotnet/cs) come with NwUi.ServerFunctions. -->
-    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" />
+    <ProjectReference Include="..\NetWasm.UI\NetWasm.UI.csproj" ExactVersion="true" />
+    <ProjectReference Include="..\NetWasm.UI.ServerFunctions\NetWasm.UI.ServerFunctions.csproj" ExactVersion="true" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime.AspNetCore" />
     <InternalsVisibleTo Include="NetWasm.UI.Realtime.Tests" />
   </ItemGroup>
