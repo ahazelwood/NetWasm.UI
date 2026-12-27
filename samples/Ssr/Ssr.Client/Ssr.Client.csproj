@@ -5,7 +5,7 @@
     <OutputType>JsModule</OutputType>
     <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>Ssr.Client</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

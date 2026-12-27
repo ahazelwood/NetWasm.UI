@@ -75,3 +75,5 @@ static NetWasm.UI.Workers.WorkerJson.Info<T>(System.Text.Json.Serialization.Json
 static NetWasm.UI.Workers.WorkerJson.Serialize<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! info) -> string!
 static NetWasm.UI.Workers.WorkerServices.AddWorker<T>(this NetWasm.UI.Services! services, string? worker = null, bool terminateOnCancel = false) -> NetWasm.UI.Services!
 static NetWasm.UI.Workers.WorkerServices.AddWorkerPool<T>(this NetWasm.UI.Services! services, int size = 0, string? worker = null, bool terminateOnCancel = false) -> NetWasm.UI.Services!
+static NetWasm.UI.Workers.WorkerServices.AddWorker<T>(this NetWasm.UI.NetWasmAppServices! services, string? worker = null, bool terminateOnCancel = false) -> NetWasm.UI.NetWasmAppServices!
+static NetWasm.UI.Workers.WorkerServices.AddWorkerPool<T>(this NetWasm.UI.NetWasmAppServices! services, int size = 0, string? worker = null, bool terminateOnCancel = false) -> NetWasm.UI.NetWasmAppServices!

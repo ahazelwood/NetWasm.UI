@@ -70,6 +70,66 @@ public sealed class EditModelGeneratorTests
         Assert.Contains(errors, m => m.Contains("'RecordEdit' must be a class, not a record"));
     }
 
+    [Theory]
+    [InlineData("From")]
+    [InlineData("Apply")]
+    [InlineData("ToDto")]
+    [InlineData("IsDirty")]
+    [InlineData("ChangedMembers")]
+    [InlineData("AcceptChanges")]
+    [InlineData("RevertChanges")]
+    public void A_source_property_named_like_a_generated_member_is_one_error_that_names_it(string name)
+    {
+        // Inherited, so that every level of the source is looked at.
+        var d = Run($$"""
+            using NetWasm.UI.Reactive.Models;
+            public class Base { public string {{name}} { get; set; } = ""; }
+            public sealed class Mail : Base { public string Subject { get; set; } = ""; }
+            [EditModel(typeof(Mail))] public partial class MailEdit;
+            """);
+        var error = Assert.Single(d);
+        Assert.Equal("NWUI022", error.Id);
+        Assert.Contains($"source 'Mail' has a property '{name}'", error.GetMessage());
+    }
+
+    [Fact]
+    public void A_generated_name_in_another_case_or_on_a_static_property_is_fine()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public sealed class Range { public int from { get; set; } public int FromDate { get; set; } public static int Apply { get; set; } }
+            [EditModel(typeof(Range))] public partial class RangeEdit;
+            public static class Use { public static int M(Range r) => RangeEdit.From(r).from + RangeEdit.From(r).ToDto().FromDate; }
+            """);
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void A_source_property_named_like_the_edit_model_is_an_error()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public sealed class Dto { public int Draft { get; set; } }
+            [EditModel(typeof(Dto))] public partial class Draft;
+            """);
+        var error = Assert.Single(d);
+        Assert.Equal("NWUI022", error.Id);
+        Assert.Contains("Give the edit model another name", error.GetMessage());
+    }
+
+    [Fact]
+    public void Types_and_namespaces_named_like_a_keyword_compile()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models; using System.Collections.Generic;
+            namespace @internal.@event;
+            public sealed class @class { public int @int { get; set; } public List<@class> @base { get; set; } = []; }
+            public partial class @new<@in> { [EditModel(typeof(@class))] public partial class @object; }
+            public static class Use { public static int M(@class c) => @new<int>.@object.From(c).@base[0].@int + @new<int>.@object.From(c).ToDto().@int; }
+            """);
+        Assert.Empty(d);
+    }
+
     [Fact]
     public void Valid_edit_models_compile_without_diagnostics()
     {
@@ -150,6 +210,54 @@ public sealed class EditModelGeneratorTests
             public static class Use { public static Dto M(DtoEdit e) => e.ToDto(); }
             """);
         Assert.Empty(d);
+    }
+
+    [Fact]
+    public void A_constructor_parameter_named_like_a_property_that_is_not_public_does_not_count()
+    {
+        // The other edit model is there as well: an exception in the generator would leave the project with none.
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public sealed class Login
+            {
+                public Login(string name, string password) { Name = name; Password = password; }
+                public string Name { get; }
+                internal string Password { get; }
+            }
+            public sealed class Other { public int A { get; set; } }
+            [EditModel(typeof(Login))] public partial class LoginEdit;
+            [EditModel(typeof(Other))] public partial class OtherEdit;
+            public static class Use { public static string M(Login l, Other o) => LoginEdit.From(l).Name + OtherEdit.From(o).ToDto().A; }
+            """);
+        var warning = Assert.Single(d);
+        Assert.Equal("NWUI023", warning.Id);
+        Assert.Contains("'Login' has no public constructor whose parameters are its properties", warning.GetMessage());
+    }
+
+    [Fact]
+    public void A_constructor_parameter_takes_the_property_of_exactly_its_name_first()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public sealed class Dto { public Dto(string id) { this.id = id; } public int Id { get; set; } public string id { get; } }
+            [EditModel(typeof(Dto))] public partial class DtoEdit;
+            public static class Use { public static string M(DtoEdit e) => e.ToDto().id; }
+            """);
+        Assert.Empty(d);
+    }
+
+    [Fact]
+    public void An_abstract_source_cannot_be_rebuilt()
+    {
+        var d = Run("""
+            using NetWasm.UI.Reactive.Models;
+            public abstract class Shape { public Shape() { } public string Name { get; set; } = ""; }
+            [EditModel(typeof(Shape))] public partial class ShapeEdit;
+            public static class Use { public static string M(Shape s) => ShapeEdit.From(s).Name; }
+            """);
+        var warning = Assert.Single(d);
+        Assert.Equal("NWUI023", warning.Id);
+        Assert.Contains("'ShapeEdit' can't rebuild 'Shape': 'Shape' is abstract", warning.GetMessage());
     }
 
     [Fact]

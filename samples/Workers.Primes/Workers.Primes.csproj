@@ -5,8 +5,8 @@
     <TargetFramework>net10.0-netwasm</TargetFramework>
     <OutputType>JsModule</OutputType>
     <NetWasmJavaScriptHosts>worker</NetWasmJavaScriptHosts>
-    <!-- No type-names sidecar: the worker does not read type names, so Release skips that download. -->
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <!-- Names of exception types only, for error messages: the worker reads no other type names. -->
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>Workers.Primes</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

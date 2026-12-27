@@ -57,12 +57,27 @@ if (order.IsDirty)
 | `RevertChanges()` | Puts the accepted values back (a cancel button). |
 
 The comparison is deep: editing an item inside a list is a change, and replacing a nested edit model with an equal
-one is not.
+one is not. Changes are tracked by the model you called `From` on: `order.IsDirty` includes its lines, but
+`order.Lines[0].IsDirty` is always false, because a nested edit model has no accepted values of its own.
 
 `ToDto()` needs a way to build the source. It uses the public constructor whose parameters are the source's
 properties (by name, in any case, with the same type), taking the one with the most of them, plus public setters for
-the rest. When there is none, warning `NWUI023` says why, and only `From` and `Apply` are generated. Change tracking
+the rest. When there is none, or the source is abstract, warning `NWUI023` says why, and only `From` and `Apply` are generated. Change tracking
 compares against a built source, so `IsDirty`, `ChangedMembers`, `AcceptChanges` and `RevertChanges` are left out too.
+
+`From`, `Apply`, `AcceptChanges` and `RevertChanges` are not tracked: an effect that calls them doesn't run again
+when the user edits the model. So an effect can refresh a model from a query, and it runs again only when what it
+reads itself changes:
+
+```csharp
+_ = new Effect(() => order.Apply(source.Value));   // follows source, not order
+```
+
+`Apply` still overwrites edits that differ from the new source. Check `IsDirty` in an untracked read first if a
+refresh must not replace what the user typed.
+
+Two things are not copied exactly: a list or dictionary that is null in the source comes back from `ToDto()` as an
+empty one, and a dictionary's comparer (`StringComparer.OrdinalIgnoreCase`) is not kept.
 
 Copying is bounded in depth (64 levels), so a cyclic object graph throws instead of recursing forever.
 
@@ -88,7 +103,7 @@ members.
 
 | Id | When |
 |---|---|
-| `NWUI022` (error) | The edit model is not `partial` (or a type around it isn't), is generic or a record, or its source is not a class or record class. Also reported when two edit models copy the same source type. |
+| `NWUI022` (error) | The edit model is not `partial` (or a type around it isn't), is generic or a record, or its source is not a class or record class. Also reported when two edit models copy the same source type, and when the source has a property named like a member every edit model gets (`From`, `Apply`, `ToDto`, `IsDirty`, `ChangedMembers`, `AcceptChanges`, `RevertChanges`) or like the edit model itself. |
 | `NWUI023` (warning) | `ToDto()` can't build the source, so `ToDto` and change tracking are not generated. The message says why. |
 
 ## For library authors: `[MirrorsProperties]`

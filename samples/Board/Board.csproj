@@ -4,7 +4,7 @@
     <OutputType>JsModule</OutputType>
     <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
     <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>Board</RootNamespace>
     <!-- Model binding in templates: @bind on a property itself (@bind="edit.Title"), not only on a signal. -->
     <NetWasmUIModelBinding>true</NetWasmUIModelBinding>

@@ -8,7 +8,7 @@ changed, and every state change crosses the Wasm→JS boundary **at most once**.
 **Documentation and live examples: [netui.dev](https://netui.dev/)**
 ([source](site/): statically generated with NetWasm.UI's server renderer, with the interactive parts as a small NetWasm.UI app).
 
-> **Status: 0.23, an early but usable release.** The packages are on NuGet and the framework is
+> **Status: 0.24, an early but usable release.** The packages are on NuGet and the framework is
 > tested in Chromium, Firefox and WebKit. The public API may still change in 0.x releases; every
 > change is listed in the [CHANGELOG](CHANGELOG.md). See
 > [Compatibility and versioning](docs/compatibility.md).
@@ -74,11 +74,13 @@ namespaces are `NetWasm.UI`.
 | [`NwUi.Workers`](https://www.nuget.org/packages/NwUi.Workers) (preview) | Typed C# Web Workers: a shared interface, `AddWorker<T>()` / `AddWorkerPool<T>()` and a source generator. See [Web Workers](docs/workers.md). | `dotnet add package NwUi.Workers` in the app, the worker and the contracts project. |
 | [`NwUi.ServerFunctions`](https://www.nuget.org/packages/NwUi.ServerFunctions) (preview) | Typed Server Functions: a shared `IServerContract` interface with plain DTOs in JSON or MessagePack, streaming queries (`IAsyncEnumerable<T>`), `AddServerClient<T>()` in the browser and a source generator. See [Server Functions](docs/server-functions.md). | `dotnet add package NwUi.ServerFunctions` in the shared project and the client. |
 | [`NwUi.ServerFunctions.AspNetCore`](https://www.nuget.org/packages/NwUi.ServerFunctions.AspNetCore) (preview) | The server side: `AddServerService<T, TImpl>()` and `MapServerFunctions()`, with authorization and validation on every call. | `dotnet add package NwUi.ServerFunctions.AspNetCore` in the server. |
+| [`NwUi.ServerFunctions.Redis`](https://www.nuget.org/packages/NwUi.ServerFunctions.Redis) (preview) | Retried commands run once across several server instances: `AddRedisIdempotencyStore()` keeps idempotency keys in Redis. See [Redis](docs/server-functions.md#redis). | `dotnet add package NwUi.ServerFunctions.Redis` in the server. |
 | [`NwUi.ServerFunctions.Server`](https://www.nuget.org/packages/NwUi.ServerFunctions.Server) (preview) | The host-agnostic server side, which the ASP.NET Core package builds on: `ServerFunctionHost` serves contracts from a NetWasm wasi:http component, and server filters run around every call. | `dotnet add package NwUi.ServerFunctions.Server` in a wasi:http server. |
 | [`NwUi.Data`](https://www.nuget.org/packages/NwUi.Data) (preview) | Shared queries: one load per key for all the components that read it, transferred from a server render to hydration. With Server Functions, generated `…Query()` helpers. See [Shared queries](docs/data.md). | `dotnet add package NwUi.Data` in the shared project (or the app). |
 | [`NwUi.Reactive.Models`](https://www.nuget.org/packages/NwUi.Reactive.Models) (preview) | Edit models: `[EditModel(typeof(Dto))]` makes a reactive, editable copy of a type you don't own, with `From`, `Apply`, `ToDto` and change tracking (`IsDirty`, `AcceptChanges`, `RevertChanges`). See [Edit models](docs/reactive-models.md). | `dotnet add package NwUi.Reactive.Models` in the app. |
 | [`NwUi.Realtime`](https://www.nuget.org/packages/NwUi.Realtime) (preview) | Realtime events from the server and other browsers: plain `IRealtimeEvent` DTOs, delivered over one shared connection to the same `EventChannel<T>` components use for local events. See [Realtime events](docs/realtime.md). | `dotnet add package NwUi.Realtime` in the shared project and the client. |
 | [`NwUi.Realtime.AspNetCore`](https://www.nuget.org/packages/NwUi.Realtime.AspNetCore) (preview) | The server side: `AddRealtime()`, `MapRealtime()` and `IRealtimePublisher`, with audiences, groups, tenant partitions and authorization. | `dotnet add package NwUi.Realtime.AspNetCore` in the server. |
+| [`NwUi.Realtime.Redis`](https://www.nuget.org/packages/NwUi.Realtime.Redis) (preview) | Realtime events across several server nodes, over Redis pub/sub: `o.UseRedis()`. See [Redis](docs/realtime.md#redis). | `dotnet add package NwUi.Realtime.Redis` in the server. |
 | [`NwUi.ServerFunctions.Realtime`](https://www.nuget.org/packages/NwUi.ServerFunctions.Realtime) (preview) | Push invalidation: when another user's command changes data, the server tells the open apps over the realtime connection and their queries load again; `HoldRemoteChanges()` keeps an edit form's value and flags the change instead. See [Push invalidation](docs/data.md#push-invalidation-from-the-server). | `dotnet add package NwUi.ServerFunctions.Realtime` in the shared project and the client. |
 | [`NwUi.ServerFunctions.Realtime.AspNetCore`](https://www.nuget.org/packages/NwUi.ServerFunctions.Realtime.AspNetCore) (preview) | The server side: `AddServerInvalidation()` pushes the `[Invalidates]` of successful commands, and `IServerInvalidator` pushes from jobs and webhooks. ASP.NET Core only. | `dotnet add package NwUi.ServerFunctions.Realtime.AspNetCore` in the server. |
 | [`NwUi.Primitives`](https://www.nuget.org/packages/NwUi.Primitives) (preview) | Headless components for design systems: disclosure, accordion, tabs, popover, tooltip, menu, dialog and alert dialog, select, combobox, multi-select combobox, command menu, focus scope, roving focus and typeahead. See [Building a headless library](docs/headless-libraries.md#building-on-nwuiprimitives). | `dotnet add package NwUi.Primitives` in the component library or app. |
@@ -199,7 +201,7 @@ public sealed class CounterView : Component
 | | |
 |---|---|
 | .NET SDK | 10.0.3xx or 11.0.x (C# 15 needs 11). The NetWasm SDK is resolved from `global.json`. |
-| NetWasm.Sdk | 0.17.0, target framework `net10.0-netwasm` |
+| NetWasm.Sdk | 0.18.1, target framework `net10.0-netwasm` |
 | Browsers | Chrome/Edge 137+, Firefox 131+, Safari 18.4+ (needed for Wasm exception handling with `exnref`) |
 
 **Licensing.** NetWasm.UI is MIT. The NetWasm compiler and tools use the
@@ -252,6 +254,7 @@ own releases:
 |---|---|---|
 | [`NwUi.Contrib.RawHtml`](https://www.nuget.org/packages/NwUi.Contrib.RawHtml) | Raw HTML, sanitized by default: `Html.Raw(html)` in place and `Html.InnerHtml(html)` as an element's content, with allowlist policies, prerendering and Trusted Types support | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.RawHtml/blob/main/docs/raw-html.md) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.RawHtml/) |
 | [`NwUi.Contrib.Styles`](https://www.nuget.org/packages/NwUi.Contrib.Styles) | Scoped component styles: a `Card.nwui.css` or `Card.nwui.scss` next to a component, its classes renamed for that component and exposed as C# constants. Build time only. Opt-in companions: `NwUi.Contrib.Styles.Sass` (full Sass with Dart Sass) and `NwUi.Contrib.Styles.Targets` (Lightning CSS for older browsers) | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.Styles#readme) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.Styles/) |
+| [`NwUi.Contrib.Virtualization`](https://www.nuget.org/packages/NwUi.Contrib.Virtualization) | Virtual lists, grids and masonry for thousands of items: only what is in view is rendered, items can have any size, and what the user is reading stays in place while items load, resize or are added above it. Paged data, load-more, sticky group headers and tables | [Repo](https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization) · [Docs](https://github.com/ahazelwood/NetWasm.UI.Contrib.Virtualization/blob/main/docs/guide.md) · [Examples](https://ahazelwood.github.io/NetWasm.UI.Contrib.Virtualization/) |
 
 Built something with NetWasm.UI? Open a pull request that adds it here.
 
@@ -314,10 +317,12 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `src/NetWasm.UI.ServerFunctions` | `NwUi.ServerFunctions`: Server Functions contracts, the HTTP client transport and (in `src/NetWasm.UI.ServerFunctions.Generator`) the source generator. |
 | `src/NetWasm.UI.ServerFunctions.Server` | `NwUi.ServerFunctions.Server`: host-agnostic Server Functions guards, filters and negotiation, and `ServerFunctionHost` for wasi:http. |
 | `src/NetWasm.UI.ServerFunctions.AspNetCore` | `NwUi.ServerFunctions.AspNetCore`: Server Functions registration, guard and endpoints in ASP.NET Core. |
+| `src/NetWasm.UI.ServerFunctions.Redis` | `NwUi.ServerFunctions.Redis`: the idempotency store in Redis. |
 | `src/NetWasm.UI.Data` | `NwUi.Data`: shared queries and their transfer to hydration. |
 | `src/NetWasm.UI.Reactive.Models` | `NwUi.Reactive.Models`: edit models and (in `src/NetWasm.UI.Reactive.Models.Generator`) their source generator. |
 | `src/NetWasm.UI.Realtime` | `NwUi.Realtime`: realtime events in the browser app (one shared Server-Sent Events connection). |
 | `src/NetWasm.UI.Realtime.AspNetCore` | `NwUi.Realtime.AspNetCore`: the realtime endpoint, publisher, groups and partitions in ASP.NET Core. |
+| `src/NetWasm.UI.Realtime.Redis` | `NwUi.Realtime.Redis`: the realtime backplane over Redis pub/sub. |
 | `src/NetWasm.UI.ServerFunctions.Realtime` | `NwUi.ServerFunctions.Realtime`: pushed query invalidation in the browser app, and `HeldQuery<T>` for edit forms. |
 | `src/NetWasm.UI.ServerFunctions.Realtime.AspNetCore` | `NwUi.ServerFunctions.Realtime.AspNetCore`: the server filter that pushes command invalidations, and `IServerInvalidator`. |
 | `src/NetWasm.UI.Primitives`  | `NwUi.Primitives`: headless components (`netstandard2.1`): dialog, popover, menu, select, combobox, command, tabs, accordion, tooltip, focus scope, … |

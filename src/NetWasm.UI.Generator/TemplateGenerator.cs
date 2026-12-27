@@ -435,7 +435,8 @@ internal static class TemplateCompiler
         // Down the chain to the first expression with a known type, collecting the names after it (innermost last).
         var names = new List<string>();
         ITypeSymbol? current;
-        for (var e = bound; ; e = ((MemberAccessExpressionSyntax)e).Expression)
+        var e = bound;
+        while (true)
         {
             var known = model.GetTypeInfo(e, ct).Type;
             if (known is not null && known.TypeKind != TypeKind.Error)
@@ -445,12 +446,20 @@ internal static class TemplateCompiler
                 break;
             }
 
+            // edit.Customer!.Name: a nested edit model can be null, so a chain through one often has a '!'.
+            if (e is PostfixUnaryExpressionSyntax notNull && notNull.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+            {
+                e = notNull.Operand;
+                continue;
+            }
+
             if (e is not MemberAccessExpressionSyntax member || !member.IsKind(SyntaxKind.SimpleMemberAccessExpression))
             {
                 return null;
             }
 
             names.Add(member.Name.Identifier.ValueText);
+            e = member.Expression;
         }
 
         for (var i = names.Count - 1; i >= 0 && current is not null; i--)

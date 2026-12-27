@@ -7,7 +7,7 @@
     <NetWasmWorld>service</NetWasmWorld>
     <!-- The service world is in the command WIT package, not the structured-diagnostics one. -->
     <NetWasmStructuredDiagnostics>false</NetWasmStructuredDiagnostics>
-    <NetWasmTypeNames>false</NetWasmTypeNames>
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>NwUiApp.Server</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -16,10 +16,10 @@
     <NetWasmUIClientProject>..\NwUiApp.Client\NwUiApp.Client.csproj</NetWasmUIClientProject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NwUi.Server" Version="0.23.0" />
+    <PackageReference Include="NwUi.Server" Version="0.24.0" />
 <!--#if (fullstack) -->
     <!-- ServerFunctionHost: IWeatherApi's endpoint and its guard (ServiceExports.cs). -->
-    <PackageReference Include="NwUi.ServerFunctions.Server" Version="0.23.0" />
+    <PackageReference Include="NwUi.ServerFunctions.Server" Version="0.24.0" />
 <!--#endif -->
     <ProjectReference Include="..\NwUiApp.Shared\NwUiApp.Shared.csproj" />
   </ItemGroup>

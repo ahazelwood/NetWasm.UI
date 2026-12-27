@@ -1,8 +1,8 @@
 {
   "Counter": {
-    "wasmRaw": 352256,
-    "wasmBrotli": 95232,
-    "totalRaw": 589824,
-    "totalBrotli": 152576
+    "wasmRaw": 308224,
+    "wasmBrotli": 86016,
+    "totalRaw": 549888,
+    "totalBrotli": 144384
   }
 }

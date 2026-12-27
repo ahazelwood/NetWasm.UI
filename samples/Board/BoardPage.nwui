@@ -27,8 +27,8 @@
             </section>
         }
     </div>
-    @* One row per open editor (none or one), keyed by the view itself: editing another card builds the editor again,
-       bound to that card's view. *@
+    @* One row per open editor (none or one), keyed by the edit model itself: editing another card builds the editor again,
+       bound to that one. *@
     @foreach (var edit in Editors) {
         <div id="card-editor">
             <label>Title <input id="edit-title" @bind="edit.Title" /></label>

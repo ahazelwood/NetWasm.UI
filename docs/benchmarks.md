@@ -659,7 +659,8 @@ state.
 One finding, recorded here and not fixed by this baseline: although the template sets
 `NetWasmTypeNames=false`, the client still fetches `WeatherRef.Client.wasm.type-symbols` twice
 (a 241-byte and a 6,901-byte response), because the generated `WeatherRef.Client.mjs` lists it
-among its preload paths.
+among its preload paths. With NetWasm.Sdk 0.18.0 it is fetched once (6,120 bytes, with
+`ExceptionTypeNamesOnly`), and the first interaction needs 22 requests.
 
 #### Server Functions variant
 

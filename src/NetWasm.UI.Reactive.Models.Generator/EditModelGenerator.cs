@@ -28,6 +28,16 @@ public sealed class EditModelGenerator : IIncrementalGenerator
     // How deep From/Apply/Differs follow nested edit models: deeper is taken for a cycle in the data.
     internal const int MaxDepth = 64;
 
+    // The members every edit model gets. All of them are taken even when ToDto() and change tracking are left out
+    // (NWUI023), so that a source that becomes rebuildable later doesn't turn into an error.
+    private static readonly HashSet<string> GeneratedNames = new()
+    {
+        "From", "Apply", "ToDto", "IsDirty", "ChangedMembers", "AcceptChanges", "RevertChanges",
+    };
+
+    private static readonly SymbolDisplayFormat NamespaceFormat =
+        SymbolDisplayFormat.FullyQualifiedFormat.WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted);
+
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
@@ -51,7 +61,7 @@ public sealed class EditModelGenerator : IIncrementalGenerator
         var modelName = model.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var header = Headers(model, ct, out var depth, out var notPartial);
         var hint = Hint(model, "EditModel");
-        var ns = model.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString() : string.Empty;
+        var ns = model.ContainingNamespace is { IsGlobalNamespace: false } n ? n.ToDisplayString(NamespaceFormat) : string.Empty;
 
         if (notPartial is not null)
         {
@@ -85,6 +95,7 @@ public sealed class EditModelGenerator : IIncrementalGenerator
 
         // Public readable instance properties, the most derived one of each name.
         var members = new List<MemberInfo>();
+        var properties = new List<IPropertySymbol>();
         var names = new HashSet<string>();
         for (var t = source; t is not null && t.SpecialType != SpecialType.System_Object && t.SpecialType != SpecialType.System_ValueType; t = t.BaseType)
         {
@@ -97,7 +108,18 @@ public sealed class EditModelGenerator : IIncrementalGenerator
                     continue;
                 }
 
+                if (GeneratedNames.Contains(p.Name))
+                {
+                    return EditInfo.Failed(modelName, location, $"[EditModel] source '{source.Name}' has a property '{p.Name}', but every edit model has a member of that name itself. Write this model by hand, as a [Reactive] class.");
+                }
+
+                if (p.Name == model.Name)
+                {
+                    return EditInfo.Failed(modelName, location, $"[EditModel] source '{source.Name}' has a property '{p.Name}', and a class can't have a member with its own name. Give the edit model another name.");
+                }
+
                 members.Add(Describe(p));
+                properties.Add(p);
             }
         }
 
@@ -114,8 +136,8 @@ public sealed class EditModelGenerator : IIncrementalGenerator
             var ok = true;
             foreach (var param in c.Parameters)
             {
-                var match = FindProperty(source, param.Name);
-                ok &= match is not null && SymbolEqualityComparer.Default.Equals(match.Type.WithNullableAnnotation(NullableAnnotation.None), param.Type.WithNullableAnnotation(NullableAnnotation.None));
+                var match = PropertyFor(param, properties);
+                ok &= match >= 0 && SymbolEqualityComparer.Default.Equals(properties[match].Type.WithNullableAnnotation(NullableAnnotation.None), param.Type.WithNullableAnnotation(NullableAnnotation.None));
             }
 
             // A record's copy constructor is protected or private, so skipped above. A public one taking the type itself
@@ -127,19 +149,19 @@ public sealed class EditModelGenerator : IIncrementalGenerator
         }
 
         var ctorArgs = new List<string>();
-        var buildError = best is null ? $"'{source.Name}' has no public constructor whose parameters are its properties" : null;
+        var buildError = source.IsAbstract ? $"'{source.Name}' is abstract"
+            : best is null ? $"'{source.Name}' has no public constructor whose parameters are its properties" : null;
         if (best is not null)
         {
             foreach (var param in best.Parameters)
             {
-                ctorArgs.Add(FindProperty(source, param.Name)!.Name);
+                ctorArgs.Add(properties[PropertyFor(param, properties)].Name);
             }
 
             for (var i = 0; i < members.Count; i++)
             {
                 var inCtor = ctorArgs.Contains(members[i].Name);
-                var p = FindProperty(source, members[i].Name)!;
-                var writable = p.SetMethod is { DeclaredAccessibility: Accessibility.Public };
+                var writable = properties[i].SetMethod is { DeclaredAccessibility: Accessibility.Public };
                 if (!inCtor && !writable)
                 {
                     buildError ??= $"'{source.Name}.{members[i].Name}' is neither a constructor parameter nor publicly settable";
@@ -165,20 +187,16 @@ public sealed class EditModelGenerator : IIncrementalGenerator
             location);
     }
 
-    private static IPropertySymbol? FindProperty(INamedTypeSymbol type, string name)
-    {
-        for (var t = type; t is not null; t = t.BaseType)
-        {
-            foreach (var m in t.GetMembers())
-            {
-                if (m is IPropertySymbol p && !p.IsStatic && string.Equals(p.Name, name, System.StringComparison.OrdinalIgnoreCase))
-                {
-                    return p;
-                }
-            }
-        }
+    // A name as C# source: a keyword used as a name (a property 'class') needs its '@'.
+    private static string Escape(string name) =>
+        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
 
-        return null;
+    // The index of the property a constructor parameter sets, or -1: the one of the same name, else one that differs in
+    // case. Only properties the edit model has too: a private one can't be read to pass its value.
+    private static int PropertyFor(IParameterSymbol parameter, List<IPropertySymbol> properties)
+    {
+        var exact = properties.FindIndex(p => p.Name == parameter.Name);
+        return exact >= 0 ? exact : properties.FindIndex(p => string.Equals(p.Name, parameter.Name, System.StringComparison.OrdinalIgnoreCase));
     }
 
     private static MemberInfo Describe(IPropertySymbol p)
@@ -306,23 +324,23 @@ public sealed class EditModelGenerator : IIncrementalGenerator
                 case Shape.Value when nested is not null:
                     b.Append("    private readonly ").Append(R).Append("Signal<").Append(nested).Append("?> ").Append(field).Append(" = new(null);\n");
                     b.Append("    /// <summary>The edit model of <c>").Append(v.SourceName).Append('.').Append(m.Name).Append("</c>.</summary>\n");
-                    b.Append("    public ").Append(nested).Append("? ").Append(m.Name).Append(" { get => ").Append(field).Append(".Value; set => ").Append(field).Append(".Value = value; }\n\n");
+                    b.Append("    public ").Append(nested).Append("? ").Append(m.Code).Append(" { get => ").Append(field).Append(".Value; set => ").Append(field).Append(".Value = value; }\n\n");
                     break;
                 case Shape.Value:
                     b.Append("    private readonly ").Append(R).Append("Signal<").Append(m.Type).Append("> ").Append(field).Append(" = new(default!);\n");
-                    b.Append("    public ").Append(m.Type).Append(' ').Append(m.Name).Append(" { get => ").Append(field).Append(".Value; set => ").Append(field).Append(".Value = value; }\n\n");
+                    b.Append("    public ").Append(m.Type).Append(' ').Append(m.Code).Append(" { get => ").Append(field).Append(".Value; set => ").Append(field).Append(".Value = value; }\n\n");
                     if (!names.Contains(m.Name + "Signal"))
                     {
-                        b.Append("    /// <summary>The signal behind <see cref=\"").Append(m.Name).Append("\"/>.</summary>\n");
+                        b.Append("    /// <summary>The signal behind <see cref=\"").Append(m.Code).Append("\"/>.</summary>\n");
                         b.Append("    public ").Append(R).Append("Signal<").Append(m.Type).Append("> ").Append(m.Name).Append("Signal => ").Append(field).Append(";\n\n");
                     }
 
                     break;
                 case Shape.List or Shape.Array:
-                    b.Append("    public ").Append(R).Append("SignalList<").Append(nested ?? m.Element).Append("> ").Append(m.Name).Append(" { get; } = new();\n\n");
+                    b.Append("    public ").Append(R).Append("SignalList<").Append(nested ?? m.Element).Append("> ").Append(m.Code).Append(" { get; } = new();\n\n");
                     break;
                 case Shape.Dictionary:
-                    b.Append("    public ").Append(R).Append("SignalDictionary<").Append(m.KeyType).Append(", ").Append(nested ?? m.Element).Append("> ").Append(m.Name).Append(" { get; } = new();\n\n");
+                    b.Append("    public ").Append(R).Append("SignalDictionary<").Append(m.KeyType).Append(", ").Append(nested ?? m.Element).Append("> ").Append(m.Code).Append(" { get; } = new();\n\n");
                     break;
             }
         }
@@ -344,24 +362,26 @@ public sealed class EditModelGenerator : IIncrementalGenerator
         b.Append("        if (source is null)\n        {\n            throw new global::System.ArgumentNullException(nameof(source));\n        }\n\n");
 
         AppendDepthCheck(b, v);
-        b.Append("        ").Append(R).Append("Scheduler.Batch(() =>\n        {\n");
+        // Untracked: the copying reads the edit model to write only what differs. An effect that refreshes a model must not
+        // subscribe to that model, or the user's next edit would run it again and be overwritten. RevertChanges gets this too.
+        b.Append("        ").Append(R).Append("Scheduler.Untracked(() => ").Append(R).Append("Scheduler.Batch(() =>\n        {\n");
         foreach (var m in v.Members)
         {
             var nested = modelOf.TryGetValue(m.ElementKey, out var nv) ? nv.FullName : null;
             switch (m.Shape)
             {
                 case Shape.Value when nested is not null:
-                    b.Append("            { var s = source.").Append(m.Name).Append("; if (s is null) { ").Append(m.Name).Append(" = null; } else if (").Append(m.Name)
-                        .Append(" is null) { ").Append(m.Name).Append(" = ").Append(nested).Append(".__nwFrom(s, depth + 1); } else { ").Append(m.Name).Append(".__nwApply(s, depth + 1); } }\n");
+                    b.Append("            { var s = source.").Append(m.Code).Append("; if (s is null) { ").Append(m.This).Append(" = null; } else if (").Append(m.This)
+                        .Append(" is null) { ").Append(m.This).Append(" = ").Append(nested).Append(".__nwFrom(s, depth + 1); } else { ").Append(m.This).Append(".__nwApply(s, depth + 1); } }\n");
                     break;
                 case Shape.Value:
-                    b.Append("            ").Append(m.Name).Append(" = source.").Append(m.Name).Append(";\n");
+                    b.Append("            ").Append(m.This).Append(" = source.").Append(m.Code).Append(";\n");
                     break;
                 case Shape.List or Shape.Array:
                     // Positional: index i of the source goes to index i of the list, so an unchanged item writes
                     // nothing, an edited one notifies only itself, and the tail is added or removed.
-                    b.Append("            {\n                var list = ").Append(m.Name).Append(";\n                var i = 0;\n");
-                    b.Append("                if (source.").Append(m.Name).Append(" is { } items)\n                {\n                    foreach (var x in items)\n                    {\n");
+                    b.Append("            {\n                var list = ").Append(m.This).Append(";\n                var i = 0;\n");
+                    b.Append("                if (source.").Append(m.Code).Append(" is { } items)\n                {\n                    foreach (var x in items)\n                    {\n");
                     if (nested is not null)
                     {
                         b.Append("                        if (i < list.Count && list.Peek(i) is { } existing && x is not null) { existing.__nwApply(x, depth + 1); }\n");
@@ -379,15 +399,17 @@ public sealed class EditModelGenerator : IIncrementalGenerator
                 case Shape.Dictionary:
                     if (nested is null)
                     {
-                        b.Append("            ").Append(m.Name).Append(".ReplaceAll((").Append(G).Append("IEnumerable<").Append(G).Append("KeyValuePair<").Append(m.KeyType).Append(", ").Append(m.Element)
-                            .Append(">>?)source.").Append(m.Name).Append(" ?? global::System.Array.Empty<").Append(G).Append("KeyValuePair<").Append(m.KeyType).Append(", ").Append(m.Element).Append(">>());\n");
+                        b.Append("            ").Append(m.This).Append(".ReplaceAll((").Append(G).Append("IEnumerable<").Append(G).Append("KeyValuePair<").Append(m.KeyType).Append(", ").Append(m.Element)
+                            .Append(">>?)source.").Append(m.Code).Append(" ?? global::System.Array.Empty<").Append(G).Append("KeyValuePair<").Append(m.KeyType).Append(", ").Append(m.Element).Append(">>());\n");
                     }
                     else
                     {
-                        b.Append("            {\n                var map = ").Append(m.Name).Append(";\n                var s = source.").Append(m.Name).Append(";\n");
-                        b.Append("                var gone = new ").Append(G).Append("List<").Append(m.KeyType).Append(">();\n");
-                        b.Append("                foreach (var key in new ").Append(G).Append("List<").Append(m.KeyType).Append(">(map.Keys))\n                {\n                    if (s is null || !s.ContainsKey(key)) { gone.Add(key); }\n                }\n\n");
-                        b.Append("                foreach (var key in gone) { map.Remove(key); }\n");
+                        b.Append("            {\n                var map = ").Append(m.This).Append(";\n                var s = source.").Append(m.Code).Append(";\n");
+                        // By the map's own comparer, not the source's: to a source that ignores case, a key it now writes
+                        // in another case is still there, and the entry under the old spelling would stay.
+                        b.Append("                var keep = new ").Append(G).Append("HashSet<").Append(m.KeyType).Append(">();\n");
+                        b.Append("                if (s is not null) { foreach (var pair in s) { keep.Add(pair.Key); } }\n\n");
+                        b.Append("                foreach (var key in new ").Append(G).Append("List<").Append(m.KeyType).Append(">(map.Keys))\n                {\n                    if (!keep.Contains(key)) { map.Remove(key); }\n                }\n\n");
                         b.Append("                if (s is not null)\n                {\n                    foreach (var pair in s)\n                    {\n");
                         b.Append("                        if (map.TryPeek(pair.Key, out var existing) && existing is not null && pair.Value is not null) { existing.__nwApply(pair.Value, depth + 1); }\n");
                         b.Append("                        else { map[pair.Key] = pair.Value is null ? null! : ").Append(nested).Append(".__nwFrom(pair.Value, depth + 1); }\n");
@@ -398,7 +420,7 @@ public sealed class EditModelGenerator : IIncrementalGenerator
             }
         }
 
-        b.Append("        });\n    }\n\n");
+        b.Append("        }));\n    }\n\n");
 
         if (canBuild)
         {
@@ -448,7 +470,7 @@ public sealed class EditModelGenerator : IIncrementalGenerator
             b.Append("\n        {\n");
             foreach (var m in init)
             {
-                b.Append("            ").Append(m.Name).Append(" = ").Append(Copy(m, modelOf)).Append(",\n");
+                b.Append("            ").Append(m.Code).Append(" = ").Append(Copy(m, modelOf)).Append(",\n");
             }
 
             b.Append("        }");
@@ -464,13 +486,13 @@ public sealed class EditModelGenerator : IIncrementalGenerator
         switch (m.Shape)
         {
             case Shape.Value:
-                return nested ? "(" + m.Name + " is null ? null! : " + m.Name + ".__nwToDto(depth + 1))" : m.Name;
+                return nested ? "(" + m.This + " is null ? null! : " + m.This + ".__nwToDto(depth + 1))" : m.This;
             case Shape.Array:
-                return "__nwArray(" + m.Name + ", x => " + item + ")";
+                return "__nwArray(" + m.This + ", x => " + item + ")";
             case Shape.List:
-                return "__nwList(" + m.Name + ", x => " + item + ")";
+                return "__nwList(" + m.This + ", x => " + item + ")";
             default:
-                return "__nwDictionary(" + m.Name + ", x => " + item + ")";
+                return "__nwDictionary(" + m.This + ", x => " + item + ")";
         }
     }
 
@@ -495,7 +517,12 @@ public sealed class EditModelGenerator : IIncrementalGenerator
 
         b.Append("            return changed;\n        }\n    }\n\n");
         b.Append("    /// <summary>Makes the current values the accepted ones (after a successful save).</summary>\n");
-        b.Append("    public void AcceptChanges() => __nwAccepted.Value = __nwToDto(0);\n\n");
+        // Untracked, as Apply is: an effect that accepts after a save must not accept every later edit as well.
+        // Nothing is written when nothing differs, so an effect that also reads IsDirty settles. Null first, because the signal
+        // skips a value that equals the one it has: a source with an Equals of its own (by id) would never be replaced.
+        b.Append("    public void AcceptChanges() => ").Append(R).Append("Scheduler.Untracked(() => ").Append(R).Append("Scheduler.Batch(() =>\n    {\n");
+        b.Append("        if (__nwAccepted.Peek() is { } accepted && !__nwDiffers(accepted, 0))\n        {\n            return;\n        }\n\n");
+        b.Append("        var current = __nwToDto(0);\n        __nwAccepted.Value = null;\n        __nwAccepted.Value = current;\n    }));\n\n");
         b.Append("    /// <summary>Puts the accepted values back (a cancel button).</summary>\n");
         b.Append("    public void RevertChanges()\n    {\n        var accepted = ").Append("__nwAccepted.Peek();\n");
         b.Append("        if (accepted is not null)\n        {\n            __nwApply(accepted, 0);\n        }\n    }\n\n");
@@ -517,15 +544,15 @@ public sealed class EditModelGenerator : IIncrementalGenerator
             switch (m.Shape)
             {
                 case Shape.Value when nested:
-                    b.Append("        var mine = ").Append(m.Name).Append(";\n        var theirs = other.").Append(m.Name).Append(";\n");
+                    b.Append("        var mine = ").Append(m.This).Append(";\n        var theirs = other.").Append(m.Code).Append(";\n");
                     b.Append("        return (mine is null) != (theirs is null) || (mine is not null && mine.__nwDiffers(theirs!, depth + 1));\n");
                     break;
                 case Shape.Value:
-                    b.Append("        return !").Append(G).Append("EqualityComparer<").Append(m.Type).Append(">.Default.Equals(").Append(m.Name).Append(", other.").Append(m.Name).Append(");\n");
+                    b.Append("        return !").Append(G).Append("EqualityComparer<").Append(m.Type).Append(">.Default.Equals(").Append(m.This).Append(", other.").Append(m.Code).Append(");\n");
                     break;
                 case Shape.List or Shape.Array:
-                    b.Append("        var list = ").Append(m.Name).Append(";\n        var i = 0;\n");
-                    b.Append("        if (other.").Append(m.Name).Append(" is { } items)\n        {\n            foreach (var x in items)\n            {\n");
+                    b.Append("        var list = ").Append(m.This).Append(";\n        var i = 0;\n");
+                    b.Append("        if (other.").Append(m.Code).Append(" is { } items)\n        {\n            foreach (var x in items)\n            {\n");
                     b.Append("                if (i >= list.Count) { return true; }\n");
                     b.Append(nested
                         ? "                var mine = list[i];\n                if ((mine is null) != (x is null) || (mine is not null && mine.__nwDiffers(x!, depth + 1))) { return true; }\n"
@@ -533,7 +560,7 @@ public sealed class EditModelGenerator : IIncrementalGenerator
                     b.Append("                i++;\n            }\n        }\n\n        return i != list.Count;\n");
                     break;
                 default:
-                    b.Append("        var map = ").Append(m.Name).Append(";\n        var theirs = other.").Append(m.Name).Append(";\n");
+                    b.Append("        var map = ").Append(m.This).Append(";\n        var theirs = other.").Append(m.Code).Append(";\n");
                     b.Append("        if (theirs is null) { return map.Count != 0; }\n        if (theirs.Count != map.Count) { return true; }\n");
                     b.Append("        foreach (var pair in theirs)\n        {\n            if (!map.TryGetValue(pair.Key, out var mine)) { return true; }\n");
                     b.Append(nested
@@ -579,13 +606,13 @@ public sealed class EditModelGenerator : IIncrementalGenerator
                 return string.Empty;
             }
 
-            var header = new StringBuilder("partial ").Append(t.IsRecord ? "record " : t.TypeKind == TypeKind.Struct ? "struct " : t.TypeKind == TypeKind.Interface ? "interface " : "class ").Append(t.Name);
+            var header = new StringBuilder("partial ").Append(t.IsRecord ? "record " : t.TypeKind == TypeKind.Struct ? "struct " : t.TypeKind == TypeKind.Interface ? "interface " : "class ").Append(Escape(t.Name));
             if (t.TypeParameters.Length > 0)
             {
                 header.Append('<');
                 for (var i = 0; i < t.TypeParameters.Length; i++)
                 {
-                    header.Append(i == 0 ? string.Empty : ", ").Append(t.TypeParameters[i].Name);
+                    header.Append(i == 0 ? string.Empty : ", ").Append(Escape(t.TypeParameters[i].Name));
                 }
 
                 header.Append('>');
@@ -642,6 +669,13 @@ public sealed class EditModelGenerator : IIncrementalGenerator
         }
 
         public string Name { get; }
+
+        /// <summary>The name as C# source, for a declaration or after a dot.</summary>
+        public string Code => Escape(Name);
+
+        /// <summary>The edit model's own property. With <c>this</c>, as a source property can be named like a parameter or a
+        /// variable of the generated code (<c>source</c>, <c>list</c>).</summary>
+        public string This => "this." + Code;
 
         /// <summary>The source property's type.</summary>
         public string Type { get; }

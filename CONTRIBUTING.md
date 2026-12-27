@@ -158,6 +158,13 @@ every case.
 At a release, the `Unshipped` lines move to `PublicAPI.Shipped.txt`. Removing or changing a
 shipped member is a breaking change; list it in the CHANGELOG.
 
+### References between packages
+
+A `ProjectReference` becomes a minimum version in the package. If the project uses `internal` members
+of the other one (`InternalsVisibleTo`), or public members that are hidden or may change in any
+version, add `ExactVersion="true"` to the reference. The package then requires exactly the version it
+was built with (`src/Directory.Build.targets`).
+
 ### Packages and the template locally
 
 ```powershell
@@ -166,7 +173,7 @@ dotnet pack src/NetWasm.UI -c Release -o $feed
 dotnet pack src/NetWasm.UI.Browser -c Release -o $feed
 dotnet pack tools/DevServer -c Release -o $feed
 dotnet pack templates/NetWasm.UI.Templates -c Release -o $feed
-dotnet new install "$feed\NwUi.Templates.0.23.0.nupkg"
+dotnet new install "$feed\NwUi.Templates.0.24.0.nupkg"
 dotnet new netwasm-ui -o $env:TEMP\MyApp --skipRestore
 dotnet restore $env:TEMP\MyApp -s $feed -s https://api.nuget.org/v3/index.json
 ```

@@ -1,1 +1,10 @@
 #nullable enable
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries = -1) -> void
+*REMOVED*NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, bool idempotent, bool transfer, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters, bool resultNullable, string![]? invalidates, int retries, bool stream) -> void
+NetWasm.UI.ServerFunctions.ServerOperation.Idempotent.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation.Invalidates.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation.IsStream.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation.Retries.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation.Transfer.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ResultNullable.init -> void
+NetWasm.UI.ServerFunctions.ServerOperation<TResult>.ServerOperation(string! id, string! route, NetWasm.UI.ServerFunctions.ServerMethod method, string! signature, NetWasm.UI.ServerFunctions.ServerParameter![]! parameters) -> void

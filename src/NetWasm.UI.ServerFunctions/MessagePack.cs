@@ -1,14 +1,17 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Text;
 
 namespace NetWasm.UI.ServerFunctions;
 
 /// <summary>
 /// Writes MessagePack (nil, bool, integers, floats, str, bin, array, map and the timestamp extension) to an
-/// <see cref="IBufferWriter{T}"/>, always in the smallest encoding. Used by generated codecs.
+/// <see cref="IBufferWriter{T}"/>, always in the smallest encoding. Used by generated codecs, not for
+/// direct use: its members may change in any version.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public ref struct MessagePackWriter
 {
     private readonly IBufferWriter<byte> output;
@@ -300,8 +303,9 @@ public ref struct MessagePackWriter
 /// Reads MessagePack written by <see cref="MessagePackWriter"/> or any other encoder, for untrusted input: every length
 /// is checked against the bytes left before anything is allocated, nesting is limited to <see cref="MaxDepth"/>,
 /// strings must be valid UTF-8 and <see cref="EnsureEnd"/> rejects trailing data. Invalid input throws
-/// <see cref="FormatException"/>. Used by generated codecs.
+/// <see cref="FormatException"/>. Used by generated codecs, not for direct use: its members may change in any version.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public ref struct MessagePackReader
 {
     /// <summary>The deepest nesting of arrays and maps <see cref="Enter"/> allows.</summary>
