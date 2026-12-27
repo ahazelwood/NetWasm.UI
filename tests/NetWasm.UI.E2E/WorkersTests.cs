@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace NetWasm.UI.E2E;
@@ -16,6 +17,21 @@ public sealed class WorkersTests : PageTest
     {
         await Page.GotoAsync("/");
         await Page.Locator("body[data-ready=true]").WaitForAsync();
+    }
+
+    [Fact]
+    public async Task Only_modules_the_page_loads_at_startup_are_preloaded()
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(App.BaseUrl) };
+        var html = await http.GetStringAsync("/");
+        var entry = await http.GetStringAsync("/browser/Workers.mjs");
+
+        var preloaded = Regex.Matches(html, @"rel=""modulepreload"" href=""/browser/([^""]+)""").Select(m => m.Groups[1].Value);
+        // The page module names the modules it loads: for (const path of ["./netwasm.page.mjs", …]).
+        var list = Regex.Match(entry, @"for \(const path of \[([^\]]*\.mjs""[^\]]*)\]").Groups[1].Value;
+        var loaded = Regex.Matches(list, @"""\./([^""]+)""").Select(m => m.Groups[1].Value).Append("Workers.mjs");
+
+        Assert.Equal(loaded.Order(StringComparer.Ordinal), preloaded.Order(StringComparer.Ordinal));
     }
 
     [Fact]

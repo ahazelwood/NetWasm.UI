@@ -6,6 +6,12 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
+  SHA-256 fallback, which only runs outside secure contexts (about 1 KB Brotli in every app), and
+  the modules for Web Workers. Publish again to update `index.html`.
+
 ## [0.24.0] - 2026-12-27
 
 ### Added
