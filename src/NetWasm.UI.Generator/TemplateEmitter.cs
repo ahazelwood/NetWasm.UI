@@ -327,64 +327,25 @@ internal sealed class TemplateEmitter
         }
 
         header.Append("\n#line default\n");
+        var holder = new StringBuilder(className);
+        if (file.TypeParams.Count > 0)
+        {
+            holder.Append('<');
+            for (var i = 0; i < file.TypeParams.Count; i++)
+            {
+                holder.Append(i == 0 ? string.Empty : ", ").Append(file.TypeParams[i].Name.Code);
+            }
+
+            holder.Append('>');
+        }
+
         foreach (var block in file.CodeBlocks)
         {
-            EmitReactive(block, header);
+            TemplateReactive.Emit(block, header, warnings, holder.ToString());
         }
 
         header.Append("}\n");
         return header.ToString();
-    }
-
-    /// <summary>Implements the <c>[Reactive] partial</c> properties of a <c>@code</c> block (see <see cref="ReactiveMember"/>).</summary>
-    private static void EmitReactive(Directive block, StringBuilder target)
-    {
-        const string Prefix = "class __C {";
-        var tree = CSharpSyntaxTree.ParseText(Prefix + block.Code + "\n}");
-        var component = tree.GetRoot().ChildNodes().First();
-        foreach (var node in tree.GetRoot().DescendantNodes())
-        {
-            if (node is not PropertyDeclarationSyntax p)
-            {
-                continue;
-            }
-
-            // [Computed] in @code isn't implemented yet (ComputedGenerator reads C# files, and a generator doesn't see
-            // another's output): an expression body would compile and silently never cache, and the partial form would
-            // stop at a bare CS9248. Say so, and where it works. A type nested in the block is in the same output, so its
-            // properties are checked too (compared by node, since a nested type may itself be named __C).
-            if (ReactiveMember.Find(p, "Computed") is not null)
-            {
-                var name = p.Identifier.ValueText;
-                var where = p.Parent != component && p.Parent is BaseTypeDeclarationSyntax nested
-                    ? "declare '" + nested.Identifier.ValueText + "' in the component's C# file instead, as a partial class"
-                    : "declare it in the component's C# file (a partial class)";
-                throw new TemplateException(
-                    "NWUI024", "[Computed] property '" + name + "' isn't supported in @code yet: " + where + ", with its formula in a Compute" + name + "() method.",
-                    block.Start + p.Identifier.SpanStart - Prefix.Length, p.Identifier.Span.Length);
-            }
-
-            if (p.Parent != component)
-            {
-                continue;
-            }
-
-            if (ReactiveMember.Find(p) is not { } attribute)
-            {
-                continue;
-            }
-
-            var problem = ReactiveMember.CheckShape(p);
-            if (problem is not null)
-            {
-                throw new TemplateException(
-                    "NWUI002", "[Reactive] property '" + p.Identifier.ValueText + "' " + problem, block.Start + p.Identifier.SpanStart - Prefix.Length, p.Identifier.Span.Length);
-            }
-
-            var args = attribute.ArgumentList?.Arguments;
-            var initial = args is { Count: 1 } ? args.Value[0].Expression.ToString() : "default!";
-            target.Append('\n').Append(ReactiveMember.Emit(p, p.Type.ToString(), initial));
-        }
     }
 
     // ---- nodes ----

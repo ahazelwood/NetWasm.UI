@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -112,6 +114,31 @@ public partial class ModelContact
 {
     public partial ModelAddress? Address { get; set; }
 }
+
+// Property-level [Reactive] on settable signal collections of a [Reactive] class: created, as without the attribute.
+[Reactive]
+public partial class ModelMarked
+{
+    [Reactive] public partial SignalList<string> Tags { get; set; }
+
+    [Reactive] public partial SignalDictionary<string, int> Counts { get; set; }
+}
+
+// Names that are C# keywords.
+[Reactive]
+public partial class ModelKeywords
+{
+    public partial string @class { get; set; }
+
+    [Reactive(3)] public partial int @int { get; set; }
+
+    public partial SignalList<int> @params { get; set; }
+
+    [NotReactive] public partial string? @event { get; set; }
+}
+
+[JsonSerializable(typeof(ModelAddress))]
+internal sealed partial class ModelJson : JsonSerializerContext;
 
 /// <summary>[Reactive] on classes, [NotReactive], SignalList and SignalDictionary properties, and the diagnostics.</summary>
 public sealed class ReactiveClassTests : RendererTest
@@ -436,6 +463,57 @@ public sealed class ReactiveClassTests : RendererTest
         Assert.Equal("again", Items());
     }
 
+    [Fact]
+    public void A_settable_signal_collection_with_its_own_reactive_in_a_reactive_class_is_created()
+    {
+        var model = new ModelMarked();
+        var tags = model.Tags;
+        Assert.Empty(tags);
+        Assert.Empty(model.Counts);
+
+        var runs = 0;
+        using var effect = new Effect(() =>
+        {
+            _ = model.Tags.Count;
+            runs++;
+        });
+        model.Tags.Add("a");
+        Assert.Equal(2, runs);
+
+        // Assigning copies into the same list, so the effect stays subscribed.
+        model.Tags = new SignalList<string> { "b", "c" };
+        Assert.Same(tags, model.Tags);
+        Assert.Equal(["b", "c"], model.Tags);
+        Assert.Equal(3, runs);
+    }
+
+    [Fact]
+    public void Properties_named_with_a_keyword_work()
+    {
+        var model = new ModelKeywords { @class = "wide", @event = "click" };
+        model.@params.Add(1);
+        model.classSignal.Value = "narrow";
+
+        Assert.Equal("narrow", model.@class);
+        Assert.Equal(3, model.@int);
+        Assert.Equal(3, model.intSignal.Value);
+        Assert.Equal([1], model.@params);
+        Assert.Equal("click", model.@event);
+    }
+
+    // What docs/reactivity.md says about JSON.
+    [Fact]
+    public void A_json_context_writes_the_declared_properties_only_and_reflection_the_signals_too()
+    {
+        var model = new ModelAddress { Street = "Main", City = "Lund" };
+
+        var json = JsonSerializer.Serialize(model, ModelJson.Default.ModelAddress);
+        Assert.Equal("""{"Street":"Main","City":"Lund"}""", json);
+        Assert.Equal("Lund", JsonSerializer.Deserialize(json, ModelJson.Default.ModelAddress)!.City);
+
+        Assert.Contains("\"StreetSignal\":", JsonSerializer.Serialize(model));
+    }
+
     // --- Diagnostics ---------------------------------------------------------------------------------------------
 
     [Theory]
@@ -531,6 +609,46 @@ public sealed class ReactiveClassTests : RendererTest
         Assert.Contains(warnings, m => m.Contains("'F'") && m.Contains("Declare it as SignalDictionary<string, int>."));
         Assert.Contains(warnings, m => m.Contains("'G'") && m.Contains("Declare it as SignalList<int>."));
         Assert.All(d, x => Assert.Equal(DiagnosticSeverity.Warning, x.Severity));
+    }
+
+    [Theory]
+    [InlineData("[Reactive] public partial class C { public partial SignalList<int>? X { get; set; } }", "Declare it as SignalList<int>;")]
+    [InlineData("[Reactive] public partial class C { public partial SignalDictionary<string, int>? X { get; } }", "Declare it as SignalDictionary<string, int>;")]
+    [InlineData("[Reactive] public partial class C { [Reactive] public partial SignalList<int>? X { get; set; } }", "Declare it as SignalList<int>;")]
+    [InlineData("public partial class C { [Reactive] public partial SignalList<int>? X { get; } }", "Declare it as SignalList<int>;")]
+    public void A_nullable_signal_collection_is_an_error(string code, string declare)
+    {
+        var d = Run("using NetWasm.UI.Reactive; " + code);
+        Assert.Contains(d, x => x.Id == "NWUI020" && x.GetMessage().Contains("'X'") && x.GetMessage().Contains("cannot be nullable") && x.GetMessage().Contains(declare));
+    }
+
+    [Fact]
+    public void A_nullable_signal_collection_with_a_signal_of_its_own_still_compiles()
+    {
+        // Settable, in a class that isn't [Reactive]: a Signal<SignalList<int>?>, which can hold null, as before.
+        Assert.Empty(Run("using NetWasm.UI.Reactive; public partial class C { [Reactive] public partial SignalList<int>? X { get; set; } public int Items => XSignal.Value?.Count ?? 0; }"));
+    }
+
+    [Fact]
+    public void Property_level_reactive_in_types_and_namespaces_named_with_keywords_compiles()
+    {
+        Assert.Empty(Run("""
+            using NetWasm.UI.Reactive;
+            namespace App.@public;
+            public partial class @class<@in>
+            {
+                [Reactive] public partial @in? @base { get; set; }
+                [Reactive] public partial SignalList<@in> @this { get; }
+            }
+            """));
+    }
+
+    [Fact]
+    public void A_settable_collection_with_its_own_reactive_in_a_reactive_class_takes_no_initial_value()
+    {
+        var d = Run("using NetWasm.UI.Reactive; [Reactive] public partial class C { [Reactive(null)] public partial SignalList<int> X { get; set; } [Reactive] public partial SignalList<int> Y { get; init; } }");
+        Assert.Contains(d, x => x.Id == "NWUI020" && x.GetMessage().Contains("'X' cannot have an initial value"));
+        Assert.Contains(d, x => x.Id == "NWUI020" && x.GetMessage().Contains("'Y' cannot have an init accessor"));
     }
 
     [Fact]

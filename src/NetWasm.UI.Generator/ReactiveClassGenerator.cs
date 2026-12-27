@@ -203,7 +203,7 @@ public sealed class ReactiveClassGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static bool Has(ISymbol symbol, INamedTypeSymbol? attribute)
+    internal static bool Has(ISymbol symbol, INamedTypeSymbol? attribute)
     {
         foreach (var a in symbol.GetAttributes())
         {
@@ -411,6 +411,13 @@ internal static class ReactiveCollections
             return (null, "cannot be abstract or extern.");
         }
 
+        // The property always has its one collection, and assigning copies into it: a null would throw, though a
+        // nullable type allows it.
+        if (p.Type is NullableTypeSyntax nullable)
+        {
+            return (null, $"cannot be nullable: it always has a collection, and assigning copies the items into it. Declare it as {nullable.ElementType}; to empty it, call Clear().");
+        }
+
         string? getModifiers = null;
         string? setModifiers = null;
         foreach (var a in p.AccessorList.Accessors)
@@ -451,7 +458,7 @@ internal static class ReactiveCollections
 
         var b = new StringBuilder();
         b.Append("    private ").Append(s).Append("readonly ").Append(info.Backing).Append(' ').Append(field).Append(" = new();\n\n");
-        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(name).Append("\n    {\n");
+        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(ComputedGenerator.Escape(name)).Append("\n    {\n");
         b.Append("        ").Append(getModifiers).Append("get => ").Append(field).Append(";\n");
         if (setModifiers is not null)
         {
@@ -490,7 +497,7 @@ internal static class ReactiveCollections
 
         var b = new StringBuilder();
         b.Append("    private ").Append(s).Append(type).Append(' ').Append(field).Append(" = default!;\n\n");
-        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(name).Append("\n    {\n");
+        b.Append("    ").Append(modifiers).Append(type).Append(' ').Append(ComputedGenerator.Escape(name)).Append("\n    {\n");
         var hasGet = false;
         foreach (var a in p.AccessorList.Accessors)
         {
