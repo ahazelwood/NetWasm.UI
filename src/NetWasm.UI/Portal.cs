@@ -1,5 +1,6 @@
 using System;
 using NetWasm.UI.Dom;
+using NetWasm.UI.Reactive;
 
 namespace NetWasm.UI;
 
@@ -33,6 +34,14 @@ public sealed class Portal : Component
 
         Renderer.MountPortal(host.Id, Target);
         Html.OnCleanup(host.Remove);
+        if (KeptHooks.InUse is not null)
+        {
+            Keep(host);
+        }
+
         return new Anchor();
     }
+
+    // Apart, or the captured variables would be an object in every app with a portal.
+    private void Keep(Element host) => KeptContent.Attach(Scope.Current, () => Renderer.MountPortal(host.Id, Target), host.Remove);
 }

@@ -39,7 +39,7 @@ Preloading is on by default: after `dotnet publish`, `NwUi.Browser` adds preload
 published `index.html`, so the browser downloads every file of the first visit in parallel. On a
 broadband connection, the first render of `samples/Counter` comes in about half the time.
 
-Before `</head>`, it adds `<link rel="modulepreload">` for every module in `browser/`, and
+Before `</head>`, it adds `<link rel="modulepreload">` for every module the page loads at startup, and
 `<link rel="preload" as="fetch" crossorigin>` for `deployment.json`, the Wasm, the raw adapter,
 the JSON sidecars and the type symbols (`<App>.wasm.type-symbols`):
 
@@ -54,6 +54,7 @@ the JSON sidecars and the type symbols (`<App>.wasm.type-symbols`):
 
 The pieces of an app built with code splitting (`<App>.<piece>.lazy.wasm`) get no link. They load
 when first used, or with `PreloadLazy`/`PreloadLazyOn` (see [Lazy routes and views](code-splitting.md)).
+Nor do the runtime modules that only run in Web Workers or load when first needed.
 
 The block is regenerated on every publish, because the runtime chunk names are content-hashed.
 Links start with `/`, or are relative when the page has a `<base href>`.

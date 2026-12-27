@@ -67,6 +67,40 @@ public sealed class Route
         RouteTables.Enable();
     }
 
+    /// <summary>
+    /// Keeps this route's page when another one is shown: out of the DOM, with its state and scroll position, and shown
+    /// again when the path comes back to it. While put aside its effects wait, and each runs at most once when it's
+    /// shown again. <see cref="Html.OnActivated(Action)"/> and <see cref="Html.OnDeactivated"/> tell a page about it.
+    /// </summary>
+    /// <param name="pages">
+    /// The most pages put aside, not counting the one shown: one per set of parameters. Past it, the page shown longest
+    /// ago is disposed.
+    /// </param>
+    /// <returns>This route.</returns>
+    public Route KeepAlive(int pages = 1)
+    {
+        if (pages < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pages));
+        }
+
+        MaxKept = (ushort)Math.Min(pages, ushort.MaxValue);
+        KeptPages.Enable();
+        return this;
+    }
+
+    /// <summary>
+    /// Lets the effects of this route's kept pages run while they're put aside, for a page that must stay up to date. Its
+    /// effects then also see <see cref="Router.Path"/> and <see cref="Router.Query"/> change for other pages.
+    /// </summary>
+    /// <returns>This route.</returns>
+    public Route RunWhileHidden()
+    {
+        RunsHidden = true;
+        KeptHooks.RunsHidden ??= new object();
+        return this;
+    }
+
     /// <summary>A route with children is a prefix: <c>/settings</c> is read as <c>/settings/*</c>.</summary>
     private static string AsPrefix(string pattern) =>
         pattern.EndsWith("/*", StringComparison.Ordinal) ? pattern
@@ -102,6 +136,12 @@ public sealed class Route
 
     /// <summary>Set by <see cref="ReloadOnSameLink"/>.</summary>
     internal bool ReloadsOnSameLink { get; private set; }
+
+    /// <summary>Set by <see cref="RunWhileHidden"/>. As the next, it fits beside the bool above: a route is no bigger with it.</summary>
+    internal bool RunsHidden { get; private set; }
+
+    /// <summary>How many of its pages are kept (<see cref="KeepAlive"/>), or 0.</summary>
+    internal ushort MaxKept { get; private set; }
 
     /// <summary>
     /// Makes a navigation (or a link click) to the path already shown rebuild this route's page, as
@@ -169,18 +209,37 @@ public sealed class Routes : RouteOutlet
     /// <summary>Renders the children declared on the route whose page this is in.</summary>
     private Routes(Func<Node>? notFound) => this.notFound = notFound;
 
+    /// <summary>Limits the pages kept out of the DOM (<see cref="Route.KeepAlive"/>) across all routes of this table.</summary>
+    /// <returns>This outlet.</returns>
+    public Routes KeepAtMost(int pages)
+    {
+        MaxKeptPages = pages;
+        return this;
+    }
+
     /// <summary><c>Routes()</c> with no routes: the current route's declared children.</summary>
     internal static Routes ChildrenOfCurrent(Func<Node>? notFound) => new(notFound);
 
     /// <inheritdoc/>
     protected internal override IReadOnlyList<Route> GetRoutes() => routes ?? (table is not null ? table() : parent!.Children!);
 
+    // Only a table function can return other routes later.
+    internal override void FollowTable(IReadOnlyList<Route> table, bool stays)
+    {
+        if (RouteTables.InUse is not null)
+        {
+            base.FollowTable(table, stays);
+        }
+    }
+
     /// <inheritdoc/>
     protected internal override void Attached()
     {
         if (routes is null && table is null)
         {
-            parent = Outer?.ShownRoute is { Children: not null } shown
+            // A page put aside (a lazy one whose code arrived) still shows its own route's children.
+            var around = KeptHooks.Pages is not null && KeptContent.In(Outer, Place) is { } page ? page.Route : Outer?.ShownRoute;
+            parent = around is { Children: not null } shown
                 ? shown
                 : throw new InvalidOperationException("Routes() without routes must be in the page of a route declared with children.");
         }

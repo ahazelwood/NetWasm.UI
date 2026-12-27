@@ -59,6 +59,12 @@ internal sealed class GenericComponent
     /// <summary>False when a constraint couldn't be qualified, so no method can repeat it.</summary>
     public bool CanInfer { get; set; }
 
+    /// <summary>
+    /// Whether a component without type parameters, or a global alias, has the same name, for a library's component: a
+    /// tag is then this one only when it gives a type argument.
+    /// </summary>
+    public bool SharesName { get; set; }
+
     /// <summary>The settable properties that mention a type parameter, by name.</summary>
     public Dictionary<string, InferableProp> Props { get; } = new(System.StringComparer.Ordinal);
 
@@ -108,6 +114,11 @@ internal sealed class GenericComponent
         {
             b.Append(first ? string.Empty : Item.ToString()).Append(p.Key).Append(Part).Append(p.Value);
             first = false;
+        }
+
+        if (SharesName)
+        {
+            b.Append(Field).Append('1');
         }
 
         return b.ToString();
@@ -227,6 +238,7 @@ internal sealed class GenericComponent
             }
         }
 
+        g.SharesName = fields.Length > 7;
         return g;
     }
 

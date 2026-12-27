@@ -1054,6 +1054,128 @@ internal static class TemplateCompiler
         return string.Join("|", found);
     }
 
+    /// <summary>Tracking names of the generator's steps that find the generic components.</summary>
+    public const string GenericsStep = "Generics", LibraryGenericsStep = "LibraryGenerics";
+
+    // Per referenced assembly, its public components, kept like LibraryProperties: a line per component, which is only
+    // the name for one without type parameters.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssemblySymbol, string[]> LibraryComponents = new();
+
+    /// <summary>
+    /// The public generic components of the referenced assemblies that use NetWasm.UI, a line each (see
+    /// <see cref="GenericComponent.Serialize"/>). The generator calls it only when the compilation's references change
+    /// (see <see cref="LibraryReferences"/>).
+    /// </summary>
+    public static string LibraryGenericsOf(Compilation compilation, System.Threading.CancellationToken ct)
+    {
+        var plain = new HashSet<string>(System.StringComparer.Ordinal);
+        var generics = new SortedDictionary<string, List<string>>(System.StringComparer.Ordinal);
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (assembly.Name != "NetWasm.UI" && !assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "NetWasm.UI")))
+            {
+                continue;
+            }
+
+            foreach (var line in LibraryComponents.GetValue(assembly, static a =>
+            {
+                var found = new List<string>();
+                AddGenerics(a.GlobalNamespace, found);
+                return found.ToArray();
+            }))
+            {
+                var end = line.IndexOf('\t');
+                if (end < 0)
+                {
+                    plain.Add(line);
+                    continue;
+                }
+
+                var name = line.Substring(0, end);
+                if (!generics.TryGetValue(name, out var same))
+                {
+                    generics[name] = same = new List<string>();
+                }
+
+                same.Add(line);
+            }
+        }
+
+        var all = new List<string>();
+        foreach (var entry in generics)
+        {
+            var known = GenericComponent.ParseAll(string.Join("\n", entry.Value));
+            if (!known.TryGetValue(entry.Key, out var g))
+            {
+                // Different type parameters: which one a tag means is left to the C# compiler.
+                continue;
+            }
+
+            if (entry.Value.Count > 1)
+            {
+                // Different components with the same type parameters. A tag that gives them works for each, but what
+                // to infer them from isn't known.
+                g = new GenericComponent(g.Name, g.TypeParams) { CanInfer = true };
+            }
+
+            g.SharesName = plain.Contains(entry.Key);
+            all.Add(g.Serialize());
+        }
+
+        return string.Join("\n", all);
+    }
+
+    private static void AddGenerics(INamespaceSymbol ns, List<string> found)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            // Not Lazy: as a tag it is the built-in view, or what an alias names (see LazyName).
+            if (type.DeclaredAccessibility == Accessibility.Public && type.TypeKind == TypeKind.Class && !type.IsAbstract && type.Name != "Lazy" && IsComponent(type))
+            {
+                found.Add(type.TypeParameters.Length == 0 ? type.Name : GenericComponent.FromSymbol(type).Serialize());
+            }
+        }
+
+        foreach (var inner in ns.GetNamespaceMembers())
+        {
+            AddGenerics(inner, found);
+        }
+    }
+
+    /// <summary>
+    /// The generic components a template can use: the project's own (<paramref name="own"/>), and those of
+    /// <see cref="LibraryGenericsOf"/>. The project's component wins over a library's with the same name;
+    /// <paramref name="plain"/> are the names of the project's components without type parameters and its global aliases.
+    /// </summary>
+    public static string JoinGenerics(IEnumerable<string?> own, string library, IEnumerable<string?> plain)
+    {
+        var all = new SortedSet<string>(own.Where(static g => g is not null)!, System.StringComparer.Ordinal);
+        if (library.Length > 0)
+        {
+            var generic = new HashSet<string>(all.Select(static g => g.Substring(0, g.IndexOf('\t'))), System.StringComparer.Ordinal);
+            var names = new HashSet<string>(plain.Where(static n => n is not null)!, System.StringComparer.Ordinal);
+            foreach (var g in GenericComponent.ParseAll(library).Values)
+            {
+                if (!generic.Contains(g.Name))
+                {
+                    g.SharesName |= names.Contains(g.Name);
+                    all.Add(g.Serialize());
+                }
+            }
+        }
+
+        return string.Join("\n", all);
+    }
+
+    /// <summary>The name of a component class without type parameters; null for any other class.</summary>
+    public static string? PlainComponentOf(INamedTypeSymbol? type) =>
+        type is not null && type.TypeParameters.Length == 0 && IsComponent(type) ? type.Name : null;
+
+    /// <summary>The class name of a template without <c>@typeparam</c>, given its <see cref="GenericComponentOf(string, string, string)"/>.</summary>
+    public static string? PlainComponentOf(string path, string? generic) =>
+        generic is null ? SafeIdentifier(FileStem(path)) : null;
+
     /// <summary><c>Class.Prop</c> for every <c>@prop</c> and every <c>Prop&lt;T&gt;</c> property in <c>@code</c> of a template.</summary>
     public static IEnumerable<string> PropsOf(string path, string text, string? templateBlocks = null)
     {
@@ -1261,24 +1383,34 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (all, _) => string.Join("\n", new SortedSet<string>(all!, System.StringComparer.Ordinal)));
 
         // Generic components: a tag gives their type arguments as TItem="Type".
-        var templateGenerics = sources.Select(static (t, _) => TemplateCompiler.GenericComponentOf(t.Path, t.Text, t.Blocks)).Collect();
+        // The names of the components without type parameters tell a tag of theirs from one of a library's generic
+        // component with the same name.
+        var templateGenerics = sources.Select(static (t, _) =>
+        {
+            var generic = TemplateCompiler.GenericComponentOf(t.Path, t.Text, t.Blocks);
+            return (Generic: generic, Plain: TemplateCompiler.PlainComponentOf(t.Path, generic));
+        }).Collect();
         var csharpGenerics = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is ClassDeclarationSyntax { TypeParameterList: not null },
                 static (ctx, ct) => TemplateCompiler.GenericComponentOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
             .Collect();
-        var generics = templateGenerics.Combine(csharpGenerics).Select(static (p, _) =>
-        {
-            var all = new SortedSet<string>(System.StringComparer.Ordinal);
-            foreach (var g in p.Left.Concat(p.Right))
-            {
-                if (g is not null)
-                {
-                    all.Add(g);
-                }
-            }
-
-            return string.Join("\n", all);
-        });
+        var csharpPlain = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { TypeParameterList: null, BaseList: not null } or UsingDirectiveSyntax { Alias: not null, GlobalKeyword.RawKind: (int)SyntaxKind.GlobalKeyword },
+                static (ctx, ct) => ctx.Node is UsingDirectiveSyntax u
+                    ? u.Alias!.Name.Identifier.ValueText
+                    : TemplateCompiler.PlainComponentOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
+            .Where(static n => n is not null)
+            .Collect();
+        var libraryGenerics = context.CompilationProvider
+            .Select(static (c, _) => new LibraryReferences(c))
+            .Select(static (r, ct) => r.Generics(ct))
+            .WithTrackingName(TemplateCompiler.LibraryGenericsStep);
+        var generics = templateGenerics.Combine(csharpGenerics).Combine(csharpPlain).Combine(libraryGenerics)
+            .Select(static (p, _) => TemplateCompiler.JoinGenerics(
+                p.Left.Left.Left.Select(static t => t.Generic).Concat(p.Left.Left.Right),
+                p.Right,
+                p.Left.Left.Left.Select(static t => t.Plain).Concat(p.Left.Right)))
+            .WithTrackingName(TemplateCompiler.GenericsStep);
 
         // Declared component events: '@event' in templates and On… delegate properties of C# classes. A parent's
         // '@onchoose' then sets the property OnChoose instead of listening for a DOM event.
@@ -1480,6 +1612,10 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
     /// <summary>See <see cref="TemplateCompiler.LibraryPropertiesOf"/>; empty for <see cref="None"/>.</summary>
     public string Properties(System.Threading.CancellationToken ct) =>
         compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryPropertiesOf(c, ct) : string.Empty;
+
+    /// <summary>See <see cref="TemplateCompiler.LibraryGenericsOf"/>; empty for <see cref="None"/>.</summary>
+    public string Generics(System.Threading.CancellationToken ct) =>
+        compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryGenericsOf(c, ct) : string.Empty;
 
     /// <summary>See <see cref="LazyName.LibraryTypesOf"/>; empty for <see cref="None"/>.</summary>
     public string LazyTypes(System.Threading.CancellationToken ct) =>
