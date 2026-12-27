@@ -774,6 +774,34 @@ public class RouterKeptPagesTests : RendererTest
         Assert.Empty(Dom.KeptCalls);
     }
 
+    [Fact]
+    public void A_page_is_told_that_it_is_shown_when_the_host_fails_to_restore_it()
+    {
+        Renderer.Initialize(new FailingHost(Dom));
+        Mount(Route("/inbox", () => Logged("inbox")).KeepAlive(), Other());
+        Go("/other");
+
+        Assert.Equal("restore 2", Assert.Throws<InvalidOperationException>(() => Go("/inbox")).Message);
+        Assert.Contains("<p>inbox</p>", Dom.Html);
+        Assert.Equal(["inbox built", "inbox on", "inbox stopped", "inbox off", "inbox on"], log);
+
+        Go("/other");
+        Assert.Equal(["inbox stopped", "inbox off"], log[^2..]);
+    }
+
+    private sealed class FailingHost(IDomHost inner) : IDomHost, IKeepHost
+    {
+        public void ApplyBatch(ReadOnlySpan<byte> ops) => inner.ApplyBatch(ops);
+
+        public void Keep(int id, int step)
+        {
+            if (step > 0)
+            {
+                throw new InvalidOperationException("restore " + step);
+            }
+        }
+    }
+
     private sealed class PlainHost(IDomHost inner) : IDomHost
     {
         public void ApplyBatch(ReadOnlySpan<byte> ops) => inner.ApplyBatch(ops);

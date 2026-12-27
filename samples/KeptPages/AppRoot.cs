@@ -34,6 +34,7 @@ public sealed class AppRoot : Component
         Route report = Route("/report", Report).KeepAlive();
         Route chat = Route("/chat", Chat).KeepAlive().RunWhileHidden();
         Route longPage = Route("/long", LongPage).KeepAlive();
+        Route dialogs = Route("/dialogs", Dialogs).KeepAlive();
         Route change = Route("/change", Change);
         Route adminPage = Route("/admin", () => Page("Admin", NotKept, "This page exists only while the box at the top is ticked. Untick it, and this address is not found."));
 
@@ -46,6 +47,7 @@ public sealed class AppRoot : Component
                     NavItem("/change", "Change the price", kept: false),
                     NavItem("/chat", "Chat", kept: true),
                     NavItem("/long", "Long page", kept: true),
+                    NavItem("/dialogs", "Dialogs", kept: true),
                     When(() => admin.Value, () => NavItem("/admin", "Admin page", kept: false))),
                 Label(Input(Type("checkbox"), Id("admin")).Add(Bind(admin)), " Add the admin page to the menu")),
             P(Class("intro"), "A kept page is put aside when you leave, and is just as you left it when you come back, with the menu or the browser's Back button. A page marked \"not kept\" starts over each time."),
@@ -53,8 +55,8 @@ public sealed class AppRoot : Component
                 Class("columns"),
                 Main(Routes(
                     () => admin.Value
-                        ? [orders, stock, report, chat, longPage, change, adminPage]
-                        : [orders, stock, report, chat, longPage, change],
+                        ? [orders, stock, report, chat, longPage, dialogs, change, adminPage]
+                        : [orders, stock, report, chat, longPage, dialogs, change],
                     () => Section(
                         H1(Id("missing"), "Not found"),
                         P("There is no page at this address. The admin page exists only while the box at the top is ticked.")))),
@@ -186,6 +188,81 @@ public sealed class AppRoot : Component
             dialog,
             new Portal { ChildContent = new Slot(() => P(Id("toast"), "This message comes and goes with Long page")) });
     }
+
+    // Three ways to show something on top of the page. What the app closes stays closed, whether that happens as the user
+    // leaves or while the page is put aside; what is still open is open again on return.
+    private Node Dialogs()
+    {
+        var modal = new Signal<bool>(false);
+        var popover = new Signal<bool>(false);
+        var made = new Signal<bool>(false);
+
+        // A dialog and a popover that are always in the page, and an effect for each that opens and closes it.
+        var dialog = new Element("dialog", Id("modal"), Leave("modal", modal));
+        var panel = Div(Id("popover"), Attr("popover", ""), Leave("popover", popover));
+        _ = new Effect(() =>
+        {
+            if (modal.Value)
+            {
+                dialog.ShowModal();
+            }
+            else
+            {
+                dialog.Close();
+            }
+        });
+        _ = new Effect(() =>
+        {
+            if (popover.Value)
+            {
+                panel.ShowPopover();
+            }
+            else
+            {
+                panel.HidePopover();
+            }
+        });
+
+        return Page(
+            "Dialogs",
+            Kept,
+            "A dialog or popover that is open when you leave is open again when you come back. One that was closed stays closed.",
+            P(
+                Open("modal", "Open a dialog", modal), " ",
+                Open("popover", "Open a popover", popover), " ",
+                Open("made", "Open a dialog made when it opens", made)),
+            Steps(
+                Li("Open one of them and choose \"Close and go\". Come back with the browser's Back button: it is closed."),
+                Li("Open it again and choose \"Go, then close\". The panel on the right says when it was closed. Come back: it is closed too."),
+                Li("Open it again and choose \"Just go\". Come back: it is still open.")),
+            dialog,
+            panel,
+            When(() => made.Value, () =>
+            {
+                var element = new Element("dialog", Id("made"), Leave("made", made));
+                OnMount(() => element.ShowModal());
+                return element;
+            }));
+    }
+
+    private static Node Open(string id, string text, Signal<bool> open) =>
+        Button(Type("button"), Id("open-" + id), OnClick(() => open.Value = true), text);
+
+    private Node Leave(string id, Signal<bool> open) => P(
+        Button(Type("button"), Id(id + "-close"), OnClick(() => open.Value = false), "Close"), " ",
+        Button(Type("button"), Id(id + "-close-go"), OnClick(() =>
+        {
+            open.Value = false;
+            Router.Current!.Navigate("/change");
+        }), "Close and go"), " ",
+        Button(Type("button"), Id(id + "-go-close"), OnClick(async () =>
+        {
+            Router.Current!.Navigate("/change");
+            await Task.Delay(300);
+            open.Value = false;
+            Log("Dialogs: closed while put aside");
+        }), "Go, then close"), " ",
+        Button(Type("button"), Id(id + "-go"), OnClick(() => Router.Current!.Navigate("/change")), "Just go"));
 
     // ---- shared ----
 
