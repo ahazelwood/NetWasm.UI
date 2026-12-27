@@ -234,8 +234,21 @@ Routes(
 ```
 
 Links: `<Link href="/x">`, `<NavLink href="/x" activeClass="on">`; code:
-`Router.Current!.Navigate("/x")`. Pages are disposed on navigation; keep state in a store. The
-server needs an SPA fallback to `index.html`; there is no hash routing.
+`Router.Current!.Navigate("/x")`. Pages are disposed on navigation; keep state in a store, or keep the
+page (below). The server needs an SPA fallback to `index.html`; there is no hash routing.
+
+Routes that depend on state: pass a function, and create each `Route` once, outside it. The function goes
+first, the not-found function second.
+
+```csharp
+Routes(() => user.Value.IsAdmin ? [home, admin] : [home], NotFound)
+```
+
+Kept pages: `Route("/inbox", Inbox).KeepAlive()` puts the page aside with its state, elements and scroll
+position. Its effects wait until it is shown again; `.RunWhileHidden()` lets them run. In the page,
+`OnActivated(returning => …)` runs each time it is shown and stops what it started when the page is put
+aside. `RefreshIf(() => stale)` builds it again on return. Call `Router.Current!.RemoveKeptPages()` when a
+user signs out. See `docs/routing.md`.
 
 Lazy routes and views (with `<NetWasmCodeSplitting>true</NetWasmCodeSplitting>`): a page or view whose code is a
 piece, fetched when first shown.

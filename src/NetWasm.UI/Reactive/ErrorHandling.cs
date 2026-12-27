@@ -63,6 +63,12 @@ internal static class ErrorHandling
 
     internal static void Report(Exception error, Scope? owner)
     {
+        // Before the loop and not in it: a second way out of the loop would be code in every app.
+        if (KeptHooks.InUse is not null && !Undoing)
+        {
+            owner = KeptContent.Failed(owner);
+        }
+
         for (var s = Undoing ? null : owner; s is not null; s = s.Parent)
         {
             if (s.ErrorHandler is { } handler && !s.IsDisposed)
