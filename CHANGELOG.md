@@ -40,6 +40,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `Html.OnFormReset(control, handler)` (#227) tells a control that keeps its value in a signal that its
+  form was reset, after the browser reset its own inputs. It has its own module, `nwui.formreset`,
+  bundled only into apps that use it; an app that supplies its own browser modules needs it then
+  (docs/embedding.md). `TestRenderer.ResetForm(form)` resets a form in a test. See "Follow a form
+  reset" in docs/forms.md.
 - `NwUi.ServerFunctions.Redis` (preview): `services.AddRedisIdempotencyStore()` keeps idempotency keys
   and responses in Redis, so a retried command runs once also when the retry reaches another server
   instance. See "Redis" in docs/server-functions.md.

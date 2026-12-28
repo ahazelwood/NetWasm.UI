@@ -534,6 +534,19 @@ public static class Html
     public static IDisposable OnResize(Element element, Action<Rect> handler) => GlobalListener.Resize(element, handler);
 
     /// <summary>
+    /// Calls <paramref name="handler"/> after the form of <paramref name="control"/> was reset, by a
+    /// <c>&lt;button type="reset"&gt;</c> or <c>form.reset()</c>. The browser puts its own inputs back to their initial
+    /// values, but doesn't tell a control that keeps its value in a signal: <c>OnFormReset(root, () => value.Value = initial)</c>.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="control"/> is a form control, also one tied to its form with the <c>form</c> attribute, or any
+    /// element inside the form, which is looked up at each reset. The handler runs once the browser has reset its own
+    /// controls, and not when a listener prevented the reset. Owned like
+    /// <see cref="OnDocument(string, Action{DomEvent}, ListenerFlags, Element?)"/>. It never runs on a server.
+    /// </remarks>
+    public static IDisposable OnFormReset(Element control, Action handler) => GlobalListener.FormReset(control, handler);
+
+    /// <summary>
     /// The node id of the focused element (compare with <see cref="Node.Id"/>), or 0. Same rules as
     /// <see cref="Element.GetRect"/>: call from <c>OnMount</c> or an event handler.
     /// </summary>

@@ -9,7 +9,7 @@ namespace NetWasm.UI.Testing;
 /// This is the reference decoder; dom.mjs implements the same format for the browser. Internal: it mirrors the op
 /// protocol, which changes between releases. <see cref="TestRenderer"/> is the public surface over it.
 /// </summary>
-internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost
+internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollToHost, IKeepHost, IFormResetHost
 {
     public sealed class FakeNode
     {
@@ -358,6 +358,68 @@ internal sealed class FakeDomHost : IDomHost, IDomQueries, IDomTextQueries, IDom
 
     /// <summary>Resize observations: handler id → node id.</summary>
     public Dictionary<int, int> ResizeObservers { get; } = new();
+
+    /// <summary>Html.OnFormReset registrations: handler id → control. The node, as an id is reused once its node is released.</summary>
+    public Dictionary<int, FakeNode> FormResets { get; } = new();
+
+    IDisposable? IFormResetHost.OnFormReset(int controlId, int handlerId)
+    {
+        if (!Nodes.TryGetValue(controlId, out var control))
+        {
+            return null;
+        }
+
+        FormResets[handlerId] = control;
+        return new FormResetWatch(this, handlerId);
+    }
+
+    private sealed class FormResetWatch(FakeDomHost host, int handlerId) : IDisposable
+    {
+        public void Dispose() => host.FormResets.Remove(handlerId);
+    }
+
+    /// <summary>The form a node belongs to: for a form control, the one its <c>form</c> attribute names; else the closest around it.</summary>
+    public FakeNode? FormOf(FakeNode node)
+    {
+        if (node.Tag is "button" or "fieldset" or "input" or "object" or "output" or "select" or "textarea"
+            && node.Attributes.TryGetValue("form", out var id))
+        {
+            return Document.Descendants().FirstOrDefault(n => n.Tag == "form" && n.Attributes.GetValueOrDefault("id") == id);
+        }
+
+        var form = node;
+        while (form is not null && form.Tag != "form")
+        {
+            form = form.Parent;
+        }
+
+        return form;
+    }
+
+    /// <summary>What a browser does to a form's own controls at a reset: each shows what its attributes (or its text) say again.</summary>
+    public void ResetControls(FakeNode form)
+    {
+        foreach (var control in Document.Descendants().Where(n => n.Tag is "input" or "select" or "textarea").ToArray())
+        {
+            if (FormOf(control) != form)
+            {
+                continue;
+            }
+
+            // A hidden input's value is its attribute, so a reset leaves it.
+            if (control.Tag != "input" || control.Attributes.GetValueOrDefault("type") != "hidden")
+            {
+                control.Properties.Remove("value");
+            }
+
+            control.Properties.Remove("checked");
+            control.SelectedValues = null;
+            foreach (var option in control.Descendants())
+            {
+                option.Properties.Remove("selected");
+            }
+        }
+    }
 
     /// <summary>Portal targets: node id → selector.</summary>
     public Dictionary<int, string> Portals { get; } = new();
