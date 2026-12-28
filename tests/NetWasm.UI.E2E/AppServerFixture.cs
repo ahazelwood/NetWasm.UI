@@ -208,6 +208,26 @@ public class AppServerFixture : IAsyncLifetime
         psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
     }
 
+    /// <summary>Publishes <paramref name="project"/> in Release into <paramref name="output"/>.</summary>
+    protected static async Task PublishAsync(string root, string project, string output)
+    {
+        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
+        NoNodeReuse(psi);
+        foreach (var a in new[] { "publish", project, "-o", output })
+        {
+            psi.ArgumentList.Add(a);
+        }
+
+        using var publish = Process.Start(psi)!;
+        var stdout = publish.StandardOutput.ReadToEndAsync();
+        var stderr = publish.StandardError.ReadToEndAsync();
+        await publish.WaitForExitAsync();
+        if (publish.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Publishing {project} failed ({publish.ExitCode}).\n{await stdout}\n{await stderr}");
+        }
+    }
+
     internal static string FindRepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -339,6 +359,32 @@ public sealed class SsrServerFixture : AppServerFixture
 }
 
 /// <summary>
+/// Runs <c>samples/Ssr/Ssr.AspNetCore</c> as <c>dotnet publish</c> leaves it, for what only a published server has: the
+/// client at <c>Oz</c> with its precompressed files.
+/// </summary>
+public sealed class PublishedSsrServerFixture : AppServerFixture
+{
+    private string server = string.Empty;
+
+    public PublishedSsrServerFixture()
+        : base("Ssr")
+    {
+    }
+
+    protected override async Task PrepareAsync(string root)
+    {
+        var project = Path.Combine(root, "samples", "Ssr", "Ssr.AspNetCore");
+        var output = Path.Combine(project, "bin", "e2e");
+        await PublishAsync(root, project, output);
+        server = Path.Combine(output, "Ssr.AspNetCore.dll");
+    }
+
+    protected override IEnumerable<string> ServerArguments(int port) => [server, "--urls", $"http://localhost:{port}"];
+
+    protected override bool IsReadyLine(string line) => line.Contains("Now listening on:", StringComparison.Ordinal);
+}
+
+/// <summary>
 /// Runs <c>samples/LiveOrders/LiveOrders.Server</c>: server functions with push invalidation over NwUi.Realtime.
 /// </summary>
 public sealed class LiveOrdersServerFixture : AppServerFixture
@@ -390,22 +436,7 @@ public abstract class WasmtimeServerFixture(string project, string name) : AppSe
     protected override async Task PrepareAsync(string root)
     {
         var output = Path.Combine(root, project, "bin", "e2e");
-        var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true };
-        NoNodeReuse(psi);
-        foreach (var a in new[] { "publish", project, "-o", output })
-        {
-            psi.ArgumentList.Add(a);
-        }
-
-        using var publish = Process.Start(psi)!;
-        var stdout = publish.StandardOutput.ReadToEndAsync();
-        var stderr = publish.StandardError.ReadToEndAsync();
-        await publish.WaitForExitAsync();
-        if (publish.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Publishing {name} failed ({publish.ExitCode}).\n{await stdout}\n{await stderr}");
-        }
-
+        await PublishAsync(root, project, output);
         component = Path.Combine(output, name + ".wasm");
     }
 
@@ -432,7 +463,7 @@ public abstract class WasmtimeServerFixture(string project, string name) : AppSe
 
 /// <summary>samples/Ssr runs its own servers, apart from the dev-server samples.</summary>
 [CollectionDefinition(Name)]
-public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>
+public sealed class SsrCollection : ICollectionFixture<SsrServerFixture>, ICollectionFixture<PublishedSsrServerFixture>
 {
     public const string Name = "ssr";
 }
