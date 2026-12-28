@@ -16,6 +16,18 @@
     return x.nodeType === 3 || x.nodeType === 8;
   }
 
+  // Whether the user changed the value of a text field, slider or the like. defaultValue is only the value attribute:
+  // an untouched slider without one has the value "50", a color "#000000", and an invalid number "". So when the two
+  // differ, the value is compared with that of a copy that was reset. A checkbox or radio has no value to edit.
+  function valueEdited(y) {
+    if (!("defaultValue" in y) || y.value === y.defaultValue || y.type === "checkbox" || y.type === "radio") return false;
+    const copy = y.cloneNode(true);
+    const form = document.createElement("form");
+    form.appendChild(copy);
+    form.reset();
+    return y.value !== copy.value;
+  }
+
   function adoptNode(x, y, s) {
     s.map.set(x, y);
     if (x.nodeType !== 1) {
@@ -24,7 +36,7 @@
     }
     // What the user typed or toggled before the app started wins over the rendered value. Read it before the
     // attributes change: they reset defaultValue and defaultChecked.
-    if ("defaultValue" in y && y.value !== y.defaultValue) s.typed.add(y);
+    if (valueEdited(y)) s.typed.add(y);
     if ("defaultChecked" in y && y.checked !== y.defaultChecked) s.toggled.add(y);
     if (y.localName === "select" && y.options) {
       const picked = [];
