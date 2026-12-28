@@ -41,7 +41,7 @@ internal sealed class TemplateEmitter
     private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
 
     // Names the template's own usings give (@using Table = Kit.Table<string>).
-    private readonly HashSet<string> aliases = new(System.StringComparer.Ordinal);
+    private readonly Dictionary<string, string> aliases = new(System.StringComparer.Ordinal);
     // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
     private readonly List<string> factories = new();
 
@@ -170,7 +170,7 @@ internal sealed class TemplateEmitter
             var equals = u.Code.IndexOf('=');
             if (equals > 0)
             {
-                e.aliases.Add(u.Code.Substring(0, equals).Trim());
+                e.aliases[u.Code.Substring(0, equals).Trim()] = SimpleName(SyntaxFactory.ParseTypeName(u.Code.Substring(equals + 1)));
             }
         }
 
@@ -2344,6 +2344,10 @@ internal sealed class TemplateEmitter
                 {
                     EmitReactivePropValue(a);
                 }
+                else if (IsLibraryReactiveProp(el.Tag, a.Name) && !IsPropAsWritten(a))
+                {
+                    EmitReactivePropValue(a);
+                }
                 else
                 {
                     EmitPropValue(a, typed: true);
@@ -3134,7 +3138,7 @@ internal sealed class TemplateEmitter
         }
 
         var names = generic.TypeParams;
-        if ((generic.SharesName || aliases.Contains(el.Tag)) && !HasAnyTypeArgument(el, names))
+        if ((generic.SharesName || aliases.ContainsKey(el.Tag)) && !HasAnyTypeArgument(el, names))
         {
             generic = null;
             return string.Empty;
@@ -3279,6 +3283,42 @@ internal sealed class TemplateEmitter
     {
         var dot = tag.LastIndexOf('.');
         return reactiveProps.Contains((dot < 0 ? tag : tag.Substring(dot + 1)) + "." + prop);
+    }
+
+    // The same for a library's component, which an @using alias of this file may name.
+    private bool IsLibraryReactiveProp(string tag, string prop)
+    {
+        var name = aliases.TryGetValue(tag, out var target) ? target : tag.Substring(tag.LastIndexOf('.') + 1);
+        return reactiveProps.Contains(TemplateCompiler.LibraryPropMark + name + "." + prop);
+    }
+
+    private static string SimpleName(TypeSyntax type) => type switch
+    {
+        QualifiedNameSyntax q => q.Right.Identifier.ValueText,
+        AliasQualifiedNameSyntax a => a.Name.Identifier.ValueText,
+        SimpleNameSyntax s => s.Identifier.ValueText,
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Whether a library's <c>Prop&lt;T&gt;</c> takes the expression itself: a literal (<c>Disabled="@true"</c>) never
+    /// changes, so it needs no getter, and <c>Value="@(new(() =&gt; …))"</c> already makes the <c>Prop</c>.
+    /// </summary>
+    private static bool IsPropAsWritten(TAttribute a)
+    {
+        if (!a.HasValue || a.Segments.Count != 1 || !a.Segments[0].IsCode)
+        {
+            return false;
+        }
+
+        var value = SyntaxFactory.ParseExpression(a.Segments[0].Text);
+        while (value is ParenthesizedExpressionSyntax p)
+        {
+            value = p.Expression;
+        }
+
+        return value is ImplicitObjectCreationExpressionSyntax
+            || (value is LiteralExpressionSyntax && value.Kind() is not (SyntaxKind.NullLiteralExpression or SyntaxKind.DefaultLiteralExpression));
     }
 
     /// <summary>
