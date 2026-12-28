@@ -273,7 +273,8 @@ The parent's `Max="@max"` or `Label="Guests (max @max)"` is passed as a getter
 (`Max = new(() => max)`), so the stepper updates when `max` changes.
 
 - `@prop` declares a `Prop<T>` property. Any `Prop<T>` property works the same, also in
-  hand-written C# components and in components from a referenced project or package.
+  hand-written C# components, inherited from a base class, and in components from a referenced
+  project or package.
 - If two referenced libraries have a component of the same name, and a property is a `Prop<T>` in only
   one of them, a tag passes that property's value once. Pass the getter yourself:
   `Max="@(new(() => max))"`.
