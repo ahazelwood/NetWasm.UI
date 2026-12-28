@@ -6,7 +6,8 @@ namespace NetWasm.UI.Tests;
 
 /// <summary>
 /// <c>Prop&lt;T&gt;</c> properties of components from referenced assemblies: a tag passes a getter, as for the project's
-/// own components, so the component follows the expression. Every case compiles the generated code.
+/// own components, so the component follows the expression. The same for those the project's own components inherit.
+/// Every case compiles the generated code.
 /// </summary>
 public class LibraryReactivePropTests
 {
@@ -101,6 +102,69 @@ public class LibraryReactivePropTests
         Assert.Contains("() => N()", Compile("@using Gauge = Kit.Bar\n<div><Gauge Value=\"@N()\" /></div>", new[] { Kit }));
         Assert.DoesNotContain("() =>", Compile("@using Bar = Other.Meter\n<div><Bar Value=\"@N()\" /></div>", new[] { Kit, other }));
         Assert.DoesNotContain("() =>", Compile("<div><Bar Value=\"@N()\" /></div>", new[] { Kit, other }, "global using Bar = Other.Meter;"));
+    }
+
+    private const string Own =
+        "public abstract class OwnBase<T> : NetWasm.UI.Component { public NetWasm.UI.Prop<T> Value { get; set; } internal NetWasm.UI.Prop<bool> Busy { get; set; } public int Max { get; set; } }"
+        + " public abstract class Middle : OwnBase<int> { }"
+        + " public sealed class MyBar : Middle { " + Build
+        + " public sealed class MyRows<T> : Middle { public T? First { get; set; }" + Build
+        + " public sealed class Hides : Middle { public new int Value { get; set; }" + Build;
+
+    [Theory]
+    [InlineData("<MyBar Value=\"@(N() + 1)\" />", "() => N() + 1")]
+    [InlineData("<MyBar Value=\"@Count\" />", "() => Count")]
+    [InlineData("<MyBar Busy=\"@(N() > 1)\" />", "() => N() > 1")]
+    [InlineData("<MyRows T=\"int\" Busy=\"@(N() > 1)\" />", "() => N() > 1")]
+    [InlineData("<Hides Busy=\"@(N() > 1)\" />", "() => N() > 1")]
+    [InlineData("<MyBar Value=\"@(new(() => N()))\" />", "() => N()")]
+    public void An_inherited_property_gets_a_getter(string tag, string expected) =>
+        Assert.Contains(expected, Compile("<div>" + tag + "</div>", Array.Empty<string>(), Own));
+
+    [Theory]
+    [InlineData("<MyBar Max=\"@N()\" />")]
+    [InlineData("<MyBar Value=\"@(5)\" Busy=\"@true\" />")]
+    [InlineData("<Hides Value=\"@N()\" />")]
+    public void An_inherited_plain_property_or_a_fixed_value_gets_none(string tag) =>
+        Assert.DoesNotContain("() =>", Compile("<div>" + tag + "</div>", Array.Empty<string>(), Own));
+
+    [Fact]
+    public void A_base_class_can_be_a_librarys_or_a_template()
+    {
+        Assert.Contains("() => N() > 1", Compile("<div><Mine Busy=\"@(N() > 1)\" /></div>", new[] { Kit }, "public sealed class Mine : Kit.Base {" + Build));
+
+        var stepper = ("Stepper", "@prop int Max = 1\n@prop int Min = 1\n<b>@Max</b>");
+        const string special = "public class Special : Stepper { public new int Min { get; set; } }";
+        Assert.Contains("() => N()", Compile("<div><Special Max=\"@N()\" /></div>", Array.Empty<string>(), special, stepper));
+        Assert.Contains("() => N()", Compile("<div><Special Max=\"@N()\" /></div>", Array.Empty<string>(), special + " public partial class Stepper { }", stepper));
+        Assert.DoesNotContain("() =>", Compile("<div><Special Min=\"@N()\" /></div>", Array.Empty<string>(), special, stepper));
+    }
+
+    [Fact]
+    public void Another_meaning_of_an_inheriting_components_name_wins_or_leaves_the_property_out()
+    {
+        const string host = "<div><MyBar Value=\"@N()\" /></div>";
+        const string plain = "public sealed class {0} : NetWasm.UI.Component { public int Value { get; set; }" + Build;
+        var nested = "namespace Away { " + Own + " } ";
+
+        Assert.DoesNotContain("() =>", Compile(host, Array.Empty<string>(), nested + plain.Replace("{0}", "MyBar")));
+        Assert.DoesNotContain("() =>", Compile(host, Array.Empty<string>(), "global using MyBar = Other; " + nested + plain.Replace("{0}", "Other")));
+        Assert.DoesNotContain("() =>", Compile(host, Array.Empty<string>(), nested, ("MyBar", "<b></b>\n@code { public int Value { get; set; } }")));
+    }
+
+    [Fact]
+    public void An_edit_recompiles_templates_only_when_an_inherited_property_changes()
+    {
+        const string code = Own + " class Other { int X() => 1; }";
+        var compilation = LazyComponentGeneratorTests.Compilation("App", code);
+        var driver = Driver(("Host", "<div><MyBar Value=\"@N()\" /></div>" + Code)).RunGenerators(compilation);
+
+        IncrementalStepRunReason After(string edited) => driver
+            .RunGenerators(compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(), CSharpSyntaxTree.ParseText(edited)))
+            .GetRunResult().Results.Single().TrackedSteps[TemplateCompiler.ReactivePropsStep].Single().Outputs.Single().Reason;
+
+        Assert.Contains(After(code.Replace("=> 1", "=> 2")), new[] { IncrementalStepRunReason.Cached, IncrementalStepRunReason.Unchanged });
+        Assert.Equal(IncrementalStepRunReason.Modified, After(code.Replace("NetWasm.UI.Prop<T> Value", "T Value")));
     }
 
     [Fact]

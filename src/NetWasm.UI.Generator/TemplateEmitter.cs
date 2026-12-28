@@ -3297,7 +3297,7 @@ internal sealed class TemplateEmitter
         return reactiveProps.Contains((dot < 0 ? tag : tag.Substring(dot + 1)) + "." + prop);
     }
 
-    // The same for a library's component, which an @using alias of this file may name.
+    // The same for a library's component, or a property the project's own inherits. An @using alias of this file may name it.
     private bool IsLibraryReactiveProp(string tag, string prop)
     {
         var name = aliases.TryGetValue(tag, out var target) ? target : tag.Substring(tag.LastIndexOf('.') + 1);
@@ -3313,7 +3313,7 @@ internal sealed class TemplateEmitter
     };
 
     /// <summary>
-    /// Whether a library's <c>Prop&lt;T&gt;</c> takes the expression itself: a literal (<c>Disabled="@true"</c>) never
+    /// Whether a library's or an inherited <c>Prop&lt;T&gt;</c> takes the expression itself: a literal (<c>Disabled="@true"</c>) never
     /// changes, so it needs no getter, and <c>Value="@(new(() =&gt; …))"</c> already makes the <c>Prop</c>.
     /// </summary>
     private static bool IsPropAsWritten(TAttribute a)

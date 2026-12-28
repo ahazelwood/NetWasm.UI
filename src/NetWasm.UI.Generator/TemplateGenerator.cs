@@ -962,8 +962,9 @@ internal static class TemplateCompiler
     public const string ReactivePropsStep = "ReactiveProps", LibraryReactivePropsStep = "LibraryReactiveProps";
 
     /// <summary>
-    /// Before a <c>Class.Prop</c> entry of a library's component, among the project's own. Its tags compiled before the
-    /// generator knew the property's type, so the emitter keeps what they could already pass (see <c>TemplateEmitter</c>).
+    /// Before a <c>Class.Prop</c> entry of a library's component, or of a property a component of the project inherits,
+    /// among the project's own. Its tags compiled before the generator knew the property's type, so the emitter keeps
+    /// what they could already pass (see <c>TemplateEmitter</c>).
     /// </summary>
     public const string LibraryPropMark = "~";
 
@@ -1030,9 +1031,7 @@ internal static class TemplateCompiler
                     if (member is IPropertySymbol { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public, SetMethod.DeclaredAccessibility: Accessibility.Public } property
                         && seen.Add(property.Name))
                     {
-                        var reactive = property.Type is INamedTypeSymbol { Name: "Prop", TypeArguments.Length: 1 } prop
-                            && prop.ContainingNamespace?.ToDisplayString() == "NetWasm.UI";
-                        found.Add((reactive ? string.Empty : "-") + type.Name + "." + property.Name);
+                        found.Add((IsReactive(property) ? string.Empty : "-") + type.Name + "." + property.Name);
                     }
                 }
             }
@@ -1044,18 +1043,148 @@ internal static class TemplateCompiler
         }
     }
 
+    private static bool IsReactive(IPropertySymbol property) =>
+        property.Type is INamedTypeSymbol { Name: "Prop", TypeArguments.Length: 1 } prop
+        && prop.ContainingNamespace?.ToDisplayString() == "NetWasm.UI";
+
     /// <summary>
-    /// The <c>Prop&lt;T&gt;</c> properties a template can set: the project's own (<paramref name="own"/>), and those of
-    /// <see cref="LibraryReactivePropsOf"/>, marked with <see cref="LibraryPropMark"/>. A name the project itself gives a
-    /// meaning (<paramref name="generics"/> and <paramref name="plain"/>, as for <see cref="JoinGenerics"/>) isn't a library's.
+    /// What <see cref="JoinReactiveProps"/> needs about one class of this project to find the <c>Prop&lt;T&gt;</c>
+    /// properties it inherits: <c>Class, base, properties</c>, separated by tabs. The properties are separated by
+    /// <c>|</c>, with a <c>-</c> before one that isn't a <c>Prop&lt;T&gt;</c>; those the class declares as
+    /// <c>Prop&lt;T&gt;</c> itself are found from their syntax and left out. The base is empty for a component. The
+    /// compilation doesn't hold the classes generated from templates, so a class that isn't a component as far as it
+    /// shows gives the name its base classes end with, which may be a template's. Null for a class with nothing to tell.
     /// </summary>
-    public static string JoinReactiveProps(IEnumerable<string> own, string library, IEnumerable<string?> generics, IEnumerable<string?> plain)
+    public static string? ClassReactivePropsOf(INamedTypeSymbol? type, Compilation compilation)
     {
-        var all = new SortedSet<string>(own, System.StringComparer.Ordinal);
-        if (library.Length > 0)
+        if (type is null || type.IsAbstract || type.TypeKind != TypeKind.Class)
         {
-            var names = new HashSet<string>(plain.Where(static n => n is not null)!, System.StringComparer.Ordinal);
-            names.UnionWith(generics.Where(static g => g is not null).Select(static g => g!.Substring(0, g.IndexOf('\t'))));
+            return null;
+        }
+
+        var root = string.Empty;
+        if (!IsComponent(type))
+        {
+            var last = type;
+            while (last.BaseType is { SpecialType: not SpecialType.System_Object } b)
+            {
+                last = b;
+            }
+
+            if (SymbolEqualityComparer.Default.Equals(last, type))
+            {
+                return null;
+            }
+
+            root = last.Name;
+        }
+
+        // The most derived declaration of a name is the one a tag sets.
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        var found = new List<string>();
+        for (var t = type; t is not null && !(t.Name == "Component" && t.ContainingNamespace?.ToDisplayString() == "NetWasm.UI"); t = t.BaseType)
+        {
+            foreach (var member in t.GetMembers())
+            {
+                if (member is IPropertySymbol { IsStatic: false, IsIndexer: false, SetMethod: { } setter } property
+                    && compilation.IsSymbolAccessibleWithin(setter, compilation.Assembly)
+                    && seen.Add(property.Name))
+                {
+                    if (!IsReactive(property))
+                    {
+                        found.Add("-" + property.Name);
+                    }
+                    else if (!SymbolEqualityComparer.Default.Equals(t, type))
+                    {
+                        found.Add(property.Name);
+                    }
+                    else if (root.Length > 0)
+                    {
+                        // Hides a template's property of that name.
+                        found.Add("+" + property.Name);
+                    }
+                }
+            }
+        }
+
+        return root.Length == 0 && found.Count == 0 ? null : type.Name + "\t" + root + "\t" + string.Join("|", found);
+    }
+
+    // The entries of the properties this project's classes inherit. As for libraries, classes of the same name that
+    // disagree on a property leave it out, and a template or global alias of the name wins over them. The names of the
+    // components found are added to 'names'.
+    private static void AddInheritedReactiveProps(SortedSet<string> all, IReadOnlyCollection<string> templateProps, IEnumerable<string> inherited, HashSet<string> templates, HashSet<string> aliases, HashSet<string> names)
+    {
+        var found = new HashSet<string>(System.StringComparer.Ordinal);
+        var others = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var row in inherited)
+        {
+            var parts = row.Split('\t');
+            string name = parts[0], root = parts[1];
+            if (root.Length > 0 && !templates.Contains(root))
+            {
+                continue;
+            }
+
+            names.Add(name);
+            if (templates.Contains(name) || aliases.Contains(name))
+            {
+                continue;
+            }
+
+            var own = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var property in parts[2].Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var prop = property.TrimStart('-', '+');
+                own.Add(prop);
+                if (property[0] != '+')
+                {
+                    (property[0] == '-' ? others : found).Add(name + "." + prop);
+                }
+            }
+
+            if (root.Length > 0)
+            {
+                foreach (var entry in templateProps)
+                {
+                    var dot = entry.IndexOf('.');
+                    if (dot == root.Length && entry.StartsWith(root, System.StringComparison.Ordinal) && !own.Contains(entry.Substring(dot + 1)))
+                    {
+                        found.Add(name + entry.Substring(dot));
+                    }
+                }
+            }
+        }
+
+        found.ExceptWith(others);
+        found.ExceptWith(all);
+        all.UnionWith(found.Select(static e => LibraryPropMark + e));
+    }
+
+    /// <summary>
+    /// The <c>Prop&lt;T&gt;</c> properties a template can set: those the project's templates and classes declare
+    /// (<paramref name="templateProps"/>, <paramref name="classProps"/>), and, marked with <see cref="LibraryPropMark"/>,
+    /// those its classes inherit (<paramref name="inherited"/>, see <see cref="ClassReactivePropsOf"/>) and those of
+    /// <see cref="LibraryReactivePropsOf"/>. A name the project itself gives a meaning isn't a library's:
+    /// its templates (<paramref name="templates"/>), components (<paramref name="components"/>) and global aliases.
+    /// </summary>
+    public static string JoinReactiveProps(IReadOnlyCollection<string> templateProps, IEnumerable<string> classProps, IReadOnlyCollection<string> inherited, string library, IEnumerable<string> templates, IEnumerable<string> components, IEnumerable<string> aliases)
+    {
+        var all = new SortedSet<string>(templateProps, System.StringComparer.Ordinal);
+        all.UnionWith(classProps);
+        if (inherited.Count > 0 || library.Length > 0)
+        {
+            var templateNames = new HashSet<string>(templates, System.StringComparer.Ordinal);
+            var aliasNames = new HashSet<string>(aliases, System.StringComparer.Ordinal);
+            var names = new HashSet<string>(components, System.StringComparer.Ordinal);
+            names.UnionWith(templateNames);
+            names.UnionWith(aliasNames);
+            AddInheritedReactiveProps(all, templateProps, inherited, templateNames, aliasNames, names);
+            if (library.Length == 0)
+            {
+                return string.Join("|", all);
+            }
+
             foreach (var entry in library.Split('|'))
             {
                 if (!names.Contains(entry.Substring(0, entry.IndexOf('.'))))
@@ -1277,6 +1406,9 @@ internal static class TemplateCompiler
 
         return string.Join("\n", all);
     }
+
+    /// <summary>The class name of a <see cref="GenericComponentOf(INamedTypeSymbol?)"/> entry.</summary>
+    public static string GenericName(string generic) => generic.Substring(0, generic.IndexOf('\t'));
 
     /// <summary>The name of a component class without type parameters; null for any other class.</summary>
     public static string? PlainComponentOf(INamedTypeSymbol? type) =>
@@ -1520,12 +1652,29 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Select(static (c, _) => new LibraryReferences(c))
             .Select(static (r, ct) => r.ReactiveProps(ct))
             .WithTrackingName(TemplateCompiler.LibraryReactivePropsStep);
-        var reactiveProps = templateProps.Combine(csharpProps).Combine(libraryReactiveProps).Combine(templateGenerics.Combine(csharpGenerics).Combine(csharpPlain))
+
+        // ... and those a class inherits, which the property scan above files under the base class only. One class at a
+        // time, as for inherited events below, so an edit elsewhere leaves the joined set as it was.
+        var inheritedProps = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
+                static (ctx, ct) => TemplateCompiler.ClassReactivePropsOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct), ctx.SemanticModel.Compilation))
+            .Where(static p => p is not null)
+            .Select(static (p, _) => p!)
+            .Collect();
+        var globalAliases = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is UsingDirectiveSyntax { Alias: not null, GlobalKeyword.RawKind: (int)SyntaxKind.GlobalKeyword },
+                static (ctx, _) => ((UsingDirectiveSyntax)ctx.Node).Alias!.Name.Identifier.ValueText)
+            .Collect();
+        var reactiveProps = templateProps.Combine(csharpProps).Combine(inheritedProps).Combine(libraryReactiveProps)
+            .Combine(templateGenerics.Combine(csharpGenerics).Combine(csharpPlain).Combine(globalAliases))
             .Select(static (p, _) => TemplateCompiler.JoinReactiveProps(
-                p.Left.Left.Left.Concat(p.Left.Left.Right),
+                p.Left.Left.Left.Left,
+                p.Left.Left.Left.Right,
+                p.Left.Left.Right,
                 p.Left.Right,
-                p.Right.Left.Left.Select(static t => t.Generic).Concat(p.Right.Left.Right),
-                p.Right.Left.Left.Select(static t => t.Plain).Concat(p.Right.Right)))
+                p.Right.Left.Left.Left.Select(static t => t.Plain ?? TemplateCompiler.GenericName(t.Generic!)),
+                p.Right.Left.Left.Right.Where(static g => g is not null).Select(static g => TemplateCompiler.GenericName(g!)).Concat(p.Right.Left.Right.Select(static n => n!)),
+                p.Right.Right))
             .WithTrackingName(TemplateCompiler.ReactivePropsStep);
 
         // Declared component events: '@event' in templates and On… delegate properties of C# classes. A parent's
