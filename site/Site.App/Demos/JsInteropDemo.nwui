@@ -47,7 +47,7 @@
     {
         try
         {
-            var three = SiteHost.Current.Three;
+            var three = ThreeHost.Current;
             await three.LoadAsync();
             if (removed)
             {

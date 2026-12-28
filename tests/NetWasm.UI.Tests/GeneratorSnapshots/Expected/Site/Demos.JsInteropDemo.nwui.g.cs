@@ -89,7 +89,7 @@ public partial class JsInteropDemo : global::NetWasm.UI.Component
     {
         try
         {
-            var three = SiteHost.Current.Three;
+            var three = ThreeHost.Current;
             await three.LoadAsync();
             if (removed)
             {

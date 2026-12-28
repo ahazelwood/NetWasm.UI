@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Site.Demos;
 
 namespace Site.Generator;
 
@@ -36,6 +35,4 @@ internal sealed class GeneratorHost(IReadOnlyDictionary<string, string> sources)
     public void Navigate(string url)
     {
     }
-
-    public IThreeJs Three => throw new NotSupportedException("There is no three.js at build time.");
 }
