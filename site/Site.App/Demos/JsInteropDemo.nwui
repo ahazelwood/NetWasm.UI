@@ -1,0 +1,76 @@
+@* A three.js scene in a component. The render loop is JavaScript (three-cube.mjs); C# only crosses over when a
+   signal changes, and JavaScript calls back when the cube is clicked. *@
+@using System
+@inject IThreeJs Three
+<div class="demo-three">
+    <div id="@id" class="three-stage"></div>
+    <p class="note" role="status">@Status</p>
+    <div class="three-controls">
+        <label>Color <input type="color" value="@Color" @oninput="(DomEvent e) => Color = e.Value" /></label>
+        <label>Speed <input type="range" min="0" max="10" value="@Speed" @oninput="(DomEvent e) => Speed = int.Parse(e.Value)" /></label>
+    </div>
+</div>
+
+@code {
+    private static readonly string[] Palette = ["#7c5cff", "#2fd5c5", "#ff7a59", "#ffc83d"];
+
+    private string id = "";
+    private bool removed;
+
+    [Reactive("#7c5cff")] private partial string Color { get; set; }
+    [Reactive(3)] private partial int Speed { get; set; }
+    [Reactive] private partial int Clicks { get; set; }
+    [Reactive] private partial string? Error { get; set; }
+    [Reactive] private partial ICube? Cube { get; set; }
+
+    private string Status =>
+        Error ?? (Cube is null ? "Loading three.js…" : Clicks == 0 ? "Click the cube" : "Clicks counted in C#: " + Clicks);
+
+    partial void OnInit()
+    {
+        id = UseId("cube");
+
+        // The container is in the document once the component is mounted.
+        OnMount(() => _ = StartAsync());
+
+        // Signals -> three.js. Each runs again when the cube is ready and when its own value changes.
+        new Effect(() => Cube?.SetColor(Color));
+        new Effect(() => Cube?.SetSpeed(Speed));
+
+        OnCleanup(() =>
+        {
+            removed = true;
+            Cube?.Dispose();
+        });
+    }
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            await Three.LoadAsync();
+            if (removed)
+            {
+                return; // The user left the page while three.js was loading.
+            }
+
+            var cube = Three.CreateCube("#" + id, OnCubeClick);
+            Scheduler.Batch(() =>
+            {
+                Speed = Three.PrefersReducedMotion() ? 0 : Speed;
+                Cube = cube;
+            });
+        }
+        catch (Exception e)
+        {
+            Scheduler.Batch(() => Error = "Could not start three.js: " + e.Message);
+        }
+    }
+
+    // three.js -> signals. Batch: the callback runs outside the framework's own event handlers.
+    private void OnCubeClick() => Scheduler.Batch(() =>
+    {
+        Clicks++;
+        Color = Palette[Clicks % Palette.Length];
+    });
+}

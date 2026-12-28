@@ -35,13 +35,15 @@ public sealed class ExamplesPage : Component
             ["BoardDemo", "BoardDemoModels.cs"], () => new BoardDemo().Render()),
         new("splatting", "Attribute splatting", "class, aria-*, data-* and @on… handlers written on a component tag land on its element, and a wrapper forwards them with @attributes.",
             ["SplatDemo", "AppButton", "IconButton", "TextField"], () => new SplatDemo().Render()),
+        new("js-interop", "JS interop", "A three.js scene in a component. Signals set the cube's color and speed through [JSImport], a click on the cube calls back into C#, and the render loop stays in JavaScript.",
+            ["JsInteropDemo", "ThreeCube.cs", "three-cube.mjs"], () => new JsInteropDemo().Render()),
     ];
 
     /// <summary>Every page of the examples section and its meta description, for the site generator to render.</summary>
     public static (string Path, string Description)[] Pages()
     {
         var pages = new (string, string)[Demos.Length + 2];
-        pages[0] = ("/examples/", "Live NetWasm.UI examples with their source: counter, todos, form validation, async search, components and attribute splatting, running as C# compiled to WebAssembly.");
+        pages[0] = ("/examples/", "Live NetWasm.UI examples with their source: counter, todos, form validation, async search, components, attribute splatting and three.js through JS interop, running as C# compiled to WebAssembly.");
         pages[1] = ("/examples/community/", "Component libraries, apps and packages built with NetWasm.UI: NetWasm.UI Kit, Cloudflare Workers .NET samples and more.");
         for (var i = 0; i < Demos.Length; i++)
         {
@@ -149,9 +151,9 @@ public sealed class ExamplesPage : Component
         var sources = new Content[demo.Files.Length];
         for (var i = 0; i < demo.Files.Length; i++)
         {
-            // A name with an extension is that file (a .cs next to the demo); a bare name is a .nwui template.
+            // A name with an extension is that file (a demo's .cs or .mjs); a bare name is a .nwui template.
             var file = demo.Files[i].Contains('.') ? demo.Files[i] : demo.Files[i] + ".nwui";
-            var lang = file.EndsWith(".cs", StringComparison.Ordinal) ? "cs" : "nwui";
+            var lang = Highlighter.LanguageOf(file.Substring(file.LastIndexOf('.') + 1));
             sources[i] = new SourceView { Path = "/source/" + file + ".txt", Lang = lang, Caption = file }.Render();
         }
 
