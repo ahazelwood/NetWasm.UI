@@ -15,7 +15,7 @@ search engines see everything.
 | [`Site.App`](Site.App/) | The components, shared by the generator and the browser: home page, examples, benchmarks, search |
 | [`Site.Client`](Site.Client/) | The browser app (`net10.0-netwasm`). It only hydrates the *islands*: the live parts of a page |
 | [`Site.Generator`](Site.Generator/) | A console app that writes every page to `site/dist`, and a small dev server |
-| [`wwwroot`](wwwroot/) | CSS, `site.js` (search shortcut, copy buttons) and `app.mjs` (starts the islands) |
+| [`wwwroot`](wwwroot/) | CSS, `site.js` (search shortcut, copy buttons), `app.mjs` (starts the islands) and [`vendor`](wwwroot/vendor/) (three.js, for the JS interop example) |
 
 - **Guides** (`/docs/<name>/`) are the Markdown files in `docs/`, rendered with Markdig. They
   load no Wasm. The sidebar order and groups are in

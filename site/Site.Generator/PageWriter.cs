@@ -90,6 +90,16 @@ internal sealed partial class PageWriter
         SiteJs = Write(assets, "site", ".js", siteJs.Replace("/assets/app.mjs", AppJs, StringComparison.Ordinal));
         SiteCss = Write(assets, "site", ".css", File.ReadAllText(Path.Combine(wwwroot, "site.css")));
         HydrateJs = Write(assets, "hydrate", ".js", StripComments(hydrateJs));
+
+        // Libraries a demo imports on demand. Their names hold their version (see vendor/README.md).
+        foreach (var file in Directory.GetFiles(Path.Combine(wwwroot, "vendor")))
+        {
+            if (!file.EndsWith(".md", StringComparison.Ordinal))
+            {
+                File.Copy(file, Path.Combine(assets, Path.GetFileName(file)), overwrite: true);
+            }
+        }
+
         File.Copy(Path.Combine(wwwroot, "favicon.svg"), Path.Combine(outDir, "favicon.svg"), overwrite: true);
     }
 
