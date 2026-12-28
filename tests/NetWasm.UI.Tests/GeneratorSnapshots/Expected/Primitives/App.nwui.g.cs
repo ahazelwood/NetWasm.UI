@@ -1711,11 +1711,11 @@ new ComboboxItem {
 #line 259 "/_/samples/Primitives/App.nwui"
                                                                                                Disabled
 #line hidden
- = 
+ = new(() => 
 #line 259 "/_/samples/Primitives/App.nwui"
                                                                                                           lang.Disabled
 #line hidden
-,
+),
 #line 259 "/_/samples/Primitives/App.nwui"
                                                                                                                          ChildContent
 #line hidden

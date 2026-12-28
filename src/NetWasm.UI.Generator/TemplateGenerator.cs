@@ -958,6 +958,116 @@ internal static class TemplateCompiler
         }
     }
 
+    /// <summary>Tracking names of the generator's steps that find the <c>Prop&lt;T&gt;</c> properties.</summary>
+    public const string ReactivePropsStep = "ReactiveProps", LibraryReactivePropsStep = "LibraryReactiveProps";
+
+    /// <summary>
+    /// Before a <c>Class.Prop</c> entry of a library's component, among the project's own. Its tags compiled before the
+    /// generator knew the property's type, so the emitter keeps what they could already pass (see <c>TemplateEmitter</c>).
+    /// </summary>
+    public const string LibraryPropMark = "~";
+
+    // Per referenced assembly, its components' properties, kept like LibraryProperties; one that isn't a Prop<T> has a
+    // '-' before it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssemblySymbol, string[]> LibraryReactiveProps = new();
+
+    /// <summary>
+    /// <c>Class.Prop</c> entries, separated by <c>|</c>, for the <c>Prop&lt;T&gt;</c> properties of the public components
+    /// of the referenced assemblies that use NetWasm.UI. A tag names a component by its simple name, so an entry is left
+    /// out when another library's component of that name has the property with another type: a getter wouldn't compile
+    /// there. The generator calls it only when the compilation's references change (see <see cref="LibraryReferences"/>).
+    /// </summary>
+    public static string LibraryReactivePropsOf(Compilation compilation, System.Threading.CancellationToken ct)
+    {
+        var all = new SortedSet<string>(System.StringComparer.Ordinal);
+        var others = new List<string>();
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (assembly.Name != "NetWasm.UI" && !assembly.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "NetWasm.UI")))
+            {
+                continue;
+            }
+
+            foreach (var entry in LibraryReactiveProps.GetValue(assembly, static a =>
+            {
+                var found = new List<string>();
+                AddReactiveProps(a.GlobalNamespace, found);
+                return found.ToArray();
+            }))
+            {
+                if (entry[0] == '-')
+                {
+                    others.Add(entry.Substring(1));
+                }
+                else
+                {
+                    all.Add(entry);
+                }
+            }
+        }
+
+        all.ExceptWith(others);
+        return string.Join("|", all);
+    }
+
+    // The public components a template can use, as in AddComponents.
+    private static void AddReactiveProps(INamespaceSymbol ns, List<string> found)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            if (type.DeclaredAccessibility != Accessibility.Public || type.TypeKind != TypeKind.Class || type.IsAbstract || !IsComponent(type))
+            {
+                continue;
+            }
+
+            // The most derived declaration of a name is the one a tag sets.
+            var seen = new HashSet<string>(System.StringComparer.Ordinal);
+            for (var t = type; t is not null; t = t.BaseType)
+            {
+                foreach (var member in t.GetMembers())
+                {
+                    if (member is IPropertySymbol { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public, SetMethod.DeclaredAccessibility: Accessibility.Public } property
+                        && seen.Add(property.Name))
+                    {
+                        var reactive = property.Type is INamedTypeSymbol { Name: "Prop", TypeArguments.Length: 1 } prop
+                            && prop.ContainingNamespace?.ToDisplayString() == "NetWasm.UI";
+                        found.Add((reactive ? string.Empty : "-") + type.Name + "." + property.Name);
+                    }
+                }
+            }
+        }
+
+        foreach (var inner in ns.GetNamespaceMembers())
+        {
+            AddReactiveProps(inner, found);
+        }
+    }
+
+    /// <summary>
+    /// The <c>Prop&lt;T&gt;</c> properties a template can set: the project's own (<paramref name="own"/>), and those of
+    /// <see cref="LibraryReactivePropsOf"/>, marked with <see cref="LibraryPropMark"/>. A name the project itself gives a
+    /// meaning (<paramref name="generics"/> and <paramref name="plain"/>, as for <see cref="JoinGenerics"/>) isn't a library's.
+    /// </summary>
+    public static string JoinReactiveProps(IEnumerable<string> own, string library, IEnumerable<string?> generics, IEnumerable<string?> plain)
+    {
+        var all = new SortedSet<string>(own, System.StringComparer.Ordinal);
+        if (library.Length > 0)
+        {
+            var names = new HashSet<string>(plain.Where(static n => n is not null)!, System.StringComparer.Ordinal);
+            names.UnionWith(generics.Where(static g => g is not null).Select(static g => g!.Substring(0, g.IndexOf('\t'))));
+            foreach (var entry in library.Split('|'))
+            {
+                if (!names.Contains(entry.Substring(0, entry.IndexOf('.'))))
+                {
+                    all.Add(LibraryPropMark + entry);
+                }
+            }
+        }
+
+        return string.Join("|", all);
+    }
+
     /// <summary>Tracking names of the generator's steps that find the <c>[SlotText]</c> properties.</summary>
     public const string TextSlotsStep = "TextSlots", LibraryTextSlotsStep = "LibraryTextSlots";
 
@@ -1360,20 +1470,13 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Combine(templateBlocks)
             .Select(static (pair, _) => (pair.Left.Path, pair.Left.Text, pair.Left.Attribute, Blocks: pair.Right));
 
-        // Which component props are Prop<T> (from .nwui files and hand-written C# components):
+        // Which component props are Prop<T> (from .nwui files, hand-written C# components and, below, libraries):
         // parents pass those as getters. Kept as one sorted string so the pipeline can compare it cheaply.
         var templateProps = sources.SelectMany(static (t, _) => TemplateCompiler.PropsOf(t.Path, t.Text, t.Blocks)).Collect();
         var csharpProps = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is PropertyDeclarationSyntax { Parent: ClassDeclarationSyntax } p && TemplateCompiler.IsPropType(p.Type),
                 static (ctx, _) => ((ClassDeclarationSyntax)ctx.Node.Parent!).Identifier.ValueText + "." + ((PropertyDeclarationSyntax)ctx.Node).Identifier.ValueText)
             .Collect();
-        var reactiveProps = templateProps.Combine(csharpProps).Select(static (p, _) =>
-        {
-            var all = new SortedSet<string>(p.Left, System.StringComparer.Ordinal);
-            all.UnionWith(p.Right);
-            return string.Join("|", all);
-        });
-
         // Components without a parameterless constructor: a component tag fills the parameters with Inject<T>().
         var constructors = context.SyntaxProvider.CreateSyntaxProvider(
                 static (node, _) => node is ClassDeclarationSyntax c && (c.ParameterList is not null || c.Members.Any(m => m is ConstructorDeclarationSyntax)),
@@ -1411,6 +1514,19 @@ public sealed class TemplateGenerator : IIncrementalGenerator
                 p.Right,
                 p.Left.Left.Left.Select(static t => t.Plain).Concat(p.Left.Right)))
             .WithTrackingName(TemplateCompiler.GenericsStep);
+
+        // Libraries' Prop<T> properties are read again only when the references change.
+        var libraryReactiveProps = context.CompilationProvider
+            .Select(static (c, _) => new LibraryReferences(c))
+            .Select(static (r, ct) => r.ReactiveProps(ct))
+            .WithTrackingName(TemplateCompiler.LibraryReactivePropsStep);
+        var reactiveProps = templateProps.Combine(csharpProps).Combine(libraryReactiveProps).Combine(templateGenerics.Combine(csharpGenerics).Combine(csharpPlain))
+            .Select(static (p, _) => TemplateCompiler.JoinReactiveProps(
+                p.Left.Left.Left.Concat(p.Left.Left.Right),
+                p.Left.Right,
+                p.Right.Left.Left.Select(static t => t.Generic).Concat(p.Right.Left.Right),
+                p.Right.Left.Left.Select(static t => t.Plain).Concat(p.Right.Right)))
+            .WithTrackingName(TemplateCompiler.ReactivePropsStep);
 
         // Declared component events: '@event' in templates and On… delegate properties of C# classes. A parent's
         // '@onchoose' then sets the property OnChoose instead of listening for a DOM event.
@@ -1616,6 +1732,10 @@ internal sealed class LibraryReferences : System.IEquatable<LibraryReferences>
     /// <summary>See <see cref="TemplateCompiler.LibraryGenericsOf"/>; empty for <see cref="None"/>.</summary>
     public string Generics(System.Threading.CancellationToken ct) =>
         compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryGenericsOf(c, ct) : string.Empty;
+
+    /// <summary>See <see cref="TemplateCompiler.LibraryReactivePropsOf"/>; empty for <see cref="None"/>.</summary>
+    public string ReactiveProps(System.Threading.CancellationToken ct) =>
+        compilation is not null && compilation.TryGetTarget(out var c) ? TemplateCompiler.LibraryReactivePropsOf(c, ct) : string.Empty;
 
     /// <summary>See <see cref="LazyName.LibraryTypesOf"/>; empty for <see cref="None"/>.</summary>
     public string LazyTypes(System.Threading.CancellationToken ct) =>

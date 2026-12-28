@@ -84,11 +84,11 @@ new Tab {
 #line 17 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                        Disabled
 #line hidden
- = 
+ = new(() => 
 #line 17 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                    name == "beta"
 #line hidden
-,
+),
 #line 17 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                                     ChildContent
 #line hidden
@@ -180,11 +180,11 @@ new MenuItem {
 #line 30 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                 Disabled
 #line hidden
- = 
+ = new(() => 
 #line 30 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                             name == "beta"
 #line hidden
-, Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("data-name", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
+), Attributes = new global::NetWasm.UI.Content[] { global::NetWasm.UI.Html.Attr("data-name", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 30 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                                                          name
 #line hidden
@@ -288,11 +288,11 @@ new SelectItem {
 #line 45 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                               Disabled
 #line hidden
- = 
+ = new(() => 
 #line 45 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                           name == "beta"
 #line hidden
-,
+),
 #line 45 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                                            ChildContent
 #line hidden
@@ -368,11 +368,11 @@ new AccordionItem {
 #line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                              Disabled
 #line hidden
- = 
+ = new(() => 
 #line 56 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                                                                          name == "beta"
 #line hidden
-,
+),
 #line 57 "/_/samples/Primitives/KeyboardOrderDemo.nwui"
                         ChildContent
 #line hidden
