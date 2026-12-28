@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
+using Site.Client.Demos;
+using Site.Demos;
 
 namespace Site.Client;
 
@@ -15,6 +17,8 @@ internal sealed partial class SiteJs : ISiteHost
     public void SetTitle(string title) => JsSetTitle(title);
 
     public void Navigate(string url) => JsNavigate(url);
+
+    public IThreeJs Three { get; } = new ThreeJs();
 
     [JSImport("copyText", Module)]
     private static extern void JsCopyText(string text);

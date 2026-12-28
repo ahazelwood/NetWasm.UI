@@ -231,6 +231,42 @@ public sealed class Meter : Component
 Do not render framework children inside the library's container: both sides would change the
 same DOM.
 
+### Example: a three.js scene
+
+The [JS interop example](https://netui.dev/examples/js-interop/) shows a three.js cube, with its
+source. Libraries that draw continuously, such as three.js and Babylon.js, need two more things:
+
+- **Keep the render loop in JavaScript.** Call into C# when something happens (a click, a finished
+  animation) and from C# when a signal changes, not once per frame.
+- **Load the library when it is needed.** `await import(…)` in a `load` function keeps it out of the
+  app's startup. The component can be removed while it loads, so check that before creating the
+  scene:
+
+```csharp
+OnMount(() => _ = StartAsync());
+OnCleanup(() =>
+{
+    removed = true;
+    scene.Peek()?.Dispose();
+});
+
+async Task StartAsync()
+{
+    await ThreeJs.Load();
+    if (!removed)
+    {
+        var created = new Scene("#" + id);              // wraps the JSObject
+        Scheduler.Batch(() => scene.Value = created);
+    }
+}
+
+new Effect(() => scene.Value?.SetColor(color.Value));   // runs when the scene is ready, too
+```
+
+Keeping the scene in a signal means its effects run once it exists, so no value has to be pushed by
+hand. In `Dispose`, stop the loop and call the library's own `dispose()` functions: three.js does not
+free GPU memory by itself.
+
 ## Call C# from JavaScript
 
 `[JSExport]` makes a static method callable from the page. The generated module's `open()`

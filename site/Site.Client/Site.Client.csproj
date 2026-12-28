@@ -27,5 +27,6 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\eventdata.mjs" Module="nwui.eventdata" />
     <NetWasmJavaScriptModule Include="site.interop.mjs" Module="site.interop" />
+    <NetWasmJavaScriptModule Include="Demos\three-cube.mjs" Module="demo.three" />
   </ItemGroup>
 </Project>

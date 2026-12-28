@@ -1,14 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Site.Demos;
 
 namespace Site.Generator;
 
 /// <summary>
-/// The <see cref="ISiteHost"/> at build time: source files come from site/Site.App/Demos, the title a page sets is
+/// The <see cref="ISiteHost"/> at build time: source files are the demos' (by name), the title a page sets is
 /// recorded for its &lt;title&gt;, and what only the browser can answer has its default.
 /// </summary>
-internal sealed class GeneratorHost(string demosDir) : ISiteHost
+internal sealed class GeneratorHost(IReadOnlyDictionary<string, string> sources) : ISiteHost
 {
     public string? Title { get; set; }
 
@@ -26,7 +28,7 @@ internal sealed class GeneratorHost(string demosDir) : ISiteHost
         }
 
         var name = path.Substring(prefix.Length, path.Length - prefix.Length - suffix.Length);
-        return Task.FromResult(File.ReadAllText(Path.Combine(demosDir, name)).Replace("\r\n", "\n", StringComparison.Ordinal));
+        return Task.FromResult(File.ReadAllText(sources[name]).Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
     public void SetTitle(string title) => Title = title;
@@ -34,4 +36,6 @@ internal sealed class GeneratorHost(string demosDir) : ISiteHost
     public void Navigate(string url)
     {
     }
+
+    public IThreeJs Three => throw new NotSupportedException("There is no three.js at build time.");
 }

@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using Site.Demos;
 
 namespace Site;
 
@@ -19,6 +20,9 @@ public interface ISiteHost
 
     /// <summary>Goes to another page of the site.</summary>
     void Navigate(string url);
+
+    /// <summary>three.js, for the JavaScript interop example (after mount only: the generator has none).</summary>
+    IThreeJs Three { get; }
 }
 
 /// <summary>The <see cref="ISiteHost"/> the components use. The client and the generator set it before rendering.</summary>
