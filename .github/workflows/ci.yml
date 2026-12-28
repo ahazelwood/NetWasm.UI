@@ -195,7 +195,7 @@ jobs:
           PART_1: >-
             CaretTests ComponentContractTests CycleGuardTests EventNameTests FocusMoveTests LiveEventTests ModelBindingTests
             PointerCaptureTests PortalTests PreventKeysTests PrimitivesTests RadioBindTests ScrollTests SlotFallbackTests
-            TemplateInferenceTests TemplateLanguageTests TimerTests
+            TemplateInferenceTests TemplateLanguageTests TimerTests UserTimeTests
           PART_2: AspNetCoreSsrTests LiveOrdersTests RealtimeTests TspTests WasiRenderTests WasiSsrTests
         run: |
           case $PART in 1) classes=$PART_1 ;; 2) classes=$PART_2 ;; *) classes="$PART_1 $PART_2" ;; esac

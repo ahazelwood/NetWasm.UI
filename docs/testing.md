@@ -90,6 +90,7 @@ resources and queries start from the server's values.
 | `Scroll(element, left, top)`, `ScrollWindow(left, top, clientHeight)` | Scroll as the user would: move the position and fire `scroll`. `DomEvent.Scroll` is filled in only for a listener with `ListenerFlags.ScrollPosition`, as in a browser; `DomEvent.TargetScroll` reads it in any listener |
 | `WindowScrollLeft`, `WindowScrollTop` | Where the page is scrolled to |
 | `Viewport` | What `Html.Viewport()` returns (1024 × 768 unless set) |
+| `TimeZone` | The user's time zone for `UserTime` (UTC unless set). To have it from the first render, use `TestRenderer.RenderIn(timeZone, component)` |
 | `AdvanceTime(ms)` | Move the fake clock: run the `After` and `SetInterval` callbacks that fall due, in order |
 
 `Find` returns a `TestElement`. It has `Tag`, `NamespaceUri`, `Text`, `Html`, `Value`,
