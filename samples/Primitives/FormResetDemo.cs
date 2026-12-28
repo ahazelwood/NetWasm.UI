@@ -49,8 +49,9 @@ public sealed class FormResetDemo : Component
 
         protected override Node Build()
         {
-            // <output> is a form control, so its form attribute ties it to a form elsewhere on the page.
-            var root = new Element("output", Id(id), form is null ? Spread() : (Content)Attr("form", form),
+            // The form attribute ties a <fieldset> to a form elsewhere on the page. Not an <output>: a reset replaces its
+            // children with text.
+            var root = new Element("fieldset", Id(id), form is null ? Spread() : (Content)Attr("form", form),
                 Input(Type("hidden"), Attr("name", id), Attr("value", () => value.Value.ToString())),
                 Button(Id(id + "-more"), Type("button"), "More", OnClick(() => value.Value++)),
                 Span(Class("value"), Text(() => value.Value.ToString())));
