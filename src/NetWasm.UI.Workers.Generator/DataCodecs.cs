@@ -21,6 +21,7 @@ internal sealed class DataCodecs
     private readonly Dictionary<ITypeSymbol, Codec> codecs = new(SymbolEqualityComparer.Default);
     private readonly StringBuilder source = new();
     private readonly HashSet<int> roots = new();
+    private int depth;
 
     public DataCodecs(Compilation compilation) => this.compilation = compilation;
 
@@ -28,7 +29,7 @@ internal sealed class DataCodecs
     public string? Problem { get; private set; }
 
     /// <summary>The methods, for the class whose code calls them. Oblivious to nullability, as they pass values on as they are.</summary>
-    public string Source => source.Length == 0 ? string.Empty : "\n#nullable disable\n" + source + "#nullable enable\n";
+    public string Source => source.Length == 0 ? string.Empty : "\n#nullable disable\n#pragma warning disable CS0612, CS0618\n" + source + "#pragma warning restore CS0612, CS0618\n#nullable enable\n";
 
     /// <summary>The number of the methods for a type a contract sends (<c>__send</c> and <c>__receive</c>), or null when it can't be.</summary>
     public int? Add(ITypeSymbol type)
@@ -46,7 +47,7 @@ internal sealed class DataCodecs
                 .Append("            ").Append(codec.Write("v")).Append(";\n            return w.ToArray();\n        }\n\n")
                 .Append("        private static ").Append(codec.Type).Append(" __receive").Append(codec.Id).Append("(byte[] data)\n        {\n")
                 .Append("            var r = new ").Append(Ns).Append("WorkerReader(data, ").Append(Hash(codec.Shape)).Append(");\n")
-                .Append("            return ").Append(codec.Read).Append(";\n        }\n\n");
+                .Append("            var v = ").Append(codec.Read).Append(";\n            r.End();\n            return v;\n        }\n\n");
         }
 
         return codec.Id;
@@ -69,7 +70,17 @@ internal sealed class DataCodecs
 
         var codec = new Codec(codecs.Count, type.ToDisplayString(Fq));
         codecs[type] = codec;
-        return Fill(codec, type) ? codec : null;
+
+        // class A<T> { A<A<T>> } never repeats a type and never ends.
+        if (depth == 16)
+        {
+            return Fail(type, "is nested too deeply");
+        }
+
+        depth++;
+        var filled = Fill(codec, type);
+        depth--;
+        return filled ? codec : null;
     }
 
     private bool Fill(Codec codec, ITypeSymbol type)
@@ -112,7 +123,9 @@ internal sealed class DataCodecs
         {
             if (named.TypeKind == TypeKind.Enum)
             {
-                return codec.Call("Int", "unchecked((long)", "unchecked((" + codec.Type + ")");
+                // The values too: a number stands for another name when the members change.
+                return codec.Call("Int", "unchecked((long)", "unchecked((" + codec.Type + ")",
+                    string.Concat(named.GetMembers().OfType<IFieldSymbol>().Where(static f => f.HasConstantValue).Select(static f => "|" + f.Name + "=" + f.ConstantValue)));
             }
 
             if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
@@ -170,7 +183,7 @@ internal sealed class DataCodecs
         Methods(
             codec,
             "            w.Int(v is null ? -1 : v." + count + ");\n            for (var i = 0; v is not null && i < v." + count + "; i++)\n            {\n                " + element.Write("v[i]") + ";\n            }\n",
-            "            var n = (int)r.Int();\n            if (n < 0)\n            {\n                return null;\n            }\n\n            var v = " + create + ";\n" +
+            "            var n = r.Count();\n            if (n < 0)\n            {\n                return null;\n            }\n\n            var v = " + create + ";\n" +
             "            for (var i = 0; i < n; i++)\n            {\n                " + (list is null ? "v[i] = " + element.Read : "v.Add(" + element.Read + ")") + ";\n            }\n\n            return v;\n",
             "[" + element.Shape + "]");
         return true;
@@ -189,7 +202,9 @@ internal sealed class DataCodecs
         var write = new StringBuilder();
         var read = new StringBuilder();
         var set = new List<string>();
-        var values = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+        var values = new Dictionary<IPropertySymbol, string>(SymbolEqualityComparer.Default);
+        var given = constructor.Parameters.Select(p => Match(p, properties)!).ToList();
+        var setsRequired = constructor.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute");
         var shape = new StringBuilder("{");
         if (type.IsReferenceType)
         {
@@ -199,16 +214,9 @@ internal sealed class DataCodecs
 
         foreach (var property in properties)
         {
-            var given = constructor.Parameters.Any(p => string.Equals(p.Name, property.Name, System.StringComparison.OrdinalIgnoreCase));
-            var settable = property.SetMethod is { DeclaredAccessibility: Accessibility.Public };
-            if (!given && !settable)
+            var passed = given.Contains(property, SymbolEqualityComparer.Default);
+            if (!passed && property.SetMethod is not { DeclaredAccessibility: Accessibility.Public })
             {
-                if (property.IsRequired)
-                {
-                    Fail(type, "has the required property '" + property.Name + "' without a public setter");
-                    return false;
-                }
-
                 continue; // computed from the others
             }
 
@@ -218,17 +226,30 @@ internal sealed class DataCodecs
             }
 
             var name = "p" + values.Count;
-            values[property.Name] = name;
+            values[property] = name;
             write.Append("            ").Append(codecOf.Write("v." + Escape(property.Name))).Append(";\n");
             read.Append("            var ").Append(name).Append(" = ").Append(codecOf.Read).Append(";\n");
             shape.Append(property.Name).Append(':').Append(codecOf.Shape).Append(',');
-            if (!given)
+            if (!passed || (property.IsRequired && !setsRequired))
             {
                 set.Add(Escape(property.Name) + " = " + name);
             }
         }
 
-        read.Append("            return new ").Append(codec.Type).Append('(').Append(string.Join(", ", constructor.Parameters.Select(p => values[p.Name]))).Append(')');
+        if (values.Count == 0)
+        {
+            Fail(type, "has no public property that can be read and set");
+            return false;
+        }
+
+        // Without this, the generated code would not compile.
+        if (!setsRequired && Required(type).FirstOrDefault(m => m is not IPropertySymbol p || !values.ContainsKey(p)) is { } missing)
+        {
+            Fail(type, "has the required member '" + missing.Name + "', which is not a public property that can be read and set");
+            return false;
+        }
+
+        read.Append("            return new ").Append(codec.Type).Append('(').Append(string.Join(", ", given.Select(p => values[p]))).Append(')');
         if (set.Count > 0)
         {
             read.Append(" { ").Append(string.Join(", ", set)).Append(" }");
@@ -246,7 +267,30 @@ internal sealed class DataCodecs
         codec.Own(shape);
     }
 
-    // The public properties with a public getter, a base class's first; one that hides or overrides another replaces it.
+    // The property a constructor's parameter sets: the one of its name, or else one that differs only in case.
+    private static IPropertySymbol? Match(IParameterSymbol parameter, List<IPropertySymbol> properties)
+    {
+        var property = properties.FirstOrDefault(x => x.Name == parameter.Name)
+            ?? properties.FirstOrDefault(x => string.Equals(x.Name, parameter.Name, System.StringComparison.OrdinalIgnoreCase));
+        return property is not null && parameter.RefKind == RefKind.None && SymbolEqualityComparer.Default.Equals(property.Type, parameter.Type) ? property : null;
+    }
+
+    private static IEnumerable<ISymbol> Required(INamedTypeSymbol type)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            foreach (var member in t.GetMembers())
+            {
+                if (member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true })
+                {
+                    yield return member;
+                }
+            }
+        }
+    }
+
+    // The public properties with a public getter; one that hides or overrides another replaces it. By name, as the app and
+    // the worker can see the files of a partial class in a different order.
     private static List<IPropertySymbol> Properties(INamedTypeSymbol type)
     {
         var chain = new List<INamedTypeSymbol>();
@@ -270,6 +314,7 @@ internal sealed class DataCodecs
             }
         }
 
+        result.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
         return result;
     }
 
@@ -281,9 +326,7 @@ internal sealed class DataCodecs
     // One that takes nothing, unless a struct has another: its own then leaves get-only properties empty.
     private static IMethodSymbol? Constructor(INamedTypeSymbol type, List<IPropertySymbol> properties)
     {
-        var usable = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.All(p => p.RefKind == RefKind.None
-            && properties.Any(x => string.Equals(x.Name, p.Name, System.StringComparison.OrdinalIgnoreCase)
-                && SymbolEqualityComparer.Default.Equals(x.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), p.Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated))))).ToList();
+        var usable = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.All(p => Match(p, properties) is not null)).ToList();
         var empty = usable.FirstOrDefault(static c => c.Parameters.Length == 0);
         var full = usable.Where(static c => c.Parameters.Length > 0).ToList();
         return empty is not null && !(type.IsValueType && empty.IsImplicitlyDeclared && full.Count == 1) ? empty : full.Count == 1 ? full[0] : null;
@@ -318,7 +361,7 @@ internal sealed class DataCodecs
 
         public string Type { get; }
 
-        /// <summary>The names and types of the members, all the way down; empty until the type was read.</summary>
+        /// <summary>Stands for the names and types of the members, all the way down; empty until the type was read.</summary>
         public string Shape { get; private set; } = string.Empty;
 
         public string Read { get; private set; } = string.Empty;
@@ -326,12 +369,12 @@ internal sealed class DataCodecs
         public string Write(string value) => before + value + after;
 
         /// <summary>A type that a method of WorkerWriter and WorkerReader handles, with the start of a cast to and from what it takes.</summary>
-        public bool Call(string method, string to, string from)
+        public bool Call(string method, string to, string from, string members = "")
         {
             before = "w." + method + "(" + to;
             after = to.Length > 0 ? "))" : ")";
             Read = from.Length > 0 ? from + "r." + method + "())" : "r." + method + "()";
-            Shape = Type;
+            Shape = Type + members;
             return true;
         }
 
@@ -341,7 +384,7 @@ internal sealed class DataCodecs
             before = "__write" + Id + "(w, ";
             after = ")";
             Read = "__read" + Id + "(r)";
-            Shape = shape;
+            Shape = Hash(shape); // it goes into the shape of every type that has this one
         }
     }
 }

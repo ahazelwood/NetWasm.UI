@@ -2,7 +2,9 @@
 NetWasm.UI.Workers.WorkerReader
 NetWasm.UI.Workers.WorkerReader.Bool() -> bool
 NetWasm.UI.Workers.WorkerReader.Bytes() -> byte[]?
+NetWasm.UI.Workers.WorkerReader.Count() -> int
 NetWasm.UI.Workers.WorkerReader.Double() -> double
+NetWasm.UI.Workers.WorkerReader.End() -> void
 NetWasm.UI.Workers.WorkerReader.Int() -> long
 NetWasm.UI.Workers.WorkerReader.Single() -> float
 NetWasm.UI.Workers.WorkerReader.String() -> string?

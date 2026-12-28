@@ -103,7 +103,7 @@ the source generator and the JavaScript modules.
 
 | Project | Target | Contains | References |
 |---|---|---|---|
-| Contracts (`Library`) | `netstandard2.1` (or `net10.0-netwasm`) | `[WorkerContract]` interfaces and their JSON types | `NwUi.Workers` |
+| Contracts (`Library`) | `netstandard2.1` (or `net10.0-netwasm`) | `[WorkerContract]` interfaces and the types they send | `NwUi.Workers` |
 | Worker (`JsModule`, `<NetWasmJavaScriptHosts>worker</NetWasmJavaScriptHosts>`) | `net10.0-netwasm` | `[WorkerService]` classes | Contracts, `NwUi.Workers` |
 | App | `net10.0-netwasm` | Components; `AddWorker<T>()` | Contracts, `NwUi.Workers`, the worker with `NetWasmWorker="true"` |
 
@@ -162,14 +162,43 @@ A contract is an interface marked `[WorkerContract]`. Its methods return `Task`,
 
 - `bool`, `int`, `float`, `double`, `string`, and `byte[]`, `int[]`, `float[]`, `double[]`, passed
   directly;
-- any other type as JSON, with a `JsonSerializerContext` named in
-  `[WorkerContract(JsonContext = typeof(MyJson))]` that lists it with `[JsonSerializable]`;
+- the other integer types, `char`, enums, `T?`, arrays, `List<T>`, `IList<T>` and `IReadOnlyList<T>`,
+  and classes, records and structs made of these; see [Send your own types](#send-your-own-types);
+- any other type as JSON, with a `JsonContext`;
 - one `CancellationToken`;
 - one `IProgress<T>`.
 
 Overloads, generic methods, `ref`, `out` and `params` are not supported. The generator reports
 `NWUI101` for an invalid contract, `NWUI102` when no worker name is given and `NWUI103` for a
 `[WorkerService]` class that implements no contract.
+
+### Send your own types
+
+```csharp
+public sealed record Route(int[] Order, double Length);
+
+[WorkerContract(Worker = "MyApp.Worker")]
+public interface IRoutes
+{
+    Task<Route> FindAsync(Route start);
+}
+```
+
+There is nothing to add to the types. The generator writes code that sends their public properties as
+bytes, without names and without System.Text.Json, so neither the app nor the worker downloads a
+serializer. The receiver gets a copy:
+
+- A property needs a public getter, and a public setter or `init`, or a constructor parameter of its
+  name and type. Computed properties, fields and properties with `[JsonIgnore]` are not sent.
+- A value is sent as the type the contract declares: the properties a derived class adds are not sent.
+- A type that contains itself, a dictionary, `decimal`, `DateTime`, `Guid`, a tuple, an interface or
+  another framework type is error `NWUI101`.
+- The app and the worker must be from the same build. When a browser has an older file of one of them,
+  the call fails with a `WorkerException` if the contract's types have changed.
+
+For the types this doesn't support, name a `JsonSerializerContext` that lists all the contract's types
+with `[JsonSerializable]`: `[WorkerContract(Worker = "MyApp.Worker", JsonContext = typeof(MyJson))]`.
+The contract then sends them as JSON, and the serializer is part of both downloads.
 
 ## Cancel a call
 

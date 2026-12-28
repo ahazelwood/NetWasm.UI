@@ -85,7 +85,11 @@ public sealed class WorkerWriter
     }
 }
 
-/// <summary>Reads what a <see cref="WorkerWriter"/> wrote. Used by generated code.</summary>
+/// <summary>
+/// Reads what a <see cref="WorkerWriter"/> wrote. Used by generated code. Bytes that are cut off, damaged or of another
+/// contract end in a <see cref="WorkerException"/>, and a count is checked against the bytes left before anything is
+/// allocated for it.
+/// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class WorkerReader
 {
@@ -96,31 +100,37 @@ public sealed class WorkerReader
     public WorkerReader(byte[]? data, int shape)
     {
         this.data = data ?? Array.Empty<byte>();
-        if (this.data.Length < 4 || (int)Bits(4) != shape)
+        if ((int)Bits(4) != shape)
         {
-            // A browser can hold an older file of one of the two.
-            throw new InvalidOperationException("The app and the worker were built with different versions of their contract.");
+            throw Unreadable();
         }
     }
 
     /// <summary>Reads a value.</summary>
-    public bool Bool() => data[position++] != 0;
+    public bool Bool() => Next() != 0;
 
     /// <summary>Reads an integer.</summary>
     public long Int()
     {
         ulong rest = 0;
-        byte next;
-        var shift = 0;
-        do
+        for (var shift = 0; shift < 64; shift += 7)
         {
-            next = data[position++];
+            var next = Next();
             rest |= (ulong)(next & 127) << shift;
-            shift += 7;
+            if (next < 128)
+            {
+                return (long)(rest >> 1) ^ -(long)(rest & 1);
+            }
         }
-        while (next > 127);
 
-        return (long)(rest >> 1) ^ -(long)(rest & 1);
+        throw Unreadable();
+    }
+
+    /// <summary>Reads how many elements follow, each of at least one byte; -1 stands for null.</summary>
+    public int Count()
+    {
+        var count = Int();
+        return count >= -1 && count <= data.Length - position ? (int)count : throw Unreadable();
     }
 
     /// <summary>Reads a value.</summary>
@@ -132,21 +142,40 @@ public sealed class WorkerReader
     /// <summary>Reads a value.</summary>
     public string? String()
     {
-        var count = (int)Int();
-        return count < 0 ? null : new string(MemoryMarshal.Cast<byte, char>(Raw(count * 2)));
+        var count = Count();
+        return count < 0 ? null : new string(MemoryMarshal.Cast<byte, char>(Raw(count * 2L)));
     }
 
     /// <summary>Reads a value.</summary>
     public byte[]? Bytes()
     {
-        var count = (int)Int();
+        var count = Count();
         return count < 0 ? null : Raw(count).ToArray();
     }
 
-    private ReadOnlySpan<byte> Raw(int count)
+    /// <summary>Checks that everything was read.</summary>
+    public void End()
     {
-        var value = data.AsSpan(position, count);
-        position += count;
+        if (position != data.Length)
+        {
+            throw Unreadable();
+        }
+    }
+
+    private static WorkerException Unreadable() =>
+        new("A value between the app and a worker can't be read: they may be from different builds.");
+
+    private byte Next() => position < data.Length ? data[position++] : throw Unreadable();
+
+    private ReadOnlySpan<byte> Raw(long count)
+    {
+        if (count > data.Length - position)
+        {
+            throw Unreadable();
+        }
+
+        var value = data.AsSpan(position, (int)count);
+        position += (int)count;
         return value;
     }
 
@@ -155,7 +184,7 @@ public sealed class WorkerReader
         long value = 0;
         for (var i = 0; i < bytes; i++)
         {
-            value |= (long)data[position++] << (8 * i);
+            value |= (long)Next() << (8 * i);
         }
 
         return value;

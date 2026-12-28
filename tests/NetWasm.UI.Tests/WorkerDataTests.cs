@@ -2,7 +2,7 @@ using System.Collections;
 using System.Reflection;
 using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
+using NetWasm.UI.Workers;
 
 namespace NetWasm.UI.Tests;
 
@@ -239,38 +239,167 @@ public class WorkerDataTests
     }
 
     [Fact]
-    public void Data_of_another_version_of_the_contract_is_refused()
+    public void Data_of_another_contract_is_refused()
     {
-        var reader = Compiled.Value.GetType("NetWasm.UI.Workers.WorkerReader")!;
-        var writer = Compiled.Value.GetType("NetWasm.UI.Workers.WorkerWriter")!;
-        var data = writer.GetMethod("ToArray")!.Invoke(Activator.CreateInstance(writer, 1), null);
+        var data = new WorkerWriter(1).ToArray();
 
-        Assert.NotNull(Activator.CreateInstance(reader, data, 1));
-        foreach (var bad in new[] { new[] { data, 2 }, new object?[] { null, 1 }, new object?[] { new byte[3], 1 } })
+        new WorkerReader(data, 1).End();
+        Assert.Contains("different builds", Assert.Throws<WorkerException>(() => new WorkerReader(data, 2)).Message, StringComparison.Ordinal);
+        Assert.Throws<WorkerException>(() => new WorkerReader(null, 1));
+        Assert.Throws<WorkerException>(() => new WorkerReader(data[..3], 1));
+    }
+
+    [Fact]
+    public void Data_cut_off_anywhere_or_with_bytes_left_over_is_refused()
+    {
+        var (send, receive) = Codec();
+        var data = send(Setup("Full"));
+
+        Assert.Equal(data, send(receive(data)));
+        for (var length = 0; length < data.Length; length++)
         {
-            var e = Assert.Throws<TargetInvocationException>(() => Activator.CreateInstance(reader, bad));
-            Assert.Contains("different versions", e.InnerException!.Message, StringComparison.Ordinal);
+            Assert.Throws<WorkerException>(() => receive(data[..length]));
         }
+
+        Assert.Throws<WorkerException>(() => receive([.. data, 0]));
+    }
+
+    [Fact]
+    public void Damaged_data_gives_a_value_or_a_WorkerException_and_allocates_little()
+    {
+        var (send, receive) = Codec();
+        var data = send(Setup("Full"));
+        var refused = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var at = 0; at < data.Length; at++)
+        {
+            foreach (var value in new byte[] { 0, 1, 2, 127, 128, 254, 255 })
+            {
+                var bad = (byte[])data.Clone();
+                bad[at] = value;
+                try
+                {
+                    receive(bad);
+                }
+                catch (WorkerException)
+                {
+                    refused++;
+                }
+            }
+        }
+
+        Assert.True(refused > 100, $"{refused} refused");
+
+        // An exception takes some KB itself; one count of 2 GB that was believed would be far over this.
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < data.Length * 7 * 100_000L);
     }
 
     [Theory]
-    [InlineData("public class Bad { public Bad? Next { get; set; } }", "contains itself")]
-    [InlineData("public class Bad { public System.DateTime When { get; set; } }", "'System.DateTime' does not cross")]
-    [InlineData("public class Bad { public System.Collections.Generic.Dictionary<string, int>? Map { get; set; } }", "does not cross")]
-    [InlineData("public class Bad { public int[,]? Grid { get; set; } }", "does not cross")]
-    [InlineData("public abstract class Bad { }", "'Bad' does not cross")]
-    [InlineData("public class Bad { public Bad(int other) { } }", "needs a public constructor")]
-    [InlineData("public class Bad { public required int X { get; init; } public required int Y { get; internal set; } }", "NWUI")]
+    [InlineData(long.MaxValue)]
+    [InlineData(int.MaxValue)]
+    [InlineData((1L << 32) + 1)]
+    [InlineData(5)]
+    [InlineData(-2)]
+    [InlineData(long.MinValue)]
+    public void A_count_the_data_cannot_hold_is_refused(long count)
+    {
+        var writer = new WorkerWriter(1);
+        writer.Int(count);
+        writer.Single(0); // four bytes
+        var data = writer.ToArray();
+
+        Assert.Throws<WorkerException>(() => new WorkerReader(data, 1).Count());
+        Assert.Throws<WorkerException>(() => new WorkerReader(data, 1).String());
+        Assert.Throws<WorkerException>(() => new WorkerReader(data, 1).Bytes());
+    }
+
+    [Fact]
+    public void A_string_needs_two_bytes_a_character_and_an_integer_ends()
+    {
+        var writer = new WorkerWriter(1);
+        writer.Int(3);
+        writer.Single(0);
+        Assert.Throws<WorkerException>(() => new WorkerReader(writer.ToArray(), 1).String());
+
+        var endless = new WorkerWriter(1).ToArray().Concat(Enumerable.Repeat((byte)255, 20)).ToArray();
+        Assert.Throws<WorkerException>(() => new WorkerReader(endless, 1).Int());
+    }
+
+    [Fact]
+    public void Large_values_come_back()
+    {
+        var bytes = new byte[1_000_000];
+        new Random(1).NextBytes(bytes);
+        var text = new string('x', 300_000);
+        var writer = new WorkerWriter(7);
+        writer.Bytes(bytes);
+        writer.String(text);
+        writer.Bytes(null);
+        var reader = new WorkerReader(writer.ToArray(), 7);
+
+        Assert.Equal(bytes, reader.Bytes());
+        Assert.Equal(text, reader.String());
+        Assert.Null(reader.Bytes());
+        reader.End();
+    }
+
+    [Theory]
+    [InlineData("public class Dto { public int A { get; set; } }", "public class Dto { public int B { get; set; } }")]
+    [InlineData("public class Dto { public int A { get; set; } }", "public class Dto { public long A { get; set; } }")]
+    [InlineData("public class Dto { public E A { get; set; } } public enum E { X, Y }", "public class Dto { public E A { get; set; } } public enum E { Y, X }")]
+    public void A_changed_type_has_another_shape(string type, string changed) => Assert.NotEqual(Shape(type), Shape(changed));
+
+    [Fact]
+    public void The_order_of_the_properties_does_not_matter() => Assert.Equal(
+        Shape("public partial class Dto { public int A { get; set; } } public partial class Dto { public int B { get; set; } }"),
+        Shape("public partial class Dto { public int B { get; set; } } public partial class Dto { public int A { get; set; } }"));
+
+    [Theory]
+    [InlineData("public class Dto { public required int X { get; init; } public required string Y { get; set; } }")]
+    [InlineData("public class Dto { public Dto(int x) { X = x; } public required int X { get; init; } }")]
+    [InlineData("public class Dto { [System.Diagnostics.CodeAnalysis.SetsRequiredMembers] public Dto(int x) { X = x; } public required int X { get; init; } }")]
+    [InlineData("public class Dto { public Dto(int x, int X) { this.x = x; this.X = X; } public int x { get; } public int X { get; } }")]
+    [InlineData("public class Base { public object? X { get; set; } } public class Dto : Base { public new int X { get; set; } }")]
+    [InlineData("public class Dto { [System.Obsolete(\"old\")] public int X { get; set; } public int this[int i] => i; public static int S { get; set; } public int W { set { } } }")]
+    [InlineData("public class Dto { public Dto() { } public Dto(int x) { X = x; } public int X { get; set; } }")]
+    [InlineData("public record struct Dto(int X, Inner? In); public readonly record struct Inner(ulong[][] Rows);")]
+    [InlineData("public struct Dto { public int X { get; set; } }")]
+    [InlineData("public class Dto { public System.Collections.Generic.IList<Item<int>>? Items { get; set; } } public class Item<T> { public T? Value { get; set; } }")]
+    public void The_code_for_a_type_compiles_without_warnings(string type)
+    {
+        var (output, _, diagnostics) = Generate(type);
+
+        Assert.Empty(diagnostics);
+        Assert.Empty(output.GetDiagnostics().Where(static d => d.Severity >= DiagnosticSeverity.Warning && d.Location.SourceTree?.FilePath.EndsWith(".g.cs", StringComparison.Ordinal) == true));
+        Assert.Empty(output.GetDiagnostics().Where(static d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Theory]
+    [InlineData("public class Dto { public Dto? Next { get; set; } }", "'Dto' contains itself")]
+    [InlineData("public class Dto { public int X { get; set; } public G<int>? Deep { get; set; } } public class G<T> { public G<G<T>>? Next { get; set; } }", "nested too deeply")]
+    [InlineData("public class Dto { public System.DateTime When { get; set; } }", "'System.DateTime' does not cross")]
+    [InlineData("public class Dto { public System.DateTime? When { get; set; } }", "'System.DateTime' does not cross")]
+    [InlineData("public class Dto { public System.DateTime[]? When { get; set; } }", "'System.DateTime' does not cross")]
+    [InlineData("public class Dto { public System.Collections.Generic.Dictionary<string, int>? Map { get; set; } }", "does not cross")]
+    [InlineData("public class Dto { public (int, int) Pair { get; set; } }", "does not cross")]
+    [InlineData("public class Dto { public int[,]? Grid { get; set; } }", "does not cross")]
+    [InlineData("public abstract class Dto { }", "'Dto' does not cross")]
+    [InlineData("public interface Dto { }", "'Dto' does not cross")]
+    [InlineData("public class Dto { public int Computed => 1; }", "no public property")]
+    [InlineData("public class Dto { [System.Text.Json.Serialization.JsonIgnore] public int X { get; set; } }", "no public property")]
+    [InlineData("public class Dto { public Dto(int other) { } }", "needs a public constructor")]
+    [InlineData("public class Dto { public Dto(string x) { } public int X { get; set; } }", "needs a public constructor")]
+    [InlineData("public class Dto { public Dto(ref int x) { } public int X { get; set; } }", "needs a public constructor")]
+    [InlineData("public class Dto { public Dto(int x) { } public Dto(int x, int y) { } public int X { get; } public int Y { get; } }", "needs a public constructor")]
+    [InlineData("public class Dto { public int X { get; set; } public required int Field; }", "required member 'Field'")]
+    [InlineData("public class Dto { public int X { get; set; } [System.Text.Json.Serialization.JsonIgnore] public required int Y { get; set; } }", "required member 'Y'")]
     public void A_type_that_cannot_be_sent_names_the_reason_and_the_JsonContext(string type, string reason)
     {
-        var (_, _, diagnostics) = WorkerGeneratorTests.Generate(
-            "[NetWasm.UI.Workers.WorkerContract(Worker = \"W\")] public interface IBad { System.Threading.Tasks.Task<Bad> Get(); }\n" + type +
-            "\npublic static class Setup { public static object Create() => NetWasm.UI.Workers.WorkerServices.AddWorker<IBad>(new NetWasm.UI.Services()); }",
-            WorkerGeneratorTests.Stubs);
+        var (_, _, diagnostics) = Generate(type);
 
         var d = Assert.Single(diagnostics);
         Assert.Equal("NWUI101", d.Id);
-        Assert.Contains(reason, d.Id + d.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains(reason, d.GetMessage(), StringComparison.Ordinal);
         Assert.Contains("JsonContext", d.GetMessage(), StringComparison.Ordinal);
     }
 
@@ -287,6 +416,40 @@ public class WorkerDataTests
         var source = string.Join("\n", generated);
         Assert.Contains("WorkerJson.Serialize<global::Dto>(d, global::NetWasm.UI.Workers.WorkerJson.Info<global::Dto>(global::Ctx.Default))", source, StringComparison.Ordinal);
         Assert.DoesNotContain("WorkerWriter", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_type_the_project_cannot_see_is_refused()
+    {
+        var (_, _, diagnostics) = WorkerGeneratorTests.Generate(
+            "public static class Setup { public static object Create() => NetWasm.UI.Workers.WorkerServices.AddWorker<Outer.IHidden>(new NetWasm.UI.Services()); }\n" +
+            "public class Outer { private class Hidden { public int X { get; set; } }\n" +
+            "[NetWasm.UI.Workers.WorkerContract(Worker = \"W\")] public interface IHidden { System.Threading.Tasks.Task<Hidden> Get(); } }",
+            WorkerGeneratorTests.Stubs);
+
+        Assert.Contains("not accessible", Assert.Single(diagnostics).GetMessage(), StringComparison.Ordinal);
+    }
+
+    private static (Compilation Output, IReadOnlyList<SyntaxTree> Generated, IReadOnlyList<Diagnostic> Diagnostics) Generate(string type) => WorkerGeneratorTests.Generate(
+        "#nullable enable\n[NetWasm.UI.Workers.WorkerContract(Worker = \"W\")] public interface IGet { System.Threading.Tasks.Task<Dto> Get(Dto value); }\n" + type +
+        "\npublic static class Setup { public static object Create() => NetWasm.UI.Workers.WorkerServices.AddWorker<IGet>(new NetWasm.UI.Services()); }",
+        WorkerGeneratorTests.Stubs + Bridge);
+
+    private static string Shape(string type)
+    {
+        var (_, generated, diagnostics) = Generate(type);
+        Assert.Empty(diagnostics);
+        return System.Text.RegularExpressions.Regex.Match(string.Join("\n", generated), @"WorkerWriter\((-?\d+)\)").Groups[1].Value;
+    }
+
+    // The app side's own methods for All, without the call around them.
+    private static (Func<object?, byte[]> Send, Func<byte[], object?> Receive) Codec()
+    {
+        var all = Compiled.Value.GetType("App.All")!;
+        var methods = Proxy().GetType().GetMethods(BindingFlags.NonPublic | BindingFlags.Static);
+        var send = methods.Single(m => m.Name.StartsWith("__send", StringComparison.Ordinal) && m.GetParameters()[0].ParameterType == all);
+        var receive = methods.Single(m => m.Name.StartsWith("__receive", StringComparison.Ordinal) && m.ReturnType == all);
+        return (v => (byte[])send.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [v], null)!, d => receive.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [d], null));
     }
 
     private static object? Setup(string method, params object[] args) => Compiled.Value.GetType("App.Setup")!.GetMethod(method)!.Invoke(null, args);
@@ -311,10 +474,8 @@ public class WorkerDataTests
 
     private static Assembly Compile()
     {
-        using var file = new StreamReader(typeof(WorkerDataTests).Assembly.GetManifestResourceStream("WorkerData.cs")!);
         var (output, _, diagnostics) = WorkerGeneratorTests.Generate(App, WorkerGeneratorTests.Stubs + Bridge);
         Assert.Empty(diagnostics);
-        output = output.AddSyntaxTrees(CSharpSyntaxTree.ParseText(file.ReadToEnd(), (CSharpParseOptions)output.SyntaxTrees.First().Options));
         using var pe = new MemoryStream();
         var emit = output.Emit(pe);
         Assert.True(emit.Success, string.Join("\n", emit.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error)));
