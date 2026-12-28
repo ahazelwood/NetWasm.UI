@@ -251,6 +251,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 1.05rem; height: 1.05
 .text-field input { flex: 1; padding-right: 3.2rem; }
 .text-field small { position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
 .demo-splat .chip { display: inline-flex; align-items: center; }
+.three-stage { height: 280px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-alt); overflow: hidden; }
+.three-stage canvas { display: block; cursor: pointer; }
+.three-controls { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1rem; }
+.three-controls label { display: flex; align-items: center; gap: .6rem; }
+.live .three-controls input { width: auto; padding: 0; accent-color: var(--accent); }
+.live .three-controls input[type=color] { width: 3rem; height: 2rem; padding: .2rem; cursor: pointer; }
 .demo-board { display: grid; gap: .75rem; }
 .board-lane { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-alt); }
 .board-lane h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: .55rem .9rem; border-bottom: 1px solid var(--border); font-size: .95rem; }

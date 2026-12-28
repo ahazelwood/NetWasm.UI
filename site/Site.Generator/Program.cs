@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using NetWasm.UI;
 using NetWasm.UI.Server;
+using Site.Demos;
 using Site.Pages;
 
 namespace Site.Generator;
@@ -113,13 +114,31 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
     private readonly List<string> errors = [];
     private readonly List<(string Url, string Page, string Heading, string Text)> search = [];
     private readonly List<(string Url, string RepoPath)> sitemap = [];
-    private readonly GeneratorHost host = new(Path.Combine(root, "site", "Site.App", "Demos"));
+    private readonly Dictionary<string, string> demoSources = DemoSources(root);
     private SiteMap map = null!;
     private PageWriter writer = null!;
+    private GeneratorHost host = null!;
+
+    // The files of the demos by name: templates, their C# (a model next to its template) and, for JavaScript interop,
+    // the browser project's [JSImport] class and module.
+    private static Dictionary<string, string> DemoSources(string root)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var project in new[] { "Site.App", "Site.Client" })
+        {
+            foreach (var file in Directory.GetFiles(Path.Combine(root, "site", project, "Demos")))
+            {
+                files.Add(Path.GetFileName(file), file);
+            }
+        }
+
+        return files;
+    }
 
     public async Task<List<string>> BuildAsync()
     {
         map = new SiteMap(root);
+        host = new GeneratorHost(demoSources);
         if (Directory.Exists(outDir))
         {
             Directory.Delete(outDir, recursive: true);
@@ -296,7 +315,13 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
     {
         var result = await ServerRenderer.RenderAsync(
             () => Islands.Create(name)!,
-            new ServerRenderOptions { Path = path, Timeout = TimeSpan.FromSeconds(30), QueueTimeout = TimeSpan.FromSeconds(30) });
+            new ServerRenderOptions
+            {
+                Path = path,
+                Services = new Services().Add<IThreeJs>(new NoThreeJs()),
+                Timeout = TimeSpan.FromSeconds(30),
+                QueueTimeout = TimeSpan.FromSeconds(30),
+            });
         if (!result.Rendered || result.TimedOut)
         {
             throw new InvalidOperationException($"The {name} island did not render at {path}.");
@@ -376,11 +401,9 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
         // The demos' sources, which the examples show (a SourceView fetches them when it was not in the page's state).
         var sources = Path.Combine(outDir, "source");
         Directory.CreateDirectory(sources);
-        // A demo's C# files (a model next to its template) are shown with it, so they are published too.
-        var demos = Path.Combine(root, "site", "Site.App", "Demos");
-        foreach (var file in Directory.GetFiles(demos, "*.nwui").Concat(Directory.GetFiles(demos, "*.cs")))
+        foreach (var (name, file) in demoSources)
         {
-            File.WriteAllText(Path.Combine(sources, Path.GetFileName(file) + ".txt"), File.ReadAllText(file).Replace("\r\n", "\n", StringComparison.Ordinal));
+            File.WriteAllText(Path.Combine(sources, name + ".txt"), File.ReadAllText(file).Replace("\r\n", "\n", StringComparison.Ordinal));
         }
 
         PageWriter.CopyDirectory(Path.Combine(root, "docs", "images"), Path.Combine(outDir, "docs", "images"));
