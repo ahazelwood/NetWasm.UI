@@ -418,6 +418,21 @@ public class WorkerDataTests
         Assert.DoesNotContain("WorkerWriter", source, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("System.Threading.Tasks.Task<System.DateTime> Use();")]
+    [InlineData("System.Threading.Tasks.Task Use(System.DateTime value);")]
+    [InlineData("System.Threading.Tasks.Task Use(System.IProgress<System.DateTime> progress);")]
+    [InlineData("System.Collections.Generic.IAsyncEnumerable<System.DateTime> Use();")]
+    public void A_type_that_cannot_be_sent_is_refused_wherever_a_method_uses_it(string method)
+    {
+        var (_, _, diagnostics) = WorkerGeneratorTests.Generate(
+            "[NetWasm.UI.Workers.WorkerContract(Worker = \"W\")] public interface IUse { " + method + " }\n" +
+            "public static class Setup { public static object Create() => NetWasm.UI.Workers.WorkerServices.AddWorker<IUse>(new NetWasm.UI.Services()); }",
+            WorkerGeneratorTests.Stubs);
+
+        Assert.Contains("'IUse.Use': 'System.DateTime' does not cross", Assert.Single(diagnostics).GetMessage(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_type_the_project_cannot_see_is_refused()
     {
