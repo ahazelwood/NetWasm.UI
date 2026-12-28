@@ -11,6 +11,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <!-- The reactive models demo's edit model ([EditModel]): the NwUi.Reactive.Models package and its generator. -->
+    <ProjectReference Include="..\..\src\NetWasm.UI.Reactive.Models\NetWasm.UI.Reactive.Models.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Reactive.Models.Generator\NetWasm.UI.Reactive.Models.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
     <!-- Compiles *.nwui templates into components at build time. -->
     <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false"

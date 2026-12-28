@@ -1,0 +1,28 @@
+@* "models" mode: the same keyed rows over a signal of a list (how apps do it today), a SignalList of plain items, and
+   a SignalList of [Reactive] items. All three are the same element (<ul>): an <ol> numbers its items, so any insert
+   or move there re-lays out every row, which would be measured as the list's cost. *@
+@namespace NetWasmBench
+@using System
+<div>
+    <ul id="plain">
+        @foreach (var row in Plain) {
+            <li @key="row.Id">@row.Title</li>
+        }
+    </ul>
+    <ul id="rows">
+        @foreach (var row in Rows) {
+            <li @key="row.Id">@row.Title</li>
+        }
+    </ul>
+    <ul id="live">
+        @foreach (var row in Live) {
+            <li @key="row.Id">@row.Title</li>
+        }
+    </ul>
+</div>
+
+@code {
+    public Signal<IReadOnlyList<ModelItem>> Plain { get; } = new(Array.Empty<ModelItem>());
+    public SignalList<ModelItem> Rows { get; } = new();
+    public SignalList<LiveItem> Live { get; } = new();
+}

@@ -31,6 +31,11 @@ public static partial class Program
             return Reactive(args);
         }
 
+        if (args.Length > 0 && args[0] == "models")
+        {
+            return Models(args);
+        }
+
         if (args.Length > 0 && args[0] == "queries")
         {
             return Queries();

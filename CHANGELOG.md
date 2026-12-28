@@ -20,6 +20,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   attribute class whose first argument is a type, it says that classes carrying the attribute get a
   settable property for each public property of that type; a bound member chain is typed from it.
   Apps that don't use such an attribute don't change.
+- `samples/Board`: reactive models in one page. Lanes and cards are `[Reactive]` classes in
+  `@code`, with `SignalList` and `SignalDictionary` properties and `[Computed]` counts, and the
+  editor works on an `[EditModel]` of the card; the page shows its own source. The project site's
+  examples page has a smaller version (Reactive models), and E2E tests cover both the board and
+  the editor. A `models` benchmark (`benchmarks/Shared/ModelCases.cs`; WasmBench `models` mode,
+  `ModelsBench` with `ModelsDriver` in a browser) times one edit in a keyed list of 1,000 and
+  10,000 rows by a new list, a `SignalList<T>` and `[Reactive]` items; see
+  [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 - Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
   of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
   most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell
