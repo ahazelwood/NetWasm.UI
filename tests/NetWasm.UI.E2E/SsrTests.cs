@@ -240,6 +240,16 @@ public abstract class SsrTests : PageTest
     }
 
     [Fact]
+    public async Task Inputs_nobody_touched_get_no_events_from_hydration()
+    {
+        // Their value differs from their value attribute all the same: "on", "50" or "#000000".
+        await Page.GotoAsync("/form");
+        await Page.Locator("html[data-ready=true]").WaitForAsync();
+        await Page.CheckAsync("#own-radio");
+        await Expect(Page.Locator("#edits")).ToHaveTextAsync("radio input on;radio change on;");
+    }
+
+    [Fact]
     public async Task Edits_focus_and_selection_made_before_the_app_starts_survive_hydration()
     {
         // Holds the client's .wasm until the user has worked in the server's form, so the edits precede hydration.
@@ -259,6 +269,8 @@ public abstract class SsrTests : PageTest
         Assert.False(await Page.EvaluateAsync<bool>("() => document.documentElement.dataset.ready === 'true'"));
 
         await Page.UncheckAsync("#subscribe");
+        await Page.CheckAsync("#own-checkbox");
+        await Page.FillAsync("#own-range", "80");
         await Page.SelectOptionAsync("#size", "Medium");
         await Page.FillAsync("#name", "Ada Lovelace");
         await Page.EvaluateAsync("() => document.querySelector('#name').setSelectionRange(4, 12)");
@@ -273,6 +285,10 @@ public abstract class SsrTests : PageTest
         await Expect(Page.Locator("#subscribe")).Not.ToBeCheckedAsync();
         await Expect(Page.Locator("#size")).ToHaveValueAsync("Medium");
         await Expect(Page.Locator("#echo")).ToHaveTextAsync("Ada Lovelace|False|Medium|cheese,olives|first line/second line");
+
+        // Only the edited ones of the inputs that aren't bound got events.
+        await Expect(Page.Locator("#own-range")).ToHaveValueAsync("80");
+        await Expect(Page.Locator("#edits")).ToHaveTextAsync("range input 80;range change 80;checkbox input on;checkbox change on;");
 
         // Typing goes on from the selection, into the bound model.
         await Page.Keyboard.TypeAsync("Byron");

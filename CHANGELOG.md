@@ -76,6 +76,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Hydration: checkboxes, radio buttons, sliders and color inputs without a `value` attribute, and
+  number inputs with an invalid one, no longer get `input` and `change` events when the app starts,
+  unless the user changed them. Handlers that don't read the event, such as
+  `@onchange="() => done.Value = !done.Value"`, changed the state of an untouched page. Since 0.21.0.
 - Templates: a generic component from a referenced project or package (`<DataTable Items="@rows" />`)
   works, with type arguments given as attributes or inferred. It used to be compiled without them,
   which gave CS0305 (#364).
