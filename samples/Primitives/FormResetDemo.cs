@@ -29,7 +29,7 @@ public sealed class FormResetDemo : Component
                     }
                 }),
                 Input(Id("fr-text"), Attr("name", "text"), Attr("value", "start"), Attr("aria-label", "Text")),
-                When(() => shown.Value, () => new Stars("fr-stars", Log)),
+                When(() => shown.Value, () => new Stars("fr-stars", Log).Render()),
                 Button(Id("fr-reset"), Type("reset"), "Reset")),
             new Stars("fr-outside", Log, form: "fr-form"),
             Form(Id("fr-other"), new Stars("fr-other-stars", Log)),
