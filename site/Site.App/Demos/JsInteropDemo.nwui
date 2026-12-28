@@ -1,6 +1,7 @@
 @* A three.js scene in a component. The render loop is JavaScript (three-cube.mjs); C# only crosses over when a
    signal changes, and JavaScript calls back when the cube is clicked. *@
 @using System
+@inject IThreeJs Three
 <div class="demo-three">
     <div id="@id" class="three-stage"></div>
     <p class="note" role="status">@Status</p>
@@ -47,17 +48,16 @@
     {
         try
         {
-            var three = ThreeHost.Current;
-            await three.LoadAsync();
+            await Three.LoadAsync();
             if (removed)
             {
                 return; // The user left the page while three.js was loading.
             }
 
-            var cube = three.CreateCube("#" + id, OnCubeClick);
+            var cube = Three.CreateCube("#" + id, OnCubeClick);
             Scheduler.Batch(() =>
             {
-                Speed = three.PrefersReducedMotion() ? 0 : Speed;
+                Speed = Three.PrefersReducedMotion() ? 0 : Speed;
                 Cube = cube;
             });
         }

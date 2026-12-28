@@ -19,12 +19,6 @@ public interface IThreeJs
     ICube CreateCube(string selector, Action clicked);
 }
 
-/// <summary>The <see cref="IThreeJs"/> the example uses after mount. Only the client sets it: the generator has no JavaScript.</summary>
-public static class ThreeHost
-{
-    public static IThreeJs Current { get; set; } = null!;
-}
-
 /// <summary>A cube in a three.js scene. Disposing it stops the scene and frees its GPU memory.</summary>
 public interface ICube : IDisposable
 {

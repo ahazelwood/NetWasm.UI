@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices.JavaScript;
+using NetWasm.UI;
 using NetWasm.UI.Browser;
 using NetWasm.UI.Reactive;
 using Site.Client.Demos;
@@ -17,10 +18,9 @@ public static partial class Program
     public static void Start(string island, string selector)
     {
         SiteHost.Current ??= new SiteJs();
-        ThreeHost.Current ??= new ThreeJs();
         if (Islands.Create(island) is { } root)
         {
-            BrowserApp.Start(root, selector, "/");
+            BrowserApp.Start(root, new Services().Add<IThreeJs>(new ThreeJs()), selector, "/");
         }
     }
 

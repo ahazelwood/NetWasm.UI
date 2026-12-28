@@ -267,6 +267,11 @@ Keeping the scene in a signal means its effects run once it exists, so no value 
 hand. In `Dispose`, stop the loop and call the library's own `dispose()` functions: three.js does not
 free GPU memory by itself.
 
+The example puts its imports behind an interface and gets it with `@inject IThreeJs Three`, because
+the page is also rendered on a server, where there is no JavaScript. The browser registers the
+`[JSImport]` implementation and the server one that is never called, since `OnMount` does not run
+there. See [Services and DI](services.md).
+
 ## Call C# from JavaScript
 
 `[JSExport]` makes a static method callable from the page. The generated module's `open()`

@@ -18,40 +18,51 @@ public partial class JsInteropDemo : global::NetWasm.UI.Component
 {
     private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-three\"><div $ class=\"three-stage\"></div><p class=\"note\" role=\"status\"><!--$--></p><div class=\"three-controls\"><label>Color <input $ type=\"color\"></label><label>Speed <input $ type=\"range\" min=\"0\" max=\"10\"></label></div></div>");
 
+    private 
+#line 4 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+        IThreeJs
+#line hidden
+    
+#line 4 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+                 Three
+#line hidden
+    = default!;
+
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
 
     protected override global::NetWasm.UI.Node Build()
     {
+        Three = global::NetWasm.UI.Html.Inject<IThreeJs>();
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.Attr("id", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 5 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 6 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
               id
 #line hidden
 ))).Text(2, () => 
-#line 6 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 7 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
                                    Status
 #line hidden
 ).With(3, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 8 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
                                                  Color
 #line hidden
 ) ?? ""), global::NetWasm.UI.Html.On("input", 
-#line 8 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 9 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
                                                                   (DomEvent e) => Color = e.Value
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(4, global::NetWasm.UI.Html.Value(() => global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 9 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
                                                                   Speed
 #line hidden
 ) ?? ""), global::NetWasm.UI.Html.On("input", 
-#line 9 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
                                                                                    (DomEvent e) => Speed = int.Parse(e.Value)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Root;
     }
 
-#line 13 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
+#line 14 "/_/site/Site.App/Demos/JsInteropDemo.nwui"
        
     private static readonly string[] Palette = ["#7c5cff", "#2fd5c5", "#ff7a59", "#ffc83d"];
 
@@ -89,17 +100,16 @@ public partial class JsInteropDemo : global::NetWasm.UI.Component
     {
         try
         {
-            var three = ThreeHost.Current;
-            await three.LoadAsync();
+            await Three.LoadAsync();
             if (removed)
             {
                 return; // The user left the page while three.js was loading.
             }
 
-            var cube = three.CreateCube("#" + id, OnCubeClick);
+            var cube = Three.CreateCube("#" + id, OnCubeClick);
             Scheduler.Batch(() =>
             {
-                Speed = three.PrefersReducedMotion() ? 0 : Speed;
+                Speed = Three.PrefersReducedMotion() ? 0 : Speed;
                 Cube = cube;
             });
         }

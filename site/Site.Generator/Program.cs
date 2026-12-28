@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using NetWasm.UI;
 using NetWasm.UI.Server;
+using Site.Demos;
 using Site.Pages;
 
 namespace Site.Generator;
@@ -314,7 +315,13 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
     {
         var result = await ServerRenderer.RenderAsync(
             () => Islands.Create(name)!,
-            new ServerRenderOptions { Path = path, Timeout = TimeSpan.FromSeconds(30), QueueTimeout = TimeSpan.FromSeconds(30) });
+            new ServerRenderOptions
+            {
+                Path = path,
+                Services = new Services().Add<IThreeJs>(new NoThreeJs()),
+                Timeout = TimeSpan.FromSeconds(30),
+                QueueTimeout = TimeSpan.FromSeconds(30),
+            });
         if (!result.Rendered || result.TimedOut)
         {
             throw new InvalidOperationException($"The {name} island did not render at {path}.");
