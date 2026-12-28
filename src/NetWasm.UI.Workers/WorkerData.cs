@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
@@ -55,6 +56,32 @@ public sealed class WorkerWriter
         Raw(value);
     }
 
+    /// <summary>Writes a value: its four parts, so that also its scale comes back.</summary>
+    public void Decimal(decimal value)
+    {
+        foreach (var part in decimal.GetBits(value))
+        {
+            Bits(part, 4);
+        }
+    }
+
+    /// <summary>Writes a value and its kind. No time zone is looked up: a local time stays the same clock time.</summary>
+    public void DateTime(DateTime value)
+    {
+        Int(value.Ticks);
+        Bits((int)value.Kind, 1);
+    }
+
+    /// <summary>Writes a value as its clock time and its offset, which is always whole minutes.</summary>
+    public void DateTimeOffset(DateTimeOffset value)
+    {
+        Int(value.Ticks);
+        Int(value.Offset.Ticks / TimeSpan.TicksPerMinute);
+    }
+
+    /// <summary>Writes a value.</summary>
+    public void Guid(Guid value) => Raw(value.ToByteArray());
+
     /// <summary>What was written.</summary>
     public byte[] ToArray() => buffer.AsSpan(0, length).ToArray();
 
@@ -93,6 +120,9 @@ public sealed class WorkerWriter
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class WorkerReader
 {
+    // DateTime.MaxValue.Ticks; DateTime names a method here.
+    private const ulong MaxTicks = 3155378975999999999;
+
     private readonly byte[] data;
     private int position;
 
@@ -153,6 +183,51 @@ public sealed class WorkerReader
         return count < 0 ? null : Raw(count).ToArray();
     }
 
+    /// <summary>Reads a value.</summary>
+    public decimal Decimal()
+    {
+        int low = (int)Bits(4), middle = (int)Bits(4), high = (int)Bits(4), flags = (int)Bits(4);
+        var scale = (flags >> 16) & 255;
+
+        // The sign and a scale of up to 28 are all the flags there are.
+        return (flags & 0x7F00FFFF) == 0 && scale <= 28 ? new decimal(low, middle, high, flags < 0, (byte)scale) : throw Unreadable();
+    }
+
+    /// <summary>Reads a value.</summary>
+    public DateTime DateTime()
+    {
+        var ticks = Ticks();
+        var kind = Next();
+        return kind <= (byte)DateTimeKind.Local ? new DateTime(ticks, (DateTimeKind)kind) : throw Unreadable();
+    }
+
+    /// <summary>Reads a value.</summary>
+    public DateTimeOffset DateTimeOffset()
+    {
+        var clock = Ticks();
+        var minutes = Int();
+        if (minutes is < -14 * 60 or > 14 * 60)
+        {
+            throw Unreadable();
+        }
+
+        var offset = minutes * TimeSpan.TicksPerMinute;
+        return (ulong)(clock - offset) <= MaxTicks ? new DateTimeOffset(clock, new TimeSpan(offset)) : throw Unreadable();
+    }
+
+    /// <summary>Reads a value.</summary>
+    public Guid Guid() => new(Raw(16));
+
+    /// <summary>Adds an entry that was read. Damaged data can hold a key twice, or none.</summary>
+    public void Add<TKey, TValue>(Dictionary<TKey, TValue> entries, TKey key, TValue value)
+        where TKey : notnull
+    {
+        if (key is null || !entries.TryAdd(key, value))
+        {
+            throw Unreadable();
+        }
+    }
+
     /// <summary>Checks that everything was read.</summary>
     public void End()
     {
@@ -164,6 +239,12 @@ public sealed class WorkerReader
 
     private static WorkerException Unreadable() =>
         new("A value between the app and a worker can't be read: they may be from different builds.");
+
+    private long Ticks()
+    {
+        var ticks = Int();
+        return (ulong)ticks <= MaxTicks ? ticks : throw Unreadable();
+    }
 
     private byte Next() => position < data.Length ? data[position++] : throw Unreadable();
 

@@ -183,7 +183,7 @@ app.Mount<App>("#app");
 
 Use the builder in new code. Web Workers (NwUi.Workers) register on it too:
 `builder.Services.AddWorker<T>()` or `AddWorkerPool<T>()`. A worker contract sends your classes and
-records without a `JsonContext`; `DateTime`, `Guid`, `decimal` and dictionaries need one.
+records without a `JsonContext`; only a type that contains itself and some framework types need one.
 `BrowserApp.Start(root, services)` is
 the older form; it still works. Per-subtree services: `Provide(new Services().AddLazy<T>())`.
 

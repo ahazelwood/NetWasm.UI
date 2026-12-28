@@ -98,6 +98,10 @@ internal sealed class DataCodecs
             case SpecialType.System_Char or SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or SpecialType.System_UInt16
                 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64:
                 return codec.Call("Int", "unchecked((long)", "unchecked((" + codec.Type + ")");
+            case SpecialType.System_Decimal:
+                return codec.Call("Decimal", string.Empty, string.Empty);
+            case SpecialType.System_DateTime:
+                return codec.Call("DateTime", string.Empty, string.Empty);
         }
 
         if (!compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
@@ -134,6 +138,21 @@ internal sealed class DataCodecs
             }
 
             var ns = named.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+            if (ns == "System" && named.MetadataName is "DateTimeOffset" or "Guid")
+            {
+                return codec.Call(named.MetadataName, string.Empty, string.Empty);
+            }
+
+            if (ns == "System" && named.MetadataName == "TimeSpan")
+            {
+                return codec.Ticks();
+            }
+
+            if (ns == "System.Collections.Generic" && named.MetadataName is "Dictionary`2" or "IDictionary`2" or "IReadOnlyDictionary`2")
+            {
+                return Entries(codec, named.TypeArguments[0], named.TypeArguments[1]);
+            }
+
             if (ns == "System.Collections.Generic" && named.MetadataName is "List`1" or "IList`1" or "IReadOnlyList`1")
             {
                 return Sequence(codec, named.TypeArguments[0], "Count", "global::System.Collections.Generic.List<" + named.TypeArguments[0].ToDisplayString(Fq) + ">");
@@ -186,6 +205,24 @@ internal sealed class DataCodecs
             "            var n = r.Count();\n            if (n < 0)\n            {\n                return null;\n            }\n\n            var v = " + create + ";\n" +
             "            for (var i = 0; i < n; i++)\n            {\n                " + (list is null ? "v[i] = " + element.Read : "v.Add(" + element.Read + ")") + ";\n            }\n\n            return v;\n",
             "[" + element.Shape + "]");
+        return true;
+    }
+
+    private bool Entries(Codec codec, ITypeSymbol keyType, ITypeSymbol valueType)
+    {
+        if (Visit(keyType) is not { } key || Visit(valueType) is not { } value)
+        {
+            return false;
+        }
+
+        Methods(
+            codec,
+            "            w.Int(v is null ? -1 : v.Count);\n            if (v is null)\n            {\n                return;\n            }\n\n" +
+            "            foreach (var e in v)\n            {\n                " + key.Write("e.Key") + ";\n                " + value.Write("e.Value") + ";\n            }\n",
+            "            var n = r.Count();\n            if (n < 0)\n            {\n                return null;\n            }\n\n" +
+            "            var v = new global::System.Collections.Generic.Dictionary<" + key.Type + ", " + value.Type + ">(n);\n" +
+            "            for (var i = 0; i < n; i++)\n            {\n                r.Add(v, " + key.Read + ", " + value.Read + ");\n            }\n\n            return v;\n",
+            "[" + key.Shape + "=" + value.Shape + "]");
         return true;
     }
 
@@ -375,6 +412,16 @@ internal sealed class DataCodecs
             after = to.Length > 0 ? "))" : ")";
             Read = from.Length > 0 ? from + "r." + method + "())" : "r." + method + "()";
             Shape = Type + members;
+            return true;
+        }
+
+        /// <summary>A TimeSpan: any number of ticks is one.</summary>
+        public bool Ticks()
+        {
+            before = "w.Int(";
+            after = ".Ticks)";
+            Read = "new " + Type + "(r.Int())";
+            Shape = Type;
             return true;
         }
 

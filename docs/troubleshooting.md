@@ -81,7 +81,7 @@ See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-t
   `NetWasm.UI.Generated`.
 
 - **`NWUI101`.** A worker contract has a method or a type that can't be sent; the message names it. For
-  a type such as `DateTime` or a dictionary, give the contract a `JsonContext`. See
+  a type that contains itself, such as a tree node, give the contract a `JsonContext`. See
   [Send your own types](workers.md#send-your-own-types).
 
 ### Package and reflection errors

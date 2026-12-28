@@ -162,8 +162,9 @@ A contract is an interface marked `[WorkerContract]`. Its methods return `Task`,
 
 - `bool`, `int`, `float`, `double`, `string`, and `byte[]`, `int[]`, `float[]`, `double[]`, passed
   directly;
-- the other integer types, `char`, enums, `T?`, arrays, `List<T>`, `IList<T>` and `IReadOnlyList<T>`,
-  and classes, records and structs made of these; see [Send your own types](#send-your-own-types);
+- the other integer types, `char`, `decimal`, dates and times, `Guid`, enums, `T?`, arrays, lists,
+  dictionaries, and classes, records and structs made of these; see
+  [Send your own types](#send-your-own-types);
 - any other type as JSON; see [Send other types as JSON](#send-other-types-as-json);
 - one `CancellationToken`;
 - one `IProgress<T>`.
@@ -192,13 +193,15 @@ receiver gets a copy.
 | Type | Sent without a `JsonContext` |
 |---|---|
 | `bool`, `char`, integers from `sbyte` to `ulong`, `float`, `double`, `string` | Yes |
+| `decimal`, `Guid`, `TimeSpan` | Yes |
+| `DateTime`, `DateTimeOffset` | Yes, with the `Kind` or the offset; the clock time is never converted |
 | Enums | Yes, as their number |
 | `T?` of a value type sent this way | Yes |
 | One-dimensional arrays, `List<T>`, `IList<T>`, `IReadOnlyList<T>` | Yes; an interface arrives as a `List<T>` |
+| `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>` | Yes; an interface arrives as a `Dictionary`, and a custom comparer is not sent |
 | Your classes, records and structs, also generic or nested ones | Yes, their public properties |
 | A type that contains itself, such as a tree node | No |
-| `decimal`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `Guid` | No: send a `long` or a `string`, or use a `JsonContext` |
-| Dictionaries, tuples, other collections, multi-dimensional arrays | No |
+| `DateOnly`, `TimeOnly`, tuples, other collections, multi-dimensional arrays, other framework types | No |
 | Interfaces and abstract classes | No |
 
 A type that can't be sent is error `NWUI101`, which names the type and the reason. For your own types:
@@ -208,7 +211,7 @@ A type that can't be sent is error `NWUI101`, which names the type and the reaso
   sent.
 - The type needs a public constructor without parameters, or exactly one whose parameters are all
   such properties, as a record has.
-- `null` stays `null`, for strings, arrays, lists and objects.
+- `null` stays `null`, for strings, arrays, lists, dictionaries and objects.
 - A value is sent as the type the contract declares: the properties a derived class adds are not sent.
 - An object that is referenced twice arrives as two objects.
 
@@ -217,16 +220,16 @@ A type that can't be sent is error `NWUI101`, which names the type and the reaso
 For types the table excludes, name a `JsonSerializerContext` that lists the contract's types:
 
 ```csharp
-public sealed record Shift(DateTime Start, Dictionary<string, int> Hours);
+public sealed record Folder(string Name, List<Folder> Children);
 
-[WorkerContract(Worker = "MyApp.Worker", JsonContext = typeof(PlannerJson))]
-public interface IPlanner
+[WorkerContract(Worker = "MyApp.Worker", JsonContext = typeof(FolderJson))]
+public interface IFolders
 {
-    Task<Shift> PlanAsync(Shift draft);
+    Task<Folder> SortAsync(Folder root);
 }
 
-[JsonSerializable(typeof(Shift))]
-public sealed partial class PlannerJson : JsonSerializerContext;
+[JsonSerializable(typeof(Folder))]
+public sealed partial class FolderJson : JsonSerializerContext;
 ```
 
 The contract then sends every type that isn't passed directly as JSON, and System.Text.Json's

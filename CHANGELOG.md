@@ -52,11 +52,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
-- Workers: a `[WorkerContract]` can send your own classes, records, structs, enums and lists without a
-  `JsonContext`, which used to be error `NWUI101`. Generated code sends them as bytes, so the app and
-  the worker no longer need System.Text.Json's serializer for them: `samples/Workers` and `samples/Tsp`
-  are less than half their size. A contract with a `JsonContext` doesn't change. See "Send your own
-  types" in docs/workers.md.
+- Workers: a `[WorkerContract]` can send your own classes, records and structs, `decimal`, `DateTime`,
+  `Guid`, enums, lists and dictionaries without a `JsonContext`, which used to be error `NWUI101`.
+  Generated code sends them as bytes, so the app and the worker no longer need System.Text.Json's
+  serializer for them: `samples/Workers` and `samples/Tsp` are less than half their size. A contract
+  with a `JsonContext` doesn't change. See "Send your own types" in docs/workers.md.
 
 ### Changed
 

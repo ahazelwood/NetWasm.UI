@@ -120,6 +120,15 @@ public class WorkerDataTests
             public List<string?>? Names { get; set; }
             public IReadOnlyList<Point>? Points { get; set; }
             public Person? Owner { get; set; }
+            public decimal Price { get; set; }
+            public decimal? NoPrice { get; set; }
+            public DateTime Date { get; set; }
+            public DateTimeOffset Moment { get; set; }
+            public TimeSpan Length { get; set; }
+            public Guid Key { get; set; }
+            public Dictionary<string, Person?>? People { get; set; }
+            public IDictionary<Guid, decimal>? Prices { get; set; }
+            public IReadOnlyDictionary<Level, List<DateTime>>[]? Days { get; set; }
             public string @class { get; init; } = "";
             public int Computed => I32 * 2;
             [System.Text.Json.Serialization.JsonIgnore] public string Secret { get; set; } = "default";
@@ -201,7 +210,10 @@ public class WorkerDataTests
                 U32 = uint.MaxValue, U64 = ulong.MaxValue, Letter = 'å', F32 = float.Epsilon, F64 = double.NaN, Text = "é\0\ud83d", Level = Level.High,
                 Maybe = Level.Low, Raw = new byte[] { 0, 255 }, Numbers = Enumerable.Range(-100, 200).ToArray(), Rows = new[] { new[] { 1 }, null!, Array.Empty<int>() },
                 Deep = new[] { new[] { new List<int[]> { new[] { 7 } } } }, Names = new() { "", null }, Points = new[] { new Point(1.5, -2) },
-                Owner = new Person("Ada", 36) { Nick = "A" }, @class = "keyword", Secret = "kept here", Shown = "seen",
+                Owner = new Person("Ada", 36) { Nick = "A" }, Price = -1.10m, Date = new DateTime(638000000000000001, DateTimeKind.Local),
+                Moment = new DateTimeOffset(2024, 2, 29, 1, 2, 3, TimeSpan.FromMinutes(-570)), Length = TimeSpan.MinValue, Key = new Guid("00112233-4455-6677-8899-aabbccddeeff"),
+                People = new() { ["b"] = new Person("Bo", 1), ["a"] = null, [""] = null }, Prices = new Dictionary<Guid, decimal> { [Guid.Empty] = decimal.MaxValue },
+                Days = new[] { new Dictionary<Level, List<DateTime>> { [Level.High] = new() { DateTime.MaxValue } }, null! }, @class = "keyword", Secret = "kept here", Shown = "seen",
             };
         }
         """;
@@ -313,6 +325,79 @@ public class WorkerDataTests
         Assert.Throws<WorkerException>(() => new WorkerReader(data, 1).Bytes());
     }
 
+    public static TheoryData<decimal> Decimals => [0m, -0.0m, 1.10m, 0.0000000000000000000000000001m, decimal.MaxValue, decimal.MinValue];
+
+    [Theory]
+    [MemberData(nameof(Decimals))]
+    public void A_decimal_keeps_its_scale_and_sign(decimal value) =>
+        Assert.Equal(decimal.GetBits(value), decimal.GetBits(Read(w => w.Decimal(value), static r => r.Decimal())));
+
+    [Fact]
+    public void Dates_keep_their_ticks_kind_and_offset()
+    {
+        foreach (var kind in new[] { DateTimeKind.Unspecified, DateTimeKind.Utc, DateTimeKind.Local })
+        {
+            foreach (var ticks in new[] { 0, 1, DateTime.MaxValue.Ticks })
+            {
+                var date = Read(w => w.DateTime(new DateTime(ticks, kind)), static r => r.DateTime());
+                Assert.Equal((ticks, kind), (date.Ticks, date.Kind));
+            }
+        }
+
+        var clock = new DateTime(2024, 1, 1);
+        foreach (var moment in new[] { DateTimeOffset.MinValue, DateTimeOffset.MaxValue, new DateTimeOffset(clock, TimeSpan.FromHours(14)), new DateTimeOffset(clock, TimeSpan.FromHours(-14)) })
+        {
+            var read = Read(w => w.DateTimeOffset(moment), static r => r.DateTimeOffset());
+            Assert.True(moment.EqualsExact(read), read.ToString("O"));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 29 << 16)] // a scale over 28
+    [InlineData(0, 0, 0, 1)] // bits that are always 0
+    [InlineData(0, 0, 0, 1 << 24)]
+    public void A_damaged_decimal_is_refused(int low, int middle, int high, int flags) => Refused(
+        w =>
+        {
+            foreach (var part in new[] { low, middle, high, flags })
+            {
+                w.Single(BitConverter.Int32BitsToSingle(part));
+            }
+        },
+        static r => r.Decimal());
+
+    [Fact]
+    public void A_damaged_date_is_refused()
+    {
+        var last = DateTime.MaxValue.Ticks;
+        foreach (var ticks in new[] { -1, last + 1, long.MinValue, long.MaxValue })
+        {
+            Refused(w => { w.Int(ticks); w.Int(0); }, static r => r.DateTime());
+            Refused(w => { w.Int(ticks); w.Int(0); }, static r => r.DateTimeOffset());
+        }
+
+        // Kinds are 0 to 2; Int writes 3 as the byte 6.
+        Refused(static w => { w.Int(0); w.Int(3); }, static r => r.DateTime());
+
+        // Over 14 hours, or a moment outside the calendar.
+        foreach (var (ticks, minutes) in new[] { (last / 2, 841L), (last / 2, -841L), (last / 2, long.MinValue), (0L, 1L), (last, -1L) })
+        {
+            Refused(w => { w.Int(ticks); w.Int(minutes); }, static r => r.DateTimeOffset());
+        }
+    }
+
+    [Fact]
+    public void A_key_that_is_missing_or_there_twice_is_refused()
+    {
+        var reader = new WorkerReader(new WorkerWriter(1).ToArray(), 1);
+        var entries = new Dictionary<string, int>();
+
+        reader.Add(entries, "a", 1);
+        Assert.Throws<WorkerException>(() => reader.Add(entries, "a", 2));
+        Assert.Throws<WorkerException>(() => reader.Add(entries, null!, 2));
+        Assert.Equal(1, Assert.Single(entries).Value);
+    }
+
     [Fact]
     public void A_string_needs_two_bytes_a_character_and_an_integer_ends()
     {
@@ -364,6 +449,7 @@ public class WorkerDataTests
     [InlineData("public class Dto { public Dto() { } public Dto(int x) { X = x; } public int X { get; set; } }")]
     [InlineData("public record struct Dto(int X, Inner? In); public readonly record struct Inner(ulong[][] Rows);")]
     [InlineData("public struct Dto { public int X { get; set; } }")]
+    [InlineData("public class Dto { public System.Collections.Generic.Dictionary<string, System.DateTime?>? Map { get; set; } public System.Guid? Id { get; set; } public System.TimeSpan? T { get; set; } public decimal[]? D { get; set; } }")]
     [InlineData("public class Dto { public System.Collections.Generic.IList<Item<int>>? Items { get; set; } } public class Item<T> { public T? Value { get; set; } }")]
     public void The_code_for_a_type_compiles_without_warnings(string type)
     {
@@ -377,10 +463,12 @@ public class WorkerDataTests
     [Theory]
     [InlineData("public class Dto { public Dto? Next { get; set; } }", "'Dto' contains itself")]
     [InlineData("public class Dto { public int X { get; set; } public G<int>? Deep { get; set; } } public class G<T> { public G<G<T>>? Next { get; set; } }", "nested too deeply")]
-    [InlineData("public class Dto { public System.DateTime When { get; set; } }", "'System.DateTime' does not cross")]
-    [InlineData("public class Dto { public System.DateTime? When { get; set; } }", "'System.DateTime' does not cross")]
-    [InlineData("public class Dto { public System.DateTime[]? When { get; set; } }", "'System.DateTime' does not cross")]
-    [InlineData("public class Dto { public System.Collections.Generic.Dictionary<string, int>? Map { get; set; } }", "does not cross")]
+    [InlineData("public class Dto { public System.Uri Where { get; set; } }", "'System.Uri' does not cross")]
+    [InlineData("public struct Bad { } public class Dto { public Bad? Where { get; set; } }", "'Bad' has no public property")]
+    [InlineData("public class Dto { public System.Uri[]? Where { get; set; } }", "'System.Uri' does not cross")]
+    [InlineData("public class Dto { public System.Collections.Generic.HashSet<int>? Set { get; set; } }", "does not cross")]
+    [InlineData("public class Dto { public System.Collections.Generic.Dictionary<System.Uri, int>? Map { get; set; } }", "'System.Uri' does not cross")]
+    [InlineData("public class Dto { public System.Collections.Generic.Dictionary<int, System.Uri>? Map { get; set; } }", "'System.Uri' does not cross")]
     [InlineData("public class Dto { public (int, int) Pair { get; set; } }", "does not cross")]
     [InlineData("public class Dto { public int[,]? Grid { get; set; } }", "does not cross")]
     [InlineData("public abstract class Dto { }", "'Dto' does not cross")]
@@ -419,10 +507,10 @@ public class WorkerDataTests
     }
 
     [Theory]
-    [InlineData("System.Threading.Tasks.Task<System.DateTime> Use();")]
-    [InlineData("System.Threading.Tasks.Task Use(System.DateTime value);")]
-    [InlineData("System.Threading.Tasks.Task Use(System.IProgress<System.DateTime> progress);")]
-    [InlineData("System.Collections.Generic.IAsyncEnumerable<System.DateTime> Use();")]
+    [InlineData("System.Threading.Tasks.Task<System.Uri> Use();")]
+    [InlineData("System.Threading.Tasks.Task Use(System.Uri value);")]
+    [InlineData("System.Threading.Tasks.Task Use(System.IProgress<System.Uri> progress);")]
+    [InlineData("System.Collections.Generic.IAsyncEnumerable<System.Uri> Use();")]
     public void A_type_that_cannot_be_sent_is_refused_wherever_a_method_uses_it(string method)
     {
         var (_, _, diagnostics) = WorkerGeneratorTests.Generate(
@@ -430,7 +518,7 @@ public class WorkerDataTests
             "public static class Setup { public static object Create() => NetWasm.UI.Workers.WorkerServices.AddWorker<IUse>(new NetWasm.UI.Services()); }",
             WorkerGeneratorTests.Stubs);
 
-        Assert.Contains("'IUse.Use': 'System.DateTime' does not cross", Assert.Single(diagnostics).GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("'IUse.Use': 'System.Uri' does not cross", Assert.Single(diagnostics).GetMessage(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -475,11 +563,26 @@ public class WorkerDataTests
         return Activator.CreateInstance(type, Compiled.Value.GetType("NetWasm.UI.Workers.WorkerChannel")!.GetMethod("Dedicated")!.Invoke(null, new object?[] { "W", false }))!;
     }
 
+    private static T Read<T>(Action<WorkerWriter> write, Func<WorkerReader, T> read)
+    {
+        var writer = new WorkerWriter(1);
+        write(writer);
+        var reader = new WorkerReader(writer.ToArray(), 1);
+        var value = read(reader);
+        reader.End();
+        return value;
+    }
+
+    private static void Refused<T>(Action<WorkerWriter> write, Func<WorkerReader, T> read) => Assert.Throws<WorkerException>(() => { Read(write, read); });
+
     // All public properties, all the way down, as text.
     private static string Describe(object? value) => value switch
     {
         null => "null",
         string s => "\"" + s + "\"",
+        DateTime d => d.ToString("O") + d.Kind,
+        DateTimeOffset d => d.ToString("O"),
+        IDictionary map => "[" + string.Join(",", map.Keys.Cast<object>().Select(k => Describe(k) + "=" + Describe(map[k]))) + "]",
         IEnumerable items => "[" + string.Join(",", items.Cast<object?>().Select(Describe)) + "]",
         _ when value.GetType().Assembly == Compiled.Value && !value.GetType().IsEnum =>
             "{" + string.Join(",", value.GetType().GetProperties().Select(p => p.Name + "=" + Describe(p.GetValue(value)))) + "}",
