@@ -175,11 +175,11 @@ new MultiComboboxItem {
 #line 21 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                                                                                     Disabled
 #line hidden
- = 
+ = new(() => 
 #line 21 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                                                                                                lang.Disabled
 #line hidden
-,
+),
 #line 21 "/_/samples/Primitives/MultiComboboxDemo.nwui"
                                                                                                                               ChildContent
 #line hidden
