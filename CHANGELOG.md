@@ -81,6 +81,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
+  changes them, and tag and attribute names are read once per page.
+- Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
 
 ### Fixed
 

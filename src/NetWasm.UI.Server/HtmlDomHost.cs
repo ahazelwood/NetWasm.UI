@@ -46,7 +46,7 @@ internal sealed class HtmlDomHost : IDomHost
                 case Op.CreateSvgElement:
                 {
                     var id = ReadInt(ops, ref pos);
-                    var tag = ReadString(ops, ref pos);
+                    var tag = ReadName(ops, ref pos);
                     Set(id, new HtmlNode(HtmlNodeKind.Element, tag, svg: op == Op.CreateSvgElement));
                     break;
                 }
@@ -76,7 +76,7 @@ internal sealed class HtmlDomHost : IDomHost
                 case Op.SetAttribute:
                 {
                     var n = Get(ReadInt(ops, ref pos));
-                    var name = ReadString(ops, ref pos);
+                    var name = ReadName(ops, ref pos);
                     n.SetAttribute(name, HtmlText.EscapeAttribute(ReadString(ops, ref pos)));
                     break;
                 }
@@ -118,7 +118,7 @@ internal sealed class HtmlDomHost : IDomHost
                 {
                     var n = Get(ReadInt(ops, ref pos));
                     var name = ReadString(ops, ref pos);
-                    (n.Properties ??= new Dictionary<string, object>())[name] = ops[pos++] != 0;
+                    (n.Properties ??= new Dictionary<string, object>())[name] = ReadByte(ops, ref pos) != 0;
                     break;
                 }
                 case Op.AppendChild:
@@ -172,7 +172,7 @@ internal sealed class HtmlDomHost : IDomHost
                 case Op.Release:
                 {
                     var id = ReadInt(ops, ref pos);
-                    if (id < nodes.Length)
+                    if ((uint)id < (uint)nodes.Length)
                     {
                         nodes[id] = null;
                     }
@@ -183,8 +183,8 @@ internal sealed class HtmlDomHost : IDomHost
                 {
                     var first = ReadInt(ops, ref pos);
                     var count = ReadInt(ops, ref pos);
-                    var end = Math.Min(first + count, nodes.Length);
-                    if (first < end)
+                    var end = (int)Math.Min((long)first + count, nodes.Length);
+                    if (first >= 0 && first < end)
                     {
                         Array.Clear(nodes, first, end - first);
                     }
@@ -192,13 +192,13 @@ internal sealed class HtmlDomHost : IDomHost
                     break;
                 }
                 case Op.AddListener:
-                    pos += 4;
+                    Skip(ops, ref pos, 4);
                     SkipString(ops, ref pos);
-                    pos += 5;
+                    Skip(ops, ref pos, 5);
                     SkipKeys(ops, ref pos);
                     break;
                 case Op.RemoveListener:
-                    pos += 8;
+                    Skip(ops, ref pos, 8);
                     break;
                 case Op.Mount:
                 {
@@ -216,16 +216,16 @@ internal sealed class HtmlDomHost : IDomHost
                     break;
                 }
                 case Op.Focus:
-                    pos += 4;
+                    Skip(ops, ref pos, 4);
                     break;
                 case Op.FocusEdge:
-                    pos += 5;
+                    Skip(ops, ref pos, 5);
                     break;
                 case Op.Call:
                 {
-                    pos += 4;
+                    Skip(ops, ref pos, 4);
                     SkipString(ops, ref pos);
-                    var count = ops[pos++];
+                    var count = ReadByte(ops, ref pos);
                     for (var k = 0; k < count; k++)
                     {
                         SkipString(ops, ref pos);
@@ -234,21 +234,21 @@ internal sealed class HtmlDomHost : IDomHost
                     break;
                 }
                 case Op.AddGlobalListener:
-                    pos += 1;
+                    Skip(ops, ref pos, 1);
                     SkipString(ops, ref pos);
-                    pos += 5;
+                    Skip(ops, ref pos, 5);
                     SkipKeys(ops, ref pos);
-                    pos += 4;
+                    Skip(ops, ref pos, 4);
                     break;
                 case Op.RemoveGlobalListener:
-                    pos += 4;
+                    Skip(ops, ref pos, 4);
                     break;
                 case Op.ObserveResize:
-                    pos += 8;
+                    Skip(ops, ref pos, 8);
                     break;
                 case Op.ScrollTo:
                     // Nothing scrolls on the server: id, mode and two doubles.
-                    pos += 4 + 1 + 16;
+                    Skip(ops, ref pos, 4 + 1 + 16);
                     break;
                 case Op.DefineTemplate:
                 case Op.DefineSvgTemplate:
@@ -270,16 +270,21 @@ internal sealed class HtmlDomHost : IDomHost
                     break;
                 }
                 case Op.TemplateListener:
-                    pos += 8;
+                    Skip(ops, ref pos, 8);
                     SkipString(ops, ref pos);
-                    pos += 2;
+                    Skip(ops, ref pos, 2);
                     SkipKeys(ops, ref pos);
                     break;
                 case Op.CloneTemplate:
                 {
                     var id = ReadInt(ops, ref pos);
                     var first = ReadInt(ops, ref pos);
-                    var holes = templates[id].Clone();
+                    if (!templates.TryGetValue(id, out var template))
+                    {
+                        throw new InvalidOperationException($"NetWasm.UI: template {id} does not exist.");
+                    }
+
+                    var holes = template.Clone();
                     for (var h = 0; h < holes.Length; h++)
                     {
                         Set(first + h, holes[h]);
@@ -313,8 +318,16 @@ internal sealed class HtmlDomHost : IDomHost
         }
     }
 
+    // More nodes than a page can have. A higher id is not from the renderer, and the table would grow to fit it.
+    private const int MaxNodes = 1 << 26;
+
     private void Set(int id, HtmlNode node)
     {
+        if (id is < 0 or >= MaxNodes)
+        {
+            throw new InvalidOperationException($"NetWasm.UI: {id} is not a node id.");
+        }
+
         if (id >= nodes.Length)
         {
             var size = nodes.Length;
@@ -330,21 +343,74 @@ internal sealed class HtmlDomHost : IDomHost
     }
 
     private HtmlNode Get(int id) =>
-        (id < nodes.Length ? nodes[id] : null) ?? throw new InvalidOperationException($"NetWasm.UI: node {id} does not exist.");
+        ((uint)id < (uint)nodes.Length ? nodes[id] : null) ?? throw new InvalidOperationException($"NetWasm.UI: node {id} does not exist.");
 
     private static int ReadInt(ReadOnlySpan<byte> b, ref int pos)
     {
+        if (b.Length - pos < 4)
+        {
+            throw new InvalidOperationException($"NetWasm.UI: the batch of {b.Length} bytes ends in the number at {pos}.");
+        }
+
         var v = b[pos] | (b[pos + 1] << 8) | (b[pos + 2] << 16) | (b[pos + 3] << 24);
         pos += 4;
         return v;
     }
 
-    private static string ReadString(ReadOnlySpan<byte> b, ref int pos)
+    private static byte ReadByte(ReadOnlySpan<byte> b, ref int pos)
+    {
+        Skip(b, ref pos, 1);
+        return b[pos - 1];
+    }
+
+    // Passes over what the server doesn't use, which must be there all the same.
+    private static void Skip(ReadOnlySpan<byte> b, ref int pos, int count)
+    {
+        if (b.Length - pos < count)
+        {
+            throw new InvalidOperationException($"NetWasm.UI: the batch of {b.Length} bytes ends in the op at {pos}.");
+        }
+
+        pos += count;
+    }
+
+    // The bytes of a text: its length, then the text. A length that is negative or runs past the end throws: skipping a
+    // negative one would go back and read the same ops for ever.
+    private static ReadOnlySpan<byte> ReadBytes(ReadOnlySpan<byte> b, ref int pos)
     {
         var len = ReadInt(b, ref pos);
-        var s = Encoding.UTF8.GetString(b.Slice(pos, len));
+        if (len < 0 || len > b.Length - pos)
+        {
+            throw new InvalidOperationException($"NetWasm.UI: a text of {len} bytes at {pos} does not fit in the batch of {b.Length} bytes.");
+        }
+
+        var bytes = b.Slice(pos, len);
         pos += len;
-        return s;
+        return bytes;
+    }
+
+    private static string ReadString(ReadOnlySpan<byte> b, ref int pos) => Encoding.UTF8.GetString(ReadBytes(b, ref pos));
+
+    // Tag and attribute names repeat on every row: a name read before is used again when its bytes are the same, in any
+    // script. A slot holds the last name that fell in it; the factors
+    // give nearly all common names one of their own. For this render only.
+    private readonly (byte[] Bytes, string Text)[] names = new (byte[], string)[64];
+
+    private string ReadName(ReadOnlySpan<byte> b, ref int pos)
+    {
+        var bytes = ReadBytes(b, ref pos);
+        if (bytes.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        ref var known = ref names[(bytes.Length * 17 + bytes[0] * 7 + bytes[bytes.Length / 2] * 14 + bytes[bytes.Length - 1]) & 63];
+        if (!bytes.SequenceEqual(known.Bytes))
+        {
+            known = (bytes.ToArray(), Encoding.UTF8.GetString(bytes));
+        }
+
+        return known.Text;
     }
 
     // The key list after a listener's flags byte (at pos - 1), when the flags have PreventDefaultKeys.
@@ -356,9 +422,5 @@ internal sealed class HtmlDomHost : IDomHost
         }
     }
 
-    private static void SkipString(ReadOnlySpan<byte> b, ref int pos)
-    {
-        var len = ReadInt(b, ref pos);
-        pos += len;
-    }
+    private static void SkipString(ReadOnlySpan<byte> b, ref int pos) => _ = ReadBytes(b, ref pos);
 }

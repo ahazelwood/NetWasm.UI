@@ -7,17 +7,26 @@ internal static class HtmlText
 {
     public static void EscapeText(StringBuilder sb, string text)
     {
-        foreach (var c in text)
+        // Runs of plain text go in whole: most text has nothing to escape.
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
         {
-            switch (c)
+            var entity = text[i] switch
             {
-                case '&': sb.Append("&amp;"); break;
-                case '<': sb.Append("&lt;"); break;
-                case '>': sb.Append("&gt;"); break;
-                case '\u00a0': sb.Append("&nbsp;"); break;
-                default: sb.Append(c); break;
+                '&' => "&amp;",
+                '<' => "&lt;",
+                '>' => "&gt;",
+                '\u00a0' => "&nbsp;",
+                _ => null,
+            };
+            if (entity is not null)
+            {
+                sb.Append(text, start, i - start).Append(entity);
+                start = i + 1;
             }
         }
+
+        sb.Append(text, start, text.Length - start);
     }
 
     public static void EscapeAttribute(StringBuilder sb, string text)
