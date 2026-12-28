@@ -1,6 +1,6 @@
 // Position, wheel, touch and key data of the event whose handler is running, for NetWasm.UI: the "nwui.eventdata"
 // module (NetWasm.UI.Dom.IEventDataHost), behind DomEvent.TargetScroll, Offset, Page, WheelDelta, Touches,
-// ChangedTouches, Code and IsTrusted.
+// ChangedTouches, Code, IsTrusted and CapsLock.
 //
 // Apart from events.mjs because the build bundles a module whole: an app that only calls DomEvent.PreventDefault() or
 // reads a paste carries none of this. Like events.mjs, it reads globalThis.__nwuiEvent, which dom.mjs sets while the
@@ -34,6 +34,8 @@ export function eventNumbers(kind) {
       return numbers(...Array.from(list).flatMap(t => [t.identifier, t.clientX, t.clientY, t.pageX, t.pageY]));
     }
     if (kind === 6) return numbers(e.isTrusted ? 1 : 0);
+    // Autofill dispatches keydown events that are plain events, without the method.
+    if (kind === 7) return numbers(e.getModifierState?.("CapsLock") ? 1 : 0);
   }
   return numbers();
 }

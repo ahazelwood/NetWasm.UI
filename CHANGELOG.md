@@ -40,6 +40,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
+  event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
+  that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
+  hint at a password field. All are read during the handler, so nothing more is sent with events. The
+  queries have their own module, `nwui.target`, bundled only into apps that ask; an app that supplies
+  its own browser modules needs it then (docs/embedding.md). See "Ask what was hit" in
+  docs/components.md.
+- `TestRenderer.Find` and `FindAll` take selector lists: `r.FindAll("button, a")`.
 - `NwUi.ServerFunctions.Redis` (preview): `services.AddRedisIdempotencyStore()` keeps idempotency keys
   and responses in Redis, so a retried command runs once also when the retry reaches another server
   instance. See "Redis" in docs/server-functions.md.
