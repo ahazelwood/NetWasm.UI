@@ -81,6 +81,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- Primitives: closing a `Command`, `Menu`, `Select` or `Combobox` with thousands of items no longer takes time that
+  grows with the square of their number.
 
 ### Fixed
 

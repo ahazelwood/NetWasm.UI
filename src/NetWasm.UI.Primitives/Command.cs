@@ -354,7 +354,7 @@ internal sealed class CommandEntries
 
     public void Remove(CommandEntry entry)
     {
-        entries.Remove(entry);
+        DomOrder.Remove(entries, entry);
         version.Value = version.Peek() + 1;
     }
 
