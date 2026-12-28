@@ -193,7 +193,7 @@ receiver gets a copy.
 | Type | Sent without a `JsonContext` |
 |---|---|
 | `bool`, `char`, integers from `sbyte` to `ulong`, `float`, `double`, `string` | Yes |
-| `decimal`, `Guid`, `TimeSpan` | Yes |
+| `decimal`, `Guid`, `TimeSpan`, `DateOnly`, `TimeOnly` | Yes; `netstandard2.1` has no `DateOnly` and `TimeOnly`, so their contracts project targets `net10.0-netwasm` |
 | `DateTime`, `DateTimeOffset` | Yes, with the `Kind` or the offset; the clock time is never converted |
 | Enums | Yes, as their number |
 | `T?` of a value type sent this way | Yes |
@@ -201,7 +201,7 @@ receiver gets a copy.
 | `Dictionary<TKey, TValue>`, `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>` | Yes; an interface arrives as a `Dictionary`, and a custom comparer is not sent |
 | Your classes, records and structs, also generic or nested ones | Yes, their public properties |
 | A type that contains itself, such as a tree node | No |
-| `DateOnly`, `TimeOnly`, tuples, other collections, multi-dimensional arrays, other framework types | No |
+| Tuples, other collections, multi-dimensional arrays, other framework types | No |
 | Interfaces and abstract classes | No |
 
 A type that can't be sent is error `NWUI101`, which names the type and the reason. For your own types:

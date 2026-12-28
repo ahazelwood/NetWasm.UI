@@ -80,6 +80,12 @@ public sealed class WorkerWriter
     }
 
     /// <summary>Writes a value.</summary>
+    public void DateOnly(DateOnly value) => Int(value.DayNumber);
+
+    /// <summary>Writes a value.</summary>
+    public void TimeOnly(TimeOnly value) => Int(value.Ticks);
+
+    /// <summary>Writes a value.</summary>
     public void Guid(Guid value) => Raw(value.ToByteArray());
 
     /// <summary>What was written.</summary>
@@ -120,8 +126,9 @@ public sealed class WorkerWriter
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class WorkerReader
 {
-    // DateTime.MaxValue.Ticks; DateTime names a method here.
+    // DateTime.MaxValue.Ticks and DateOnly.MaxValue.DayNumber; both types' names are methods here.
     private const ulong MaxTicks = 3155378975999999999;
+    private const ulong MaxDay = 3652058;
 
     private readonly byte[] data;
     private int position;
@@ -213,6 +220,20 @@ public sealed class WorkerReader
 
         var offset = minutes * TimeSpan.TicksPerMinute;
         return (ulong)(clock - offset) <= MaxTicks ? new DateTimeOffset(clock, new TimeSpan(offset)) : throw Unreadable();
+    }
+
+    /// <summary>Reads a value.</summary>
+    public DateOnly DateOnly()
+    {
+        var day = Int();
+        return (ulong)day <= MaxDay ? global::System.DateOnly.FromDayNumber((int)day) : throw Unreadable();
+    }
+
+    /// <summary>Reads a value.</summary>
+    public TimeOnly TimeOnly()
+    {
+        var ticks = Int();
+        return ticks is >= 0 and < TimeSpan.TicksPerDay ? new TimeOnly(ticks) : throw Unreadable();
     }
 
     /// <summary>Reads a value.</summary>

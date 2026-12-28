@@ -6,7 +6,10 @@ using NetWasm.UI.Workers;
 
 namespace Workers.Contracts;
 
-/// <summary>For the E2E tests, which run the Debug build: types the page itself doesn't send.</summary>
+/// <summary>
+/// For the E2E tests, which run the Debug build: types the page itself doesn't send. The app compiles this file too:
+/// Workers.Contracts targets netstandard2.1, which has no DateOnly and TimeOnly.
+/// </summary>
 [WorkerContract(Worker = "Workers.Primes")]
 public interface IEcho
 {
@@ -23,6 +26,10 @@ public sealed class Sample
     public DateTimeOffset Moment { get; set; }
 
     public TimeSpan Length { get; set; }
+
+    public DateOnly Day { get; set; }
+
+    public TimeOnly Time { get; set; }
 
     public Guid Id { get; set; }
 

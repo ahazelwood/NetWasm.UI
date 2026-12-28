@@ -138,7 +138,7 @@ internal sealed class DataCodecs
             }
 
             var ns = named.ContainingNamespace?.ToDisplayString() ?? string.Empty;
-            if (ns == "System" && named.MetadataName is "DateTimeOffset" or "Guid")
+            if (ns == "System" && named.MetadataName is "DateTimeOffset" or "DateOnly" or "TimeOnly" or "Guid")
             {
                 return codec.Call(named.MetadataName, string.Empty, string.Empty);
             }

@@ -125,6 +125,8 @@ public class WorkerDataTests
             public DateTime Date { get; set; }
             public DateTimeOffset Moment { get; set; }
             public TimeSpan Length { get; set; }
+            public DateOnly Day { get; set; }
+            public TimeOnly? Time { get; set; }
             public Guid Key { get; set; }
             public Dictionary<string, Person?>? People { get; set; }
             public IDictionary<Guid, decimal>? Prices { get; set; }
@@ -211,7 +213,7 @@ public class WorkerDataTests
                 Maybe = Level.Low, Raw = new byte[] { 0, 255 }, Numbers = Enumerable.Range(-100, 200).ToArray(), Rows = new[] { new[] { 1 }, null!, Array.Empty<int>() },
                 Deep = new[] { new[] { new List<int[]> { new[] { 7 } } } }, Names = new() { "", null }, Points = new[] { new Point(1.5, -2) },
                 Owner = new Person("Ada", 36) { Nick = "A" }, Price = -1.10m, Date = new DateTime(638000000000000001, DateTimeKind.Local),
-                Moment = new DateTimeOffset(2024, 2, 29, 1, 2, 3, TimeSpan.FromMinutes(-570)), Length = TimeSpan.MinValue, Key = new Guid("00112233-4455-6677-8899-aabbccddeeff"),
+                Moment = new DateTimeOffset(2024, 2, 29, 1, 2, 3, TimeSpan.FromMinutes(-570)), Length = TimeSpan.MinValue, Day = new DateOnly(2024, 2, 29), Time = new TimeOnly(23, 59, 59, 999), Key = new Guid("00112233-4455-6677-8899-aabbccddeeff"),
                 People = new() { ["b"] = new Person("Bo", 1), ["a"] = null, [""] = null }, Prices = new Dictionary<Guid, decimal> { [Guid.Empty] = decimal.MaxValue },
                 Days = new[] { new Dictionary<Level, List<DateTime>> { [Level.High] = new() { DateTime.MaxValue } }, null! }, @class = "keyword", Secret = "kept here", Shown = "seen",
             };
@@ -350,6 +352,16 @@ public class WorkerDataTests
             var read = Read(w => w.DateTimeOffset(moment), static r => r.DateTimeOffset());
             Assert.True(moment.EqualsExact(read), read.ToString("O"));
         }
+
+        foreach (var day in new[] { DateOnly.MinValue, new DateOnly(2024, 2, 29), DateOnly.MaxValue })
+        {
+            Assert.Equal(day, Read(w => w.DateOnly(day), static r => r.DateOnly()));
+        }
+
+        foreach (var time in new[] { TimeOnly.MinValue, new TimeOnly(12, 30), TimeOnly.MaxValue })
+        {
+            Assert.Equal(time, Read(w => w.TimeOnly(time), static r => r.TimeOnly()));
+        }
     }
 
     [Theory]
@@ -374,6 +386,16 @@ public class WorkerDataTests
         {
             Refused(w => { w.Int(ticks); w.Int(0); }, static r => r.DateTime());
             Refused(w => { w.Int(ticks); w.Int(0); }, static r => r.DateTimeOffset());
+        }
+
+        foreach (var day in new[] { -1, DateOnly.MaxValue.DayNumber + 1, (1L << 32) + 1, long.MinValue, long.MaxValue })
+        {
+            Refused(w => w.Int(day), static r => r.DateOnly());
+        }
+
+        foreach (var ticks in new[] { -1, TimeSpan.TicksPerDay, long.MinValue, long.MaxValue })
+        {
+            Refused(w => w.Int(ticks), static r => r.TimeOnly());
         }
 
         // Kinds are 0 to 2; Int writes 3 as the byte 6.
@@ -582,6 +604,7 @@ public class WorkerDataTests
         string s => "\"" + s + "\"",
         DateTime d => d.ToString("O") + d.Kind,
         DateTimeOffset d => d.ToString("O"),
+        TimeOnly t => t.ToString("O"),
         IDictionary map => "[" + string.Join(",", map.Keys.Cast<object>().Select(k => Describe(k) + "=" + Describe(map[k]))) + "]",
         IEnumerable items => "[" + string.Join(",", items.Cast<object?>().Select(Describe)) + "]",
         _ when value.GetType().Assembly == Compiled.Value && !value.GetType().IsEnum =>

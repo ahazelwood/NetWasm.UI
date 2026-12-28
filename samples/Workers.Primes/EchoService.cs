@@ -24,6 +24,8 @@ public sealed class EchoService : IEcho
             Date = sample.Date.AddDays(1),
             Moment = sample.Moment.AddMinutes(1),
             Length = -sample.Length,
+            Day = sample.Day.AddDays(1),
+            Time = sample.Time.AddMinutes(1),
             Id = sample.Id,
             Totals = totals,
             Seen = sample.Seen,

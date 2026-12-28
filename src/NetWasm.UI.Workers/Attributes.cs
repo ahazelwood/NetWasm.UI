@@ -12,9 +12,9 @@ namespace NetWasm.UI.Workers;
 /// <remarks>
 /// <c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>, <c>string</c>, <c>byte[]</c>, <c>int[]</c>, <c>float[]</c> and
 /// <c>double[]</c> cross natively (arrays are copied once). Other integers, <c>char</c>, <c>decimal</c>,
-/// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>TimeSpan</c>, <c>Guid</c>, enums, arrays, lists, dictionaries and the classes,
-/// records and structs made of all these cross as bytes that generated code writes and reads: their public properties. Any
-/// other type, such as one that contains itself, needs a <see cref="JsonContext"/>.
+/// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>TimeSpan</c>, <c>Guid</c>, enums, arrays,
+/// lists, dictionaries and the classes, records and structs made of all these cross as bytes that generated code writes and
+/// reads: their public properties. Any other type, such as one that contains itself, needs a <see cref="JsonContext"/>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class WorkerContractAttribute : Attribute

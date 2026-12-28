@@ -58,6 +58,8 @@ public sealed class EchoCheck : Component
             Date = date,
             Moment = moment,
             Length = TimeSpan.FromTicks(123456789),
+            Day = new DateOnly(2024, 2, 28),
+            Time = new TimeOnly(23, 58, 59, 999),
             Id = id,
             Totals = new() { ["a"] = 0.10m, ["é"] = 1.5m },
             Seen = new Dictionary<Guid, DateTime?> { [id] = date, [Guid.Empty] = null },
@@ -76,6 +78,8 @@ public sealed class EchoCheck : Component
         Check(got.Date == date.AddDays(1) && got.Date.Kind == DateTimeKind.Utc, "DateTime");
         Check(got.Moment == moment.AddMinutes(1) && got.Moment.Offset == moment.Offset, "DateTimeOffset");
         Check(got.Length.Ticks == -123456789, "TimeSpan");
+        Check(got.Day == new DateOnly(2024, 2, 29), "DateOnly");
+        Check(got.Time == new TimeOnly(23, 59, 59, 999), "TimeOnly");
         Check(got.Id == id, "Guid");
         Check(got.Totals is { Count: 2 } && got.Totals["a!"] == 0.20m && got.Totals["é!"] == 3m, "Dictionary");
         Check(got.Seen is { Count: 2 } && got.Seen[id] == date && got.Seen[Guid.Empty] is null, "IReadOnlyDictionary");
