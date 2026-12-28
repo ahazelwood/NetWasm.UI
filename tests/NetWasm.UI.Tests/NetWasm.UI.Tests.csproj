@@ -44,6 +44,8 @@
          (ModelCasesTests); the benchmarks only time them. -->
     <AdditionalFiles Include="..\..\benchmarks\Shared\ModelsApp.nwui" Link="Benchmarks\ModelsApp.nwui" />
     <Compile Include="..\..\benchmarks\Shared\ModelItems.cs;..\..\benchmarks\Shared\ModelCases.cs" Link="Benchmarks\%(Filename)%(Extension)" />
+    <!-- The "scaling" benchmark's (ScalingCasesTests). -->
+    <Compile Include="..\..\benchmarks\Shared\ScalingCases.cs;..\..\benchmarks\Shared\ScalingApp.cs" Link="Benchmarks\%(Filename)%(Extension)" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
 </Project>

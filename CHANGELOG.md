@@ -52,6 +52,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
+- Benchmarks: a `scaling` set (`benchmarks/Shared/ScalingCases.cs`; WasmBench `scaling` mode, `ScalingBench` with
+  `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
+  typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
+  [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 
 ### Changed
 
