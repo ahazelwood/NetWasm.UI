@@ -1560,4 +1560,239 @@ public class SignalListTests : RendererTest
 
         public int GetHashCode(int obj) => obj;
     }
+
+    // --- Many changes far from the end in one update ------------------------------------------------------------
+
+    private static void InsertInFront(SignalList<int> list, int from, int count) => Scheduler.Batch(() =>
+    {
+        for (var i = 0; i < count; i++)
+        {
+            list.Insert(0, from + i);
+        }
+    });
+
+    [Fact]
+    public void A_few_inserts_in_front_of_a_long_list_are_applied_one_by_one()
+    {
+        var (list, keys, builds) = MountInts([.. Enumerable.Range(0, 2_000)]);
+        var (keysBefore, buildsBefore) = (keys(), builds());
+
+        InsertInFront(list, 10_000, 15);
+
+        Assert.Equal(15, keys() - keysBefore);
+        Assert.Equal(15, builds() - buildsBefore);
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Many_inserts_in_front_of_a_long_list_are_one_diff_that_builds_only_the_new_rows()
+    {
+        // Applied one by one, each would shift the 2,000 rows after it.
+        var (list, keys, builds) = MountInts([.. Enumerable.Range(0, 2_000)]);
+        var (keysBefore, buildsBefore) = (keys(), builds());
+
+        InsertInFront(list, 10_000, 200);
+
+        Assert.Equal(2_200, keys() - keysBefore);
+        Assert.Equal(200, builds() - buildsBefore);
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Many_adds_at_the_end_of_a_long_list_are_applied_one_by_one()
+    {
+        var (list, keys, _) = MountInts([.. Enumerable.Range(0, 2_000)]);
+        var before = keys();
+
+        list.AddRange([.. Enumerable.Range(10_000, 1_000)]);
+
+        Assert.Equal(1_000, keys() - before);
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(2, true)]
+    public void Removing_one_in_ten_of_a_long_list_is_applied_and_one_in_two_is_one_diff(int oneIn, bool diff)
+    {
+        var (list, keys, builds) = MountInts([.. Enumerable.Range(0, 4_000)]);
+        var (keysBefore, buildsBefore) = (keys(), builds());
+
+        list.RemoveAll(i => i % oneIn == 0);
+
+        Assert.Equal(diff ? list.Count : 0, keys() - keysBefore);
+        Assert.Equal(buildsBefore, builds());
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(5_000, true)]    // the last half: each removal shifts the ones after it that are still to go
+    [InlineData(9_000, false)]
+    public void Removing_the_end_of_a_long_list_is_one_diff_when_applying_it_would_shift_more(int from, bool diff)
+    {
+        var (list, keys, builds) = MountInts([.. Enumerable.Range(0, 10_000)]);
+        var (keysBefore, buildsBefore) = (keys(), builds());
+
+        list.RemoveAll(i => i >= from);
+
+        Assert.Equal(diff ? from : 0, keys() - keysBefore);
+        Assert.Equal(buildsBefore, builds());
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void A_change_that_an_effect_makes_after_a_diff_is_applied_by_itself()
+    {
+        // The log still has the 200 inserts then, which the list has already shown.
+        var (list, keys, builds) = MountInts([.. Enumerable.Range(0, 2_000)]);
+        _ = new Effect(() =>
+        {
+            if (list.Count is > 2_000 and < 2_205)
+            {
+                list.Add(50_000 + list.Peek().Count);
+            }
+        });
+        var (keysBefore, buildsBefore) = (keys(), builds());
+
+        InsertInFront(list, 10_000, 200);
+
+        Assert.Equal(2_205, list.Peek().Count);
+        Assert.Equal(205, builds() - buildsBefore);
+        Assert.InRange(keys() - keysBefore, 2_200, 2_210);   // one diff, not one for each item the effect adds
+        Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_touch_among_many_changes_renders_its_row_again_and_no_other(bool touchFirst)
+    {
+        // A diff can't tell which row was touched, and would render all 2,000 again.
+        var (list, _, builds) = MountInts([.. Enumerable.Range(0, 2_000)]);
+        var before = builds();
+
+        Scheduler.Batch(() =>
+        {
+            if (touchFirst)
+            {
+                list.Touch(1_999);
+            }
+
+            InsertInFront(list, 10_000, 200);
+            if (!touchFirst)
+            {
+                list.Touch(2_199);
+            }
+        });
+
+        Assert.Equal(201, builds() - before);
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void After_an_update_with_many_changes_the_next_one_is_applied_one_by_one_again()
+    {
+        var (list, keys, _) = MountInts([.. Enumerable.Range(0, 2_000)]);
+        InsertInFront(list, 10_000, 200);
+        var before = keys();
+
+        InsertInFront(list, 20_000, 16);
+
+        Assert.Equal(16, keys() - before);
+        Assert.Equal(0, list.LoggedChanges);
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Many_moves_across_a_long_list_show_the_items_in_order()
+    {
+        var (list, _, builds) = MountInts([.. Enumerable.Range(0, 1_000)]);
+        var before = builds();
+
+        Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < 900; i++)
+            {
+                list.Move(0, 999);
+                list.Move(998, 1);
+            }
+        });
+
+        Assert.Equal(before, builds());
+        Assert.Equal(string.Join(",", list), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void Randomized_bulk_changes_to_a_long_list_match_a_plain_list()
+    {
+        // Up to 400 changes in an update, mostly near the front, so some updates are applied and others are a diff.
+        var random = new Random(20261228);
+        var next = 1_000;
+        var expected = Enumerable.Range(0, 300).Select(i => new Item(i, "t" + i)).ToList();
+        var list = new SignalList<Item>(expected);
+        App.Mount(new Host(() => Ul(Each(() => list, i => i.Id, i => Li(i.Id + ":" + i.Title)))), "#app");
+
+        for (var round = 0; round < 60; round++)
+        {
+            Scheduler.Batch(() =>
+            {
+                var shrink = expected.Count > 600;
+                for (var c = random.Next(400); c > 0; c--)
+                {
+                    var at = expected.Count == 0 ? 0 : random.Next(Math.Min(20, expected.Count));
+                    var kind = expected.Count < 2 ? 0 : random.Next(shrink ? 3 : 0, 7);
+                    if (kind < 4)
+                    {
+                        var item = new Item(next, "t" + next++);
+                        expected.Insert(at, item);
+                        list.Insert(at, item);
+                    }
+                    else if (kind == 4 || shrink)
+                    {
+                        expected.RemoveAt(at);
+                        list.RemoveAt(at);
+                    }
+                    else if (kind == 5)
+                    {
+                        var to = random.Next(expected.Count);
+                        var item = expected[at];
+                        expected.RemoveAt(at);
+                        expected.Insert(to, item);
+                        list.Move(at, to);
+                    }
+                    else
+                    {
+                        var item = expected[at] with { Title = "r" + round };
+                        expected[at] = item;
+                        list[at] = item;
+                    }
+                }
+            });
+
+            Assert.Equal(string.Join(",", expected.Select(i => i.Id + ":" + i.Title)), Items(Dom.Html));
+        }
+    }
+
+    [Theory]
+    [InlineData(15)]    // applied one by one
+    [InlineData(200)]   // one diff
+    public void Lists_over_one_signal_list_all_follow_it_also_one_that_was_showing_another(int inserts)
+    {
+        var list = new SignalList<int>(Enumerable.Range(0, 2_000));
+        var other = new SignalList<int>([-1, -2]);
+        var away = new Signal<bool>(false);
+        App.Mount(new Host(() => Div(
+            Ul(Each(() => list, i => i, i => Li(i.ToString()))),
+            Ul(Each(() => list, i => i, i => Li(i.ToString()))),
+            Ul(Each(() => away.Value ? other : list, i => i, i => Li(i.ToString()))))), "#app");
+
+        away.Value = true;
+        InsertInFront(list, 10_000, inserts);
+        list.RemoveAt(5);
+        away.Value = false;   // its rows are of a version whose changes are no longer kept
+        InsertInFront(list, 20_000, inserts);
+
+        var rows = string.Concat(list.Select(i => $"<li>{i}</li>"));
+        Assert.Equal(3, Dom.Html.Split("<ul>" + rows).Length - 1);
+    }
 }

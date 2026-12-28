@@ -25,7 +25,8 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     // The change log a keyed list replays (see IChangeLog). Changes since the last flush only: once the flush that
     // follows a change has run every list that reads this one, the log is emptied (trimLog), so it holds no removed
     // item longer than one update. It is also capped near the list's length, because past that a keyed diff of the
-    // whole list is cheaper than replaying; a reader that missed changes does that diff instead.
+    // whole list is cheaper than replaying; a reader that missed changes does that diff instead, and so does one whose
+    // replay would shift too many rows (see Replay).
     private ListChange[] log = Array.Empty<ListChange>();
     private int logCount;
     private int version;
@@ -403,6 +404,14 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
             return false;
         }
 
+        // An insert or a removal shifts every row after it, so many of them far from the end cost the square of the list,
+        // where one diff costs its length: about as much as shifting 640 rows for each item (measured). Not when a
+        // Touch(index) is among them: a diff would have to render every row again for it.
+        if (version - since >= 16 && lastTouch <= since && Shifts(since) > 640L * items.Count)
+        {
+            return false;
+        }
+
         // Up to the version it starts at: a row's cleanup or render may change the list again, and the reader, which that
         // change re-runs, applies it then.
         var end = version;
@@ -430,6 +439,33 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         }
 
         return true;
+    }
+
+    // The rows that applying the changes since a version shifts. Counted back from the last one, whose list is the one
+    // there is now. An insert counts ten times: a diff that only adds rows is about that much cheaper than one that
+    // removes some.
+    private long Shifts(int since)
+    {
+        long shifts = 0;
+        var count = items.Count;
+        for (var i = logCount - 1; i >= since - logBase; i--)
+        {
+            var c = log[i];
+            if (c.Kind == ListChangeKind.Insert)
+            {
+                shifts += 10L * (--count - c.Index);
+            }
+            else if (c.Kind == ListChangeKind.Remove)
+            {
+                shifts += count++ - c.Index;
+            }
+            else if (c.Kind == ListChangeKind.Move)
+            {
+                shifts += Math.Abs(c.To - c.Index);
+            }
+        }
+
+        return shifts;
     }
 
     private void Read()
