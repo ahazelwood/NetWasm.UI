@@ -97,7 +97,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: an expression for a `Prop<T>` property of a component from a referenced project or
   package (`<Tab Disabled="@(!ready.Value)">`) is passed as a getter, as for the project's own
   components, so the component updates when the expression's value changes. It used to get the
-  value once (#372).
+  value once (#372). The same goes for a `Prop<T>` property that one of the project's own components
+  inherits from a base class (#375).
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
