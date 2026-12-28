@@ -1,1 +1,18 @@
 #nullable enable
+NetWasm.UI.Workers.WorkerReader
+NetWasm.UI.Workers.WorkerReader.Bool() -> bool
+NetWasm.UI.Workers.WorkerReader.Bytes() -> byte[]?
+NetWasm.UI.Workers.WorkerReader.Double() -> double
+NetWasm.UI.Workers.WorkerReader.Int() -> long
+NetWasm.UI.Workers.WorkerReader.Single() -> float
+NetWasm.UI.Workers.WorkerReader.String() -> string?
+NetWasm.UI.Workers.WorkerReader.WorkerReader(byte[]? data, int shape) -> void
+NetWasm.UI.Workers.WorkerWriter
+NetWasm.UI.Workers.WorkerWriter.Bool(bool value) -> void
+NetWasm.UI.Workers.WorkerWriter.Bytes(byte[]? value) -> void
+NetWasm.UI.Workers.WorkerWriter.Double(double value) -> void
+NetWasm.UI.Workers.WorkerWriter.Int(long value) -> void
+NetWasm.UI.Workers.WorkerWriter.Single(float value) -> void
+NetWasm.UI.Workers.WorkerWriter.String(string? value) -> void
+NetWasm.UI.Workers.WorkerWriter.ToArray() -> byte[]!
+NetWasm.UI.Workers.WorkerWriter.WorkerWriter(int shape) -> void
