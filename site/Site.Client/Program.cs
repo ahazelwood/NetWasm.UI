@@ -1,6 +1,9 @@
 using System.Runtime.InteropServices.JavaScript;
+using NetWasm.UI;
 using NetWasm.UI.Browser;
 using NetWasm.UI.Reactive;
+using Site.Client.Demos;
+using Site.Demos;
 using Site.Search;
 
 namespace Site.Client;
@@ -17,7 +20,7 @@ public static partial class Program
         SiteHost.Current ??= new SiteJs();
         if (Islands.Create(island) is { } root)
         {
-            BrowserApp.Start(root, selector, "/");
+            BrowserApp.Start(root, new Services().Add<IThreeJs>(new ThreeJs()), selector, "/");
         }
     }
 
