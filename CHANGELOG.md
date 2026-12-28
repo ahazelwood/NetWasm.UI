@@ -86,6 +86,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- `SignalList<T>`: an update with many inserts or removals far from the end of a long list, such as a `RemoveAll` of
+  half of 10,000 items, is shown with one comparison of the whole list instead of row by row, which moved the rest of
+  the list for each change. A row removed and added again in such an update keeps its elements, so an item that was
+  also changed in place still needs `Touch(index)`. A list with a `Touch(index)` in the same update is still changed
+  row by row.
 
 ### Fixed
 
