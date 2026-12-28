@@ -220,7 +220,7 @@ changelog, live examples and benchmarks, generated to static HTML with NetWasm.U
 order and groups of `site/Site.Generator/SiteMap.cs`; a new guide must be added to both
 `docs/README.md` and `SiteMap.cs`, or the build fails. Each live example is a `.nwui` file in
 `site/Site.App/Demos`, published as `source/<name>.nwui.txt` so the page can show its own
-source. The benchmark table in `site/Site.App/Pages/BenchmarksPage.nwui` is copied from
+source; what needs `[JSImport]` is in `site/Site.Client/Demos`. The benchmark table in `site/Site.App/Pages/BenchmarksPage.nwui` is copied from
 `docs/benchmarks.md`; update both together.
 
 ### Docs for AI assistants
