@@ -38,6 +38,9 @@ The dev server sends `Cache-Control: no-cache`, so a normal reload is enough. Ot
 cache `browser/*.wasm`, because NetWasm file names do not change between builds. See
 [Caching](deployment.md#caching).
 
+If a worker call fails with "A value between the app and a worker can't be read: they may be from
+different builds", the browser has an old file of the app or of the worker.
+
 ## A change does not show up
 
 `Build()` runs once, so a value only updates where the framework can track it:
@@ -76,6 +79,10 @@ See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-t
 - **That call throws `InvalidOperationException` at run time.** The generator did not intercept
   it. Check that the project references NwUi and that `InterceptorsNamespaces` includes
   `NetWasm.UI.Generated`.
+
+- **`NWUI101`.** A worker contract has a method or a type that can't be sent; the message names it. For
+  a type such as `DateTime` or a dictionary, give the contract a `JsonContext`. See
+  [Send your own types](workers.md#send-your-own-types).
 
 ### Package and reflection errors
 

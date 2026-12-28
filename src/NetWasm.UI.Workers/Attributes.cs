@@ -41,7 +41,10 @@ public sealed class WorkerServiceAttribute : Attribute
 {
 }
 
-/// <summary>A worker call failed: the worker threw, could not start, or was terminated while the call ran.</summary>
+/// <summary>
+/// A worker call failed: the worker threw, could not start or was terminated while the call ran, or the app and the worker
+/// are from builds with different contract types.
+/// </summary>
 public sealed class WorkerException : Exception
 {
     /// <summary>Creates the exception.</summary>
