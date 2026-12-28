@@ -87,9 +87,10 @@ to every instance. The instances share it.
 | `nwui.announce` | `RouterOptions.Focus` or `Announce` | `announce.mjs` (`$(NetWasmUIAnnounceModulePath)`) | The instances share its one live region. It looks for the focus target in the whole document, not only inside the app's root. |
 | `nwui.resize` | Observing sizes: `Html.OnResize` (`Accordion` and `AnchoredPanel` use it too) | `resize.mjs` (`$(NetWasmUIResizeModulePath)`) | Loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 | `nwui.events` | Acting on the live event: `DomEvent.PreventDefault()`, `DataTransferTypes`, `DataTransferText`, `ClipboardTypes`, `ClipboardText`, `ReadDataTransferText(maxLength)`, `ReadClipboardText(maxLength)` | `events.mjs` (`$(NetWasmUIEventsModulePath)`) | |
-| `nwui.eventdata` | Reading the live event's `DomEvent.TargetScroll`, `Offset`, `Page`, `WheelDelta`, `Touches`, `ChangedTouches`, `Code`, `IsTrusted` or `CapsLock` | `eventdata.mjs` (`$(NetWasmUIEventDataModulePath)`) | |
+| `nwui.eventdata` | Reading the live event's `DomEvent.TargetScroll`, `Offset`, `Page`, `WheelDelta`, `Touches`, `ChangedTouches`, `Code` or `IsTrusted` | `eventdata.mjs` (`$(NetWasmUIEventDataModulePath)`) | |
 | `nwui.pointer` | `DomEvent.PointerId` | `pointer.mjs` (`$(NetWasmUIPointerModulePath)`) | |
 | `nwui.target` | `DomEvent.TargetMatches(…)`, `DomEvent.TargetAttribute(…)` | `target.mjs` (`$(NetWasmUITargetModulePath)`) | |
+| `nwui.capslock` | `DomEvent.CapsLock` | `capslock.mjs` (`$(NetWasmUICapsLockModulePath)`) | |
 | `nwui.capture` | `Element.HasPointerCapture(pointerId)` | `capture.mjs` (`$(NetWasmUICaptureModulePath)`) | |
 | `nwui.selection` | `Element.GetSelectionRange()` | `selection.mjs` (`$(NetWasmUISelectionModulePath)`) | |
 | `nwui.textselection` | `Element.GetTextSelection()`, `Element.SetTextSelection(…)`, `Html.SelectedText()` | `textselection.mjs` (`$(NetWasmUITextSelectionModulePath)`) | |
@@ -108,6 +109,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.eventdata" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.pointer" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.target" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.capslock" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.capture" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.selection" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.textselection" HostSupplied="true" />
@@ -126,6 +128,7 @@ import * as events from "/nwui/events.mjs";
 import * as eventdata from "/nwui/eventdata.mjs";
 import * as pointer from "/nwui/pointer.mjs";
 import * as target from "/nwui/target.mjs";
+import * as capslock from "/nwui/capslock.mjs";
 import * as capture from "/nwui/capture.mjs";
 import * as selection from "/nwui/selection.mjs";
 import * as textselection from "/nwui/textselection.mjs";
@@ -143,6 +146,7 @@ const app = await open({
     "nwui.eventdata": eventdata,
     "nwui.pointer": pointer,
     "nwui.target": target,
+    "nwui.capslock": capslock,
     "nwui.capture": capture,
     "nwui.selection": selection,
     "nwui.textselection": textselection,

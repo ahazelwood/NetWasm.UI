@@ -131,16 +131,17 @@ public sealed class TargetQueryBundleTests : PageTest
     }
 
     [Fact]
-    public async Task An_app_that_never_asks_does_not_have_the_module()
+    public async Task An_app_that_never_asks_does_not_have_the_modules()
     {
         var page = await (await Page.APIRequest.GetAsync("/browser/netwasm.page.mjs")).TextAsync();
         var interop = await (await Page.APIRequest.GetAsync("/browser/interop.json")).TextAsync();
 
         Assert.DoesNotContain("targetMatches", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("CapsLock", page, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(interop);
         foreach (var import in json.RootElement.GetProperty("imports").EnumerateArray())
         {
-            Assert.NotEqual("nwui.target", import.GetProperty("module").GetString());
+            Assert.DoesNotContain(import.GetProperty("module").GetString(), new[] { "nwui.target", "nwui.capslock" });
         }
     }
 }

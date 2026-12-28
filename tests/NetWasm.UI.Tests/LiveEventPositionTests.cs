@@ -73,7 +73,7 @@ public class LiveEventPositionTests : RendererTest
         var div = Mount(OnClick(e => kept = e));
         Dom.LiveNumbers[EventNumbers.Offset] = new[] { 1.0, 2.0 };
         Dom.LiveNumbers[EventNumbers.Trusted] = new[] { 1.0 };
-        Dom.LiveNumbers[EventNumbers.CapsLock] = new[] { 1.0 };
+        Dom.LiveCapsLock = true;
         Dom.LiveCode = "KeyA";
 
         Fire(div, "click");
@@ -190,9 +190,9 @@ public class LiveEventPositionTests : RendererTest
         var div = Mount(On("keydown", e => seen.Add(e.CapsLock)));
 
         Fire(div, "keydown"); // the host has no such number, as for an event without modifier state
-        Dom.LiveNumbers[EventNumbers.CapsLock] = new[] { 1.0 };
+        Dom.LiveCapsLock = true;
         Fire(div, "keydown");
-        Dom.LiveNumbers[EventNumbers.CapsLock] = new[] { 0.0 };
+        Dom.LiveCapsLock = false;
         Fire(div, "keydown");
 
         Assert.Equal(new[] { false, true, false }, seen);

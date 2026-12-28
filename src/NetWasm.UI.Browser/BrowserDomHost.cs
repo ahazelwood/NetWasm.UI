@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -80,6 +80,15 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     }
 
     string? ITargetHost.TargetAttribute(string name, string? selector) => TargetAttributeJs(name, selector);
+
+    // Whether Caps Lock is on (capslock.mjs). Only DomEvent.CapsLock reaches this call, so the build bundles the module
+    // into apps that read it only (see ICapsLockHost).
+    private const string CapsLockModule = "nwui.capslock";
+
+    [JSImport("eventCapsLock", CapsLockModule)]
+    private static extern bool EventCapsLockJs();
+
+    bool ICapsLockHost.CapsLock() => EventCapsLockJs();
 
     // Whether an element holds a pointer (capture.mjs). Only Element.HasPointerCapture reaches this call, so the build
     // bundles the module into apps that ask only (see IPointerCaptureHost).

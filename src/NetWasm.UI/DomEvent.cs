@@ -413,8 +413,8 @@ public readonly struct DomEvent
     /// </summary>
     public bool CapsLock
     {
-        get => Numbers(nameof(CapsLock), Dom.EventNumbers.CapsLock) is { Length: > 0 } n && n[0] != 0;
-        init => Input = Give(Input, GivenNumbers, Dom.EventNumbers.CapsLock, new[] { value ? 1.0 : 0.0 });
+        get => LiveDomHost(nameof(CapsLock)) is Dom.ICapsLockHost host ? host.CapsLock() : Input?.Given?.CapsLock ?? false;
+        init => Input = Give(Input, GivenCapsLock, 0, value);
     }
 
     /// <summary>
@@ -533,6 +533,7 @@ public readonly struct DomEvent
     private const int GivenCode = 3;
     private const int GivenPointer = 4;
     private const int GivenTargetHost = 5;
+    private const int GivenCapsLock = 6;
 
     // Values an event built in code was given with init (the live members answer with them when there's no live event).
     // Kept in the input data, like Files, so the struct doesn't grow; arrays indexed by the host's kinds, so there's
@@ -548,6 +549,7 @@ public readonly struct DomEvent
         public string? Code;
         public int PointerId = NoPointer;
         public Dom.ITargetHost? Target;
+        public bool CapsLock;
 
         // A copy to change, so an event copied with `with` never changes the original's values.
         public GivenData Clone() => new()
@@ -558,6 +560,7 @@ public readonly struct DomEvent
             Code = Code,
             PointerId = PointerId,
             Target = Target,
+            CapsLock = CapsLock,
         };
     }
 
@@ -583,6 +586,9 @@ public readonly struct DomEvent
                 break;
             case GivenTargetHost:
                 given.Target = (Dom.ITargetHost)value;
+                break;
+            case GivenCapsLock:
+                given.CapsLock = (bool)value;
                 break;
             default:
                 given.Code = (string)value;

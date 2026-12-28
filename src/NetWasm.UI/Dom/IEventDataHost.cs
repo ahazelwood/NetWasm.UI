@@ -29,7 +29,6 @@ internal static class EventNumbers
     internal const int Touches = 4;        // per touch: identifier, clientX, clientY, pageX, pageY
     internal const int ChangedTouches = 5; // as Touches
     internal const int Trusted = 6;        // isTrusted: 1 or 0
-    internal const int CapsLock = 7;       // getModifierState("CapsLock"): 1 or 0
-    internal const int Count = 8;
+    internal const int Count = 7;
     internal const int TouchStride = 5;
 }
