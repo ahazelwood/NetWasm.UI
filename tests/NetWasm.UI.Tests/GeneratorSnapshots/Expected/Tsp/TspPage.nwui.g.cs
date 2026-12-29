@@ -55,47 +55,47 @@ public partial class TspPage : global::NetWasm.UI.Component
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)1)).With(2, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 18 "/_/samples/Tsp/TspPage.nwui"
-                                           solving.Value
+                                           Solving
 #line hidden
 ), global::NetWasm.UI.Html.On("change", 
 #line 18 "/_/samples/Tsp/TspPage.nwui"
-                                                                      (DomEvent e) => SetCount(e.Value)
+                                                                (DomEvent e) => SetCount(e.Value)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(3, global::NetWasm.UI.Html.Value("200"), global::NetWasm.UI.Attr.Toggle("selected", () => 
 #line 19 "/_/samples/Tsp/TspPage.nwui"
-                                                count.Value == 200
+                                                Count == 200
 #line hidden
 )).With(4, global::NetWasm.UI.Html.Value("1000"), global::NetWasm.UI.Attr.Toggle("selected", () => 
 #line 20 "/_/samples/Tsp/TspPage.nwui"
-                                                 count.Value == 1000
+                                                 Count == 1000
 #line hidden
 )).With(5, global::NetWasm.UI.Html.Value("2000"), global::NetWasm.UI.Attr.Toggle("selected", () => 
 #line 21 "/_/samples/Tsp/TspPage.nwui"
-                                                 count.Value == 2000
+                                                 Count == 2000
 #line hidden
 )).With(6, global::NetWasm.UI.Html.Value("5000"), global::NetWasm.UI.Attr.Toggle("selected", () => 
 #line 22 "/_/samples/Tsp/TspPage.nwui"
-                                                 count.Value == 5000
+                                                 Count == 5000
 #line hidden
 )).With(7, global::NetWasm.UI.Html.Value("10000"), global::NetWasm.UI.Attr.Toggle("selected", () => 
 #line 23 "/_/samples/Tsp/TspPage.nwui"
-                                                  count.Value == 10000
+                                                  Count == 10000
 #line hidden
 )).With(8, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 27 "/_/samples/Tsp/TspPage.nwui"
-                                            solving.Value
+                                            Solving
 #line hidden
 ), global::NetWasm.UI.Html.On("change", 
 #line 27 "/_/samples/Tsp/TspPage.nwui"
-                                                                       (DomEvent e) => SetLayout(e.Value)
+                                                                 (DomEvent e) => SetLayout(e.Value)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(9, global::NetWasm.UI.Html.Value("uniform")).With(10, global::NetWasm.UI.Html.Value("clusters")).With(11, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 33 "/_/samples/Tsp/TspPage.nwui"
-                                             solving.Value
+                                             Solving
 #line hidden
 ), global::NetWasm.UI.Html.On("change", 
 #line 33 "/_/samples/Tsp/TspPage.nwui"
-                                                                        (DomEvent e) => workers.Value = ParseInt(e.Value)
+                                                                  (DomEvent e) => Workers = ParseInt(e.Value)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(11, global::NetWasm.UI.TemplateRuntime.Rows(() => 
 #line 34 "/_/samples/Tsp/TspPage.nwui"
@@ -107,79 +107,79 @@ public partial class TspPage : global::NetWasm.UI.Component
 #line hidden
 ) ?? ""), global::NetWasm.UI.Attr.Toggle("selected", () => 
 #line 36 "/_/samples/Tsp/TspPage.nwui"
-                                                   n == workers.Value
+                                                   n == Workers
 #line hidden
 )), (__nwRow, n) => { __nwRow.Text(0, 1, 
 #line 36 "/_/samples/Tsp/TspPage.nwui"
-                                                                         n
+                                                                   n
 #line hidden
 );  })).With(12, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 41 "/_/samples/Tsp/TspPage.nwui"
-                                          solving.Value
+                                          Solving
 #line hidden
 ), global::NetWasm.UI.Html.On("change", 
 #line 41 "/_/samples/Tsp/TspPage.nwui"
-                                                                     (DomEvent e) => seconds.Value = ParseInt(e.Value)
+                                                               (DomEvent e) => TimeLimit = ParseInt(e.Value)
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(13, global::NetWasm.UI.Html.Value("5")).With(14, global::NetWasm.UI.Html.Value("15")).With(15, global::NetWasm.UI.Html.Value("60")).With(16, global::NetWasm.UI.Html.Value("0")).With(17, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 49 "/_/samples/Tsp/TspPage.nwui"
-                                                       solving.Value
+                                                       Solving
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
 #line 49 "/_/samples/Tsp/TspPage.nwui"
-                                                                                 NewPoints
+                                                                           NewPoints
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(18, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 50 "/_/samples/Tsp/TspPage.nwui"
-                                                         solving.Value
+                                                         Solving
 #line hidden
 )).With(19, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 51 "/_/samples/Tsp/TspPage.nwui"
-                                                        !solving.Value
+                                                        !Solving
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
 #line 51 "/_/samples/Tsp/TspPage.nwui"
-                                                                                   Stop
+                                                                             Stop
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(20, global::NetWasm.UI.Html.Attr("points", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 57 "/_/samples/Tsp/TspPage.nwui"
-                                            tourPoints
+                                            TourPoints
 #line hidden
 )), global::NetWasm.UI.Html.Attr("stroke-width", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 57 "/_/samples/Tsp/TspPage.nwui"
-                                                                        count.Value > 2000 ? 12 : 24
+                                                                        Count > 2000 ? 12 : 24
 #line hidden
 ))).With(21, global::NetWasm.UI.Html.Attr("d", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 58 "/_/samples/Tsp/TspPage.nwui"
-                                     citiesPath
+                                     CitiesPath
 #line hidden
 )), global::NetWasm.UI.Html.Attr("stroke-width", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 58 "/_/samples/Tsp/TspPage.nwui"
-                                                                 count.Value > 2000 ? 40 : 90
+                                                                 Count > 2000 ? 40 : 90
 #line hidden
 ))).With(22, global::NetWasm.UI.Html.Attr("data-first", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 62 "/_/samples/Tsp/TspPage.nwui"
-                                               (long)firstLength.Value
+                                               (long)FirstLength
 #line hidden
 )), global::NetWasm.UI.Html.Attr("data-best", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 62 "/_/samples/Tsp/TspPage.nwui"
-                                                                                      (long)bestLength.Value
+                                                                                (long)BestLength
 #line hidden
 )), global::NetWasm.UI.Html.Attr("data-done", () => global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 62 "/_/samples/Tsp/TspPage.nwui"
-                                                                                                                           done
+                                                                                                               Done
 #line hidden
 ))).Text(23, () => 
 #line 63 "/_/samples/Tsp/TspPage.nwui"
-                                             status
+                                             Status
 #line hidden
 ).Text(24, () => 
 #line 64 "/_/samples/Tsp/TspPage.nwui"
-                                                Distance(firstLength.Value)
+                                                Distance(FirstLength)
 #line hidden
 ).Text(25, () => 
 #line 65 "/_/samples/Tsp/TspPage.nwui"
-                                              Distance(bestLength.Value)
+                                              Distance(BestLength)
 #line hidden
 ).Text(26, () => 
 #line 66 "/_/samples/Tsp/TspPage.nwui"
@@ -195,7 +195,7 @@ public partial class TspPage : global::NetWasm.UI.Component
 #line hidden
 , __nwT2, 7, null, (__nwRow, run) => { __nwRow.Attr(0, 0, "class", global::NetWasm.UI.TemplateRuntime.AttrStr(
 #line 74 "/_/samples/Tsp/TspPage.nwui"
-                                              run.Best.Value ? "best" : null
+                                              Best == run ? "best" : null
 #line hidden
 )); __nwRow.Text(1, 1, 
 #line 75 "/_/samples/Tsp/TspPage.nwui"
@@ -221,13 +221,13 @@ public partial class TspPage : global::NetWasm.UI.Component
 #line 80 "/_/samples/Tsp/TspPage.nwui"
                          run.Time
 #line hidden
-);  })).With(28, global::NetWasm.UI.Html.On("click", 
+);  })).With(28, global::NetWasm.UI.Html.On("click", () => 
 #line 87 "/_/samples/Tsp/TspPage.nwui"
-                                                                                           () => clicks.Value++
+                                                                                           Clicks++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).Text(29, () => 
 #line 87 "/_/samples/Tsp/TspPage.nwui"
-                                                                                                                          clicks
+                                                                                                              Clicks
 #line hidden
 ).Root;
     }
@@ -236,17 +236,21 @@ public partial class TspPage : global::NetWasm.UI.Component
        
     private const int Size = 10000;
 
-    private readonly Signal<int> count = new(1000);
-    private readonly Signal<int> workers = new(1);
-    private readonly Signal<int> seconds = new(15);
-    private readonly Signal<bool> solving = new(false);
-    private readonly Signal<bool> done = new(false);
-    private readonly Signal<string> citiesPath = new("");
-    private readonly Signal<string> tourPoints = new("");
-    private readonly Signal<string> status = new("");
-    private readonly Signal<double> firstLength = new(0);
-    private readonly Signal<double> bestLength = new(0);
-    private readonly Signal<int> clicks = new(0);
+    [Reactive(1000)] private partial int Count { get; set; }
+    [Reactive(1)] private partial int Workers { get; set; }
+    [Reactive(15)] private partial int TimeLimit { get; set; }
+    [Reactive] private partial bool Solving { get; set; }
+    [Reactive] private partial bool Done { get; set; }
+    [Reactive("")] private partial string CitiesPath { get; set; }
+    [Reactive("")] private partial string TourPoints { get; set; }
+    [Reactive("")] private partial string Status { get; set; }
+    [Reactive] private partial double FirstLength { get; set; }
+    [Reactive] private partial double BestLength { get; set; }
+    [Reactive] private partial int Clicks { get; set; }
+
+    // The worker whose tour is drawn: its row is highlighted.
+    [Reactive] private partial Run? Best { get; set; }
+
     private readonly Signal<IReadOnlyList<Run>> runs = new(new List<Run>());
     private readonly List<int> workerChoices = new();
     private bool clustered;
@@ -266,25 +270,24 @@ public partial class TspPage : global::NetWasm.UI.Component
             }
         }
 
-        workers.Value = workerChoices[workerChoices.Count - 1] < 4 ? workerChoices[workerChoices.Count - 1] : 4;
+        Workers = workerChoices[workerChoices.Count - 1] < 4 ? workerChoices[workerChoices.Count - 1] : 4;
         Generate();
         OnCleanup(() => cancel?.Cancel());
     }
 
-    private sealed class Run
+    private sealed partial class Run
     {
         public int Index { get; init; }
-        public Signal<string> Phase { get; } = new("starting");
-        public Signal<string> Length { get; } = new("");
-        public Signal<string> Moves { get; } = new("");
-        public Signal<string> Kicks { get; } = new("");
-        public Signal<string> Time { get; } = new("");
-        public Signal<bool> Best { get; } = new(false);
+        [Reactive("starting")] public partial string Phase { get; set; }
+        [Reactive("")] public partial string Length { get; set; }
+        [Reactive("")] public partial string Moves { get; set; }
+        [Reactive("")] public partial string Kicks { get; set; }
+        [Reactive("")] public partial string Time { get; set; }
     }
 
     private void SetCount(string value)
     {
-        count.Value = ParseInt(value);
+        Count = ParseInt(value);
         Generate();
     }
 
@@ -303,7 +306,7 @@ public partial class TspPage : global::NetWasm.UI.Component
     // Integer coordinates from a seeded generator, so a layout can be found again.
     private void Generate()
     {
-        var n = count.Value;
+        var n = Count;
         var rng = new Rng(seed);
         points = new double[2 * n];
         var centres = new int[16];
@@ -334,13 +337,14 @@ public partial class TspPage : global::NetWasm.UI.Component
             d.Append('M').Append((int)points[2 * i]).Append(' ').Append((int)points[2 * i + 1]).Append("h0");
         }
 
-        citiesPath.Value = d.ToString();
-        tourPoints.Value = "";
-        firstLength.Value = 0;
-        bestLength.Value = 0;
-        done.Value = false;
+        CitiesPath = d.ToString();
+        TourPoints = "";
+        FirstLength = 0;
+        BestLength = 0;
+        Done = false;
         runs.Value = new List<Run>();
-        status.Value = Distance(n) + " points. Press Solve.";
+        Best = null;
+        Status = Distance(n) + " points. Press Solve.";
     }
 
     private void Solve() => _ = SolveAsync();
@@ -350,37 +354,38 @@ public partial class TspPage : global::NetWasm.UI.Component
         cancel = new CancellationTokenSource();
         var token = cancel.Token;
         var list = new List<Run>();
-        for (var i = 0; i < workers.Value; i++)
+        for (var i = 0; i < Workers; i++)
         {
             list.Add(new Run { Index = i });
         }
 
         runs.Value = list;
-        tourPoints.Value = "";
-        firstLength.Value = 0;
-        bestLength.Value = 0;
-        done.Value = false;
-        solving.Value = true;
-        status.Value = "Solving with " + list.Count.ToString() + (list.Count == 1 ? " worker…" : " workers…");
+        Best = null;
+        TourPoints = "";
+        FirstLength = 0;
+        BestLength = 0;
+        Done = false;
+        Solving = true;
+        Status = "Solving with " + list.Count.ToString() + (list.Count == 1 ? " worker…" : " workers…");
 
         var tasks = new Task[list.Count];
         for (var i = 0; i < list.Count; i++)
         {
-            tasks[i] = RunAsync(list[i], points, (int)seed + 7919 * i, seconds.Value, token);
+            tasks[i] = RunAsync(list[i], points, (int)seed + 7919 * i, TimeLimit, token);
         }
 
         try
         {
             await Task.WhenAll(tasks);
-            status.Value = token.IsCancellationRequested ? "Stopped." : "Done.";
+            Status = token.IsCancellationRequested ? "Stopped." : "Done.";
         }
         catch (Exception e)
         {
-            status.Value = "Failed: " + e.Message;
+            Status = "Failed: " + e.Message;
         }
 
-        solving.Value = false;
-        done.Value = true;
+        Solving = false;
+        Done = true;
     }
 
     private async Task RunAsync(Run run, double[] cities, int runSeed, int time, CancellationToken token)
@@ -394,32 +399,29 @@ public partial class TspPage : global::NetWasm.UI.Component
         }
         catch (OperationCanceledException)
         {
-            run.Phase.Value = "stopped";
+            run.Phase = "stopped";
         }
     }
 
     private void Show(Run run, TourUpdate update, double[] cities)
     {
-        run.Phase.Value = update.Done ? "done" : update.Phase;
-        run.Length.Value = Distance(update.Length);
-        run.Moves.Value = update.Moves.ToString();
-        run.Kicks.Value = update.Kicks.ToString();
-        run.Time.Value = Seconds(update.ElapsedMs);
-        if (firstLength.Value == 0)
+        run.Phase = update.Done ? "done" : update.Phase;
+        run.Length = Distance(update.Length);
+        run.Moves = update.Moves.ToString();
+        run.Kicks = update.Kicks.ToString();
+        run.Time = Seconds(update.ElapsedMs);
+        if (FirstLength == 0)
         {
-            firstLength.Value = update.Length;
+            FirstLength = update.Length;
         }
 
-        if (bestLength.Value != 0 && update.Length >= bestLength.Value)
+        if (BestLength != 0 && update.Length >= BestLength)
         {
             return;
         }
 
-        bestLength.Value = update.Length;
-        foreach (var r in runs.Value)
-        {
-            r.Best.Value = r == run;
-        }
+        BestLength = update.Length;
+        Best = run;
 
         var order = update.Order;
         var p = new StringBuilder(order.Length * 10 + 10);
@@ -429,19 +431,19 @@ public partial class TspPage : global::NetWasm.UI.Component
             p.Append((int)cities[2 * c]).Append(',').Append((int)cities[2 * c + 1]).Append(' ');
         }
 
-        tourPoints.Value = p.ToString();
+        TourPoints = p.ToString();
     }
 
     private void Stop() => cancel?.Cancel();
 
     private string Improvement()
     {
-        if (firstLength.Value == 0)
+        if (FirstLength == 0)
         {
             return "–";
         }
 
-        var tenths = (int)((firstLength.Value - bestLength.Value) * 1000 / firstLength.Value);
+        var tenths = (int)((FirstLength - BestLength) * 1000 / FirstLength);
         return (tenths / 10).ToString() + "." + (tenths % 10).ToString() + " %";
     }
 
@@ -507,4 +509,195 @@ public partial class TspPage : global::NetWasm.UI.Component
 
 
 #line default
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Count = new(1000);
+
+    private partial int Count
+    {
+        get => __nwReactive_Count.Value;
+        set => __nwReactive_Count.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Count"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> CountSignal => __nwReactive_Count;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Workers = new(1);
+
+    private partial int Workers
+    {
+        get => __nwReactive_Workers.Value;
+        set => __nwReactive_Workers.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Workers"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> WorkersSignal => __nwReactive_Workers;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_TimeLimit = new(15);
+
+    private partial int TimeLimit
+    {
+        get => __nwReactive_TimeLimit.Value;
+        set => __nwReactive_TimeLimit.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="TimeLimit"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> TimeLimitSignal => __nwReactive_TimeLimit;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<bool> __nwReactive_Solving = new(default!);
+
+    private partial bool Solving
+    {
+        get => __nwReactive_Solving.Value;
+        set => __nwReactive_Solving.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Solving"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<bool> SolvingSignal => __nwReactive_Solving;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<bool> __nwReactive_Done = new(default!);
+
+    private partial bool Done
+    {
+        get => __nwReactive_Done.Value;
+        set => __nwReactive_Done.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Done"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<bool> DoneSignal => __nwReactive_Done;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_CitiesPath = new("");
+
+    private partial string CitiesPath
+    {
+        get => __nwReactive_CitiesPath.Value;
+        set => __nwReactive_CitiesPath.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="CitiesPath"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> CitiesPathSignal => __nwReactive_CitiesPath;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_TourPoints = new("");
+
+    private partial string TourPoints
+    {
+        get => __nwReactive_TourPoints.Value;
+        set => __nwReactive_TourPoints.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="TourPoints"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> TourPointsSignal => __nwReactive_TourPoints;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Status = new("");
+
+    private partial string Status
+    {
+        get => __nwReactive_Status.Value;
+        set => __nwReactive_Status.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Status"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> StatusSignal => __nwReactive_Status;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<double> __nwReactive_FirstLength = new(default!);
+
+    private partial double FirstLength
+    {
+        get => __nwReactive_FirstLength.Value;
+        set => __nwReactive_FirstLength.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="FirstLength"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<double> FirstLengthSignal => __nwReactive_FirstLength;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<double> __nwReactive_BestLength = new(default!);
+
+    private partial double BestLength
+    {
+        get => __nwReactive_BestLength.Value;
+        set => __nwReactive_BestLength.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="BestLength"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<double> BestLengthSignal => __nwReactive_BestLength;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Clicks = new(default!);
+
+    private partial int Clicks
+    {
+        get => __nwReactive_Clicks.Value;
+        set => __nwReactive_Clicks.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Clicks"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> ClicksSignal => __nwReactive_Clicks;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<Run?> __nwReactive_Best = new(default!);
+
+    private partial Run? Best
+    {
+        get => __nwReactive_Best.Value;
+        set => __nwReactive_Best.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Best"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<Run?> BestSignal => __nwReactive_Best;
+
+partial class Run
+{
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Phase = new("starting");
+
+    public partial string Phase
+    {
+        get => __nwReactive_Phase.Value;
+        set => __nwReactive_Phase.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Phase"/>.</summary>
+    public global::NetWasm.UI.Reactive.Signal<string> PhaseSignal => __nwReactive_Phase;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Length = new("");
+
+    public partial string Length
+    {
+        get => __nwReactive_Length.Value;
+        set => __nwReactive_Length.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Length"/>.</summary>
+    public global::NetWasm.UI.Reactive.Signal<string> LengthSignal => __nwReactive_Length;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Moves = new("");
+
+    public partial string Moves
+    {
+        get => __nwReactive_Moves.Value;
+        set => __nwReactive_Moves.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Moves"/>.</summary>
+    public global::NetWasm.UI.Reactive.Signal<string> MovesSignal => __nwReactive_Moves;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Kicks = new("");
+
+    public partial string Kicks
+    {
+        get => __nwReactive_Kicks.Value;
+        set => __nwReactive_Kicks.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Kicks"/>.</summary>
+    public global::NetWasm.UI.Reactive.Signal<string> KicksSignal => __nwReactive_Kicks;
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Time = new("");
+
+    public partial string Time
+    {
+        get => __nwReactive_Time.Value;
+        set => __nwReactive_Time.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Time"/>.</summary>
+    public global::NetWasm.UI.Reactive.Signal<string> TimeSignal => __nwReactive_Time;
+}
 }
