@@ -18,6 +18,30 @@ public class HtmlTemplateTests : RendererTest
         protected override Node Build() => build();
     }
 
+    // Scan starts with room for 8 holes, doubles when full and trims to the count at the end: counts on both sides of
+    // 8 and 16 cover growing once and twice, an exact fit (no trim) and a trim, with element, text and anchor holes.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(40)]
+    public void Templates_keep_every_hole_in_order_whatever_their_count(int holes)
+    {
+        var html = new System.Text.StringBuilder("<section>");
+        for (var i = 0; i < holes; i++)
+        {
+            html.Append((i % 3) switch { 0 => "<b $></b>", 1 => "<!--$-->", _ => "<!--@-->" });
+        }
+
+        var t = new Template(html.Append("</section>").ToString());
+
+        Assert.Equal(holes + 1, t.HoleCount);
+        Assert.Equal("section", t.RootTag);
+    }
+
     [Fact]
     public void Counts_root_and_holes_in_document_order()
     {

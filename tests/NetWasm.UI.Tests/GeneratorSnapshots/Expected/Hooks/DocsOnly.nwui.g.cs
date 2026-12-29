@@ -12,7 +12,7 @@ namespace Hooks;
 
 public partial class DocsOnly : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<docs class=\"note\"><p><!--$--></p></docs>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<docs class=\"note\"><p><!--$--></p></docs>", "docs,$");
 
     public global::NetWasm.UI.Prop<
 #line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/DocsOnly.nwui"
