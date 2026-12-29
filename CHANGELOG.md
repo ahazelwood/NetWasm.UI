@@ -76,6 +76,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   with a `JsonContext` still sends JSON. A stream item or progress value that the app can't read now
   fails the call with a `WorkerException` and cancels the worker; an `await foreach` used to end early
   or wait forever. See "Send your own types" in docs/workers.md.
+- `NwUi.AspNetCore`: `dotnet publish` compresses the client files with Brotli at its smallest size, and
+  `MapNetWasmUI` sends those files to browsers that accept them. A .NET 10 server that compressed per
+  request at the default level sent 214 KB of JavaScript and Wasm for `samples/Counter`, and now sends
+  142 KB without that work. Nothing to change in apps; `NetWasmUICompressClient=false` in the server's
+  project turns it off. See "Compression" under "ASP.NET Core with an API on the same origin" in
+  docs/deployment.md.
 - Benchmarks: a `scaling` set (`benchmarks/Shared/ScalingCases.cs`; WasmBench `scaling` mode, `ScalingBench` with
   `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
@@ -123,6 +129,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
   when they went.
+- Primitives: closing a `Command` or `Menu` with thousands of items no longer takes time that grows with the square of
+  their number, and closing a long `Select` takes less.
 
 ### Fixed
 
@@ -147,6 +155,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
   SHA-256 fallback, which only runs outside secure contexts (about 1 KB Brotli in every app), and
   the modules for Web Workers. Publish again to update `index.html`.
+- `Dialog`, `AlertDialog` and `CommandDialog` stay open when the app reopens them right after closing
+  them. The browser sends the `close` event of the first close a moment later, and it used to close
+  the reopened dialog. Counter: no size change.
 
 ## [0.24.0] - 2026-12-27
 
