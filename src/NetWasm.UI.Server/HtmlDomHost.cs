@@ -1,7 +1,9 @@
-using System;
-using System.Collections.Generic;
-using System.Text;
 using NetWasm.UI.Dom;
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
 
 namespace NetWasm.UI.Server;
 
@@ -281,7 +283,7 @@ internal sealed class HtmlDomHost : IDomHost
                     var first = ReadInt(ops, ref pos);
                     if (!templates.TryGetValue(id, out var template))
                     {
-                        throw new InvalidOperationException($"NetWasm.UI: template {id} does not exist.");
+                        ThrowNoTemplate(id);
                     }
 
                     var holes = template.Clone();
@@ -325,7 +327,7 @@ internal sealed class HtmlDomHost : IDomHost
     {
         if (id is < 0 or >= MaxNodes)
         {
-            throw new InvalidOperationException($"NetWasm.UI: {id} is not a node id.");
+            ThrowNotAnId(id);
         }
 
         if (id >= nodes.Length)
@@ -345,14 +347,32 @@ internal sealed class HtmlDomHost : IDomHost
     private HtmlNode Get(int id) =>
         ((uint)id < (uint)nodes.Length ? nodes[id] : null) ?? throw new InvalidOperationException($"NetWasm.UI: node {id} does not exist.");
 
+    // The errors are methods of their own: a message built in the small readers below makes them too large to inline,
+    // and every number and text of a page is read with them.
+    [DoesNotReturn]
+    private static void ThrowNotAnId(int id) =>
+        throw new InvalidOperationException($"NetWasm.UI: {id} is not a node id.");
+
+    [DoesNotReturn]
+    private static void ThrowNoTemplate(int id) =>
+        throw new InvalidOperationException($"NetWasm.UI: template {id} does not exist.");
+
+    [DoesNotReturn]
+    private static void ThrowEnds(int length, string part, int pos) =>
+        throw new InvalidOperationException($"NetWasm.UI: the batch of {length} bytes ends in the {part} at {pos}.");
+
+    [DoesNotReturn]
+    private static void ThrowDoesNotFit(int text, int pos, int length) =>
+        throw new InvalidOperationException($"NetWasm.UI: a text of {text} bytes at {pos} does not fit in the batch of {length} bytes.");
+
     private static int ReadInt(ReadOnlySpan<byte> b, ref int pos)
     {
         if (b.Length - pos < 4)
         {
-            throw new InvalidOperationException($"NetWasm.UI: the batch of {b.Length} bytes ends in the number at {pos}.");
+            ThrowEnds(b.Length, "number", pos);
         }
 
-        var v = b[pos] | (b[pos + 1] << 8) | (b[pos + 2] << 16) | (b[pos + 3] << 24);
+        var v = BinaryPrimitives.ReadInt32LittleEndian(b.Slice(pos));
         pos += 4;
         return v;
     }
@@ -368,7 +388,7 @@ internal sealed class HtmlDomHost : IDomHost
     {
         if (b.Length - pos < count)
         {
-            throw new InvalidOperationException($"NetWasm.UI: the batch of {b.Length} bytes ends in the op at {pos}.");
+            ThrowEnds(b.Length, "op", pos);
         }
 
         pos += count;
@@ -381,7 +401,7 @@ internal sealed class HtmlDomHost : IDomHost
         var len = ReadInt(b, ref pos);
         if (len < 0 || len > b.Length - pos)
         {
-            throw new InvalidOperationException($"NetWasm.UI: a text of {len} bytes at {pos} does not fit in the batch of {b.Length} bytes.");
+            ThrowDoesNotFit(len, pos, b.Length);
         }
 
         var bytes = b.Slice(pos, len);
