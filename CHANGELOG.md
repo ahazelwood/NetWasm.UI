@@ -84,6 +84,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
+  number.
 
 ### Fixed
 
