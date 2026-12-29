@@ -28,3 +28,8 @@ static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T, T>! chan
 static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T>! changed) -> System.IDisposable!
 NetWasm.UI.Template.Template(string! html, string! holes) -> void
 static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
+NetWasm.UI.UserTime
+static NetWasm.UI.UserTime.From(System.DateTimeOffset instant) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Now.get -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Today.get -> System.DateTime

@@ -993,6 +993,12 @@ internal static class TemplateCompiler
     /// <summary>Instead of <see cref="LibraryPropMark"/> before an entry of a global alias, which only a tag of that very name means.</summary>
     public const string GlobalAliasMark = "=";
 
+    /// <summary>
+    /// Before an entry with a library component's full name, for a property that isn't a <c>Prop&lt;T&gt;</c>, though one
+    /// of the project's own components has the same short name and a <c>Prop&lt;T&gt;</c> of that name.
+    /// </summary>
+    public const string PlainPropMark = "-";
+
     // Per referenced assembly, its components' properties, kept like LibraryProperties: '+' and the full name
     // (Kit.Bar.Value) for a Prop<T>, '-' and the full name for any other.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssemblySymbol, string[]> LibraryReactiveProps = new();
@@ -1001,12 +1007,14 @@ internal static class TemplateCompiler
     /// <c>Class.Prop</c> entries, separated by <c>|</c>, for the <c>Prop&lt;T&gt;</c> properties of the public components
     /// of the referenced assemblies that use NetWasm.UI, with the class's simple name and with its full name. A name that
     /// is also another component's, which has the property with another type, is left out: a getter wouldn't compile
-    /// there. The generator calls it only when the compilation's references change (see <see cref="LibraryReferences"/>).
+    /// there. The other properties are in it with the full name only, after <see cref="PlainPropMark"/>. The generator
+    /// calls it only when the compilation's references change (see <see cref="LibraryReferences"/>).
     /// </summary>
     public static string LibraryReactivePropsOf(Compilation compilation, System.Threading.CancellationToken ct)
     {
         var all = new SortedSet<string>(System.StringComparer.Ordinal);
         var others = new HashSet<string>(System.StringComparer.Ordinal);
+        var plain = new List<string>();
         foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
         {
             ct.ThrowIfCancellationRequested();
@@ -1025,13 +1033,21 @@ internal static class TemplateCompiler
                 var name = entry.Substring(1);
                 ISet<string> names = entry[0] == '-' ? others : all;
                 names.Add(name);
-                names.Add(name.Substring(name.LastIndexOf('.', name.LastIndexOf('.') - 1) + 1));
+                names.Add(ShortPropName(name));
+                if (entry[0] == '-' && ShortPropName(name) != name)
+                {
+                    plain.Add(PlainPropMark + name);
+                }
             }
         }
 
         all.ExceptWith(others);
+        all.UnionWith(plain);
         return string.Join("|", all);
     }
+
+    // Bar.Value of Kit.Bar.Value.
+    private static string ShortPropName(string name) => name.Substring(name.LastIndexOf('.', name.LastIndexOf('.') - 1) + 1);
 
     // The public components a template can use, as in AddComponents.
     private static void AddReactiveProps(INamespaceSymbol ns, List<string> found)
@@ -1259,7 +1275,17 @@ internal static class TemplateCompiler
 
             foreach (var entry in library.Split('|'))
             {
-                if (!names.Contains(entry.Substring(0, entry.LastIndexOf('.'))))
+                if (entry[0] == PlainPropMark[0])
+                {
+                    // Only where the project's component of that short name would say otherwise: the templates are compiled
+                    // again when this list changes.
+                    var prop = ShortPropName(entry);
+                    if (all.Contains(prop) || all.Contains(LibraryPropMark + prop))
+                    {
+                        all.Add(entry);
+                    }
+                }
+                else if (!names.Contains(entry.Substring(0, entry.LastIndexOf('.'))))
                 {
                     all.Add(LibraryPropMark + entry);
                 }

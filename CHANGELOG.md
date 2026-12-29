@@ -40,6 +40,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
+  there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
+  with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
+  tests, `TestRenderer.RenderIn(timeZone, component)` and `TestRenderer.TimeZone` set the zone. Apps
+  that don't use it download nothing for it. An app that supplies its own browser modules and uses it
+  needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
+  docs/js-interop.md.
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
@@ -60,6 +69,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
+- `NwUi.AspNetCore`: `dotnet publish` compresses the client files with Brotli at its smallest size, and
+  `MapNetWasmUI` sends those files to browsers that accept them. A .NET 10 server that compressed per
+  request at the default level sent 214 KB of JavaScript and Wasm for `samples/Counter`, and now sends
+  142 KB without that work. Nothing to change in apps; `NetWasmUICompressClient=false` in the server's
+  project turns it off. See "Compression" under "ASP.NET Core with an API on the same origin" in
+  docs/deployment.md.
 - Benchmarks: a `scaling` set (`benchmarks/Shared/ScalingCases.cs`; WasmBench `scaling` mode, `ScalingBench` with
   `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
   typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
@@ -110,11 +125,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
 - Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
-  changes them, and tag and attribute names are read once per page.
+  changes them, and most tag and attribute names that repeat on a long page are read once.
 - Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
   when they went.
+- Primitives: closing a `Command` or `Menu` with thousands of items no longer takes time that grows with the square of
+  their number, and closing a long `Select` takes less.
+- Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
+  number.
 
 ### Fixed
 
@@ -137,11 +156,18 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a library component's `Prop<T>` property also gets a getter when the tag has the component's
   full name, or a global alias, and another component has the same short name. It used to get the value
   once.
+- Templates: a library component's plain property (`<Kit.Bar Max="@N()" />` for an `int Max`) no longer
+  fails to compile when one of the project's own components has the same short name and a `Prop<T>` of
+  that name. An `@using` alias now always means the component it names, so a `Prop<T>` of one of the
+  project's own components gets a getter through an alias too.
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
   SHA-256 fallback, which only runs outside secure contexts (about 1 KB Brotli in every app), and
   the modules for Web Workers. Publish again to update `index.html`.
+- `Dialog`, `AlertDialog` and `CommandDialog` stay open when the app reopens them right after closing
+  them. The browser sends the `close` event of the first close a moment later, and it used to close
+  the reopened dialog. Counter: no size change.
 
 ## [0.24.0] - 2026-12-27
 

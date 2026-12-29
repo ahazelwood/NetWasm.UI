@@ -3308,20 +3308,35 @@ internal sealed class TemplateEmitter
         return textSlots.Contains((dot < 0 ? tag : tag.Substring(dot + 1)) + "." + slot);
     }
 
+    // The project's components are looked up by the class name alone, unless the tag means another one: a library's by its
+    // full name, or what an @using alias of this file names.
     private bool IsReactiveProp(string tag, string prop)
     {
-        var dot = tag.LastIndexOf('.');
-        return reactiveProps.Contains((dot < 0 ? tag : tag.Substring(dot + 1)) + "." + prop);
+        var name = tag.Substring(tag.LastIndexOf('.') + 1);
+        return reactiveProps.Contains(name + "." + prop)
+            && !IsPlainLibraryProp(tag, prop)
+            && (!aliases.TryGetValue(tag, out var target) || target.Substring(target.LastIndexOf('.') + 1) == name);
     }
+
+    private bool IsPlainLibraryProp(string tag, string prop) =>
+        reactiveProps.Contains(TemplateCompiler.PlainPropMark + (aliases.TryGetValue(tag, out var target) ? target : tag) + "." + prop);
 
     // The same for a library's component, or a property the project's own inherits. An @using alias of this file may name it.
     private bool IsLibraryReactiveProp(string tag, string prop)
     {
+        if (IsPlainLibraryProp(tag, prop))
+        {
+            return false;
+        }
+
         // A full name says which component it is; a shorter one (Parts.Bar) is looked up by the class name alone.
         var name = aliases.TryGetValue(tag, out var target) ? target : tag;
+        var shortName = name.Substring(name.LastIndexOf('.') + 1);
         return (target is null && reactiveProps.Contains(TemplateCompiler.GlobalAliasMark + tag + "." + prop))
             || reactiveProps.Contains(TemplateCompiler.LibraryPropMark + name + "." + prop)
-            || reactiveProps.Contains(TemplateCompiler.LibraryPropMark + name.Substring(name.LastIndexOf('.') + 1) + "." + prop);
+            || reactiveProps.Contains(TemplateCompiler.LibraryPropMark + shortName + "." + prop)
+            // An alias of one of the project's own.
+            || (target is not null && reactiveProps.Contains(shortName + "." + prop));
     }
 
     /// <summary>
