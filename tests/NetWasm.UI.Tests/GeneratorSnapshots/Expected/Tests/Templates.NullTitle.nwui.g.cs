@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class NullTitle : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"null-title\"><!--$-->:<!--$--></span>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"null-title\"><!--$-->:<!--$--></span>", "span,$,$");
 
     public global::NetWasm.UI.Prop<
 #line 2 "/_/tests/NetWasm.UI.Tests/Templates/NullTitle.nwui"

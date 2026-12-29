@@ -168,6 +168,39 @@ public class LibraryReactivePropTests
     }
 
     [Fact]
+    public void A_full_name_says_which_component_it_is()
+    {
+        const string other = "namespace Other { public sealed class Bar : NetWasm.UI.Component { public int Value { get; set; }" + Build + " }";
+        const string own = "public sealed class Bar : NetWasm.UI.Component { public int Value { get; set; }" + Build;
+        const string kit = "<div><Kit.Bar Value=\"@N()\" /></div>";
+
+        Assert.Contains("() => N()", Compile(kit, new[] { Kit, other }));
+        Assert.Contains("() => N()", Compile(kit, new[] { Kit }, own));
+        Assert.Contains("() => N()", Compile("@using Bar = global::Kit.Bar\n<div><Bar Value=\"@N()\" /></div>", new[] { Kit, other }));
+        Assert.DoesNotContain("() =>", Compile("<div><Other.Bar Value=\"@N()\" /></div>", new[] { Kit, other }));
+
+        // A component of the project named as the library's namespace doesn't stand for it.
+        Assert.Contains("() => N()", Compile("@using Kit\n<div><Bar Value=\"@N()\" /></div>", new[] { Kit }, "namespace Mine { public sealed class Kit : NetWasm.UI.Component {" + Build + " }"));
+    }
+
+    [Fact]
+    public void A_global_alias_means_the_component_it_names()
+    {
+        const string gauge = "<div><Gauge Value=\"@N()\" /></div>";
+        const string other = "namespace Other { public sealed class Meter : NetWasm.UI.Component { public int Value { get; set; }" + Build + " }";
+
+        Assert.Contains("() => N()", Compile(gauge, new[] { Kit }, "global using Gauge = Kit.Bar;"));
+        Assert.Contains("() => N() > 1", Compile("<div><Lines Busy=\"@(N() > 1)\" /></div>", new[] { Kit }, "global using Lines = Kit.Rows<int>;"));
+        Assert.Contains("() => N()", Compile(gauge, new[] { Kit }, "global using Gauge = Mine.Dial; namespace Mine { public sealed class Dial : NetWasm.UI.Component { public NetWasm.UI.Prop<int> Value { get; set; }" + Build + " }"));
+        Assert.DoesNotContain("() =>", Compile(gauge, new[] { Kit, other }, "global using Gauge = Other.Meter;"));
+
+        // An alias that settles a shared name says nothing about the other component's full name.
+        const string bar = "namespace Other { public sealed class Bar : NetWasm.UI.Component { public int Value { get; set; }" + Build + " }";
+        Assert.Contains("() => N()", Compile("<div><Bar Value=\"@N()\" /></div>", new[] { Kit, bar }, "global using Bar = Kit.Bar;"));
+        Assert.DoesNotContain("() =>", Compile("<div><Other.Bar Value=\"@N()\" /></div>", new[] { Kit, bar }, "global using Bar = Kit.Bar;"));
+    }
+
+    [Fact]
     public void An_unrelated_edit_reads_no_library_again()
     {
         const string code = "class Other { int X() => 1; }";

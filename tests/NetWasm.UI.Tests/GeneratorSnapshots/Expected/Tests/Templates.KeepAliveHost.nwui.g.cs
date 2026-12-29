@@ -12,9 +12,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class KeepAliveHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<label>tab <!--$--> <input></label>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p><!--$--></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>", "main");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<label>tab <!--$--> <input></label>", "label,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p><!--$--></p>", "p,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
