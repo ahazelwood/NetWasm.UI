@@ -145,6 +145,10 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Templates: a library component's `Prop<T>` property also gets a getter when the tag has the component's
   full name, or a global alias, and another component has the same short name. It used to get the value
   once.
+- Templates: a library component's plain property (`<Kit.Bar Max="@N()" />` for an `int Max`) no longer
+  fails to compile when one of the project's own components has the same short name and a `Prop<T>` of
+  that name. An `@using` alias now always means the component it names, so a `Prop<T>` of one of the
+  project's own components gets a getter through an alias too.
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
