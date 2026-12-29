@@ -1838,7 +1838,7 @@ public class SignalListTests : RendererTest
 
     [Theory]
     [InlineData(1_000, 920, 15)]     // applied one by one
-    [InlineData(1_000, 920, 80)]     // one diff
+    [InlineData(1_000, 920, 80)]     // enough shifted rows for one diff, but the items are back
     [InlineData(10_000, 9_900, 80)]
     [InlineData(10_000, 5_000, 64)]
     [InlineData(10_000, 5_000, 100)]
