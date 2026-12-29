@@ -571,6 +571,34 @@ public class KitTests
     }
 
     [Fact]
+    public void Dialog_reopened_before_its_close_event_arrives_stays_open()
+    {
+        var changes = new List<bool>();
+        using var r = TestRenderer.Render(NewDialog(changes));
+        var trigger = r.Find("button[aria-haspopup=dialog]");
+        var dialog = r.Find("dialog");
+
+        // Closed and reopened twice; the browser delivers both close events afterwards.
+        r.Click(trigger);
+        r.Click(r.Find("button.close"));
+        r.Click(trigger);
+        r.Click(r.Find("button.close"));
+        r.Click(trigger);
+        r.Dispatch(dialog, new DomEvent("close"));
+        r.Dispatch(dialog, new DomEvent("close"));
+
+        Assert.Equal("open", dialog.GetAttribute("data-state"));
+        Assert.Equal([true, false, true, false, true], changes);
+
+        // The next one is a close the browser made.
+        r.Dispatch(dialog, new DomEvent("close"));
+
+        Assert.Equal("closed", dialog.GetAttribute("data-state"));
+        Assert.Equal([true, false, true, false, true, false], changes);
+        Assert.Equal(trigger, r.Focused);
+    }
+
+    [Fact]
     public void Controlled_dialog_follows_the_callers_signal_without_reporting_it()
     {
         var changes = new List<bool>();

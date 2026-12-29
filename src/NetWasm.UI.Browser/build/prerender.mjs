@@ -195,6 +195,9 @@ async function renderRoute(a) {
 }
 
 async function render(a) {
+  // The page is made for users in any time zone, so its times are in UTC (UserTime) and not in this machine's zone.
+  process.env.TZ = "UTC";
+
   // NetWasm needs Wasm exception handling with exnref; Node 22–24 have it behind a flag.
   const probe = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 8, 1, 6, 0, 31, 64, 0, 11, 11]);
   if (!WebAssembly.validate(probe)) v8.setFlagsFromString("--experimental-wasm-exnref");
