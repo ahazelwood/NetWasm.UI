@@ -183,6 +183,42 @@ public class LibraryReactivePropTests
         Assert.Contains("() => N()", Compile("@using Kit\n<div><Bar Value=\"@N()\" /></div>", new[] { Kit }, "namespace Mine { public sealed class Kit : NetWasm.UI.Component {" + Build + " }"));
     }
 
+    [Theory]
+    [InlineData("public sealed class Bar : NetWasm.UI.Component { public NetWasm.UI.Prop<int> Max { get; set; }" + Build, null)]
+    [InlineData("public abstract class Limited<T> : NetWasm.UI.Component { public NetWasm.UI.Prop<T> Max { get; set; } } public sealed class Bar : Limited<int> {" + Build, null)]
+    [InlineData("", "@prop int Max = 1\n<b>@Max</b>")]
+    public void A_librarys_plain_property_gets_the_value_beside_an_own_component_with_a_prop(string own, string? template)
+    {
+        var templates = template is null ? [] : new[] { ("Bar", template) };
+        string Host(string text) => Compile(text, new[] { Kit }, own, templates);
+
+        // A getter for the int wouldn't compile, which Compile checks.
+        Assert.DoesNotContain("() =>", Host("<div><Kit.Bar Max=\"@N()\" /></div>"));
+        Assert.DoesNotContain("() =>", Host("@using Meter = Kit.Bar\n<div><Meter Max=\"@N()\" /></div>"));
+
+        // The own component keeps its getter, next to it and by itself, and so does the library's Prop.
+        var both = Host("<div><Kit.Bar Max=\"@N()\" /><Bar Max=\"@(N() + 1)\" /></div>");
+        Assert.Contains("() => N() + 1", both);
+        Assert.Equal(2, both.Split("() =>").Length);
+        Assert.Contains("() => N()", Host("<div><Kit.Bar Value=\"@N()\" /></div>"));
+    }
+
+    [Fact]
+    public void An_alias_named_as_an_own_component_means_the_one_it_names()
+    {
+        const string own = "namespace Own { public sealed class Bar : NetWasm.UI.Component { public NetWasm.UI.Prop<int> Value { get; set; } public NetWasm.UI.Prop<int> Max { get; set; }" + Build
+            + " public sealed class Dial : NetWasm.UI.Component { public NetWasm.UI.Prop<int> Value { get; set; } public int Max { get; set; }" + Build + " }";
+        const string other = "namespace Other { public sealed class Meter : NetWasm.UI.Component { public int Value { get; set; }" + Build + " }";
+        const string bar = "<div><Bar Value=\"@N()\" /></div>";
+
+        Assert.DoesNotContain("() =>", Compile("@using Bar = Other.Meter\n" + bar, new[] { other }, own));
+        Assert.DoesNotContain("() =>", Compile("@using Bar = Kit.Bar\n<div><Bar Max=\"@N()\" /></div>", new[] { Kit }, own));
+        Assert.Contains("() => N()", Compile("@using Bar = Own.Dial\n" + bar, new[] { other }, own));
+        Assert.Contains("() => N() + 1", Compile("@using Gauge = Own.Dial\n<div><Gauge Value=\"@(N() + 1)\" /></div>", new[] { other }, own));
+        Assert.Contains("() => N()", Compile("@using Gauge = Own.Dial\n<div><Gauge Value=\"@(new(() => N()))\" /></div>", new[] { other }, own));
+        Assert.DoesNotContain("() =>", Compile("@using Gauge = Own.Dial\n<div><Gauge Max=\"@N()\" /></div>", new[] { other }, own));
+    }
+
     [Fact]
     public void A_global_alias_means_the_component_it_names()
     {

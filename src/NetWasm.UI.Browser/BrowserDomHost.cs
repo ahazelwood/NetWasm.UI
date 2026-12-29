@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -53,6 +53,42 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     private static extern int EventPointerIdJs();
 
     int IPointerHost.PointerId() => EventPointerIdJs();
+
+    // What the live event hit (target.mjs). Only DomEvent.TargetMatches and TargetAttribute reach these calls, so the
+    // build bundles the module into apps that ask only (see ITargetHost).
+    private const string TargetModule = "nwui.target";
+
+    [JSImport("targetMatches", TargetModule)]
+    private static extern bool TargetMatchesJs(string selector);
+
+    [JSImport("targetMatchesWithin", TargetModule)]
+    private static extern bool TargetMatchesWithinJs(string selector, JSObject within);
+
+    [JSImport("targetAttribute", TargetModule)]
+    private static extern string? TargetAttributeJs(string name, string? selector);
+
+    bool ITargetHost.TargetMatches(string selector, int withinId)
+    {
+        if (withinId == 0)
+        {
+            return TargetMatchesJs(selector);
+        }
+
+        // `using`, unlike the reads below: an invalid selector throws.
+        using var within = NodeById(withinId);
+        return within is not null && TargetMatchesWithinJs(selector, within);
+    }
+
+    string? ITargetHost.TargetAttribute(string name, string? selector) => TargetAttributeJs(name, selector);
+
+    // Whether Caps Lock is on (capslock.mjs). Only DomEvent.CapsLock reaches this call, so the build bundles the module
+    // into apps that read it only (see ICapsLockHost).
+    private const string CapsLockModule = "nwui.capslock";
+
+    [JSImport("eventCapsLock", CapsLockModule)]
+    private static extern bool EventCapsLockJs();
+
+    bool ICapsLockHost.CapsLock() => EventCapsLockJs();
 
     // Whether an element holds a pointer (capture.mjs). Only Element.HasPointerCapture reaches this call, so the build
     // bundles the module into apps that ask only (see IPointerCaptureHost).
@@ -142,6 +178,15 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     }
 
     string ITextSelectionHost.SelectedText() => SelectedTextJs();
+
+    // The user's time zone (time.mjs). Only UserTime reaches this call, so the build bundles the module into apps that use
+    // it only (see IUserTimeHost).
+    private const string TimeModule = "nwui.time";
+
+    [JSImport("offsetMinutes", TimeModule)]
+    private static extern int OffsetMinutesJs(double unixMilliseconds);
+
+    int IUserTimeHost.UserOffsetMinutes(double unixMilliseconds) => OffsetMinutesJs(unixMilliseconds);
 
     private const string Module = "nwui.dom";
 

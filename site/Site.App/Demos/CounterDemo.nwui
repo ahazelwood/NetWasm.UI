@@ -1,11 +1,11 @@
-@* A [Reactive] property, a Computed and a conditional block. Only the text nodes that read Count update. *@
+@* A [Reactive] property, a [Computed] one and a conditional block. Only the text nodes that read Count update. *@
 <div class="demo-counter">
     <p class="big">@Count</p>
-    <p>doubled: <strong>@doubled</strong> · @(Count % 2 == 0 ? "even" : "odd")</p>
+    <p>doubled: <strong>@Doubled</strong> · @(Count % 2 == 0 ? "even" : "odd")</p>
     <div class="row">
-        <button class="btn" @onclick="() => Count--">&minus;1</button>
-        <button class="btn btn-primary" @onclick="() => Count++">+1</button>
-        <button class="btn" disabled="@(Count == 0)" @onclick="() => Count = 0">Reset</button>
+        <button class="btn" @onclick="Count--">&minus;1</button>
+        <button class="btn btn-primary" @onclick="Count++">+1</button>
+        <button class="btn" disabled="@(Count == 0)" @onclick="Count = 0">Reset</button>
     </div>
     @if (Count >= 10) {
         <p class="note">Double digits! This paragraph is inserted by an @@if block.</p>
@@ -15,7 +15,9 @@
 @code {
     // A signal behind a plain property: Count++ writes it, reading Count in the template tracks it.
     [Reactive] private partial int Count { get; set; }
-    private Computed<int> doubled = null!;
 
-    partial void OnInit() => doubled = new Computed<int>(() => Count * 2);
+    // Cached: worked out again only when Count changes.
+    [Computed] private partial int Doubled { get; }
+
+    private int ComputeDoubled() => Count * 2;
 }
