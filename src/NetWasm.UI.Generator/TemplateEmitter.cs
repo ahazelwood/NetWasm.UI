@@ -1909,13 +1909,28 @@ internal sealed class TemplateEmitter
             BeginHandler(a, "Handler");
         }
 
-        sb.Append(run.Prefix);
-        User(a.Code);
-        sb.Append(run.Suffix);
+        EmitCode(a.Code, run);
         if (run.MayReturnHandler)
         {
             sb.Append(')');
         }
+    }
+
+    // The lambda around code to run. One that takes the event starts on the code's line: C# reports there that the event
+    // has no value, or more than one.
+    private void EmitCode(Directive code, HandlerCode run)
+    {
+        if (run.TakesEvent)
+        {
+            User(code, run.Prefix, string.Empty, sb);
+        }
+        else
+        {
+            sb.Append(run.Prefix);
+            User(code);
+        }
+
+        sb.Append(run.Suffix);
     }
 
     /// <summary>
@@ -1934,6 +1949,8 @@ internal sealed class TemplateEmitter
     // Decided for the whole template, not per scope: an 'e' anywhere else in it leaves the name alone.
     private bool HasOwnE() => hasOwnE ??= file is not null && (
         componentEvents.Contains(TemplateCompiler.CallbackMark + className + "." + HandlerCode.EventVariable)
+        || componentEvents.Contains(TemplateCompiler.EverywhereE)
+        || file.Usings.Exists(u => TemplateCompiler.StaticUsing(u.Code) is { } type && componentEvents.Contains(TemplateCompiler.StaticEntry(type)))
         || file.Usings.Exists(static u => u.Code.IndexOf('=') is > 0 and var i && u.Code.Substring(0, i).Trim() == HandlerCode.EventVariable)
         || file.Props.Exists(static p => p.Name.Code == HandlerCode.EventVariable)
         || file.Injects.Exists(static i => i.Name.Code == HandlerCode.EventVariable)
@@ -1960,18 +1977,15 @@ internal sealed class TemplateEmitter
     // it tells C# which delegate to make, and that the event's own arguments are ignored.
     private void EmitEventHandler(TAttribute a, Directive code, HandlerCode run, string component, string property)
     {
-        if (run.TakesEvent)
+        if (run.TakesEvent && !run.MayReturnHandler)
         {
-            sb.Append(run.Prefix);
-            User(code);
-            sb.Append(run.Suffix);
+            EmitCode(code, run);
             return;
         }
 
         BeginHandler(a, run.MayReturnHandler ? "Handler" : "Run");
-        sb.Append(run.Prefix);
-        User(code);
-        sb.Append(run.Suffix).Append(", false ? ").Append(component);
+        EmitCode(code, run);
+        sb.Append(", false ? ").Append(component);
         User(new Directive(property, a.Start), ".", string.Empty, sb);
         sb.Append(": null)");
     }
@@ -2212,9 +2226,10 @@ internal sealed class TemplateEmitter
 
         // No type arguments on a generic tag: infer them from the attributes (see BeginInferred).
         List<InferredArg>? inferred = null;
+        List<InferredArg>? hints = null;
         if (typeArgs is null)
         {
-            inferred = PlanInference(el, generic!, skip, slots);
+            inferred = PlanInference(el, generic!, skip, slots, out hints);
             foreach (var a in el.Attributes)
             {
                 if (a.Name == "@ref")
@@ -2560,9 +2575,9 @@ internal sealed class TemplateEmitter
                 sb.Append(R).Append("With(");
             }
 
-            var factory = BeginInferred(el, generic!, inferred);
+            var factory = BeginInferred(el, generic!, inferred, hints?.Count ?? 0);
             EmitRest();
-            EndInferred(el, generic!, inferred, factory, rest!);
+            EndInferred(el, generic!, inferred, factory, rest!, hints);
             if (hasLate)
             {
                 sb.Append(", __nwC => {");
@@ -2761,9 +2776,12 @@ internal sealed class TemplateEmitter
     /// from: see <see cref="InferablePart"/>), when a required property isn't set when the component is created, or
     /// when an <c>init</c>-only one is set after it: an inferred tag sets an attribute or slot after construction only
     /// when the generated method can't name its property's type (<see cref="GenericComponent.Settable"/>).
+    /// <paramref name="hints"/> are the calls given to <c>On…</c> properties that can return a handler, whose type then
+    /// takes part in the inference (<see cref="EndInferred"/>).
     /// </summary>
-    private List<InferredArg> PlanInference(TElement el, GenericComponent generic, TAttribute? skip, List<(string Name, int Start, Directive? Context, List<TNode> Body)> slots)
+    private List<InferredArg> PlanInference(TElement el, GenericComponent generic, TAttribute? skip, List<(string Name, int Start, Directive? Context, List<TNode> Body)> slots, out List<InferredArg>? hints)
     {
+        hints = null;
         var plan = new List<InferredArg>();
         var covered = new HashSet<string>(System.StringComparer.Ordinal);
         List<InferredArg>? callbacks = null;
@@ -2791,10 +2809,15 @@ internal sealed class TemplateEmitter
 
                 var arg = new InferredArg(a, prop, info, bind);
                 plan.Add(arg);
-                var isCallback = CallbackCode(el.Tag, a, generic) is not null;
+                var callback = CallbackCode(el.Tag, a, generic);
+                var isCallback = callback is not null;
                 if (isCallback)
                 {
                     (callbacks ??= new()).Add(arg);
+                    if (callback is { MayReturnHandler: true, TakesEvent: false } && (hints?.Count ?? 0) < MaxHints)
+                    {
+                        (hints ??= new()).Add(arg);
+                    }
                 }
 
                 // Only positions C# can fix a type parameter from count: KeyOf="@(f => f.Name)" doesn't fix TItem
@@ -2823,6 +2846,7 @@ internal sealed class TemplateEmitter
                 else
                 {
                     covered.UnionWith(coveredByCallbacks);
+                    hints = null;
                 }
             }
 
@@ -2913,7 +2937,7 @@ internal sealed class TemplateEmitter
     /// signal's (or <c>Prop</c>'s) value, without a lambda around the expression. The method name is mapped to the tag with <c>#line</c>, so a C#
     /// error on the call points at the template. Returns the method's index.
     /// </summary>
-    private int BeginInferred(TElement el, GenericComponent generic, List<InferredArg> plan)
+    private int BeginInferred(TElement el, GenericComponent generic, List<InferredArg> plan, int hintCount)
     {
         // Reserved now: a slot passed to this method may hold inferred tags of its own, which add theirs meanwhile.
         var index = factories.Count;
@@ -2921,7 +2945,7 @@ internal sealed class TemplateEmitter
         var name = InferMethodPrefix + index.ToString(CultureInfo.InvariantCulture);
 
         // Mapped to the tag, so that a CS0411 the checks above didn't foresee points at the template, not the .g.cs.
-        User(new Directive(name, el.Start + 1));
+        User(new Directive(name, el.Start + 1), hintCount == 0 ? string.Empty : HintClass(index, hintCount) + ".", string.Empty, sb);
         sb.Append('(');
         for (var i = 0; i < plan.Count; i++)
         {
@@ -3010,7 +3034,15 @@ internal sealed class TemplateEmitter
     /// Closes the call <see cref="BeginInferred"/> opened, after the tag's other attributes and slots were passed as
     /// <paramref name="rest"/>, and adds the method: the inferring parameters, then one per other property.
     /// </summary>
-    private void EndInferred(TElement el, GenericComponent generic, List<InferredArg> plan, int index, List<(string Prop, string Type)> rest)
+    /// <remarks>
+    /// A call given to an <c>On…</c> property is set later, as code to run (<c>TemplateRuntime.With</c>). When it returns
+    /// a handler instead, the handler's type counts for the inference like any argument's: <c>OnPick="@MakeLong()"</c>
+    /// makes <c>T</c> a <c>long</c> although <c>Value</c> is an <c>int</c>. Only the call's type tells the two apart, so the
+    /// method gets an overload for each, and the call as a lambda (<paramref name="hints"/>) that nothing runs. The overload
+    /// for a handler is in a derived class: C# uses it when it fits, where between two of one class it finds the other
+    /// better for <c>Value</c> and reports an ambiguity (as with <c>TemplateRuntime.SignalGetter</c>).
+    /// </remarks>
+    private void EndInferred(TElement el, GenericComponent generic, List<InferredArg> plan, int index, List<(string Prop, string Type)> rest, List<InferredArg>? hints)
     {
         string Rename(string text)
         {
@@ -3027,6 +3059,7 @@ internal sealed class TemplateEmitter
         var f = new StringBuilder();
         f.Append("\n    // Infers the type arguments of <").Append(el.Tag).Append("> at line ")
             .Append((lines.Position(el.Start).Line + 1).ToString(CultureInfo.InvariantCulture)).Append(".\n");
+        var start = f.Length;
         f.Append("    private static ").Append(el.Tag).Append(typeArgs).Append(' ').Append(name).Append(typeArgs).Append('(');
         for (var i = 0; i < plan.Count; i++)
         {
@@ -3041,6 +3074,7 @@ internal sealed class TemplateEmitter
             f.Append(", ").Append(Rename(rest[i].Type)).Append(" __nwR").Append(i.ToString(CultureInfo.InvariantCulture));
         }
 
+        var hintsAt = f.Length;
         f.Append(')').Append(Rename(generic.Constraints)).Append("\n        => new ").Append(el.Tag).Append(typeArgs).Append(" {");
         for (var i = 0; i < plan.Count; i++)
         {
@@ -3055,9 +3089,57 @@ internal sealed class TemplateEmitter
         }
 
         f.Append(" };\n");
+        if (hints is null)
+        {
+            factories[index] = f.ToString();
+            sb.Append(')');
+            return;
+        }
+
+        // One overload per combination: bit h of 'which' set, call h returns a handler. Each class has those with one more
+        // handler than its base, so if two of one class fit, so does one further down.
+        var method = f.ToString(start, f.Length - start).Replace("    private static ", "    internal static ");
+        hintsAt += "internal".Length - "private".Length - start;
+        f.Length = start;
+        for (var handlers = 0; handlers <= hints.Count; handlers++)
+        {
+            f.Append("    private class ").Append(HintClass(index, handlers)).Append(handlers == 0 ? string.Empty : " : " + HintClass(index, handlers - 1)).Append("\n    {\n");
+            for (var which = 0; which < 1 << hints.Count; which++)
+            {
+                if ((which & 1) + (which >> 1 & 1) + (which >> 2) != handlers)
+                {
+                    continue;
+                }
+
+                f.Append(method, 0, hintsAt);
+                for (var h = 0; h < hints.Count; h++)
+                {
+                    var type = Rename(hints[h].Info.Type);
+                    f.Append(", ").Append((which >> h & 1) == 0 ? "global::System.Action" : "global::System.Func<" + type + (type.EndsWith("?", System.StringComparison.Ordinal) ? ">" : "?>"))
+                        .Append(" __nwH").Append(h.ToString(CultureInfo.InvariantCulture));
+                }
+
+                f.Append(method, hintsAt, method.Length - hintsAt);
+            }
+
+            f.Append("    }\n");
+        }
+
         factories[index] = f.ToString();
+        foreach (var hint in hints)
+        {
+            sb.Append(", () => ");
+            User(hint.Attribute.Segments[0]);
+        }
+
         sb.Append(')');
     }
+
+    // Each doubles the overloads of the generated method. A tag with more such calls takes its types from the first ones.
+    private const int MaxHints = 3;
+
+    private static string HintClass(int index, int handlers) =>
+        InferMethodPrefix + index.ToString(CultureInfo.InvariantCulture) + "H" + handlers.ToString(CultureInfo.InvariantCulture);
 
     // ---- component events ----
 
@@ -3139,12 +3221,14 @@ internal sealed class TemplateEmitter
         // it is; a shorter one (Parts.Bar) is looked up by the class name alone.
         var name = aliases.TryGetValue(tag, out var target) ? target : tag;
         var component = name.Substring(name.LastIndexOf('.') + 1);
-        return !componentEvents.Contains(TemplateCompiler.PlainCallbackMark + name + "." + a.Name)
-            && (componentEvents.Contains(TemplateCompiler.CallbackMark + name + "." + a.Name)
-                || componentEvents.Contains(TemplateCompiler.CallbackMark + component + "." + a.Name)
-                || componentEvents.Contains(component + "." + a.Name.Substring(2)))
+        return Marked(TemplateCompiler.PlainCallbackMark, name) ? null
+            : Marked(TemplateCompiler.CallbackMark, name)
+                || (!Marked(TemplateCompiler.PlainCallbackMark, component)
+                    && (Marked(TemplateCompiler.CallbackMark, component) || componentEvents.Contains(component + "." + a.Name.Substring(2))))
             ? CodeToRun(a.Segments[0].Text)
             : null;
+
+        bool Marked(string mark, string of) => componentEvents.Contains(mark + of + "." + a.Name);
     }
 
     // Filled with eventsByComponent.

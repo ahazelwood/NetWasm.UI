@@ -304,6 +304,9 @@ public static class TemplateRuntime
     private const string NotAHandler = "This value is a delegate that is not a handler for this event, so it would never run. "
         + "To run the code on each event and drop the delegate, end the value with ';'.";
 
+    private const string MadeFromEvent = "This call returns a handler, but uses the event 'e', which is known only when the event fires, so the handler would never run. "
+        + "Write a lambda, such as 'e => Handle(e)', or end the value with ';' to drop the handler.";
+
     /// <summary><c>@onclick="Flip(post)"</c>: the call runs on each event, and its result is dropped.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Action Handler(Action run) => run;
@@ -321,6 +324,15 @@ public static class TemplateRuntime
     [Obsolete(NotAHandler, error: true)]
     public static Action Handler(Func<Delegate> make) => throw new NotSupportedException(NotAHandler);
 
+    /// <summary><c>@onkeydown="OnKey(e, post)"</c>: a call that uses the event.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<DomEvent> Handler(Action<DomEvent> run) => run;
+
+    /// <inheritdoc cref="Handler(Func{Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(MadeFromEvent, error: true)]
+    public static Action<DomEvent> Handler(Func<DomEvent, Delegate> make) => throw new NotSupportedException(MadeFromEvent);
+
     // The same for a component's event, whose delegate type comes from `of`: always null, of the property's type.
 
     /// <summary><c>@onpick="MakeHandler(post)"</c> on a component's event: the call runs now and returns the handler.</summary>
@@ -333,6 +345,19 @@ public static class TemplateRuntime
     [Obsolete(NotAHandler, error: true)]
     public static T Handler<T>(Func<Delegate> make, T? of)
         where T : Delegate => throw new NotSupportedException(NotAHandler);
+
+    /// <summary><c>@onpick="Log(e)"</c> on a component's event: a call that uses the event's value.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Action<T> Handler<T>(Action<T> run, Action<T>? of) => run;
+
+    /// <inheritdoc cref="Handler{T}(Action{T}, Action{T})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static Func<T, TResult> Handler<T, TResult>(Func<T, TResult> run, Func<T, TResult>? of) => run;
+
+    /// <inheritdoc cref="Handler(Func{DomEvent, Delegate})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [Obsolete(MadeFromEvent, error: true)]
+    public static Action<T> Handler<T>(Func<T, Delegate> make, Action<T>? of) => throw new NotSupportedException(MadeFromEvent);
 
     /// <summary><c>@onpick="Flip(post)"</c> on a component's event: the call runs on each event, without the event's arguments.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]

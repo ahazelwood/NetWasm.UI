@@ -221,19 +221,27 @@ new Disclosure {
 #line 11 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
                                                                         "in-" + item
 #line hidden
-));  }, (__nwRow, item, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(e => 
+));  }, (__nwRow, item, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
 #line 11 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
-                                        OnKey(e, item)
+                            global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, __nwEvent); break;  } })).With(6, global::NetWasm.UI.Html.On("click", e => {
+(
+#line 11 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
+                                   e => OnKey(e, item)
+#line hidden
+), __nwEvent); break;  } })).With(6, global::NetWasm.UI.Html.On("click", 
 #line 14 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
-                                 Say(e.Type); Say(e.Type)
+                           e => {Say(e.Type); Say(e.Type)
 #line hidden
-; }, (global::NetWasm.UI.Dom.ListenerFlags)0), global::NetWasm.UI.Html.On("focus", e => 
+; }, (global::NetWasm.UI.Dom.ListenerFlags)0), global::NetWasm.UI.Html.On("focus", 
 #line 14 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
-                                                                     Say(e.Type + Step)
+                                                           global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(7, 
+(
+#line 14 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
+                                                                e => Say(e.Type + Step)
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(7, 
 #line (15,6)-(15,18) 5 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
 new HandlerEvents {
 #line hidden
@@ -241,11 +249,19 @@ new HandlerEvents {
 #line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
                    OnPick
 #line hidden
- = e => 
+ = 
 #line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
-                            Say(e + Step)
+                   global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-,
+(
+#line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
+                       e => Say(e + Step)
+#line hidden
+, false ? default(HandlerEvents)!
+#line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
+                  .OnPick
+#line hidden
+: null),
 #line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
                                            OnSave
 #line hidden
@@ -265,11 +281,19 @@ new HandlerEvents {
 #line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
                                                                      OnCheck
 #line hidden
- = e => 
+ = 
 #line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
-                                                                               Check(e.Length)
+                                                                     global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
- }).With(8, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
+(
+#line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
+                                                                          e => Check(e.Length)
+#line hidden
+, false ? default(HandlerEvents)!
+#line 15 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
+                                                                    .OnCheck
+#line hidden
+: null) }).With(8, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.TemplateRuntime.Bind(
 #line 16 "/_/tests/NetWasm.UI.Tests/Templates/CallbackHost.nwui"
                                Name
 #line hidden

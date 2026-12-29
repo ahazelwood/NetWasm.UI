@@ -126,6 +126,111 @@ public class CallbackCodeTests : RendererTest
 
     private static List<Diagnostic> ErrorsWith(string markup, string code, string member) => ErrorsOf(markup, Members.Replace("int N = 1;", "int N = 1; " + member), code);
 
+    [Theory]
+    [InlineData("Make(1)")]
+    [InlineData("Make(1) ?? Do")]
+    [InlineData("() => Do()")]
+    [InlineData("new Action(Do)")]
+    [InlineData("busy ? Do : null")]
+    [InlineData("(Action)Do")]
+    [InlineData("count.Value++")]
+    [InlineData("await Save()")]
+    [InlineData("Save(); Close()")]
+    public void Line_breaks_and_a_comment_after_the_value_change_nothing(string code)
+    {
+        var plain = HandlerCode.Of(code);
+        foreach (var after in new[] { "\n", "\r\n  ", "\n\n", " // why\n", "\n// why\n", " /* why */\n" })
+        {
+            var run = HandlerCode.Of("\n  " + code + after);
+            Assert.Equal((plain?.Prefix, plain?.Suffix, plain?.MayReturnHandler), (run?.Prefix, run?.Suffix, run?.MayReturnHandler));
+        }
+
+        Assert.Equal("e => ", HandlerCode.Of("Log(e)\n")!.WithEvent("Log(e)\n")!.Prefix);
+    }
+
+    [Theory]
+    [InlineData("<Item OnSelect=\"@(\n  MakeText()\n)\" />")]
+    [InlineData("<Item OnSelect=\"@(\n  s => Add(1) // why\n)\" />")]
+    [InlineData("<p @onclick=\"\n  Make()\n\">x</p>")]
+    [InlineData("<p @onclick=\"\n  N > 1 ? Make() : null\n\">x</p>")]
+    [InlineData("<input @bind=\"Name\" @bind:after=\"\n  Make()\n\" />")]
+    [InlineData("<input @bind=\"Name\" @bind:after=\"\n  () => Add(1)\n\" />")]
+    public void A_value_on_lines_of_its_own_compiles(string markup) => Assert.Empty(Errors(markup));
+
+    // What a template's 'e' can be besides a member: the generator sees none of these in the template's own text.
+    [Theory]
+    [InlineData("", "public partial class Host(Ed e) { }")]
+    [InlineData("@using static Names\n", "")]
+    [InlineData("@using static global::Deep.Outer.Names\n", "")]
+    [InlineData("", "global using static Names;")]
+    [InlineData("", "global using e = Letters;")]
+    public void An_e_from_elsewhere_is_not_the_event(string usings, string code)
+    {
+        const string types = " public class Ed { } public static class Names { public static readonly Ed e = new(); } public static class Letters { }"
+            + " namespace Deep { public static class Outer { public static class Names { public static readonly Ed e = new(); } } }";
+
+        // The use of the event is what would compile if the name were taken for it.
+        var taken = ErrorsUsing(usings, "<p @onclick=\"Text(e.Type)\">x</p>", Members, code + types);
+        Assert.NotEmpty(taken);
+        if (!code.Contains("using e"))
+        {
+            Assert.Empty(ErrorsUsing(usings, "<p @onclick=\"TakeEd(e)\">x</p>", Members.Replace("int N = 1;", "int N = 1; void TakeEd(Ed x) { }"), code + types));
+        }
+    }
+
+    [Theory]
+    [InlineData("enum e { A }")]
+    [InlineData("static class e { public const int A = 1; }")]
+    public void A_type_called_e_in_the_code_block_is_not_the_event(string type) =>
+        Assert.Empty(ErrorsOf("<p @onclick=\"Add((int)e.A)\">x</p>", Members.Replace("int N = 1;", "int N = 1; " + type), ""));
+
+    [Fact]
+    public void A_using_static_without_an_e_leaves_the_event() =>
+        Assert.Empty(ErrorsUsing("@using static Names\n@using static Missing.From.Here\n", "<p @onclick=\"Text(e.Type)\">x</p>", Members, "public static class Names { public static int f; }")
+            .Where(static d => d.Id != "CS0246"));
+
+    [Fact]
+    public void A_call_with_the_event_that_returns_a_handler_is_an_error()
+    {
+        Assert.Contains(Errors("<Item OnSelect=\"@MakeFrom(e.Length)\" />"), d => d.Id == "CS0619");
+        Assert.Contains(Errors("<p @onclick=\"MakeFrom(e.Key!.Length)\">x</p>"), d => d.Id == "CS0619");
+        Assert.Empty(Errors("<Item OnSelect=\"@(MakeFrom(e.Length);)\" />"));
+    }
+
+    [Theory]
+    [InlineData("<Own\n  OnDone=\"@Text(e)\" />")]
+    [InlineData("<Own\n  @ondone=\"Text(e)\" />")]
+    [InlineData("<Two\n  OnPair=\"@Text(e)\" />")]
+    public void An_event_without_one_value_says_so_at_the_attribute(string markup)
+    {
+        var errors = Errors(markup, Project + " public class Two : NetWasm.UI.Component { public System.Action<int, int>? OnPair { get; set; }" + Build);
+        Assert.NotEmpty(errors);
+        Assert.All(errors, d => Assert.Equal(("C:\\p\\Host.nwui", 2), (d.Location.GetMappedLineSpan().Path, d.Location.GetMappedLineSpan().StartLinePosition.Line)));
+    }
+
+    [Theory]
+    [InlineData("<Row Value=\"@N\" OnPick=\"@MakeLong()\" />")]
+    [InlineData("<Pair First=\"@N\" OnPick=\"@MakeLong()\" OnDrop=\"@Add(1)\" />")]
+    [InlineData("<Pair First=\"@N\" OnPick=\"@Add(1)\" OnDrop=\"@MakeLong()\" />")]
+    [InlineData("<Pair First=\"@N\" OnPick=\"@MakeLong()\" OnDrop=\"@MakeLong()\" />")]
+    [InlineData("<Pair First=\"@N\" OnPick=\"@Add(1)\" OnDrop=\"@Text(\"\")\" />")]
+    public void A_returned_handler_takes_part_in_the_inference(string markup) =>
+        Assert.Empty(ErrorsOf(markup, Members.Replace("int N = 1;", "int N = 1; System.Action<long> MakeLong() => _ => { };"),
+            "public sealed class Pair<T> : NetWasm.UI.Component { public T First { get; set; } = default!; public System.Action<T>? OnPick { get; set; } public System.Action<T>? OnDrop { get; set; }" + Build));
+
+    [Fact]
+    public void Components_of_the_project_with_one_name_are_told_apart()
+    {
+        const string code = "namespace A { public class Dup : NetWasm.UI.Component { public System.Action? OnSel { get; set; }" + Build + " }"
+            + " namespace B { public class Dup : NetWasm.UI.Component { public bool OnSel { get; set; }" + Build + " }"
+            + " namespace C { public class Dup : A.Dup { } }"
+            + " namespace D { public class Dup { public bool OnOther { get; set; } } }";
+
+        Assert.Empty(ErrorsUsing("", "<B.Dup OnSel=\"@IsOne(1)\" /><A.Dup OnSel=\"@Add(1)\" /><C.Dup OnSel=\"@Add(1)\" />", Members, code));
+        Assert.Empty(ErrorsUsing("@using B\n", "<Dup OnSel=\"@IsOne(1)\" />", Members, code));
+        Assert.Empty(ErrorsUsing("@using X = B.Dup\n@using Y = A.Dup\n", "<X OnSel=\"@IsOne(1)\" /><Y OnSel=\"@Add(1)\" />", Members, code));
+    }
+
     [Fact]
     public void Bind_after_runs_code_after_each_write()
     {
@@ -179,6 +284,7 @@ public class CallbackCodeTests : RendererTest
           System.Action Make() => () => { };
           System.Action<string> MakeText() => s => { };
           System.Action<int> MakeNumber() => n => { };
+          System.Action<string> MakeFrom(int n) => s => { };
           System.Predicate<int> MakeMatch() => n => true;
           object Any => 1;
           bool Has(System.Func<int, bool> f) => f(1);

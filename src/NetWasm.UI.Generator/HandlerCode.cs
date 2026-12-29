@@ -33,7 +33,8 @@ internal sealed class HandlerCode
 
     /// <summary>
     /// A call or an assignment: its value can be a delegate, which then is the handler (<c>MakeHandler(x)</c>). Only its
-    /// type tells, so C# overload resolution decides.
+    /// type tells, so C# overload resolution decides. With <see cref="TakesEvent"/> such a value is an error: the event is
+    /// known only when it fires, too late to make its handler.
     /// </summary>
     public bool MayReturnHandler { get; }
 
@@ -52,7 +53,7 @@ internal sealed class HandlerCode
             return null;
         }
 
-        return new HandlerCode(Prefix.Replace("()", EventVariable), Suffix, mayReturnHandler: false, takesEvent: true);
+        return new HandlerCode(Prefix.Replace("()", EventVariable), Suffix, MayReturnHandler, takesEvent: true);
     }
 
     /// <summary>Whether <paramref name="code"/> has <see cref="EventVariable"/> as a word, in any role.</summary>
@@ -169,9 +170,21 @@ internal sealed class HandlerCode
     // The lambda, when all of the text is one without syntax errors.
     private static ParenthesizedLambdaExpressionSyntax? Body(string text) =>
         SyntaxFactory.ParseExpression(text) is ParenthesizedLambdaExpressionSyntax lambda && !lambda.ContainsDiagnostics
-        && lambda.FullSpan.Length == text.Length
+        && IsBlank(text, lambda.FullSpan.Length)
             ? lambda
             : null;
+
+    // Only white space and comments from there on: the parser leaves what follows the lambda's last line break out of it.
+    private static bool IsBlank(string text, int start)
+    {
+        if (start == text.Length)
+        {
+            return true;
+        }
+
+        var trivia = SyntaxFactory.ParseLeadingTrivia(text.Substring(start));
+        return trivia.FullSpan.Length == text.Length - start && trivia.All(static t => !t.IsDirective && !t.ContainsDiagnostics);
+    }
 
     // A value that is only a comment, ';' or '{ }' has no code: as a handler that does nothing, it would hide a mistake.
     private static bool DoesSomething(StatementSyntax statement) =>

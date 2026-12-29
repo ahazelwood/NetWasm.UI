@@ -97,6 +97,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Fixed
 
+- Templates: an event's value that ends in a line break or a comment, as when `@onclick="…"` is written over
+  several lines, is still a handler. `MakeHandler(post)`, whose handler was dropped without a word, runs it again,
+  and a lambda no longer gives CS0201.
 - Hydration: checkboxes, radio buttons, sliders and color inputs without a `value` attribute, and
   number inputs with an invalid one, no longer get `input` and `change` events when the app starts,
   unless the user changed them. Handlers that don't read the event, such as

@@ -237,8 +237,9 @@ internal static class TemplateCompiler
     public const string CallbackMark = "=";
 
     /// <summary>
-    /// Before an entry with a library component's full name, for an <c>On…</c> property that takes a value, though one of
-    /// the project's own components has the same short name and takes code to run there.
+    /// Before an entry for an <c>On…</c> property that takes a value, though another component with the same short name
+    /// takes code to run there: with the component's full name, or with the short name when two components of the project
+    /// disagree, so that the short name alone tells nothing.
     /// </summary>
     public const string PlainCallbackMark = "-";
 
@@ -250,9 +251,96 @@ internal static class TemplateCompiler
     {
         for (var t = type; t is not null; t = t.BaseType)
         {
-            if (!t.GetMembers(HandlerCode.EventVariable).IsEmpty)
+            // A primary constructor's parameter is no member, but its class's code can use it.
+            if (!t.GetMembers(HandlerCode.EventVariable).IsEmpty
+                || (SymbolEqualityComparer.Default.Equals(t, type) && t.InstanceConstructors.Any(static c =>
+                    c.Parameters.Any(static p => p.Name == HandlerCode.EventVariable) && c.DeclaringSyntaxReferences.Any(static r => r.GetSyntax() is TypeDeclarationSyntax))))
             {
                 return CallbackMark + type!.Name + "." + HandlerCode.EventVariable;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The entry that says every template of the project has an <c>e</c> of its own (<see cref="IsEverywhereE"/>).</summary>
+    public const string EverywhereE = CallbackMark + "*." + HandlerCode.EventVariable;
+
+    /// <summary>What can give all of the project's files a name <c>e</c>: a global using, or a type of that name.</summary>
+    public static bool MayBeEverywhereE(SyntaxNode node) => node switch
+    {
+        UsingDirectiveSyntax { GlobalKeyword.RawKind: (int)SyntaxKind.GlobalKeyword } u =>
+            u.StaticKeyword.IsKind(SyntaxKind.StaticKeyword) || u.Alias?.Name.Identifier.ValueText == HandlerCode.EventVariable,
+        BaseTypeDeclarationSyntax t => t.Identifier.ValueText == HandlerCode.EventVariable && t.Parent is not TypeDeclarationSyntax,
+        _ => false,
+    };
+
+    /// <summary>Whether a node <see cref="MayBeEverywhereE"/> accepts does: a <c>global using static</c> only when its type has an <c>e</c>.</summary>
+    public static bool IsEverywhereE(SyntaxNode node, SemanticModel model, System.Threading.CancellationToken ct) =>
+        node is not UsingDirectiveSyntax { Alias: null } u || HasStaticE(model.GetSymbolInfo(u.NamespaceOrType, ct).Symbol as INamedTypeSymbol);
+
+    // What 'using static' brings into scope: static members, constants and nested types.
+    private static bool HasStaticE(INamedTypeSymbol? type) =>
+        type is not null && type.GetMembers(HandlerCode.EventVariable).Any(static m => m.IsStatic || m is INamedTypeSymbol);
+
+    /// <summary>The type of an <c>@using static</c>, from the text after <c>@using</c>; null for another kind of using.</summary>
+    public static string? StaticUsing(string code)
+    {
+        const string keyword = "static";
+        code = code.Trim();
+        return code.Length > keyword.Length && code.StartsWith(keyword, System.StringComparison.Ordinal) && char.IsWhiteSpace(code[keyword.Length])
+            ? code.Substring(keyword.Length).Trim()
+            : null;
+    }
+
+    /// <summary>The entry for a type of an <c>@using static</c> that has an <c>e</c>.</summary>
+    public static string StaticEntry(string type) => CallbackMark + "static " + type + "." + HandlerCode.EventVariable;
+
+    /// <summary>The types of a template's <c>@using static</c> lines; none, without parsing it, for most templates.</summary>
+    public static IEnumerable<string> StaticUsingsOf(string text, string? templateBlocks)
+    {
+        if (!text.Contains("@using") || !text.Contains("static") || !HandlerCode.HasWord(text))
+        {
+            return System.Array.Empty<string>();
+        }
+
+        try
+        {
+            return TemplateParser.Parse(text, templateBlocks).Usings.Select(static u => StaticUsing(u.Code)).Where(static t => t is not null).Select(static t => t!).ToArray();
+        }
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
+        {
+            // Compile reports the error for this file.
+            return System.Array.Empty<string>();
+        }
+    }
+
+    /// <summary>The entries (<see cref="StaticEntry"/>) for those of <paramref name="types"/>, separated by <c>|</c>, that have an <c>e</c>.</summary>
+    public static string StaticEntriesOf(string types, Compilation compilation) =>
+        types.Length == 0 ? types : string.Join("|", types.Split('|').Where(t => HasStaticE(TypeNamed(t, compilation))).Select(StaticEntry));
+
+    // The type a using names from the top: usings come before the template's namespace, so no shorter name finds it.
+    private static INamedTypeSymbol? TypeNamed(string name, Compilation compilation)
+    {
+        var parts = new List<string>();
+        for (var syntax = (NameSyntax?)(SyntaxFactory.ParseTypeName(name) as NameSyntax); syntax is not null; syntax = (syntax as QualifiedNameSyntax)?.Left)
+        {
+            var simple = syntax switch { QualifiedNameSyntax q => q.Right, AliasQualifiedNameSyntax a => a.Name, _ => syntax as SimpleNameSyntax };
+            if (simple is null)
+            {
+                return null;
+            }
+
+            parts.Insert(0, simple is GenericNameSyntax g ? g.Identifier.ValueText + "`" + g.TypeArgumentList.Arguments.Count : simple.Identifier.ValueText);
+        }
+
+        // A.B.C is C in the namespace A.B, or nested in B of the namespace A, or in B nested in A.
+        for (var types = 1; types <= parts.Count; types++)
+        {
+            var outer = string.Join(".", parts.Take(parts.Count - types + 1));
+            if (compilation.GetTypeByMetadataName(string.Join("+", parts.Skip(parts.Count - types + 1).Prepend(outer))) is { } type)
+            {
+                return type;
             }
         }
 
@@ -266,6 +354,9 @@ internal static class TemplateCompiler
             BaseFieldDeclarationSyntax f => f.Declaration.Variables.Any(static v => v.Identifier.ValueText == HandlerCode.EventVariable),
             PropertyDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
             MethodDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
+            EventDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
+            BaseTypeDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
+            DelegateDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
             _ => false,
         });
 
@@ -1217,26 +1308,83 @@ internal static class TemplateCompiler
                 continue;
             }
 
-            var name = ns.IsGlobalNamespace ? type.Name : ns.ToDisplayString() + "." + type.Name;
-
-            // The most derived declaration of a name is the one a tag sets.
-            var seen = new HashSet<string>(System.StringComparer.Ordinal);
-            for (var t = type; t is not null; t = t.BaseType)
-            {
-                foreach (var member in t.GetMembers())
-                {
-                    if (member is IPropertySymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } property
-                        && IsCallbackName(property.Name) && seen.Add(property.Name))
-                    {
-                        found.Add((IsCallback(property) ? string.Empty : PlainCallbackMark) + name + "." + property.Name);
-                    }
-                }
-            }
+            AddCallbacks(type, found);
         }
 
         foreach (var inner in ns.GetNamespaceMembers())
         {
             AddCallbacks(inner, found);
+        }
+    }
+
+    private static void AddCallbacks(INamedTypeSymbol type, List<string> found)
+    {
+        var name = type.ContainingNamespace is null or { IsGlobalNamespace: true } ? type.Name : type.ContainingNamespace.ToDisplayString() + "." + type.Name;
+
+        // The most derived declaration of a name is the one a tag sets.
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            foreach (var member in t.GetMembers())
+            {
+                if (member is IPropertySymbol { IsStatic: false, DeclaredAccessibility: Accessibility.Public } property
+                    && IsCallbackName(property.Name) && seen.Add(property.Name))
+                {
+                    found.Add((IsCallback(property) ? string.Empty : PlainCallbackMark) + name + "." + property.Name);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The <c>On…</c> properties of a component of this project by full name, inherited ones included, as in
+    /// <see cref="LibraryCallbacksOf"/>: they tell components with the same short name apart. Of a template's code-behind
+    /// class too: that it is a component is said in generated code.
+    /// </summary>
+    public static IEnumerable<string> CallbacksOf(INamedTypeSymbol? type)
+    {
+        var found = new List<string>();
+        if (type is { IsAbstract: false } && (IsComponent(type) || type.BaseType?.SpecialType == SpecialType.System_Object))
+        {
+            AddCallbacks(type, found);
+        }
+
+        return found;
+    }
+
+    /// <summary>The same for the component a template declares.</summary>
+    public static IEnumerable<string> CallbacksOf(string path, string text, string? rootNamespace, string? projectDir, string? templateBlocks)
+    {
+        // Most templates declare no On… property and no event.
+        if (!text.Contains("@event") && !text.Contains(" On"))
+        {
+            return System.Array.Empty<string>();
+        }
+
+        try
+        {
+            var file = TemplateParser.Parse(text, templateBlocks);
+            var ns = file.Namespace?.Code ?? NamespaceOf(RelativeDirectory(path, projectDir), rootNamespace);
+            var prefix = string.IsNullOrEmpty(ns) ? string.Empty : ns + ".";
+            var className = SafeIdentifier(FileStem(path));
+            var events = new HashSet<string>(EventsOf(file, className), System.StringComparer.Ordinal);
+            var found = file.Events.Select(e => prefix + className + ".On" + e.Name.Code).ToList();
+            foreach (var property in PropertiesOf(file, className))
+            {
+                var name = property.Substring(className.Length + 1);
+                if (IsCallbackName(name))
+                {
+                    var isCallback = events.Contains(className + "." + name.Substring(2)) || events.Contains(CallbackMark + property);
+                    found.Add((isCallback ? string.Empty : PlainCallbackMark) + prefix + property);
+                }
+            }
+
+            return found;
+        }
+        catch (System.Exception ex) when (ex is TemplateException or System.InsufficientExecutionStackException)
+        {
+            // Compile reports the error for this file.
+            return System.Array.Empty<string>();
         }
     }
 
@@ -1253,11 +1401,22 @@ internal static class TemplateCompiler
     /// <summary>
     /// The project's own events (<paramref name="own"/>) and the entries of <see cref="LibraryCallbacksOf"/>, marked with
     /// <see cref="CallbackMark"/>. A simple name the project itself gives a meaning (<paramref name="names"/>) isn't a
-    /// library's, as in <see cref="JoinReactiveProps"/>.
+    /// library's, as in <see cref="JoinReactiveProps"/>. Where two of the project's components with one simple name disagree
+    /// about a property (<paramref name="project"/>: <see cref="CallbacksOf(INamedTypeSymbol)"/>), only the full names say
+    /// which takes code.
     /// </summary>
-    public static string JoinEvents(IEnumerable<string> own, string library, IEnumerable<string> names)
+    public static string JoinEvents(IEnumerable<string> own, string library, IEnumerable<string> names, IEnumerable<string> project)
     {
         var all = new SortedSet<string>(own, System.StringComparer.Ordinal);
+        foreach (var same in project.Distinct().GroupBy(static e => WithoutNamespace(e.TrimStart(PlainCallbackMark[0])), System.StringComparer.Ordinal))
+        {
+            if (same.Any(static e => e[0] == PlainCallbackMark[0]) && same.Any(static e => e[0] != PlainCallbackMark[0]))
+            {
+                all.Add(PlainCallbackMark + same.Key);
+                all.UnionWith(same.Select(static e => e[0] == PlainCallbackMark[0] ? e : CallbackMark + e));
+            }
+        }
+
         if (library.Length > 0)
         {
             var taken = new HashSet<string>(names, System.StringComparer.Ordinal);
@@ -1955,21 +2114,49 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .Where(static e => e is not null)
             .Collect();
 
+        // ... and what else gives a template that name: 'global using static', a type called 'e', and the template's own
+        // '@using static', whose type is looked up only when a template has one.
+        var everywhereE = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => TemplateCompiler.MayBeEverywhereE(node),
+                static (ctx, ct) => TemplateCompiler.IsEverywhereE(ctx.Node, ctx.SemanticModel, ct))
+            .Where(static e => e)
+            .Collect();
+        var staticE = sources.SelectMany(static (t, _) => TemplateCompiler.StaticUsingsOf(t.Text, t.Blocks)).Collect()
+            .Select(static (all, _) => string.Join("|", new SortedSet<string>(all, System.StringComparer.Ordinal)))
+            .Combine(context.CompilationProvider)
+            .Select(static (p, _) => TemplateCompiler.StaticEntriesOf(p.Left, p.Right));
+        var ownE = membersE.Combine(everywhereE).Combine(staticE)
+            .Select(static (p, _) => string.Join("|", p.Left.Left.Select(static e => e!)
+                .Concat(p.Left.Right.IsEmpty ? System.Array.Empty<string>() : new[] { TemplateCompiler.EverywhereE })
+                .Concat(p.Right.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries))));
+
+        // The On… properties of the project's components by full name, which tell two with one short name apart.
+        var csharpCallbacks = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax c && (c.BaseList is not null || c.Modifiers.Any(static m => m.IsKind(SyntaxKind.PartialKeyword))),
+                static (ctx, ct) => TemplateCompiler.CallbacksOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
+            .SelectMany(static (e, _) => e)
+            .Collect();
+        var templateCallbacks = sources.Combine(options)
+            .SelectMany(static (p, _) => TemplateCompiler.CallbacksOf(p.Left.Path, p.Left.Text, p.Right.Namespace, p.Right.ProjectDir, p.Left.Blocks))
+            .Collect();
+
         // Libraries' On… delegate properties, which take code to run too (OnSelect="@Go(item)"): read again only when the
         // references change.
         var libraryCallbacks = context.CompilationProvider
             .Select(static (c, _) => new LibraryReferences(c))
             .Select(static (r, ct) => r.Callbacks(ct))
             .WithTrackingName(TemplateCompiler.LibraryCallbacksStep);
-        var events = templateEvents.Combine(csharpEvents).Combine(inheritedEvents.Combine(membersE)).Combine(libraryCallbacks)
+        var events = templateEvents.Combine(csharpEvents).Combine(inheritedEvents.Combine(ownE)).Combine(libraryCallbacks.Combine(csharpCallbacks.Combine(templateCallbacks)))
             .Combine(templateGenerics.Combine(csharpGenerics).Combine(csharpPlain).Combine(globalAliases))
             .Select(static (p, _) => TemplateCompiler.JoinEvents(
-                p.Left.Left.Left.Left.Concat(p.Left.Left.Left.Right.Select(static e => e!)).Concat(p.Left.Left.Right.Left).Concat(p.Left.Left.Right.Right.Select(static e => e!)),
-                p.Left.Right,
+                p.Left.Left.Left.Left.Concat(p.Left.Left.Left.Right.Select(static e => e!)).Concat(p.Left.Left.Right.Left)
+                    .Concat(p.Left.Left.Right.Right.Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries)),
+                p.Left.Right.Left,
                 p.Right.Left.Left.Left.Select(static t => t.Plain ?? TemplateCompiler.GenericName(t.Generic!))
                     .Concat(p.Right.Left.Left.Right.Where(static g => g is not null).Select(static g => TemplateCompiler.GenericName(g!)))
                     .Concat(p.Right.Left.Right.Select(static n => n!))
-                    .Concat(p.Right.Right.Select(static a => TemplateCompiler.GenericName(a)))))
+                    .Concat(p.Right.Right.Select(static a => TemplateCompiler.GenericName(a))),
+                p.Left.Right.Right.Left.Concat(p.Left.Right.Right.Right)))
             .WithTrackingName(TemplateCompiler.EventsStep);
 
         // The properties a parent can set on each component, so that @bind-open finds Open: those templates declare,
