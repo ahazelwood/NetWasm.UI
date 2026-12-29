@@ -155,6 +155,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   their number, and closing a long `Select` takes less.
 - Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
   number.
+- Primitives: building a `Select` with thousands of options no longer takes memory that grows with the square of their
+  number. Opening a long `Select`, `Combobox` or `MultiCombobox`, or selecting another option in it, no longer looks
+  through the list once for each option.
 
 ### Fixed
 
