@@ -63,6 +63,14 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
+  brought the base library's widening array copy into the Wasm module. No behavior or API change.
+- The template generator writes each template's holes next to its HTML, so an app whose templates are all
+  `.nwui` files no longer carries or runs the scanner that looked for them. Rebuild to get it; templates
+  written in C# (`new Template(html)`) work as before.
+- `dom.mjs` declares its opcodes as constants instead of an `OP` object. The minifier inlines constants but kept
+  every opcode name, so `netwasm.page.mjs` is about 900 bytes smaller (about 260 with Brotli). No behavior or API
+  change.
 - **Breaking (preview): Server Functions.**
   - Rebuild projects that declare contracts: the generated code calls a new `ServerOperation<T>`
     constructor, with `init` properties instead of a row of flags. Hand-written code that created
@@ -103,7 +111,11 @@ See [Compatibility and versioning](docs/compatibility.md).
   package (`<Tab Disabled="@(!ready.Value)">`) is passed as a getter, as for the project's own
   components, so the component updates when the expression's value changes. It used to get the
   value once (#372). The same goes for a `Prop<T>` property that one of the project's own components
-  inherits from a base class (#375).
+  inherits from a base class (#375). The expression now runs each time the component reads the
+  property, so `Store="@(new Store())"` makes an object per read: create it once, outside the tag.
+- Templates: a library component's `Prop<T>` property also gets a getter when the tag has the component's
+  full name, or a global alias, and another component has the same short name. It used to get the value
+  once.
 - Server Functions: an idempotent command that ran longer than its key was kept could delete or
   overwrite the claim of its own retry, so a third try ran the command again.
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the

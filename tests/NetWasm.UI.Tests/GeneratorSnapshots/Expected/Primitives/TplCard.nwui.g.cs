@@ -12,8 +12,8 @@ namespace Primitives;
 
 public partial class TplCard : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<article><header $></header></article>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<i>Default header</i>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<article><header $></header></article>", "article,header");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<i>Default header</i>", "i");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

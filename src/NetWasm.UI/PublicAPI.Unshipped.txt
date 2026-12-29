@@ -52,3 +52,5 @@ const NetWasm.UI.Keys.F9 = "F9" -> string!
 const NetWasm.UI.Keys.F10 = "F10" -> string!
 const NetWasm.UI.Keys.F11 = "F11" -> string!
 const NetWasm.UI.Keys.F12 = "F12" -> string!
+NetWasm.UI.Template.Template(string! html, string! holes) -> void
+static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!

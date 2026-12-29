@@ -1107,14 +1107,31 @@ public partial class TemplateTests : RendererTest
         Assert.Contains(
             "global::NetWasm.UI.Template __nwT0 = new(\"<ul class=\\\"a &amp; b\\\">" +
             "<li title=\\\"x &quot;y&quot;\\\">1 &lt; 2 <!--$--></li>" +
-            "<li><input $><br><!--@--> tail</li></ul>\");",
+            "<li><input $><br><!--@--> tail</li></ul>\", \"ul,$,input,@\");",
             source);
-        Assert.Contains("global::NetWasm.UI.Template __nwT1 = new(\"<li>yes</li>\");", source);
+        Assert.Contains("global::NetWasm.UI.Template __nwT1 = new(\"<li>yes</li>\", \"li\");", source);
         Assert.Contains("__nwT0.Clone().With(0, ", source);
         Assert.Contains(".Text(1, () => ", source);
         Assert.Contains(".With(2, ", source);
         Assert.Contains(".With(3, ", source);
         Assert.Contains(".Root", source);
+    }
+
+    // The generator lists the holes as it writes the markup, so text that only looks like one is not a hole.
+    [Theory]
+    [InlineData("<div title=\"a <b $ c\"><p data-x='<!--$-->' class=\"@C\">@T</p></div>", "div,p,$")]
+    [InlineData("<div title=\"<!--@-->\">1 &lt;b $&gt; &lt;!--$--&gt;<i>@T</i></div>", "div,$")]
+    [InlineData("<div><hr><img alt=\"x\" src=\"@C\"><br/>@T</div>", "div,img,$")]
+    [InlineData("<div><textarea title=\"a\">@T</textarea><b>@T</b></div>", "div,textarea,$")]
+    [InlineData("<svg><foreignObject class=\"@C\"><p>@T</p></foreignObject></svg>", "svg,foreignobject,$")]
+    [InlineData("<p>plain</p>", "p")]
+    public void Generated_hole_lists_are_the_holes_of_the_markup(string template, string holes)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Holes.nwui", template, "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic?.Message);
+        Assert.Contains("\", \"" + holes + "\");", result.Source);
+        Assert.Equal(1, TemplateHoles.AssertMatchTheMarkup(result.Source!));
     }
 
     [Fact]

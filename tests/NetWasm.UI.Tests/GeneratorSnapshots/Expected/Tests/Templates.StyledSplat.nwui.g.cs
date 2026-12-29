@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class StyledSplat : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<button class=\"btn\" style=\"color:red\" type=\"button\">x</button>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<button class=\"btn\" style=\"color:red\" type=\"button\">x</button>", "button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

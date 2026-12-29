@@ -19,9 +19,9 @@ namespace Primitives;
 
 public partial class KeyedTrimDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"trim-demo\"><h2>Keyed trim</h2><button $ id=\"trim-fill\" type=\"button\">10,000 rows</button><button $ id=\"trim-keep-first\" type=\"button\">Keep 1, 2, 3</button><button $ id=\"trim-keep-spread\" type=\"button\">Keep 0, 5000, 9999</button><button $ id=\"trim-keep-mixed\" type=\"button\">Keep 9999, new, 5000, 2</button><button $ id=\"trim-replace\" type=\"button\">Replace with a new row</button><ul $ id=\"trim-rows\"></ul><button $ id=\"guard-fill\" type=\"button\">20 rows</button><button $ id=\"guard-trim\" type=\"button\">Keep 1, 2, 3</button><ul id=\"guard-rows\"><li id=\"guard-before\">before</li><!--@--><li id=\"guard-after\">after</li></ul><div id=\"guard-elsewhere\"><span id=\"guard-elsewhere-static\">elsewhere</span></div></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li tabindex=\"-1\"><!--$--></li>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li><!--$--></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"trim-demo\"><h2>Keyed trim</h2><button $ id=\"trim-fill\" type=\"button\">10,000 rows</button><button $ id=\"trim-keep-first\" type=\"button\">Keep 1, 2, 3</button><button $ id=\"trim-keep-spread\" type=\"button\">Keep 0, 5000, 9999</button><button $ id=\"trim-keep-mixed\" type=\"button\">Keep 9999, new, 5000, 2</button><button $ id=\"trim-replace\" type=\"button\">Replace with a new row</button><ul $ id=\"trim-rows\"></ul><button $ id=\"guard-fill\" type=\"button\">20 rows</button><button $ id=\"guard-trim\" type=\"button\">Keep 1, 2, 3</button><ul id=\"guard-rows\"><li id=\"guard-before\">before</li><!--@--><li id=\"guard-after\">after</li></ul><div id=\"guard-elsewhere\"><span id=\"guard-elsewhere-static\">elsewhere</span></div></section>", "section,button,button,button,button,button,ul,button,button,@");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li tabindex=\"-1\"><!--$--></li>", "li,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li><!--$--></li>", "li,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
