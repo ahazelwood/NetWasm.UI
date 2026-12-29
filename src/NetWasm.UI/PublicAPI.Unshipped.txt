@@ -27,3 +27,8 @@ NetWasm.UI.TemplateInstance.Text(int hole, System.Func<string?>! text) -> NetWas
 NetWasm.UI.TextNode.TextNode(System.Func<string?>! text) -> void
 *REMOVED*static NetWasm.UI.Html.Text(System.Func<string!>! text) -> NetWasm.UI.TextNode!
 static NetWasm.UI.Html.Text(System.Func<string?>! text) -> NetWasm.UI.TextNode!
+NetWasm.UI.UserTime
+static NetWasm.UI.UserTime.From(System.DateTimeOffset instant) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.FromUtc(System.DateTime utc) -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Now.get -> System.DateTimeOffset
+static NetWasm.UI.UserTime.Today.get -> System.DateTime
