@@ -769,6 +769,9 @@ When the listener is removed:
 | an event handler | the handler's component (or `@foreach` row), not the `@if` branch the handler's element is in |
 | outside any component, effect or handler | never; dispose it yourself |
 
+`OnFormReset(control, …)`, which tells a control that its form was reset, is removed the same way; see
+[Follow a form reset](forms.md#follow-a-form-reset).
+
 So an "Edit" button that hides itself and listens for a click outside the editor keeps that
 listener. Each call returns an `IDisposable`: dispose it to remove the listener sooner, for
 example when a popover opened by a click closes again.

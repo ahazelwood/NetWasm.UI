@@ -33,6 +33,8 @@
     <!-- The browser host's script, for the test that compares its delegated events with the C# side. -->
     <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\dom.mjs" LogicalName="dom.mjs" />
     <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\resize.mjs" LogicalName="resize.mjs" />
+    <!-- For WorkerChannelTests, which compiles them with a simulated browser: their JS imports can't load here. -->
+    <EmbeddedResource Include="..\..\src\NetWasm.UI.Workers\Worker.cs;..\..\src\NetWasm.UI.Workers\WorkerCall.cs;..\..\src\NetWasm.UI.Workers\WorkerCalls.cs;..\..\src\NetWasm.UI.Workers\WorkerChannel.cs" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Inputs and expected output of GeneratorSnapshotTests: read from disk, never compiled here. -->
@@ -43,6 +45,8 @@
     <!-- The "models" benchmark's cases, run here against the fake DOM so the rows they render are checked
          (ModelCasesTests); the benchmarks only time them. -->
     <AdditionalFiles Include="..\..\benchmarks\Shared\ModelsApp.nwui" Link="Benchmarks\ModelsApp.nwui" />
+    <!-- For WorkerDataTests: the project they are in builds for the browser only. -->
+    <Compile Include="..\..\src\NetWasm.UI.Workers\WorkerData.cs;..\..\src\NetWasm.UI.Workers\Attributes.cs" Link="Workers\%(Filename)%(Extension)" />
     <Compile Include="..\..\benchmarks\Shared\ModelItems.cs;..\..\benchmarks\Shared\ModelCases.cs" Link="Benchmarks\%(Filename)%(Extension)" />
     <!-- The "scaling" benchmark's (ScalingCasesTests). -->
     <Compile Include="..\..\benchmarks\Shared\ScalingCases.cs;..\..\benchmarks\Shared\ScalingApp.cs" Link="Benchmarks\%(Filename)%(Extension)" />

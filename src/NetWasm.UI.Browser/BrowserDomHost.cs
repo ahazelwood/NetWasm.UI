@@ -10,7 +10,7 @@ namespace NetWasm.UI.Browser;
 /// Every flush is exactly one Wasm→JS call carrying the whole op batch as a view of Wasm memory (no copy).
 /// Also answers the synchronous reads of <see cref="IDomQueries"/>.
 /// </summary>
-public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost
+public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDomContentQueries, IDomOrderQueries, ITransferStateSource, IBindingHost, IFileHost, IAnnouncerHost, IEventHost, IEventDataHost, IPointerHost, ITargetHost, ICapsLockHost, IKeyHost, IPointerCaptureHost, ISelectionHost, ITextSelectionHost, IScrollHost, IScrollToHost, IResizeHost, IKeepHost, IUserTimeHost, IFormResetHost
 {
     // Live event support (events.mjs): calls on the event dom.mjs is dispatching. Only DomEvent's live members reach
     // these, and only an app that calls one of them reaches them, so the build bundles the module into such apps only.
@@ -196,6 +196,19 @@ public sealed class BrowserDomHost : IDomHost, IDomQueries, IDomTextQueries, IDo
     private static extern int OffsetMinutesJs(double unixMilliseconds);
 
     int IUserTimeHost.UserOffsetMinutes(double unixMilliseconds) => OffsetMinutesJs(unixMilliseconds);
+
+    // Resets of a control's form (formreset.mjs). Only Html.OnFormReset reaches this call, so the build bundles the module
+    // into apps that use it only (see IFormResetHost).
+    private const string FormResetModule = "nwui.formreset";
+
+    [JSImport("onFormReset", FormResetModule)]
+    private static extern JSSubscription OnFormResetJs(JSObject element, int handlerId, Action<int> dispatch);
+
+    IDisposable? IFormResetHost.OnFormReset(int controlId, int handlerId)
+    {
+        using var element = NodeById(controlId);
+        return element is null ? null : OnFormResetJs(element, handlerId, static id => Renderer.Dispatch(id, Array.Empty<byte>()));
+    }
 
     private const string Module = "nwui.dom";
 

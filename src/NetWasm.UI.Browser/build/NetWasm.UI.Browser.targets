@@ -21,6 +21,7 @@
     <NetWasmUIScrollModulePath>$(MSBuildThisFileDirectory)scroll.mjs</NetWasmUIScrollModulePath>
     <NetWasmUIScrollToModulePath>$(MSBuildThisFileDirectory)scrollto.mjs</NetWasmUIScrollToModulePath>
     <NetWasmUIResizeModulePath>$(MSBuildThisFileDirectory)resize.mjs</NetWasmUIResizeModulePath>
+    <NetWasmUIFormResetModulePath>$(MSBuildThisFileDirectory)formreset.mjs</NetWasmUIFormResetModulePath>
     <NetWasmUIKeepModulePath>$(MSBuildThisFileDirectory)keep.mjs</NetWasmUIKeepModulePath>
     <NetWasmUITimeModulePath>$(MSBuildThisFileDirectory)time.mjs</NetWasmUITimeModulePath>
   </PropertyGroup>
@@ -58,6 +59,8 @@
     <NetWasmJavaScriptModule Include="$(NetWasmUIScrollToModulePath)" Module="nwui.scrollto" />
     <!-- The element's rect with resize observations (Html.OnResize). The build bundles it only into apps that observe sizes. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIResizeModulePath)" Module="nwui.resize" />
+    <!-- Telling a control that its form was reset (Html.OnFormReset). The build bundles it only into apps that use it. -->
+    <NetWasmJavaScriptModule Include="$(NetWasmUIFormResetModulePath)" Module="nwui.formreset" />
     <!-- Scroll positions and focus of kept pages. The build bundles it only into apps that keep some. -->
     <NetWasmJavaScriptModule Include="$(NetWasmUIKeepModulePath)" Module="nwui.keep" />
     <!-- The user's time zone (UserTime). The build bundles it only into apps that use it. -->
