@@ -543,6 +543,25 @@ public class TestRendererTests
     }
 
     [Fact]
+    public void A_selector_list_finds_each_match_once_in_document_order()
+    {
+        using var r = TestRenderer.Render(new Lambda(() => Div(
+            P(Id("one"), Class("a")), Ul(Li(Id("two"), Attr("title", "a,b"))), P(Id("three")), Span(Id("four"), Class("a")))));
+
+        string Ids(string selector) => string.Join(" ", r.FindAll(selector).Select(e => e.GetAttribute("id")));
+
+        Assert.Equal("one two four", Ids("ul li, .a"));
+        Assert.Equal("one two four", Ids(".a,ul li"));
+        Assert.Equal("one three four", Ids("p , span.a,p.a"));
+        Assert.Equal("two", Ids("[title=\"a,b\"]"));   // a comma in a value separates nothing
+        Assert.Equal("one", r.Find("span, p").GetAttribute("id"));
+        foreach (var empty in new[] { ",", "p,", "p, ", ",p", "p,,span" })
+        {
+            Assert.Throws<FormatException>(() => r.FindAll(empty));
+        }
+    }
+
+    [Fact]
     public void Pseudo_classes_match_nothing_or_throw()
     {
         using var r = TestRenderer.Render(new Lambda(() => Ul(Li(Class("a"), Attr("disabled", ""), "x"))));

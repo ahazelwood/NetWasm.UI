@@ -12,6 +12,30 @@ namespace NetWasm.UI.Primitives;
 internal static class DomOrder
 {
     /// <summary>
+    /// Removes <paramref name="item"/>, looking from both ends at once: all items go last first when their list closes,
+    /// and first to last when a list that is shown is emptied, and a search from the other end would pass every item
+    /// still there each time.
+    /// </summary>
+    public static void Remove<T>(List<T> items, T item)
+        where T : class
+    {
+        for (int i = 0, j = items.Count - 1; i <= j; i++, j--)
+        {
+            if (ReferenceEquals(items[j], item))
+            {
+                items.RemoveAt(j);
+                return;
+            }
+
+            if (ReferenceEquals(items[i], item))
+            {
+                items.RemoveAt(i);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// Sorts <paramref name="items"/> into document order. True when the order changed, so what was derived from it
     /// (the tab stop, the first enabled item) is derived again.
     /// </summary>
