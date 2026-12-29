@@ -8,6 +8,10 @@ using NetWasm.UI.Forms;
 using NetWasm.UI.Reactive;
 using NetWasm.UI.Routing;
 using static NetWasm.UI.Html;
+
+#line 2 "/_/site/Site.App/Demos/TodoDemo.nwui"
+ using System.Linq;
+#line hidden
 namespace Site.Demos;
 
 public partial class TodoDemo : global::NetWasm.UI.Component
@@ -22,112 +26,125 @@ public partial class TodoDemo : global::NetWasm.UI.Component
     {
         OnInit();
         return __nwT0.Clone().With(1, global::NetWasm.UI.Html.On("submit", 
-#line 3 "/_/site/Site.App/Demos/TodoDemo.nwui"
+#line 4 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                  Add
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)1)).With(2, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 4 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                                                                            draft
+#line 5 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                                                                            DraftSignal
 #line hidden
 ))).With(3, global::NetWasm.UI.Attr.Toggle("disabled", () => 
-#line 5 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                                                                  draft.Value.Trim().Length == 0
+#line 6 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                                                                  Draft.Trim().Length == 0
 #line hidden
 )).With(4, global::NetWasm.UI.TemplateRuntime.Rows(() => 
-#line 8 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                              items
+#line 9 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                              Items
 #line hidden
 , item => 
-#line 9 "/_/site/Site.App/Demos/TodoDemo.nwui"
+#line 10 "/_/site/Site.App/Demos/TodoDemo.nwui"
                       item.Id
 #line hidden
 , __nwT1, 2, (__nwRow, item) => __nwRow.Instance.With(1, global::NetWasm.UI.Html.Spread(global::NetWasm.UI.Html.Bind(
-#line 10 "/_/site/Site.App/Demos/TodoDemo.nwui"
+#line 11 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                      item.Done
 #line hidden
 ))), (__nwRow, item) => { __nwRow.Attr(0, 0, "class", global::NetWasm.UI.TemplateRuntime.AttrStr(
-#line 9 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                                        item.Done.Value ? "todo done" : "todo"
+#line 10 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                                        item.Done ? "todo done" : "todo"
 #line hidden
 )); __nwRow.Text(1, 2, 
-#line 10 "/_/site/Site.App/Demos/TodoDemo.nwui"
+#line 11 "/_/site/Site.App/Demos/TodoDemo.nwui"
                                                     item.Title
 #line hidden
 );  }, (__nwRow, item, __nwSlot, __nwEvent) => { switch (__nwSlot) { case 0: global::NetWasm.UI.TemplateRuntime.Invoke(
-#line 11 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                                                                () => Remove(item)
+#line 12 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                                                      global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, __nwEvent); break;  } })).Text(5, () => 
-#line 15 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                      remaining
+(() => 
+#line 12 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                                                                Items.Remove(item)
+#line hidden
+), __nwEvent); break;  } })).Text(5, () => 
+#line 16 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                      Remaining
 #line hidden
 ).Text(6, () => 
-#line 15 "/_/site/Site.App/Demos/TodoDemo.nwui"
-                                    items.Value.Count
+#line 16 "/_/site/Site.App/Demos/TodoDemo.nwui"
+                                    Items.Count
 #line hidden
 ).Root;
     }
 
-#line 18 "/_/site/Site.App/Demos/TodoDemo.nwui"
+#line 19 "/_/site/Site.App/Demos/TodoDemo.nwui"
        
-    public sealed class Todo(int id, string title)
+    [Reactive]
+    public sealed partial class Todo(int id, string title)
     {
         public int Id { get; } = id;
         public string Title { get; } = title;
-        public Signal<bool> Done { get; } = new(false);
+        public partial bool Done { get; set; }
     }
 
     private int nextId = 3;
-    private readonly Signal<string> draft = new("");
-    private readonly Signal<IReadOnlyList<Todo>> items = new(new List<Todo>
-    {
+
+    [Reactive("")] private partial string Draft { get; set; }
+
+    // A list whose changes are reactive: Add builds one row, Remove takes one away.
+    private SignalList<Todo> Items { get; } = new(
+    [
         new(1, "Write a component in C#"),
         new(2, "Compile it to WebAssembly"),
         new(3, "Ship a tiny site"),
-    });
+    ]);
 
-    private Computed<int> remaining = null!;
+    // Cached: worked out again only when the list or a Done it reads changes.
+    [Computed] private partial int Remaining { get; }
 
-    partial void OnInit() => remaining = new Computed<int>(() =>
-    {
-        var n = 0;
-        foreach (var item in items.Value)
-        {
-            if (!item.Done.Value)
-            {
-                n++;
-            }
-        }
-
-        return n;
-    });
+    private int ComputeRemaining() => Items.Count(t => !t.Done);
 
     private void Add()
     {
-        var title = draft.Value.Trim();
+        var title = Draft.Trim();
         if (title.Length == 0)
         {
             return;
         }
 
-        items.Value = new List<Todo>(items.Value) { new(++nextId, title) };
-        draft.Value = "";
-    }
-
-    private void Remove(Todo todo)
-    {
-        var rest = new List<Todo>();
-        foreach (var item in items.Value)
-        {
-            if (item != todo)
-            {
-                rest.Add(item);
-            }
-        }
-
-        items.Value = rest;
+        Items.Add(new(++nextId, title));
+        Draft = "";
     }
 
 
 #line default
+
+    private readonly global::NetWasm.UI.Reactive.Signal<string> __nwReactive_Draft = new("");
+
+    private partial string Draft
+    {
+        get => __nwReactive_Draft.Value;
+        set => __nwReactive_Draft.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Draft"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<string> DraftSignal => __nwReactive_Draft;
+
+    private global::NetWasm.UI.Reactive.Computed<int>? __nwComputed_Remaining;
+
+    private partial int Remaining => global::NetWasm.UI.Reactive.ComputedProperty.Get(this, ref __nwComputed_Remaining, static __nwHolder => ((TodoDemo)__nwHolder).ComputeRemaining());
+
+partial class Todo
+{
+
+    private readonly global::NetWasm.UI.Reactive.Signal<bool> __nwReactive_Done = new(default!);
+
+    public partial bool Done
+    {
+        get => __nwReactive_Done.Value;
+        set => __nwReactive_Done.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Done"/>.</summary>
+    public global::NetWasm.UI.Reactive.Signal<bool> DoneSignal => __nwReactive_Done;
+}
 }
