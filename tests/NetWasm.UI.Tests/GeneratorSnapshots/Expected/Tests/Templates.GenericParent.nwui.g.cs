@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class GenericParent<TItem> : global::NetWasm.UI.Component where TItem : notnull
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<i><!--$--></i>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section></section>", "section");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<i><!--$--></i>", "i,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

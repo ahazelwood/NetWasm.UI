@@ -105,7 +105,7 @@
   }
 
   // Mounts `n` into the server-rendered `target`: adopts the target's content and returns the node that is mounted.
-  // `h` is the DOM host's state (dom.mjs, OP.Mount).
+  // `h` is the DOM host's state (dom.mjs, OP_Mount).
   function hydrate(n, target, h) {
     target.removeAttribute("data-nwui-hydrate");
     target.removeAttribute("data-nwui-prerender");

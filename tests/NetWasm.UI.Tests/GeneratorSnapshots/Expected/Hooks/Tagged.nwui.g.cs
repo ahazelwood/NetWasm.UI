@@ -12,7 +12,7 @@ namespace Hooks;
 
 public partial class Tagged : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p data-component=\"Tagged\" data-theme=\"dark\" class=\"tagged\"><!--$--></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p data-component=\"Tagged\" data-theme=\"dark\" class=\"tagged\"><!--$--></p>", "p,$");
 
     public global::NetWasm.UI.Prop<
 #line 6 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Tagged.nwui"

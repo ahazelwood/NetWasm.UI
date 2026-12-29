@@ -12,8 +12,8 @@ namespace Primitives;
 
 public partial class PortalDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"portal-demo\"><h2>Portal</h2><button $ id=\"portal-toggle\" type=\"button\"><!--$--></button><span id=\"portal-outside\"><!--$--> · <!--$--></span><div $ id=\"portal-source\" style=\"overflow:hidden;height:0\"></div><div id=\"portal-target\"></div></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"portal-card\"><span id=\"portal-count\"><!--$--></span><button $ id=\"portal-increment\" type=\"button\">+1</button><input $ id=\"portal-note\" aria-label=\"Note\"><span id=\"portal-echo\"><!--$--></span></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"portal-demo\"><h2>Portal</h2><button $ id=\"portal-toggle\" type=\"button\"><!--$--></button><span id=\"portal-outside\"><!--$--> · <!--$--></span><div $ id=\"portal-source\" style=\"overflow:hidden;height:0\"></div><div id=\"portal-target\"></div></section>", "section,button,$,$,$,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"portal-card\"><span id=\"portal-count\"><!--$--></span><button $ id=\"portal-increment\" type=\"button\">+1</button><input $ id=\"portal-note\" aria-label=\"Note\"><span id=\"portal-echo\"><!--$--></span></div>", "div,$,button,input,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

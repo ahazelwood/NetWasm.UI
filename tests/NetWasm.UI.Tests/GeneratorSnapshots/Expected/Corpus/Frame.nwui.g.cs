@@ -12,7 +12,7 @@ namespace Snapshots;
 
 public partial class Frame : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"frame\"><header $><h2><!--$--></h2></header></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"frame\"><header $><h2><!--$--></h2></header></div>", "div,header,$");
 
     public global::NetWasm.UI.Prop<
 #line 12 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Frame.nwui"

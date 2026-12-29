@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Titled : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<h2><!--$--></h2>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<h2><!--$--></h2>", "h2,$");
 
     public required global::NetWasm.UI.Prop<
 #line 4 "/_/tests/NetWasm.UI.Tests/Templates/Titled.nwui"
