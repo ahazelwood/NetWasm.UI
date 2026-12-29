@@ -5,7 +5,7 @@ namespace NetWasm.UI.Tests;
 
 /// <summary>
 /// The live event's position, scroll, wheel, touch and key members (TargetScroll, Offset, Page, WheelDelta, Touches,
-/// ChangedTouches, Code, IsTrusted), which read through IEventDataHost: like the drag and clipboard members in
+/// ChangedTouches, Code, IsTrusted, CapsLock), which read through IEventDataHost: like the drag and clipboard members in
 /// LiveEventTests, valid while the handler runs, "too late" otherwise.
 /// </summary>
 public class LiveEventPositionTests : RendererTest
@@ -73,6 +73,7 @@ public class LiveEventPositionTests : RendererTest
         var div = Mount(OnClick(e => kept = e));
         Dom.LiveNumbers[EventNumbers.Offset] = new[] { 1.0, 2.0 };
         Dom.LiveNumbers[EventNumbers.Trusted] = new[] { 1.0 };
+        Dom.LiveCapsLock = true;
         Dom.LiveCode = "KeyA";
 
         Fire(div, "click");
@@ -86,6 +87,7 @@ public class LiveEventPositionTests : RendererTest
         Assert.Empty(kept.ChangedTouches);
         Assert.Empty(kept.Code);
         Assert.False(kept.IsTrusted);
+        Assert.False(kept.CapsLock);
     }
 
     [Fact]
@@ -104,7 +106,7 @@ public class LiveEventPositionTests : RendererTest
         {
             ("Offset", () => kept.Offset), ("Page", () => kept.Page), ("WheelDelta", () => kept.WheelDelta),
             ("Touches", () => kept.Touches), ("ChangedTouches", () => kept.ChangedTouches), ("Code", () => kept.Code),
-            ("IsTrusted", () => kept.IsTrusted),
+            ("IsTrusted", () => kept.IsTrusted), ("CapsLock", () => kept.CapsLock),
         })
         {
             Assert.Contains("DomEvent." + name + " was", Assert.Throws<InvalidOperationException>(read).Message);
@@ -179,6 +181,33 @@ public class LiveEventPositionTests : RendererTest
 
         Assert.Equal(new[] { true, false }, seen);
         Assert.False(new DomEvent("click").IsTrusted);
+    }
+
+    [Fact]
+    public void CapsLock_reads_the_live_event()
+    {
+        var seen = new List<bool>();
+        var div = Mount(On("keydown", e => seen.Add(e.CapsLock)));
+
+        Fire(div, "keydown"); // the host has no such number, as for an event without modifier state
+        Dom.LiveCapsLock = true;
+        Fire(div, "keydown");
+        Dom.LiveCapsLock = false;
+        Fire(div, "keydown");
+
+        Assert.Equal(new[] { false, true, false }, seen);
+    }
+
+    [Fact]
+    public void CapsLock_of_an_event_built_in_code_is_its_given_value()
+    {
+        var on = new DomEvent("keydown", key: "A") { CapsLock = true, Code = "KeyA" };
+
+        Assert.True(on.CapsLock);
+        Assert.False((on with { CapsLock = false }).CapsLock);
+        Assert.Equal("KeyA", on.Code);
+        Assert.False(new DomEvent("keydown", modifiers: EventModifiers.Shift).CapsLock);
+        Assert.False(DomEvent.Decode("keydown", on.Encode()).CapsLock); // not on the wire
     }
 
     [Fact]

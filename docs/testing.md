@@ -81,7 +81,7 @@ resources and queries start from the server's values.
 | `Html` | The markup of the whole app |
 | `Focused` | The focused element, or `null` |
 | `Click`, `Input`, `Change`, `KeyDown`, `Focus` | Fire the usual events. `Input` and `Change` also set the element's `value` |
-| `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout` |
+| `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout`. In its handlers, `TargetMatches` and `TargetAttribute` answer for the element, with the selectors below |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
 | `PointerCapture(pointerId)` | The element that captured the pointer with `SetPointerCapture`, or `null`. A dispatched `pointerup` or `pointercancel` with that `PointerId` ends the capture and fires `lostpointercapture`, and an element that was removed loses it as in a browser. You still choose the element of each event |
 | `Select(element, start, end, backward)` | Select a text field's text or move its caret, as the user would. `Input` leaves the caret at the end |
@@ -112,10 +112,11 @@ Events travel as in the browser:
 - a tag (`button`), `*`, an id (`#save`), a class (`.active`)
 - attributes: `[disabled]`, `[role=dialog]`, `[data-id="2"]`
 - compounds of these (`li.active[aria-selected=true]`) and the descendant combinator (`ul li`)
+- lists of these (`button, a`)
 
 What is not supported:
 
-- A `>` combinator or a selector list (`a, b`) throws a `FormatException`.
+- A `>` combinator throws a `FormatException`.
 - Pseudo-classes. Most are read as part of a name and match nothing (`:focus`, `li:focus`,
   `.active:focus`). One with parentheses (`li:not(.active)`) or right after an attribute
   (`[disabled]:focus`) throws a `FormatException`. Use `Focused` to check focus.
