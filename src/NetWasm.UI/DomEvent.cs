@@ -683,6 +683,25 @@ public readonly struct DomEvent
     public bool Alt => (Modifiers & EventModifiers.Alt) != 0;
     public bool Meta => (Modifiers & EventModifiers.Meta) != 0;
 
+    /// <summary>
+    /// Ctrl or Meta (Cmd on a Mac) is held: a shortcut that is Ctrl+K on Windows and Linux and Cmd+K on a Mac is
+    /// <c>e.CtrlOrMeta &amp;&amp; e.Is("k")</c>.
+    /// </summary>
+    public bool CtrlOrMeta => (Modifiers & (EventModifiers.Ctrl | EventModifiers.Meta)) != 0;
+
+    /// <summary>
+    /// Whether this is the key <paramref name="key"/> (see <see cref="Keys"/>), whatever modifiers are held. A single
+    /// character matches in either case, as <see cref="Key"/> is <c>"K"</c> with Shift or Caps Lock.
+    /// </summary>
+    public bool Is(string key) =>
+        Key.Length == 1 && key.Length == 1 ? char.ToLowerInvariant(Key[0]) == char.ToLowerInvariant(key[0]) : Key == key;
+
+    /// <summary>
+    /// Whether this is <paramref name="key"/> pressed with exactly <paramref name="modifiers"/>:
+    /// <c>e.Is(Keys.Enter, EventModifiers.Ctrl)</c> is Ctrl+Enter, but not Ctrl+Shift+Enter.
+    /// </summary>
+    public bool Is(string key, EventModifiers modifiers) => Modifiers == modifiers && Is(key);
+
     /// <summary>True for a primary-button click with no modifier keys, i.e. plain in-page navigation intent.</summary>
     public bool IsPlainClick => Button == 0 && Modifiers == EventModifiers.None;
 

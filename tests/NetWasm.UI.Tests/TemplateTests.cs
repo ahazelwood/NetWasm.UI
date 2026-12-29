@@ -577,7 +577,13 @@ public partial class TemplateTests : RendererTest
     [InlineData("<div @onclick=\"F\" @onclick:once></div>", "NWUI003", ":capture, :passive")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:once></div>", "NWUI003", ":preventKeys")]
     [InlineData("<div @onkeydown:preventKeys=\"Home\"></div>", "NWUI002", "without an '@onkeydown' handler")]
-    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys></div>", "NWUI001", "needs the keys to prevent")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys></div>", "NWUI001", "needs a list of keys")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys></div>", "NWUI001", "needs a list of keys")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd'")]
+    [InlineData("<div @onkeydown:keys=\"Home\"></div>", "NWUI002", "without an '@onkeydown' handler")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Home\" @onkeydown:keys=\"End\"></div>", "NWUI002", "Duplicate '@onkeydown:keys'")]
+    [InlineData("<div @onclick=\"F\" @onclick:keys=\"Enter\"></div>", "NWUI003", "only keydown, keyup and keypress have a key")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Home\" @onkeydown:preventDefault @onkeydown:passive></div>", "NWUI002", "both :passive and :preventDefault")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"  \"></div>", "NWUI001", "needs a C# value")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home Control+End\"></div>", "NWUI003", "Unknown modifier 'Control'")]
@@ -622,6 +628,20 @@ public partial class TemplateTests : RendererTest
         // Without the modifier, nothing changes: no key list and no flag 64.
         var plain = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:preventDefault></div>", "App", "C:\\p\\");
         Assert.Contains("(global::NetWasm.UI.Dom.ListenerFlags)1)", plain.Source);
+    }
+
+    [Theory]
+    [InlineData("", "ListenerFlags)0)")]
+    [InlineData(" @onkeydown:preventDefault", "ListenerFlags)64, \"Enter Ctrl+s\")")]
+    [InlineData(" @onkeydown:preventKeys=\"Home\"", "ListenerFlags)64, \"Home\")")]
+    [InlineData(" @onkeydown:preventDefault @onkeydown:preventKeys=\"Home\"", "ListenerFlags)64, \"Enter Ctrl+s Home\")")]
+    public void Keys_modifier_filters_the_handler_and_limits_prevent_default(string more, string flags)
+    {
+        var result = TemplateCompiler.Compile("C:\\p\\Keys.nwui", "<div @onkeydown=\"F\" @onkeydown:keys=\" Enter  Ctrl+s\"" + more + "></div>", "App", "C:\\p\\");
+
+        Assert.Null(result.Diagnostic);
+        Assert.Contains("OnKeys(\"Enter Ctrl+s\", ", result.Source);
+        Assert.Contains(flags, result.Source);
     }
 
     [Fact]

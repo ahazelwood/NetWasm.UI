@@ -79,6 +79,7 @@ Each row shows template syntax and the C# it compiles to.
 | `@onclick="Flip(post)"`, `@onclick="count.Value++"`, `@onclick="Save(); Close()"` | code to run on each event, as in `() => Flip(post)`. See [Code as a handler](#code-as-a-handler) |
 | `@onclick:preventDefault`, `@onclick:stopPropagation`, `@onsubmit:preventDefault="false"` | listener flags (`submit` prevents default unless turned off) |
 | `@onkeydown:preventKeys="ArrowUp ArrowDown Home End"` | `ListenerFlags.PreventDefaultKeys` with that key list: only those keys have their default action prevented (see [Prevent the default for some keys](components.md#prevent-the-default-for-some-keys)). Modifiers other than `Ctrl`, `Alt`, `Shift` and `Meta` in a key are an error, and so is `:preventKeys` with `:passive` |
+| `@onkeydown:keys="Enter Space"` | the handler runs for these keys only (`keydown`, `keyup` and `keypress`), written as for `:preventKeys`. `:preventDefault` then applies to these keys only; `:stopPropagation` still applies to every key. See [Keys and shortcuts](components.md#keys-and-shortcuts) |
 | `@onfocus:capture`, `@onwheel:passive` | `ListenerFlags.Capture` / `Passive`: the listener goes on the element itself instead of being delegated |
 | `@bind="signal"` | `Spread(Bind(signal))` for `Signal<string>` / `Signal<bool>`, and for `Field<string>` / `Field<bool>` (with `id`, touched and ARIA state; see [Forms](forms.md)) |
 | `<input type="radio" name="size" value="M" @bind="size" />` | `Spread(BindRadio(size, () => "M"))` for a `Signal<string>`: checked while `size` equals the button's `value`, and selecting it sets `size` to that value. The `value` attribute is required |
@@ -354,7 +355,7 @@ same:
 @code {
     private void OnKey(DomEvent e)
     {
-        if (e.Key == "Escape") draft.Value = "";
+        if (e.Is(Keys.Escape)) draft.Value = "";
     }
 }
 ```

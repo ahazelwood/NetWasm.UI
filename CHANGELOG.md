@@ -53,6 +53,14 @@ See [Compatibility and versioning](docs/compatibility.md).
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
 
+- Keys by name: `Keys.Enter`, `Keys.Space`, `Keys.ArrowDown` and the others are constants for
+  `e.Key`. `e.Is("k")` compares a key, a character in either case; `e.Is(Keys.Enter,
+  EventModifiers.Ctrl)` wants exactly those modifiers; `e.CtrlOrMeta` is Ctrl, or Cmd on a Mac. In
+  templates, `@onkeydown:keys="Enter Space"` runs the handler for those keys only, and
+  `:preventDefault` with it leaves every other key alone. See "Keys and shortcuts" in
+  docs/components.md. An app with a type of its own called `Keys` in another namespace may have to
+  say which one it means.
+
 ### Changed
 
 - **Breaking (preview): Server Functions.**
