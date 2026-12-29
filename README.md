@@ -247,6 +247,8 @@ Component libraries and apps built on NetWasm.UI:
 | **Dnet.NetWasm** | The Datalnet component library (Dnet.Blazor's look, tokens and themes) ported natively to signals, including the `BlgGrid` data grid | [Repo](https://github.com/ValdtechSSO/DnetNetWasmUI) · [Demo](https://www.datalnet.com/netwasm/BlGrid?theme=liquid-glass&lang=en) |
 | **BlaizioNw** | 77 components, a chart for 10 million points, a data grid for 1 million rows and a scheduler | [Repo](https://github.com/james-j-li/blaizio-netwasm) · [Demo](https://james-j-li.github.io/blaizio-netwasm/) |
 | **NetWasm.UI.Magic** | A NetWasm.UI client hosted in ASP.NET Core that calls the server with [MagicOnion](https://github.com/Cysharp/MagicOnion) over gRPC-Web and MessagePack | [Repo](https://github.com/matengo/NetWasm.UI.Magic) |
+| **Metro** | A live map of a made-up city's metro. Close a station, and a Web Worker plays a thousand days and streams how late the trains get | [Repo](https://github.com/ahazelwood/NetWasm.UI.Showcase) · [Demo](https://ahazelwood.github.io/NetWasm.UI.Showcase/metro/) |
+| **Darkroom** | A photo editor: light, color, a tone curve and grain, worked out by a pool of Web Workers. Your photo stays in the browser | [Repo](https://github.com/ahazelwood/NetWasm.UI.Showcase) · [Demo](https://ahazelwood.github.io/NetWasm.UI.Showcase/darkroom/) |
 
 Community packages that add what NetWasm.UI leaves out of its core. Each lives in its own repository and has its
 own releases:

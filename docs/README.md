@@ -16,7 +16,7 @@
 | [Error handling](error-handling.md) | `ErrorBoundary`, `App.OnError`, where exceptions go |
 | [Routing](routing.md) | `Routes`, `Route`, `Link`, `NavLink`, route parameters, nested routes, routes that change, kept pages, base path |
 | [Lazy routes and views](code-splitting.md) | `LazyPage`, `Lazy`, `<Lazy>` and preloading with NetWasm code splitting: pages and views whose code loads when first shown |
-| [Web Workers](workers.md) | `NwUi.Workers` (preview): C# services in Web Workers, pools, cancellation, progress and streams |
+| [Web Workers](workers.md) | `NwUi.Workers` (preview): C# services in Web Workers, sending your own types, pools, cancellation, progress and streams |
 | [JavaScript interop](js-interop.md) | `[JSImport]`, `[JSExport]`, Promises, callbacks, wrapping JS libraries in components |
 | [Libraries and packages](libraries.md) | NuGet and .NET Standard packages, what fails at run time, your own component libraries, size |
 | [Embedding](embedding.md) | Several apps on one page, `createDomHost` options |

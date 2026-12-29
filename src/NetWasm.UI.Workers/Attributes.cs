@@ -11,8 +11,10 @@ namespace NetWasm.UI.Workers;
 /// </summary>
 /// <remarks>
 /// <c>bool</c>, <c>int</c>, <c>float</c>, <c>double</c>, <c>string</c>, <c>byte[]</c>, <c>int[]</c>, <c>float[]</c> and
-/// <c>double[]</c> cross natively (arrays are copied once). Other types are serialized with System.Text.Json through
-/// <see cref="JsonContext"/>, a <c>JsonSerializerContext</c> that lists them.
+/// <c>double[]</c> cross natively (arrays are copied once). Other integers, <c>char</c>, <c>decimal</c>,
+/// <c>DateTime</c>, <c>DateTimeOffset</c>, <c>DateOnly</c>, <c>TimeOnly</c>, <c>TimeSpan</c>, <c>Guid</c>, enums, arrays,
+/// lists, dictionaries and the classes, records and structs made of all these cross as bytes that generated code writes and
+/// reads: their public properties. Any other type, such as one that contains itself, needs a <see cref="JsonContext"/>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class WorkerContractAttribute : Attribute
@@ -23,7 +25,10 @@ public sealed class WorkerContractAttribute : Attribute
     /// </summary>
     public string? Worker { get; set; }
 
-    /// <summary>A <c>JsonSerializerContext</c> for the parameter and result types that do not cross natively.</summary>
+    /// <summary>
+    /// A <c>JsonSerializerContext</c> that lists the parameter and result types that do not cross natively. They are then all
+    /// sent as JSON, which adds System.Text.Json's serializer to the app and to the worker.
+    /// </summary>
     public Type? JsonContext { get; set; }
 }
 
@@ -37,7 +42,10 @@ public sealed class WorkerServiceAttribute : Attribute
 {
 }
 
-/// <summary>A worker call failed: the worker threw, could not start, or was terminated while the call ran.</summary>
+/// <summary>
+/// A worker call failed: the worker threw, could not start or was terminated while the call ran, or the app and the worker
+/// are from builds with different contract types.
+/// </summary>
 public sealed class WorkerException : Exception
 {
     /// <summary>Creates the exception.</summary>

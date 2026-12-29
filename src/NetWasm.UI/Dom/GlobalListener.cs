@@ -15,6 +15,9 @@ internal sealed class GlobalListener : IDisposable
     // The component's or row's scope this registration was added to, so disposing it early takes it out again.
     private Scope? lifetimeOwner;
 
+    // What the host gave for a form reset registration, which has no op of its own to end it.
+    private IDisposable? watch;
+
     private GlobalListener()
     {
     }
@@ -75,6 +78,46 @@ internal sealed class GlobalListener : IDisposable
         listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
         result.handlerId = Renderer.ObserveResize(element.Id, listener);
         result.Own(owner);
+        return result;
+    }
+
+    internal static GlobalListener FormReset(Element control, Action handler)
+    {
+        if (control is null)
+        {
+            throw new ArgumentNullException(nameof(control));
+        }
+
+        if (handler is null)
+        {
+            throw new ArgumentNullException(nameof(handler));
+        }
+
+        var result = new GlobalListener();
+        var owner = result.LifetimeOwner(out var outlives);
+        UI.Listener? listener = null;
+        listener = new UI.Listener("reset", _ =>
+        {
+            if (outlives)
+            {
+                Track(listener!);
+            }
+
+            handler();
+        });
+        listener.Owner = outlives ? Tracker.HandlerOwner : Scope.ForLookup;
+        result.handlerId = Renderer.AddHandler(listener);
+        result.Own(owner);
+
+        // The host takes the element itself, which it has once the update that builds it is applied. The registration may
+        // have gone by then.
+        Scheduler.AfterFlush(() =>
+        {
+            if (result.handlerId != 0)
+            {
+                result.watch = Renderer.WatchFormReset(control.Id, result.handlerId);
+            }
+        });
         return result;
     }
 
@@ -149,6 +192,9 @@ internal sealed class GlobalListener : IDisposable
             Renderer.RemoveGlobalListener(handlerId);
             handlerId = 0;
         }
+
+        watch?.Dispose();
+        watch = null;
 
         // Disposed before its component or row: the scope no longer holds it, so adding and removing listeners in a
         // handler again and again does not grow the scope.

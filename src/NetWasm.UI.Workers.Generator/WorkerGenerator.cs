@@ -92,7 +92,8 @@ public sealed class WorkerGenerator : IIncrementalGenerator
             return Registration.Failed(ContractError, location, $"'{name}' must be an interface marked [WorkerContract] to be registered with {method.Name}<…>().");
         }
 
-        var contract = Contract.Read(type);
+        var codecs = new DataCodecs(ctx.SemanticModel.Compilation);
+        var contract = Contract.Read(type, codecs);
         if (contract.Error is not null)
         {
             return Registration.Failed(ContractError, location, contract.Error);
@@ -125,7 +126,7 @@ public sealed class WorkerGenerator : IIncrementalGenerator
         var proxy = "WorkerProxy_" + Sanitize(type.ToDisplayString());
         // The builder's overloads extend NetWasmAppServices; their interceptors register an app singleton instead.
         var app = (method.ReducedFrom ?? method).Parameters[0].Type.Name == "NetWasmAppServices";
-        return new Registration(attribute, method.Name == "AddWorkerPool", app, contract.Type, contract.Worker, proxy, EmitProxy(contract, proxy), null, null, null);
+        return new Registration(attribute, method.Name == "AddWorkerPool", app, contract.Type, contract.Worker, proxy, EmitProxy(contract, proxy, codecs), null, null, null);
     }
 
     private static string EmitRegistrations(ImmutableArray<Registration> all)
@@ -177,7 +178,7 @@ public sealed class WorkerGenerator : IIncrementalGenerator
         return b.ToString();
     }
 
-    private static string EmitProxy(Contract contract, string proxy)
+    private static string EmitProxy(Contract contract, string proxy, DataCodecs codecs)
     {
         var b = new StringBuilder();
         b.Append("    file sealed class ").Append(proxy).Append(" : ").Append(contract.Type).Append(", global::System.IDisposable\n    {\n");
@@ -205,11 +206,10 @@ public sealed class WorkerGenerator : IIncrementalGenerator
                         break;
                     default:
                         var v = p.Value!;
-                        if (v.Kind == Kind.Json)
+                        if (v.Kind is Kind.Json or Kind.Data)
                         {
-                            json.Append("            var __json_").Append(p.Name.TrimStart('@')).Append(" = ").Append(Ns).Append("WorkerJson.Serialize<")
-                                .Append(v.Type).Append(">(").Append(p.Name).Append(", ").Append(contract.TypeInfo(v.Type)).Append(");\n");
-                            stage.Append(indent).Append("__call.ArgStr(__json_").Append(p.Name.TrimStart('@')).Append(");\n");
+                            json.Append("            var __json_").Append(p.Name.TrimStart('@')).Append(" = ").Append(Send(contract, v, p.Name)).Append(";\n");
+                            stage.Append(indent).Append("__call.Arg").Append(v.Suffix).Append("(__json_").Append(p.Name.TrimStart('@')).Append(");\n");
                         }
                         else
                         {
@@ -242,9 +242,8 @@ public sealed class WorkerGenerator : IIncrementalGenerator
                 case Kind.Void:
                     b.Append("            ").Append(awaited).Append(";\n");
                     break;
-                case Kind.Json:
-                    b.Append("            return ").Append(Ns).Append("WorkerJson.Deserialize<").Append(m.Result.Type).Append(">(").Append(awaited)
-                        .Append(", ").Append(contract.TypeInfo(m.Result.Type)).Append(");\n");
+                case Kind.Json or Kind.Data:
+                    b.Append("            return ").Append(Receive(contract, m.Result, awaited)).Append(";\n");
                     break;
                 default:
                     b.Append("            return ").Append(awaited).Append(IsReference(m.Result.Kind) ? "!" : string.Empty).Append(";\n");
@@ -254,12 +253,22 @@ public sealed class WorkerGenerator : IIncrementalGenerator
             b.Append("        }\n");
         }
 
+        b.Append(codecs.Source);
         b.Append("    }\n");
         return b.ToString();
     }
 
-    private static string Take(Contract contract, Value v) => v.Kind == Kind.Json
-        ? Ns + "WorkerJson.Deserialize<" + v.Type + ">(" + Ns + "WorkerCall.TakeStr(), " + contract.TypeInfo(v.Type) + ")"
+    // A value that doesn't cross natively, as what is sent for it, and back.
+    private static string Send(Contract contract, Value v, string value) => v.Kind == Kind.Data
+        ? "__send" + v.Codec + "(" + value + ")"
+        : Ns + "WorkerJson.Serialize<" + v.Type + ">(" + value + ", " + contract.TypeInfo(v.Type) + ")";
+
+    private static string Receive(Contract contract, Value v, string sent) => v.Kind == Kind.Data
+        ? "__receive" + v.Codec + "(" + sent + ")"
+        : Ns + "WorkerJson.Deserialize<" + v.Type + ">(" + sent + ", " + contract.TypeInfo(v.Type) + ")";
+
+    private static string Take(Contract contract, Value v) => v.Kind is Kind.Json or Kind.Data
+        ? Receive(contract, v, Ns + "WorkerCall.Take" + v.Suffix + "()")
         : Ns + "WorkerCall.Take" + v.Suffix + "()" + (IsReference(v.Kind) ? "!" : string.Empty);
 
     // Worker side ------------------------------------------------------------------------------------------------
@@ -295,9 +304,10 @@ public sealed class WorkerGenerator : IIncrementalGenerator
         b.Append("        private static ").Append(fq).Append("? __service;\n\n");
         b.Append("        private static ").Append(fq).Append(" Service => __service ??= new ").Append(fq).Append("();\n");
 
+        var codecs = new DataCodecs(compilation);
         foreach (var iface in contracts)
         {
-            var contract = Contract.Read(iface);
+            var contract = Contract.Read(iface, codecs);
             if (contract.Error is not null)
             {
                 return ServiceExports.Failed(location, contract.Error);
@@ -309,6 +319,7 @@ public sealed class WorkerGenerator : IIncrementalGenerator
             }
         }
 
+        b.Append(codecs.Source);
         b.Append("    }\n}\n");
         return new ServiceExports(holder, b.ToString(), null, null);
     }
@@ -336,11 +347,10 @@ public sealed class WorkerGenerator : IIncrementalGenerator
                     break;
                 default:
                     var v = p.Value!;
-                    if (v.Kind == Kind.Json)
+                    if (v.Kind is Kind.Json or Kind.Data)
                     {
-                        wire.Append(", string? ").Append(p.Name);
-                        args.Append(Ns).Append("WorkerJson.Deserialize<").Append(v.Type).Append(">(").Append(p.Name).Append(", ")
-                            .Append(contract.TypeInfo(v.Type)).Append(')');
+                        wire.Append(v.Kind == Kind.Data ? ", byte[]? " : ", string? ").Append(p.Name);
+                        args.Append(Receive(contract, v, p.Name));
                     }
                     else
                     {
@@ -355,7 +365,7 @@ public sealed class WorkerGenerator : IIncrementalGenerator
         var call = "((" + contract.Type + ")Service)." + m.Name + "(" + args + ")";
         var returns = m.Shape == Shape.Stream || m.Result.Kind == Kind.Void
             ? "global::System.Threading.Tasks.Task"
-            : "global::System.Threading.Tasks.Task<" + (m.Result.Kind == Kind.Json ? "string" : m.Result.Type) + ">";
+            : "global::System.Threading.Tasks.Task<" + (m.Result.Kind switch { Kind.Json => "string", Kind.Data => "byte[]", _ => m.Result.Type }) + ">";
 
         b.Append("\n        [global::System.Runtime.InteropServices.JavaScript.JSExport(").Append(Literal(m.Export)).Append(")]\n");
         b.Append("        public static async ").Append(returns).Append(' ').Append(m.Export).Append('(').Append(wire).Append(")\n        {\n");
@@ -370,10 +380,9 @@ public sealed class WorkerGenerator : IIncrementalGenerator
         {
             b.Append("                await ").Append(call).Append(".ConfigureAwait(false);\n");
         }
-        else if (m.Result.Kind == Kind.Json)
+        else if (m.Result.Kind is Kind.Json or Kind.Data)
         {
-            b.Append("                return ").Append(Ns).Append("WorkerJson.Serialize<").Append(m.Result.Type).Append(">(await ").Append(call)
-                .Append(".ConfigureAwait(false), ").Append(contract.TypeInfo(m.Result.Type)).Append(");\n");
+            b.Append("                return ").Append(Send(contract, m.Result, "await " + call + ".ConfigureAwait(false)")).Append(";\n");
         }
         else
         {
@@ -385,8 +394,8 @@ public sealed class WorkerGenerator : IIncrementalGenerator
         b.Append("            }\n        }\n");
     }
 
-    private static string Notify(Contract contract, Value v) => v.Kind == Kind.Json
-        ? "static (__id, __channel, __value) => " + Ns + "WorkerCalls.NotifyStr(__id, __channel, " + Ns + "WorkerJson.Serialize<" + v.Type + ">(__value, " + contract.TypeInfo(v.Type) + "))"
+    private static string Notify(Contract contract, Value v) => v.Kind is Kind.Json or Kind.Data
+        ? "static (__id, __channel, __value) => " + Ns + "WorkerCalls.Notify" + v.Suffix + "(__id, __channel, " + Send(contract, v, "__value") + ")"
         : "static (__id, __channel, __value) => " + Ns + "WorkerCalls.Notify" + v.Suffix + "(__id, __channel, __value)";
 
     private static string EmitControl() =>
