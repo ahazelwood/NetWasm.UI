@@ -19,9 +19,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class CallbackHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><!--@--><!--@--><!--@--><!--@--><ul $></ul><button $ class=\"ev\">b</button><!--@--><input $ class=\"made\"><input $ class=\"made-task\"><input $ class=\"async\"><input $ class=\"two\"></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p>x</p>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new global::NetWasm.UI.Template("<li><input $></li>").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><!--@--><!--@--><!--@--><!--@--><ul $></ul><button $ class=\"ev\">b</button><!--@--><input $ class=\"made\"><input $ class=\"made-task\"><input $ class=\"async\"><input $ class=\"two\"></div>", "div,@,@,@,@,ul,button,@,input,input,input,input");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p>x</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new global::NetWasm.UI.Template("<li><input $></li>", "li,input").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
