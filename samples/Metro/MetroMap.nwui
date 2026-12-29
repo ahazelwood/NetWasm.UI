@@ -1,0 +1,37 @@
+@* The map. The lines and stations are built once; a frame changes only the transform of each running train. *@
+@inject ControlRoom Room
+
+<svg class="map" viewBox="@ViewBox" role="group" aria-label="Map of the metro">
+    @foreach (var line in City.Lines) {
+        <path class="track @line.Id" d="@line.Path" @key="line.Id"></path>
+    }
+    @foreach (var train in Room.Trains) {
+        <rect class="@(train.Running ? "train" : "train gone")" transform="@train.Place" x="-9" y="-4" width="18" height="8" rx="3" @key="train"></rect>
+    }
+    @foreach (var station in City.Stations) {
+        <g class="@ClassOf(station)" role="button" tabindex="0" data-station="@station.Id"
+           aria-label="@(station.Name + (Room.IsClosed(station) ? ", closed" : ""))" aria-pressed="@(Room.Selected == station)"
+           @onclick="Room.Select(station)" @onkeydown="(DomEvent e) => OnKey(e, station)" @onkeydown:preventKeys="Enter Space" @key="station.Id">
+            <circle class="touch" cx="@station.X" cy="@station.Y" r="18"></circle>
+            <circle class="stop" cx="@station.X" cy="@station.Y" r="@(station.IsInterchange ? 9 : 6)"></circle>
+            <text x="@station.LabelX" y="@station.LabelY" text-anchor="@station.Anchor">@station.Name</text>
+        </g>
+    }
+</svg>
+
+@code {
+    private static readonly string ViewBox = "0 0 " + City.Width + " " + City.Height;
+
+    partial void OnInit() => new Effect(Room.MoveTrains);
+
+    private string ClassOf(Station station) =>
+        "station" + (Room.Selected == station ? " selected" : "") + (Room.IsClosed(station) ? " closed" : "");
+
+    private void OnKey(DomEvent e, Station station)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            Room.Select(station);
+        }
+    }
+}

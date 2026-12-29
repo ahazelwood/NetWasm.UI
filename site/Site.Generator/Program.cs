@@ -16,7 +16,7 @@ namespace Site.Generator;
 /// <summary>
 /// Builds https://netui.dev into a folder of static files: every page is rendered here with NwUi.Server, docs pages
 /// from docs/*.md, and the interactive islands (home, examples) hydrated by the client in the browser.
-/// <code>dotnet run --project site/Site.Generator -- [--client DIR] [--out DIR] [--tsp DIR] [--kept-pages DIR] [--serve [PORT]]</code>
+/// <code>dotnet run --project site/Site.Generator -- [--client DIR] [--out DIR] [--tsp DIR] [--kept-pages DIR] [--metro DIR] [--serve [PORT]]</code>
 /// </summary>
 internal static class Program
 {
@@ -26,6 +26,7 @@ internal static class Program
         string? client = null;
         string? tsp = null;
         string? keptPages = null;
+        string? metro = null;
         var outDir = Path.Combine(root, "site", "dist");
         int? port = null;
         for (var i = 0; i < args.Length; i++)
@@ -44,6 +45,9 @@ internal static class Program
                 case "--kept-pages":
                     keptPages = Path.GetFullPath(args[++i]);
                     break;
+                case "--metro":
+                    metro = Path.GetFullPath(args[++i]);
+                    break;
                 case "--serve":
                     port = i + 1 < args.Length && int.TryParse(args[i + 1], out var p) ? p : 8080;
                     if (i + 1 < args.Length && int.TryParse(args[i + 1], out _))
@@ -53,7 +57,7 @@ internal static class Program
 
                     break;
                 default:
-                    Console.Error.WriteLine("Unknown argument " + args[i] + ". Use --client DIR, --out DIR, --tsp DIR, --kept-pages DIR, --serve [PORT].");
+                    Console.Error.WriteLine("Unknown argument " + args[i] + ". Use --client DIR, --out DIR, --tsp DIR, --kept-pages DIR, --metro DIR, --serve [PORT].");
                     return 2;
             }
         }
@@ -66,7 +70,7 @@ internal static class Program
         }
 
         var watch = Stopwatch.StartNew();
-        var errors = await new SiteBuilder(root, client, outDir, tsp, keptPages).BuildAsync();
+        var errors = await new SiteBuilder(root, client, outDir, tsp, keptPages, metro).BuildAsync();
         if (errors.Count > 0)
         {
             foreach (var error in errors)
@@ -109,7 +113,7 @@ internal static class Program
 }
 
 /// <summary>Renders and writes every page and file of the site.</summary>
-internal sealed class SiteBuilder(string root, string client, string outDir, string? tsp, string? keptPages)
+internal sealed class SiteBuilder(string root, string client, string outDir, string? tsp, string? keptPages, string? metro)
 {
     private readonly List<string> errors = [];
     private readonly List<(string Url, string Page, string Heading, string Text)> search = [];
@@ -415,6 +419,11 @@ internal sealed class SiteBuilder(string root, string client, string outDir, str
         if (keptPages is not null)
         {
             WriteApp(keptPages, "kept-pages", "samples/KeptPages", "stock", "report", "change", "chat", "tabs", "long", "admin");
+        }
+
+        if (metro is not null)
+        {
+            WriteApp(metro, "metro", "samples/Metro");
         }
 
         WriteSearchIndex();

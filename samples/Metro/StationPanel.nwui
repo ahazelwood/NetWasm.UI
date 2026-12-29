@@ -1,0 +1,41 @@
+@* The chosen station: its next trains, and what to expect on each line. *@
+@inject ControlRoom Room
+
+<section class="panel" aria-labelledby="station-name">
+    <div class="panel-head">
+        <h2 id="station-name">@Room.Selected.Name</h2>
+        <button id="toggle-station" type="button" class="@(IsClosed ? "open" : "close")" @onclick="Room.OpenOrClose(Room.Selected)">@(IsClosed ? "Reopen station" : "Close station")</button>
+    </div>
+    @if (IsClosed) {
+        <p class="note" id="closed-note">Trains pass without stopping. Passengers go to the stations next to it.</p>
+    } else {
+        <ul class="board" id="board">
+            @foreach (var train in Room.Board) {
+                <li @key="(train.Line.Id, train.Trip)">
+                    <i class="@("chip " + train.Line.Id)"></i>
+                    <span>@train.To</span>
+                    <span class="due">@DueText(train)</span>
+                </li>
+            }
+        </ul>
+    }
+    <h3>Rest of the day</h3>
+    <ul class="outlook" id="outlook">
+        @foreach (var line in City.Lines) {
+            <li @key="line.Id"><i class="@("chip " + line.Id)"></i><span><b>@line.Name</b> <span class="@("late-" + line.Id)">@Room.Outlook(line)</span></span></li>
+        }
+    </ul>
+    <p class="days" id="days">@DaysText</p>
+</section>
+
+@code {
+    private bool IsClosed => Room.IsClosed(Room.Selected);
+
+    private string DaysText => Room.Delays is { } delays ? "Forecast from " + delays.Days + " simulated days" : "";
+
+    private static string DueText(Departure train)
+    {
+        var due = train.Due < 60 ? "now" : (train.Due / 60).ToString() + " min";
+        return train.Late < 60 ? due : due + ", " + (train.Late / 60).ToString() + " min late";
+    }
+}

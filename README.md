@@ -341,6 +341,7 @@ NetWasm.UI is new, so AI models have not seen it in training. Give your assistan
 | `samples/Ssr`                | Server rendering and hydration, with an ASP.NET Core server and a NetWasm wasi:http server (`wasmtime serve`). |
 | `samples/Workers`            | `NwUi.Workers`: C# services in Web Workers, one worker and a pool, with progress and cancellation. |
 | `samples/Tsp`                | Route optimizer (traveling salesman) in a pool of Web Workers; also on GitHub Pages at `/tsp/`. |
+| `samples/Metro`              | A metro control room: trains on a live SVG map, departure boards, and delays forecast in a Web Worker when a station closes; also at [netui.dev/metro/](https://netui.dev/metro/). |
 | `samples/Hosted`             | ASP.NET Core server with a weather API hosting a prerendered client; uses only the NuGet packages. |
 | `site/`                      | The project website, netui.dev: statically generated with NetWasm.UI's server renderer and published to Azure Static Web Apps. |
 | `templates/`                 | The `dotnet new netwasm-ui`, `netwasm-ui-hosted` and `netwasm-ui-lib` template package. |

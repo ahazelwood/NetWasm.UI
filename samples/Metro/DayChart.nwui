@@ -1,0 +1,114 @@
+@* The day: how many people travel, how late trains will be, and the time now. Drag the chart or move the slider. *@
+@inject ControlRoom Room
+
+<footer class="day">
+    <div class="legend">
+        <span class="people">People travelling</span>
+        @if (Room.Delays is not null) {
+            <span class="delay">Trains late: most days, and a bad day</span>
+        }
+    </div>
+    <svg @ref="chart" class="chart" viewBox="0 0 1140 100" preserveAspectRatio="none" aria-hidden="true"
+         @onpointerdown="OnDown" @onpointermove="OnMove" @onlostpointercapture="OnUp">
+        <path class="load" d="@LoadPath"></path>
+        <path class="bad" d="@DelayPath(true)"></path>
+        <path class="typical" d="@DelayPath(false)"></path>
+        <line class="now" x1="@NowX" x2="@NowX" y1="0" y2="100"></line>
+    </svg>
+    <input id="time" type="range" aria-label="Time of day" min="300" max="1439" step="1"
+           value="@Room.Minute" aria-valuetext="@Clock.Text(Room.Minute * 60)"
+           @oninput="(DomEvent e) => OnSlide(e.Value)" @onchange="Room.Share(true)" />
+    <div class="hours" aria-hidden="true"><span>05:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+</footer>
+
+@code {
+    // One unit across is a minute, from 05:00.
+    private const int FirstMinute = Timetable.Open / 60;
+
+    private static readonly string LoadPath = MakeLoadPath();
+
+    private int? pointer;
+
+    private int NowX => Room.Minute - FirstMinute;
+
+    private void OnSlide(string value)
+    {
+        if (Clock.Number(value) is { } minute)
+        {
+            Room.SetTime(minute * 60);
+        }
+    }
+
+    private void OnDown(DomEvent e)
+    {
+        // A second finger doesn't take over a drag.
+        if (pointer is not null || e.Button != 0)
+        {
+            return;
+        }
+
+        pointer = e.PointerId;
+        chart.SetPointerCapture(e.PointerId);
+        MoveTo(e.ClientX);
+    }
+
+    private void OnMove(DomEvent e)
+    {
+        if (pointer is not null && e.PointerId == pointer)
+        {
+            MoveTo(e.ClientX);
+        }
+    }
+
+    private void OnUp(DomEvent e)
+    {
+        if (e.PointerId == pointer)
+        {
+            pointer = null;
+            Room.Share(replace: true);
+        }
+    }
+
+    private void MoveTo(double x)
+    {
+        var box = chart.GetRect();
+        if (box.Width > 0)
+        {
+            Room.SetTime(Timetable.Open + (x - box.X) / box.Width * (Timetable.Close - Timetable.Open));
+        }
+    }
+
+    // The worst line in each half hour, as steps. Five minutes late is the full height.
+    private string DelayPath(bool bad)
+    {
+        if (Room.Delays is not { } delays)
+        {
+            return "M0 100";
+        }
+
+        var path = "M0 100";
+        for (var slot = 0; slot < Forecast.Slots; slot++)
+        {
+            var late = 0;
+            foreach (var line in City.Lines)
+            {
+                late = System.Math.Max(late, bad ? delays.Bad(line.Index, slot) : delays.Typical(line.Index, slot));
+            }
+
+            path += " V" + (100 - System.Math.Min(100, late / 3)) + " H" + (slot + 1) * 30;
+        }
+
+        return path + " V100 Z";
+    }
+
+    private static string MakeLoadPath()
+    {
+        var path = "M0 100";
+        for (var minute = 0; minute <= 1140; minute += 15)
+        {
+            path += " L" + minute + " " + (int)(100 - 90 * Timetable.Load(Timetable.Open + minute * 60));
+        }
+
+        return path + " L1140 100 Z";
+    }
+}

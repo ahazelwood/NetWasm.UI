@@ -1,0 +1,69 @@
+@* The control room: a map or a list of the metro, the chosen station, and the day under it. ControlRoom holds what is
+   shown; this page starts the clock, reads the address and opens the search with Ctrl+K. *@
+@using System.Runtime.InteropServices.JavaScript
+@using NetWasm.UI.Dom
+@inject ControlRoom Room
+
+<div class="room">
+    <header>
+        <h1>Tidewater metro</h1>
+        <p class="clock" id="clock">@Clock.Text(Room.Minute * 60)</p>
+        <button id="play" type="button" @onclick="Room.PlayOrPause()">@(Room.Playing ? "Pause" : "Play")</button>
+        <p class="status" id="status" aria-live="polite">@Room.Status</p>
+        <div class="views" role="group" aria-label="Show as">
+            <button id="view-map" type="button" aria-pressed="@(!Room.ShowList)" @onclick="Room.Show(false)">Map</button>
+            <button id="view-list" type="button" aria-pressed="@Room.ShowList" @onclick="Room.Show(true)">List</button>
+        </div>
+        <button id="find" type="button" class="find" @onclick="finding.Value = true">Find a station <kbd>Ctrl K</kbd></button>
+    </header>
+    <main>
+        <KeepAlive key="@Room.ShowList" context="list">
+            <div class="view">
+                @if (list) {
+                    <LineList />
+                } else {
+                    <MetroMap />
+                }
+            </div>
+        </KeepAlive>
+        <StationPanel />
+    </main>
+    <DayChart />
+    <Finder Open="@finding" />
+</div>
+
+@code {
+    private readonly Signal<bool> finding = new(false);
+    private JSSubscription? frames;
+
+    partial void OnInit()
+    {
+        // Untracked: only a new address counts here, not the state that loading it reads.
+        new Effect(() =>
+        {
+            var query = Router.Current!.Query.Value;
+            Scheduler.Untracked(() => Scheduler.Batch(() => Room.Load(query)));
+        });
+
+        Room.Calm = PageJs.PrefersReducedMotion();
+        Room.Playing = !Room.Calm;
+
+        // Frames cost battery, so there are none while the clock stands still.
+        new Effect(() =>
+        {
+            frames?.Dispose();
+            frames = Room.Playing ? PageJs.OnFrame(ms => Scheduler.Batch(() => Room.Tick(ms))) : null;
+        });
+        OnCleanup(() => frames?.Dispose());
+
+        OnDocument("keydown", OnKey, ListenerFlags.PreventDefaultKeys, within: null, keys: "Ctrl+K Meta+K");
+    }
+
+    private void OnKey(DomEvent e)
+    {
+        if ((e.Ctrl || e.Meta) && e.Key is "k" or "K")
+        {
+            finding.Value = true;
+        }
+    }
+}
