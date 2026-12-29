@@ -12,8 +12,8 @@ namespace Primitives;
 
 public partial class DataTable<TItem> : global::NetWasm.UI.Component where TItem : notnull
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<table><thead $></thead><tbody $></tbody></table>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<tr></tr>").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<table><thead $></thead><tbody $></tbody></table>", "table,thead,tbody");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<tr></tr>", "tr").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

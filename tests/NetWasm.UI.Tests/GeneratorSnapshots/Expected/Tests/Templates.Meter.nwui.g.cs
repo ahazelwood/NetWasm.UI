@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Meter : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><b><!--$--></b>: <!--$--><!--@--><i class=\"snap\"><!--$--></i></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<em>hot</em>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><b><!--$--></b>: <!--$--><!--@--><i class=\"snap\"><!--$--></i></div>", "div,$,$,@,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<em>hot</em>", "em");
 
     public global::NetWasm.UI.Prop<
 #line 10 "/_/tests/NetWasm.UI.Tests/Templates/Meter.nwui"

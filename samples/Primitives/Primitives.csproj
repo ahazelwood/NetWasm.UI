@@ -34,6 +34,8 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\eventdata.mjs" Module="nwui.eventdata" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\pointer.mjs" Module="nwui.pointer" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\target.mjs" Module="nwui.target" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capslock.mjs" Module="nwui.capslock" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capture.mjs" Module="nwui.capture" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\selection.mjs" Module="nwui.selection" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\textselection.mjs" Module="nwui.textselection" />
@@ -41,6 +43,7 @@
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\keep.mjs" Module="nwui.keep" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\time.mjs" Module="nwui.time" />
     <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Package references to NwUi and NwUi.Browser import these from buildTransitive; project references do not. -->

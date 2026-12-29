@@ -12,12 +12,12 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class SwitchForms : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><p $ class=\"text\"></p><p $ class=\"lines\"></p><p $ class=\"break\"></p><p $ class=\"comments\"></p><p $ class=\"prose\"></p><p $ class=\"empty\"></p></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<b>one</b>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<i>two</i>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<b>small</b>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<i>big</i>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>ready</b>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><p $ class=\"text\"></p><p $ class=\"lines\"></p><p $ class=\"break\"></p><p $ class=\"comments\"></p><p $ class=\"prose\"></p><p $ class=\"empty\"></p></div>", "div,p,p,p,p,p,p");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<b>one</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<i>two</i>", "i");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<b>small</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<i>big</i>", "i");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>ready</b>", "b");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
