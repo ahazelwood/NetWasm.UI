@@ -12,7 +12,7 @@ namespace Hosted.Client.Pages;
 
 public partial class CounterPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"container narrow page\"><h1>Counter</h1><p class=\"muted\">Runs entirely in the browser.</p><div class=\"live\"><div class=\"live-body demo-counter\"><p role=\"status\">Current count:</p><p class=\"big\" id=\"count\"><!--$--></p><div class=\"row\"><button $ id=\"inc\" class=\"btn btn-primary\">Click me</button></div></div></div></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"container narrow page\"><h1>Counter</h1><p class=\"muted\">Runs entirely in the browser.</p><div class=\"live\"><div class=\"live-body demo-counter\"><p role=\"status\">Current count:</p><p class=\"big\" id=\"count\"><!--$--></p><div class=\"row\"><button $ id=\"inc\" class=\"btn btn-primary\">Click me</button></div></div></div></section>", "section,$,button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

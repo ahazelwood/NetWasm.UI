@@ -12,7 +12,7 @@ namespace Counter.Components;
 
 public partial class Stepper : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"stepper\"><span class=\"stepper-label\"><!--$--></span><button $ class=\"dec\">−</button><output><!--$--></output><button $ class=\"inc\">+</button></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"stepper\"><span class=\"stepper-label\"><!--$--></span><button $ class=\"dec\">−</button><output><!--$--></output><button $ class=\"inc\">+</button></div>", "div,$,button,$,button");
 
     public global::NetWasm.UI.Prop<
 #line 9 "/_/samples/Counter/Components/Stepper.nwui"

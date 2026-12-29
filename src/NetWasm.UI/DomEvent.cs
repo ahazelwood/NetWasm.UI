@@ -407,6 +407,45 @@ public readonly struct DomEvent
     }
 
     /// <summary>
+    /// Whether Caps Lock was on (<c>event.getModifierState("CapsLock")</c>) for a keyboard, mouse or pointer event; false
+    /// for others. Read it on both <c>keydown</c> and <c>keyup</c>, as platforms differ on which of the two reports the new
+    /// state when Caps Lock itself is pressed. No browser tells the state before the first such event.
+    /// </summary>
+    public bool CapsLock
+    {
+        get => LiveDomHost(nameof(CapsLock)) is Dom.ICapsLockHost host ? host.CapsLock() : Input?.Given?.CapsLock ?? false;
+        init => Input = Give(Input, GivenCapsLock, 0, value);
+    }
+
+    /// <summary>
+    /// Whether what the event hit, its target or an ancestor of it, matches a CSS selector (as <c>closest</c>): for a drag
+    /// that must not start on a button, <c>if (e.TargetMatches("button, a, input", within: card)) return;</c>. With
+    /// <paramref name="within"/>, only an element inside that one counts, not the element itself or one around it. It asks
+    /// about any element in the page, also one of a template that no code refers to. During the handler only (see
+    /// <see cref="PreventDefault"/>); false when there is no live event.
+    /// </summary>
+    /// <remarks>
+    /// Write the selector in code, never from user input: an invalid one throws. Inside a shadow root of another
+    /// component the target is that component's element.
+    /// </remarks>
+    public bool TargetMatches(string selector, Element? within = null) =>
+        TargetHost(nameof(TargetMatches)) is { } host && host.TargetMatches(selector, within?.Id ?? 0);
+
+    /// <summary>
+    /// An attribute of the event's target or, with <paramref name="selector"/>, of the closest element from the target
+    /// outwards that matches it: <c>e.TargetAttribute("data-row", "tr")</c>. Null when there is no such element or it
+    /// doesn't have the attribute. During the handler only, and with the same rules for the selector as
+    /// <see cref="TargetMatches"/>.
+    /// </summary>
+    public string? TargetAttribute(string name, string? selector = null) =>
+        TargetHost(nameof(TargetAttribute))?.TargetAttribute(name, selector);
+
+    private Dom.ITargetHost? TargetHost(string member) => LiveDomHost(member) as Dom.ITargetHost ?? Input?.Given?.Target;
+
+    // What answers the two members above for an event built in code: TestRenderer gives it to the events it dispatches.
+    internal Dom.ITargetHost GivenTarget { init => Input = Give(Input, GivenTargetHost, 0, value); }
+
+    /// <summary>
     /// The scroll position of the event's target (<c>event.target</c>; the page when that is the document or window),
     /// read from the live event when the handler asks, all six numbers in one call (reading them forces a layout). For
     /// a decision on every scroll event, <see cref="Dom.ListenerFlags.ScrollPosition"/> sends the position with the event
@@ -493,6 +532,8 @@ public readonly struct DomEvent
     private const int GivenNumbers = 2;
     private const int GivenCode = 3;
     private const int GivenPointer = 4;
+    private const int GivenTargetHost = 5;
+    private const int GivenCapsLock = 6;
 
     // Values an event built in code was given with init (the live members answer with them when there's no live event).
     // Kept in the input data, like Files, so the struct doesn't grow; arrays indexed by the host's kinds, so there's
@@ -507,6 +548,8 @@ public readonly struct DomEvent
         public double[]?[] Numbers = new double[]?[Dom.EventNumbers.Count];
         public string? Code;
         public int PointerId = NoPointer;
+        public Dom.ITargetHost? Target;
+        public bool CapsLock;
 
         // A copy to change, so an event copied with `with` never changes the original's values.
         public GivenData Clone() => new()
@@ -516,6 +559,8 @@ public readonly struct DomEvent
             Numbers = (double[]?[])Numbers.Clone(),
             Code = Code,
             PointerId = PointerId,
+            Target = Target,
+            CapsLock = CapsLock,
         };
     }
 
@@ -538,6 +583,12 @@ public readonly struct DomEvent
                 break;
             case GivenPointer:
                 given.PointerId = (int)value;
+                break;
+            case GivenTargetHost:
+                given.Target = (Dom.ITargetHost)value;
+                break;
+            case GivenCapsLock:
+                given.CapsLock = (bool)value;
                 break;
             default:
                 given.Code = (string)value;

@@ -12,9 +12,9 @@ namespace Site.Demos;
 
 public partial class ComponentsDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-components\"></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button class=\"btn btn-sm\">Reset</button>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<div class=\"order\"><!--@--><!--@--><!--@--><p class=\"total\">Total: <strong><!--$--></strong> kr</p></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-components\"></div>", "div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button class=\"btn btn-sm\">Reset</button>", "button");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<div class=\"order\"><!--@--><!--@--><!--@--><p class=\"total\">Total: <strong><!--$--></strong> kr</p></div>", "div,@,@,@,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

@@ -12,8 +12,8 @@ namespace Site.Demos;
 
 public partial class Card : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"card\"><div $ class=\"card-head\"><h3><!--$--></h3></div></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"card-actions\"></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"card\"><div $ class=\"card-head\"><h3><!--$--></h3></div></section>", "section,div,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"card-actions\"></div>", "div");
 
     public global::NetWasm.UI.Prop<
 #line 12 "/_/site/Site.App/Demos/Card.nwui"

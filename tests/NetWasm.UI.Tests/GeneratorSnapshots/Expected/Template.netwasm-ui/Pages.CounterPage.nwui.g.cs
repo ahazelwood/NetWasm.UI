@@ -12,8 +12,8 @@ namespace NwUiApp.Pages;
 
 public partial class CounterPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><h1>Counter</h1><p>Count: <strong id=\"count\"><!--$--></strong></p><button $ id=\"increment\">Click me</button><button $>Reset</button></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"hint\">Every click only re-renders the number.</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><h1>Counter</h1><p>Count: <strong id=\"count\"><!--$--></strong></p><button $ id=\"increment\">Click me</button><button $>Reset</button></section>", "section,$,button,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"hint\">Every click only re-renders the number.</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
