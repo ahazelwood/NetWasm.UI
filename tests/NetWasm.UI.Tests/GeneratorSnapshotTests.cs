@@ -35,7 +35,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         new("Hosted.Client", "samples/Hosted/Hosted.Client", "Hosted.Client"),
         new("Interop", "samples/Interop", "Interop"),
         new("Primitives", "samples/Primitives", "Primitives"),
-        new("Tsp", "samples/Tsp", "Tsp"),
+        new("Tsp", "samples/Tsp", "Tsp", ModelBinding: true),
         new("Workers", "samples/Workers", "Workers"),
         new("Site", "site/Site.App", "Site"),
         new("NetWasmBench", "benchmarks/NetWasmBench", "NetWasmBench"),
@@ -67,6 +67,7 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
     private static readonly Dictionary<string, ModelBindingTemplate[]> ModelBindingTemplates = new(StringComparer.Ordinal)
     {
         ["samples/Primitives"] = [new("TypedBindDemo.nwui")],
+        ["samples/Tsp"] = [new("TspPage.nwui")],
         ["tests/NetWasm.UI.Tests"] =
         [
             new("Templates/BindNames.nwui", Needed: false),

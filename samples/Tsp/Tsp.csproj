@@ -8,6 +8,8 @@
     <!-- Names of exception types only, for error messages: the app reads no other type names. -->
     <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
     <RootNamespace>Tsp</RootNamespace>
+    <!-- @bind on the number selects. -->
+    <NetWasmUIModelBinding>true</NetWasmUIModelBinding>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
@@ -25,7 +27,7 @@
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="**\*.nwui" Exclude="bin\**;obj\**" />
-    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
   <ItemGroup>
     <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />

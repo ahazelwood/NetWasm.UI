@@ -15,32 +15,32 @@
 
     <form class="controls" @onsubmit="Solve">
         <label>Points
-            <select id="count" disabled="@(Solving)" @onchange="(DomEvent e) => SetCount(e.Value)">
-                <option value="200" selected="@(Count == 200)">200</option>
-                <option value="1000" selected="@(Count == 1000)">1,000</option>
-                <option value="2000" selected="@(Count == 2000)">2,000</option>
-                <option value="5000" selected="@(Count == 5000)">5,000</option>
-                <option value="10000" selected="@(Count == 10000)">10,000</option>
+            <select id="count" disabled="@(Solving)" @bind="Count" @bind:after="Generate">
+                <option value="200">200</option>
+                <option value="1000">1,000</option>
+                <option value="2000">2,000</option>
+                <option value="5000">5,000</option>
+                <option value="10000">10,000</option>
             </select>
         </label>
         <label>Layout
-            <select id="layout" disabled="@(Solving)" @onchange="(DomEvent e) => SetLayout(e.Value)">
+            <select id="layout" disabled="@(Solving)" @bind="Layout" @bind:after="Generate">
                 <option value="uniform">Uniform</option>
                 <option value="clusters">Clusters</option>
             </select>
         </label>
         <label>Workers
-            <select id="workers" disabled="@(Solving)" @onchange="(DomEvent e) => Workers = ParseInt(e.Value)">
+            <select id="workers" disabled="@(Solving)" @bind="Workers">
                 @foreach (var n in workerChoices)
                 {
-                    <option value="@n" selected="@(n == Workers)">@n</option>
+                    <option value="@n">@n</option>
                 }
             </select>
         </label>
         <label>Time
-            <select id="time" disabled="@(Solving)" @onchange="(DomEvent e) => TimeLimit = ParseInt(e.Value)">
+            <select id="time" disabled="@(Solving)" @bind="TimeLimit">
                 <option value="5">5 s</option>
-                <option value="15" selected="true">15 s</option>
+                <option value="15">15 s</option>
                 <option value="60">60 s</option>
                 <option value="0">Until stopped</option>
             </select>
@@ -150,6 +150,7 @@
     private const int Size = 10000;
 
     [Reactive(1000)] private partial int Count { get; set; }
+    [Reactive("uniform")] private partial string Layout { get; set; }
     [Reactive(1)] private partial int Workers { get; set; }
     [Reactive(15)] private partial int TimeLimit { get; set; }
     [Reactive] private partial bool Solving { get; set; }
@@ -166,7 +167,6 @@
 
     private readonly Signal<IReadOnlyList<Run>> runs = new(new List<Run>());
     private readonly List<int> workerChoices = new();
-    private bool clustered;
     private uint seed = 2024;
     private double[] points = new double[0];
     private CancellationTokenSource? cancel;
@@ -198,18 +198,6 @@
         [Reactive("")] public partial string Time { get; set; }
     }
 
-    private void SetCount(string value)
-    {
-        Count = ParseInt(value);
-        Generate();
-    }
-
-    private void SetLayout(string value)
-    {
-        clustered = value == "clusters";
-        Generate();
-    }
-
     private void NewPoints()
     {
         seed = seed * 1103515245u + 12345u;
@@ -220,6 +208,7 @@
     private void Generate()
     {
         var n = Count;
+        var clustered = Layout == "clusters";
         var rng = new Rng(seed);
         points = new double[2 * n];
         var centres = new int[16];
@@ -386,21 +375,6 @@
     private static string Seconds(int ms) => (ms / 1000).ToString() + "." + (ms / 100 % 10).ToString() + " s";
 
     private static int Clamp(int v) => v < 0 ? 0 : v > Size ? Size : v;
-
-    // Avoids int.Parse, which brings in culture data.
-    private static int ParseInt(string s)
-    {
-        var v = 0;
-        foreach (var ch in s)
-        {
-            if (ch >= '0' && ch <= '9')
-            {
-                v = v * 10 + (ch - '0');
-            }
-        }
-
-        return v;
-    }
 
     private struct Rng
     {
