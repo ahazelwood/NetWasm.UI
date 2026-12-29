@@ -94,9 +94,9 @@ public class TemplateHooksBuildTests
 
             var generated = Generate(set, dir, (card, Card), (plain, Plain));
 
-            Assert.Contains("new(\"<div data-component=\\\"Card\\\" nw-k3x9a0qe class=\\\"card\\\"><p data-component=\\\"Card\\\" nw-k3x9a0qe><!--$--></p></div>\")", generated["Card.nwui.g.cs"], StringComparison.Ordinal);
+            Assert.Contains("new(\"<div data-component=\\\"Card\\\" nw-k3x9a0qe class=\\\"card\\\"><p data-component=\\\"Card\\\" nw-k3x9a0qe><!--$--></p></div>\", \"div,$\")", generated["Card.nwui.g.cs"], StringComparison.Ordinal);
             Assert.DoesNotContain("color: red", generated["Card.nwui.g.cs"], StringComparison.Ordinal);
-            Assert.Contains("new(\"<p data-component=\\\"Plain\\\" class=\\\"plain\\\">Plain</p>\")", generated["Plain.nwui.g.cs"], StringComparison.Ordinal);
+            Assert.Contains("new(\"<p data-component=\\\"Plain\\\" class=\\\"plain\\\">Plain</p>\", \"p\")", generated["Plain.nwui.g.cs"], StringComparison.Ordinal);
         }
         finally
         {

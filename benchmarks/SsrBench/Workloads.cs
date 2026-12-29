@@ -9,7 +9,7 @@ namespace SsrBench;
 /// <summary>The pages the harness renders. Every request has its own user; the rendered page carries it.</summary>
 internal static class Workloads
 {
-    public static readonly string[] All = ["sync", "list", "io", "nested", "mixed"];
+    public static readonly string[] All = ["sync", "list", "form", "io", "nested", "mixed"];
 
     /// <summary>Workloads whose page waits for keyed resources (and so writes transfer state).</summary>
     public static bool Loads(string workload) => workload is "io" or "nested" or "mixed";
@@ -106,6 +106,37 @@ public sealed record Row(int Id, string Label, int Score)
     }
 }
 
+/// <summary>An order on the "form" page; its fields are bound to the controls.</summary>
+public sealed class Card(int id, string user)
+{
+    public int Id { get; } = id;
+
+    public string Label { get; } = user + " order " + id;
+
+    public int Score { get; } = id * 37 % 30;
+
+    public bool Late => Score > 15;
+
+    public Signal<string> Note { get; } = new("Leave at the \"back\" door <" + id + ">");
+
+    public Signal<bool> Paid { get; } = new(id % 3 == 0);
+
+    public Signal<string> State { get; } = new(id % 2 == 0 ? "sent" : "new");
+
+    public Signal<string> Address { get; } = new(user + "\n" + id + " Größe Street");
+
+    public static Card[] For(string user)
+    {
+        var cards = new Card[100];
+        for (var i = 0; i < cards.Length; i++)
+        {
+            cards[i] = new Card(i, user);
+        }
+
+        return cards;
+    }
+}
+
 internal sealed class BenchRoot : Component
 {
     protected override Node Build()
@@ -121,6 +152,7 @@ internal sealed class BenchRoot : Component
         {
             "sync" => SyncPage(request),
             "list" => Div(new Pages.ListPage()),
+            "form" => Div(new Pages.FormPage()),
             "io" or "mixed" => Div(new LoadPage()),
             "nested" => Div(new NestedPage()),
             _ => throw new InvalidOperationException("Unknown workload " + request.Workload + "."),

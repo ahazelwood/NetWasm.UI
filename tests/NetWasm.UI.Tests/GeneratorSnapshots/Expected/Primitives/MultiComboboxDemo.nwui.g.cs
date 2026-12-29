@@ -19,7 +19,7 @@ namespace Primitives;
 
 public partial class MultiComboboxDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"multi-combobox-demo\"><h2>MultiCombobox</h2><form $ id=\"multi-combobox-form\"><!--@--><button id=\"multi-combobox-submit\" type=\"submit\">Use</button><button id=\"multi-combobox-reset\" type=\"reset\">Reset</button></form><span id=\"multi-combobox-state\"><!--$--></span><span id=\"multi-combobox-log\"><!--$--></span><span id=\"multi-combobox-submitted\"><!--$--></span></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"multi-combobox-demo\"><h2>MultiCombobox</h2><form $ id=\"multi-combobox-form\"><!--@--><button id=\"multi-combobox-submit\" type=\"submit\">Use</button><button id=\"multi-combobox-reset\" type=\"reset\">Reset</button></form><span id=\"multi-combobox-state\"><!--$--></span><span id=\"multi-combobox-log\"><!--$--></span><span id=\"multi-combobox-submitted\"><!--$--></span></section>", "section,form,@,$,$,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

@@ -16,10 +16,10 @@ namespace Primitives;
 
 public partial class FocusMoveDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"focus-move-demo\"><h2>Focus across moves</h2><button $ id=\"fm-show\" type=\"button\">Show</button></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div><input id=\"fm-outside\" aria-label=\"Outside the list\"><button $ id=\"fm-up\" type=\"button\">Up</button><button $ id=\"fm-down\" type=\"button\">Down</button><button $ id=\"fm-first\" type=\"button\">First</button><button $ id=\"fm-last\" type=\"button\">Last</button><button $ id=\"fm-shuffle\" type=\"button\">Shuffle</button><button $ id=\"fm-move-remove\" type=\"button\">Move and remove</button><button $ id=\"fm-dir\" type=\"button\">Direction</button><ul $ id=\"fm-rows\" style=\"height: 8em; overflow: auto\"></ul><ul $ id=\"fm-listbox\" role=\"listbox\" tabindex=\"0\" aria-label=\"Rows\"></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li><input $ class=\"fm-input\"><button $ class=\"fm-button\" type=\"button\"><!--$--></button><span><span><button $ class=\"fm-inner\" type=\"button\">open</button></span></span></li>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li role=\"option\"><!--$--></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"focus-move-demo\"><h2>Focus across moves</h2><button $ id=\"fm-show\" type=\"button\">Show</button></section>", "section,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div><input id=\"fm-outside\" aria-label=\"Outside the list\"><button $ id=\"fm-up\" type=\"button\">Up</button><button $ id=\"fm-down\" type=\"button\">Down</button><button $ id=\"fm-first\" type=\"button\">First</button><button $ id=\"fm-last\" type=\"button\">Last</button><button $ id=\"fm-shuffle\" type=\"button\">Shuffle</button><button $ id=\"fm-move-remove\" type=\"button\">Move and remove</button><button $ id=\"fm-dir\" type=\"button\">Direction</button><ul $ id=\"fm-rows\" style=\"height: 8em; overflow: auto\"></ul><ul $ id=\"fm-listbox\" role=\"listbox\" tabindex=\"0\" aria-label=\"Rows\"></ul></div>", "div,button,button,button,button,button,button,button,ul,ul");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li><input $ class=\"fm-input\"><button $ class=\"fm-button\" type=\"button\"><!--$--></button><span><span><button $ class=\"fm-inner\" type=\"button\">open</button></span></span></li>", "li,input,button,$,button");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li role=\"option\"><!--$--></li>", "li,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

@@ -25,9 +25,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class ModelBinds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"name\"><input $ id=\"age\" type=\"number\"><!--@--><input $ id=\"first-row\"><!--@--><!--@--><input $ id=\"price\"><input $ id=\"comma\"><input $ id=\"due\"><select $ id=\"color\"><option $>Red</option><option $>Green</option><option $>Blue</option></select><select $ id=\"colors\" multiple><option $>Red</option><option $>Green</option><option $>Blue</option></select><!--@--><input $ id=\"draft\"><input $ type=\"number\"><input $ id=\"day\" type=\"date\"><input $ id=\"at\" type=\"time\"><time $ id=\"day-attr\"><!--$--></time><div $ id=\"drop\">Drop</div></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<input class=\"row\">");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<span><input $ type=\"radio\" name=\"shade\" class=\"shade\"><input $ type=\"checkbox\" class=\"shades\"></span>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><input $ id=\"name\"><input $ id=\"age\" type=\"number\"><!--@--><input $ id=\"first-row\"><!--@--><!--@--><input $ id=\"price\"><input $ id=\"comma\"><input $ id=\"due\"><select $ id=\"color\"><option $>Red</option><option $>Green</option><option $>Blue</option></select><select $ id=\"colors\" multiple><option $>Red</option><option $>Green</option><option $>Blue</option></select><!--@--><input $ id=\"draft\"><input $ type=\"number\"><input $ id=\"day\" type=\"date\"><input $ id=\"at\" type=\"time\"><time $ id=\"day-attr\"><!--$--></time><div $ id=\"drop\">Drop</div></section>", "section,input,input,@,input,@,@,input,input,input,select,option,option,option,select,option,option,option,@,input,input,input,input,time,$,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<input class=\"row\">", "input");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<span><input $ type=\"radio\" name=\"shade\" class=\"shade\"><input $ type=\"checkbox\" class=\"shades\"></span>", "span,input,input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
