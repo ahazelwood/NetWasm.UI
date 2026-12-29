@@ -192,8 +192,8 @@ which matters when it opens something or sends; return early when `e.Repeat` is 
 doesn't run while an input method composes text, so the Enter that commits it doesn't send a message
 half-way. An `if` on `e.Key` or `e.Is` has no such check.
 
-A `<button>` handles Enter and Space by itself: use one where you can. `e.Code` is something else: the place of the key on the keyboard, the same on every
-layout.
+A `<button>` handles Enter and Space by itself: use one where you can. `e.Code` is something else: the place
+of the key on the keyboard, the same on every layout.
 
 ### Prevent the default for some keys
 
