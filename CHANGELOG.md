@@ -40,6 +40,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
+  there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
+  with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
+  tests, `TestRenderer.RenderIn(timeZone, component)` and `TestRenderer.TimeZone` set the zone. Apps
+  that don't use it download nothing for it. An app that supplies its own browser modules and uses it
+  needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
+  docs/js-interop.md.
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
