@@ -81,7 +81,7 @@ resources and queries start from the server's values.
 | `Html` | The markup of the whole app |
 | `Focused` | The focused element, or `null` |
 | `Click`, `Input`, `Change`, `KeyDown`, `Focus` | Fire the usual events. `Input` and `Change` also set the element's `value` |
-| `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout`. In its handlers, `TargetMatches` and `TargetAttribute` answer for the element, with the selectors below |
+| `Dispatch(element, DomEvent)` | Fire any event, such as `pointerdown` or `focusout`. In its handlers, `TargetMatches` and `TargetAttribute` answer for the element, with the selectors below. After an `await` they give `false` and `null`, as in a browser |
 | `DispatchDocument`, `DispatchWindow` | Fire an event at a `Html.OnDocument` or `Html.OnWindow` listener directly |
 | `PointerCapture(pointerId)` | The element that captured the pointer with `SetPointerCapture`, or `null`. A dispatched `pointerup` or `pointercancel` with that `PointerId` ends the capture and fires `lostpointercapture`, and an element that was removed loses it as in a browser. You still choose the element of each event |
 | `Select(element, start, end, backward)` | Select a text field's text or move its caret, as the user would. `Input` leaves the caret at the end |
