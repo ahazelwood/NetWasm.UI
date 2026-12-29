@@ -600,6 +600,7 @@ public partial class TemplateTests : RendererTest
     [InlineData("<div @onclick=\"F\" @onclick:keys=\"Enter\"></div>", "NWUI003", "only keydown, keyup and keypress have a key")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"Home\" @onkeydown:preventDefault @onkeydown:passive></div>", "NWUI002", "both :passive and :preventDefault")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"  \"></div>", "NWUI001", "needs a C# value")]
+    [InlineData("<div @onkeydown=\"F\" @onkeydown:keys=\"@\"></div>", "NWUI001", "needs a list of keys")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Cmd+K\"></div>", "NWUI003", "Unknown modifier 'Cmd' in the key 'Cmd+K'")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Home Control+End\"></div>", "NWUI003", "Unknown modifier 'Control'")]
     [InlineData("<div @onkeydown=\"F\" @onkeydown:preventKeys=\"Bogus\u0085Ctrl+x\"></div>", "NWUI003", "separates keys with U+0085")]
@@ -664,6 +665,8 @@ public partial class TemplateTests : RendererTest
     [InlineData("a", "a")]
     [InlineData(", Ctrl+, + Ctrl++ @", ", Ctrl+, + Ctrl++ @")]
     [InlineData("@@ Shift+@", "@ Shift+@")]
+    [InlineData("@@", "@")]
+    [InlineData("' Ctrl+' a", "' Ctrl+' a")]
     [InlineData("é ß \U0001E922", "é ß \U0001E922")]
     [InlineData("Shift Control AltGraph F1 F24 PageDown MediaPlayPause Dead", "Shift Control AltGraph F1 F24 PageDown MediaPlayPause Dead")]
     public void Keys_modifier_accepts_every_key(string keys, string list)

@@ -1359,7 +1359,10 @@ internal sealed class TemplateParser
             pos++;
         }
 
-        var end = CSharpScanner.ScanUntil(s, pos, quote);
+        // A key list is no C#: in "Shift+@" the '@' and the quote after it don't start a string. After one '@' it is meant
+        // as C#, which the emitter rejects.
+        var keys = attr.Name.EndsWith(":keys", System.StringComparison.Ordinal);
+        var end = keys && (!attr.HasAt || (pos < s.Length && s[pos] == '@')) ? s.IndexOf(quote, pos) : CSharpScanner.ScanUntil(s, pos, quote);
         if (end < 0)
         {
             throw Error($"Unterminated value for '{attr.Name}'.", attr.Start, attr.Name.Length);
@@ -1367,7 +1370,7 @@ internal sealed class TemplateParser
 
         var d = new Directive(s.Substring(pos, end - pos), pos);
         pos = end + 1;
-        if (d.Code.Trim().Length == 0)
+        if (!keys && d.Code.Trim().Length == 0)
         {
             throw Error($"'{attr.Name}' needs a C# value.", attr.Start, attr.Name.Length);
         }
