@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class KeysHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><input $ class=\"all\"><input $ class=\"event\"><input $ class=\"up\"><ul $></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><!--$--></li>").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><input $ class=\"all\"><input $ class=\"event\"><input $ class=\"up\"><ul $></ul></div>", "div,input,input,input,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><!--$--></li>", "li,$").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
