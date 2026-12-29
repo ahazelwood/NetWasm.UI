@@ -124,6 +124,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   when they went.
 - Primitives: closing a `Command` or `Menu` with thousands of items no longer takes time that grows with the square of
   their number, and closing a long `Select` takes less.
+- Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
+  number.
 
 ### Fixed
 
