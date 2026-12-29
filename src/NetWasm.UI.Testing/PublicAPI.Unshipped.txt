@@ -1,2 +1,5 @@
 #nullable enable
 NetWasm.UI.Testing.TestRenderer.ResetForm(NetWasm.UI.Testing.TestElement! form) -> void
+NetWasm.UI.Testing.TestRenderer.TimeZone.get -> System.TimeZoneInfo!
+NetWasm.UI.Testing.TestRenderer.TimeZone.set -> void
+static NetWasm.UI.Testing.TestRenderer.RenderIn(System.TimeZoneInfo! timeZone, NetWasm.UI.Component! root, NetWasm.UI.Services? services = null) -> NetWasm.UI.Testing.TestRenderer!

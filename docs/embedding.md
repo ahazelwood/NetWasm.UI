@@ -97,6 +97,7 @@ to every instance. The instances share it.
 | `nwui.scroll` | `DomEvent.Scroll`: the scroll position a listener added with `ListenerFlags.ScrollPosition` gets | `scroll.mjs` (`$(NetWasmUIScrollModulePath)`) | Like `nwui.resize`, loading it plugs it into `dom.mjs`, so import it before the first instance starts. |
 | `nwui.formreset` | `Html.OnFormReset` | `formreset.mjs` (`$(NetWasmUIFormResetModulePath)`) | |
 | `nwui.keep` | Kept pages and content: `Route.KeepAlive`, `Html.KeepAlive` | `keep.mjs` (`$(NetWasmUIKeepModulePath)`) | It restores the scroll position of the whole window, not only of the app's root. |
+| `nwui.time` | The user's time zone: `UserTime` | `time.mjs` (`$(NetWasmUITimeModulePath)`) | |
 
 Declare each module the app uses in the `.csproj`, like `nwui.dom` in step 1. Without the
 declaration, the build stops with `NWSDK108`:
@@ -117,6 +118,7 @@ declaration, the build stops with `NWSDK108`:
 <NetWasmJavaScriptModule Include="nwui.scroll" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.formreset" HostSupplied="true" />
 <NetWasmJavaScriptModule Include="nwui.keep" HostSupplied="true" />
+<NetWasmJavaScriptModule Include="nwui.time" HostSupplied="true" />
 ```
 
 Then import them once on the page and pass them to `open()`:
@@ -137,6 +139,7 @@ import * as textselection from "/nwui/textselection.mjs";
 import * as scroll from "/nwui/scroll.mjs";
 import * as formreset from "/nwui/formreset.mjs";
 import * as keep from "/nwui/keep.mjs";
+import * as time from "/nwui/time.mjs";
 
 const app = await open({
   modules: {
@@ -156,6 +159,7 @@ const app = await open({
     "nwui.scroll": scroll,
     "nwui.formreset": formreset,
     "nwui.keep": keep,
+    "nwui.time": time,
   },
 });
 ```

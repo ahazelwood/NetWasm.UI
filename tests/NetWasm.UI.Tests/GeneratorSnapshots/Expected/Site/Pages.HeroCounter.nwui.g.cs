@@ -23,38 +23,50 @@ public partial class HeroCounter : global::NetWasm.UI.Component
         OnInit();
         return __nwT0.Clone().Text(2, () => 
 #line 8 "/_/site/Site.App/Pages/HeroCounter.nwui"
-                                       count
+                                       Count
 #line hidden
 ).Text(3, () => 
 #line 9 "/_/site/Site.App/Pages/HeroCounter.nwui"
-                                              doubled
+                                               Count * 2
 #line hidden
-).With(4, global::NetWasm.UI.Html.On("click", 
+).With(4, global::NetWasm.UI.Html.On("click", () => 
 #line 11 "/_/site/Site.App/Pages/HeroCounter.nwui"
-                                                      () => count.Value++
+                                                      Count++
 #line hidden
 , (global::NetWasm.UI.Dom.ListenerFlags)0)).With(5, global::NetWasm.UI.Attr.Toggle("disabled", () => 
 #line 12 "/_/site/Site.App/Pages/HeroCounter.nwui"
-                                            count.Value == 0
+                                            Count == 0
 #line hidden
 ), global::NetWasm.UI.Html.On("click", 
 #line 12 "/_/site/Site.App/Pages/HeroCounter.nwui"
-                                                                         () => count.Value = 0
+                                                         global::NetWasm.UI.TemplateRuntime.Handler
 #line hidden
-, (global::NetWasm.UI.Dom.ListenerFlags)0)).With(1, global::NetWasm.UI.Html.When(() => 
+(() => 
+#line 12 "/_/site/Site.App/Pages/HeroCounter.nwui"
+                                                                   Count = 0
+#line hidden
+), (global::NetWasm.UI.Dom.ListenerFlags)0)).With(1, global::NetWasm.UI.Html.When(() => 
 #line 14 "/_/site/Site.App/Pages/HeroCounter.nwui"
-             count.Value >= 10
+             Count >= 10
 #line hidden
 , () => __nwT1.Clone().Root)).Root;
     }
 
 #line 20 "/_/site/Site.App/Pages/HeroCounter.nwui"
        
-    private readonly Signal<int> count = new(0);
-    private Computed<int> doubled = null!;
-
-    partial void OnInit() => doubled = new Computed<int>(() => count.Value * 2);
+    [Reactive] private partial int Count { get; set; }
 
 
 #line default
+
+    private readonly global::NetWasm.UI.Reactive.Signal<int> __nwReactive_Count = new(default!);
+
+    private partial int Count
+    {
+        get => __nwReactive_Count.Value;
+        set => __nwReactive_Count.Value = value;
+    }
+
+    /// <summary>The signal behind <see cref="Count"/>.</summary>
+    private global::NetWasm.UI.Reactive.Signal<int> CountSignal => __nwReactive_Count;
 }

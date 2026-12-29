@@ -635,6 +635,13 @@ public static class Renderer
         return queries;
     }
 
+    /// <summary>
+    /// The user's offset from UTC (see <see cref="IUserTimeHost"/>); 0 without a host that knows it. It reads nothing from
+    /// the DOM, so it may be asked for while building, and flushes nothing.
+    /// </summary>
+    internal static int UserOffsetMinutes(double unixMilliseconds) =>
+        host is IUserTimeHost time ? time.UserOffsetMinutes(unixMilliseconds) : 0;
+
     private static void RefuseReadWhileBuilding()
     {
         if (Tracker.Current is not null || Tracker.CurrentOwner is not null)

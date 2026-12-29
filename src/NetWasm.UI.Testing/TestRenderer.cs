@@ -39,13 +39,23 @@ public sealed class TestRenderer : IDisposable
     public static TestRenderer Render(Component root, Services? services = null) => Mount(root, services, hydrate: false, null);
 
     /// <summary>
+    /// <see cref="Render"/> for a user in <paramref name="timeZone"/>, so that <c>UserTime</c> gives
+    /// their time from the first render on.
+    /// </summary>
+    public static TestRenderer RenderIn(TimeZoneInfo timeZone, Component root, Services? services = null)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        return Mount(root, services, hydrate: false, null, timeZone);
+    }
+
+    /// <summary>
     /// Mounts <paramref name="root"/> as the browser does after a server render that wrote <paramref name="state"/>
     /// (<c>ServerRenderResult.State</c>): keyed resources and queries start from the values the server sent. Previous
     /// state is discarded, and the window to take values closes when the mount ends, as on a page.
     /// </summary>
     public static TestRenderer Hydrate(Component root, string? state, Services? services = null) => Mount(root, services, hydrate: true, state);
 
-    private static TestRenderer Mount(Component root, Services? services, bool hydrate, string? state)
+    private static TestRenderer Mount(Component root, Services? services, bool hydrate, string? state, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(root);
         if (!Gate.Wait(GateTimeout))
@@ -58,6 +68,7 @@ public sealed class TestRenderer : IDisposable
         try
         {
             ResetGlobals();
+            renderer.dom.TimeZone = timeZone ?? TimeZoneInfo.Utc;
             Timers.Schedule = renderer.clock.Schedule;
             Renderer.Initialize(renderer.dom);
             if (hydrate)
@@ -95,6 +106,17 @@ public sealed class TestRenderer : IDisposable
     {
         get => dom.ViewportRect;
         set => dom.ViewportRect = value;
+    }
+
+    /// <summary>The user's time zone, which <c>UserTime</c> converts to. Defaults to UTC. Setting it renders nothing again.</summary>
+    public TimeZoneInfo TimeZone
+    {
+        get => dom.TimeZone;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            dom.TimeZone = value;
+        }
     }
 
     /// <summary>The first element matching <paramref name="selector"/>; throws when there is none.</summary>
