@@ -12,8 +12,8 @@ namespace Site.Demos;
 
 public partial class SplatDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-splat\"><form $ class=\"row\"></form><ul $ class=\"chips\"></ul><div $ class=\"row\"></div><p class=\"result\"><!--$--></p></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li class=\"chip\"><!--$--> </li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-splat\"><form $ class=\"row\"></form><ul $ class=\"chips\"></ul><div $ class=\"row\"></div><p class=\"result\"><!--$--></p></div>", "div,form,ul,div,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li class=\"chip\"><!--$--> </li>", "li,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

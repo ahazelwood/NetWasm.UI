@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class SsrPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main class=\"page\"><h1 $><!--$--></h1><p class=\"pair\"><!--$--><!--$--></p><p class=\"empty\"><!--$--></p><ul $></ul><input $><p class=\"path\"><!--$--></p><p class=\"user\"><!--$--></p></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li><!--$--></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main class=\"page\"><h1 $><!--$--></h1><p class=\"pair\"><!--$--><!--$--></p><p class=\"empty\"><!--$--></p><ul $></ul><input $><p class=\"path\"><!--$--></p><p class=\"user\"><!--$--></p></main>", "main,h1,$,$,$,$,ul,input,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li><!--$--></li>", "li,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

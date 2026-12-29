@@ -12,7 +12,7 @@ namespace Site.Demos;
 
 public partial class TextField : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"text-field\"><input $><small><!--$-->/<!--$--></small></span>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"text-field\"><input $><small><!--$-->/<!--$--></small></span>", "span,input,$,$");
 
     public global::NetWasm.UI.Prop<
 #line 7 "/_/site/Site.App/Demos/TextField.nwui"

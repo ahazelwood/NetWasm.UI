@@ -16,12 +16,12 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Dashboard : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><!--@--><!--@--><ul $></ul><ol $></ol><!--@--><!--@--><form $><a $ href=\"/x\">x</a></form><nav $></nav><p class=\"theme\"><!--$--></p></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"zero\">none</p>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"few\">few: <!--$--></p>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"many\">many</p>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<em>positive</em>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<li><!--$--></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><!--@--><!--@--><ul $></ul><ol $></ol><!--@--><!--@--><form $><a $ href=\"/x\">x</a></form><nav $></nav><p class=\"theme\"><!--$--></p></section>", "section,@,@,ul,ol,@,@,form,a,nav,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"zero\">none</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"few\">few: <!--$--></p>", "p,$");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"many\">many</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<em>positive</em>", "em");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<li><!--$--></li>", "li,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

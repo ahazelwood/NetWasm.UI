@@ -20,14 +20,14 @@ namespace Snapshots.Custom;
 public partial class Shell : global::NetWasm.UI.Component
 {
     private Frame frame = null!;
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button>Flip</button>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<ul></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li></li>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<s><!--$--></s>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<em>(empty)</em>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<svg viewBox=\"0 0 10 10\" width=\"20\"><circle $ cx=\"5\" cy=\"5\"></circle></svg>");
-    private static readonly global::NetWasm.UI.Template __nwT7 = new("<p><!--$--> — <!--$--> items</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section></section>", "section");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button>Flip</button>", "button");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<ul></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li></li>", "li");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<s><!--$--></s>", "s,$");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<em>(empty)</em>", "em");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<svg viewBox=\"0 0 10 10\" width=\"20\"><circle $ cx=\"5\" cy=\"5\"></circle></svg>", "svg,circle");
+    private static readonly global::NetWasm.UI.Template __nwT7 = new("<p><!--$--> — <!--$--> items</p>", "p,$,$");
 
     public global::NetWasm.UI.Prop<
 #line 29 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Corpus/Shell.nwui"

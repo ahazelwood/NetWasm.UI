@@ -12,9 +12,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class ReactiveCode : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><p id=\"count\"><!--$--> of <!--$--></p><ul $></ul><p id=\"lane\"><!--$-->: <!--$--> open</p></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li><!--$--></li>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p id=\"current\"><!--$--> (<!--$-->)</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><p id=\"count\"><!--$--> of <!--$--></p><ul $></ul><p id=\"lane\"><!--$-->: <!--$--> open</p></div>", "div,$,$,ul,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<li><!--$--></li>", "li,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p id=\"current\"><!--$--> (<!--$-->)</p>", "p,$,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

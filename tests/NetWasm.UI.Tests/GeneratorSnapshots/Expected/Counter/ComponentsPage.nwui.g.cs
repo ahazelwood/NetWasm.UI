@@ -16,11 +16,11 @@ namespace Counter;
 
 public partial class ComponentsPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p>Panel and Stepper are .nwui components, ProgressBar is a C# component. The left side composes them in a template, the right side in plain C#.</p>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"variants\"></div>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<section class=\"guarded\"><h3>Error boundary</h3></section>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<button id=\"fragile\">Clicks: <!--$--> (fails on 3)</button>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"error\">Oops: <!--$--> <button $ id=\"retry\">Retry</button></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p>Panel and Stepper are .nwui components, ProgressBar is a C# component. The left side composes them in a template, the right side in plain C#.</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"variants\"></div>", "div");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<section class=\"guarded\"><h3>Error boundary</h3></section>", "section");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<button id=\"fragile\">Clicks: <!--$--> (fails on 3)</button>", "button,$");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"error\">Oops: <!--$--> <button $ id=\"retry\">Retry</button></p>", "p,$,button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

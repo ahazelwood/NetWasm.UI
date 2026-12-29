@@ -16,11 +16,11 @@ namespace NwUiApp.Client.Pages;
 
 public partial class WeatherPage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"container page\"><h1>Weather</h1><p class=\"muted\">Data from <code>GET /api/weatherforecast</code> on the same ASP.NET Core server.</p><!--@--><div class=\"cta\"><button $ class=\"btn\">Refresh</button></div></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"field-error\">Could not load: <!--$--></p>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p id=\"loading\"><em>Loading…</em></p>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<div class=\"table-wrap\"><table class=\"table bench\" id=\"forecast\"><thead><tr><th>Date</th><th>Temp. (C)</th><th>Temp. (F)</th><th>Summary</th></tr></thead><tbody $></tbody></table></div>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<tr><td><!--$--></td><td class=\"num\"><!--$--></td><td class=\"num\"><!--$--></td><td><!--$--></td></tr>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"container page\"><h1>Weather</h1><p class=\"muted\">Data from <code>GET /api/weatherforecast</code> on the same ASP.NET Core server.</p><!--@--><div class=\"cta\"><button $ class=\"btn\">Refresh</button></div></section>", "section,@,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"field-error\">Could not load: <!--$--></p>", "p,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p id=\"loading\"><em>Loading…</em></p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<div class=\"table-wrap\"><table class=\"table bench\" id=\"forecast\"><thead><tr><th>Date</th><th>Temp. (C)</th><th>Temp. (F)</th><th>Summary</th></tr></thead><tbody $></tbody></table></div>", "div,tbody");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<tr><td><!--$--></td><td class=\"num\"><!--$--></td><td class=\"num\"><!--$--></td><td><!--$--></td></tr>", "tr,$,$,$,$");
 
     private 
 #line 33 "/_/templates/NetWasm.UI.Templates/templates/netwasm-ui-hosted/NwUiApp.Client/Pages/WeatherPage.nwui"
