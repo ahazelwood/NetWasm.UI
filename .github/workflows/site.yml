@@ -14,6 +14,8 @@ on:
       - src/**
       - docs/**
       - samples/KeptPages/**
+      - samples/Metro/**
+      - samples/Metro.*/**
       - samples/Tsp/**
       - CHANGELOG.md
       - README.md
@@ -71,6 +73,9 @@ jobs:
       - name: Publish the kept pages sample (Oz)
         run: dotnet publish samples/KeptPages -c Release -p:NetWasmOptimization=Oz
 
+      - name: Publish the metro control room sample (Oz)
+        run: dotnet publish samples/Metro -c Release -p:NetWasmOptimization=Oz
+
       - name: Generate the site
         # Fails on a broken link or anchor, a page without a title or description, or a hydration island
         # that does not render.
@@ -79,6 +84,7 @@ jobs:
           --out site/dist
           --tsp samples/Tsp/bin/Release/net10.0-netwasm/publish
           --kept-pages samples/KeptPages/bin/Release/net10.0-netwasm/publish
+          --metro samples/Metro/bin/Release/net10.0-netwasm/publish
 
       - name: Check the output
         run: |
@@ -88,6 +94,7 @@ jobs:
           test -f site/dist/tsp/browser/workers/Tsp.Solver/Tsp.Solver.worker-client.mjs
           test -f site/dist/kept-pages/browser/KeptPages.mjs
           grep -q '<base href="/kept-pages/" />' site/dist/kept-pages/stock/index.html
+          test -f site/dist/metro/browser/workers/Metro.Simulation/Metro.Simulation.worker-client.mjs
           grep -q '^# Reactivity' site/dist/llms-full.txt
           grep -q 'data-nwui-hydrate' site/dist/index.html
           grep -q '<figure class="diagram"><img src="/assets/diagram\.' site/dist/docs/architecture/index.html

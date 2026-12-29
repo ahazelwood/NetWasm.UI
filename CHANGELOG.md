@@ -28,6 +28,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   `ModelsBench` with `ModelsDriver` in a browser) times one edit in a keyed list of 1,000 and
   10,000 rows by a new list, a `SignalList<T>` and `[Reactive]` items; see
   [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
+- `samples/Metro`: a metro control room (#386). Trains move on an SVG map, each station has a departure board, and
+  closing a station has a Web Worker simulate thousands of days and stream how late trains will be. It uses `[Reactive]`
+  classes, an `IAsyncEnumerable<int[]>` worker that is cancelled and started again, the router's query for links,
+  `KeepAlive`, pointer capture and `CommandDialog`. The project site publishes it at `/metro/`.
 - Kept pages (#109): `Route("/inbox", Inbox).KeepAlive()` keeps the page when another one is shown, out
   of the document, with its state, elements and scroll position. Its effects wait meanwhile and run at
   most once on return, unless the route has `.RunWhileHidden()`. `OnActivated` and `OnDeactivated` tell

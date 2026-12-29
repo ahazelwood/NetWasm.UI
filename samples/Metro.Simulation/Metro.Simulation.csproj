@@ -1,0 +1,22 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The delay forecast: a C# Web Worker. samples/Metro references it with NetWasmWorker="true" and publishes it
+       into browser/workers/Metro.Simulation/. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>worker</NetWasmJavaScriptHosts>
+    <!-- Names of exception types only, for error messages: the worker reads no other type names. -->
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
+    <RootNamespace>Metro.Simulation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Metro.Contracts\Metro.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Workers\NetWasm.UI.Workers.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Workers.Generator\NetWasm.UI.Workers.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+
+  <!-- Adds the nwui.workers.worker module, as the NwUi.Workers package does for consumers. -->
+  <Import Project="..\..\src\NetWasm.UI.Workers\build\NetWasm.UI.Workers.targets" />
+</Project>

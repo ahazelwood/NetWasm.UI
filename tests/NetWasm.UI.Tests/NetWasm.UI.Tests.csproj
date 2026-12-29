@@ -44,6 +44,8 @@
          (ModelCasesTests); the benchmarks only time them. -->
     <AdditionalFiles Include="..\..\benchmarks\Shared\ModelsApp.nwui" Link="Benchmarks\ModelsApp.nwui" />
     <Compile Include="..\..\benchmarks\Shared\ModelItems.cs;..\..\benchmarks\Shared\ModelCases.cs" Link="Benchmarks\%(Filename)%(Extension)" />
+    <!-- The Metro sample's timetable and simulation: plain C#, tested here (MetroTests). -->
+    <Compile Include="..\..\samples\Metro.Contracts\City.cs;..\..\samples\Metro.Contracts\Timetable.cs;..\..\samples\Metro.Contracts\Forecast.cs;..\..\samples\Metro.Simulation\DelaySimulation.cs;..\..\samples\Metro\Clock.cs" Link="Metro\%(Filename)%(Extension)" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
 </Project>

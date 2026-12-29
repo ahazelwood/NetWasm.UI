@@ -1,0 +1,40 @@
+@* The same metro as a list: every station can be chosen and closed here, without the map. *@
+@inject ControlRoom Room
+
+<div class="lines">
+    @foreach (var line in City.Lines) {
+        <section @key="line.Id">
+            <h2><i class="@("chip " + line.Id)"></i>@line.Name</h2>
+            <p>@Room.Outlook(line)</p>
+            <ol>
+                @foreach (var station in line.Stations) {
+                    <li class="@(Room.IsClosed(station) ? "closed" : null)" @key="station.Id">
+                        <button type="button" class="name" aria-pressed="@(Room.Selected == station)" @onclick="Room.Select(station)">@station.Name</button>
+                        <span>@Changes(station, line)</span>
+                        <button type="button" aria-label="@((Room.IsClosed(station) ? "Reopen " : "Close ") + station.Name)" @onclick="Room.OpenOrClose(station)">@(Room.IsClosed(station) ? "Reopen" : "Close")</button>
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+</div>
+
+@code {
+    private string Changes(Station station, MetroLine line)
+    {
+        if (Room.IsClosed(station))
+        {
+            return "Closed";
+        }
+
+        foreach (var other in station.Lines)
+        {
+            if (other != line)
+            {
+                return "Change for the " + other.Name;
+            }
+        }
+
+        return "";
+    }
+}

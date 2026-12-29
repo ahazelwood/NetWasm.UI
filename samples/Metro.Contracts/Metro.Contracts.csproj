@@ -1,0 +1,11 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The city, its timetable and the interface, shared by the app (samples/Metro) and the worker (samples/Metro.Simulation). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Metro.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI.Workers\NetWasm.UI.Workers.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,53 @@
+@* Ctrl+K: go to a station by name or line, or reopen everything. *@
+@using NetWasm.UI.Primitives
+@inject ControlRoom Room
+
+<CommandDialog @bind-Open="Open" Search="@search" Label="Find a station" class="finder">
+    <CommandInput id="finder-input" placeholder="Station or line" />
+    <CommandList>
+        <CommandEmpty>No station or line has that name.</CommandEmpty>
+        <CommandGroup Heading="Stations">
+            @foreach (var station in City.Stations) {
+                <CommandItem Value="@station.Name" Keywords="@LineNames(station)" OnSelect="@(_ => Go(station))" @key="station.Id">@station.Name</CommandItem>
+            }
+        </CommandGroup>
+        <CommandGroup Heading="Actions">
+            <CommandItem Value="Reopen all stations" OnSelect="@(_ => ReopenAll())">Reopen all stations</CommandItem>
+        </CommandGroup>
+    </CommandList>
+</CommandDialog>
+
+@code {
+    private readonly Signal<string> search = new("");
+
+    public Signal<bool> Open { get; set; } = new(false);
+
+    private void Go(Station station)
+    {
+        Close();
+        Room.Select(station);
+    }
+
+    private void ReopenAll()
+    {
+        Close();
+        Room.OpenAll();
+    }
+
+    private void Close()
+    {
+        Open.Value = false;
+        search.Value = "";
+    }
+
+    private static string[] LineNames(Station station)
+    {
+        var names = new string[station.Lines.Count];
+        for (var i = 0; i < names.Length; i++)
+        {
+            names[i] = station.Lines[i].Name;
+        }
+
+        return names;
+    }
+}
