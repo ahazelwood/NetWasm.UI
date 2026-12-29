@@ -392,19 +392,28 @@ internal static class TemplateCompiler
     /// <summary>
     /// Reads the types the first pass of each template asked for; null for a template whose first pass found an error,
     /// which is reported as the final pass would. One compilation serves all the templates: C# binds the project's
-    /// declarations again for each new one, which costs far more than reading a template's few types.
+    /// declarations again for each new one, which costs far more than reading a template's few types. What was read is kept
+    /// with the compilation, so that editing one template reads the types of that one only.
     /// </summary>
     public static List<(TypeProbe Probe, BindSettings? Types)> ReadTypes(System.Collections.Immutable.ImmutableArray<TypeProbe> probes, Compilation compilation, TemplateComponents? components, System.Threading.CancellationToken ct)
     {
         var result = new List<(TypeProbe Probe, BindSettings? Types)>(probes.Length);
         var options = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
 
+        // Types depend on the C#, on what the templates declare, and on the template itself: with the first two unchanged,
+        // those of an unchanged template are the ones read before.
+        var key = compilation;
+        var before = ReadBefore.TryGetValue(key, out var kept) ? kept.Read : default;
+        var known = Equals(before.Components, components) ? before.Types : null;
+        BindSettings? Known(TypeProbe probe) =>
+            known is not null && known.TryGetValue(probe.Input.Path, out var read) && read.Probe.Equals(probe) ? read.Types : null;
+
         // A template's first pass declares its class in full, so the declaration for the other templates is left out.
         var paths = new HashSet<string>(System.StringComparer.Ordinal);
         var trees = new List<SyntaxTree>();
         foreach (var probe in probes)
         {
-            if (probe.Tree(options, ct) is { } tree)
+            if (Known(probe) is null && probe.Tree(options, ct) is { } tree)
             {
                 paths.Add(probe.Input.Path);
                 trees.Add(tree);
@@ -416,12 +425,38 @@ internal static class TemplateCompiler
             compilation = compilation.AddSyntaxTrees(components is null ? trees : components.TreesExcept(paths, options, ct).Concat(trees));
         }
 
+        var all = new Dictionary<string, (TypeProbe Probe, BindSettings Types)>(System.StringComparer.Ordinal);
         foreach (var probe in probes)
         {
-            result.Add((probe, probe.Tree(options, ct) is { } tree ? TypesIn(tree, compilation, probe.Input.ModelBinding, ct) : null));
+            var types = Known(probe) ?? (probe.Tree(options, ct) is { } tree ? TypesIn(tree, compilation, probe.Input.ModelBinding, ct) : null);
+            result.Add((probe, types));
+            if (types is not null)
+            {
+                all[probe.Input.Path] = (probe, types);
+            }
+        }
+
+        // Replaced as a whole: two runs with one compilation may be here at once, and either result is right.
+        if (all.Count > 0)
+        {
+            ReadBefore.GetOrCreateValue(key).Set(components, all);
         }
 
         return result;
+    }
+
+    // Goes away with the compilation, and holds nothing of it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Compilation, TypesRead> ReadBefore = new();
+
+    private sealed class TypesRead
+    {
+        private System.Tuple<TemplateComponents?, Dictionary<string, (TypeProbe Probe, BindSettings Types)>>? read;
+
+        public (TemplateComponents? Components, Dictionary<string, (TypeProbe Probe, BindSettings Types)>? Types) Read =>
+            read is { } r ? (r.Item1, r.Item2) : (null, null);
+
+        public void Set(TemplateComponents? components, Dictionary<string, (TypeProbe Probe, BindSettings Types)> types) =>
+            read = System.Tuple.Create(components, types);
     }
 
     private static BindSettings TypesIn(SyntaxTree tree, Compilation compilation, bool modelBinding, System.Threading.CancellationToken ct)

@@ -402,6 +402,29 @@ public class ReactiveBindTests
         Assert.Equal(typesRead, read);
     }
 
+    // With the same C#, only the template that changed has its types read; a template that declares something new may
+    // change those of others, and so does other C#.
+    [Fact]
+    public void Editing_a_template_reads_the_types_of_no_other()
+    {
+        var (_, compilation) = Incremental("One.Name");
+        static TypeProbe Probe(string name, string markup) => new(new TemplateInput(
+            "C:\\p\\" + name + ".nwui", markup + "\n@code { public Item One { get; } = new(); }", "App", "C:\\p\\", modelBinding: false, reactiveProps: "", constructors: "", generics: "", events: "", props: "", bindsReactive: true));
+        static TemplateComponents Components(string props) => new([("C:\\p\\B.nwui", "namespace App { public partial class B { " + props + " } }")]);
+        List<BindSettings?> Read(string b, string props, Compilation c) => TemplateCompiler.ReadTypes(
+            [Probe("A", "<div><input @bind=\"One.Name\" /></div>"), Probe("B", b)], c, Components(props), default).Select(r => r.Types).ToList();
+
+        var first = Read("<div><input @bind=\"One.Name\" /></div>", "", compilation);
+        var edited = Read("<p><input @bind=\"One.Done\" /></p>", "", compilation);
+
+        Assert.Same(first[0], edited[0]);
+        Assert.NotSame(first[1], edited[1]);
+        Assert.NotEqual(first[1], edited[1]);
+
+        Assert.NotSame(first[0], Read("<p><input @bind=\"One.Done\" /></p>", "public string New { get; set; }", compilation)[0]);
+        Assert.NotSame(first[0], Read("<p><input @bind=\"One.Done\" /></p>", "", compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText("class More { }", (CSharpParseOptions)compilation.SyntaxTrees[0].Options)))[0]);
+    }
+
     [Fact]
     public void A_property_that_stops_being_reactive_is_bound_as_it_is()
     {
