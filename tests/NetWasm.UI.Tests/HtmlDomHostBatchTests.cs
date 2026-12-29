@@ -48,6 +48,17 @@ public class HtmlDomHostBatchTests
 
         public Batch Attribute(int id, string name, string value) => Op(Dom.Op.SetAttribute).Int(id).Str(name).Str(value);
 
+        /// <summary>A page's first names are not kept: after these, the names that follow are.</summary>
+        public Batch FirstNames()
+        {
+            for (var i = 0; i < 40; i++)
+            {
+                Element(100, "i");
+            }
+
+            return this;
+        }
+
         public Batch Mount(int id) => Op(Dom.Op.Mount).Int(id).Str("#app");
 
         public byte[] ToArray() => [.. bytes];
@@ -73,7 +84,7 @@ public class HtmlDomHostBatchTests
     [InlineData("data-\u00e9")]
     public void A_name_in_any_script_comes_out_the_same_each_time_it_is_read(string name)
     {
-        var html = Rendered(new Batch().Element(1, "p").Element(2, "p").Attribute(1, name, "a").Attribute(2, name, "b")
+        var html = Rendered(new Batch().FirstNames().Element(1, "p").Element(2, "p").Attribute(1, name, "a").Attribute(2, name, "b")
             .Op(Op.AppendChild).Int(1).Int(2).Mount(1));
 
         Assert.Equal($"<p {name}=\"a\"><p {name}=\"b\"></p></p>", html);
@@ -82,7 +93,7 @@ public class HtmlDomHostBatchTests
     [Fact]
     public void A_tag_in_another_script_comes_out_the_same_each_time_it_is_read()
     {
-        var html = Rendered(new Batch().Element(1, "x-größe").Element(2, "x-größe").Op(Op.AppendChild).Int(1).Int(2).Mount(1));
+        var html = Rendered(new Batch().FirstNames().Element(1, "x-größe").Element(2, "x-größe").Op(Op.AppendChild).Int(1).Int(2).Mount(1));
 
         Assert.Equal("<x-größe><x-größe></x-größe></x-größe>", html);
     }
@@ -130,17 +141,55 @@ public class HtmlDomHostBatchTests
     public void A_name_that_is_not_valid_text_does_not_become_a_name_read_before()
     {
         // The byte E9 alone is not UTF-8; it is also the number of the letter é.
-        var html = Rendered(new Batch().Element(1, "p").Attribute(1, "é", "1")
+        var html = Rendered(new Batch().FirstNames().Element(1, "p").Attribute(1, "é", "1")
             .Op(Op.SetAttribute).Int(1).Raw([0xE9]).Str("2").Mount(1));
 
         Assert.Equal("<p é=\"1\" \uFFFD=\"2\"></p>", html);
     }
 
     [Fact]
+    public void Names_are_right_before_and_after_the_first_ones_of_a_page()
+    {
+        // 0 to 79 names, with the point from which they are kept among them.
+        for (var count = 0; count < 80; count++)
+        {
+            var batch = new Batch().Element(1, "p");
+            var expected = new StringBuilder("<p");
+            for (var i = 0; i < count; i++)
+            {
+                batch.Attribute(1, "größe-" + i % 50, i.ToString());
+            }
+
+            for (var i = 0; i < Math.Min(count, 50); i++)
+            {
+                expected.Append($" größe-{i}=\"{(i + 50 < count ? i + 50 : i)}\"");
+            }
+
+            Assert.Equal(expected.Append("></p>").ToString(), Rendered(batch.Mount(1)));
+        }
+    }
+
+    [Fact]
+    public void A_small_page_does_not_pay_for_the_table_of_names()
+    {
+        var batch = new Batch().Element(1, "p").Attribute(1, "class", "a").Mount(1).ToArray();
+        long Allocated()
+        {
+            var host = new HtmlDomHost();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            host.ApplyBatch(batch);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Allocated();
+        Assert.InRange(Allocated(), 1, 1_000);   // the table alone is over 1,000
+    }
+
+    [Fact]
     public void An_empty_name_is_read_as_empty()
     {
         var host = new HtmlDomHost();
-        host.ApplyBatch(new Batch().Element(1, "p").Attribute(1, "", "x").Mount(1).ToArray());
+        host.ApplyBatch(new Batch().FirstNames().Element(1, "p").Attribute(1, "", "x").Mount(1).ToArray());
 
         Assert.Equal("x", host.Root!.GetAttribute(""));
     }

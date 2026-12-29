@@ -392,9 +392,11 @@ internal sealed class HtmlDomHost : IDomHost
     private static string ReadString(ReadOnlySpan<byte> b, ref int pos) => Encoding.UTF8.GetString(ReadBytes(b, ref pos));
 
     // Tag and attribute names repeat on every row: a name read before is used again when its bytes are the same, in any
-    // script. A slot holds the last name that fell in it; the factors
-    // give nearly all common names one of their own. For this render only.
-    private readonly (byte[] Bytes, string Text)[] names = new (byte[], string)[64];
+    // script. A slot holds the last name that fell in it; the factors give nearly all common names one of their own.
+    // For this render only, and made after its first names: on a small page few repeat, and the table is 1 KB.
+    private const int NamesBeforeTable = 32;
+    private (byte[] Bytes, string Text)[]? names;
+    private int namesRead;
 
     private string ReadName(ReadOnlySpan<byte> b, ref int pos)
     {
@@ -402,6 +404,16 @@ internal sealed class HtmlDomHost : IDomHost
         if (bytes.IsEmpty)
         {
             return string.Empty;
+        }
+
+        if (names is null)
+        {
+            if (namesRead++ < NamesBeforeTable)
+            {
+                return Encoding.UTF8.GetString(bytes);
+            }
+
+            names = new (byte[], string)[64];
         }
 
         ref var known = ref names[(bytes.Length * 17 + bytes[0] * 7 + bytes[bytes.Length / 2] * 14 + bytes[bytes.Length - 1]) & 63];
