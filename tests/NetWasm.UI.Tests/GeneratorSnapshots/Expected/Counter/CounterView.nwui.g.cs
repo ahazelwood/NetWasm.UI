@@ -12,12 +12,12 @@ namespace Counter;
 
 public partial class CounterView : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p>Count: <strong id=\"count\"><!--$--></strong> · doubled: <!--$--></p>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button id=\"inc\">+1</button>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<button id=\"dec\">-1</button>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<button id=\"reset\">Reset</button>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"hint\">That's a lot of clicks!</p>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<p>On this page for <span id=\"seconds\"><!--$--></span> s</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p>Count: <strong id=\"count\"><!--$--></strong> · doubled: <!--$--></p>", "p,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button id=\"inc\">+1</button>", "button");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<button id=\"dec\">-1</button>", "button");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<button id=\"reset\">Reset</button>", "button");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"hint\">That's a lot of clicks!</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<p>On this page for <span id=\"seconds\"><!--$--></span> s</p>", "p,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

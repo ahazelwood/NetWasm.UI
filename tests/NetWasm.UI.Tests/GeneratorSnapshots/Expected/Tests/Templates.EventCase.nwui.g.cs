@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class EventCase : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><button $ class=\"a\">a</button><input $ class=\"k\"><ul $></ul><section $ class=\"c\"></section></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><!--$--></li>").Listen(0, "dblclick", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><button $ class=\"a\">a</button><input $ class=\"k\"><ul $></ul><section $ class=\"c\"></section></div>", "div,button,input,ul,section");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><!--$--></li>", "li,$").Listen(0, "dblclick", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

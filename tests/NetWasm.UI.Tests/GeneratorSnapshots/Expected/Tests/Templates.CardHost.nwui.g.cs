@@ -12,12 +12,12 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class CardHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><!--@--><!--@--><!--@--><div $ class=\"toggle\"></div></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"msg\">Hello <!--$--></p>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<em>head <!--$--></em>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<span></span>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b class=\"open\">open</b>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<i><!--$--></i>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><!--@--><!--@--><!--@--><div $ class=\"toggle\"></div></main>", "main,@,@,@,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"msg\">Hello <!--$--></p>", "p,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<em>head <!--$--></em>", "em,$");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<span></span>", "span");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b class=\"open\">open</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<i><!--$--></i>", "i,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

@@ -164,7 +164,8 @@ public sealed class TestRenderer : IDisposable
     /// Dispatches <paramref name="e"/> at <paramref name="element"/>. It goes through capture listeners from the
     /// document down, then bubbles up to the element's ancestors and to document and window listeners, stopping
     /// where a listener has <c>:stopPropagation</c>. <c>TargetId</c> and, for listeners registered with
-    /// <c>within</c>, <c>Inside</c> are filled in.
+    /// <c>within</c>, <c>Inside</c> are filled in, and <c>TargetMatches</c> and <c>TargetAttribute</c> answer for
+    /// <paramref name="element"/>, with the selectors <see cref="Find"/> takes.
     /// </summary>
     public void Dispatch(TestElement element, DomEvent e)
     {
@@ -185,7 +186,7 @@ public sealed class TestRenderer : IDisposable
                 path.Add(n);
             }
 
-            var targeted = e with { TargetId = target.Id };
+            var targeted = e with { TargetId = target.Id, GivenTarget = new FakeTarget(dom, target) };
             for (var i = path.Count - 1; i >= 0; i--)
             {
                 if (Deliver(path[i], targeted, capture: true))
@@ -389,7 +390,7 @@ public sealed class TestRenderer : IDisposable
         // Not GetRect: the host counts the app's reads, and this one is the test's.
         dom.Rects.TryGetValue(node.Id, out var rect);
         var at = new ScrollPosition(left, top, 0, scrollHeight, rect.Width, rect.Height);
-        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at };
+        var e = new DomEvent("scroll") { TargetId = node.Id, Scroll = at, TargetScroll = at, GivenTarget = new FakeTarget(dom, node) };
         // The path is taken before any listener runs, as a browser fixes an event's path when it dispatches: a capture
         // listener that removes the element (or an ancestor) and flushes doesn't change who hears the rest. Connected,
         // checked above, so the parents lead to the document.

@@ -15,6 +15,7 @@ public static partial class Program
         // A root of its own, so the cycle test's demo leaves App's generated code (a generator snapshot) as it is.
         app.Mount<CycleGuardDemo>("#cycle-guard");
         app.Mount<KeyedThrowDemo>("#keyed-throw");
+        app.Mount<TargetDemo>("#target");
         app.Mount<TimeDemo>("#time");
     }
 }

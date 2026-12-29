@@ -36,6 +36,11 @@ public static partial class Program
             return Models(args);
         }
 
+        if (args.Length > 0 && args[0] == "scaling")
+        {
+            return Scaling(args);
+        }
+
         if (args.Length > 0 && args[0] == "queries")
         {
             return Queries();
@@ -150,6 +155,37 @@ public static partial class Program
 
     private static string Microseconds(long ticks) =>
         (ticks * 1_000_000 / Stopwatch.Frequency).ToString(CultureInfo.InvariantCulture);
+
+    // "scaling [filter] [runs]": work the table benchmark doesn't time, at sizes ten apart.
+    private static int Scaling(string[] args)
+    {
+        var host = new OrderedHost();
+        Renderer.Initialize(host);
+        App.Mount(new ScalingRoot(), "#main");
+        ScalingCases.Run(
+            args.Length > 1 ? args[1] : string.Empty,
+            args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 9,
+            [1_000, 10_000],
+            [100, 1_000, 4_000],
+            Console.WriteLine,
+            () => host.Bytes);
+        return 0;
+    }
+
+    private sealed class ScalingRoot : Component
+    {
+        protected override Node Build() => ScalingCases.View();
+    }
+
+    // A menu asks where its items are in the document. Ids grow in the order nodes are made, which is their order here.
+    private sealed class OrderedHost : IDomHost, IDomOrderQueries
+    {
+        public long Bytes { get; private set; }
+
+        public void ApplyBatch(ReadOnlySpan<byte> ops) => Bytes += ops.Length;
+
+        public int ComparePosition(int firstId, int secondId) => firstId.CompareTo(secondId);
+    }
 
     private sealed class DiscardingHost : IDomHost
     {

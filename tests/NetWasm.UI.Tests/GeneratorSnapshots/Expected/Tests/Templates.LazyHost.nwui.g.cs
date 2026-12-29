@@ -12,11 +12,11 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class LazyHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><!--@--><ul $></ul></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<section class=\"details\">Details for <!--$--></section>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"wait\">Loading…</p>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li></li>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b><!--$--></b>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main><!--@--><ul $></ul></main>", "main,@,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<section class=\"details\">Details for <!--$--></section>", "section,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"wait\">Loading…</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li></li>", "li");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b><!--$--></b>", "b,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

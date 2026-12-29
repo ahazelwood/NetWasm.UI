@@ -12,7 +12,7 @@ namespace Hooks;
 
 public partial class Documented : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"documented\"><h2><!--$--></h2><style $></style></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section class=\"documented\"><h2><!--$--></h2><style $></style></section>", "section,$,style");
 
     public global::NetWasm.UI.Prop<
 #line 14 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Documented.nwui"

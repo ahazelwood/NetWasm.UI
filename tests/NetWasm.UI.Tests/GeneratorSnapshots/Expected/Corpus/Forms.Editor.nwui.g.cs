@@ -16,8 +16,8 @@ namespace Snapshots.Forms;
 
 public partial class Editor : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form class=\"editor\"><label>Title <input $ name=\"title\" required maxlength=\"80\"></label><label>Body <textarea $ rows=\"4\"></textarea></label><label>Kind<select $></select></label><input $><input $ type=\"number\" min=\"0\" step=\"1\"><fieldset><label><input $ type=\"radio\" name=\"size\"> Small</label><label><input $ type=\"radio\" name=\"size\"> Large</label></fieldset><div $ class=\"scroller\"><hr><br><img src=\"/a.png\" alt=\"\"></div><button $ type=\"submit\">Save</button></form>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<option><!--$--></option>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form class=\"editor\"><label>Title <input $ name=\"title\" required maxlength=\"80\"></label><label>Body <textarea $ rows=\"4\"></textarea></label><label>Kind<select $></select></label><input $><input $ type=\"number\" min=\"0\" step=\"1\"><fieldset><label><input $ type=\"radio\" name=\"size\"> Small</label><label><input $ type=\"radio\" name=\"size\"> Large</label></fieldset><div $ class=\"scroller\"><hr><br><img src=\"/a.png\" alt=\"\"></div><button $ type=\"submit\">Save</button></form>", "form,input,textarea,select,input,input,input,input,div,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<option><!--$--></option>", "option,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

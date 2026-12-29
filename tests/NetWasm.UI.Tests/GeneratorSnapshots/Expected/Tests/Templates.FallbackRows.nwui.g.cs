@@ -12,11 +12,11 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class FallbackRows : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<ol></ol>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li></li>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<h3 class=\"given\"><!--$--></h3>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<h3 class=\"leaving\">Going</h3>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div></div>", "div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<ol></ol>", "ol");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li></li>", "li");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<h3 class=\"given\"><!--$--></h3>", "h3,$");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<h3 class=\"leaving\">Going</h3>", "h3");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
