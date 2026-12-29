@@ -177,14 +177,16 @@ public static partial class Program
         protected override Node Build() => ScalingCases.View();
     }
 
-    // A menu asks where its items are in the document. Ids grow in the order nodes are made, which is their order here.
+    // A menu asks where its items are in the document. This host has no document, and ids don't tell, because released ones
+    // are used again. "Can't tell" keeps the order the items were made in, which is their order in every case here
+    // (ScalingCasesTests checks that).
     private sealed class OrderedHost : IDomHost, IDomOrderQueries
     {
         public long Bytes { get; private set; }
 
         public void ApplyBatch(ReadOnlySpan<byte> ops) => Bytes += ops.Length;
 
-        public int ComparePosition(int firstId, int secondId) => firstId.CompareTo(secondId);
+        public int ComparePosition(int firstId, int secondId) => 0;
     }
 
     private sealed class DiscardingHost : IDomHost
