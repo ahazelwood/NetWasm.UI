@@ -134,12 +134,22 @@ public static class NetWasmUIWebApplicationExtensions
         types.Mappings[".type-symbols"] = "application/octet-stream";
         types.Mappings[".method-symbols"] = "application/octet-stream";
 
+        var precompressed = PrecompressedFiles.Find(root, types);
+        if (precompressed is not null)
+        {
+            app.Use(precompressed.InvokeAsync);
+        }
+
         app.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = files,
-            ContentTypeProvider = types,
+            ContentTypeProvider = precompressed ?? (IContentTypeProvider)types,
             // The app's files keep their names between builds: revalidate (cheap 304s) instead of caching stale code.
-            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache",
+            OnPrepareResponse = ctx =>
+            {
+                ctx.Context.Response.Headers.CacheControl = "no-cache";
+                precompressed?.Prepare(ctx.Context);
+            },
         });
 
         var pages = new ClientPages(app, files, render is not null);
