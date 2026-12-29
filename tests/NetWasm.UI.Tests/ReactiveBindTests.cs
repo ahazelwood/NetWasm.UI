@@ -93,6 +93,22 @@ public class ReactiveBindTests
     }
 
     [Theory]
+    [InlineData("", "public Signal<string> Value { get; set; } = new(\"\");")]
+    [InlineData("", "public Model<string> Value { get; set; }")]
+    [InlineData("", "public Model<string>? Value { get; set; }")]
+    [InlineData("@using NetWasm.UI.Reactive\n", "public Signal<string> Value { get; set; } = new(\"\");")]
+    public void A_component_written_as_a_template_gets_the_signal(string usings, string property)
+    {
+        var r = Compile(
+            "<div><Entry @bind-Value=\"Draft\" /></div>" + Code,
+            component: usings + "<p>x</p>\n@code {\n    " + property + "\n}\n");
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("Value=DraftSignal", r.Source);
+    }
+
+    [Theory]
     [InlineData("<input @bind=\"Own\" />", "(Own)")]
     [InlineData("<input @bind=\"DraftSignal\" />", "(DraftSignal)")]
     [InlineData("<input @bind=\"Three.Name\" />", "(Three.Name)")]
@@ -201,7 +217,7 @@ public class ReactiveBindTests
         return MetadataReference.CreateFromImage(dll.ToArray());
     }
 
-    private static Result Compile(string template, bool modelBinding = false, MetadataReference? library = null)
+    private static Result Compile(string template, bool modelBinding = false, MetadataReference? library = null, string? component = null)
     {
         var parse = new CSharpParseOptions(LanguageVersion.Preview);
         var compilation = CSharpCompilation.Create(
@@ -215,9 +231,15 @@ public class ReactiveBindTests
             ["build_property.ProjectDir"] = "C:\\p\\",
             ["build_property.NetWasmUIModelBinding"] = modelBinding ? "true" : "false",
         };
+        var files = new List<AdditionalText> { new InMemoryText("C:\\p\\Host.nwui", template) };
+        if (component is not null)
+        {
+            files.Add(new InMemoryText("C:\\p\\Entry.nwui", component));
+        }
+
         var driver = CSharpGeneratorDriver.Create(
             new[] { new TemplateGenerator().AsSourceGenerator(), new ReactiveGenerator().AsSourceGenerator(), new ReactiveClassGenerator().AsSourceGenerator() },
-            new[] { (AdditionalText)new InMemoryText("C:\\p\\Host.nwui", template) },
+            files,
             parseOptions: parse,
             optionsProvider: new Options(options));
 

@@ -802,7 +802,8 @@ internal static class TemplateCompiler
 
         var className = SafeIdentifier(FileStem(path));
         var ns = file.Namespace?.Code ?? NamespaceOf(RelativeDirectory(path, projectDir), rootNamespace);
-        var sb = new StringBuilder();
+        // The usings of the generated class: without them, a property's Signal<T> or Model<T> is an unknown type here.
+        var sb = new StringBuilder(TemplateEmitter.DefaultUsings);
         foreach (var u in file.Usings)
         {
             sb.Append("using ").Append(u.Code).Append(";\n");
