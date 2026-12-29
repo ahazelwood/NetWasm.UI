@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Loader : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"loading\">Loading…</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>", "main");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"loading\">Loading…</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

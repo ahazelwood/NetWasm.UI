@@ -19,8 +19,8 @@ namespace Primitives;
 
 public partial class KeyboardOrderDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"order-demo\"><h2>Keyboard order</h2><button $ id=\"order-show\" type=\"button\">Show</button></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div><button $ id=\"order-reverse\" type=\"button\">Reverse</button><button $ id=\"order-insert\" type=\"button\">Insert</button></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section id=\"order-demo\"><h2>Keyboard order</h2><button $ id=\"order-show\" type=\"button\">Show</button></section>", "section,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div><button $ id=\"order-reverse\" type=\"button\">Reverse</button><button $ id=\"order-insert\" type=\"button\">Insert</button></div>", "div,button,button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

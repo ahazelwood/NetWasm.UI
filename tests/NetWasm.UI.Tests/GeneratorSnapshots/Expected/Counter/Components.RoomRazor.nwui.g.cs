@@ -12,9 +12,9 @@ namespace Counter.Components;
 
 public partial class RoomRazor : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<button class=\"reset\">Reset</button>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"room\"><!--@--><!--@--><!--@--><ul $ class=\"extras\"></ul><p class=\"summary\"><!--$--> m² with <!--$--> extras</p></div>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<button class=\"reset\">Reset</button>", "button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<div class=\"room\"><!--@--><!--@--><!--@--><ul $ class=\"extras\"></ul><p class=\"summary\"><!--$--> m² with <!--$--> extras</p></div>", "div,@,@,@,ul,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li></li>", "li");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

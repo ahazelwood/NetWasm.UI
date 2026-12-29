@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class KeyNav : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><div $ class=\"grid\" tabindex=\"0\"></div><ul $></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li tabindex=\"-1\"><!--$--></li>").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)66, "Home End");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><div $ class=\"grid\" tabindex=\"0\"></div><ul $></ul></div>", "div,div,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li tabindex=\"-1\"><!--$--></li>", "li,$").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)66, "Home End");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

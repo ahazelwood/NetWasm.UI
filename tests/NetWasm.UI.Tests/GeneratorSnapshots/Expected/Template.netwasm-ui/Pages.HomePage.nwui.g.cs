@@ -12,7 +12,7 @@ namespace NwUiApp.Pages;
 
 public partial class HomePage : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><h1>Hello, NetWasm.UI!</h1><p>This app is C# compiled to a small WebAssembly module by NetWasm.</p><ul><li>Edit <code>Pages/HomePage.nwui</code> or <code>App.cs</code> and save: the dev server rebuilds and reloads.</li><li>State lives in signals; only the DOM that reads a signal updates.</li></ul></section>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><h1>Hello, NetWasm.UI!</h1><p>This app is C# compiled to a small WebAssembly module by NetWasm.</p><ul><li>Edit <code>Pages/HomePage.nwui</code> or <code>App.cs</code> and save: the dev server rebuilds and reloads.</li><li>State lives in signals; only the DOM that reads a signal updates.</li></ul></section>", "section");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

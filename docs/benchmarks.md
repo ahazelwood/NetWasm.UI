@@ -54,6 +54,7 @@ the snapshot above.
 | `BlazorBench` | The same app in Blazor WebAssembly (.NET 10, row components with `ShouldRender`, `InvariantGlobalization`), published both as default (interpreter) and with `RunAOTCompilation`. It links `Labels.cs` and `PlainBench.cs` from NetWasmBench, so `sort`/`sieve` run the same C#. |
 | `Runner` | Publishes and builds all apps, serves them with Kestrel and drives Chromium (or Firefox) with Playwright. |
 | `ModelsBench`, `ModelsDriver` | The "models" cases (`Shared/ModelCases.cs`) in a browser: one edit in a keyed list of 1,000 or 10,000 rows, by a signal of a list (a new list per edit, as apps do without `SignalList`), a `SignalList<T>` of plain items, and a `SignalList<T>` of `[Reactive]` items. `ModelsDriver` times each case with Playwright, script alone and with layout, and checks the rows in the DOM. |
+| `ScalingBench`, `ScalingDriver` | The "scaling" cases (`Shared/ScalingCases.cs`) in a browser: work the table app doesn't time, at sizes ten apart, so a cost that grows faster than the count shows. Sorting, shuffling, filtering and other changes of many rows, many subscribers of a signal and of an `EventChannel`, long command menus, and memory after rows were created and cleared over and over; and what needs a page: typing in a text area, arrow keys in a menu, navigation between pages and hydration. |
 | `SsrBench` | The server-rendering baseline: `ServerRenderer.RenderAsync` and the `MapNetWasmUI` endpoint under load, the deterministic gate and outcome checks CI runs, and the hosted `--ssr` Weather reference and `--fullstack` template checks. See [Server rendering](#server-rendering). |
 
 ## Running
@@ -109,6 +110,20 @@ and `ModelsDriver` check the rows themselves. In a browser:
 dotnet publish benchmarks/ModelsBench -c Release -p:NetWasmOptimization=Oz
 dotnet run --project benchmarks/ModelsDriver -c Release -- benchmarks/ModelsBench/bin/Release/net10.0-netwasm/publish 15 chromium
 ```
+
+`scaling` runs the cases of `benchmarks/Shared/ScalingCases.cs` (`scaling "" 9`, or a filter such as
+`scaling "list:"`), each at 1,000 and 10,000, and menus of 100, 1,000 and 4,000 items: when the count is ten times
+larger, compare the time and the bytes with ten times the smaller line. A line ends with `WRONG` when the case
+left its data wrong, and the unit tests (`ScalingCasesTests`) check the rows and menu items on the page after every case. The `memory` lines give the
+bytes held before and after 20 rounds of creating and clearing the rows, which should be about the same. In a
+browser, with typing, arrow keys, navigation and hydration as well:
+
+```powershell
+dotnet publish benchmarks/ScalingBench -c Release -p:NetWasmOptimization=Oz
+dotnet run --project benchmarks/ScalingDriver -c Release -- benchmarks/ScalingBench/bin/Release/net10.0-netwasm/publish 15 chromium
+```
+
+These cases find costs in NetWasm.UI and don't compare it with other frameworks: the other apps don't have them.
 
 `reactive` runs the DOM-free workloads of `ReactiveBench.cs` instead (batch bytes are 0, the
 checksum is appended). Two of them time the hottest paths on their own: `cached` reads an
@@ -268,12 +283,13 @@ and [designs/0002](../designs/0002-concurrent-ssr.md).
 
 Two modes are measured separately: `direct` calls `ServerRenderer.RenderAsync` in process, and
 `http` sends GETs to a real `MapNetWasmUI` endpoint (Kestrel on loopback, in its own process; the
-load generator runs in another process on the same machine). Five pages:
+load generator runs in another process on the same machine). Six pages:
 
 | Page | What it does |
 |---|---|
 | `sync` | A synchronous page, no loads. |
 | `list` | A template-heavy `.nwui` table: an `@foreach` of 1,000 rows of the user's data, a class hole and three text holes per row. |
+| `form` | 100 cards of a form: text, checkbox, select and text area bound to signals, conditions, links and attributes, without a template in common with `list`. The baselines below were measured before it was added. |
 | `io` | One keyed load that genuinely suspends: the render yields and is resumed from another thread. |
 | `nested` | A parent load whose completion mounts a child that starts its own load (two round trips). |
 | `mixed` | Like `io`, but one request in 8 is slow (100 ms instead of 5 ms). |
@@ -337,7 +353,7 @@ $bench = "benchmarks/SsrBench/bin/Release/net10.0/SsrBench.exe"
 & $bench pool --repeats 5                        # the render-state pool's Rent + Return alone (#209)
 ```
 
-`run` options: `--modes direct,http`, `--workloads sync,list,io,nested,mixed`,
+`run` options: `--modes direct,http`, `--workloads sync,list,form,io,nested,mixed`,
 `--concurrency 1,8,64`, `--repeats`, `--warmup` (s), `--duration` (s), `--io` (ms), `--slow` (ms),
 `--slow-every`, `--rows`, and the endpoint's `--permits` and `--queue-limit` (default: those of
 `NetWasmUIOptions`). Every cell (mode × page × concurrency) runs in a fresh process: warm-up,

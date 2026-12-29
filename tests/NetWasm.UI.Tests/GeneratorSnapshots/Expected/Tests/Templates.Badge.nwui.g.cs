@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Badge : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"badge\"><!--$-->: <!--$--></span>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<span class=\"badge\"><!--$-->: <!--$--></span>", "span,$,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
