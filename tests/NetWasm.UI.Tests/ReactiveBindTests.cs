@@ -455,6 +455,8 @@ public class ReactiveBindTests
     [InlineData("class A { public int P { get; set; } }", "class A { public int P { get; private set; } }", false)]
     [InlineData("class A { public int P { get; } }", "class A { public int P { get => 1; } }", false)]
     [InlineData("class A { public int P; }", "class A { [Reactive] public int P; }", false)]
+    [InlineData("class A { [Reactive] public int P; }", "class A { [NotReactive] public int P; }", false)]
+    [InlineData("partial class A { public partial int P { get; set; } }", "[Reactive] partial class A { public partial int P { get; set; } }", false)]
     [InlineData("class A { }", "class A : B { }", false)]
     [InlineData("class A { }", "class A { class B { } }", false)]
     [InlineData("class A { }", "namespace N; class A { }", false)]
