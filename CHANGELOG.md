@@ -47,8 +47,6 @@ See [Compatibility and versioning](docs/compatibility.md).
   that don't use it download nothing for it. An app that supplies its own browser modules and uses it
   needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
   docs/js-interop.md.
-- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
-  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
@@ -76,6 +74,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 
 ### Changed
 
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
   brought the base library's widening array copy into the Wasm module. No behavior or API change.
 - The template generator writes each template's holes next to its HTML, so an app whose templates are all
