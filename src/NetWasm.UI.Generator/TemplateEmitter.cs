@@ -202,6 +202,17 @@ internal sealed class TemplateEmitter
         }
 
         sb.Append("        OnInit();\n");
+        foreach (var block in file.CodeBlocks)
+        {
+            // [Effect] and [Watch] methods start after OnInit, which may still set what they read.
+            foreach (var (before, method, after) in TemplateReactive.Starts(block))
+            {
+                sb.Append("        ").Append(before);
+                User(method);
+                sb.Append(after).Append(";\n");
+            }
+        }
+
         if (binding.ModelBinding)
         {
             // Without NetWasmUIModelBinding a template emits what it always did: the field's id replaces a written one.

@@ -9,6 +9,10 @@ namespace NetWasm.UI.Reactive;
 /// An exception from the first run propagates to the caller (so a failing build reaches the enclosing
 /// <see cref="ErrorBoundary"/>); exceptions from later runs are reported to the owner scope's boundary.
 /// </summary>
+/// <remarks>
+/// Think of a spreadsheet cell that does something instead of showing something. To call code only when one value
+/// changes, with its old and new value, see <c>Html.Watch</c>.
+/// </remarks>
 public class Effect : Computation
 {
     internal readonly Action? action;

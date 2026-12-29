@@ -1,0 +1,21 @@
+@* [Effect] and [Watch] methods. *@
+<p>@Size</p>
+
+@code {
+    [Reactive] public partial int Size { get; set; }
+    public Signal<string> Name { get; } = new("a");
+    public WatchPart Part { get; } = new();
+    public List<string> Log { get; } = new();
+
+    partial void OnInit() => Size = 1;
+
+    [Effect] private void Show() => Log.Add("size " + Size);
+
+    [Watch(nameof(Size))] private void OnSize(int now, int before) => Log.Add(before + ">" + now);
+
+    [Watch("Name"), Watch(nameof(Part.Open))]
+    private void OnAny() => Log.Add("any");
+
+    [NetWasm.UI.Reactive.WatchAttribute(nameof(Name))]
+    private void OnName(string now) => Log.Add("name " + now + Size);
+}

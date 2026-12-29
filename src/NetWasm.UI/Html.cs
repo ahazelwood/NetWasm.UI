@@ -464,6 +464,27 @@ public static class Html
     public static void OnCleanup(Action cleanup) => Lifecycle.OnCleanup(cleanup);
 
     /// <summary>
+    /// Calls <paramref name="changed"/> with the new and the old value each time <paramref name="value"/> gives another
+    /// one: <c>Watch(() => Selected, (now, before) => Log(before, now))</c>. Not for the value it starts with; for code
+    /// that also runs at the start, or that follows whatever it reads, see <see cref="Effect"/>.
+    /// </summary>
+    /// <remarks>
+    /// Only what <paramref name="value"/> reads is followed. <paramref name="changed"/> runs once per update, as an event
+    /// handler does: it may write signals, and an exception goes to the nearest <c>ErrorBoundary</c>. It stops with the
+    /// component or branch it was started in; dispose the returned handle to stop it earlier.
+    /// </remarks>
+    public static IDisposable Watch<T>(Func<T> value, Action<T, T> changed) => new Watcher<T>(value, changed);
+
+    /// <summary>As <see cref="Watch{T}(Func{T}, Action{T, T})"/>, with the new value only.</summary>
+    public static IDisposable Watch<T>(Func<T> value, Action<T> changed) => new Watcher<T>(value, (now, _) => changed(now));
+
+    /// <summary>As <see cref="Watch{T}(Func{T}, Action{T, T})"/>, for a signal: <c>Watch(count, (now, before) => …)</c>.</summary>
+    public static IDisposable Watch<T>(IReadOnlySignal<T> signal, Action<T, T> changed) => new Watcher<T>(() => signal.Value, changed);
+
+    /// <summary>As <see cref="Watch{T}(IReadOnlySignal{T}, Action{T, T})"/>, with the new value only.</summary>
+    public static IDisposable Watch<T>(IReadOnlySignal<T> signal, Action<T> changed) => new Watcher<T>(() => signal.Value, (now, _) => changed(now));
+
+    /// <summary>
     /// Runs <paramref name="tick"/> every <paramref name="milliseconds"/> until the current component/branch
     /// (or effect run) is torn down, or until the returned handle is disposed. Each tick is one batched update;
     /// an exception goes to the nearest <c>ErrorBoundary</c>. Call it while building a component or inside an Effect.

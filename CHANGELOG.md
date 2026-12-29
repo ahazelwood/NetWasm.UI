@@ -53,6 +53,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
 
+- `Watch(() => value, (now, before) => …)` calls code when one value changes, with the new and the old
+  value, and not for the one it starts with. In a template, `[Watch(nameof(Selected))]` on a method does
+  the same, and `[Effect]` on a method runs it when the component is built and again whenever a reactive
+  value it read changes, so `OnInit` no longer has to create the effect. See "Run code when something
+  changes" in docs/reactivity.md, which also explains when to use neither.
+
 ### Changed
 
 - **Breaking (preview): Server Functions.**

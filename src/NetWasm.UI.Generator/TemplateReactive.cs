@@ -95,6 +95,114 @@ internal static class TemplateReactive
         }
     }
 
+    /// <summary>
+    /// The statements that start the block's <c>[Effect]</c> and <c>[Watch]</c> methods, in source order: the code before
+    /// the call of the method, the call at the method's place in the template, so that C# reports a parameter of the wrong
+    /// type there, and the code after it.
+    /// </summary>
+    public static List<(string Before, Directive Call, string After)> Starts(Directive block)
+    {
+        var starts = new List<(string, Directive, string)>();
+        if (block.Code.IndexOf("Effect", System.StringComparison.Ordinal) < 0 && block.Code.IndexOf("Watch", System.StringComparison.Ordinal) < 0)
+        {
+            return starts;
+        }
+
+        var tree = CSharpSyntaxTree.ParseText(Prefix + block.Code + "\n}");
+        var root = (ClassDeclarationSyntax)((CompilationUnitSyntax)tree.GetRoot()).Members[0];
+        foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        {
+            var effect = false;
+            foreach (var a in method.AttributeLists.SelectMany(static l => l.Attributes))
+            {
+                var isEffect = IsNamed(a, "Effect");
+                if (!isEffect && !IsNamed(a, "Watch"))
+                {
+                    continue;
+                }
+
+                var name = method.Identifier.ValueText;
+                var what = (isEffect ? "[Effect]" : "[Watch]") + " method '" + name + "' ";
+                if (method.Parent != root)
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "is in a type inside the component, which nothing would start. Put it in the component itself.");
+                }
+
+                if (method.TypeParameterList is not null || !(method.ReturnType is PredefinedTypeSyntax p && p.Keyword.IsKind(SyntaxKind.VoidKeyword)))
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "must return void and have no type parameters.");
+                }
+
+                var count = method.ParameterList.Parameters.Count;
+                if (isEffect)
+                {
+                    if (count != 0)
+                    {
+                        throw Error(block, method.Identifier, "NWUI025", what + "can't have parameters. To get the old and new value of one member, use [Watch(nameof(Member))].");
+                    }
+
+                    if (!effect)
+                    {
+                        starts.Add(("_ = new global::NetWasm.UI.Reactive.Effect(", At(method.Identifier.Text), ")"));
+                    }
+
+                    effect = true;
+                    continue;
+                }
+
+                if (count > 2)
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "takes the new value and the old one, only the new one, or nothing.");
+                }
+
+                if (Watched(a) is not { } member)
+                {
+                    throw Error(block, method.Identifier, "NWUI025", what + "needs the member to follow: [Watch(nameof(Selected))].");
+                }
+
+                // SignalGetter: a field that holds a signal is followed by its value, as @count shows it.
+                starts.Add((
+                    "global::NetWasm.UI.Html.Watch(global::NetWasm.UI.TemplateRuntime.SignalGetter.Of(() => " + member + "), (__nwNow, __nwBefore) => ",
+                    At(method.Identifier.Text + (count == 0 ? "()" : count == 1 ? "(__nwNow)" : "(__nwNow, __nwBefore)")),
+                    ")"));
+
+                Directive At(string code) => new(code, block.Start + method.Identifier.SpanStart - Prefix.Length);
+            }
+        }
+
+        return starts;
+    }
+
+    // nameof(Room.Selected) follows what it names, not only its last part, which is all the string has. Text works too,
+    // when it is a member's name.
+    private static string? Watched(AttributeSyntax attribute)
+    {
+        if (attribute.ArgumentList is not { Arguments: { Count: 1 } arguments })
+        {
+            return null;
+        }
+
+        return arguments[0].Expression switch
+        {
+            InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }, ArgumentList.Arguments: { Count: 1 } named } => named[0].Expression.ToString(),
+            LiteralExpressionSyntax { RawKind: (int)SyntaxKind.StringLiteralExpression } text when IsMember(text.Token.ValueText) => text.Token.ValueText,
+            _ => null,
+        };
+    }
+
+    private static bool IsMember(string text) => text.Split('.').All(SyntaxFacts.IsValidIdentifier);
+
+    private static bool IsNamed(AttributeSyntax a, string name)
+    {
+        var found = (a.Name switch
+        {
+            QualifiedNameSyntax q => q.Right,
+            AliasQualifiedNameSyntax q => q.Name,
+            _ => (SimpleNameSyntax)a.Name,
+        }).Identifier.ValueText;
+        return found == name || found == name + "Attribute";
+    }
+
     // The members one declaration gets. 'reactive': it is a [Reactive] class, so every partial property is implemented.
     private static string Members(Directive block, TypeDeclarationSyntax type, string holder, bool reactive, List<TemplateException> warnings)
     {
@@ -385,13 +493,7 @@ internal static class TemplateReactive
         {
             foreach (var a in list.Attributes)
             {
-                var found = (a.Name switch
-                {
-                    QualifiedNameSyntax q => q.Right,
-                    AliasQualifiedNameSyntax q => q.Name,
-                    _ => (SimpleNameSyntax)a.Name,
-                }).Identifier.ValueText;
-                if (found == name || found == name + "Attribute")
+                if (IsNamed(a, name))
                 {
                     return a;
                 }
