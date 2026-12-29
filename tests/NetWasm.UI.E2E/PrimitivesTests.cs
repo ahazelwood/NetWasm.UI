@@ -97,6 +97,75 @@ public sealed class PrimitivesTests : PageTest
         await Expect(Page.Locator("#dialog-log")).ToHaveTextAsync("open close open close");
     }
 
+    // The browser sends "close" in a later task than close(), so clicking both in one task reopens the dialog before the
+    // event of the first close arrives. The timeout runs after that event, when the library has handled it.
+    [Theory]
+    [InlineData("#profile-dialog dialog", "#open-dialog", "#profile-dialog .dialog-close", "#open-dialog")]
+    [InlineData("#profile-dialog dialog", "#open-dialog", "#profile-dialog .dialog-close", "#open-dialog-from-code")]
+    [InlineData("dialog[role=alertdialog]", "#open-alert", "#alert-cancel", "#open-alert")]
+    [InlineData("dialog.ui-command-dialog", "#open-command-dialog", "dialog.ui-command-dialog [role=option]", "#open-command-dialog")]
+    public async Task Dialog_reopened_before_the_close_event_arrives_stays_open(string selector, string open, string close, string reopen)
+    {
+        await OpenPrimitivesAsync();
+        var dialog = Page.Locator(selector);
+        await Page.ClickAsync(open);
+        await Expect(dialog).ToBeVisibleAsync();
+
+        var log = await Page.EvaluateAsync<string[]>(
+            """
+            async ([selector, close, reopen]) => {
+              const dialog = document.querySelector(selector), log = [];
+              const closed = new Promise(done => dialog.addEventListener('close', done, { once: true }));
+              document.querySelector(close).click();
+              log.push(dialog.open ? 'open' : 'closed');
+              document.querySelector(reopen).click();
+              log.push(dialog.open ? 'open' : 'closed');
+              await closed;
+              await new Promise(done => setTimeout(done, 50));
+              log.push(dialog.open ? 'open' : 'closed');
+              return log;
+            }
+            """,
+            new[] { selector, close, reopen });
+        Assert.Equal(["closed", "open", "open"], log);
+        await Expect(dialog).ToHaveAttributeAsync("data-state", "open");
+
+        // The next close is the user's, and the dialog follows it.
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToBeHiddenAsync();
+        await Expect(dialog).ToHaveAttributeAsync("data-state", "closed");
+    }
+
+    [Fact]
+    public async Task Dialog_follows_a_close_the_browser_made_each_time()
+    {
+        await OpenPrimitivesAsync();
+        var dialog = Page.Locator("#profile-dialog dialog");
+        var state = Page.Locator("#dialog-state");
+        for (var i = 0; i < 2; i++)
+        {
+            await Page.ClickAsync("#open-dialog");
+            await Expect(dialog).ToBeVisibleAsync();
+            await dialog.EvaluateAsync(
+                "d => { const form = d.appendChild(document.createElement('form')); form.method = 'dialog'; form.requestSubmit(); form.remove(); }");
+            await Expect(dialog).ToBeHiddenAsync();
+            await Expect(state).ToHaveTextAsync("closed");
+            await Expect(Page.Locator("#open-dialog")).ToBeFocusedAsync();
+        }
+
+        // Opened by a script, not by a user action: Chrome closes it on a repeated Escape even when cancel is prevented.
+        for (var i = 0; i < 2; i++)
+        {
+            await Page.EvaluateAsync("() => document.querySelector('#open-dialog').click()");
+            await Expect(dialog).ToBeVisibleAsync();
+            await Page.Keyboard.PressAsync("Escape");
+            await Expect(dialog).ToBeHiddenAsync();
+            await Expect(state).ToHaveTextAsync("closed");
+        }
+
+        await Expect(Page.Locator("#dialog-log")).ToHaveTextAsync("open close open close open close open close");
+    }
+
     [Fact]
     public async Task Dialog_closes_on_a_backdrop_click_but_not_a_click_inside()
     {

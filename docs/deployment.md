@@ -155,6 +155,8 @@ those nodes are replaced, and the console shows a warning.
 - **Browser APIs are absent.** `document` is a stub (`title`, `baseURI`), and there is no
   `window`. Guard custom `[JSImport]` modules that use them. A route that throws is reported as a
   build warning, and its page is left as it was.
+- **Times are in UTC**, for `UserTime` and in JavaScript modules, whatever the build machine's time
+  zone is. The app shows the user's time when it starts.
 - **Unlisted paths get the bare page**, if the host serves `NetWasmUIPrerenderShell` (e.g.
   `404.html`) for unknown paths. Without a shell, they get `index.html`, so the home page shows
   briefly before the router renders the deep link.

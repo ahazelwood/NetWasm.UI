@@ -40,6 +40,15 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
+  there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
+  with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
+  tests, `TestRenderer.RenderIn(timeZone, component)` and `TestRenderer.TimeZone` set the zone. Apps
+  that don't use it download nothing for it. An app that supplies its own browser modules and uses it
+  needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
+  docs/js-interop.md.
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
 - `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
   event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
   that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
@@ -113,6 +122,8 @@ See [Compatibility and versioning](docs/compatibility.md).
 - `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
   copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
   when they went.
+- Primitives: closing a `Command` or `Menu` with thousands of items no longer takes time that grows with the square of
+  their number, and closing a long `Select` takes less.
 
 ### Fixed
 
@@ -137,6 +148,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
   SHA-256 fallback, which only runs outside secure contexts (about 1 KB Brotli in every app), and
   the modules for Web Workers. Publish again to update `index.html`.
+- `Dialog`, `AlertDialog` and `CommandDialog` stay open when the app reopens them right after closing
+  them. The browser sends the `close` event of the first close a moment later, and it used to close
+  the reopened dialog. Counter: no size change.
 
 ## [0.24.0] - 2026-12-27
 
