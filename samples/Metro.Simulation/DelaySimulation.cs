@@ -19,7 +19,7 @@ public sealed class DelaySimulation
     private const double Diverted = 1.6;  // what each station next to a closed one gets of its crowd; above 1, as people there take longer
 
     private readonly bool[] closed;
-    private readonly double[][][] crowd = new double[2][][];
+    private readonly Track[] tracks = new Track[2 * City.Lines.Count];
     private readonly int[] counts;
     private readonly int[] totals;
     private uint random;
@@ -36,13 +36,9 @@ public sealed class DelaySimulation
             }
         }
 
-        for (var direction = 0; direction < 2; direction++)
+        for (var i = 0; i < tracks.Length; i++)
         {
-            crowd[direction] = new double[City.Lines.Count][];
-            for (var line = 0; line < City.Lines.Count; line++)
-            {
-                crowd[direction][line] = Crowds(Timetable.All[line], direction);
-            }
+            tracks[i] = new Track(Timetable.All[i / 2], i % 2, closed, Crowds(Timetable.All[i / 2], i % 2));
         }
 
         counts = new int[City.Lines.Count * Forecast.Slots * Steps];
@@ -55,12 +51,9 @@ public sealed class DelaySimulation
     public void PlayDay()
     {
         var day = 0.7 + 0.75 * Next();
-        for (var line = 0; line < City.Lines.Count; line++)
+        foreach (var track in tracks)
         {
-            for (var direction = 0; direction < 2; direction++)
-            {
-                PlayLine(Timetable.All[line], direction, day);
-            }
+            Play(track, day);
         }
 
         Days++;
@@ -83,35 +76,31 @@ public sealed class DelaySimulation
         return result;
     }
 
-    private void PlayLine(Timetable timetable, int direction, double day)
+    private void Play(Track track, double day)
     {
-        var stops = timetable.StopCount;
-        var people = crowd[direction][timetable.Line.Index];
-        var lastLeft = new double[stops];
-        for (var stop = 0; stop < stops; stop++)
+        int[] leaves = track.Leaves, travel = track.Travel, starts = track.Starts;
+        var people = track.Crowd;
+        var lastLeft = new double[leaves.Length];
+        for (var stop = 0; stop < lastLeft.Length; stop++)
         {
-            lastLeft[stop] = Timetable.Open + timetable.Leaves(direction, stop) - 300;
+            lastLeft[stop] = Timetable.Open + leaves[stop] - 300;
         }
 
-        foreach (var start in timetable.Starts)
+        for (var train = 0; train < starts.Length; train++)
         {
+            var start = starts[train];
             double time = start;
             double worst = 0;
             var worstAt = start;
-            var load = Timetable.Load(start) * day * (0.85 + 0.3 * Next());
-            for (var stop = 0; stop < stops; stop++)
+            var load = track.Load[train] * day * (0.85 + 0.3 * Next());
+            for (var stop = 0; stop < lastLeft.Length; stop++)
             {
-                if (stop > 0)
-                {
-                    time += timetable.Arrives(direction, stop) - timetable.Leaves(direction, stop - 1);
-                }
-
-                time = Math.Max(time, lastLeft[stop] + Apart);
-                if (closed[timetable.StationAt(direction, stop).Index])
+                time = Math.Max(time + travel[stop], lastLeft[stop] + Apart);
+                if (track.Closed[stop])
                 {
                     time += PassClosed;
                 }
-                else if (stop > 0 && stop < stops - 1)
+                else if (stop > 0 && stop < lastLeft.Length - 1)
                 {
                     // A full platform slows itself down, so the time grows faster than the crowd.
                     var waiting = 0.09 * people[stop] * load * (time - lastLeft[stop]);
@@ -119,7 +108,7 @@ public sealed class DelaySimulation
                 }
 
                 // Early trains wait for their time.
-                var planned = start + timetable.Leaves(direction, stop);
+                var planned = start + leaves[stop];
                 time = Math.Max(time, planned);
                 lastLeft[stop] = time;
                 if (time - planned > worst)
@@ -130,7 +119,7 @@ public sealed class DelaySimulation
             }
 
             // Once per train, at its worst: counting every stop would hide the delay behind the stops before the closure.
-            Count(timetable.Line.Index, worstAt, worst);
+            Count(track.Line, worstAt, worst);
         }
     }
 
@@ -184,6 +173,53 @@ public sealed class DelaySimulation
         {
             people[stop] += crowd * Diverted;
         }
+    }
+
+    /// <summary>
+    /// One direction of a line with all that stays the same from day to day. A forecast passes a stop tens of millions of
+    /// times, so nothing is looked up or worked out again there.
+    /// </summary>
+    private sealed class Track
+    {
+        public Track(Timetable timetable, int direction, bool[] closed, double[] crowd)
+        {
+            Line = timetable.Line.Index;
+            Crowd = crowd;
+            Leaves = new int[crowd.Length];
+            Travel = new int[crowd.Length];
+            Closed = new bool[crowd.Length];
+            for (var stop = 0; stop < crowd.Length; stop++)
+            {
+                Leaves[stop] = timetable.Leaves(direction, stop);
+                Travel[stop] = stop == 0 ? 0 : timetable.Arrives(direction, stop) - Leaves[stop - 1];
+                Closed[stop] = closed[timetable.StationAt(direction, stop).Index];
+            }
+
+            Starts = new int[timetable.Starts.Count];
+            Load = new double[Starts.Length];
+            for (var train = 0; train < Starts.Length; train++)
+            {
+                Starts[train] = timetable.Starts[train];
+                Load[train] = Timetable.Load(Starts[train]);
+            }
+        }
+
+        public int Line { get; }
+
+        /// <summary>Per stop: when a train leaves it, in seconds after its start.</summary>
+        public int[] Leaves { get; }
+
+        /// <summary>Per stop: the seconds from the stop before.</summary>
+        public int[] Travel { get; }
+
+        public bool[] Closed { get; }
+
+        public double[] Crowd { get; }
+
+        /// <summary>Per train: when it starts, and how many people travel then.</summary>
+        public int[] Starts { get; }
+
+        public double[] Load { get; }
     }
 
     // Xorshift: the same days for the same seed, so a forecast can be repeated.

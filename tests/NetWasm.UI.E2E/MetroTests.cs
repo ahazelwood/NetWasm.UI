@@ -44,8 +44,9 @@ public sealed class MetroTests : PageTest
         await Page.ClickAsync("#play");
         await Page.ClickAsync("#toggle-station");
         await Expect(Page.Locator("#closed-note")).ToBeVisibleAsync();
+        // First that numbers arrive, then that all of them do: a forecast that hangs and a slow computer fail differently.
+        await Expect(Page.Locator("#days")).ToContainTextAsync("simulated days", Slow);
         await Expect(Page.Locator("#status")).ToContainTextAsync("Central is closed. The delays are worked out.", Slow);
-        await Expect(Page.Locator("#days")).ToContainTextAsync("simulated days");
         await Expect(Page.Locator(".late-harbour")).ToContainTextAsync("late");
         await Expect(Page.Locator(".late-cross-city")).Not.ToContainTextAsync("until about");
         Assert.Contains("closed=central", Page.Url);
