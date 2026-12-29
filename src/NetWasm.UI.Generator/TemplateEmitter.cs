@@ -1138,7 +1138,7 @@ internal sealed class TemplateEmitter
                     var select = BinderFor(el) == "BindSelect";
                     sb.Append(H).Append("Spread(").Append(select ? R : H)
                         .Append(select ? "BindSelect(" : radioValue is null ? "Bind(" : "BindRadio(");
-                    User(a.Code!);
+                    EmitBindTarget(a);
                     if (radioValue is not null)
                     {
                         // Selecting the button writes its own value attribute, so read it from the same source.
@@ -1581,6 +1581,11 @@ internal sealed class TemplateEmitter
             sb.Append(ProbeMethod).Append('(');
             User(code);
             sb.Append(", ").Append(a.Start.ToString(CultureInfo.InvariantCulture)).Append(')');
+        }
+        else if (binding.BindsSignal(a.Start))
+        {
+            // A [Reactive] property: the signal the generators put next to it (see ReactiveBinds).
+            User(new Directive(code.Code.TrimEnd() + "Signal", code.Start));
         }
         else if (binding.Assigns(a.Start))
         {
@@ -2276,15 +2281,7 @@ internal sealed class TemplateEmitter
                     }
 
                     Assign(new Directive(prop, a.Start + 6));
-                    if (binding.ModelBinding)
-                    {
-                        EmitBindTarget(a);
-                    }
-                    else
-                    {
-                        User(a.Code);
-                    }
-
+                    EmitBindTarget(a);
                     EndAssign();
                     continue;
                 }
@@ -2892,7 +2889,7 @@ internal sealed class TemplateEmitter
                     sb.Append("global::NetWasm.UI.TemplateRuntime");
                     User(new Directive("ModelOf", a.Start), ".", string.Empty, sb);
                     sb.Append('(');
-                    User(a.Code!);
+                    EmitBindTarget(a);
                     sb.Append(')');
                 }
                 else
@@ -2902,7 +2899,7 @@ internal sealed class TemplateEmitter
             }
             else if (plan[i].Bind)
             {
-                User(a.Code!);
+                EmitBindTarget(a);
             }
             else
             {
@@ -3432,7 +3429,7 @@ internal sealed class TemplateEmitter
             }
 
             var value = text.ToString();
-            if (typed && binding.Probe && LiteralType.MayConvert(value))
+            if (typed && binding is { ModelBinding: true, Probe: true } && LiteralType.MayConvert(value))
             {
                 // First pass: TemplateCompiler reads the type of the property this is assigned to.
                 sb.Append(LiteralProbeMethod).Append('(').Append(Literal(value)).Append(", ")
@@ -4506,15 +4503,17 @@ internal static class Entities
 /// <summary>
 /// How <c>@bind</c> compiles: off (as before model binding), or on, in one of the generator's two passes. The first
 /// pass (<see cref="Probe"/>) only marks the bound expressions so their types can be read; the second knows from
-/// <see cref="Assigned"/> which of them are plain values to read and assign through a <c>Model&lt;T&gt;</c>.
+/// <see cref="Assigned"/> which of them are plain values to read and assign through a <c>Model&lt;T&gt;</c>. Off, the two
+/// passes run only for a template that may bind a <c>[Reactive]</c> property (see <see cref="ReactiveBinds"/>).
 /// </summary>
 internal sealed class BindSettings
 {
     /// <summary>Model binding off: <c>@bind</c> emits what it did before model binding.</summary>
     public static readonly BindSettings Off = new(false, false, null);
 
-    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned, IReadOnlyDictionary<int, LiteralType>? literals = null)
+    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned, IReadOnlyDictionary<int, LiteralType>? literals = null, ICollection<int>? signals = null)
     {
+        Signals = signals;
         ModelBinding = modelBinding;
         Probe = probe;
         Assigned = assigned;
@@ -4531,6 +4530,12 @@ internal sealed class BindSettings
     public ICollection<int>? Assigned { get; }
 
     /// <summary>
+    /// The start offsets of the <c>@bind</c> attributes that name a <c>[Reactive]</c> property and bind the signal behind
+    /// it (see <see cref="ReactiveBinds"/>).
+    /// </summary>
+    public ICollection<int>? Signals { get; }
+
+    /// <summary>
     /// The second pass: the literal component property values (by attribute start) whose property has a literal type,
     /// found in the first pass (only with model binding on).
     /// </summary>
@@ -4538,6 +4543,9 @@ internal sealed class BindSettings
 
     /// <summary>The type the literal value of the component property starting at <paramref name="start"/> converts to, if any.</summary>
     public LiteralType? LiteralAt(int start) => Literals is not null && Literals.TryGetValue(start, out var type) ? type : null;
+
+    /// <summary>True when the <c>@bind</c> attribute starting at <paramref name="start"/> binds the signal behind a property.</summary>
+    public bool BindsSignal(int start) => Signals is not null && Signals.Contains(start);
 
     /// <summary>True when the <c>@bind</c> attribute starting at <paramref name="start"/> binds a plain assignable value.</summary>
     public bool Assigns(int start) => Assigned is not null && Assigned.Contains(start);
