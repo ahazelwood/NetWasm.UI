@@ -101,6 +101,9 @@ See [Compatibility and versioning](docs/compatibility.md).
 - Startup preloading no longer adds links for runtime modules the page doesn't load at startup: the
   SHA-256 fallback, which only runs outside secure contexts (about 1 KB Brotli in every app), and
   the modules for Web Workers. Publish again to update `index.html`.
+- `Dialog`, `AlertDialog` and `CommandDialog` stay open when the app reopens them right after closing
+  them. The browser sends the `close` event of the first close a moment later, and it used to close
+  the reopened dialog. Counter: no size change.
 
 ## [0.24.0] - 2026-12-27
 
