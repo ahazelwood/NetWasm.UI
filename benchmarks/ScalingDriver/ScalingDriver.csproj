@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Renders the page of rows that the app hydrates. -->
+    <Compile Include="..\Shared\ModelItems.cs;..\Shared\ScalingCases.cs;..\Shared\ScalingApp.cs" />
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Primitives\NetWasm.UI.Primitives.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Server\NetWasm.UI.Server.csproj" SetTargetFramework="TargetFramework=net10.0" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
+  </ItemGroup>
+</Project>
