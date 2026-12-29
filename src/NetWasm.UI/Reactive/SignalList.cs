@@ -35,6 +35,8 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     // The version of the last Touch(index): a reader that has to diff instead of replaying renders every row again
     // if it missed one (see For).
     private int lastTouch;
+    // The rows that applying the whole log shifts (see Record).
+    private long shifts;
     private Action? trimLog;
 #if NWUI_ISOLATED
     // As Signal<T>: the server render this list belongs to; another render using it throws.
@@ -253,10 +255,10 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
             items.RemoveRange(kept, items.Count - kept);
 
-            // Each at its index in the list as it is after the removals before it.
+            // Each at its index in the list as it is after the removals before it, with how many are still to come.
             for (var i = 0; i < gone.Count; i++)
             {
-                Record(ListChangeKind.Remove, gone[i] - i, 0, default);
+                Record(ListChangeKind.Remove, gone[i] - i, gone.Count - 1 - i, default);
             }
         }
         finally
@@ -407,7 +409,7 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         // An insert or a removal shifts every row after it, so many of them far from the end cost the square of the list,
         // where one diff costs its length: about as much as shifting 640 rows for each item (measured). Not when a
         // Touch(index) is among them: a diff would have to render every row again for it.
-        if (version - since >= 16 && lastTouch <= since && Shifts(since) > 640L * items.Count)
+        if (version - since >= 16 && lastTouch <= since && shifts > 640L * items.Count)
         {
             return false;
         }
@@ -441,33 +443,6 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         return true;
     }
 
-    // The rows that applying the changes since a version shifts. Counted back from the last one, whose list is the one
-    // there is now. An insert counts ten times: a diff that only adds rows is about that much cheaper than one that
-    // removes some.
-    private long Shifts(int since)
-    {
-        long shifts = 0;
-        var count = items.Count;
-        for (var i = logCount - 1; i >= since - logBase; i--)
-        {
-            var c = log[i];
-            if (c.Kind == ListChangeKind.Insert)
-            {
-                shifts += 10L * (--count - c.Index);
-            }
-            else if (c.Kind == ListChangeKind.Remove)
-            {
-                shifts += count++ - c.Index;
-            }
-            else if (c.Kind == ListChangeKind.Move)
-            {
-                shifts += Math.Abs(c.To - c.Index);
-            }
-        }
-
-        return shifts;
-    }
-
     private void Read()
     {
         CheckOwner();
@@ -490,6 +465,21 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
             }
 
             log[logCount++] = new ListChange(kind, index, to, item);
+
+            // An insert counts ten times: a diff that only adds rows is about that much cheaper than one that removes
+            // some. The items a RemoveAll has still to record, in "to", are gone from the list already.
+            if (kind == ListChangeKind.Insert)
+            {
+                shifts += 10L * (items.Count - 1 - index);
+            }
+            else if (kind == ListChangeKind.Remove)
+            {
+                shifts += items.Count + to - index;
+            }
+            else if (kind == ListChangeKind.Move)
+            {
+                shifts += to > index ? to - index : index - to;
+            }
         }
 
         if (!trimQueued && logCount > 0)
@@ -524,6 +514,7 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     {
         Array.Clear(log, 0, logCount);
         logCount = 0;
+        shifts = 0;
         logBase = version;
     }
 
