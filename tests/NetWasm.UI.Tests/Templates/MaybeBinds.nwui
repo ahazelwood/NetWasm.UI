@@ -1,0 +1,10 @@
+<form>
+    <input id="name" @bind="Selected?.Name" />
+    <input id="done" type="checkbox" @bind="Selected?.Done" />
+    <input id="kept" @bind="(Kept)" />
+</form>
+
+@code {
+    [Reactive] public partial MaybeItem? Selected { get; set; }
+    [Reactive("k")] public partial string Kept { get; private set; }
+}

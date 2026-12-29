@@ -33,7 +33,7 @@ internal static class ReactiveBinds
             return null;
         }
 
-        var binds = new List<(TAttribute Attribute, string Name, bool Component)>();
+        var binds = new List<(TAttribute Attribute, ExpressionSyntax Bound, string Name, bool Component)>();
         var locals = new HashSet<string>(System.StringComparer.Ordinal);
         Collect(file.Nodes, binds, locals);
         HashSet<int>? found = null;
@@ -41,7 +41,7 @@ internal static class ReactiveBinds
         foreach (var bind in binds)
         {
             // A component's property may take the value and not the signal, which its type tells.
-            if (!bind.Component && NamesMember(bind.Attribute, bind.Name, locals)
+            if (!bind.Component && NamesMember(bind.Bound, bind.Name, locals)
                 && (members ??= Members(file)).TryGetValue(bind.Name, out var signal) && signal)
             {
                 (found ??= new HashSet<int>()).Add(bind.Attribute.Start);
@@ -66,12 +66,12 @@ internal static class ReactiveBinds
         try
         {
             var file = TemplateParser.Parse(text, templateBlocks);
-            var binds = new List<(TAttribute Attribute, string Name, bool Component)>();
+            var binds = new List<(TAttribute Attribute, ExpressionSyntax Bound, string Name, bool Component)>();
             var locals = new HashSet<string>(System.StringComparer.Ordinal);
             Collect(file.Nodes, binds, locals);
             var known = new HashSet<string>(names.Split('|'), System.StringComparer.Ordinal);
             Dictionary<string, bool>? members = null;
-            foreach (var (attribute, name, component) in binds)
+            foreach (var (_, bound, name, component) in binds)
             {
                 if (!known.Contains(name))
                 {
@@ -80,7 +80,7 @@ internal static class ReactiveBinds
 
                 // Settled: a member of the template without a signal behind it (a Signal<T> itself, say), bound as it is,
                 // or one with a signal, unless the type of a component's property decides whether it takes the signal.
-                if (!NamesMember(attribute, name, locals)
+                if (!NamesMember(bound, name, locals)
                     || !(members ??= Members(file, known)).TryGetValue(name, out var signal)
                     || (signal && component))
                 {
@@ -131,36 +131,42 @@ internal static class ReactiveBinds
 
     /// <summary>
     /// Whether a node declares a partial property with a getter and a setter: every property with a signal behind it, and
-    /// maybe others. It only picks the templates to look at; <see cref="HasSignal"/> decides.
+    /// maybe others. It only picks the templates to look at; <see cref="SignalProperty"/> decides.
     /// </summary>
     public static bool MayBeReactive(SyntaxNode node) =>
         node is PropertyDeclarationSyntax { AccessorList.Accessors.Count: 2 } p && p.Modifiers.Any(SyntaxKind.PartialKeyword);
 
     /// <summary>
-    /// Whether <paramref name="bound"/> names a property of this project that <see cref="ReactiveGenerator"/>,
-    /// <see cref="ReactiveClassGenerator"/> or the template compiler puts a writable <c>NameSignal</c> next to. Decided
+    /// The property <paramref name="bound"/> names, when it is one of this project that <see cref="ReactiveGenerator"/>,
+    /// <see cref="ReactiveClassGenerator"/> or the template compiler puts a <c>NameSignal</c> next to; otherwise null. Decided
     /// from the declaration, since the compilation a generator sees doesn't hold the signal.
     /// </summary>
-    public static bool HasSignal(ExpressionSyntax bound, SemanticModel model, CancellationToken ct)
+    /// <param name="limited">An accessor with a modifier, as written (<c>private set</c>): the signal is read-only then.</param>
+    public static IPropertySymbol? SignalProperty(ExpressionSyntax bound, SemanticModel model, out string? limited, CancellationToken ct)
     {
-        if (BoundName(bound) is null
-            || bound.GetTrailingTrivia().Any(static t => !t.IsKind(SyntaxKind.WhitespaceTrivia) && !t.IsKind(SyntaxKind.EndOfLineTrivia))   // "Signal" goes right after the name
-            || model.GetSymbolInfo(bound, ct).Symbol is not IPropertySymbol property
+        limited = null;
+        if (BoundName(bound) is not { } name
+            || model.GetSymbolInfo(name, ct).Symbol is not IPropertySymbol property
             // An editor can give a referenced project as source, where a build gives its dll: neither counts, so both agree.
             || !SymbolEqualityComparer.Default.Equals(property.ContainingAssembly, model.Compilation.Assembly)
             || property.DeclaringSyntaxReferences.Length == 0
             || property.DeclaringSyntaxReferences[0].GetSyntax(ct) is not PropertyDeclarationSyntax declaration
-            || !HasWritableSignal(declaration)
+            || ReactiveMember.CheckShape(declaration) is not null
             || ReactiveCollections.Classify(property.Type).Kind is CollectionKind.List or CollectionKind.Dictionary)
         {
-            return false;
+            return null;
         }
+
+        var accessor = declaration.AccessorList!.Accessors.FirstOrDefault(static a => a.Modifiers.Count > 0);
+        limited = accessor is null ? null : accessor.Modifiers.ToString() + " " + accessor.Keyword.ValueText;
 
         // On the property itself, or on its class for each partial property not marked otherwise.
         var reactive = model.Compilation.GetTypeByMetadataName(ReactiveClassGenerator.ReactiveName);
         return ReactiveClassGenerator.Has(property, reactive)
             || (ReactiveClassGenerator.Has(property.ContainingType, reactive)
-                && !ReactiveClassGenerator.Has(property, model.Compilation.GetTypeByMetadataName(ReactiveClassGenerator.NotReactiveName)));
+                && !ReactiveClassGenerator.Has(property, model.Compilation.GetTypeByMetadataName(ReactiveClassGenerator.NotReactiveName)))
+                ? property
+                : null;
     }
 
     // A signal the binders can write: an accessor with a modifier ('private set') makes NameSignal read-only.
@@ -178,15 +184,13 @@ internal static class ReactiveBinds
 
     // Whether a bound expression is Name or this.Name, and Name can only be a member. A variable or slot argument of that
     // name hides the member somewhere in the template, and the types tell where.
-    private static bool NamesMember(TAttribute attribute, string name, HashSet<string> locals)
-    {
-        var code = attribute.Code!.Code.Trim();
-        return (code == name || code == "this." + name) && !locals.Contains(name);
-    }
+    private static bool NamesMember(ExpressionSyntax bound, string name, HashSet<string> locals) =>
+        Unwrapped(bound) is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } && !locals.Contains(name);
 
     // The members the template declares, which hide inherited ones: true for a property with a writable signal behind it.
     // Left out are those the text can't settle: a partial property without [Reactive], whose class or other part may have
-    // it, and one whose type is an alias in 'known' (the names of NeedsTypes).
+    // it, one with a 'private set', bound without its signal, and one whose type is an alias in 'known' (the names of
+    // NeedsTypes).
     private static Dictionary<string, bool> Members(TemplateFile file, HashSet<string>? known = null)
     {
         var members = new Dictionary<string, bool>(System.StringComparer.Ordinal);
@@ -217,12 +221,12 @@ internal static class ReactiveBinds
                 {
                     var reactive = ReactiveMember.Find(p) is not null;
                     var alias = ((p.Type as NullableTypeSyntax)?.ElementType ?? p.Type) is IdentifierNameSyntax id ? id.Identifier.ValueText : null;
-                    if (!reactive && p.Modifiers.Any(SyntaxKind.PartialKeyword))
+                    if (p.Modifiers.Any(SyntaxKind.PartialKeyword) && !(reactive && HasWritableSignal(p)))
                     {
                         continue;
                     }
 
-                    var signal = reactive && HasWritableSignal(p) && !IsBindable(p.Type) && (alias is null || !aliases.Contains(alias))
+                    var signal = reactive && p.Modifiers.Any(SyntaxKind.PartialKeyword) && !IsBindable(p.Type) && (alias is null || !aliases.Contains(alias))
                         && TemplateReactive.Classify(p.Type).Kind is not (CollectionKind.List or CollectionKind.Dictionary);
                     if (!signal || alias is null || known?.Contains("=" + alias) != true)
                     {
@@ -269,17 +273,53 @@ internal static class ReactiveBinds
         return name is GenericNameSyntax { Identifier.ValueText: "Signal" or "Field" or "Model" };
     }
 
-    // The name at the end of an expression NameSignal can take the place of: Name or a.b.Name.
-    private static string? BoundName(ExpressionSyntax bound) => bound switch
+    /// <summary>
+    /// The property a bound expression ends in, that <c>NameSignal</c> can take the place of: <c>Name</c>, <c>a.b.Name</c>
+    /// or <c>item?.Name</c>, also in parentheses or with a <c>!</c>. Null for any other expression.
+    /// </summary>
+    public static IdentifierNameSyntax? BoundName(ExpressionSyntax bound) => Unwrapped(bound) switch
     {
-        IdentifierNameSyntax id => id.Identifier.ValueText,
-        MemberAccessExpressionSyntax { Name: IdentifierNameSyntax member } access when access.IsKind(SyntaxKind.SimpleMemberAccessExpression) => member.Identifier.ValueText,
+        IdentifierNameSyntax id => id,
+        MemberAccessExpressionSyntax { Name: IdentifierNameSyntax member } access when access.IsKind(SyntaxKind.SimpleMemberAccessExpression) => member,
+        MemberBindingExpressionSyntax { Name: IdentifierNameSyntax member } => member,
+        ConditionalAccessExpressionSyntax conditional => BoundName(conditional.WhenNotNull),
         _ => null,
     };
 
+    /// <summary>Without the parentheses and <c>!</c> around it: neither changes what is bound.</summary>
+    public static ExpressionSyntax Unwrapped(ExpressionSyntax bound) => bound switch
+    {
+        ParenthesizedExpressionSyntax inner => Unwrapped(inner.Expression),
+        PostfixUnaryExpressionSyntax notNull when notNull.IsKind(SyntaxKind.SuppressNullableWarningExpression) => Unwrapped(notNull.Operand),
+        _ => bound,
+    };
+
+    /// <summary>The bound code with the name of the property's signal: <c>(item.Name)!</c> gives <c>(item.NameSignal)!</c>.</summary>
+    public static string WithSignal(string code) =>
+        code.Insert(BoundName(SyntaxFactory.ParseExpression(code))!.Identifier.Span.End, "Signal");
+
+    /// <summary>
+    /// What the bound code assigns: the code without parentheses and <c>!</c>, which C# doesn't allow left of a <c>=</c>, and
+    /// for <c>item?.Name</c> also the object that may be null, <c>item</c>. Both with their place in the code.
+    /// </summary>
+    public static ((int Start, int Length) Assigned, (int Start, int Length)? MayBeNull) Target(string code)
+    {
+        var bound = Unwrapped(SyntaxFactory.ParseExpression(code));
+        (int Start, int Length)? mayBeNull = null;
+        if (bound is ConditionalAccessExpressionSyntax && BoundName(bound) is { } name)
+        {
+            // Up to the '.' or '?.' before the name.
+            var dot = name.GetFirstToken().GetPreviousToken();
+            var end = dot.GetPreviousToken() is { Parent: ConditionalAccessExpressionSyntax } question && question.IsKind(SyntaxKind.QuestionToken) ? question : dot;
+            mayBeNull = (bound.SpanStart, end.SpanStart - bound.SpanStart);
+        }
+
+        return ((bound.SpanStart, bound.Span.Length), mayBeNull);
+    }
+
     // Every @bind and @bind-Prop with the name its expression ends in, and the names of the template's variables: of loops,
     // slot arguments and 'case' patterns. A pattern variable of an '@if' condition isn't in scope in its block.
-    private static void Collect(IEnumerable<TNode> nodes, List<(TAttribute Attribute, string Name, bool Component)> binds, HashSet<string> locals)
+    private static void Collect(IEnumerable<TNode> nodes, List<(TAttribute Attribute, ExpressionSyntax Bound, string Name, bool Component)> binds, HashSet<string> locals)
     {
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see TemplateEmitter.EmitNode
         foreach (var node in nodes)
@@ -294,9 +334,10 @@ internal static class ReactiveBinds
                             locals.Add(a.Segments[0].Text.Trim().TrimStart('@'));
                         }
                         else if (a.Code is not null && (a.Name == "@bind" || a.Name.StartsWith("@bind-", System.StringComparison.Ordinal))
-                            && BoundName(SyntaxFactory.ParseExpression(a.Code.Code)) is { } name)
+                            && SyntaxFactory.ParseExpression(a.Code.Code) is { ContainsDiagnostics: false } bound
+                            && BoundName(bound) is { } name)
                         {
-                            binds.Add((a, name, el.IsComponent));
+                            binds.Add((a, bound, name.Identifier.ValueText, el.IsComponent));
                         }
                     }
 

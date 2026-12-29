@@ -25,7 +25,10 @@ public class ReactiveBindTests
             public partial bool Done { get; set; }
             [NotReactive] public partial string Plain { get; set; }
             public partial string Locked { get; private set; }
+            public partial string Shared { get; internal set; }
         }
+
+        public class Holder { public Item? Inner { get; set; } }
 
         public partial class Marked { [Reactive("")] public partial string Name { get; set; } }
 
@@ -37,6 +40,7 @@ public class ReactiveBindTests
             public Signal<string> Value { get; set; } = new("");
             public Model<string> Model { get; set; }
             public Model<string>? Optional { get; set; }
+            public string Text { get; set; } = "";
             protected override Node Build() => Html.P();
         }
 
@@ -71,6 +75,11 @@ public class ReactiveBindTests
     [InlineData("<input type=\"checkbox\" @bind=\"On\" />", "(OnSignal)")]
     [InlineData("<select @bind=\"Draft\"><option value=\"a\">a</option></select>", "(DraftSignal)")]
     [InlineData("<input type=\"radio\" value=\"a\" @bind=\"Draft\" />", "BindRadio(DraftSignal,")]
+    // Parentheses, '!' and comments change nothing.
+    [InlineData("<input @bind=\"(Draft)\" />", "((DraftSignal))")]
+    [InlineData("<input @bind=\"Draft!\" />", "(DraftSignal!)")]
+    [InlineData("<input @bind=\"((this.Draft)!)\" />", "(((this.DraftSignal)!))")]
+    [InlineData("<input @bind=\"Draft /* the text */\" />", "(DraftSignal")]
     // In a C# file: the component's other part, a [Reactive] class, and a property with its own [Reactive].
     [InlineData("<input @bind=\"Behind\" />", "(BehindSignal)")]
     [InlineData("<input @bind=\"One.Name\" />", "(One.NameSignal)")]
@@ -78,11 +87,15 @@ public class ReactiveBindTests
     [InlineData("@foreach (var item in Items) { <input type=\"checkbox\" @bind=\"item.Done\" /> }", "(item.DoneSignal)")]
     // A [Reactive] class declared in @code, in a list the template compiler creates.
     [InlineData("@foreach (var card in Cards) { <input @bind=\"card.Title\" /> }", "(card.TitleSignal)")]
+    [InlineData("<input @bind=\"(One.Name)\" />", "((One.NameSignal))")]
+    [InlineData("<input @bind=\"One!.Name!\" />", "(One!.NameSignal!)")]
     // A component's property that takes a signal or a model.
     [InlineData("<Box @bind-Value=\"Draft\" />", "Value=DraftSignal")]
     [InlineData("<Box @bind-Value=\"One.Name\" />", "Value=One.NameSignal")]
     [InlineData("<Box @bind-Model=\"Draft\" />", "Model=DraftSignal")]
     [InlineData("<Box @bind-Optional=\"Draft\" />", "Optional=DraftSignal")]
+    [InlineData("<Box @bind-Value=\"(Draft)\" />", "Value=(DraftSignal)")]
+    [InlineData("<Box @bind-Value=\"One.Name!\" />", "Value=One.NameSignal!")]
     public void A_reactive_property_binds_the_signal_behind_it(string markup, string expected)
     {
         var r = Compile("<div>" + markup + "</div>" + Code);
@@ -128,6 +141,11 @@ public class ReactiveBindTests
     [InlineData("<input @bind=\"Three.Name\" />", "(Three.Name)")]
     [InlineData("@foreach (var item in Raws) { <input type=\"checkbox\" @bind=\"item.Done\" /> }", "(item.Done)")]
     [InlineData("<Box @bind-Value=\"Own\" />", "Value=Own")]
+    [InlineData("<input @bind=\"(Own)\" />", "((Own))")]
+    [InlineData("<input @bind=\"Three!.Name!\" />", "(Three!.Name!)")]
+    // The value and not the signal: the component takes a string.
+    [InlineData("<Box @bind-Text=\"(Draft)\" />", "Text=(Draft)")]
+    [InlineData("<Box @bind-Text=\"One.Locked\" />", "Text=One.Locked")]
     public void A_signal_is_bound_as_it_is(string markup, string expected)
     {
         var r = Compile("<div>" + markup + "</div>" + Code);
@@ -157,6 +175,10 @@ public class ReactiveBindTests
     // The body is compiled with the value and the 'when' condition in scope too.
     [InlineData("@switch (Obj) { case object o when o is Signal<string> Draft: <input @bind=\"Draft\" /> }")]
     [InlineData("@switch (Make(out var Draft)) { case { } made: <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case (Signal<string> and var Draft): <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case Signal<string> Draft /* the text */: <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case Signal<string> Draft: <div>@if (On) { <input @bind=\"Draft\" /> }</div> }")]
+    [InlineData("@foreach (var n in Names) { <div>@switch ((object)n) { case Signal<string> Draft: <input @bind=\"Draft\" /> }</div> }")]
     public void A_variable_of_the_template_hides_the_property_of_its_name(string markup)
     {
         var r = Compile("<div>" + markup + "<input @bind=\"Draft\" /></div>"
@@ -166,6 +188,40 @@ public class ReactiveBindTests
         Assert.Empty(r.CSharp);
         Assert.Contains("(Draft)", r.Source);
         Assert.Contains("(DraftSignal)", r.Source);   // outside: the property's
+    }
+
+    // Not in scope where the bind is: the property's signal, as without the variable.
+    [Theory]
+    [InlineData("@if (Obj is Signal<string> Draft) { <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case Signal<string> Draft: <p>x</p> case null: <input @bind=\"Draft\" /> }")]
+    [InlineData("@switch (Obj) { case Signal<string> Draft: <p>x</p> default: <input @bind=\"Draft\" /> }")]
+    [InlineData("@foreach (var Draft in Names) { <p>x</p> }<input @bind=\"Draft\" />")]
+    public void A_variable_that_is_not_in_scope_hides_nothing(string markup)
+    {
+        var r = Compile("<div>" + markup + "</div>"
+            + Code.Replace("public Item One", "public SignalList<Signal<string>> Names { get; } = new(); public Item One"));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("(DraftSignal)", r.Source);
+        Assert.DoesNotContain("(Draft)", r.Source);
+    }
+
+    // Another alias, of a type that has a signal behind it like any other.
+    [Theory]
+    [InlineData("@using Txt = System.String\n", "")]
+    [InlineData("", "global using Txt = System.String;\n")]
+    [InlineData("@using SS = System.String\n", "global using Other = NetWasm.UI.Reactive.Signal<string>;\n")]
+    public void A_property_whose_type_is_another_alias_binds_its_signal(string templateUsing, string globalUsing)
+    {
+        var type = templateUsing.Contains("SS") ? "SS" : "Txt";
+        var r = Compile(
+            templateUsing + "<div><input @bind=\"Al\" /></div>\n@code { [Reactive(\"\")] public partial " + type + " Al { get; set; } }",
+            globalUsing: globalUsing);
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("(AlSignal)", r.Source);
     }
 
     [Theory]
@@ -194,14 +250,80 @@ public class ReactiveBindTests
         Assert.Contains("(One.NameSignal)", r.Source);
     }
 
+    // 'item?.Name' reads and assigns through a model, which looks at 'item' each time: it may be null, or change.
     [Theory]
-    [InlineData("One.Plain")]     // [NotReactive]: no signal
-    [InlineData("One.Locked")]    // private set: its signal is read-only
-    public void A_property_without_a_writable_signal_is_still_an_error(string bound)
+    [InlineData("<input @bind=\"Maybe?.Name\" />", "TemplateRuntime.Bind(global::NetWasm.UI.TemplateRuntime.Assign(()=>(Maybe?.Name)!,__nwuiValue=>{if(Maybeis{}__nwuiItem)__nwuiItem.Name=__nwuiValue;}))")]
+    [InlineData("<input type=\"checkbox\" @bind=\"Maybe?.Done\" />", "Assign(()=>(Maybe?.Done).GetValueOrDefault(),")]
+    [InlineData("<input @bind=\"(Maybe?.Name)!\" />", "Assign(()=>(Maybe?.Name)!,__nwuiValue=>{if(Maybeis{}")]
+    [InlineData("<input @bind=\"Around?.Inner?.Name\" />", "{if(Around?.Inneris{}__nwuiItem)__nwuiItem.Name=")]
+    [InlineData("<input @bind=\"Around?.Inner!.Name\" />", "{if(Around?.Inner!is{}__nwuiItem)__nwuiItem.Name=")]
+    [InlineData("<input @bind=\"Many?[0].Name\" />", "{if(Many?[0]is{}__nwuiItem)__nwuiItem.Name=")]
+    [InlineData("<select @bind=\"Maybe?.Name\"><option value=\"a\">a</option></select>", "BindSelect(global::NetWasm.UI.TemplateRuntime.Assign(")]
+    [InlineData("<input type=\"radio\" value=\"a\" @bind=\"Maybe?.Name\" />", "TemplateRuntime.BindRadio(global::NetWasm.UI.TemplateRuntime.Assign(")]
+    [InlineData("<Box @bind-Model=\"Maybe?.Name\" />", "Model=global::NetWasm.UI.TemplateRuntime.Assign(")]
+    [InlineData("<Box @bind-Value=\"Maybe?.Name!\" />", "Value=Maybe?.NameSignal!")]   // takes the signal itself
+    public void A_property_of_an_object_that_may_be_null_is_bound(string markup, string expected)
     {
-        var r = Compile("<div><input @bind=\"" + bound + "\" /></div>" + Code);
+        foreach (var modelBinding in new[] { false, true })
+        {
+            var r = Compile(
+                "<div>" + markup + "</div>" + Code.Replace("public Item One", "public Item? Maybe { get; set; } public Holder? Around { get; set; } public Item[]? Many { get; set; } public Item One"),
+                modelBinding);
 
-        Assert.Contains("(" + bound + ")", r.Source);
+            Assert.Empty(r.Template);
+            Assert.Empty(r.CSharp);
+            Assert.Empty(r.Warnings);
+            Assert.Contains(expected, r.Source);
+        }
+    }
+
+    // C# lets the component set it, and so does its template.
+    [Theory]
+    [InlineData("Kept", "private set")]
+    [InlineData("this.Kept", "private set")]
+    [InlineData("(Kept)", "private set")]
+    [InlineData("Kept", "protected set")]
+    [InlineData("One.Shared", "private set")]    // Item's 'internal set', from the same project
+    public void A_setter_the_template_can_use_is_bound(string bound, string accessor)
+    {
+        var r = Compile("<div><input @bind=\"" + bound + "\" /></div>"
+            + Code.Replace("public Item One", "[Reactive(\"\")] public partial string Kept { get; " + accessor + "; } public Item One"));
+
+        Assert.Empty(r.Template);
+        Assert.Empty(r.CSharp);
+        Assert.Contains("TemplateRuntime.Bind(global::NetWasm.UI.TemplateRuntime.Assign(()=>" + bound + ",", r.Source);
+    }
+
+    [Theory]
+    [InlineData("<input @bind=\"One.Locked\" />", "'@bind' can't set 'Locked' here: it has a 'private set'. Remove 'private' to bind it, or bind it in its own class.", "One.Locked")]
+    [InlineData("<input @bind=\"(One.Locked)\" />", "'@bind' can't set 'Locked' here:", "(One.Locked)")]
+    [InlineData("<Box @bind-Model=\"One.Locked\" />", "'@bind' can't set 'Locked' here:", "One.Locked")]
+    [InlineData("<Box @bind-Value=\"One.Shared\" />", "Its signal is read-only, and the component's property takes a signal. Remove 'internal' to bind it.", "One.Shared")]
+    public void A_setter_the_template_cannot_use_is_explained(string markup, string message, string at)
+    {
+        var template = "<div>" + markup + "</div>" + Code;
+        var r = Compile(template);
+
+        var d = Assert.Single(r.Template);
+        Assert.Equal("NWUI006", d.Id);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains(message, d.GetMessage());
+        Assert.Equal(at, template.Substring(d.Location.SourceSpan.Start, d.Location.SourceSpan.Length));
+        Assert.NotEmpty(r.CSharp);   // the template's class is there: no other error comes from it missing
+    }
+
+    [Theory]
+    [InlineData("One.Plain")]            // [NotReactive]: no signal
+    [InlineData("(One.Plain)")]
+    [InlineData("Maybe?.Plain")]
+    [InlineData("(string)Draft")]        // a value, not a place
+    [InlineData("Draft + One.Name")]
+    [InlineData("Draft Draft")]          // no C# expression
+    public void What_has_no_signal_is_still_an_error(string bound)
+    {
+        var r = Compile("<div><input @bind=\"" + bound + "\" /></div>" + Code.Replace("public Item One", "public Item? Maybe { get; set; } public Item One"));
+
+        Assert.Empty(r.Template);
         Assert.NotEmpty(r.CSharp);
     }
 
@@ -251,6 +373,10 @@ public class ReactiveBindTests
     [InlineData("<input @bind=\"raw\" />", "raw", false)]
     [InlineData("<input @bind=\"Given\" />", "Given", false)]                // @prop
     [InlineData("<input @bind=\"Service\" />", "Service", false)]            // @inject
+    [InlineData("<input @bind=\"(Own)\" />", "Own", false)]
+    [InlineData("<input @bind=\"(Draft)\" />", "Draft", false)]
+    [InlineData("<input @bind=\"Draft!\" />", "Draft", false)]
+    [InlineData("<input @bind=\"One?.Name\" />", "Name", true)]
     [InlineData("<input @bind=\"Behind\" />", "Behind", true)]               // in the component's C# file
     [InlineData("<input @bind=\"Split\" />", "Split", true)]                 // may be marked in the C# file
     [InlineData("@foreach (var Own in Raws) { <input @bind=\"Own\" /> }", "Own", true)]
@@ -310,7 +436,7 @@ public class ReactiveBindTests
         return (driver.RunGenerators(compilation), compilation);
     }
 
-    private sealed record Result(string Source, IReadOnlyList<Diagnostic> Template, IReadOnlyList<Diagnostic> CSharp);
+    private sealed record Result(string Source, IReadOnlyList<Diagnostic> Template, IReadOnlyList<Diagnostic> CSharp, IReadOnlyList<Diagnostic> Warnings);
 
     private static MetadataReference Library(bool asSource)
     {
@@ -372,7 +498,9 @@ public class ReactiveBindTests
         var source = string.Concat(host.Split('\n')
             .Where(line => !line.TrimStart().StartsWith("#line", StringComparison.Ordinal))
             .SelectMany(line => line.Where(c => !char.IsWhiteSpace(c))));
-        return new Result(source, genDiagnostics, output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList());
+        var all = output.GetDiagnostics();
+        return new Result(source, genDiagnostics, all.Where(d => d.Severity == DiagnosticSeverity.Error).ToList(),
+            all.Where(d => d.Severity == DiagnosticSeverity.Warning && d.Location.GetMappedLineSpan().Path.EndsWith("Host.nwui", StringComparison.Ordinal)).ToList());
     }
 
     private static List<MetadataReference> References()

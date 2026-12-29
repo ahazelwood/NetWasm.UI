@@ -1136,7 +1136,7 @@ internal sealed class TemplateEmitter
                     Sep();
                     var radioValue = RadioValue(el, a);
                     var select = BinderFor(el) == "BindSelect";
-                    sb.Append(H).Append("Spread(").Append(select ? R : H)
+                    sb.Append(H).Append("Spread(").Append(select || binding.Assigns(a.Start) ? R : H)
                         .Append(select ? "BindSelect(" : radioValue is null ? "Bind(" : "BindRadio(");
                     EmitBindTarget(a);
                     if (radioValue is not null)
@@ -1585,20 +1585,42 @@ internal sealed class TemplateEmitter
         else if (binding.BindsSignal(a.Start))
         {
             // A [Reactive] property: the signal the generators put next to it (see ReactiveBinds).
-            User(new Directive(code.Code.TrimEnd() + "Signal", code.Start));
+            User(new Directive(ReactiveBinds.WithSignal(code.Code), code.Start));
         }
         else if (binding.Assigns(a.Start))
         {
             // Assigning the expression is checked by the C# compiler, so a value that can't be assigned (a method call,
             // a read-only property) is a build error on the template line.
+            var (target, mayBeNull) = ReactiveBinds.Target(code.Code);
+            Directive Piece((int Start, int Length) at) => new(code.Code.Substring(at.Start, at.Length), code.Start + at.Start);
             sb.Append(R).Append("Assign(() => ");
+            if (mayBeNull is { } item && binding.IsConditional(a.Start, out var withDefault))
+            {
+                // 'item?.Name': C# reads null while there is no item, and assigns nothing then. A pattern instead of
+                // 'item?.Name = value', which needs C# 14.
+                sb.Append('(');
+                User(Piece(target));
+                sb.Append(withDefault ? ").GetValueOrDefault()" : ")!");
+                sb.Append(", __nwuiValue => { if (");
+                User(Piece(item));
+                sb.Append(" is { } __nwuiItem) __nwuiItem.").Append(ReactiveBinds.BoundName(SyntaxFactory.ParseExpression(code.Code))!.Identifier.Text)
+                    .Append(" = __nwuiValue; })");
+                return;
+            }
+
             User(code);
             sb.Append(", __nwuiValue => ");
-            User(code);
+            User(target.Length == code.Code.Trim().Length ? code : Piece(target));
             sb.Append(" = __nwuiValue)");
         }
         else
         {
+            // The compiler may emit an attribute twice, when a generic tag infers its types from it.
+            if (binding.ProblemAt(a.Start) is { } problem && !warnings.Any(w => w.Id == "NWUI006" && w.Start == code.Start))
+            {
+                warnings.Add(new TemplateException("NWUI006", problem, code.Start, code.Code.Length));
+            }
+
             User(code);
         }
     }
@@ -4516,8 +4538,10 @@ internal sealed class BindSettings : System.IEquatable<BindSettings>
     /// <summary>Model binding off: <c>@bind</c> emits what it did before model binding.</summary>
     public static readonly BindSettings Off = new(false, false, null);
 
-    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned, IReadOnlyDictionary<int, LiteralType>? literals = null, ICollection<int>? signals = null)
+    public BindSettings(bool modelBinding, bool probe, ICollection<int>? assigned, IReadOnlyDictionary<int, LiteralType>? literals = null, ICollection<int>? signals = null, IReadOnlyDictionary<int, bool>? conditional = null, IReadOnlyDictionary<int, string>? problems = null)
     {
+        this.conditional = conditional;
+        this.problems = problems;
         Signals = signals;
         ModelBinding = modelBinding;
         Probe = probe;
@@ -4549,6 +4573,25 @@ internal sealed class BindSettings : System.IEquatable<BindSettings>
     /// <summary>The type the literal value of the component property starting at <paramref name="start"/> converts to, if any.</summary>
     public LiteralType? LiteralAt(int start) => Literals is not null && Literals.TryGetValue(start, out var type) ? type : null;
 
+    // By the start of the @bind attribute: the assigned 'item?.Name' whose 'item' may be null, with whether its type is a value
+    // type (see IsConditional), and why a property can't be bound.
+    private readonly IReadOnlyDictionary<int, bool>? conditional;
+    private readonly IReadOnlyDictionary<int, string>? problems;
+
+    /// <summary>
+    /// True when the <c>@bind</c> attribute starting at <paramref name="start"/> assigns <c>item?.Name</c>, with nothing to
+    /// read or assign while <c>item</c> is null. With <paramref name="withDefault"/>, <c>Name</c> has a value type, and
+    /// its default is read then.
+    /// </summary>
+    public bool IsConditional(int start, out bool withDefault)
+    {
+        withDefault = false;
+        return conditional is not null && conditional.TryGetValue(start, out withDefault);
+    }
+
+    /// <summary>Why the <c>@bind</c> attribute starting at <paramref name="start"/> can't bind its property, if so.</summary>
+    public string? ProblemAt(int start) => problems is not null && problems.TryGetValue(start, out var problem) ? problem : null;
+
     /// <summary>True when the <c>@bind</c> attribute starting at <paramref name="start"/> binds the signal behind a property.</summary>
     public bool BindsSignal(int start) => Signals is not null && Signals.Contains(start);
 
@@ -4557,7 +4600,8 @@ internal sealed class BindSettings : System.IEquatable<BindSettings>
 
     public bool Equals(BindSettings? other) =>
         other is not null && ModelBinding == other.ModelBinding && Probe == other.Probe
-        && Same(Assigned, other.Assigned) && Same(Signals, other.Signals) && Same(Literals, other.Literals);
+        && Same(Assigned, other.Assigned) && Same(Signals, other.Signals) && Same(Literals, other.Literals)
+        && Same(conditional, other.conditional) && Same(problems, other.problems);
 
     public override bool Equals(object? obj) => Equals(obj as BindSettings);
 
@@ -4566,6 +4610,7 @@ internal sealed class BindSettings : System.IEquatable<BindSettings>
     private static bool Same(ICollection<int>? a, ICollection<int>? b) =>
         (a?.Count ?? 0) == (b?.Count ?? 0) && (a is null || a.All(start => b!.Contains(start)));
 
-    private static bool Same(IReadOnlyDictionary<int, LiteralType>? a, IReadOnlyDictionary<int, LiteralType>? b) =>
-        (a?.Count ?? 0) == (b?.Count ?? 0) && (a is null || a.All(literal => b!.TryGetValue(literal.Key, out var type) && literal.Value.Equals(type)));
+    private static bool Same<T>(IReadOnlyDictionary<int, T>? a, IReadOnlyDictionary<int, T>? b)
+        where T : notnull =>
+        (a?.Count ?? 0) == (b?.Count ?? 0) && (a is null || a.All(entry => b!.TryGetValue(entry.Key, out var other) && entry.Value.Equals(other)));
 }

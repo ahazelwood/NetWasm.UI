@@ -87,6 +87,11 @@ need `NameSignal` there:
 }
 ```
 
+With an object that may be null, bind through `?.`: `@bind="Selected?.Name"`. While `Selected` is null the
+input is empty and typing does nothing, and it follows `Selected` when that changes. A property with a
+`private set` can be bound in its own component's template, as only the component can set it; anywhere
+else that is the error `NWUI006`.
+
 The property has to be declared in the same project. For one from a referenced project or package, bind
 its signal: `@bind="item.DoneSignal"`.
 

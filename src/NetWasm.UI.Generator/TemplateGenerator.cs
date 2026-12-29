@@ -430,6 +430,8 @@ internal static class TemplateCompiler
         var assigned = new HashSet<int>();
         var literals = new Dictionary<int, LiteralType>();
         var signals = new HashSet<int>();
+        var conditional = new Dictionary<int, bool>();
+        var problems = new Dictionary<int, string>();
         foreach (var call in tree.GetRoot(ct).DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             // A literal component property value: the type of the property it is assigned to, in the object initializer,
@@ -468,17 +470,46 @@ internal static class TemplateCompiler
                 continue;
             }
 
-            if (TakesSignal(call, modelBinding, model, ct) && ReactiveBinds.HasSignal(bound, model, ct))
+            // What takes the bound expression: an element's binder, or a component's property.
+            var element = call.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax } };
+            var taker = element ? null : TargetType(call, model, ct);
+            var mayBeNull = ReactiveBinds.Unwrapped(bound) is ConditionalAccessExpressionSyntax;
+            if ((taker == SignalType || (!modelBinding && (element || taker == ModelType)))
+                && ReactiveBinds.SignalProperty(bound, model, out var limited, ct) is { } property)
             {
-                signals.Add(start);
+                if (limited is null && (!mayBeNull || taker == SignalType))
+                {
+                    signals.Add(start);
+                    continue;
+                }
+
+                if (taker == SignalType || (property.SetMethod is { } set && !model.IsAccessible(call.SpanStart, set))
+                    || (property.GetMethod is { } get && !model.IsAccessible(call.SpanStart, get)))
+                {
+                    problems[start] = $"'@bind' can't set '{property.Name}' here: it has a '{limited}'." + (taker == SignalType
+                        ? $" Its signal is read-only, and the component's property takes a signal. Remove '{limited!.Split(' ')[0]}' to bind it."
+                        : $" Remove '{limited!.Split(' ')[0]}' to bind it, or bind it in its own class.");
+                    continue;
+                }
             }
-            else if (modelBinding && assignable)
+            else if (!modelBinding || !assignable)
             {
-                assigned.Add(start);
+                continue;
+            }
+
+            // Read and assigned through a Model<T>. That is also how an element binds a [Reactive] property without model
+            // binding when it can't take the signal once and for all: 'item' may be null now and set later, or be another
+            // item then, and the signal of a property with a 'private set' is read-only.
+            assigned.Add(start);
+            if (mayBeNull && ReactiveBinds.BoundName(bound) is { } name && model.GetSymbolInfo(name, ct).Symbol is { ContainingType.IsReferenceType: true } member)
+            {
+                // 'item?.Done' is a bool?, and the input shows a bool: false while there is no item.
+                var own = (member as IPropertySymbol)?.Type ?? (member as IFieldSymbol)?.Type;
+                conditional[start] = own is { IsValueType: true, OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T };
             }
         }
 
-        return new BindSettings(modelBinding, false, assigned, literals, signals);
+        return new BindSettings(modelBinding, false, assigned, literals, signals, conditional, problems);
     }
 
     /// <summary>
@@ -730,20 +761,13 @@ internal static class TemplateCompiler
         return result;
     }
 
-    /// <summary>
-    /// Whether a bound <c>[Reactive]</c> property gives the signal behind it to where <paramref name="probe"/> is: a
-    /// component's property of type <c>Signal&lt;T&gt;</c>, and without model binding a <c>Model&lt;T&gt;</c> or an element's
-    /// binder too. With model binding, those two assign the property instead. A component's property of any other type
-    /// (a string, a <c>Prop&lt;T&gt;</c>) gets the property's value, as it always did.
-    /// </summary>
-    private static bool TakesSignal(InvocationExpressionSyntax probe, bool modelBinding, SemanticModel model, System.Threading.CancellationToken ct)
-    {
-        // Html.Bind(…) and TemplateRuntime.BindSelect(…); a component's property is assigned, or passed to __nwInfer0(…).
-        if (probe.Parent is ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax } })
-        {
-            return !modelBinding;
-        }
+    private const string SignalType = "NetWasm.UI.Reactive.Signal<T>", ModelType = "NetWasm.UI.Model<T>";
 
+    // The type of the component's property a bound expression goes to, as its definition. A [Reactive] property gives a
+    // Signal<T> the signal behind it, and without model binding a Model<T> or an element's binder too; with model binding
+    // those two assign the property instead. Any other type (a string, a Prop<T>) gets the property's value, as it always did.
+    private static string? TargetType(InvocationExpressionSyntax probe, SemanticModel model, System.Threading.CancellationToken ct)
+    {
         var type = LiteralTargetType(probe, model, ct);
         if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } optional)
         {
@@ -751,8 +775,7 @@ internal static class TemplateCompiler
             type = optional.TypeArguments[0];
         }
 
-        var target = type?.OriginalDefinition.ToDisplayString();
-        return target == "NetWasm.UI.Reactive.Signal<T>" || (!modelBinding && target == "NetWasm.UI.Model<T>");
+        return type?.OriginalDefinition.ToDisplayString();
     }
 
     // The type a literal probe's value goes to: the property it is assigned to, or the parameter of the generated method
@@ -988,6 +1011,13 @@ internal static class TemplateCompiler
 
     /// <summary>The tracking name of the step that joins the names of the project's properties that may be <c>[Reactive]</c>.</summary>
     public const string ReactiveNamesStep = "ReactiveNames";
+
+    /// <summary>
+    /// <c>@bind</c> on a <c>[Reactive]</c> property the template can't set. It comes with the C# error at the same place,
+    /// which only says that the types don't match.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BindError = new(
+        "NWUI006", "Property can't be bound", "{0}", "NetWasm.UI.Templates", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     /// <summary>The tracking name of the step that reads the types templates need, again on each C# edit.</summary>
     public const string BindTypesStep = "BindTypes";
@@ -1570,6 +1600,7 @@ internal static class TemplateCompiler
             "NWUI002" => StructureError,
             "NWUI003" => UnsupportedError,
             "NWUI004" => UndeclaredEventWarning,
+            "NWUI006" => BindError,
             // The @code forms of the C# generators' diagnostics keep their ids (TemplateReactive).
             "NWUI021" => ReactiveClassGenerator.MutableCollection,
             "NWUI024" => ComputedGenerator.ComputedError,
