@@ -12,14 +12,14 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Steps : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><!--@--><ul $></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"first\">first</p>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"middle\">middle <!--$--></p>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"loud\">loud</p>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"other\">other</p>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<li></li>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<b>circle <!--$--></b>");
-    private static readonly global::NetWasm.UI.Template __nwT7 = new("<i>square</i>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><!--@--><ul $></ul></div>", "div,@,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p class=\"first\">first</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"middle\">middle <!--$--></p>", "p,$");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"loud\">loud</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<p class=\"other\">other</p>", "p");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<li></li>", "li");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<b>circle <!--$--></b>", "b,$");
+    private static readonly global::NetWasm.UI.Template __nwT7 = new("<i>square</i>", "i");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

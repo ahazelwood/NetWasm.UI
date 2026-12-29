@@ -52,9 +52,18 @@ See [Compatibility and versioning](docs/compatibility.md).
   disposes, and `RealtimeMessage.ToBytes()` and `RealtimeMessage.TryParse()` turn a message into
   versioned bytes and back, so your own bus over a message broker no longer needs a format of its own. See "Several
   server nodes" in docs/realtime.md.
+- Benchmarks: a `scaling` set (`benchmarks/Shared/ScalingCases.cs`; WasmBench `scaling` mode, `ScalingBench` with
+  `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
+  typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
+  [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 
 ### Changed
 
+- `Template` grows and trims its hole arrays with `Array.Resize` instead of the untyped `Array.Copy`, which
+  brought the base library's widening array copy into the Wasm module. No behavior or API change.
+- The template generator writes each template's holes next to its HTML, so an app whose templates are all
+  `.nwui` files no longer carries or runs the scanner that looked for them. Rebuild to get it; templates
+  written in C# (`new Template(html)`) work as before.
 - `dom.mjs` declares its opcodes as constants instead of an `OP` object. The minifier inlines constants but kept
   every opcode name, so `netwasm.page.mjs` is about 900 bytes smaller (about 260 with Brotli). No behavior or API
   change.
@@ -84,6 +93,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
+  changes them, and tag and attribute names are read once per page.
+- Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
+- `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
+  copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
+  when they went.
 - Primitives: closing a `Select` with thousands of options no longer takes memory that grows with the square of their
   number.
 

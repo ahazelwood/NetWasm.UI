@@ -12,9 +12,9 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Guarded : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button class=\"boom\">Count: <!--$--></button>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"failed\">Failed: <!--$--> <button $ class=\"retry\">Retry</button></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>", "main");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<button class=\"boom\">Count: <!--$--></button>", "button,$");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p class=\"failed\">Failed: <!--$--> <button $ class=\"retry\">Retry</button></p>", "p,$,button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

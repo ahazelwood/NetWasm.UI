@@ -12,9 +12,9 @@ namespace Hooks;
 
 public partial class Scoped : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<nav nw-k3x9a0qe class=\"scoped\"><!--@--><!--@--><ul $ nw-k3x9a0qe></ul><!--@--><svg nw-k3x9a0qe viewBox=\"0 0 2 2\"><circle nw-k3x9a0qe cx=\"1\" cy=\"1\" r=\"1\"></circle></svg><!--@--><input nw-k3x9a0qe disabled></nav>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li nw-k3x9a0qe class=\"item\"><!--$--></li>").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p nw-k3x9a0qe>Picked <b nw-k3x9a0qe><!--$--></b></p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<nav nw-k3x9a0qe class=\"scoped\"><!--@--><!--@--><ul $ nw-k3x9a0qe></ul><!--@--><svg nw-k3x9a0qe viewBox=\"0 0 2 2\"><circle nw-k3x9a0qe cx=\"1\" cy=\"1\" r=\"1\"></circle></svg><!--@--><input nw-k3x9a0qe disabled></nav>", "nav,@,@,ul,@,@");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li nw-k3x9a0qe class=\"item\"><!--$--></li>", "li,$").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p nw-k3x9a0qe>Picked <b nw-k3x9a0qe><!--$--></b></p>", "p,$");
 
     public global::NetWasm.UI.Prop<
 #line 19 "/_/tests/NetWasm.UI.Tests/GeneratorSnapshots/Hooks/Scoped.nwui"

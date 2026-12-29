@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class GenericPicker<T> : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<button class=\"gp\"><!--$--></button>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<button class=\"gp\"><!--$--></button>", "button,$");
 
     public required global::NetWasm.UI.Prop<
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/GenericPicker.nwui"

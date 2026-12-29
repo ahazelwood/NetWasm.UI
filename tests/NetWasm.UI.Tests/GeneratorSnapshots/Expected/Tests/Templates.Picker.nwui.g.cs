@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Picker : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"picker\"><button $ class=\"a\">a</button><button $ class=\"clear\">x</button></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"picker\"><button $ class=\"a\">a</button><button $ class=\"clear\">x</button></div>", "div,button,button");
 
     /// <summary>The 'Pick' event: a parent sets it with @onpick="…" or OnPick="@…".</summary>
     public 

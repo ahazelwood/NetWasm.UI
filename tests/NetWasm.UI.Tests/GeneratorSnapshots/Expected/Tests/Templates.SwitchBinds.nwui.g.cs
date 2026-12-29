@@ -12,13 +12,13 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class SwitchBinds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form novalidate><input $ id=\"always\"></form>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p><input $ id=\"name\"><label $ class=\"lf\">Name</label></p>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p><input $ id=\"text\" class=\"text\"></p>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p><input $ id=\"name\"></p>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<ul></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<li><input $ id=\"row\"></li>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<p class=\"none\">none</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form novalidate><input $ id=\"always\"></form>", "form,input");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<p><input $ id=\"name\"><label $ class=\"lf\">Name</label></p>", "p,input,label");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<p><input $ id=\"text\" class=\"text\"></p>", "p,input");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p><input $ id=\"name\"></p>", "p,input");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<ul></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<li><input $ id=\"row\"></li>", "li,input");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<p class=\"none\">none</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

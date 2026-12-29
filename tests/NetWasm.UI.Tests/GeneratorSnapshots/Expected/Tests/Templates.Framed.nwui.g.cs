@@ -12,10 +12,10 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Framed : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><header $></header><ul $></ul></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<h3 class=\"default\">Untitled</h3>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li class=\"empty\">no row for <!--$--></li>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"nothing\">Nothing here.</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><header $></header><ul $></ul></section>", "section,header,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<h3 class=\"default\">Untitled</h3>", "h3");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li class=\"empty\">no row for <!--$--></li>", "li,$");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"nothing\">Nothing here.</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
