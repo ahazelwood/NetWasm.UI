@@ -12,8 +12,8 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class KeyRows : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li tabindex=\"-1\"><input $><!--$--></li>").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)64, "Home End").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(0, "dblclick", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(0, "keyup", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(0, "focusin", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(1, "input", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(1, "change", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<ul></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li tabindex=\"-1\"><input $><!--$--></li>", "li,input,$").Listen(0, "keydown", (global::NetWasm.UI.Dom.ListenerFlags)64, "Home End").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(0, "dblclick", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(0, "keyup", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(0, "focusin", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(1, "input", (global::NetWasm.UI.Dom.ListenerFlags)0).Listen(1, "change", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

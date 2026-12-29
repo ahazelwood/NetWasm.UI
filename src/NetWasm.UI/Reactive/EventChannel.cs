@@ -41,14 +41,25 @@ public sealed class EventChannel<T> : EventChannel
 [EditorBrowsable(EditorBrowsableState.Never)]
 public abstract class EventChannel
 {
-    private EventSubscription[] subscriptions = [];
+    // The subscriptions in subscription order, with a hole (null) where one ended, so subscribing and unsubscribing cost
+    // the same however many there are: a list whose every row subscribes would copy the array once per row otherwise.
+    private EventSubscription?[] subscriptions = [];
+
+    // Slots in use, holes included, and the subscriptions among them.
+    private int used;
+    private int live;
+
+#if NWUI_ISOLATED
+    // On .NET, an app may share a channel between renders on several threads, so what is above changes under a lock.
+    private readonly object gate = new();
+#endif
 
     private protected EventChannel()
     {
     }
 
     /// <summary>True while at least one handler is subscribed.</summary>
-    public bool HasSubscribers => subscriptions.Length > 0;
+    public bool HasSubscribers => live > 0;
 
     // Runs once, when the first handler subscribes (NwUi.Realtime opens its connection there).
     internal Action? FirstSubscribed { get; set; }
@@ -56,18 +67,28 @@ public abstract class EventChannel
     // Publishes a message that must be a T of this channel's EventChannel<T>.
     internal void PublishObject(object? message)
     {
-        var snapshot = subscriptions;
-        if (snapshot.Length == 0)
+        EventSubscription?[] snapshot;
+        int count;
+#if NWUI_ISOLATED
+        lock (gate)
+#endif
         {
-            return;
+            if (live == 0)
+            {
+                return;
+            }
+
+            // Only what is subscribed now: later subscriptions go after `count`, or in another array (Remove).
+            snapshot = subscriptions;
+            count = used;
         }
 
         var previous = EventSubscription.BeginPublish(out var previousOwner);
         try
         {
-            foreach (var subscription in snapshot)
+            for (var i = 0; i < count; i++)
             {
-                subscription.Invoke(message);
+                snapshot[i]?.Invoke(message);
             }
         }
         finally
@@ -79,7 +100,21 @@ public abstract class EventChannel
     private protected IDisposable Add(Delegate handler)
     {
         var subscription = new EventSubscription(this, handler);
-        subscriptions = EventSubscription.Add(subscriptions, subscription);
+        subscription.Bind();
+#if NWUI_ISOLATED
+        lock (gate)
+#endif
+        {
+            if (used == subscriptions.Length)
+            {
+                Array.Resize(ref subscriptions, Math.Max(4, used * 2));
+            }
+
+            subscription.Slot = used;
+            subscriptions[used++] = subscription;
+            live++;
+        }
+
         if (FirstSubscribed is { } first)
         {
             FirstSubscribed = null;
@@ -92,7 +127,43 @@ public abstract class EventChannel
     // Calls handler, an Action<T>, with message, a T.
     private protected abstract void Invoke(Delegate handler, object? message);
 
-    internal void Remove(EventSubscription subscription) => subscriptions = EventSubscription.Remove(subscriptions, subscription);
+    internal void Remove(EventSubscription subscription)
+    {
+#if NWUI_ISOLATED
+        lock (gate)
+#endif
+        {
+            // Ended by two threads at once: the slot may be another subscription's by now.
+            var slot = subscription.Slot;
+            if (slot >= used || subscriptions[slot] != subscription)
+            {
+                return;
+            }
+
+            subscriptions[slot] = null;
+            live--;
+
+            // Closes the holes when they are half of the slots, so each move is paid for by a subscription that ended.
+            // In a new array: a running publish reads the old one, where a new subscription in a slot used before would
+            // get the message being published.
+            if (used >= 16 && live <= used / 2)
+            {
+                var next = new EventSubscription?[Math.Max(16, live * 2)];
+                var kept = 0;
+                for (var i = 0; i < used; i++)
+                {
+                    if (subscriptions[i] is { } one)
+                    {
+                        one.Slot = kept;
+                        next[kept++] = one;
+                    }
+                }
+
+                subscriptions = next;
+                used = kept;
+            }
+        }
+    }
 
     internal void Call(Delegate handler, object? message) => Invoke(handler, message);
 }
@@ -100,6 +171,10 @@ public abstract class EventChannel
 internal sealed class EventSubscription(EventChannel channel, Delegate handler) : IDisposable
 {
     private Delegate? handler = handler;
+
+    /// <summary>Where the channel keeps this subscription.</summary>
+    internal int Slot;
+
     // The scope the handler runs in, and the one whose disposal ends the subscription.
     private Scope? owner;
     private Scope? lifetime;
@@ -109,35 +184,15 @@ internal sealed class EventSubscription(EventChannel channel, Delegate handler) 
     // resolve from where it subscribed, not from wherever the message is published.
     // Made in an event handler, it ends with that handler's component or row, not with the branch the handler's
     // element is in (see Scope.HandlerLifetime).
-    internal static EventSubscription[] Add(EventSubscription[] current, EventSubscription subscription)
+    internal void Bind()
     {
-        var owner = Scope.ForLookup;
+        owner = Scope.ForLookup;
         var owned = Tracker.Current is Effect || Tracker.CurrentOwner is not null;
-        subscription.owner = owner;
-        subscription.lifetime = owned ? owner : Scope.HandlerLifetime;
-        var next = new EventSubscription[current.Length + 1];
-        Array.Copy(current, next, current.Length);
-        next[current.Length] = subscription;
+        lifetime = owned ? owner : Scope.HandlerLifetime;
         if (owned)
         {
-            Lifecycle.OnCleanup(subscription.Dispose);
+            Lifecycle.OnCleanup(Dispose);
         }
-
-        return next;
-    }
-
-    internal static EventSubscription[] Remove(EventSubscription[] current, EventSubscription subscription)
-    {
-        var index = Array.IndexOf(current, subscription);
-        if (index < 0)
-        {
-            return current;
-        }
-
-        var next = new EventSubscription[current.Length - 1];
-        Array.Copy(current, 0, next, 0, index);
-        Array.Copy(current, index + 1, next, index, next.Length - index);
-        return next;
     }
 
     // Handlers run outside the publisher's computation and build: published while B builds, a handler of A must

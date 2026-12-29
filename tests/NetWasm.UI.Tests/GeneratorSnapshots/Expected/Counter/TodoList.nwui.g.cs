@@ -13,11 +13,11 @@ namespace Counter;
 public partial class TodoList : global::NetWasm.UI.Component
 {
     private global::NetWasm.UI.Element input = null!;
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form><input $ id=\"new-todo\" placeholder=\"What needs doing?\"><button $ type=\"submit\">Add</button></form>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<ul></ul>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new global::NetWasm.UI.Template("<li><label><input $> <!--$--></label><button $ class=\"remove\" title=\"Remove\">×</button></li>").Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"status\"><!--$--> of <!--$--> remaining</p>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<button id=\"clear-done\">Clear completed</button>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form><input $ id=\"new-todo\" placeholder=\"What needs doing?\"><button $ type=\"submit\">Add</button></form>", "form,input,button");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<ul></ul>", "ul");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new global::NetWasm.UI.Template("<li><label><input $> <!--$--></label><button $ class=\"remove\" title=\"Remove\">×</button></li>", "li,input,$,button").Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"status\"><!--$--> of <!--$--> remaining</p>", "p,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<button id=\"clear-done\">Clear completed</button>", "button");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

@@ -31,7 +31,7 @@ static int Help(int exitCode)
         usage: SsrBench <command> [options]
 
           verify                                 deterministic gate and outcome checks (run in CI)
-          run [--modes direct,http] [--workloads sync,list,io,nested,mixed] [--concurrency 1,8,64]
+          run [--modes direct,http] [--workloads sync,list,form,io,nested,mixed] [--concurrency 1,8,64]
               [--repeats 3] [--warmup 2] [--duration 5] [--io 5] [--slow 100] [--slow-every 8] [--rows 1000]
               [--permits N] [--queue-limit N]    the endpoint's admission limits (default: NetWasmUIOptions')
               [--out file.json]                  the timed matrix, one fresh process per cell
