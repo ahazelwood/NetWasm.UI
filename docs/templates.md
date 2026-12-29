@@ -276,8 +276,10 @@ The parent's `Max="@max"` or `Label="Guests (max @max)"` is passed as a getter
   hand-written C# components, inherited from a base class, and in components from a referenced
   project or package.
 - If two referenced libraries have a component of the same name, and a property is a `Prop<T>` in only
-  one of them, a tag passes that property's value once. Pass the getter yourself:
-  `Max="@(new(() => max))"`.
+  one of them, a tag passes that property's value once. Use the component's full name
+  (`<Kit.Stepper Max="@max" />`), or an alias of it (`@using Stepper = Kit.Stepper`).
+- An expression passed to a `Prop<T>` runs each time the component reads the property. Create an
+  object once, outside the tag, instead of in it: `Store="@store"`, not `Store="@(new Store())"`.
 - Read a prop with `@Label`, in `@if (Max > 3)`, in `disabled="@(…)"` or as `Max.Value` inside a
   `Func`. Those reads are tracked.
 - Reading `Max.Value` in `OnInit` or other `@code` gives a snapshot, because `Build` is untracked.

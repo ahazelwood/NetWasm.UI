@@ -11,41 +11,41 @@
 //    Each host keeps its own node table, listeners and templates, delegates events from its own root
 //    and tags nodes with its own key, so several apps (or several instances of one app) can share a page.
 
-const OP = {
-  CreateElement: 1,
-  CreateText: 2,
-  CreateAnchor: 3,
-  SetText: 4,
-  SetAttribute: 5,
-  RemoveAttribute: 6,
-  SetProperty: 7,
-  SetBoolProperty: 8,
-  AppendChild: 9,
-  InsertBefore: 10,
-  Remove: 11,
-  Release: 12,
-  AddListener: 13,
-  RemoveListener: 14,
-  Mount: 15,
-  Focus: 16,
-  DefineTemplate: 17,
-  CloneTemplate: 18,
-  SetTextInt: 19,
-  RemoveRange: 20,
-  Call: 21,
-  AddGlobalListener: 22,
-  RemoveGlobalListener: 23,
-  ObserveResize: 24,
-  Portal: 25,
-  TemplateListener: 26,
-  ReleaseBlock: 27,
-  RemoveAnimated: 28,
-  FocusEdge: 29,
-  CreateSvgElement: 30,
-  DefineSvgTemplate: 31,
-  SetSelectedValues: 32,
-  ScrollTo: 33,
-};
+// Opcodes as constants rather than an object: the minifier inlines a constant's number, but keeps an object's property
+// names in every case label. DomOpcodeTests compares the numbers with Op in Op.cs.
+const OP_CreateElement = 1;
+const OP_CreateText = 2;
+const OP_CreateAnchor = 3;
+const OP_SetText = 4;
+const OP_SetAttribute = 5;
+const OP_RemoveAttribute = 6;
+const OP_SetProperty = 7;
+const OP_SetBoolProperty = 8;
+const OP_AppendChild = 9;
+const OP_InsertBefore = 10;
+const OP_Remove = 11;
+const OP_Release = 12;
+const OP_AddListener = 13;
+const OP_RemoveListener = 14;
+const OP_Mount = 15;
+const OP_Focus = 16;
+const OP_DefineTemplate = 17;
+const OP_CloneTemplate = 18;
+const OP_SetTextInt = 19;
+const OP_RemoveRange = 20;
+const OP_Call = 21;
+const OP_AddGlobalListener = 22;
+const OP_RemoveGlobalListener = 23;
+const OP_ObserveResize = 24;
+const OP_Portal = 25;
+const OP_TemplateListener = 26;
+const OP_ReleaseBlock = 27;
+const OP_RemoveAnimated = 28;
+const OP_FocusEdge = 29;
+const OP_CreateSvgElement = 30;
+const OP_DefineSvgTemplate = 31;
+const OP_SetSelectedValues = 32;
+const OP_ScrollTo = 33;
 
 const FLAG_PREVENT_DEFAULT = 1;
 const FLAG_STOP_PROPAGATION = 2;
@@ -465,7 +465,7 @@ export function createDomHost(options = {}) {
   const key = Symbol("nwui");
   // The renderer's id of an element, so events can report their target and focus reads can answer with an id.
   const idKey = Symbol("nwui.id");
-  // An element of a template clone that listens through the template (OP.TemplateListener): the listeners of
+  // An element of a template clone that listens through the template (OP_TemplateListener): the listeners of
   // its hole, one object shared by every clone.
   const rowKey = Symbol("nwui.row");
   // Properties the renderer sets while the page is still server-rendered HTML (see hydrate.js).
@@ -883,50 +883,50 @@ export function createDomHost(options = {}) {
   function read(r) {
     while (!r.done) {
       const op = r.u8();
-      if (held.length !== 0 && op !== OP.Remove) removeHeld();
+      if (held.length !== 0 && op !== OP_Remove) removeHeld();
       switch (op) {
-        case OP.CreateElement:
-        case OP.CreateSvgElement: {
+        case OP_CreateElement:
+        case OP_CreateSvgElement: {
           const id = r.i32();
           const tag = r.str();
-          const n = op === OP.CreateElement ? doc.createElement(tag) : doc.createElementNS(SVG_NS, tag);
+          const n = op === OP_CreateElement ? doc.createElement(tag) : doc.createElementNS(SVG_NS, tag);
           n[idKey] = id;
           nodes[id] = n;
           break;
         }
-        case OP.CreateText: {
+        case OP_CreateText: {
           const id = r.i32();
           nodes[id] = doc.createTextNode(r.str());
           break;
         }
-        case OP.CreateAnchor: {
+        case OP_CreateAnchor: {
           nodes[r.i32()] = doc.createComment("");
           break;
         }
-        case OP.SetText: {
+        case OP_SetText: {
           const n = node(r.i32());
           n.data = r.str();
           binding?.touch(n);
           break;
         }
-        case OP.SetTextInt: {
+        case OP_SetTextInt: {
           const n = node(r.i32());
           n.data = "" + r.i32();
           break;
         }
-        case OP.SetAttribute: {
+        case OP_SetAttribute: {
           const n = node(r.i32());
           const name = r.str();
           n.setAttribute(name, r.str());
           if (name === "value") binding?.touch(n);
           break;
         }
-        case OP.RemoveAttribute: {
+        case OP_RemoveAttribute: {
           const n = node(r.i32());
           n.removeAttribute(r.str());
           break;
         }
-        case OP.SetProperty: {
+        case OP_SetProperty: {
           const n = node(r.i32());
           const name = r.str();
           const value = r.str();
@@ -935,7 +935,7 @@ export function createDomHost(options = {}) {
           if (name === "value") binding?.value(n, value);
           break;
         }
-        case OP.SetBoolProperty: {
+        case OP_SetBoolProperty: {
           const n = node(r.i32());
           const name = r.str();
           const value = r.u8() !== 0;
@@ -943,7 +943,7 @@ export function createDomHost(options = {}) {
           if (hydrating) (n[propKey] ??= {})[name] = value;
           break;
         }
-        case OP.AppendChild: {
+        case OP_AppendChild: {
           const parent = node(r.i32());
           const child = node(r.i32());
           // A comment parent is an insertion point (template <!--@--> hole): the child goes before it.
@@ -952,40 +952,40 @@ export function createDomHost(options = {}) {
           binding?.touch(child);
           break;
         }
-        case OP.InsertBefore: {
+        case OP_InsertBefore: {
           const ref = node(r.i32());
           const child = node(r.i32());
           placeBefore(ref.parentNode, child, ref);
           binding?.touch(child);
           break;
         }
-        case OP.Remove: {
+        case OP_Remove: {
           const n = node(r.i32());
           remove(n);
           mounted.delete(n);
           break;
         }
-        case OP.RemoveAnimated: {
+        case OP_RemoveAnimated: {
           const n = node(r.i32());
           mounted.delete(n);
           removeAnimated(n);
           break;
         }
-        case OP.RemoveRange: {
+        case OP_RemoveRange: {
           removeRange(node(r.i32()), node(r.i32()));
           break;
         }
-        case OP.Release: {
+        case OP_Release: {
           release(r.i32());
           break;
         }
-        case OP.ReleaseBlock: {
+        case OP_ReleaseBlock: {
           const first = r.i32();
           const end = first + r.i32();
           for (let id = first; id < end; id++) release(id);
           break;
         }
-        case OP.AddListener: {
+        case OP_AddListener: {
           const n = node(r.i32());
           const event = r.str();
           const handlerId = r.i32();
@@ -1009,7 +1009,7 @@ export function createDomHost(options = {}) {
           else nodeListeners.set(n, [handlerId]);
           break;
         }
-        case OP.RemoveListener: {
+        case OP_RemoveListener: {
           const n = node(r.i32());
           const handlerId = r.i32();
           if (removeDelegated(n, handlerId)) break;
@@ -1020,7 +1020,7 @@ export function createDomHost(options = {}) {
           }
           break;
         }
-        case OP.Mount: {
+        case OP_Mount: {
           const n = node(r.i32());
           const selector = r.str();
           const target = mountTarget(selector);
@@ -1045,21 +1045,21 @@ export function createDomHost(options = {}) {
           mounted.add(n);
           break;
         }
-        case OP.Focus: {
+        case OP_Focus: {
           node(r.i32())?.focus?.();
           break;
         }
-        case OP.SetSelectedValues: {
+        case OP_SetSelectedValues: {
           // Only the binders send it, and they bring binding.mjs.
           binding.select(node(r.i32()), r);
           break;
         }
-        case OP.FocusEdge: {
+        case OP_FocusEdge: {
           const n = node(r.i32());
           focusEdge(n, r.u8() === 1);
           break;
         }
-        case OP.Call: {
+        case OP_Call: {
           const n = node(r.i32());
           const method = r.str();
           const count = r.u8();
@@ -1068,7 +1068,7 @@ export function createDomHost(options = {}) {
           callMethod(n, method, args);
           break;
         }
-        case OP.ScrollTo: {
+        case OP_ScrollTo: {
           // id 0 is the window. scrollto.mjs applies it; .NET loads that module before it sends this op, and a page
           // without it skips the op's mode and two doubles.
           const id = r.i32();
@@ -1077,7 +1077,7 @@ export function createDomHost(options = {}) {
           else r.pos += 17;
           break;
         }
-        case OP.AddGlobalListener: {
+        case OP_AddGlobalListener: {
           const which = r.u8();
           const event = r.str();
           const handlerId = r.i32();
@@ -1087,17 +1087,17 @@ export function createDomHost(options = {}) {
           addGlobal(which === 1 ? doc.defaultView : doc, event, handlerId, flags, keys, withinId ? node(withinId) ?? null : null);
           break;
         }
-        case OP.RemoveGlobalListener: {
+        case OP_RemoveGlobalListener: {
           removeGlobal(r.i32());
           break;
         }
-        case OP.ObserveResize: {
+        case OP_ObserveResize: {
           const n = node(r.i32());
           const handlerId = r.i32();
           if (n && typeof ResizeObserver === "function") observeResize(n, handlerId);
           break;
         }
-        case OP.Portal: {
+        case OP_Portal: {
           const n = node(r.i32());
           const selector = r.str();
           const target = mountTarget(selector);
@@ -1106,18 +1106,18 @@ export function createDomHost(options = {}) {
           mounted.add(n);
           break;
         }
-        case OP.DefineTemplate:
-        case OP.DefineSvgTemplate: {
+        case OP_DefineTemplate:
+        case OP_DefineSvgTemplate: {
           const id = r.i32();
-          defineTemplate(id, r.str(), op === OP.DefineSvgTemplate);
+          defineTemplate(id, r.str(), op === OP_DefineSvgTemplate);
           break;
         }
-        case OP.CloneTemplate: {
+        case OP_CloneTemplate: {
           const id = r.i32();
           cloneTemplate(id, r.i32());
           break;
         }
-        case OP.TemplateListener: {
+        case OP_TemplateListener: {
           const t = templates.get(r.i32());
           const hole = r.i32();
           const event = r.str();

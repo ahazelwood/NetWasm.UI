@@ -199,12 +199,15 @@ public class CallbackCodeTests : RendererTest
 
     private static List<Diagnostic> Errors(string markup, string code, params string[] libraries) => ErrorsOf(markup, Members, code, libraries);
 
-    private static List<Diagnostic> ErrorsOf(string markup, string members, string code, params string[] libraries)
+    private static List<Diagnostic> ErrorsOf(string markup, string members, string code, params string[] libraries) =>
+        ErrorsUsing("@using Kit\n", markup, members, code, libraries);
+
+    private static List<Diagnostic> ErrorsUsing(string usings, string markup, string members, string code, params string[] libraries)
     {
         var references = libraries.Prepend(Kit).Select((l, i) => LazyComponentGeneratorTests.Library("Kit" + i, "#nullable enable\n" + l)).ToArray();
         CSharpGeneratorDriver.Create(
                 new[] { new TemplateGenerator().AsSourceGenerator() },
-                new AdditionalText[] { new Text("C:\\p\\Host.nwui", "@using Kit\n<div>" + markup + "</div>\n" + members) },
+                new AdditionalText[] { new Text("C:\\p\\Host.nwui", usings + "<div>" + markup + "</div>\n" + members) },
                 optionsProvider: LazyComponentGeneratorTests.ModelBindingOptions)
             .RunGeneratorsAndUpdateCompilation(LazyComponentGeneratorTests.Compilation("App", "#nullable enable\n" + code, references), out var output, out var generated);
         return generated.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
@@ -248,5 +251,34 @@ public class CallbackCodeTests : RendererTest
         Assert.Empty(Errors("<Item OnSelect=\"@IsOne(1)\" />", own));
         Assert.Empty(Errors("<Other.Item OnSelect=\"@IsOne(1)\" />", "", other));
         Assert.Empty(Errors("<Item OnSelect=\"@MakeText()\" />", "", other));
+    }
+
+    private const string Meter = "namespace Other { public class Meter : NetWasm.UI.Component { public bool OnSelect { get; set; }" + Build + " }";
+
+    [Fact]
+    public void An_alias_in_the_template_means_the_component_it_names()
+    {
+        Assert.Empty(ErrorsUsing("@using Choice = Kit.Item\n", "<Choice OnSelect=\"@Add(1)\" />", Members, ""));
+        Assert.Empty(ErrorsUsing("@using Choice = global::Mine.Own\n", "<Choice OnDone=\"@Add(1)\" />", Members,
+            "namespace Mine { public class Own : NetWasm.UI.Component { public System.Action? OnDone { get; set; }" + Build + " }"));
+        Assert.Empty(ErrorsUsing("@using Item = Other.Meter\n", "<Item OnSelect=\"@IsOne(1)\" />", Members, "", Meter));
+    }
+
+    [Fact]
+    public void A_global_alias_wins_over_a_librarys_component_of_that_name() =>
+        Assert.Empty(ErrorsUsing("", "<Item OnSelect=\"@IsOne(1)\" />", Members, "global using Item = Other.Meter;", Meter));
+
+    [Fact]
+    public void A_full_name_means_the_librarys_component_beside_an_own_one()
+    {
+        const string own = "public class Item : NetWasm.UI.Component { public System.Action? OnDone { get; set; } public System.Action? OnClick { get; set; } public bool OnSelect { get; set; }" + Build;
+        const string other = "namespace Other { public class Item : NetWasm.UI.Component { public bool OnDone { get; set; } public bool OnClick { get; set; }" + Build + " }";
+
+        Assert.Empty(ErrorsUsing("", "<Other.Item OnDone=\"@IsOne(1)\" OnClick=\"@IsOne(1)\" />", Members, own, other));
+        Assert.Empty(ErrorsUsing("@using Choice = Other.Item\n", "<Choice OnDone=\"@IsOne(1)\" />", Members, own, other));
+        Assert.Empty(ErrorsUsing("", "<Item OnDone=\"@Add(1)\" OnClick=\"@Add(1)\" />", Members, own, other));
+
+        // Code to run in the library's, though the project's own takes a value there.
+        Assert.Empty(ErrorsUsing("", "<Kit.Item OnSelect=\"@Add(1)\" />", Members, own));
     }
 }

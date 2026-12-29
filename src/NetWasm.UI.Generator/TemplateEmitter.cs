@@ -40,7 +40,7 @@ internal sealed class TemplateEmitter
     private readonly List<TemplateException> warnings;
     private readonly IReadOnlyDictionary<string, GenericComponent>? genericComponents;
 
-    // Names the template's own usings give (@using Table = Kit.Table<string>).
+    // Names the template's own usings give, with what each stands for (@using Table = Kit.Table<string>: Kit.Table).
     private readonly Dictionary<string, string> aliases = new(System.StringComparer.Ordinal);
     // The generic methods that infer type arguments for component tags (see BeginInferred), added to the class.
     private readonly List<string> factories = new();
@@ -170,7 +170,7 @@ internal sealed class TemplateEmitter
             var equals = u.Code.IndexOf('=');
             if (equals > 0)
             {
-                e.aliases[u.Code.Substring(0, equals).Trim()] = SimpleName(SyntaxFactory.ParseTypeName(u.Code.Substring(equals + 1)));
+                e.aliases[u.Code.Substring(0, equals).Trim()] = TemplateCompiler.TypeName(SyntaxFactory.ParseTypeName(u.Code.Substring(equals + 1)));
             }
         }
 
@@ -3123,10 +3123,14 @@ internal sealed class TemplateEmitter
             return null;
         }
 
-        // A project's events are listed by name; the other callbacks by property, marked.
-        var component = aliases.TryGetValue(tag, out var target) ? target : tag.Substring(tag.LastIndexOf('.') + 1);
-        var evt = a.Name.Substring(2);
-        return componentEvents.Contains(TemplateCompiler.CallbackMark + component + "." + a.Name) || componentEvents.Contains(component + "." + evt)
+        // A project's events are listed by name; the other callbacks by property, marked. A full name says which component
+        // it is; a shorter one (Parts.Bar) is looked up by the class name alone.
+        var name = aliases.TryGetValue(tag, out var target) ? target : tag;
+        var component = name.Substring(name.LastIndexOf('.') + 1);
+        return !componentEvents.Contains(TemplateCompiler.PlainCallbackMark + name + "." + a.Name)
+            && (componentEvents.Contains(TemplateCompiler.CallbackMark + name + "." + a.Name)
+                || componentEvents.Contains(TemplateCompiler.CallbackMark + component + "." + a.Name)
+                || componentEvents.Contains(component + "." + a.Name.Substring(2)))
             ? CodeToRun(a.Segments[0].Text)
             : null;
     }
@@ -3149,7 +3153,7 @@ internal sealed class TemplateEmitter
             foreach (var entry in componentEvents)
             {
                 var dot = entry.IndexOf('.');
-                if (dot <= 0 || entry.StartsWith(TemplateCompiler.CallbackMark, System.StringComparison.Ordinal))
+                if (dot <= 0 || entry[0] == TemplateCompiler.CallbackMark[0] || entry[0] == TemplateCompiler.PlainCallbackMark[0])
                 {
                     continue;
                 }
@@ -3390,17 +3394,12 @@ internal sealed class TemplateEmitter
     // The same for a library's component, or a property the project's own inherits. An @using alias of this file may name it.
     private bool IsLibraryReactiveProp(string tag, string prop)
     {
-        var name = aliases.TryGetValue(tag, out var target) ? target : tag.Substring(tag.LastIndexOf('.') + 1);
-        return reactiveProps.Contains(TemplateCompiler.LibraryPropMark + name + "." + prop);
+        // A full name says which component it is; a shorter one (Parts.Bar) is looked up by the class name alone.
+        var name = aliases.TryGetValue(tag, out var target) ? target : tag;
+        return (target is null && reactiveProps.Contains(TemplateCompiler.GlobalAliasMark + tag + "." + prop))
+            || reactiveProps.Contains(TemplateCompiler.LibraryPropMark + name + "." + prop)
+            || reactiveProps.Contains(TemplateCompiler.LibraryPropMark + name.Substring(name.LastIndexOf('.') + 1) + "." + prop);
     }
-
-    private static string SimpleName(TypeSyntax type) => type switch
-    {
-        QualifiedNameSyntax q => q.Right.Identifier.ValueText,
-        AliasQualifiedNameSyntax a => a.Name.Identifier.ValueText,
-        SimpleNameSyntax s => s.Identifier.ValueText,
-        _ => string.Empty,
-    };
 
     /// <summary>
     /// Whether a library's or an inherited <c>Prop&lt;T&gt;</c> takes the expression itself: a literal (<c>Disabled="@true"</c>) never
