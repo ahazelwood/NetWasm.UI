@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class MeterHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>", "main");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

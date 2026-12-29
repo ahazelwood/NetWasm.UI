@@ -12,7 +12,7 @@ namespace Site.Demos;
 
 public partial class Stepper : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"stepper\"><span class=\"stepper-label\"><!--$--></span><button $ class=\"btn btn-sm\" aria-label=\"Less\">−</button><output><!--$--></output><button $ class=\"btn btn-sm\" aria-label=\"More\">+</button></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"stepper\"><span class=\"stepper-label\"><!--$--></span><button $ class=\"btn btn-sm\" aria-label=\"Less\">−</button><output><!--$--></output><button $ class=\"btn btn-sm\" aria-label=\"More\">+</button></div>", "div,$,button,$,button");
 
     public global::NetWasm.UI.Prop<
 #line 9 "/_/site/Site.App/Demos/Stepper.nwui"

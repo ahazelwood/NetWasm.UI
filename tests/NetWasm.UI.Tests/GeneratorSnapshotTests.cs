@@ -191,6 +191,20 @@ public class GeneratorSnapshotTests(ITestOutputHelper output)
         Assert.True(differ.Count == 0, $"Unused hooks changed the generated code of '{corpus.Name}': {string.Join(", ", differ)}");
     }
 
+    /// <summary>
+    /// The hole list the generator writes next to a template's markup is the one the runtime's scanner (and the host)
+    /// finds in it, for every generated template.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CorpusNames))]
+    public void Generated_hole_lists_match_the_markup(string name)
+    {
+        var generated = Generate(RepoRoot(), Corpora.Single(c => c.Name == name));
+        var count = generated.Sum(g => TemplateHoles.AssertMatchTheMarkup(g.Value));
+
+        Assert.True(count > 0, $"No template found in the generated code of '{name}'.");
+    }
+
     [Fact]
     public void Every_snapshot_folder_belongs_to_a_corpus()
     {

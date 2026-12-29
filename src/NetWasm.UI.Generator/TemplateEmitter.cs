@@ -61,6 +61,8 @@ internal sealed class TemplateEmitter
     private readonly List<string> templateListeners = new();
     // Per template: whether its markup is SVG content (it is cloned inside an <svg>; see Template.Svg).
     private readonly List<bool> templateSvg = new();
+    // Per template: its holes in document order, as Template's constructor takes them ("tr,$,a,@").
+    private readonly List<string> templateHoles = new();
 
     // Whether the template being emitted is cloned inside an <svg> element (and not inside a <foreignObject>).
     private bool svgContext;
@@ -267,16 +269,16 @@ internal sealed class TemplateEmitter
             header.Append("    private static readonly global::NetWasm.UI.Template __nwT").Append(i.ToString(CultureInfo.InvariantCulture));
             if (templateSvg[i])
             {
-                header.Append(" = global::NetWasm.UI.Template.Svg(").Append(Literal(templates[i])).Append(')')
+                header.Append(" = global::NetWasm.UI.Template.Svg(").Append(Literal(templates[i])).Append(", ").Append(Literal(templateHoles[i])).Append(')')
                     .Append(templateListeners[i]).Append(";\n");
             }
             else if (templateListeners[i].Length == 0)
             {
-                header.Append(" = new(").Append(Literal(templates[i])).Append(");\n");
+                header.Append(" = new(").Append(Literal(templates[i])).Append(", ").Append(Literal(templateHoles[i])).Append(");\n");
             }
             else
             {
-                header.Append(" = new global::NetWasm.UI.Template(").Append(Literal(templates[i])).Append(')')
+                header.Append(" = new global::NetWasm.UI.Template(").Append(Literal(templates[i])).Append(", ").Append(Literal(templateHoles[i])).Append(')')
                     .Append(templateListeners[i]).Append(";\n");
             }
         }
@@ -447,10 +449,10 @@ internal sealed class TemplateEmitter
     {
         var html = new StringBuilder();
         var calls = new List<System.Action>();
-        var holeCount = 0;
-        BuildTemplate(el, skip, isRoot: true, html, calls, ref holeCount, svgContext);
+        var holes = new List<string>();
+        BuildTemplate(el, skip, isRoot: true, html, calls, holes, svgContext);
 
-        var index = TemplateIndex(html.ToString(), string.Empty);
+        var index = TemplateIndex(html.ToString(), holes, string.Empty);
         sb.Append("__nwT").Append(index.ToString(CultureInfo.InvariantCulture)).Append(".Clone()");
         foreach (var call in calls)
         {
@@ -460,7 +462,7 @@ internal sealed class TemplateEmitter
         sb.Append(".Root");
     }
 
-    private int TemplateIndex(string markup, string listeners)
+    private int TemplateIndex(string markup, List<string> holes, string listeners)
     {
         for (var i = 0; i < templates.Count; i++)
         {
@@ -473,6 +475,7 @@ internal sealed class TemplateEmitter
         templates.Add(markup);
         templateListeners.Add(listeners);
         templateSvg.Add(svgContext);
+        templateHoles.Add(string.Join(",", holes));
         return templates.Count - 1;
     }
 
@@ -487,10 +490,10 @@ internal sealed class TemplateEmitter
     {
         var html = new StringBuilder();
         var calls = new List<System.Action>();
-        var holeCount = 0;
+        var holes = new List<string>();
         var row = new RowParts();
-        BuildTemplate(root, key, isRoot: true, html, calls, ref holeCount, svgContext, row);
-        var index = TemplateIndex(html.ToString(), row.Listeners.ToString());
+        BuildTemplate(root, key, isRoot: true, html, calls, holes, svgContext, row);
+        var index = TemplateIndex(html.ToString(), holes, row.Listeners.ToString());
 
         // With a typed loop variable every lambda parameter needs its type.
         var typed = node.Type is not null;
@@ -572,10 +575,19 @@ internal sealed class TemplateEmitter
         return false;
     }
 
+    // Records a hole where its marker goes into the markup, and returns its number.
+    private static int AddHole(List<string> holes, string hole)
+    {
+        holes.Add(hole);
+        return holes.Count - 1;
+    }
+
+    /// <param name="holes">The template's holes so far: the tag of an element, <c>$</c> for text, <c>@</c> for an
+    /// insertion point. The root is the first.</param>
     /// <param name="svg">Whether <paramref name="el"/> sits in SVG content: inside an <c>&lt;svg&gt;</c> and not inside a
     /// <c>&lt;foreignObject&gt;</c>. Blocks and components inside it are emitted in the same context, so their
     /// templates are SVG content too (<c>Template.Svg</c>).</param>
-    private void BuildTemplate(TElement el, TAttribute? skip, bool isRoot, StringBuilder html, List<System.Action> calls, ref int holeCount, bool svg, RowParts? row = null)
+    private void BuildTemplate(TElement el, TAttribute? skip, bool isRoot, StringBuilder html, List<System.Action> calls, List<string> holes, bool svg, RowParts? row = null)
     {
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack(); // see EmitNode
         var childSvg = (svg || string.Equals(el.Tag, "svg", System.StringComparison.OrdinalIgnoreCase))
@@ -668,7 +680,7 @@ internal sealed class TemplateEmitter
         }
 
         var needsHole = refName is not null || dynamic.Attributes.Count > 0 || tail < children.Count;
-        var hole = isRoot ? 0 : needsHole ? ++holeCount : -1;
+        var hole = isRoot || needsHole ? AddHole(holes, el.Tag.ToLowerInvariant()) : -1;
 
         html.Append('<').Append(el.Tag);
         if (!isRoot && needsHole)
@@ -796,7 +808,7 @@ internal sealed class TemplateEmitter
                 case TExpr x:
                 {
                     html.Append("<!--$-->");
-                    var h = ++holeCount;
+                    var h = AddHole(holes, "$");
                     if (row is not null)
                     {
                         var slot = row.Slots++;
@@ -821,12 +833,12 @@ internal sealed class TemplateEmitter
 
                 case TElement e when !e.IsComponent:
                     // A row's bind function runs after the calls, too late for the text of an option that is its value.
-                    BuildTemplate(e, null, isRoot: false, html, calls, ref holeCount, childSvg, valueLast ? null : row);
+                    BuildTemplate(e, null, isRoot: false, html, calls, holes, childSvg, valueLast ? null : row);
                     break;
                 default:
                 {
                     html.Append("<!--@-->");
-                    var h = ++holeCount;
+                    var h = AddHole(holes, "@");
                     calls.Add(() =>
                     {
                         sb.Append(".With(").Append(h.ToString(CultureInfo.InvariantCulture)).Append(", ");

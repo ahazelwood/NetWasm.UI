@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class Greeter : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p class=\"greeter\"><!--$-->, <!--$-->! (<!--$-->)</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<p class=\"greeter\"><!--$-->, <!--$-->! (<!--$-->)</p>", "p,$,$,$");
 
     public global::NetWasm.UI.Prop<
 #line 5 "/_/tests/NetWasm.UI.Tests/Templates/Greeter.nwui"

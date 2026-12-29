@@ -18,3 +18,5 @@ static NetWasm.UI.Html.OnDeactivated(System.Action! callback) -> void
 static NetWasm.UI.Html.RefreshIf(System.Func<bool>! stale) -> void
 virtual NetWasm.UI.Routing.RouteOutlet.ShouldKeep(NetWasm.UI.Routing.Route! route) -> bool
 static NetWasm.UI.Html.KeepAlive<TKey>(System.Func<TKey>! key, System.Func<TKey, NetWasm.UI.Node!>! render, int max = 10) -> NetWasm.UI.Fragment!
+NetWasm.UI.Template.Template(string! html, string! holes) -> void
+static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!
