@@ -12,14 +12,14 @@ namespace Primitives;
 
 public partial class TemplateDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><!--@--><output id=\"tpl-rated\"><!--$--></output><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output><button $ id=\"tpl-refill\" type=\"button\">Refill the names</button> <output id=\"tpl-refills\"><!--$--></output><ul $ id=\"tpl-names\"></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>zero</span>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<span>one or two (<!--$-->)</span>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<span>other</span>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b>Given header</b>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>Later header</b>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<b class=\"tpl-exit\">Leaving header</b>");
-    private static readonly global::NetWasm.UI.Template __nwT7 = new("<li><!--$--> <input $ class=\"tpl-note\"></li>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div id=\"template-body\"><p><button $ id=\"tpl-next\" type=\"button\">Next step</button><button $ id=\"tpl-unrelated\" type=\"button\">Unrelated <!--$--></button></p><p $ id=\"tpl-switch\"></p><!--@--><!--@--><!--@--><!--@--><button $ id=\"tpl-later\" type=\"button\">Toggle the header</button><!--@--><button $ id=\"tpl-exit\" type=\"button\">Toggle the animated header</button><!--@--><output id=\"tpl-rated\"><!--$--></output><button $ id=\"tpl-theme\" type=\"button\">Read the accent</button><output id=\"tpl-theme-out\"><!--$--></output><button $ id=\"tpl-refill\" type=\"button\">Refill the names</button> <output id=\"tpl-refills\"><!--$--></output><ul $ id=\"tpl-names\"></ul></div>", "div,button,button,$,p,@,@,@,@,button,@,button,@,$,button,$,button,$,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>zero</span>", "span");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<span>one or two (<!--$-->)</span>", "span,$");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<span>other</span>", "span");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b>Given header</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>Later header</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<b class=\"tpl-exit\">Leaving header</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT7 = new("<li><!--$--> <input $ class=\"tpl-note\"></li>", "li,$,input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

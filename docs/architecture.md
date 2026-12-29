@@ -206,8 +206,9 @@ building it node by node. The generator turns every native element subtree of a 
 a static template. Only bound attributes, handlers, `@expr` text and components/blocks cost ops
 per instance.
 
-**Holes.** `Template` (in `Template.cs`) scans its HTML for holes in C#, without parsing it into
-nodes. A hole is one of:
+**Holes.** The generator writes the list of holes next to the HTML (`new("<p><!--$--></p>", "p,$")`),
+so an app whose templates are all `.nwui` files carries no scanner. For a `Template` written in C#,
+`Template.cs` scans the HTML for them, without parsing it into nodes. A hole is one of:
 
 - the root element;
 - an element with a bare `$` attribute;

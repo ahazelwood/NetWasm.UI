@@ -79,6 +79,55 @@ public sealed class Template
     }
 
     /// <summary>
+    /// For generated code, which knows the holes of its markup, so an app whose templates are all generated carries no
+    /// scanner. <paramref name="holes"/> has one entry per hole in document order, separated by commas: the lowercase
+    /// tag of an element (the root first), <c>$</c> for a text hole and <c>@</c> for an insertion point. It isn't checked
+    /// against the markup; in your own code use <see cref="Template(string)"/>.
+    /// </summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public Template(string html, string holes)
+        : this(html, holes, svg: false)
+    {
+    }
+
+    private Template(string html, string holes, bool svg)
+    {
+        Html = html;
+        IsSvg = svg;
+#if NWUI_ISOLATED
+        Id = System.Threading.Interlocked.Increment(ref nextId);
+#else
+        Id = nextId++;
+#endif
+        // Plain loops, like the scanner's: this runs in every app, so it brings nothing else into the Wasm.
+        var count = 1;
+        for (var i = 0; i < holes.Length; i++)
+        {
+            if (holes[i] == ',')
+            {
+                count++;
+            }
+        }
+
+        kinds = new byte[count];
+        tags = new string[count];
+        var start = 0;
+        for (var hole = 0; hole < count; hole++)
+        {
+            var end = start;
+            while (end < holes.Length && holes[end] != ',')
+            {
+                end++;
+            }
+
+            var c = holes[start];
+            kinds[hole] = c == '$' ? TextHole : c == '@' ? AnchorHole : ElementHole;
+            tags[hole] = c is '$' or '@' ? string.Empty : holes.Substring(start, end - start);
+            start = end + 1;
+        }
+    }
+
+    /// <summary>
     /// A template of SVG content: its markup is parsed as if it were inside an <c>&lt;svg&gt;</c> element, so its
     /// elements are SVG elements (a <c>&lt;foreignObject&gt;</c> switches back to HTML). Use it for markup that is
     /// cloned into an <c>&lt;svg&gt;</c>, such as a row of circles; the .nwui generator does this for blocks inside
@@ -86,11 +135,15 @@ public sealed class Template
     /// </summary>
     public static Template Svg(string html) => new(html, svg: true);
 
+    /// <summary>For generated code: SVG content whose holes are known (see <see cref="Template(string, string)"/>).</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static Template Svg(string html, string holes) => new(html, holes, svg: true);
+
     internal int Id { get; }
 
     internal string Html { get; }
 
-    /// <summary>Whether the markup is SVG content (see <see cref="Svg"/>).</summary>
+    /// <summary>Whether the markup is SVG content (see <see cref="Svg(string)"/>).</summary>
     internal bool IsSvg { get; }
 
     /// <summary>Number of holes including the root (hole 0).</summary>
@@ -356,27 +409,22 @@ public sealed class Template
             throw new ArgumentException("Template: the HTML must contain a root element.", nameof(html));
         }
 
+        // Array.Resize rather than Array.Copy(Array, Array, int): the untyped Copy brings the base library's copy
+        // with primitive widening (about 5 KB of Wasm), and Resize<byte> and Resize<string> are there already.
         if (count != kinds.Length)
         {
-            var k = new byte[count];
-            var t = new string[count];
-            Array.Copy(kinds, k, count);
-            Array.Copy(tags, t, count);
-            kinds = k;
-            tags = t;
+            Array.Resize(ref kinds, count);
+            Array.Resize(ref tags, count);
         }
     }
 
     private static void Add(ref byte[] kinds, ref string[] tags, ref int count, byte kind, string tag)
     {
+        // Resize rather than Copy, as in Scan.
         if (count == kinds.Length)
         {
-            var k = new byte[count * 2];
-            var t = new string[count * 2];
-            Array.Copy(kinds, k, count);
-            Array.Copy(tags, t, count);
-            kinds = k;
-            tags = t;
+            Array.Resize(ref kinds, count * 2);
+            Array.Resize(ref tags, count * 2);
         }
 
         kinds[count] = kind;

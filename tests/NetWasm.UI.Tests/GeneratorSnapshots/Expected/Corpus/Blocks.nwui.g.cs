@@ -12,14 +12,14 @@ namespace Snapshots;
 
 public partial class Blocks : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><p $></p><p $></p><ul $></ul><ul $></ul><p $></p><p $></p><!--@--><!--@--><div>case 1: text default: more break; here</div><div $></div><p>In any case: showcase default: yes</p></section>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<b>ready</b>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<i>busy</i>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li><!--$--></li>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b>a</b>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<i>b</i>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<span>x</span>");
-    private static readonly global::NetWasm.UI.Template __nwT7 = new("<b>in case of doubt: ask</b>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<section><p $></p><p $></p><ul $></ul><ul $></ul><p $></p><p $></p><!--@--><!--@--><div>case 1: text default: more break; here</div><div $></div><p>In any case: showcase default: yes</p></section>", "section,p,p,ul,ul,p,p,@,@,div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<b>ready</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<i>busy</i>", "i");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<li><!--$--></li>", "li,$");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<b>a</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<i>b</i>", "i");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<span>x</span>", "span");
+    private static readonly global::NetWasm.UI.Template __nwT7 = new("<b>in case of doubt: ask</b>", "b");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

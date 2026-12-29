@@ -12,13 +12,13 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class SwitchProse : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><p $ class=\"doubt\"></p><p $ class=\"see\"></p><p $ class=\"escaped\"></p><p $ class=\"other\"></p><p $ class=\"last\"></p><p $ class=\"firm\"></p><p $ class=\"spaced\"></p><p $ class=\"aligned\"></p><p $ class=\"glued\"></p><p $ class=\"literal\"></p><p $ class=\"emptycase\"></p><p $ class=\"emptydefault\"></p><ul $ class=\"none\"></ul></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>see case 2: details</span>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<b>firm</b>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<b>two</b>");
-    private static readonly global::NetWasm.UI.Template __nwT4 = new("<i>big <!--$--></i>");
-    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>one</b>");
-    private static readonly global::NetWasm.UI.Template __nwT6 = new("<i>two</i>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div><p $ class=\"doubt\"></p><p $ class=\"see\"></p><p $ class=\"escaped\"></p><p $ class=\"other\"></p><p $ class=\"last\"></p><p $ class=\"firm\"></p><p $ class=\"spaced\"></p><p $ class=\"aligned\"></p><p $ class=\"glued\"></p><p $ class=\"literal\"></p><p $ class=\"emptycase\"></p><p $ class=\"emptydefault\"></p><ul $ class=\"none\"></ul></div>", "div,p,p,p,p,p,p,p,p,p,p,p,p,ul");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<span>see case 2: details</span>", "span");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<b>firm</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<b>two</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT4 = new("<i>big <!--$--></i>", "i,$");
+    private static readonly global::NetWasm.UI.Template __nwT5 = new("<b>one</b>", "b");
+    private static readonly global::NetWasm.UI.Template __nwT6 = new("<i>two</i>", "i");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

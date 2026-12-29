@@ -22,3 +22,5 @@ static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, 
 static NetWasm.UI.Html.Watch<T>(NetWasm.UI.Reactive.IReadOnlySignal<T>! signal, System.Action<T>! changed) -> System.IDisposable!
 static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T, T>! changed) -> System.IDisposable!
 static NetWasm.UI.Html.Watch<T>(System.Func<T>! value, System.Action<T>! changed) -> System.IDisposable!
+NetWasm.UI.Template.Template(string! html, string! holes) -> void
+static NetWasm.UI.Template.Svg(string! html, string! holes) -> NetWasm.UI.Template!

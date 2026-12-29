@@ -13,7 +13,7 @@ namespace NetWasm.UI.Tests.Templates;
 public partial class Greeting : global::NetWasm.UI.Component
 {
     private global::NetWasm.UI.Element input = null!;
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"greeting\"><h1>Hello, <!--$-->!</h1><p $>Count: <!--$--> · doubled: <!--$--></p><button $ id=\"inc\">+1</button><input $><input $ type=\"checkbox\"><span class=\"mail\">me@example.com @home &lt;3&gt; AB</span><p class=\"value\"><!--$--></p></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"greeting\"><h1>Hello, <!--$-->!</h1><p $>Count: <!--$--> · doubled: <!--$--></p><button $ id=\"inc\">+1</button><input $><input $ type=\"checkbox\"><span class=\"mail\">me@example.com @home &lt;3&gt; AB</span><p class=\"value\"><!--$--></p></div>", "div,$,p,$,$,button,input,input,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
