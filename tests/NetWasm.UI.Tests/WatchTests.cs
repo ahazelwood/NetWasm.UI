@@ -46,11 +46,11 @@ public class WatchTests : RendererTest
         var n = new Signal<int>(0);
         var show = new Signal<bool>(true);
         var handle = Watch(n, now => log.Add("handle " + now));
-        App.Mount(new Lambda(() => Div(When(() => show.Value, () => new Lambda(() =>
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Div(new Lambda(() =>
         {
             Watch(n, now => log.Add("part " + now));
             return P();
-        })))), "#app");
+        }))))), "#app");
 
         n.Value = 1;
         handle.Dispose();
@@ -101,7 +101,7 @@ public class WatchTests : RendererTest
     {
         var host = new WatchHost();
         var show = new Signal<bool>(true);
-        App.Mount(new Lambda(() => Div(When(() => show.Value, () => host))), "#app");
+        App.Mount(new Lambda(() => Div(When(() => show.Value, () => Div(host)))), "#app");
         Assert.Equal(["size 1"], host.Log);
         host.Log.Clear();
 
