@@ -48,6 +48,8 @@
     <!-- For WorkerDataTests: the project they are in builds for the browser only. -->
     <Compile Include="..\..\src\NetWasm.UI.Workers\WorkerData.cs;..\..\src\NetWasm.UI.Workers\Attributes.cs" Link="Workers\%(Filename)%(Extension)" />
     <Compile Include="..\..\benchmarks\Shared\ModelItems.cs;..\..\benchmarks\Shared\ModelCases.cs" Link="Benchmarks\%(Filename)%(Extension)" />
+    <!-- The "scaling" benchmark's (ScalingCasesTests). -->
+    <Compile Include="..\..\benchmarks\Shared\ScalingCases.cs;..\..\benchmarks\Shared\ScalingApp.cs" Link="Benchmarks\%(Filename)%(Extension)" />
     <CompilerVisibleProperty Include="RootNamespace;ProjectDir;NetWasmUIModelBinding" />
   </ItemGroup>
 </Project>

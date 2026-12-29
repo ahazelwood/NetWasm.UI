@@ -57,7 +57,7 @@ different builds", the browser has an old file of the app or of the worker.
 ## `DateTime.Now` or `DateTime.Today` is wrong
 
 They are in UTC in the browser, not in the user's time zone, and `ToLocalTime()` changes nothing.
-See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-time-zone).
+Use `UserTime.Now` and `UserTime.Today`. See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-time-zone).
 
 ## Build errors
 
@@ -103,7 +103,7 @@ See [Show times in the user's time zone](js-interop.md#show-times-in-the-users-t
   A host function used as `JSSubscription` must return an object with a `dispose()` method. See
   [JavaScript interop](js-interop.md#pitfalls).
 - **`NWSDK108` for `nwui.dom`, `nwui.binding`, `nwui.files`, `nwui.announce`, `nwui.resize`,
-  `nwui.events`, `nwui.pointer`, `nwui.capture`, `nwui.selection`, `nwui.textselection` or
+  `nwui.events`, `nwui.pointer`, `nwui.target`, `nwui.capslock`, `nwui.capture`, `nwui.selection`, `nwui.textselection` or
   `nwui.scroll`.** The app sets `NetWasmUIAddDomModule=false` and passes its own host to `open()`.
   Declare the modules with
   `<NetWasmJavaScriptModule Include="nwui.dom" HostSupplied="true" />`; see

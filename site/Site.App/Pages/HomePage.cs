@@ -17,19 +17,19 @@ public sealed class HomePage : Component
         @* CounterView.nwui → public partial class CounterView : Component *@
         <section>
             <h2>Counter</h2>
-            <p>Count: <strong>@count</strong> &middot; doubled: @doubled</p>
-            <button @onclick="() => count.Value++">+1</button>
-            <button disabled="@(count.Value == 0)" @onclick="() => count.Value = 0">Reset</button>
-            @if (count.Value >= 10) {
+            <p>Count: <strong>@Count</strong> &middot; doubled: @Doubled</p>
+            <button @onclick="Count++">+1</button>
+            <button disabled="@(Count == 0)" @onclick="Count = 0">Reset</button>
+            @if (Count >= 10) {
                 <p class="hint">That's a lot of clicks!</p>
             }
         </section>
 
         @code {
-            private readonly Signal<int> count = new(0);
-            private Computed<int> doubled = null!;
+            [Reactive] private partial int Count { get; set; }
+            [Computed] private partial int Doubled { get; }
 
-            partial void OnInit() => doubled = new Computed<int>(() => count.Value * 2);
+            private int ComputeDoubled() => Count * 2;
         }
         """;
 

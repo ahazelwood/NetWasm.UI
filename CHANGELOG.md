@@ -40,6 +40,23 @@ See [Compatibility and versioning](docs/compatibility.md).
   of a wizard, by the same rules as kept pages; in templates, `<KeepAlive key="@tab.Value"
   context="name">`. A tag without `key` is still a component of that name. See "Keep tabs and wizard
   steps" in docs/components.md.
+- `UserTime`: the user's time zone, which .NET in the browser doesn't know (`DateTime.Now` is UTC
+  there). `UserTime.Now` and `UserTime.Today`, and `UserTime.From` and `FromUtc` to convert a time,
+  with the offset that applies at that time (#365). Server renders and prerendered pages get UTC. In
+  tests, `TestRenderer.RenderIn(timeZone, component)` and `TestRenderer.TimeZone` set the zone. Apps
+  that don't use it download nothing for it. An app that supplies its own browser modules and uses it
+  needs the new `nwui.time` (docs/embedding.md). See "Show times in the user's time zone" in
+  docs/js-interop.md.
+- Prerendering at publish runs in UTC instead of the build machine's time zone, also for the app's
+  own JavaScript modules.
+- `DomEvent.TargetMatches(selector, within)` and `TargetAttribute(name, selector)` (#227) tell what an
+  event hit, by CSS selector: a drag that must not start on a button inside its card, or one listener
+  that reads the clicked row's `data-row`. `DomEvent.CapsLock` tells whether Caps Lock is on, for a
+  hint at a password field. All are read during the handler, so nothing more is sent with events. The
+  queries and `CapsLock` have a module each, `nwui.target` and `nwui.capslock`, bundled only into apps
+  that use them; an app that supplies its own browser modules needs them then (docs/embedding.md). See
+  "Ask what was hit" in docs/components.md.
+- `TestRenderer.Find` and `FindAll` take selector lists: `r.FindAll("button, a")`.
 - `NwUi.ServerFunctions.Redis` (preview): `services.AddRedisIdempotencyStore()` keeps idempotency keys
   and responses in Redis, so a retried command runs once also when the retry reaches another server
   instance. See "Redis" in docs/server-functions.md.
@@ -59,6 +76,10 @@ See [Compatibility and versioning](docs/compatibility.md).
   with a `JsonContext` still sends JSON. A stream item or progress value that the app can't read now
   fails the call with a `WorkerException` and cancels the worker; an `await foreach` used to end early
   or wait forever. See "Send your own types" in docs/workers.md.
+- Benchmarks: a `scaling` set (`benchmarks/Shared/ScalingCases.cs`; WasmBench `scaling` mode, `ScalingBench` with
+  `ScalingDriver` in a browser) times sorting, filtering and bulk edits of a list, many subscribers, long menus,
+  typing, navigation and hydration, each at sizes ten apart, and SsrBench has a `form` page. See
+  [Benchmarks](docs/benchmarks.md#the-c-side-alone-under-wasmtime).
 
 ### Changed
 
@@ -96,6 +117,12 @@ See [Compatibility and versioning](docs/compatibility.md).
   the same version, instead of that version or later. Mixed versions are reported by restore
   (`NU1608` or `NU1107`) instead of failing at run time. See "Upgrade all packages together" in
   docs/compatibility.md.
+- Server rendering: rows from templates take less memory and time. A clone shares the template's attributes until it
+  changes them, and tag and attribute names are read once per page.
+- Server rendering: a render batch with a text length that doesn't fit in it throws a clear error.
+- `EventChannel<T>`: subscribing and unsubscribing cost the same however many subscribers there are. Each used to
+  copy the whole list of subscribers, so 10,000 rows that each subscribe allocated about 200 MB, and as much again
+  when they went.
 
 ### Fixed
 
