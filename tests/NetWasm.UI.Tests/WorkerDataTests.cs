@@ -454,6 +454,7 @@ public class WorkerDataTests
     [InlineData("public class Dto { public int A { get; set; } }", "public class Dto { public int B { get; set; } }")]
     [InlineData("public class Dto { public int A { get; set; } }", "public class Dto { public long A { get; set; } }")]
     [InlineData("public class Dto { public E A { get; set; } } public enum E { X, Y }", "public class Dto { public E A { get; set; } } public enum E { Y, X }")]
+    [InlineData("public class Dto { public int A { get; set; } }", "public struct Dto { public int A { get; set; } }")]
     public void A_changed_type_has_another_shape(string type, string changed) => Assert.NotEqual(Shape(type), Shape(changed));
 
     [Fact]
@@ -473,6 +474,16 @@ public class WorkerDataTests
     [InlineData("public struct Dto { public int X { get; set; } }")]
     [InlineData("public class Dto { public System.Collections.Generic.Dictionary<string, System.DateTime?>? Map { get; set; } public System.Guid? Id { get; set; } public System.TimeSpan? T { get; set; } public decimal[]? D { get; set; } }")]
     [InlineData("public class Dto { public System.Collections.Generic.IList<Item<int>>? Items { get; set; } } public class Item<T> { public T? Value { get; set; } }")]
+    [InlineData("public class Base<T> { public T? Value { get; set; } } public class Dto : Base<int> { public int X { get; set; } }")]
+    [InlineData("public readonly record struct Dto(int X) : System.IComparable<Dto> { public int CompareTo(Dto other) => X - other.X; }")]
+    [InlineData("public class Base { public virtual required int X { get; set; } } public class Dto : Base { public override required int X { get; set; } }")]
+    [InlineData("public class Dto { [System.Obsolete(\"old\", true)] public int X { get; set; } }")]
+    [InlineData("public class Base { [System.Obsolete(\"old\", true)] public virtual int X { get; set; } } public class Dto : Base { [System.Obsolete(\"old\", true)] public override int X { get; set; } }")]
+    [InlineData("public class Dto { [System.Obsolete(\"for serializers\", true)] public Dto() { } public int X { get; set; } }")]
+    [InlineData("public class Base { public int X { get; set; } } public class Dto : Base { private new static int X() => 1; }")]
+    [InlineData("public class Dto { public int X { get; set; } [System.Text.Json.Serialization.JsonInclude] public int Twice => X * 2; }")]
+    [InlineData("public class Dto { public Dto() { } [System.Text.Json.Serialization.JsonConstructor] public Dto(int x) { X = x; } public int X { get; set; } }")]
+    [InlineData("public class Dto { public Dto(int x) { X = x; } [System.Text.Json.Serialization.JsonInclude] public int X { get; private set; } }")]
     public void The_code_for_a_type_compiles_without_warnings(string type)
     {
         var (output, _, diagnostics) = Generate(type);
@@ -503,6 +514,17 @@ public class WorkerDataTests
     [InlineData("public class Dto { public Dto(int x) { } public Dto(int x, int y) { } public int X { get; } public int Y { get; } }", "needs a public constructor")]
     [InlineData("public class Dto { public int X { get; set; } public required int Field; }", "required member 'Field'")]
     [InlineData("public class Dto { public int X { get; set; } [System.Text.Json.Serialization.JsonIgnore] public required int Y { get; set; } }", "required member 'Y'")]
+    [InlineData("public class Dto : System.Collections.Generic.List<int> { }", "'Dto' is a collection")]
+    [InlineData("public class Dto { public Tags? Tags { get; set; } } public class Tags : System.Collections.Generic.List<string> { }", "'Tags' is a collection")]
+    [InlineData("public class Dto : System.Collections.Generic.Dictionary<string, int> { public string? Title { get; set; } }", "'Dto' is a collection")]
+    [InlineData("public class Dto { public System.Collections.Generic.List<Bag<int>>? Bags { get; set; } } public class Bag<T> : Titled<T> { } public class Titled<T> : System.Collections.Generic.List<T> { public string? Title { get; set; } }", "'Bag<int>' is a collection")]
+    [InlineData("public class Dto : System.Collections.IEnumerable { public int X { get; set; } public System.Collections.IEnumerator GetEnumerator() => null!; }", "'Dto' is a collection")]
+    [InlineData("public class Mid : System.EventArgs { } public class Dto : Mid { public int X { get; set; } }", "derives from 'System.EventArgs'")]
+    [InlineData("public class Dto { public int X { get; set; } [System.Text.Json.Serialization.JsonInclude] public int Y { get; private set; } }", "the member 'Y'")]
+    [InlineData("public class Dto { public int X { get; set; } [System.Text.Json.Serialization.JsonInclude] public int Field; }", "the member 'Field'")]
+    [InlineData("public class Base { [System.Text.Json.Serialization.JsonInclude] internal int Y { get; set; } } public class Dto : Base { public int X { get; set; } }", "the member 'Y'")]
+    [InlineData("public class Dto { public Dto() { } [System.Text.Json.Serialization.JsonConstructor] public Dto(int x) { X = x; } public int X { get; } public int Y { get; set; } }", "the member 'X'")]
+    [InlineData("public class Base { public int X { get; set; } } public class Dto : Base { public static new int X { get; set; } }", "which another member hides")]
     public void A_type_that_cannot_be_sent_names_the_reason_and_the_JsonContext(string type, string reason)
     {
         var (_, _, diagnostics) = Generate(type);

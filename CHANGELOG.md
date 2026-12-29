@@ -56,7 +56,9 @@ See [Compatibility and versioning](docs/compatibility.md).
   times, `Guid`, enums, lists and dictionaries without a `JsonContext`, which used to be error `NWUI101`.
   Generated code sends them as bytes, so the app and the worker no longer need System.Text.Json's
   serializer for them: `samples/Workers` and `samples/Tsp` are less than half their size. A contract
-  with a `JsonContext` doesn't change. See "Send your own types" in docs/workers.md.
+  with a `JsonContext` still sends JSON. A stream item or progress value that the app can't read now
+  fails the call with a `WorkerException` and cancels the worker; an `await foreach` used to end early
+  or wait forever. See "Send your own types" in docs/workers.md.
 
 ### Changed
 

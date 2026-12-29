@@ -202,13 +202,14 @@ receiver gets a copy.
 | Your classes, records and structs, also generic or nested ones | Yes, their public properties |
 | A type that contains itself, such as a tree node | No |
 | Tuples, other collections, multi-dimensional arrays, other framework types | No |
+| Your own collections, and classes derived from a framework type, such as `class Tags : List<string>` | No |
 | Interfaces and abstract classes | No |
 
 A type that can't be sent is error `NWUI101`, which names the type and the reason. For your own types:
 
 - A property needs a public getter, and a public setter or `init`, or a constructor parameter of its
   name (in any case) and type. Computed properties, fields and properties with `[JsonIgnore]` are not
-  sent.
+  sent. A member that only `[JsonInclude]` or a `[JsonConstructor]` lets JSON set is error `NWUI101`.
 - The type needs a public constructor without parameters, or exactly one whose parameters are all
   such properties, as a record has.
 - `null` stays `null`, for strings, arrays, lists, dictionaries and objects.
@@ -248,7 +249,8 @@ A contract with a `JsonContext` keeps working as it is. If the table has all its
 
 `[JsonIgnore]` keeps its meaning. With a `Condition` other than `Always`, the property is sent. Other
 JSON attributes, such as `[JsonPropertyName]` and `[JsonConverter]`, and the context's options no longer
-have an effect.
+have an effect. Keep the `JsonContext` for a type with `[JsonDerivedType]`: as bytes, a derived object
+arrives as the type the contract declares, without a diagnostic.
 
 ## Cancel a call
 
@@ -298,6 +300,8 @@ An exception in the worker reaches the app as a `WorkerException` with the worke
 A `WorkerException` with the message "A value between the app and a worker can't be read: they may be
 from different builds" means that the app and the worker don't have the same version of the contract's
 types. Usually a browser or a proxy kept an old file of one of them; see [Deploy workers](#deploy-workers).
+An `await foreach` throws it after the items that could be read. For a progress value, the call throws it
+once the worker has stopped. In both cases the worker's token is cancelled.
 
 ## Deploy workers
 

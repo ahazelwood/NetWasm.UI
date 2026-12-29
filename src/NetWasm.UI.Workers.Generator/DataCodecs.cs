@@ -158,9 +158,24 @@ internal sealed class DataCodecs
                 return Sequence(codec, named.TypeArguments[0], "Count", "global::System.Collections.Generic.List<" + named.TypeArguments[0].ToDisplayString(Fq) + ">");
             }
 
-            if (ns != "System" && !ns.StartsWith("System.", System.StringComparison.Ordinal)
-                && named.TypeKind is TypeKind.Class or TypeKind.Struct && !named.IsAbstract && !named.IsRefLikeType)
+            if (!InSystem(named) && named.TypeKind is TypeKind.Class or TypeKind.Struct && !named.IsAbstract && !named.IsRefLikeType)
             {
+                // What these hold isn't in their public properties, or not only.
+                if (named.AllInterfaces.Any(static i => i.SpecialType == SpecialType.System_Collections_IEnumerable))
+                {
+                    Fail(type, "is a collection of its own, whose elements would be lost");
+                    return false;
+                }
+
+                for (var t = named.BaseType; t is not null; t = t.BaseType)
+                {
+                    if (InSystem(t) && t.SpecialType is not (SpecialType.System_Object or SpecialType.System_ValueType))
+                    {
+                        Fail(type, "derives from '" + t.ToDisplayString() + "', whose data would be lost");
+                        return false;
+                    }
+                }
+
                 return Object(codec, named);
             }
         }
@@ -168,6 +183,9 @@ internal sealed class DataCodecs
         Fail(type, "does not cross natively, and isn't a type whose public properties can be sent one by one");
         return false;
     }
+
+    private static bool InSystem(INamedTypeSymbol type) =>
+        type.ContainingNamespace?.ToDisplayString() is { } ns && (ns == "System" || ns.StartsWith("System.", System.StringComparison.Ordinal));
 
     private bool Nullable(Codec codec, ITypeSymbol valueType)
     {
@@ -242,9 +260,11 @@ internal sealed class DataCodecs
         var values = new Dictionary<IPropertySymbol, string>(SymbolEqualityComparer.Default);
         var given = constructor.Parameters.Select(p => Match(p, properties)!).ToList();
         var setsRequired = constructor.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute");
+        var obsolete = IsObsolete(constructor);
         var shape = new StringBuilder("{");
         if (type.IsReferenceType)
         {
+            shape.Insert(0, '?'); // the byte for null, which a struct doesn't have
             write.Append("            w.Bool(v is not null);\n            if (v is null)\n            {\n                return;\n            }\n\n");
             read.Append("            if (!r.Bool())\n            {\n                return null;\n            }\n\n");
         }
@@ -257,6 +277,12 @@ internal sealed class DataCodecs
                 continue; // computed from the others
             }
 
+            if (Hidden(type, property))
+            {
+                Fail(type, "has the property '" + property.Name + "', which another member hides");
+                return false;
+            }
+
             if (Visit(property.Type) is not { } codecOf)
             {
                 return false;
@@ -264,6 +290,7 @@ internal sealed class DataCodecs
 
             var name = "p" + values.Count;
             values[property] = name;
+            obsolete |= IsObsolete(property);
             write.Append("            ").Append(codecOf.Write("v." + Escape(property.Name))).Append(";\n");
             read.Append("            var ").Append(name).Append(" = ").Append(codecOf.Read).Append(";\n");
             shape.Append(property.Name).Append(':').Append(codecOf.Shape).Append(',');
@@ -271,6 +298,12 @@ internal sealed class DataCodecs
             {
                 set.Add(Escape(property.Name) + " = " + name);
             }
+        }
+
+        if (Lost(type, properties, values) is { } lost)
+        {
+            Fail(type, "has the member '" + lost.Name + "', which JSON keeps and which is not a public property that can be read and set");
+            return false;
         }
 
         if (values.Count == 0)
@@ -292,14 +325,16 @@ internal sealed class DataCodecs
             read.Append(" { ").Append(string.Join(", ", set)).Append(" }");
         }
 
-        Methods(codec, write.ToString(), read.Append(";\n").ToString(), shape.Append('}').ToString());
+        Methods(codec, write.ToString(), read.Append(";\n").ToString(), shape.Append('}').ToString(), obsolete);
         return true;
     }
 
-    private void Methods(Codec codec, string write, string read, string shape)
+    // Obsolete code may use what is obsolete, also where that is an error, which no pragma turns off.
+    private void Methods(Codec codec, string write, string read, string shape, bool obsolete = false)
     {
-        source.Append("        private static void __write").Append(codec.Id).Append('(').Append(Ns).Append("WorkerWriter w, ").Append(codec.Type).Append(" v)\n        {\n")
-            .Append(write).Append("        }\n\n        private static ").Append(codec.Type).Append(" __read").Append(codec.Id).Append('(').Append(Ns).Append("WorkerReader r)\n        {\n")
+        var attribute = obsolete ? "        [global::System.Obsolete]\n" : string.Empty;
+        source.Append(attribute).Append("        private static void __write").Append(codec.Id).Append('(').Append(Ns).Append("WorkerWriter w, ").Append(codec.Type).Append(" v)\n        {\n")
+            .Append(write).Append("        }\n\n").Append(attribute).Append("        private static ").Append(codec.Type).Append(" __read").Append(codec.Id).Append('(').Append(Ns).Append("WorkerReader r)\n        {\n")
             .Append(read).Append("        }\n\n");
         codec.Own(shape);
     }
@@ -312,18 +347,68 @@ internal sealed class DataCodecs
         return property is not null && parameter.RefKind == RefKind.None && SymbolEqualityComparer.Default.Equals(property.Type, parameter.Type) ? property : null;
     }
 
+    // The required members; of one that is overridden, only the override.
     private static IEnumerable<ISymbol> Required(INamedTypeSymbol type)
     {
+        var seen = new HashSet<string>();
         for (var t = type; t is not null; t = t.BaseType)
         {
             foreach (var member in t.GetMembers())
             {
-                if (member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true })
+                if (member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true } && seen.Add(member.Name))
                 {
                     yield return member;
                 }
             }
         }
+    }
+
+    // Whether v.Name means another member in the generated code: a static one, a field or a method of a derived class.
+    private bool Hidden(INamedTypeSymbol type, IPropertySymbol property)
+    {
+        for (var t = type; t is not null && !SymbolEqualityComparer.Default.Equals(t, property.ContainingType); t = t.BaseType)
+        {
+            if (t.GetMembers(property.Name).Any(m => compilation.IsSymbolAccessibleWithin(m, compilation.Assembly)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // A member that System.Text.Json sets because an attribute says so, and that isn't sent: it would arrive empty.
+    private static ISymbol? Lost(INamedTypeSymbol type, List<IPropertySymbol> properties, Dictionary<IPropertySymbol, string> sent)
+    {
+        var names = new HashSet<string>(sent.Keys.Select(static p => p.Name));
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            foreach (var member in t.GetMembers())
+            {
+                if (member is IPropertySymbol { SetMethod: not null } or IFieldSymbol { IsReadOnly: false } && !names.Contains(member.Name)
+                    && member.GetAttributes().Any(static a => Is(a, "JsonInclude")) && !member.GetAttributes().Any(Ignores))
+                {
+                    return member;
+                }
+            }
+        }
+
+        return type.InstanceConstructors.FirstOrDefault(static c => c.GetAttributes().Any(static a => Is(a, "JsonConstructor")))?.Parameters
+            .Select(p => Match(p, properties)).FirstOrDefault(p => p is not null && !sent.ContainsKey(p));
+    }
+
+    // Using an override also reports the attribute of what it overrides.
+    private static bool IsObsolete(ISymbol? symbol)
+    {
+        for (; symbol is not null; symbol = (symbol as IPropertySymbol)?.OverriddenProperty)
+        {
+            if (symbol.GetAttributes().Any(static a => a.AttributeClass?.ToDisplayString() == "System.ObsoleteAttribute"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The public properties with a public getter; one that hides or overrides another replaces it. By name, as the app and
@@ -357,8 +442,11 @@ internal sealed class DataCodecs
 
     // [JsonIgnore], for a type that is also sent as JSON elsewhere. With a condition other than Always (1), the property counts.
     private static bool Ignores(AttributeData attribute) =>
-        attribute.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization.JsonIgnoreAttribute"
+        Is(attribute, "JsonIgnore")
         && attribute.NamedArguments.All(static a => a.Key != "Condition" || a.Value.Value is 1);
+
+    private static bool Is(AttributeData attribute, string name) =>
+        attribute.AttributeClass?.ToDisplayString() == "System.Text.Json.Serialization." + name + "Attribute";
 
     // One that takes nothing, unless a struct has another: its own then leaves get-only properties empty.
     private static IMethodSymbol? Constructor(INamedTypeSymbol type, List<IPropertySymbol> properties)

@@ -33,6 +33,8 @@
     <!-- The browser host's script, for the test that compares its delegated events with the C# side. -->
     <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\dom.mjs" LogicalName="dom.mjs" />
     <EmbeddedResource Include="..\..\src\NetWasm.UI.Browser\resize.mjs" LogicalName="resize.mjs" />
+    <!-- For WorkerChannelTests, which compiles them with a simulated browser: their JS imports can't load here. -->
+    <EmbeddedResource Include="..\..\src\NetWasm.UI.Workers\Worker.cs;..\..\src\NetWasm.UI.Workers\WorkerCall.cs;..\..\src\NetWasm.UI.Workers\WorkerCalls.cs;..\..\src\NetWasm.UI.Workers\WorkerChannel.cs" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Inputs and expected output of GeneratorSnapshotTests: read from disk, never compiled here. -->
