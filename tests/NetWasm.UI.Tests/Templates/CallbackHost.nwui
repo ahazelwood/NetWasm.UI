@@ -8,9 +8,11 @@
     <Disclosure OnOpenChange="@(Say("toggled"))"><template slot="Trigger">t</template><p>x</p></Disclosure>
     <ul>
         @foreach (var item in new[] { "x", "y" }) {
-            <li @key="item"><input class="@("in-" + item)" @bind="Name" @bind:after="Say(item + Step)" /></li>
+            <li @key="item" @onkeydown="OnKey(e, item)"><input class="@("in-" + item)" @bind="Name" @bind:after="Say(item + Step)" /></li>
         }
     </ul>
+    <button class="ev" @onclick="Say(e.Type); Say(e.Type)" @onfocus="Say(e.Type + Step)">b</button>
+    <HandlerEvents OnPick="@Say(e + Step)" @onsave="await Gate.Task" @oncheck="Check(e.Length)" />
     <input class="made" @bind="Name" @bind:after='MakeSay("made")' />
     <input class="made-task" @bind="Name" @bind:after='MakeSayAsync("task")' />
     <input class="async" @bind="Name" @bind:after='SayAsync("async")' />
@@ -27,6 +29,7 @@
 
     private void Add(int n) => Total.Value += n;
     private void Clear() => Total.Value = 0;
+    private void OnKey(DomEvent e, string item) => Log.Add(item + e.Key);
     private void Say(string s) => Log.Add(s);
     private bool Check(int n) => n > 1;
     private async Task SayAsync(string s) { await Gate.Task; Log.Add(s); }

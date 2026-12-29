@@ -237,6 +237,33 @@ internal static class TemplateCompiler
     public const string CallbackMark = "=";
 
     /// <summary>
+    /// <c>=Class.e</c> for a component's class with a member called <c>e</c>, its own or inherited: in its template's code to
+    /// run the name is that member, not the event. Null for any other class.
+    /// </summary>
+    public static string? MemberEOf(INamedTypeSymbol? type)
+    {
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            if (!t.GetMembers(HandlerCode.EventVariable).IsEmpty)
+            {
+                return CallbackMark + type!.Name + "." + HandlerCode.EventVariable;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether an <c>@code</c> block has a member called <c>e</c>.</summary>
+    public static bool DeclaresE(string code) =>
+        SyntaxFactory.ParseCompilationUnit("class __NwCode {" + code + "\n}").Members.OfType<ClassDeclarationSyntax>().SelectMany(static c => c.Members).Any(static m => m switch
+        {
+            BaseFieldDeclarationSyntax f => f.Declaration.Variables.Any(static v => v.Identifier.ValueText == HandlerCode.EventVariable),
+            PropertyDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
+            MethodDeclarationSyntax p => p.Identifier.ValueText == HandlerCode.EventVariable,
+            _ => false,
+        });
+
+    /// <summary>
     /// The entry for a property of a C# class: <see cref="EventOf"/>'s, or one marked with <see cref="CallbackMark"/> when
     /// only its name, a DOM event's, keeps it from being an event. Null otherwise.
     /// </summary>
@@ -1840,16 +1867,23 @@ public sealed class TemplateGenerator : IIncrementalGenerator
             .SelectMany(static (e, _) => e)
             .Collect();
 
+        // Code-behind classes with a member 'e', which that name means in their template's handlers (OnKey(e, post)).
+        var membersE = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax c && c.Modifiers.Any(static m => m.IsKind(SyntaxKind.PartialKeyword)),
+                static (ctx, ct) => TemplateCompiler.MemberEOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
+            .Where(static e => e is not null)
+            .Collect();
+
         // Libraries' On… delegate properties, which take code to run too (OnSelect="@Go(item)"): read again only when the
         // references change.
         var libraryCallbacks = context.CompilationProvider
             .Select(static (c, _) => new LibraryReferences(c))
             .Select(static (r, ct) => r.Callbacks(ct))
             .WithTrackingName(TemplateCompiler.LibraryCallbacksStep);
-        var events = templateEvents.Combine(csharpEvents).Combine(inheritedEvents).Combine(libraryCallbacks)
+        var events = templateEvents.Combine(csharpEvents).Combine(inheritedEvents.Combine(membersE)).Combine(libraryCallbacks)
             .Combine(templateGenerics.Combine(csharpGenerics).Combine(csharpPlain).Combine(globalAliases))
             .Select(static (p, _) => TemplateCompiler.JoinEvents(
-                p.Left.Left.Left.Left.Concat(p.Left.Left.Left.Right.Select(static e => e!)).Concat(p.Left.Left.Right),
+                p.Left.Left.Left.Left.Concat(p.Left.Left.Left.Right.Select(static e => e!)).Concat(p.Left.Left.Right.Left).Concat(p.Left.Left.Right.Right.Select(static e => e!)),
                 p.Left.Right,
                 p.Right.Left.Left.Left.Select(static t => t.Plain ?? TemplateCompiler.GenericName(t.Generic!))
                     .Concat(p.Right.Left.Left.Right.Where(static g => g is not null).Select(static g => TemplateCompiler.GenericName(g!)))

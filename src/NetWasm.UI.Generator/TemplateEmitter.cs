@@ -183,6 +183,8 @@ internal sealed class TemplateEmitter
 
     private string EmitFile(TemplateFile file, string? ns, string className)
     {
+        this.file = file;
+        this.className = className;
         var root = SingleRoot(file.Nodes, "A template", 0);
         if (root is null)
         {
@@ -1884,7 +1886,7 @@ internal sealed class TemplateEmitter
     // A DOM event's handler: the value as written, or a lambda that runs it (HandlerCode).
     private void EmitHandler(TAttribute a)
     {
-        if (HandlerCode.Of(a.Code!.Code) is not { } run)
+        if (CodeToRun(a.Code!.Code) is not { } run)
         {
             User(a.Code);
             return;
@@ -1904,10 +1906,55 @@ internal sealed class TemplateEmitter
         }
     }
 
+    /// <summary>
+    /// The value of an event as code to run, or null for a handler. Code that uses <c>e</c>, <c>OnKey(e, post)</c>, takes
+    /// the event under that name, unless the template or its class has something called that: then it means what it did.
+    /// </summary>
+    private HandlerCode? CodeToRun(string code) =>
+        HandlerCode.Of(code) is not { } run ? null
+            : run.WithEvent(code) is { } withEvent && !HasOwnE() ? withEvent
+            : run;
+
+    private TemplateFile? file;
+    private string className = string.Empty;
+    private bool? hasOwnE;
+
+    // Decided for the whole template, not per scope: an 'e' anywhere else in it leaves the name alone.
+    private bool HasOwnE() => hasOwnE ??= file is not null && (
+        componentEvents.Contains(TemplateCompiler.CallbackMark + className + "." + HandlerCode.EventVariable)
+        || file.Usings.Exists(static u => u.Code.IndexOf('=') is > 0 and var i && u.Code.Substring(0, i).Trim() == HandlerCode.EventVariable)
+        || file.Props.Exists(static p => p.Name.Code == HandlerCode.EventVariable)
+        || file.Injects.Exists(static i => i.Name.Code == HandlerCode.EventVariable)
+        || file.TypeParams.Exists(static t => t.Name.Code == HandlerCode.EventVariable)
+        || file.CodeBlocks.Exists(static b => HandlerCode.HasWord(b.Code) && TemplateCompiler.DeclaresE(b.Code))
+        || file.Nodes.Exists(DeclaresE));
+
+    // A loop variable, a slot's context, an @ref, or a pattern of an @if or @switch, whose variables its body can use.
+    private static bool DeclaresE(TNode node) => node switch
+    {
+        TElement e => e.Attributes.Exists(static a =>
+                (a.Name == "context" && a.Segments.Count == 1 && a.Segments[0].Text.Trim() == HandlerCode.EventVariable)
+                || (a.Name == "@ref" && a.Code?.Code.Trim() == HandlerCode.EventVariable))
+            || e.Children.Exists(DeclaresE),
+        TForeach f => HandlerCode.HasWord(f.Variable) || f.Body.Exists(DeclaresE),
+        TIf i => i.Branches.Exists(static b => (b.Condition is { } c && HandlerCode.HasWord(c.Code)) || b.Body.Exists(DeclaresE)),
+        TSwitch s => s.Cases.Exists(static c => c.Labels.Exists(static l => HandlerCode.HasWord(l.Code)) || c.Body.Exists(DeclaresE)),
+        TRender r => r.Fallback is { } fallback && fallback.Exists(DeclaresE),
+        _ => false,
+    };
+
     // As EmitHandler, for the event property of a component. The second argument is null, and has the property's type:
     // it tells C# which delegate to make, and that the event's own arguments are ignored.
     private void EmitEventHandler(TAttribute a, Directive code, HandlerCode run, string component, string property)
     {
+        if (run.TakesEvent)
+        {
+            sb.Append(run.Prefix);
+            User(code);
+            sb.Append(run.Suffix);
+            return;
+        }
+
         BeginHandler(a, run.MayReturnHandler ? "Handler" : "Run");
         sb.Append(run.Prefix);
         User(code);
@@ -2215,7 +2262,7 @@ internal sealed class TemplateEmitter
             if (a.Code is not null && a.IsDirective && a.Name.StartsWith("@on", System.StringComparison.Ordinal) && a.Name.Length > 3
                 && DeclaredEvent(el.Tag, EventOf(a)) is { } evt && !IsWriteOnlyEvent(el.Tag, evt)
                 && (inferred is null || !generic!.InitOnly.Contains("On" + evt))
-                && HandlerCode.Of(a.Code.Code) is { } run)
+                && CodeToRun(a.Code.Code) is { } run)
             {
                 (runs ??= new(System.StringComparer.Ordinal))["On" + evt] = run;
             }
@@ -3078,7 +3125,7 @@ internal sealed class TemplateEmitter
         var component = aliases.TryGetValue(tag, out var target) ? target : tag.Substring(tag.LastIndexOf('.') + 1);
         var evt = a.Name.Substring(2);
         return componentEvents.Contains(TemplateCompiler.CallbackMark + component + "." + a.Name) || componentEvents.Contains(component + "." + evt)
-            ? HandlerCode.Of(a.Segments[0].Text)
+            ? CodeToRun(a.Segments[0].Text)
             : null;
     }
 

@@ -71,6 +71,60 @@ public class CallbackCodeTests : RendererTest
     }
 
     [Fact]
+    public void Code_can_use_the_event_as_e()
+    {
+        var button = Dom.Query("button", n => n.Attributes.GetValueOrDefault("class") == "ev")!;
+        Fire(button, "click");
+        Fire(button, "focus");
+        Fire(Dom.QueryAll("li", _ => true)[1], new DomEvent("keydown", key: "Home"));
+        Assert.Equal(new[] { "click", "click", "focus2", "yHome" }, host.Log);
+
+        var events = HandlerEvents.All[2];
+        events.OnPick!("v");
+        Assert.Equal("v2", host.Log[^1]);
+        Assert.True(events.OnCheck!("long"));
+        Assert.False(events.OnCheck!("s"));
+    }
+
+    [Theory]
+    [InlineData("OnKey(e, 1)", "e => ")]
+    [InlineData("OnKey(e.Key)", "e => ")]
+    [InlineData("OnKey($\"{e}\")", "e => ")]
+    [InlineData("N = e.X; Save()", "e => {")]
+    [InlineData("await Save(e)", "async e => ")]
+    [InlineData("OnKey(x.e)", null)]
+    [InlineData("OnKey(x?.e)", null)]
+    [InlineData("OnKey(e: 1)", null)]
+    [InlineData("Set(new P { e = 1 })", null)]
+    [InlineData("Each(e => Save(e))", null)]
+    [InlineData("var e = 1; Save(e)", null)]
+    [InlineData("if (Find(out var e)) { Save(e); }", null)]
+    [InlineData("Save(the, me, E, e1, \"e\")", null)]
+    public void Only_a_name_e_the_code_does_not_declare_is_the_event(string code, string? prefix) =>
+        Assert.Equal(prefix, HandlerCode.Of(code)!.WithEvent(code)?.Prefix);
+
+    [Theory]
+    [InlineData("<Item OnSelect=\"@Add(e.Length)\" OnTest=\"@IsOne(e)\" />")]
+    [InlineData("<Row Value=\"@N\" OnPick=\"@Add(e)\" />")]
+    [InlineData("<Link href=\"/a\" @onclick=\"Text(e.Type)\">a</Link>")]
+    [InlineData("<p @onclick=\"await Later(e)\">x</p>")]
+    // An 'e' of the template's own is still what it means.
+    [InlineData("@foreach (var e in new[] { 1, 2 }) { <p @onclick=\"Add(e)\" @key=\"e\">x</p> }")]
+    [InlineData("@foreach (var e in new[] { 1, 2 }) { <Item OnSelect=\"@Add(e)\" @key=\"e\" /> }")]
+    [InlineData("@if (Any is int e) { <p @onclick=\"Add(e)\">x</p> }")]
+    [InlineData("<ErrorBoundary><p>a</p><template slot=\"Fallback\" context=\"e\"><p @onclick=\"Text(e.Message)\">x</p></template></ErrorBoundary>")]
+    public void The_event_is_e_unless_the_template_uses_the_name(string markup) => Assert.Empty(Errors(markup));
+
+    [Theory]
+    [InlineData("", "int e = 1;")]
+    [InlineData("public partial class Host { int e = 1; }", "")]
+    [InlineData("public class HostBase : NetWasm.UI.Component { protected int e = 1; protected override NetWasm.UI.Node Build() => null!; } public partial class Host : HostBase { }", "")]
+    public void A_member_called_e_is_not_the_event(string code, string member) =>
+        Assert.Empty(ErrorsWith("<p @onclick=\"Add(e)\">x</p>\n", code.Length == 0 ? "" : "namespace App { " + code + " }", member));
+
+    private static List<Diagnostic> ErrorsWith(string markup, string code, string member) => ErrorsOf(markup, Members.Replace("int N = 1;", "int N = 1; " + member), code);
+
+    [Fact]
     public void Bind_after_runs_code_after_each_write()
     {
         Assert.Empty(host.Log);
@@ -124,6 +178,9 @@ public class CallbackCodeTests : RendererTest
           System.Action<string> MakeText() => s => { };
           System.Action<int> MakeNumber() => n => { };
           System.Predicate<int> MakeMatch() => n => true;
+          object Any => 1;
+          void Text(string s) { }
+          System.Threading.Tasks.Task Later(NetWasm.UI.DomEvent e) => System.Threading.Tasks.Task.CompletedTask;
         }
         """;
 
@@ -135,12 +192,16 @@ public class CallbackCodeTests : RendererTest
             Microsoft.CodeAnalysis.Text.SourceText.From(text);
     }
 
-    private static List<Diagnostic> Errors(string markup, string code = "", params string[] libraries)
+    private static List<Diagnostic> Errors(string markup) => ErrorsOf(markup, Members, "");
+
+    private static List<Diagnostic> Errors(string markup, string code, params string[] libraries) => ErrorsOf(markup, Members, code, libraries);
+
+    private static List<Diagnostic> ErrorsOf(string markup, string members, string code, params string[] libraries)
     {
         var references = libraries.Prepend(Kit).Select((l, i) => LazyComponentGeneratorTests.Library("Kit" + i, "#nullable enable\n" + l)).ToArray();
         CSharpGeneratorDriver.Create(
                 new[] { new TemplateGenerator().AsSourceGenerator() },
-                new AdditionalText[] { new Text("C:\\p\\Host.nwui", "@using Kit\n<div>" + markup + "</div>\n" + Members) })
+                new AdditionalText[] { new Text("C:\\p\\Host.nwui", "@using Kit\n<div>" + markup + "</div>\n" + members) })
             .RunGeneratorsAndUpdateCompilation(LazyComponentGeneratorTests.Compilation("App", "#nullable enable\n" + code, references), out var output, out var generated);
         return generated.Concat(output.GetDiagnostics()).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
     }

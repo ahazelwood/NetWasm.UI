@@ -381,9 +381,11 @@ would:
 
 - Arguments are read when the event fires, not when the element is built. In a `@foreach` row the
   code can use the loop variable, and is still registered once for the whole list.
-- To use the event, write the lambda: `@onkeydown="e => OnKey(e, post)"`. On a
-  [declared event](#declared-events), code ignores the event's arguments in the same way, so
-  `@onpick="Log(post)"` runs for an `Action<string>`. For a `Func<…>` event, what the call returns
+- **`e` is the event:** `@onkeydown="OnKey(e, post)"` is `e => OnKey(e, post)`. On a
+  [declared event](#declared-events) it is the event's value, so `@onpick="Log(e)"` gets the string of an
+  `Action<string>`; code that leaves it out, `@onpick="Log(post)"`, runs too. An `e` of your own (a loop
+  variable, a slot's `context`, a member of the component) keeps its meaning. Then name the event in a
+  lambda: `@onkeydown="key => OnKey(key, post)"`. An event with two values needs the lambda as well. For a `Func<…>` event, what the call returns
   is the result.
 - **A call that returns a handler is a handler.** `@onclick="MakeHandler(post)"`, where the method
   returns an `Action` or `Action<DomEvent>`, calls it when the element is built and runs the
