@@ -36,7 +36,13 @@ internal sealed class HtmlNode
     public bool Raw { get; set; }
 
     /// <summary>Attributes in the order set; values are escaped for a double-quoted attribute.</summary>
-    public List<KeyValuePair<string, string>>? Attributes { get; set; }
+    public List<KeyValuePair<string, string>>? Attributes { get; private set; }
+
+    // True while Attributes is a template's list, which the template and all its clones read: a change copies it first.
+    private bool sharesAttributes;
+
+    // In a template: the index of this node among its holes, or -1.
+    private int hole = -1;
 
     /// <summary>DOM properties (<c>value</c>, <c>checked</c>, ...) that serialize as attributes.</summary>
     public Dictionary<string, object>? Properties { get; set; }
@@ -59,7 +65,7 @@ internal sealed class HtmlNode
 
     public void SetAttribute(string name, string escapedValue)
     {
-        var list = Attributes ??= new List<KeyValuePair<string, string>>();
+        var list = OwnAttributes() ?? (Attributes = new List<KeyValuePair<string, string>>());
         for (var i = 0; i < list.Count; i++)
         {
             if (list[i].Key == name)
@@ -74,7 +80,7 @@ internal sealed class HtmlNode
 
     public void RemoveAttribute(string name)
     {
-        var list = Attributes;
+        var list = OwnAttributes();
         if (list is null)
         {
             return;
@@ -186,22 +192,56 @@ internal sealed class HtmlNode
         }
     }
 
-    public HtmlNode DeepClone(Dictionary<HtmlNode, HtmlNode>? map)
+    private List<KeyValuePair<string, string>>? OwnAttributes()
     {
-        var copy = new HtmlNode(Kind, Tag, Text, Raw, Svg);
-        if (Attributes is { } attributes)
+        if (sharesAttributes)
         {
-            copy.Attributes = new List<KeyValuePair<string, string>>(attributes);
+            Attributes = new List<KeyValuePair<string, string>>(Attributes!);
+            sharesAttributes = false;
         }
 
-        if (map is not null)
+        return Attributes;
+    }
+
+    /// <summary>
+    /// Makes this node and what is in it a template: its clones share the attribute lists, and find the copies of
+    /// <paramref name="holes"/>. Before any other thread sees it; a template is only read after that.
+    /// </summary>
+    public void Seal(List<HtmlNode> holes)
+    {
+        for (var h = 0; h < holes.Count; h++)
         {
-            map[this] = copy;
+            holes[h].hole = h;
+        }
+
+        ShareAttributes();
+    }
+
+    private void ShareAttributes()
+    {
+        sharesAttributes = Attributes is not null;
+        for (var child = FirstChild; child is not null; child = child.NextSibling)
+        {
+            child.ShareAttributes();
+        }
+    }
+
+    /// <summary>
+    /// A copy of this node and what is in it. For a template (see <see cref="Seal"/>), the copy of each hole goes to its
+    /// place in <paramref name="holes"/>.
+    /// </summary>
+    public HtmlNode DeepClone(HtmlNode[]? holes)
+    {
+        var copy = new HtmlNode(Kind, Tag, Text, Raw, Svg) { sharesAttributes = sharesAttributes };
+        copy.Attributes = sharesAttributes || Attributes is null ? Attributes : new List<KeyValuePair<string, string>>(Attributes);
+        if (holes is not null && hole >= 0)
+        {
+            holes[hole] = copy;
         }
 
         for (var child = FirstChild; child is not null; child = child.NextSibling)
         {
-            copy.Insert(child.DeepClone(map), null);
+            copy.Insert(child.DeepClone(holes), null);
         }
 
         return copy;

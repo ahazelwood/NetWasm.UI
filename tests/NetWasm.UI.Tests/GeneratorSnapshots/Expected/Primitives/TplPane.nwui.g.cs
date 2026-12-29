@@ -12,7 +12,7 @@ namespace Primitives;
 
 public partial class TplPane : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"tpl-pane-body\"><span class=\"tpl-label\"><!--$--></span><button $ class=\"tpl-count\" type=\"button\"><!--$--></button></div>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"tpl-pane-body\"><span class=\"tpl-label\"><!--$--></span><button $ class=\"tpl-count\" type=\"button\"><!--$--></button></div>", "div,$,button,$");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

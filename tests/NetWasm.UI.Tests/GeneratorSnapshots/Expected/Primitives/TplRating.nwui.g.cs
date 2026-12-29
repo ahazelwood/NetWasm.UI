@@ -16,8 +16,8 @@ namespace Primitives;
 
 public partial class TplRating : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"tpl-rating\"></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<button class=\"tpl-star\" type=\"button\"><!--$--></button>").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"tpl-rating\"></div>", "div");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<button class=\"tpl-star\" type=\"button\"><!--$--></button>", "button,$").Listen(0, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>The 'Rate' event: a parent sets it with @onrate="…" or OnRate="@…".</summary>
     public 

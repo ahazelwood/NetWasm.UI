@@ -12,8 +12,8 @@ namespace Site.Demos;
 
 public partial class TodoDemo : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-todos\"><form $ class=\"row\"><input $ placeholder=\"What needs doing?\" aria-label=\"New todo\"><button $ class=\"btn btn-primary\" type=\"submit\">Add</button></form><ul $ class=\"todo-list\"></ul><p class=\"muted\"><!--$--> of <!--$--> remaining</p></div>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><label><input $> <!--$--></label><button $ class=\"remove\" title=\"Remove\">×</button></li>").Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<div class=\"demo-todos\"><form $ class=\"row\"><input $ placeholder=\"What needs doing?\" aria-label=\"New todo\"><button $ class=\"btn btn-primary\" type=\"submit\">Add</button></form><ul $ class=\"todo-list\"></ul><p class=\"muted\"><!--$--> of <!--$--> remaining</p></div>", "div,form,input,button,ul,$,$");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new global::NetWasm.UI.Template("<li><label><input $> <!--$--></label><button $ class=\"remove\" title=\"Remove\">×</button></li>", "li,input,$,button").Listen(3, "click", (global::NetWasm.UI.Dom.ListenerFlags)0);
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

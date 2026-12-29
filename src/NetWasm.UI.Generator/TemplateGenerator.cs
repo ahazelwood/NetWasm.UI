@@ -1124,20 +1124,23 @@ internal static class TemplateCompiler
     /// </summary>
     public const string LibraryPropMark = "~";
 
-    // Per referenced assembly, its components' properties, kept like LibraryProperties; one that isn't a Prop<T> has a
-    // '-' before it.
+    /// <summary>Instead of <see cref="LibraryPropMark"/> before an entry of a global alias, which only a tag of that very name means.</summary>
+    public const string GlobalAliasMark = "=";
+
+    // Per referenced assembly, its components' properties, kept like LibraryProperties: '+' and the full name
+    // (Kit.Bar.Value) for a Prop<T>, '-' and the full name for any other.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IAssemblySymbol, string[]> LibraryReactiveProps = new();
 
     /// <summary>
     /// <c>Class.Prop</c> entries, separated by <c>|</c>, for the <c>Prop&lt;T&gt;</c> properties of the public components
-    /// of the referenced assemblies that use NetWasm.UI. A tag names a component by its simple name, so an entry is left
-    /// out when another library's component of that name has the property with another type: a getter wouldn't compile
+    /// of the referenced assemblies that use NetWasm.UI, with the class's simple name and with its full name. A name that
+    /// is also another component's, which has the property with another type, is left out: a getter wouldn't compile
     /// there. The generator calls it only when the compilation's references change (see <see cref="LibraryReferences"/>).
     /// </summary>
     public static string LibraryReactivePropsOf(Compilation compilation, System.Threading.CancellationToken ct)
     {
         var all = new SortedSet<string>(System.StringComparer.Ordinal);
-        var others = new List<string>();
+        var others = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
         {
             ct.ThrowIfCancellationRequested();
@@ -1153,14 +1156,10 @@ internal static class TemplateCompiler
                 return found.ToArray();
             }))
             {
-                if (entry[0] == '-')
-                {
-                    others.Add(entry.Substring(1));
-                }
-                else
-                {
-                    all.Add(entry);
-                }
+                var name = entry.Substring(1);
+                ISet<string> names = entry[0] == '-' ? others : all;
+                names.Add(name);
+                names.Add(name.Substring(name.LastIndexOf('.', name.LastIndexOf('.') - 1) + 1));
             }
         }
 
@@ -1178,6 +1177,8 @@ internal static class TemplateCompiler
                 continue;
             }
 
+            var name = ns.IsGlobalNamespace ? type.Name : ns.ToDisplayString() + "." + type.Name;
+
             // The most derived declaration of a name is the one a tag sets.
             var seen = new HashSet<string>(System.StringComparer.Ordinal);
             for (var t = type; t is not null; t = t.BaseType)
@@ -1187,7 +1188,7 @@ internal static class TemplateCompiler
                     if (member is IPropertySymbol { IsStatic: false, IsIndexer: false, DeclaredAccessibility: Accessibility.Public, SetMethod.DeclaredAccessibility: Accessibility.Public } property
                         && seen.Add(property.Name))
                     {
-                        found.Add((IsReactive(property) ? string.Empty : "-") + type.Name + "." + property.Name);
+                        found.Add((IsReactive(property) ? "+" : "-") + name + "." + property.Name);
                     }
                 }
             }
@@ -1198,6 +1199,42 @@ internal static class TemplateCompiler
             AddReactiveProps(inner, found);
         }
     }
+
+    /// <summary>
+    /// For <c>global using Gauge = Kit.Bar</c>: <c>Gauge</c>, a tab, and the names of the component's <c>Prop&lt;T&gt;</c>
+    /// properties, separated by <c>|</c>. No properties for an alias of anything else.
+    /// </summary>
+    public static string AliasReactivePropsOf(UsingDirectiveSyntax alias, SemanticModel model, System.Threading.CancellationToken ct)
+    {
+        var found = new List<string>();
+        if (model.GetSymbolInfo(alias.NamespaceOrType, ct).Symbol is INamedTypeSymbol type && IsComponent(type))
+        {
+            var seen = new HashSet<string>(System.StringComparer.Ordinal);
+            for (var t = type; t is not null; t = t.BaseType)
+            {
+                foreach (var member in t.GetMembers())
+                {
+                    if (member is IPropertySymbol { IsStatic: false, IsIndexer: false, SetMethod: { } setter } property
+                        && model.Compilation.IsSymbolAccessibleWithin(setter, model.Compilation.Assembly)
+                        && seen.Add(property.Name) && IsReactive(property))
+                    {
+                        found.Add(property.Name);
+                    }
+                }
+            }
+        }
+
+        return alias.Alias!.Name.Identifier.ValueText + "\t" + string.Join("|", found);
+    }
+
+    /// <summary>A type's name as written, without <c>global::</c> and type arguments; empty for one that has no name.</summary>
+    public static string TypeName(TypeSyntax type) => type switch
+    {
+        QualifiedNameSyntax q => TypeName(q.Left) + "." + q.Right.Identifier.ValueText,
+        AliasQualifiedNameSyntax a => a.Name.Identifier.ValueText,
+        SimpleNameSyntax s => s.Identifier.ValueText,
+        _ => string.Empty,
+    };
 
     private static bool IsReactive(IPropertySymbol property) =>
         property.Type is INamedTypeSymbol { Name: "Prop", TypeArguments.Length: 1 } prop
@@ -1321,21 +1358,34 @@ internal static class TemplateCompiler
     /// The <c>Prop&lt;T&gt;</c> properties a template can set: those the project's templates and classes declare
     /// (<paramref name="templateProps"/>, <paramref name="classProps"/>), and, marked with <see cref="LibraryPropMark"/>,
     /// those its classes inherit (<paramref name="inherited"/>, see <see cref="ClassReactivePropsOf"/>) and those of
-    /// <see cref="LibraryReactivePropsOf"/>. A name the project itself gives a meaning isn't a library's:
-    /// its templates (<paramref name="templates"/>), components (<paramref name="components"/>) and global aliases.
+    /// <see cref="LibraryReactivePropsOf"/>. A simple name the project itself gives a meaning isn't a
+    /// library's: its templates (<paramref name="templates"/>), components (<paramref name="components"/>) and global
+    /// aliases, which have the properties of the component they name (<paramref name="aliases"/>, see
+    /// <see cref="AliasReactivePropsOf"/>).
     /// </summary>
-    public static string JoinReactiveProps(IReadOnlyCollection<string> templateProps, IEnumerable<string> classProps, IReadOnlyCollection<string> inherited, string library, IEnumerable<string> templates, IEnumerable<string> components, IEnumerable<string> aliases)
+    public static string JoinReactiveProps(IReadOnlyCollection<string> templateProps, IEnumerable<string> classProps, IReadOnlyCollection<string> inherited, string library, IEnumerable<string> templates, IEnumerable<string> components, IReadOnlyCollection<string> aliases)
     {
         var all = new SortedSet<string>(templateProps, System.StringComparer.Ordinal);
         all.UnionWith(classProps);
-        if (inherited.Count > 0 || library.Length > 0)
+        if (inherited.Count > 0 || library.Length > 0 || aliases.Count > 0)
         {
             var templateNames = new HashSet<string>(templates, System.StringComparer.Ordinal);
-            var aliasNames = new HashSet<string>(aliases, System.StringComparer.Ordinal);
+            var aliasNames = new HashSet<string>(aliases.Select(GenericName), System.StringComparer.Ordinal);
             var names = new HashSet<string>(components, System.StringComparer.Ordinal);
             names.UnionWith(templateNames);
-            names.UnionWith(aliasNames);
             AddInheritedReactiveProps(all, templateProps, inherited, templateNames, aliasNames, names);
+            foreach (var alias in aliases)
+            {
+                // Beside a component of the project with that name, which of the two a tag means depends on the
+                // namespaces: the alias then adds nothing, and the value is passed once.
+                var tab = alias.IndexOf('\t');
+                if (names.Add(alias.Substring(0, tab)))
+                {
+                    all.UnionWith(alias.Substring(tab + 1).Split(new[] { '|' }, System.StringSplitOptions.RemoveEmptyEntries)
+                        .Select(prop => GlobalAliasMark + alias.Substring(0, tab) + "." + prop));
+                }
+            }
+
             if (library.Length == 0)
             {
                 return string.Join("|", all);
@@ -1343,7 +1393,7 @@ internal static class TemplateCompiler
 
             foreach (var entry in library.Split('|'))
             {
-                if (!names.Contains(entry.Substring(0, entry.IndexOf('.'))))
+                if (!names.Contains(entry.Substring(0, entry.LastIndexOf('.'))))
                 {
                     all.Add(LibraryPropMark + entry);
                 }
@@ -1563,7 +1613,7 @@ internal static class TemplateCompiler
         return string.Join("\n", all);
     }
 
-    /// <summary>The class name of a <see cref="GenericComponentOf(INamedTypeSymbol?)"/> entry.</summary>
+    /// <summary>The name of a <see cref="GenericComponentOf(INamedTypeSymbol?)"/> or <see cref="AliasReactivePropsOf"/> entry.</summary>
     public static string GenericName(string generic) => generic.Substring(0, generic.IndexOf('\t'));
 
     /// <summary>The name of a component class without type parameters; null for any other class.</summary>
@@ -1787,21 +1837,23 @@ public sealed class TemplateGenerator : IIncrementalGenerator
                 static (ctx, ct) => TemplateCompiler.GenericComponentOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
             .Collect();
         var csharpPlain = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is ClassDeclarationSyntax { TypeParameterList: null, BaseList: not null } or UsingDirectiveSyntax { Alias: not null, GlobalKeyword.RawKind: (int)SyntaxKind.GlobalKeyword },
-                static (ctx, ct) => ctx.Node is UsingDirectiveSyntax u
-                    ? u.Alias!.Name.Identifier.ValueText
-                    : TemplateCompiler.PlainComponentOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
+                static (node, _) => node is ClassDeclarationSyntax { TypeParameterList: null, BaseList: not null },
+                static (ctx, ct) => TemplateCompiler.PlainComponentOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct)))
             .Where(static n => n is not null)
+            .Collect();
+        var globalAliases = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is UsingDirectiveSyntax { Alias: not null, GlobalKeyword.RawKind: (int)SyntaxKind.GlobalKeyword },
+                static (ctx, ct) => TemplateCompiler.AliasReactivePropsOf((UsingDirectiveSyntax)ctx.Node, ctx.SemanticModel, ct))
             .Collect();
         var libraryGenerics = context.CompilationProvider
             .Select(static (c, _) => new LibraryReferences(c))
             .Select(static (r, ct) => r.Generics(ct))
             .WithTrackingName(TemplateCompiler.LibraryGenericsStep);
-        var generics = templateGenerics.Combine(csharpGenerics).Combine(csharpPlain).Combine(libraryGenerics)
+        var generics = templateGenerics.Combine(csharpGenerics).Combine(csharpPlain.Combine(globalAliases)).Combine(libraryGenerics)
             .Select(static (p, _) => TemplateCompiler.JoinGenerics(
                 p.Left.Left.Left.Select(static t => t.Generic).Concat(p.Left.Left.Right),
                 p.Right,
-                p.Left.Left.Left.Select(static t => t.Plain).Concat(p.Left.Right)))
+                p.Left.Left.Left.Select(static t => t.Plain).Concat(p.Left.Right.Left).Concat(p.Left.Right.Right.Select(static a => TemplateCompiler.GenericName(a)))))
             .WithTrackingName(TemplateCompiler.GenericsStep);
 
         // Libraries' Prop<T> properties are read again only when the references change.
@@ -1817,10 +1869,6 @@ public sealed class TemplateGenerator : IIncrementalGenerator
                 static (ctx, ct) => TemplateCompiler.ClassReactivePropsOf(ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct), ctx.SemanticModel.Compilation))
             .Where(static p => p is not null)
             .Select(static (p, _) => p!)
-            .Collect();
-        var globalAliases = context.SyntaxProvider.CreateSyntaxProvider(
-                static (node, _) => node is UsingDirectiveSyntax { Alias: not null, GlobalKeyword.RawKind: (int)SyntaxKind.GlobalKeyword },
-                static (ctx, _) => ((UsingDirectiveSyntax)ctx.Node).Alias!.Name.Identifier.ValueText)
             .Collect();
         var reactiveProps = templateProps.Combine(csharpProps).Combine(inheritedProps).Combine(libraryReactiveProps)
             .Combine(templateGenerics.Combine(csharpGenerics).Combine(csharpPlain).Combine(globalAliases))

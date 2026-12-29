@@ -12,10 +12,10 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class FramedHost : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>");
-    private static readonly global::NetWasm.UI.Template __nwT1 = new("<h3 class=\"given\">Given</h3>");
-    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li class=\"row\">row <!--$--></li>");
-    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"body\">Body</p>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<main></main>", "main");
+    private static readonly global::NetWasm.UI.Template __nwT1 = new("<h3 class=\"given\">Given</h3>", "h3");
+    private static readonly global::NetWasm.UI.Template __nwT2 = new("<li class=\"row\">row <!--$--></li>", "li,$");
+    private static readonly global::NetWasm.UI.Template __nwT3 = new("<p class=\"body\">Body</p>", "p");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();

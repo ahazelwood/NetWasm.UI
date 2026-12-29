@@ -12,7 +12,7 @@ namespace NetWasm.UI.Tests.Templates;
 
 public partial class MaybeBinds : global::NetWasm.UI.Component
 {
-    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form><input $ id=\"name\"><input $ id=\"done\" type=\"checkbox\"><input $ id=\"kept\"></form>");
+    private static readonly global::NetWasm.UI.Template __nwT0 = new("<form><input $ id=\"name\"><input $ id=\"done\" type=\"checkbox\"><input $ id=\"kept\"></form>", "form,input,input,input");
 
     /// <summary>Runs at the start of Build, inside the component's scope (Use/Provide/OnMount work here).</summary>
     partial void OnInit();
