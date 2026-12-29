@@ -83,9 +83,8 @@ See [Compatibility and versioning](docs/compatibility.md).
   docs/compatibility.md.
 - `SignalList<T>`: an update with many inserts or removals far from the end of a long list, such as a `RemoveAll` of
   half of 10,000 items, is shown with one comparison of the whole list instead of row by row, which moved the rest of
-  the list for each change. A row removed and added again in such an update keeps its elements, so an item that was
-  also changed in place still needs `Touch(index)`. A list with a `Touch(index)` in the same update is still changed
-  row by row.
+  the list for each change. An update that also inserts an item it removed, or has a `Touch(index)`, is still applied row
+  by row, so those rows show what changed in them.
 
 ### Fixed
 

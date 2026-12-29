@@ -399,17 +399,34 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     /// </summary>
     internal IReadOnlyList<T> Snapshot() => items.ToArray();
 
-    bool IChangeLog.Replay(int since, IChangeSink sink)
+    // An insert or a removal shifts every row after it, so many of them far from the end cost the square of the list,
+    // where one diff costs its length: about as much as shifting 640 rows for each item (measured). Not when a
+    // Touch(index) is among them: a diff would have to render every row again for it.
+    bool IChangeLog.ShiftsTooMuch(int since, IChangeSink sink)
     {
-        if (since < logBase || since > version)
+        if (since < logBase || version - since < 16 || lastTouch > since ||
+            shifts - log[since - logBase].ShiftsBefore <= 640L * items.Count)
         {
             return false;
         }
 
-        // An insert or a removal shifts every row after it, so many of them far from the end cost the square of the list,
-        // where one diff costs its length: about as much as shifting 640 rows for each item (measured). Not when a
-        // Touch(index) is among them: a diff would have to render every row again for it.
-        if (version - since >= 16 && lastTouch <= since && shifts > 640L * items.Count)
+        // An item that was taken out and put back gets a new row when the changes are applied one by one, and may have
+        // changed meanwhile. A diff sees that its key stayed and keeps the old row, so it can't take their place.
+        // The end is read each time: the app's own code runs here (a key's selector or Equals) and could drop the log.
+        for (var i = since - logBase; i < logCount; i++)
+        {
+            if (log[i].Kind is ListChangeKind.Insert or ListChangeKind.Set && sink.Shows(log[i].Item))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    bool IChangeLog.Replay(int since, IChangeSink sink)
+    {
+        if (since < logBase || since > version)
         {
             return false;
         }
@@ -464,7 +481,7 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
                 Array.Resize(ref log, Math.Max(4, log.Length * 2));
             }
 
-            log[logCount++] = new ListChange(kind, index, to, item);
+            log[logCount++] = new ListChange(kind, index, to, item, shifts);
 
             // An insert counts ten times: a diff that only adds rows is about that much cheaper than one that removes
             // some. The items a RemoveAll has still to record, in "to", are gone from the list already.
@@ -508,6 +525,11 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
     {
         trimQueued = false;
         DropLog();
+        if (log.Length > 1_024)
+        {
+            // Left by one large update: not kept for as long as the list lives.
+            log = Array.Empty<ListChange>();
+        }
     }
 
     private void DropLog()
@@ -535,12 +557,13 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
 
     private readonly struct ListChange
     {
-        public ListChange(ListChangeKind kind, int index, int to, T? item)
+        public ListChange(ListChangeKind kind, int index, int to, T? item, long shiftsBefore)
         {
             Kind = kind;
             Index = index;
             To = to;
             Item = item;
+            ShiftsBefore = shiftsBefore;
         }
 
         public ListChangeKind Kind { get; }
@@ -550,6 +573,9 @@ public sealed class SignalList<T> : IList<T>, IReadOnlyList<T>, IReadOnlySignal<
         public int To { get; }
 
         public T? Item { get; }
+
+        /// <summary>The rows that the changes logged before this one shift, so a reader counts only those it has not seen.</summary>
+        public long ShiftsBefore { get; }
     }
 }
 
@@ -578,6 +604,12 @@ internal interface IChangeLog
     void Track();
 
     /// <summary>
+    /// Whether applying the changes made after <paramref name="since"/> one by one costs more than one diff of the list,
+    /// and a diff shows the same. Never true when they are not all known any more.
+    /// </summary>
+    bool ShiftsTooMuch(int since, IChangeSink sink);
+
+    /// <summary>
     /// Applies the changes made after <paramref name="since"/>, up to <see cref="Version"/> as it is when called, to
     /// <paramref name="sink"/>, in order. False when they are not all known any more, or the sink refused one: the
     /// reader then diffs the whole list.
@@ -597,4 +629,7 @@ internal interface IChangeSink
     bool Move(int from, int to);
 
     bool Refresh(int index, object? item);
+
+    /// <summary>Whether the list on the page has a row with this item's key; true for null, which has none.</summary>
+    bool Shows(object? item);
 }

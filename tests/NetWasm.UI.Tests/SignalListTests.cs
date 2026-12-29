@@ -1593,7 +1593,7 @@ public class SignalListTests : RendererTest
 
         InsertInFront(list, 10_000, 200);
 
-        Assert.Equal(2_200, keys() - keysBefore);
+        Assert.Equal(2_400, keys() - keysBefore);   // the 200 inserted ones are looked up first
         Assert.Equal(200, builds() - buildsBefore);
         Assert.Equal(string.Join(",", list), Items(Dom.Html));
     }
@@ -1658,7 +1658,7 @@ public class SignalListTests : RendererTest
 
         Assert.Equal(2_205, list.Peek().Count);
         Assert.Equal(205, builds() - buildsBefore);
-        Assert.InRange(keys() - keysBefore, 2_200, 2_210);   // one diff, not one for each item the effect adds
+        Assert.InRange(keys() - keysBefore, 2_400, 2_410);   // one diff, not one for each item the effect adds
         Assert.Equal(string.Join(",", list.Peek()), Items(Dom.Html));
     }
 
@@ -1817,5 +1817,339 @@ public class SignalListTests : RendererTest
 
         var rows = string.Concat(list.Select(i => $"<li>{i}</li>"));
         Assert.Equal(3, Dom.Html.Split("<ul>" + rows).Length - 1);
+    }
+
+    // --- Items removed and inserted again among many changes ----------------------------------------------------
+
+    // Takes `count` items out from `from` on, changes each in place and puts it in front, as entries that were updated
+    // move to the top of a list.
+    private static void MoveChangedToFront(SignalList<SignalRowItem> list, int from, int count) => Scheduler.Batch(() =>
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var item = list.Peek(from + i);
+            list.RemoveAt(from + i);
+            item.Title = "new" + item.Id;
+            list.Insert(0, item);
+        }
+    });
+
+    private static List<SignalRowItem> RowItems(int count) => [.. Enumerable.Range(0, count).Select(i => new SignalRowItem(i, "old" + i))];
+
+    [Theory]
+    [InlineData(1_000, 920, 15)]     // applied one by one
+    [InlineData(1_000, 920, 80)]     // one diff
+    [InlineData(10_000, 9_900, 80)]
+    [InlineData(10_000, 5_000, 64)]
+    [InlineData(10_000, 5_000, 100)]
+    public void Items_changed_and_moved_to_the_front_show_the_change(int rows, int from, int count)
+    {
+        var list = new SignalList<SignalRowItem>(RowItems(rows));
+        var builds = 0;
+        App.Mount(new Host(() => Ul(Each(() => list, x => x.Id, x => { builds++; return Li(x.Title); }))), "#app");
+        var before = builds;
+
+        MoveChangedToFront(list, from, count);
+
+        Assert.Equal(string.Join(",", list.Select(x => x.Title)), Items(Dom.Html));
+        Assert.Equal(count, builds - before);
+    }
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(66)]
+    [InlineData(80)]
+    public void Template_rows_of_items_changed_and_moved_to_the_front_show_the_change(int count)
+    {
+        var view = new SignalRows();
+        view.Rows.AddRange(RowItems(1_000));
+        App.Mount(view, "#app");
+
+        MoveChangedToFront(view.Rows, 900, count);
+
+        Assert.Equal(string.Join(",", view.Rows.Select(x => x.Title)), Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(80)]
+    public void Template_rows_with_setup_content_show_a_change_of_an_item_moved_to_the_front(int count)
+    {
+        var view = new SignalSetupRows();
+        view.Rows.AddRange(RowItems(1_000));
+        App.Mount(view, "#app");
+
+        MoveChangedToFront(view.Rows, 900, count);
+
+        Assert.Equal(count, Dom.Html.Split("<b>new").Length - 1);
+        Assert.Contains("<b>new" + (900 + count - 1) + "</b>", Dom.Html);
+        Assert.DoesNotContain("<b>old900</b>", Dom.Html);
+    }
+
+    // Equal by Id only, as a record whose other data is not part of its equality.
+    private sealed class ById(int id, string title) : IEquatable<ById>
+    {
+        public int Id => id;
+
+        public string Title => title;
+
+        public bool Equals(ById? other) => other?.Id == id;
+
+        public override bool Equals(object? obj) => Equals(obj as ById);
+
+        public override int GetHashCode() => id;
+    }
+
+    [Theory]
+    [InlineData(15, false)]
+    [InlineData(80, false)]
+    [InlineData(15, true)]
+    [InlineData(80, true)]
+    public void Without_a_key_an_equal_item_that_takes_the_place_of_a_removed_one_is_shown(int count, bool template)
+    {
+        var list = new SignalList<ById>(Enumerable.Range(0, 1_000).Select(i => new ById(i, "old" + i)));
+        App.Mount(new Host(() => Ul(template
+            ? TemplateRuntime.Rows(() => list, new Template("<li><!--$--></li>"), 2, null, (row, x) => row.Text(1, 1, x.Title))
+            : TemplateRuntime.Each(() => list, x => Li(x.Title)))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < count; i++)
+            {
+                list.RemoveAt(i);
+                list.Insert(i, new ById(i, "new" + i));
+            }
+        });
+        Assert.Equal(string.Join(",", list.Select(x => x.Title)), Items(Dom.Html));
+
+        // Every row is drawn again here, from what the list keeps of its items.
+        Scheduler.Batch(() =>
+        {
+            list.Touch(0);
+            list.ReplaceAll([.. list.Peek()]);
+        });
+        Assert.Equal(string.Join(",", list.Select(x => x.Title)), Items(Dom.Html));
+    }
+
+    [Fact]
+    public void An_item_that_a_set_takes_out_or_puts_back_among_many_changes_shows_its_change()
+    {
+        var list = new SignalList<SignalRowItem>(RowItems(1_000));
+        App.Mount(new Host(() => Ul(Each(() => list, x => x.Id, x => Li(x.Title)))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            // Taken out by a set, back by an insert.
+            var a = list.Peek(500);
+            list[500] = new SignalRowItem(5_000, "x");
+            a.Title = "new500";
+            list.Insert(0, a);
+
+            // Taken out by a removal, back by a set.
+            var b = list.Peek(700);
+            list.RemoveAt(700);
+            b.Title = "new699";
+            list[300] = b;
+
+            for (var i = 0; i < 100; i++)
+            {
+                list.Insert(0, new SignalRowItem(10_000 + i, "front" + i));
+            }
+        });
+
+        Assert.Equal(string.Join(",", list.Select(x => x.Title)), Items(Dom.Html));
+        Assert.Contains("<li>new500</li>", Dom.Html);
+        Assert.Contains("<li>new699</li>", Dom.Html);
+    }
+
+    [Fact]
+    public void Among_many_changes_an_item_shows_its_last_state_and_one_only_taken_out_is_not_drawn()
+    {
+        var list = new SignalList<SignalRowItem>(RowItems(1_000));
+        var drawn = new List<string>();
+        App.Mount(new Host(() => Ul(Each(() => list, x => x.Id, x => { drawn.Add(x.Title); return Li(x.Title); }))), "#app");
+        drawn.Clear();
+
+        Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                list.Insert(0, new SignalRowItem(10_000 + i, "front" + i));
+            }
+
+            // Back twice, the second time as another object with the same key.
+            var a = list.Peek(600);
+            list.RemoveAt(600);
+            list.Insert(0, a);
+            list.RemoveAt(0);
+            list.Insert(0, new SignalRowItem(a.Id, "last"));
+
+            // Out only, and moved by an insert that comes before the removal.
+            list.RemoveAt(650);
+            list.Insert(0, list.Peek(700));
+            list.RemoveAt(701);
+        });
+
+        Assert.Equal(string.Join(",", list.Select(x => x.Title)), Items(Dom.Html));
+        Assert.Contains("last", drawn);
+        Assert.DoesNotContain("old650", drawn);
+        Assert.InRange(drawn.Count, 101, 110);   // the new rows and those put back, not the 1,000 that stayed
+    }
+
+    [Fact]
+    public void A_key_selector_that_clears_the_list_during_many_changes_leaves_it_empty()
+    {
+        var list = new SignalList<SignalRowItem>(RowItems(1_000));
+        var clear = false;
+        App.Mount(new Host(() => Ul(Each(() => list, x =>
+        {
+            if (clear)
+            {
+                clear = false;
+                list.Clear();
+            }
+
+            return x.Id;
+        }, x => Li(x.Title)))), "#app");
+
+        clear = true;
+        MoveChangedToFront(list, 900, 80);
+
+        Assert.Empty(list);
+        Assert.Equal("", Items(Dom.Html));
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(1_000)]
+    [InlineData(4_000)]
+    public void Randomized_moves_of_changed_items_match_a_plain_list(int size)
+    {
+        var random = new Random(20261229);
+        var next = size;
+        var list = new SignalList<SignalRowItem>(RowItems(size));
+        var view = new SignalRows { Rows = list };
+        App.Mount(new Host(() => Div(view, Ul(Each(() => list, x => x.Id, x => Li(x.Title))))), "#app");
+
+        for (var round = 0; round < 12; round++)
+        {
+            Scheduler.Batch(() =>
+            {
+                // Two changes each, and never more in one update than the list has items: that is a plain diff.
+                for (var c = random.Next(Math.Min(150, size / 2)); c > 0; c--)
+                {
+                    var from = random.Next(list.Peek().Count);
+                    var item = list.Peek(from);
+                    list.RemoveAt(from);
+                    if (random.Next(4) == 0)
+                    {
+                        item = new SignalRowItem(next, "t" + next++);
+                    }
+                    else
+                    {
+                        item.Title = "r" + round + "-" + c;
+                    }
+
+                    list.Insert(random.Next(Math.Min(50, list.Peek().Count)), item);
+                }
+            });
+
+            var rows = string.Concat(list.Select(x => $"<li>{x.Title}</li>"));
+            Assert.Equal(2, Dom.Html.Split("<ul>" + rows).Length - 1);
+        }
+    }
+
+    private record struct Pair(int Id, string Title);
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(80)]
+    public void Value_type_items_changed_and_moved_to_the_front_show_the_change(int count)
+    {
+        var list = new SignalList<Pair>(Enumerable.Range(0, 1_000).Select(i => new Pair(i, "old" + i)));
+        App.Mount(new Host(() => Div(
+            Ul(Each(() => list, x => x.Id, x => Li(x.Title))),
+            Ul(TemplateRuntime.Each(() => list, x => Li(x.Title))))), "#app");
+
+        Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var item = list.Peek(900 + i);
+                list.RemoveAt(900 + i);
+                list.Insert(0, item with { Title = "new" + item.Id });
+            }
+        });
+
+        var rows = string.Concat(list.Select(x => $"<li>{x.Title}</li>"));
+        Assert.Equal(2, Dom.Html.Split("<ul>" + rows).Length - 1);
+    }
+
+    [Fact]
+    public void Lists_that_have_seen_part_of_the_changes_apply_the_rest_one_by_one()
+    {
+        // The effect's changes are few, but the log still has those of the first update, which each list has shown.
+        var list = new SignalList<SignalRowItem>(RowItems(1_000));
+        var keys = 0;
+        Node Rows() => Ul(Each(() => list, x => { keys++; return x.Id; }, x => Li(x.Title)));
+        App.Mount(new Host(() => Div(Rows(), Rows())), "#app");
+        void AddInFront(int id, int count) => Scheduler.Batch(() =>
+        {
+            for (var i = 0; i < count; i++)
+            {
+                list.Insert(0, new SignalRowItem(id + i, "new" + (id + i)));
+            }
+        });
+        var added = false;
+        _ = new Effect(() =>
+        {
+            if (list[0].Id != 0 && !added)
+            {
+                added = true;
+                AddInFront(20_000, 20);
+            }
+        });
+        keys = 0;
+
+        AddInFront(10_000, 100);
+
+        var rows = string.Concat(list.Peek().Select(x => $"<li>{x.Title}</li>"));
+        Assert.Equal(2, Dom.Html.Split("<ul>" + rows).Length - 1);
+        // For each list, one diff of 1,100 rows and a look at the changes; a second diff would read 1,120 more keys.
+        Assert.InRange(keys, 2_200, 2_700);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Removed_items_are_not_held_after_the_update(bool shown)
+    {
+        var list = new SignalList<SignalRowItem>();
+        if (shown)
+        {
+            App.Mount(new Host(() => Ul(Each(() => list, x => x.Id, x => Li(x.Title)))), "#app");
+        }
+
+        var gone = RemoveSome(list);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.Equal(0, list.LoggedChanges);
+        Assert.All(gone, item => Assert.False(item.TryGetTarget(out _)));
+        Assert.Equal(1_998, list.Count);
+    }
+
+    // In a method of its own, so that no local keeps an item.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<SignalRowItem>[] RemoveSome(SignalList<SignalRowItem> list)
+    {
+        list.AddRange(RowItems(4_000));
+        WeakReference<SignalRowItem>[] gone = [new(list.Peek(0)), new(list.Peek(2)), new(list.Peek(1)), new(list.Peek(3))];
+        list.RemoveAll(x => x.Id % 2 == 0);
+        list.RemoveAt(0);
+        list[0] = new SignalRowItem(5_000, "x");
+        list.RemoveAt(0);
+        return gone;
     }
 }
