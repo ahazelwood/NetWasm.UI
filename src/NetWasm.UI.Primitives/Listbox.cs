@@ -61,6 +61,11 @@ internal sealed class Listbox
     // Bumped when an option registers or leaves, so what was derived before all options were built is derived again.
     private readonly Signal<int> registrations = new(0);
 
+    // Whether registrations was read since it was last bumped. If not, all that read it before are still waiting to run
+    // again, and telling them once more changes nothing: a list of thousands that closes would tell what is left of it
+    // once per option.
+    private bool registrationsRead;
+
     // Numbers the sorts SortAfterUpdate asked for: of several in one update, only the last one runs.
     private int sortRequests;
 
@@ -104,14 +109,14 @@ internal sealed class Listbox
     /// <summary>The number of options, tracked: it is read again when options come and go.</summary>
     public int TrackedCount()
     {
-        _ = registrations.Value;
+        TrackRegistrations();
         return items.Count;
     }
 
     public void Register(ListboxItem item)
     {
         items.Add(item);
-        registrations.Value = registrations.Peek() + 1;
+        RegistrationsChanged();
     }
 
     /// <summary>
@@ -122,6 +127,21 @@ internal sealed class Listbox
     {
         if (DomOrder.Sort(items, item => item.Element.Id))
         {
+            RegistrationsChanged();
+        }
+    }
+
+    private void TrackRegistrations()
+    {
+        registrationsRead = true;
+        _ = registrations.Value;
+    }
+
+    private void RegistrationsChanged()
+    {
+        if (registrationsRead)
+        {
+            registrationsRead = false;
             registrations.Value = registrations.Peek() + 1;
         }
     }
@@ -133,7 +153,7 @@ internal sealed class Listbox
     /// </summary>
     public void SortAfterUpdate()
     {
-        _ = registrations.Value;
+        TrackRegistrations();
         var request = ++sortRequests;
         Scheduler.AfterFlush(() =>
         {
@@ -146,19 +166,19 @@ internal sealed class Listbox
 
     public void Unregister(ListboxItem item)
     {
-        items.Remove(item);
+        DomOrder.Remove(items, item);
         if (Highlighted.Peek() == item)
         {
             Highlighted.Value = null;
         }
 
-        registrations.Value = registrations.Peek() + 1;
+        RegistrationsChanged();
     }
 
     /// <summary>The option with <paramref name="value"/>, or null. Tracked: it is found again when options come and go.</summary>
     public ListboxItem? Find(string? value)
     {
-        _ = registrations.Value;
+        TrackRegistrations();
         if (string.IsNullOrEmpty(value))
         {
             return null;

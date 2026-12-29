@@ -155,6 +155,8 @@ those nodes are replaced, and the console shows a warning.
 - **Browser APIs are absent.** `document` is a stub (`title`, `baseURI`), and there is no
   `window`. Guard custom `[JSImport]` modules that use them. A route that throws is reported as a
   build warning, and its page is left as it was.
+- **Times are in UTC**, for `UserTime` and in JavaScript modules, whatever the build machine's time
+  zone is. The app shows the user's time when it starts.
 - **Unlisted paths get the bare page**, if the host serves `NetWasmUIPrerenderShell` (e.g.
   `404.html`) for unknown paths. Without a shell, they get `index.html`, so the home page shows
   briefly before the router renders the deep link.
@@ -256,7 +258,8 @@ Any static file host works if it does three things:
 1. **MIME types**: `.wasm` as `application/wasm`, `.mjs` as `text/javascript`, `.json` as
    `application/json`. Browsers refuse modules served with the wrong type.
 2. **Compression**: serve Brotli (or at least gzip). Without it, the page is about 5× larger.
-   Pre-compress at deploy time (`brotli -q 11`) if the host does not compress on the fly.
+   Pre-compress at deploy time (`brotli -q 11`) if the host does not compress on the fly. An ASP.NET Core
+   server with `NwUi.AspNetCore` [does this by itself](#aspnet-core-with-an-api-on-the-same-origin).
 3. **SPA fallback**: return `index.html` for extension-less paths that are not files, so that deep
    links like `/todos/3` work. Asset URLs in `index.html` and `app.mjs` must be absolute
    (`/app.mjs`, `/browser/App.mjs`), or relative to a `<base href>`.
@@ -325,6 +328,16 @@ to an app you already have. How the pieces behave:
 - **Client files and pages.** `MapNetWasmUI` serves the client files. It answers other
   extension-less paths with the [prerendered](#prerendering) page for the route (`counter.html`
   for `/counter`), then `shell.html`, `404.html` or `index.html`. Map your API before it.
+- **Compression.** `dotnet publish` writes a Brotli file next to each client file that compresses
+  (`app.wasm.br`), and `MapNetWasmUI` sends it to browsers that accept Brotli, also in an app
+  without `UseResponseCompression`. These files are smaller than what the response compression
+  middleware makes at its default, fastest level: on .NET 10, the JavaScript and Wasm of
+  `samples/Counter` are 142 KB instead of 214 KB, and the server compresses neither per request.
+  The middleware still compresses pages, API responses, and client files for browsers without
+  Brotli. Development builds are not precompressed. A client file that already has a `.br` file next to
+  it keeps that one. `NetWasmUICompressClient=false` in the server's project file turns it off; use that
+  too if publishing with a newer .NET SDK fails with `MSB4036` or `MSB4064` for `BrotliCompress`, a task
+  of the SDK that it may change.
 - **Live reload.** `UseNetWasmUIDevServer` watches the client and its project references,
   republishes on change and reloads the browser, keeping signal and form state, like `nwui-dev`.
   Build errors show in the error overlay. It needs `dotnet run` (or
