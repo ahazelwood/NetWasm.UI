@@ -1,0 +1,52 @@
+<Project Sdk="NetWasm.Sdk">
+  <!-- The counter of Vite's starter templates in NetWasm.UI: one button that counts. No router, services, forms, lists
+       or async. ../MinimalCounter.Compare has the same button in other frameworks.
+       Step says how much is compiled in, so the difference between two builds is what a layer costs:
+         Empty    an exported method that does nothing: the NetWasm runtime alone
+         Static   the UI library showing the button, which does nothing
+         Counter  the counter (default)
+         Routed   the same counter on one of two routed pages
+       dotnet publish -c Release -p:Step=Counter -->
+  <PropertyGroup>
+    <Step Condition="'$(Step)' == ''">Counter</Step>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <!-- The settings of samples/Counter, so the two sizes compare. -->
+    <NetWasmGarbageCollector>NetWasm</NetWasmGarbageCollector>
+    <NetWasmTypeNames>ExceptionTypeNamesOnly</NetWasmTypeNames>
+    <RootNamespace>MinimalCounter</RootNamespace>
+    <DefineConstants>$(DefineConstants);STEP_$(Step.ToUpperInvariant())</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="RoutedApp.cs" Condition="'$(Step)' == 'Routed'" />
+    <AdditionalFiles Include="StaticApp.nwui" Condition="'$(Step)' == 'Static'" />
+    <AdditionalFiles Include="CounterApp.nwui" Condition="'$(Step)' == 'Counter' Or '$(Step)' == 'Routed'" />
+    <CompilerVisibleProperty Include="RootNamespace;ProjectDir" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetWasm.UI\NetWasm.UI.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Browser\NetWasm.UI.Browser.csproj" />
+    <ProjectReference Include="..\..\src\NetWasm.UI.Generator\NetWasm.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false"
+                      UndefineProperties="TargetFramework" SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\dom.mjs" Module="nwui.dom" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\binding.mjs" Module="nwui.binding" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\files.mjs" Module="nwui.files" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\events.mjs" Module="nwui.events" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\eventdata.mjs" Module="nwui.eventdata" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\pointer.mjs" Module="nwui.pointer" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\capture.mjs" Module="nwui.capture" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\selection.mjs" Module="nwui.selection" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\textselection.mjs" Module="nwui.textselection" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scroll.mjs" Module="nwui.scroll" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\scrollto.mjs" Module="nwui.scrollto" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\resize.mjs" Module="nwui.resize" />
+    <NetWasmJavaScriptModule Include="..\..\src\NetWasm.UI.Browser\keep.mjs" Module="nwui.keep" />
+    <Content Include="index.html;app.mjs" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+<button type="button" class="counter" @onclick="Count++">Count is @Count</button>
+
+@code {
+    [Reactive] private partial int Count { get; set; }
+}
