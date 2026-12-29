@@ -4123,7 +4123,7 @@ internal sealed class TemplateEmitter
     }
 
     // Not those of a lambda or of an arm of a switch expression: they end with it.
-    private static List<Directive> VariablesOf(Directive condition)
+    internal static List<Directive> VariablesOf(Directive condition)
     {
         var result = new List<Directive>();
         if (condition.Code.IndexOf("is", System.StringComparison.Ordinal) < 0 && condition.Code.IndexOf("out", System.StringComparison.Ordinal) < 0)
